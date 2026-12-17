@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LEAP</string>
+    <string name="collector_service_label">LEAP 알림 수집</string>
+</resources>

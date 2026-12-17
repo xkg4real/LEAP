@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 공용 코어 시험과 안드로이드 빌드
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: 공용 코어 시험 (JVM)
+        run: ./gradlew :shared:jvmTest
+
+      # 빌드마다 같은 키로 서명해야 시험 기기에 덮어 설치되고 기록이 남습니다.
+      - name: 시험용 서명 키 준비
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LEAP_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/leap-debug.p12"
+            echo "LEAP_DEBUG_KEYSTORE=$RUNNER_TEMP/leap-debug.p12" >> "$GITHUB_ENV"
+            echo "시험용 키로 서명합니다."
+          else
+            echo "::warning::시험용 서명 키가 없어 이 러너의 기본 디버그 키로 서명합니다. 이 APK는 다른 빌드 위에 덮어 설치되지 않습니다."
+          fi
+
+      - name: 안드로이드 디버그 빌드
+        run: ./gradlew :androidApp:assembleDebug
+
+      # 수집한 알림을 밖으로 보낼 길이 없다는 것을 빌드마다 확인합니다.
+      - name: 앱에 인터넷 권한이 없는지 확인
+        run: |
+          set -euo pipefail
+          # 보관하는 APK와 검사하는 APK가 같아야 하므로, 보관 대상 전부를 검사합니다.
+          mapfile -t apks < <(find androidApp/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | sort)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "::error::디버그 APK를 찾지 못했습니다."
+            exit 1
+          fi
+          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)
+          for apk in "${apks[@]}"; do
+            echo "검사: $apk"
+            # 도구가 실패하면 여기서 단계가 실패합니다.
+            permissions=$("${build_tools}aapt2" dump permissions "$apk")
+            echo "$permissions"
+            # 이름이 정확히 같은 권한만 찾습니다 (부분 일치 아님).
+            if echo "$permissions" | grep -Eq "(^|[^A-Za-z0-9_.])android\.permission\.INTERNET([^A-Za-z0-9_.]|$)"; then
+              echo "::error::앱에 인터넷 권한이 들어 있습니다: $apk"
+              exit 1
+            fi
+          done
+
+      - name: 서명 키 파일 지우기
+        if: always()
+        run: rm -f "$RUNNER_TEMP/leap-debug.p12"
+
+      - name: 디버그 APK 보관
+        uses: actions/upload-artifact@v7
+        with:
+          name: leap-debug-apk
+          path: androidApp/build/outputs/apk/debug/*.apk
+          retention-days: 14
+          if-no-files-found: error
+
+# 아이폰용 빌드는 맥 러너가 필요해 아직 넣지 않았습니다 (맥 확보 방식 미정).

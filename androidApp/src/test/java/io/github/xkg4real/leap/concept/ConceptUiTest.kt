@@ -8,6 +8,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import org.junit.Assert.assertEquals
+import io.github.xkg4real.leap.MainActivity
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,7 +22,15 @@ import org.robolectric.shadows.ShadowDialog
 @Config(sdk = [35], qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ConceptUiTest {
-    @get:Rule val rule = createAndroidComposeRule<ConceptActivity>()
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    @Before fun openDemo() {
+        rule.waitUntil(6_000) { rule.onAllNodesWithText("기타").fetchSemanticsNodes().isNotEmpty() }
+        tap("기타")
+        tap("체험 시나리오")
+        tap("선택한 상황 체험하기")
+        tap("다시 시작")
+    }
 
     private fun tap(text: String) {
         val node = rule.onNode(hasText(text) and hasClickAction())

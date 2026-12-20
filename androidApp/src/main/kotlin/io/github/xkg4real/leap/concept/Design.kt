@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.R
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image

@@ -143,7 +143,8 @@ internal fun GuideScreen(c: Concept) {
         c.fromReview -> FixedAction { Primary("기록으로 돌아가기") { c.back() } }
         channel == BillingChannel.UNKNOWN -> FixedAction { Primary("결제처 다시 선택") { choosing = true } }
         else -> {
-            Note("해지는 결제처에서 직접 신청해요. 여기서는 예시 날짜로 기록만 남길 수 있어요.")
+            Note(if (c.state.demo) "해지는 결제처에서 직접 신청해요. 여기서는 예시 날짜로 기록만 남길 수 있어요."
+                else "결제처에서 해지 신청을 마친 뒤 날짜를 기록하세요. 이 앱은 해지나 환불을 대신 신청하지 않아요.")
             FixedAction { Primary("해지 신청 기록하기") { c.open(Page.FORM, service.id, channel) } }
         }
     }
@@ -192,7 +193,7 @@ internal fun FormScreen(c: Concept) {
 
     ServiceHeading(service, channel.label)
     Gap(24)
-    Note("체험 기준일 · ${reviewDay(today)}")
+    Note(if (c.state.demo) "체험 기준일 · ${reviewDay(today)}" else "오늘 · ${reviewDay(today)}")
     DateField("해지 신청일", requested, today) { requested = it }
     Rule()
     DateField("다음 결제 예정일", due, today) { due = it }
@@ -203,20 +204,25 @@ internal fun FormScreen(c: Concept) {
     }
     Gap(24)
     Rule()
-    ToggleRow(
-        "결제일 알림",
-        if (remind && !c.state.reminders) "전체 알림이 꺼져 있어요." else "체험용 설정으로 실제 알림은 울리지 않아요.",
-        remind,
-    ) { remind = it }
+    val requestPermission = rememberNotificationRequest(c)
+    ToggleRow("결제일 알림", when {
+        remind && !c.state.reminders -> "전체 알림이 꺼져 있어요. 기타에서 결제 알림을 켜세요."
+        c.state.demo -> "체험용 설정으로 실제 알림은 울리지 않아요."
+        else -> "확인일 오전 9시 무렵에 한 번 알려드려요. 기기 상태에 따라 늦어질 수 있어요."
+    }, remind) {
+        remind = it
+        if (it && c.state.reminders) requestPermission()
+    }
+    if (remind && c.state.reminders) NotificationAccess(c)
     Gap(24)
     FixedAction {
-        Primary(if (editing) "수정 저장" else "기록 저장", enabled = due != null && error == null) {
+        Primary(if (editing) "수정 저장" else "기록 저장", enabled = due != null && error == null && !c.vm.saving) {
             val dueDay = due ?: return@Primary
             val record = FollowUp(id, service.id, channel, requested, dueDay, remind)
-            if (c.vm.save(record)) {
+            if (!c.vm.save(record) {
                 c.saved(id)
                 c.feedback(if (editing) "확인 일정을 수정했어요." else "해지 신청을 기록했어요.")
-            } else {
+            }) {
                 c.feedback("같은 서비스와 결제처에 같은 날짜로 남긴 기록이 있어요.")
             }
         }
@@ -259,17 +265,23 @@ internal fun ReviewScreen(c: Concept) {
         Stage.RESOLVED -> "문의 해결"
     }
     fun update(outcome: Outcome) {
-        val after = record.recordResult(outcome, c.state.today)
-        if (!c.vm.save(after)) return
+        val today = c.state.today
+        if ((outcome != Outcome.WAITING && today < record.requestedDay) ||
+            (outcome == Outcome.NO_CHARGE && today < record.dueDay)) {
+            c.feedback("휴대폰 날짜와 해지 신청일, 결제 예정일을 확인해 주세요.")
+            return
+        }
+        val after = record.recordResult(outcome, today)
         val message = when (outcome) {
             Outcome.NO_CHARGE -> "결제 내역이 없다고 기록했어요."
             Outcome.CHARGED -> "추가 결제를 기록했어요."
             Outcome.RESOLVED -> "문의를 해결했다고 기록했어요."
             Outcome.WAITING -> "확인 전으로 되돌렸어요."
         }
-        c.feedback(message) {
-            // 알림이 떠 있는 동안 바뀌었거나 삭제한 기록까지 복원하지 않는다.
-            if (after in c.vm.state.records) c.vm.save(record)
+        c.vm.save(after) {
+            c.feedback(message) {
+                if (after in c.vm.state.records) c.vm.save(record)
+            }
         }
     }
 
@@ -332,7 +344,10 @@ internal fun ReviewScreen(c: Concept) {
         val reminder = when {
             !record.remind -> "꺼짐"
             !c.state.reminders -> "전체 알림 꺼짐"
-            else -> "켜짐 · 체험용"
+            c.state.demo -> "켜짐 · 체험용"
+            !c.vm.notificationAllowed -> "휴대폰 알림 꺼짐"
+            c.vm.notificationIssue -> "예약 확인 필요"
+            else -> "켜짐 · 오전 9시 무렵"
         }
         ReviewInfo("결제일 알림", reminder)
         TextAction("날짜 및 알림 수정") { c.open(Page.FORM, record.id) }
@@ -353,9 +368,10 @@ internal fun ReviewScreen(c: Concept) {
             confirmButton = {
                 TextAction("삭제", danger = true) {
                     deleting = false
-                    c.vm.delete(record.id)
-                    c.back()
-                    c.feedback("기록을 삭제했어요.")
+                    c.vm.delete(record.id) {
+                        c.back()
+                        c.feedback("기록을 삭제했어요.")
+                    }
                 }
             },
             dismissButton = { TextAction("취소") { deleting = false } },

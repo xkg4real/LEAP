@@ -1,52 +1,44 @@
-# LEAP
+# LEAP 0.5.0
 
-LEAP은 구독 해지 방법을 찾고 다음 결제일에 재청구 여부를 확인하도록 돕습니다. 현재 안드로이드 앱 두 가지를 함께 설치할 수 있습니다. 두 앱은 기록을 공유하지 않습니다.
+매달 나갈 구독료와 고정비를 직접 기록하고, 해지 신청 뒤에 다시 청구됐는지 확인하는 안드로이드 앱입니다. **내 기록**과 **체험 시나리오**를 한 앱에서 전환합니다. 금융 계정을 연결하거나 결제 문자와 알림을 읽지 않습니다.
 
-| 앱 | 사용하는 자료 | 먼저 해 볼 질문 |
-|---|---|---|
-| [LEAP Concept 0.4.0](docs/concept.md) | 시나리오별 가상 구독과 고정비 | 이번 달 정기지출 얼마야? |
-| [LEAP 체험판 0.2.0](docs/follow-up.md) | 직접 저장한 해지 신청일, 확인 예정일과 결과 | 오늘 확인할 구독은? |
+![LEAP 0.5.0에서 내 기록을 사용하는 화면](docs/unified.png)
 
-[AI에게 묻기](docs/assistant.md)는 두 앱에서 기기 안의 자료로 답합니다. 질문 분류와 기본 답변에는 Gemini Nano가 필요 없습니다. 지원 기기에서 **문장 다듬기**를 누르면 문의 초안의 요청 문장만 다듬습니다.
+## 시작하기
 
-- [결제처별 공식 출처](docs/cancellation-sources.md) · 두 앱 모두 금융 계정을 연결하거나 해지·환불을 대신 처리하지 않습니다.
-- [수집 시험 방법](docs/collect-test.md) · 원문을 수집하는 기능은 디버그 앱에서만 사용할 수 있습니다.
+- **내 기록**으로 시작합니다. **정기지출 추가**에서 항목과 월 금액, 결제일을 입력합니다. **매월 결제일 알림**은 항목별로 켤 수 있습니다. 합계는 예정 금액입니다. 실제 출금은 명세서에서 확인하세요.
+- **구독 → 해지 방법 찾기**에서 [결제처별 절차](docs/cancellation-sources.md)를 확인하고 해지 신청을 기록합니다. 명세서 확인 알림은 [해지 기록](docs/follow-up.md)마다 선택할 수 있습니다.
+- 상단이나 **기타**에서 [AI에게 묻기](docs/assistant.md)를 열고 “이번 달 정기지출 얼마야?”라고 물어보세요. 질문과 기록은 기기에서 처리합니다.
+- 예시로 먼저 둘러보려면 **기타 → [체험 시나리오](docs/concept.md)**를 엽니다. **기타 → 내 기록으로 돌아가기**로 복귀합니다. 예시를 변경해도 내 기록은 유지됩니다.
 
-## 원칙
+Android 8.0 이상에서 사용자용 **Preview APK 하나**만 설치하면 됩니다. 기존 수기 체험판과 앱 식별자(`io.github.xkg4real.leap.preview`)가 같으므로 서명 키가 일치하면 덮어 설치할 수 있습니다. 기존 앱을 삭제하면 기록도 사라집니다.
 
-1. 개인 결제 정보는 휴대폰 밖으로 나가지 않습니다.
-2. 결제 알림은 규칙으로 먼저 처리하고, 모델은 규칙이 정하지 못한 건에만 씁니다.
-3. 질문 분류 모델은 주제만 고릅니다. 금액과 날짜는 앱이 기록을 바탕으로 계산합니다.
-4. 되돌릴 수 없는 행동은 사용자가 승인한 뒤에만 합니다.
+## 개인정보와 실행 범위
+
+정기지출과 해지 기록은 기기에 암호화해 저장합니다. 앱에는 인터넷 권한이 없으며, 사용자가 공식 링크를 누르면 외부 브라우저나 해당 서비스의 앱이 열립니다. 해지와 환불은 사용자가 결제처에 직접 신청합니다.
 
 ## 폴더
 
-| 폴더 | 내용 | 상태 |
-|---|---|---|
-| `shared/` | Kotlin Multiplatform 공용 코어 | 질문 분류, 결제처별 해지 안내, 명세서 대조 상태와 문의 문안, 금액 후보 추출, 알림 선별 및 기록 형식 |
-| `assistantUi/` | 두 앱이 사용하는 안드로이드 대화 화면 | 기록에 따른 답변과 화면 이동, 선택적 문의 문장 다듬기 |
-| `androidApp/` | 안드로이드 앱 (Kotlin + Jetpack Compose) | 해지 안내·기록·알림·문의 초안, 디버그 앱의 수집 시험 |
-| `concept/` | 안드로이드 UX 시안 (Kotlin + Jetpack Compose) | 가상 데이터와 기기 내 임시 상태로 동작하는 전체·구독·고정비·혜택·기타 탭 |
-| `iosApp/` | 아이폰 앱 (Swift + SwiftUI) | 코드 없음. 맥 확보 뒤 시작 |
-| `server/` | 카탈로그, 배포, 계정 | 코드 없음. 출시 단계에 시작 |
-| `ml/` | 합성 데이터, 학습, 평가, 변환 | 코드 없음 |
-| `docs/` | 설계 기록, 시제품과 수집 시험 방법, 코딩 안내서 | 날짜별 결정과 현황 |
+| 폴더 | 역할 |
+|---|---|
+| `androidApp/src/main/` | 전체·구독·고정비·혜택·기타 화면, 암호화 저장소, 알림, 체험 시나리오, [서체와 로고](docs/brand-services.md) |
+| `androidApp/src/debug/` | 개발자용 알림 수집 시험 |
+| `assistantUi/` | 대화 화면, 예정 금액과 해지 기록 안내, 선택적 문의 문장 다듬기 |
+| `shared/` | Kotlin Multiplatform 공용 코어. 질문 분류, 해지 안내와 확인 상태, 알림 선별과 금액 후보 추출 |
+| `iosApp/`, `server/`, `ml/` | 향후 아이폰 앱, 서버, 결제 알림 분석 모델을 위한 문서 |
 
 ## 빌드와 시험
 
-JDK 17 이상과 Android SDK가 필요합니다. 윈도우에서는 `./gradlew` 대신 `gradlew.bat`을 씁니다.
+JDK 17 이상과 Android SDK 37이 필요합니다. 윈도우에서는 `./gradlew` 대신 `gradlew.bat`을 씁니다.
 
-```
-./gradlew :concept:assembleRelease          디자인 시안 APK (별도 앱, 시험용 서명)
-./gradlew :concept:testDebugUnitTest        시안 데이터와 사용자 동선 시험
-./gradlew :shared:jvmTest                   공용 코어와 질문 분류 시험
-./gradlew :assistantUi:testDebugUnitTest    AI 답변·문장 검증 시험
-./gradlew :androidApp:assemblePreview        체험판 APK (별도 앱, 시험용 서명)
-./gradlew :androidApp:assembleDebug          수집 시험을 포함하는 디버그 APK
-./gradlew :androidApp:testDebugUnitTest     안드로이드 모의 환경에서 저장·알림·화면 시험
+```sh
+./gradlew :androidApp:assemblePreview
+./gradlew :shared:jvmTest :assistantUi:testDebugUnitTest :androidApp:testDebugUnitTest
 ```
 
-아이폰용 빌드는 Xcode가 깔린 맥에서만 만들어집니다.
+사용자용 APK는 `androidApp/build/outputs/apk/preview/androidApp-preview.apk`입니다. 디자인 시안은 앱에 통합했으며 별도 빌드는 없습니다.
+
+개발자용 [알림 수집 시험](docs/collect-test.md)이 필요하면 `./gradlew :androidApp:assembleDebug`로 빌드하고 **기타 → 수집 시험**을 엽니다. 디버그 앱은 별도 식별자로 설치되며 사용자용 앱의 기록을 공유하지 않습니다.
 
 ## 확인된 것과 아직 아닌 것
 
@@ -73,19 +65,8 @@ JDK 17 이상과 Android SDK가 필요합니다. 윈도우에서는 `./gradlew` 
 
 ## 시험용 서명 키
 
-자동 빌드는 저장소 비밀 값 `LEAP_DEBUG_KEYSTORE_BASE64` (시험용 키 파일을 base64로 바꾼 글자)가 있으면 그 키로 디버그 APK를 서명합니다. 그래야 시험 중에 새 APK를 덮어 설치해도 기기 안 기록이 남습니다. 비밀 값이 없으면 러너의 기본 키로 서명하고 빌드 기록에 경고를 남깁니다. 키 파일은 저장소에 넣지 않습니다.
+Preview와 디버그 빌드에는 시험용 키를 사용합니다. GitHub Actions는 저장소 비밀 값 `LEAP_DEBUG_KEYSTORE_BASE64`가 있으면 해당 키를 사용하고, 없으면 러너의 기본 키를 사용합니다. 서명이 다르면 기존 앱을 삭제하지 말고 기존 키로 서명한 APK를 사용하세요. 키 파일은 저장소에 올리지 않습니다.
 
-## 아직 정하지 않은 것
+## 설계 기록
 
-- 앱 식별자: `io.github.xkg4real.leap`은 가칭입니다. Play에 처음 올린 뒤에는 바꿀 수 없습니다.
-- 맥 확보 방식: 구입 / 클라우드 빌드 / 임대
-- 그 밖의 항목은 `docs/architecture-ascii.txt`의 [확인 필요]에 있습니다.
-
-## 문서
-
-- `docs/follow-up.md` · 수동 해지 관리 체험판의 범위와 검증 순서
-- `docs/cancellation-sources.md` · 결제처별 이용한 공식 도움말
-- `docs/architecture.md`: 결정과 근거 정리
-- `docs/architecture-ascii.txt`: 통합 구조도 1장과 영역별 세부도 10장
-- `docs/collect-test.md`: 안드로이드 수집 시험 방법과 기록 파일 형식
-- `docs/coding-guide.md`: 코드 구조도, 규칙, 다음 순서, 영역별 참고 자료
+[초기 설계](docs/architecture.md) · [구조도](docs/architecture-ascii.txt) · [수집 시험 개발 당시의 코딩 안내서](docs/coding-guide.md)

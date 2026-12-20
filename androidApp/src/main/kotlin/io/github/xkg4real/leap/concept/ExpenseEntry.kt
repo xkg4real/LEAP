@@ -22,6 +22,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.followup.subscriptionServices
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 private data class ExpenseOption(val id: String, val name: String, val fixed: Boolean = false)
 
@@ -33,7 +34,9 @@ private val expenseOptions = subscriptionServices.map { ExpenseOption(it.id, it.
 
 @Composable
 internal fun ExpenseEntry(c: Concept) {
-    val id = c.route.id
+    val suggested = c.route.page == Page.DETECTED_EXPENSE
+    val signal = if (suggested) c.vm.signals.find { it.id == c.route.id } else null
+    val id = signal?.merchantId ?: c.route.id
     val existing = c.state.expenses.find { it.id == id }
     val available = expenseOptions.filter { option -> c.state.expenses.none { it.id == option.id } }
     var remind by rememberSaveable(id) { mutableStateOf(existing?.remind ?: false) }
@@ -41,7 +44,7 @@ internal fun ExpenseEntry(c: Concept) {
     val saving = c.vm.saving
     val focus = LocalFocusManager.current
     Gap(20)
-    if (id.isNotEmpty() && existing == null) {
+    if (signal == null && id.isNotEmpty() && existing == null) {
         Title("등록된 지출을 찾을 수 없어요")
         Gap()
         Secondary("돌아가기", onClick = c::back)
@@ -56,18 +59,23 @@ internal fun ExpenseEntry(c: Concept) {
         return
     }
 
-    var selectedId by rememberSaveable(id) { mutableStateOf("") }
+    var selectedId by rememberSaveable(id) { mutableStateOf(id) }
     var choosing by rememberSaveable(id) { mutableStateOf(false) }
     var deleting by rememberSaveable(id) { mutableStateOf(false) }
-    var amountText by rememberSaveable(id) { mutableStateOf(existing?.amount?.toString().orEmpty()) }
-    var dayText by rememberSaveable(id) { mutableStateOf(existing?.day?.toString().orEmpty()) }
+    var amountText by rememberSaveable(id) { mutableStateOf((signal?.payment?.amount ?: existing?.amount)?.toString().orEmpty()) }
+    val initialDay = existing?.day ?: signal?.payment?.let { LocalDate.ofEpochDay(it.day).dayOfMonth }
+    var dayText by rememberSaveable(id) { mutableStateOf(initialDay?.toString().orEmpty()) }
     val choice = existing?.let { ExpenseOption(it.id, it.name, it.fixed) } ?: available.find { it.id == selectedId }
     val amount = amountText.toIntOrNull()?.takeIf { it in 1..100_000_000 }
     val day = dayText.toIntOrNull()?.takeIf { it in 1..31 }
 
     Title(if (existing == null) "매달 나가는 돈을 기록해요" else "금액과 결제일을 수정해요")
     Gap(8)
-    Note("계획을 세우기 위한 기록이에요. 실제 결제나 자동이체는 일어나지 않아요.")
+    Note(when {
+        c.state.demo -> "예시 내역에만 반영돼요. 실제 알림은 보내지 않아요."
+        suggested -> "알림에서 찾은 금액이에요. 매월 나가는 돈이 맞는지 금액과 날짜를 확인해 주세요."
+        else -> "계획을 세우기 위한 기록이에요. 실제 결제나 자동이체는 일어나지 않아요."
+    })
     Gap(22)
     Panel(top = 4, bottom = 4) {
         val category = choice?.let { if (it.fixed) "고정비" else "구독" }
@@ -101,7 +109,7 @@ internal fun ExpenseEntry(c: Concept) {
         Note("해당 날짜가 없는 달에는 그달 마지막 날로 표시해요.")
     }
     Gap(16)
-    ToggleRow("매월 결제일 알림", if (remind && !c.state.reminders) {
+    if (!c.state.demo) ToggleRow("매월 결제일 알림", if (remind && !c.state.reminders) {
         "전체 알림이 꺼져 있어요. 기타에서 결제 알림을 켜세요."
     } else "결제 예정일 오전 9시 무렵에 알려드려요.", remind) {
         focus.clearFocus()
@@ -109,7 +117,7 @@ internal fun ExpenseEntry(c: Concept) {
         if (it && c.state.reminders) requestPermission()
     }
     if (remind && c.state.reminders) NotificationAccess(c)
-    if (existing != null) {
+    if (existing != null && !suggested) {
         Gap(18)
         TextAction("지출 삭제", danger = true) {
             if (!saving) {

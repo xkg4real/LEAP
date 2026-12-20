@@ -45,6 +45,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     MONEY("정기지출"), CANDIDATE("새로 발견한 결제"), SERVICES("해지 안내"),
     GUIDE("해지 방법"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
     BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
+    INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
     EXPENSE("정기지출"), LAB("수집 시험"), ACTIVITY("알림"), SUB("구독 상세"), ASSISTANT("AI에게 묻기");
 
@@ -91,7 +92,7 @@ internal class Navigation : ViewModel() {
             it.id == recordId && it.remind && state.reminders && it.stage(state.today) == Stage.DUE
         }
         // Keep an unfinished form reachable with Back when a notification interrupts it.
-        val keepForm = current.page == Page.FORM || current.page == Page.EXPENSE
+        val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE)
         if (!keepForm) focusSubscription("records")
         if (item != null) push(Page.REVIEW, item.id, null)
         else if (keepForm) push(Page.ACTIVITY, "", null)
@@ -134,7 +135,11 @@ internal class Concept(
     fun showSubscriptions(records: Boolean) {
         if (nav.current == route) nav.focusSubscription(if (records) "records" else "using")
     }
-    fun reset(scenario: Scenario) { vm.reset(scenario); nav.restart() }
+    fun reset(scenario: Scenario) {
+        vm.reset(scenario)
+        nav.restart()
+        if (scenario == Scenario.DETECTION) nav.push(Page.INSIGHTS, "", null)
+    }
     fun resumeLive() { nav.restart(); vm.load() }
     fun feedback(message: String, undo: (() -> Unit)? = null) = notify(message, undo)
 }
@@ -206,7 +211,7 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
                 }
                 if (nav.current.page.isTab) TabBar(nav)
             }
-            if (model.saving) {
+            if (model.saving || model.detection.busy) {
                 BackHandler { }
                 Box(Modifier.matchParentSize().pointerInput(Unit) {
                     awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
@@ -321,7 +326,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
         }
     }
-    val grouped = route.page.isTab || route.page == Page.MONEY
+    val grouped = route.page.isTab || route.page in setOf(Page.MONEY, Page.INSIGHTS, Page.DETECTION_SETTINGS)
     val background = if (LocalGlass.current) Modifier.glassBackground(grouped)
         else Modifier.background(if (grouped) backdrop else paper)
     if (route.page == Page.ASSISTANT) {
@@ -339,10 +344,12 @@ private fun PageBody(c: Concept, active: Boolean) {
                     AssistantLink.Records -> c.showSubscriptions(records = true)
                     AssistantLink.Fixed -> c.open(Page.FIXED)
                     AssistantLink.Monthly -> c.open(Page.MONEY)
+                    AssistantLink.Insights -> c.open(Page.INSIGHTS)
                 }
             },
             modifier = background.then(touch),
             demo = state.demo,
+            signals = c.vm.signals,
             samples = remember(state.thisMonth) {
                 state.thisMonth.map { SampleCharge(it.id, it.name, it.amount, it.day, it.fixed, it.previous) }
             },
@@ -361,7 +368,9 @@ private fun PageBody(c: Concept, active: Boolean) {
             CompositionLocalProvider(LocalAction provides slot) {
                 when (route.page) {
                     Page.HOME -> Home(c)
-                    Page.EXPENSE -> ExpenseEntry(c)
+                    Page.EXPENSE, Page.DETECTED_EXPENSE -> ExpenseEntry(c)
+                    Page.INSIGHTS -> DetectionFeed(c)
+                    Page.DETECTION_SETTINGS -> DetectionSettings(c)
                     Page.SUBS -> Subscriptions(c)
                     Page.MONEY -> Monthly(c)
                     Page.ACTIVITY -> ActivityFeed(c)
@@ -418,7 +427,7 @@ private fun AppBar(c: Concept) {
             IconButton(onClick = { c.open(Page.ACTIVITY) }, modifier = Modifier.semantics { contentDescription = "알림" }) {
                 Box {
                     Symbol("bell", 23)
-                    if (c.state.hasReminder)
+                    if (c.state.hasReminder || (!c.state.demo && c.state.reminders && c.vm.signals.isNotEmpty()))
                         Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(danger, CircleShape).border(1.dp, backdrop, CircleShape))
                 }
             }

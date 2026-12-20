@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.assistant
 
+import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
 import io.github.xkg4real.leap.followup.Stage
@@ -20,6 +21,7 @@ sealed interface AssistantLink {
     data object Monthly : AssistantLink
     data object Fixed : AssistantLink
     data object Subscriptions : AssistantLink
+    data object Insights : AssistantLink
 }
 
 /** A monthly schedule. Only demo data includes payment outcomes and previous amounts. */
@@ -39,11 +41,11 @@ internal data class Reply(
     val draft: String? = null,
 )
 
-private fun won(value: Number) = NumberFormat.getIntegerInstance(Locale.KOREA).format(value) + "원"
+internal fun won(value: Number) = NumberFormat.getIntegerInstance(Locale.KOREA).format(value) + "원"
 private fun List<SampleCharge>.total() = won(sumOf { it.amount.toLong() })
 private fun List<SampleCharge>.lines() = joinToString("\n") { "${it.day}일  ${it.name} · ${won(it.amount)}" }
 private val dayFormat = DateTimeFormatter.ofPattern("yyyy년 M월 d일", Locale.KOREAN)
-private fun date(day: Long) = LocalDate.ofEpochDay(day).format(dayFormat)
+internal fun date(day: Long) = LocalDate.ofEpochDay(day).format(dayFormat)
 private val aliases = mapOf(
     "chatgpt" to listOf("chatgpt", "챗gpt", "챗지피티"),
     "claude" to listOf("claude", "클로드"),
@@ -51,7 +53,7 @@ private val aliases = mapOf(
     "youtube" to listOf("youtube", "유튜브"),
     "spotify" to listOf("spotify", "스포티파이"),
 )
-private val fixedBills = mapOf("통신비" to "mobile", "전기요금" to "power", "보험료" to "insurance")
+internal val fixedBills = mapOf("통신비" to "mobile", "전기요금" to "power", "보험료" to "insurance")
 
 /** Classify the question locally, then derive all figures, dates and destinations from this snapshot. */
 internal class Assistant(
@@ -59,6 +61,7 @@ internal class Assistant(
     private val today: Long,
     private val samples: List<SampleCharge>?,
     private val demo: Boolean = samples != null,
+    private val signals: List<Signal> = emptyList(),
 ) {
     private val now = LocalDate.ofEpochDay(today)
     private val noAmounts = Reply("결제 금액은 기록하지 않아요",
@@ -78,12 +81,18 @@ internal class Assistant(
                 "대화에서는 정기지출을 변경할 수 없어요. ‘정기지출 수정 방법’이라고 물어보세요.")
         }
         val selected = records.filter { id == null || it.serviceId == id }.forReview(today)
+        // The host supplies synthetic signals only for the detection demo.
+        if (signals.isNotEmpty() || (!demo && samples != null)) {
+            insightReply(intent, text, id, now, signals)?.let { return it }
+        }
         return when (intent) {
             QuestionIntent.HELP -> Reply("구독에 관해 물어보세요", when {
                 samples == null -> "내 기록에서 확인할 구독을 찾거나 결제처별 해지 방법과 재청구 문의를 안내해요."
                 demo -> "예시 내역으로 이달 지출과 다음 결제일을 알려드려요. 해지 방법과 재청구 문의도 도와드려요."
-                else -> "직접 등록한 정기지출의 예정 금액과 날짜를 알려드려요. 해지 방법과 재청구 문의도 도와드려요."
+                else -> "직접 등록한 일정과 저장한 결제 알림을 살펴봐요. ‘지출을 줄이려면?’ 또는 ‘중복 결제 있어?’라고 물어보세요."
             })
+            QuestionIntent.INSIGHTS -> Reply("감지 내역은 내 기록에서 확인할 수 있어요",
+                "저장한 결제 알림으로 가격 인상이나 정기결제 후보를 찾아요. 실제 내역은 명세서에서 확인해 주세요.")
             QuestionIntent.UNKNOWN -> Reply("그 질문은 답하기 어려워요",
                 "구독과 결제 일정만 안내할 수 있어요. ‘넷플릭스 해지 방법 알려줘’처럼 물어보세요.")
             QuestionIntent.CANCEL -> if (service == null) {
@@ -228,7 +237,8 @@ internal class Assistant(
             QuestionIntent.FIXED -> Reply("$month ${bills.keys.singleOrNull() ?: "고정비"} 예정 ${selected.total()}",
                 selected.lines() + "\n지난달 청구 내역이 없어 변동 금액은 알 수 없어요.", AssistantLink.Fixed)
             QuestionIntent.SAVINGS -> Reply("예정 금액이 큰 항목부터 살펴보세요",
-                selected.sortedByDescending { it.amount }.lines(), if (selected.all { it.fixed }) AssistantLink.Fixed
+                savingsAdvice(emptyList(), selected) + "\n" + selected.sortedByDescending { it.amount }.lines(),
+                if (selected.all { it.fixed }) AssistantLink.Fixed
                 else if (selected.none { it.fixed }) AssistantLink.Subscriptions else AssistantLink.Monthly)
             else -> error("지출 질문만 처리해요")
         }

@@ -1,8 +1,8 @@
 # LEAP 코딩 안내서 (2026-12-17)
 
-> **Android 0.5.0 개발 안내**
+> **Android 0.6.0 개발 안내**
 >
-> 현재 모듈은 `androidApp`, `assistantUi`, `shared`입니다. [빌드 방법](../README.md), [내 기록](follow-up.md), [AI에게 묻기](assistant.md), [체험 시나리오](concept.md)를 먼저 참고하세요. 화면과 리소스는 `androidApp/src/main`에 통합했습니다. [알림 수집 시험](collect-test.md)은 `androidApp/src/debug`에서만 빌드하며 **기타 → 수집 시험**으로 엽니다.
+> 현재 모듈은 `androidApp`, `assistantUi`, `shared`입니다. [빌드 방법](../README.md), [내 기록](follow-up.md), [AI에게 묻기](assistant.md), [체험 시나리오](concept.md)를 먼저 참고하세요. 화면과 리소스는 `androidApp/src/main`에 통합했습니다. [결제 자동 감지](detection.md)는 `shared`의 규칙으로 처리합니다. 원문을 기록하는 [알림 수집 시험](collect-test.md)은 `androidApp/src/debug`에서만 빌드하며 **기타 → 수집 시험**으로 엽니다.
 >
 > 아래 구조와 개발 순서는 수집 시험을 만들 당시의 기록입니다. PR #1은 이미 `main`에 병합됐습니다.
 

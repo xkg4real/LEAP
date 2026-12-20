@@ -191,8 +191,8 @@ private fun SpendSummary(c: Concept, link: Boolean) {
         Gap(4)
         HeroAmount(state.total)
         Gap(16)
-        val paid = Color(0xFF4287F8)
-        val planned = Color(0xFF34C5A2)
+        val paid = chartBlue
+        val planned = chartMint
         SplitBar(listOf(state.paid to paid, state.planned to planned))
         Gap(12)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -235,8 +235,8 @@ private fun Breakdown(label: String, amount: Int) {
 
 @Composable
 private fun CategoryShare(state: ConceptUiState) {
-    val subs = Color(0xFF4287F8)
-    val fixed = Color(0xFFF1A039)
+    val subs = chartBlue
+    val fixed = chartOrange
     val ratio by animateFloatAsState(state.subscriptions.toFloat() / state.total.coerceAtLeast(1),
         tween(320), label = "Subscription share")
     if (!roomy) {

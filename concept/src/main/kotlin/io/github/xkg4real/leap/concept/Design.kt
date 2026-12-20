@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +44,17 @@ private val light = lightColorScheme(
     surfaceContainerLow = Color.White, surfaceContainerHigh = Color.White,
     background = Color.White, onBackground = Color(0xFF191F28),
     error = Color(0xFFC13346), tertiary = Color(0xFFA45C00),
+)
+private val gray = lightColorScheme(
+    primary = Color(0xFF103A85), onPrimary = Color(0xFFF2F6FF),
+    primaryContainer = Color(0xFFCEDFF8), onPrimaryContainer = Color(0xFF103A85),
+    secondary = Color(0xFF004D41), secondaryContainer = Color(0xFFB0D7CD),
+    surface = Color(0xFFC3CAD3), onSurface = Color(0xFF151E2A),
+    onSurfaceVariant = Color(0xFF323E4D), surfaceVariant = Color(0xFFB0BAC7),
+    outline = Color(0xFF536173), outlineVariant = Color(0xFFA0ABBA),
+    surfaceContainerLow = Color(0xFFA1ABB7), surfaceContainerHigh = Color(0xFFCFD6DF),
+    background = Color(0xFFA1ABB7), onBackground = Color(0xFF151E2A),
+    error = Color(0xFF861D32), tertiary = Color(0xFF6A3800),
 )
 private val dark = darkColorScheme(
     primary = Color(0xFF75AEFF), onPrimary = Color(0xFF071933),
@@ -103,9 +115,23 @@ private val type = Typography(
 )
 
 @Composable
-internal fun ConceptTheme(night: Boolean, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (night) dark else light, typography = type, content = content)
+internal fun ConceptTheme(mode: DisplayMode, content: @Composable () -> Unit) {
+    val colors = when (mode) {
+        DisplayMode.SYSTEM -> if (isSystemInDarkTheme()) dark else light
+        DisplayMode.LIGHT -> light
+        DisplayMode.GRAY -> gray
+        DisplayMode.DARK -> dark
+    }
+    MaterialTheme(colorScheme = colors, typography = type, content = content)
 }
+
+// Deeper fills keep the chart segments distinct against the mid-tone surface.
+internal val chartBlue: Color @Composable get() =
+    if (paper == gray.surface) Color(0xFF245EC0) else Color(0xFF4287F8)
+internal val chartMint: Color @Composable get() =
+    if (paper == gray.surface) Color(0xFF007C67) else Color(0xFF34C5A2)
+internal val chartOrange: Color @Composable get() =
+    if (paper == gray.surface) Color(0xFFAC5905) else Color(0xFFF1A039)
 
 internal fun won(amount: Int) = NumberFormat.getIntegerInstance(Locale.KOREA).format(amount) + "원"
 private val koreanDate = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREA)

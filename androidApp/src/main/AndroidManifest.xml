@@ -32,7 +32,11 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
-        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
+        <!-- 런타임 의존성이 등록한 전송 서비스를 제거합니다. 앱에서 참조할 클래스가 아닙니다. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove"
+            tools:ignore="MissingClass" />
         <activity
             android:name=".MainActivity"
             android:windowSoftInputMode="adjustResize"

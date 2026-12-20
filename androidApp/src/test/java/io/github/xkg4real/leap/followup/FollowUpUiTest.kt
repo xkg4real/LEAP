@@ -18,8 +18,8 @@ import androidx.compose.ui.test.performTextInput
 import io.github.xkg4real.leap.MainActivity
 import org.junit.Test
 import org.junit.Rule
-import org.junit.Before
-import org.junit.After
+import org.junit.rules.ExternalResource
+import org.robolectric.RuntimeEnvironment
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -32,15 +32,27 @@ import java.time.LocalDate
 @Config(sdk = [35], qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FollowUpUiTest {
-    @get:Rule
-    val rule = createAndroidComposeRule<MainActivity>()
+    // The Compose rule launches the activity before @Before. Install the test provider first,
+    // and scope the encrypted file to the same lifetime as its key in the Robolectric sandbox.
+    @get:Rule(order = 0)
+    val storage = object : ExternalResource() {
+        private fun clearTestFile() {
+            val context = RuntimeEnvironment.getApplication()
+            AtomicFile(File(context.noBackupFilesDir, "follow-ups.v1")).delete()
+        }
 
-    @Before fun register() = TestKeys.register()
-    @After fun unregister() {
-        // The Robolectric sandbox can reuse its no-backup directory after the test key is gone.
-        AtomicFile(File(rule.activity.noBackupFilesDir, "follow-ups.v1")).delete()
-        TestKeys.unregister()
+        override fun before() {
+            clearTestFile()
+            TestKeys.register()
+        }
+
+        override fun after() {
+            try { clearTestFile() } finally { TestKeys.unregister() }
+        }
     }
+
+    @get:Rule(order = 1)
+    val rule = createAndroidComposeRule<MainActivity>()
 
     private fun tap(label: String) {
         val node = rule.onNodeWithText(label)

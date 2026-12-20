@@ -37,7 +37,7 @@ JDK 17 이상과 Android SDK가 필요합니다. 윈도우에서는 `./gradlew` 
 
 - 확인됨: 공용 코어 코드와 시험 37건. Kotlin 2.5.0 컴파일러로 직접 컴파일하고 실행해 통과했습니다.
 - 일부 확인됨: 안드로이드의 기록 저장과 알림 접근 서비스. 안드로이드 API를 흉내 낸 대역 위에서 시나리오 44가지를 돌려 통과했습니다. 실제 안드로이드 SDK로 컴파일하거나 기기에서 돌린 것은 아닙니다.
-- 아직 아님: Gradle 빌드 설정과 안드로이드 화면. 작성한 환경에서 빌드 도구 저장소에 접근할 수 없어 한 번도 빌드하지 못했습니다. 첫 CI 실행 결과로 확인하고, 통과하면 이 항목을 고칩니다.
+- 확인됨 (2026-12-17, 첫 자동 빌드): Gradle 설정, 공용 코어 시험, 안드로이드 디버그 APK (화면 포함) 빌드, APK에 인터넷 권한 없음.
 - 아직 아님: 실제 기기에서의 동작, 공용 코어의 아이폰용 빌드.
 
 ## 도구 버전
@@ -53,6 +53,10 @@ JDK 17 이상과 Android SDK가 필요합니다. 윈도우에서는 `./gradlew` 
 | activity-compose | 1.13.0 | 안정 버전 |
 
 근거: [Kotlin Multiplatform 호환성 표](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html), [Android Gradle Plugin 9.4 릴리스 노트](https://developer.android.com/build/releases/agp-9-4-0-release-notes), [KMP용 안드로이드 라이브러리 플러그인](https://developer.android.com/kotlin/multiplatform/plugin)
+
+## 시험용 서명 키
+
+자동 빌드는 저장소 비밀 값 `LEAP_DEBUG_KEYSTORE_BASE64` (시험용 키 파일을 base64로 바꾼 글자)가 있으면 그 키로 디버그 APK를 서명합니다. 그래야 시험 중에 새 APK를 덮어 설치해도 기기 안 기록이 남습니다. 비밀 값이 없으면 러너의 기본 키로 서명하고 빌드 기록에 경고를 남깁니다. 키 파일은 저장소에 넣지 않습니다.
 
 ## 아직 정하지 않은 것
 

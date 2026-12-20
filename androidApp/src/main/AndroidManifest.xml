@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        이 앱은 인터넷 권한을 선언하지 않습니다. 수집한 알림을 어디로도 보낼 수 없습니다.
+        자동 빌드가 합쳐진 매니페스트에 인터넷 권한이 없는지 확인합니다.
+    -->
+
+    <!--
+        설치된 앱 목록을 조회하지 않습니다 (queries 선언 없음). 앱 선택 화면에는 알림을 보낸 적이 있는 앱만 나오고,
+        앱 이름은 알림에 함께 실려 오는 앱 정보에서 읽습니다.
+    -->
+
+    <!--
+        결제 정보는 기기 밖으로 내보내지 않는다는 원칙에 따라 자동 백업을 끕니다.
+        Android 12 이상에서는 allowBackup만으로 기기 간 이전이 꺼지지 않는 기기가 있어,
+        백업과 이전 양쪽에서 모든 자료를 빼는 규칙을 함께 둡니다.
+    -->
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            알림 접근 서비스. 시스템만 연결할 수 있고, 사용자가 설정에서 허용해야 동작합니다.
+            exported 값은 Android 공식 문서의 선언 예시를 따릅니다.
+        -->
+        <service
+            android:name=".collect.NotificationCollectorService"
+            android:exported="false"
+            android:label="@string/collector_service_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+    </application>
+
+</manifest>

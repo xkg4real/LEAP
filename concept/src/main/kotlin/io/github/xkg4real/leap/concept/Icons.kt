@@ -34,6 +34,7 @@ internal fun glyph(name: String) = when (name) {
     "eye" -> R.drawable.ic_eye
     "folder" -> R.drawable.ic_folder
     "help" -> R.drawable.ic_help
+    "chat" -> R.drawable.ic_chat
     "receipt" -> R.drawable.ic_receipt
     "mobile" -> R.drawable.ic_mobile
     "insurance" -> R.drawable.ic_insurance

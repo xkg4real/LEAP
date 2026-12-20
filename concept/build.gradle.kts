@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.xkg4real.leap.concept"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 11
-        versionName = "0.3.7"
+        versionCode = 12
+        versionName = "0.4.0"
     }
     signingConfigs {
         getByName("debug") {
@@ -43,6 +43,7 @@ tasks.withType<KotlinJvmCompile>().configureEach {
 }
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":assistantUi"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)

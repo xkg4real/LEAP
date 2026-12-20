@@ -33,6 +33,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import io.github.xkg4real.leap.assistant.AssistantLink
+import io.github.xkg4real.leap.assistant.SampleCharge
+import io.github.xkg4real.leap.assistant.ui.AssistantScreen
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.Stage
 import kotlinx.coroutines.CancellationException
@@ -66,7 +69,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     GUIDE("해지 방법"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
     BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
-    ACTIVITY("알림"), SUB("구독 상세");
+    ACTIVITY("알림"), SUB("구독 상세"), ASSISTANT("AI에게 묻기");
 
     val isTab get() = icon.isNotEmpty()
 }
@@ -99,7 +102,7 @@ internal class Navigation : ViewModel() {
         stack = if (prior.lastOrNull()?.page == Page.REVIEW) prior
         else prior + Route(Page.REVIEW, id, visit = ++visit)
     }
-    fun focusSubscription(id: String) {
+    fun focusSubscription(id: String = "") {
         stack = listOf(Route(Page.HOME), Route(Page.SUBS, id, visit = ++visit))
     }
     fun restart() {
@@ -120,6 +123,9 @@ internal class Concept(
     fun back() { if (nav.current == route) nav.pop() }
     fun saved(id: String) = nav.saved(id)
     fun showTracked(id: String) = nav.focusSubscription(id)
+    fun showSubscriptions(records: Boolean) {
+        if (nav.current == route) nav.focusSubscription(if (records) "records" else "")
+    }
     fun reset(scenario: Scenario) { vm.reset(scenario); nav.restart() }
     fun feedback(message: String, undo: (() -> Unit)? = null) = notify(message, undo)
 }
@@ -283,6 +289,30 @@ private fun PageBody(c: Concept, active: Boolean) {
     val grouped = route.page.isTab || route.page == Page.MONEY
     val background = if (LocalGlass.current) Modifier.glassBackground(grouped)
         else Modifier.background(if (grouped) backdrop else paper)
+    if (route.page == Page.ASSISTANT) {
+        val state = c.state
+        AssistantScreen(
+            records = state.records,
+            today = state.today,
+            onBack = c::back,
+            onOpen = { link ->
+                when (link) {
+                    is AssistantLink.Guide -> c.open(Page.SERVICES, link.serviceId)
+                    is AssistantLink.Review -> c.open(Page.REVIEW, link.recordId)
+                    AssistantLink.Services -> c.open(Page.SERVICES)
+                    AssistantLink.Subscriptions -> c.showSubscriptions(records = false)
+                    AssistantLink.Records -> c.showSubscriptions(records = true)
+                    AssistantLink.Fixed -> c.open(Page.FIXED)
+                    AssistantLink.Monthly -> c.open(Page.MONEY)
+                }
+            },
+            modifier = background.then(touch),
+            samples = remember(state.expenses) {
+                state.expenses.map { SampleCharge(it.id, it.name, it.amount, it.day, it.fixed, it.previous) }
+            },
+        )
+        return
+    }
     Column(Modifier.fillMaxSize().then(background).then(touch)) {
         AppBar(c)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)

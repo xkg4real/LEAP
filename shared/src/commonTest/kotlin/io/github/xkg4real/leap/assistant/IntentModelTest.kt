@@ -1,0 +1,60 @@
+package io.github.xkg4real.leap.assistant
+
+import io.github.xkg4real.leap.assistant.QuestionIntent.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class IntentModelTest {
+    private fun expect(intent: QuestionIntent, vararg questions: String) {
+        for (question in questions) assertEquals(intent, IntentModel.predict(question), question)
+    }
+
+    @Test fun suggestedQuestionsHaveStableTopics() {
+        expect(TOTAL, "이번 달 정기지출 얼마야?")
+        expect(PAID, "이미 낸 돈은?")
+        expect(UPCOMING, "다음 결제는 언제야?", "앞으로 얼마 나가?")
+        expect(SUBSCRIPTIONS, "구독료는 얼마야?", "구독료 얼마야?")
+        expect(FIXED, "고정비가 왜 늘었어?")
+        expect(REVIEW, "오늘 확인할 구독은?", "내 해지 기록 보여줘")
+        expect(CANCEL, "해지 방법 알려줘", "넷플릭스 해지 방법 알려줘", "챗GPT 취소하려면?")
+        expect(INQUIRY, "이중 결제가 됐어", "재결제 문의 문구", "재결제 문의 문구 써줘")
+        expect(SAVINGS, "지출을 줄이려면?", "지출 줄이는 방법")
+        expect(HELP, "할 수 있는 일", "안녕")
+    }
+
+    // 학습 문장과 다른 조사, 어순, 질문 표현을 사용한다.
+    @Test fun unseenPaymentParaphrases() {
+        expect(TOTAL, "한 달에 총 얼마 나가요?", "내 정기지출 합계는 어떻게 돼?")
+        expect(PAID, "벌써 낸 돈이 얼마지?", "지금까지 쓴 돈이 궁금해요.")
+        expect(UPCOMING, "앞으로 나갈 돈은 얼마나 돼?", "다음 출금일은 언제죠?")
+        expect(SUBSCRIPTIONS, "제가 구독 중인 서비스는?", "월 구독료가 얼마나 돼?")
+        expect(FIXED, "고정비가 왜 오른 거야?", "고정비 변동 내역이 궁금해")
+    }
+
+    @Test fun unseenIntentParaphrasesAndSpacing() {
+        expect(REVIEW, "오늘 확인할 게 남았어?", "내 해지 신청 기록은?")
+        expect(CANCEL, "유 튜 브 프리미엄 어떻게 취소하나요?", "NETFLIX 해지하려면 어떻게 해야 돼?")
+        expect(INQUIRY, "해지했는데 또 청구가 됐어요", "이중 결제 문의 문구를 만들어줘")
+        expect(SAVINGS, "구독료 절약하려면 어떻게 해?", "정기지출을 줄이는 방법이 있을까?")
+        expect(HELP, "어떤 질문을 할 수 있어요?", "앱 사용법이 궁금해요")
+    }
+
+    @Test fun rejectsUnrelatedAndAmbiguousQuestions() {
+        expect(UNKNOWN, "내일 비 올까", "오늘의 추천 영화", "이모티콘 보여줘", "친구 생일은 언제야",
+            "계좌 이체 부탁해", "카드번호가 뭐예요?", "휴대폰 사도 돼?", "Spotify Premium", "얼마야?")
+    }
+
+    @Test fun rejectsFinancialActionsAndInvestmentAdviceEvenWithRelevantPhrases() {
+        expect(UNKNOWN, "구독료로 주식 추천해줘", "이번 달 정기지출 투자 종목", "코인 매수할까?",
+            "넷플릭스 구독 해지해 줘", "챗GPT 취소해 주세요", "재결제 문의 문구 보내줘",
+            "정기지출을 대신 결제해줘", "월정액 환불해줘", "보험료 내줘")
+    }
+
+    @Test fun inputLengthIsBoundedAndTrainingDoesNotUseHistory() {
+        val question = "이번 달 정기지출 얼마야?"
+        expect(TOTAL, question.padEnd(200))
+        expect(UNKNOWN, "", "  ", "???", "원", question.padEnd(201))
+        repeat(5) { expect(UNKNOWN, "단어없는문장") }
+        expect(TOTAL, question)
+    }
+}

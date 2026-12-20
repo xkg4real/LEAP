@@ -27,7 +27,7 @@ jobs:
           cache: gradle
 
       - name: 공용 코어와 안드로이드 모의 시험
-        run: ./gradlew :shared:jvmTest :androidApp:testDebugUnitTest :concept:testDebugUnitTest
+        run: ./gradlew :shared:jvmTest :assistantUi:testDebugUnitTest :androidApp:testDebugUnitTest :concept:testDebugUnitTest
 
       # 빌드마다 같은 키로 서명해야 시험 기기에 덮어 설치되고 기록이 남습니다.
       - name: 시험용 서명 키 준비
@@ -43,7 +43,7 @@ jobs:
           fi
 
       - name: 안드로이드 디버그·체험판·디자인 시안 빌드
-        run: ./gradlew :androidApp:assembleDebug :androidApp:assemblePreview :concept:assembleRelease :concept:lintRelease
+        run: ./gradlew :androidApp:assembleDebug :androidApp:assemblePreview :concept:assembleRelease :concept:lintRelease :assistantUi:lintDebug
 
       # 수집한 알림을 밖으로 보낼 길이 없다는 것을 빌드마다 확인합니다.
       - name: 인터넷 권한과 체험판의 알림 수집 코드 검사
@@ -71,8 +71,8 @@ jobs:
             permissions=$("${build_tools}aapt2" dump permissions "$apk")
             echo "$permissions"
             # 이름이 정확히 같은 권한만 찾습니다 (부분 일치 아님).
-            if echo "$permissions" | grep -Eq "(^|[^A-Za-z0-9_.])android\.permission\.INTERNET([^A-Za-z0-9_.]|$)"; then
-              echo "::error::앱에 인터넷 권한이 들어 있습니다: $apk"
+            if grep -Eq "(^|[^A-Za-z0-9_.])android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)([^A-Za-z0-9_.]|$)" <<< "$permissions"; then
+              echo "::error::앱에 네트워크 관련 권한이 들어 있습니다: $apk"
               exit 1
             fi
           done

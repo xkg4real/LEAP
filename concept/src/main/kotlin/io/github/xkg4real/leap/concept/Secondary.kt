@@ -257,6 +257,7 @@ private fun More(c: Concept) {
     Title("더보기", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     Gap(6)
     Panel(top = 10) {
+        LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
         LineItem("체험 시나리오", c.state.scenario.label, icon = "folder") { c.open(Page.SCENARIOS) }
         LineItem("활동 기록", icon = "history") { c.open(Page.LOG) }
     }

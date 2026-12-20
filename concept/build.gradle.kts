@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.xkg4real.leap.concept"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 9
-        versionName = "0.3.5"
+        versionCode = 10
+        versionName = "0.3.6"
     }
     signingConfigs {
         getByName("debug") {

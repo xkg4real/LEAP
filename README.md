@@ -66,6 +66,7 @@ JDK 17 이상과 Android SDK가 필요합니다. 윈도우에서는 `./gradlew` 
 
 ## 문서
 
+- [Codex 프로젝트 스킬](.agents/skills/README.md) — 기획·명세 검토, 네이티브 UI 점검, 웹 화면 설계에 쓰는 스킬과 실행 방법
 - `docs/architecture.md`: 결정과 근거 정리
 - `docs/architecture-ascii.txt`: 통합 구조도 1장과 영역별 세부도 10장
 - `docs/collect-test.md`: 안드로이드 수집 시험 방법과 기록 파일 형식

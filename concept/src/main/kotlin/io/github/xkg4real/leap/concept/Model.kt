@@ -37,7 +37,7 @@ internal data class ConceptUiState(
     val expenses: List<Expense>,
     val records: List<FollowUp>,
     val candidate: Expense?,
-    val mode: DisplayMode = DisplayMode.SYSTEM,
+    val mode: DisplayMode = DisplayMode.LIGHT,
     val reminders: Boolean = true,
     val sources: Set<String> = setOf("카드사 앱", "문자", "메신저"),
     val log: List<String> = emptyList(),

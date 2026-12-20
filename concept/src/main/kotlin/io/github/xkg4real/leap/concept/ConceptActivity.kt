@@ -281,7 +281,9 @@ private fun PageBody(c: Concept, active: Boolean) {
         }
     }
     val grouped = route.page.isTab || route.page == Page.MONEY
-    Column(Modifier.fillMaxSize().background(if (grouped) backdrop else paper).then(touch)) {
+    val background = if (LocalGlass.current) Modifier.glassBackground(grouped)
+        else Modifier.background(if (grouped) backdrop else paper)
+    Column(Modifier.fillMaxSize().then(background).then(touch)) {
         AppBar(c)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
             .padding(horizontal = if (grouped) 12.dp else 24.dp)) {
@@ -358,13 +360,16 @@ private fun TabBar(nav: Navigation) {
     val index = tabs.indexOf(nav.current.page)
     val position by animateFloatAsState(weights.take(index).sum(), tween(240), label = "Selected tab")
     val width by animateFloatAsState(weights[index], tween(240), label = "Selected tab width")
+    val glass = LocalGlass.current
+    val bar = if (glass) Modifier.glassSurface(CircleShape, dock = true)
+        else Modifier.shadow(7.dp, CircleShape).background(paper).border(1.dp, line, CircleShape)
+    val selection = if (glass) Modifier.glassSelection(CircleShape) else Modifier.background(sky, CircleShape)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (narrow) 6.dp else 14.dp)
-        .padding(top = 6.dp, bottom = 8.dp).shadow(7.dp, CircleShape).background(paper)
-        .border(1.dp, line, CircleShape).padding(5.dp)) {
+        .padding(top = 6.dp, bottom = 8.dp).then(bar).padding(5.dp)) {
         val cell = maxWidth / weights.sum()
         Box(Modifier.matchParentSize().wrapContentWidth(Alignment.Start)
             .offset { androidx.compose.ui.unit.IntOffset((cell * position).roundToPx(), 0) }
-            .width(cell * width).background(sky, CircleShape))
+            .width(cell * width).then(selection))
         Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { tab ->
                 val selected = tab == nav.current.page

@@ -389,12 +389,16 @@ internal fun Subscriptions(c: Concept) {
     Gap(6)
     Title("내 구독", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     Gap(6)
-    FlowRow(Modifier.fillMaxWidth().selectableGroup().background(line, RoundedCornerShape(26.dp)).padding(4.dp),
+    val shape = RoundedCornerShape(26.dp)
+    val track = if (LocalGlass.current) Modifier.glassSurface(shape) else Modifier.background(line, shape)
+    FlowRow(Modifier.fillMaxWidth().selectableGroup().then(track).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Filter.entries.forEach {
             val selected = filter == it
             val fill by animateColorAsState(if (selected) paper else Color.Transparent, tween(160), label = "Filter")
-            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).background(fill)
+            val selection = if (LocalGlass.current && selected) Modifier.glassSelection(CircleShape)
+                else Modifier.background(fill)
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).then(selection)
                 .selectable(selected, role = Role.Tab) { filter = it }
                 .padding(horizontal = 6.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
                 Text(it.label, style = MaterialTheme.typography.titleSmall, color = if (selected) blue else muted)

@@ -306,6 +306,9 @@ private fun More(c: Concept) {
             LineItem("내 기록으로 돌아가기", "예시 모드 종료", icon = "home", accent = true) { c.resumeLive() }
         }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
+        if (!c.state.demo || c.state.scenario == Scenario.DETECTION) {
+            LineItem("결제 자동 감지", detectionSummary(c), icon = "receipt") { c.open(Page.INSIGHTS) }
+        }
         LineItem("체험 시나리오", if (c.state.demo) c.state.scenario.label else "예시 내역으로 둘러보기",
             icon = "folder") { c.open(Page.SCENARIOS) }
         if (!c.state.demo && LocalContext.current.applicationContext is CollectionLab) {
@@ -379,6 +382,7 @@ private fun Scenarios(c: Concept) {
                 Scenario.NORMAL -> "이번 달 지출과 다음 결제일을 살펴봐요."
                 Scenario.CHARGED -> "해지 후 결제된 건의 문의 초안을 확인해요."
                 Scenario.DISCOVERY -> "새로 찾은 구독을 추적할지 정해요."
+                Scenario.DETECTION -> "예시 알림으로 정기결제, 인상, 중복, 재청구와 AI 절약 제안을 살펴봐요."
             }
             Choice(scenario.label, chosen == scenario, description) { chosen = scenario }
         }
@@ -483,6 +487,11 @@ private fun Privacy(c: Concept) {
         Section("저장한 내역은 이 기기에서만 사용해요")
         Gap(8)
         Note("직접 입력한 정기지출과 해지 기록은 암호화해 저장해요. 계좌를 연결하거나 실제 결제를 조회하지 않아요.")
+        Gap(20)
+        Section("결제 자동 감지는 직접 켤 수 있어요")
+        Gap(8)
+        Note("선택한 금융 앱의 결제 알림에서 서비스, 금액, 시각과 취소 여부를 읽어요. 알림 원문은 저장하지 않아요.")
+        LineItem("감지 설정", icon = "shield") { c.open(Page.DETECTION_SETTINGS) }
         Gap(20)
         Section("AI 대화는 저장하지 않아요")
         Gap(8)

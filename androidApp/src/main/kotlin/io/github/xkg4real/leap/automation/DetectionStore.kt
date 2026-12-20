@@ -1,0 +1,158 @@
+package io.github.xkg4real.leap.automation
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileNotFoundException
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+internal data class DetectionState(
+    val enabled: Boolean = false,
+    val sources: Set<String> = emptySet(),
+    val payments: List<Payment> = emptyList(),
+    val dismissed: Set<String> = emptySet(),
+)
+
+/** 수기 원장과 키·파일을 분리한다. 감지를 초기화해도 수기 기록은 유지된다. */
+internal object DetectionStore {
+    private const val ALIAS = "leap.detection.v1"
+    private const val PROVIDER = "AndroidKeyStore"
+    private const val ALGORITHM = "AES/GCM/NoPadding"
+    private const val IV_BYTES = 12
+    private val revision = MutableStateFlow(0L)
+    val changes: StateFlow<Long> = revision.asStateFlow()
+
+    private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "detection.v1"))
+
+    private fun keyStore() = KeyStore.getInstance(PROVIDER).apply { load(null) }
+
+    private fun key(create: Boolean): SecretKey {
+        val existing = keyStore().getKey(ALIAS, null)
+        if (existing is SecretKey) return existing
+        check(create && existing == null)
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
+        generator.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build(),
+        )
+        return generator.generateKey()
+    }
+
+    @Synchronized
+    fun read(context: Context): DetectionState {
+        val file = file(context)
+        val bytes = try {
+            file.readFully()
+        } catch (e: FileNotFoundException) {
+            // 구형 Android에서는 중단된 쓰기를 복구할 때 백업 파일만 남을 수 있다.
+            if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) throw e
+            return DetectionState()
+        }
+        require(bytes.size >= IV_BYTES + 16)
+        val cipher = Cipher.getInstance(ALGORITHM)
+        cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes, 0, IV_BYTES))
+        val raw = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
+        return decode(JSONObject(raw.decodeToString(throwOnInvalidSequence = true)))
+    }
+
+    // 수신 서비스와 화면이 같은 잠금 안에서 최신 상태를 읽고 변경한다.
+    @Synchronized
+    fun update(context: Context, transform: (DetectionState) -> DetectionState): DetectionState {
+        val before = read(context)
+        val after = transform(before)
+        if (before == after) return before
+
+        val file = file(context)
+        val cipher = Cipher.getInstance(ALGORITHM)
+        cipher.init(Cipher.ENCRYPT_MODE, key(!file.baseFile.exists()))
+        check(cipher.iv.size == IV_BYTES)
+        val encrypted = cipher.iv + cipher.doFinal(encode(after).toString().encodeToByteArray())
+        val output = file.startWrite()
+        try {
+            output.write(encrypted)
+            file.finishWrite(output)
+        } catch (e: Exception) {
+            file.failWrite(output)
+            throw e
+        }
+        // 일부 기기에서는 최종 파일 교체 실패가 로그에만 남는다.
+        check(file.readFully().contentEquals(encrypted))
+        revision.value++
+        return after
+    }
+
+    /** 사용자가 삭제를 확인한 뒤에만 호출한다. 손상된 파일도 복호화 없이 지울 수 있다. */
+    @Synchronized
+    fun clear(context: Context) {
+        val file = file(context)
+        file.delete()
+        check(!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists() &&
+            !File(file.baseFile.path + ".new").exists())
+        try {
+            val store = keyStore()
+            if (store.containsAlias(ALIAS)) store.deleteEntry(ALIAS)
+        } finally {
+            // 키 보관소가 일시적으로 잠겨도 화면은 삭제된 상태를 반영한다.
+            revision.value++
+        }
+    }
+
+    // 알림 객체, 원문, 발신자, 알림 키는 저장하지 않는다.
+    private fun encode(state: DetectionState): JSONObject {
+        val payments = JSONArray()
+        for (item in state.payments) {
+            payments.put(
+                JSONObject().put("id", item.id)
+                    .put("merchant", item.merchantId)
+                    .put("amount", item.amount)
+                    .put("day", item.day)
+                    .put("at", item.atMillis)
+                    .put("cancelled", item.cancelled),
+            )
+        }
+        return JSONObject().put("version", 1)
+            .put("enabled", state.enabled)
+            .put("sources", JSONArray(state.sources))
+            .put("payments", payments)
+            .put("dismissed", JSONArray(state.dismissed))
+    }
+
+    private fun decode(data: JSONObject): DetectionState {
+        require(data.getInt("version") == 1)
+        fun strings(name: String): Set<String> {
+            val values = data.getJSONArray(name)
+            return buildSet { for (index in 0 until values.length()) add(values.getString(index)) }
+        }
+        val payments = data.getJSONArray("payments")
+        return DetectionState(
+            enabled = data.getBoolean("enabled"),
+            sources = strings("sources"),
+            payments = List(payments.length()) { index ->
+                val entry = payments.getJSONObject(index)
+                Payment(
+                    id = entry.getString("id"),
+                    merchantId = entry.getString("merchant"),
+                    amount = entry.getInt("amount"),
+                    day = entry.getLong("day"),
+                    atMillis = entry.getLong("at"),
+                    cancelled = entry.getBoolean("cancelled"),
+                )
+            },
+            dismissed = strings("dismissed"),
+        )
+    }
+}

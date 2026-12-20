@@ -44,6 +44,13 @@ class IntentModelTest {
             "계좌 이체 부탁해", "카드번호가 뭐예요?", "휴대폰 사도 돼?", "Spotify Premium", "얼마야?")
     }
 
+    @Test fun supportsNotificationReviewAndSavingsWithoutAcceptingActions() {
+        expect(INSIGHTS, "통신비 가격 인상", "가격 인상된 구독 있어?", "구독료 인상", "정기결제 감지 내역 보여줘", "이번 달 감지 내역")
+        expect(INQUIRY, "이번 달 중복 결제 있어?", "해지 후 재청구 있어?", "재청구 문의 문구")
+        expect(SAVINGS, "고정비 절약 방법", "넷플릭스 절약 방법")
+        expect(UNKNOWN, "중복 결제 환불해줘", "정기결제 취소해줘", "해지 후 재청구 결제 막아줘", "정기결제 감지 꺼줘")
+    }
+
     @Test fun rejectsFinancialActionsAndInvestmentAdviceEvenWithRelevantPhrases() {
         expect(UNKNOWN, "구독료로 주식 추천해줘", "이번 달 정기지출 투자 종목", "코인 매수할까?",
             "넷플릭스 구독 해지해 줘", "챗GPT 취소해 주세요", "재결제 문의 문구 보내줘",

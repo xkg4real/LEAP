@@ -1,6 +1,9 @@
 package io.github.xkg4real.leap.concept
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import io.github.xkg4real.leap.automation.DetectionState
+import io.github.xkg4real.leap.automation.Signal
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.app.Application
@@ -21,6 +24,7 @@ import java.time.LocalDate
 
 internal enum class Scenario(val label: String) {
     FIRST("처음 사용"), NORMAL("일반 사용"), CHARGED("재결제 발생"), DISCOVERY("자동 탐지 후보"),
+    DETECTION("결제 감지 체험"),
 }
 
 internal enum class DisplayMode(val label: String) {
@@ -55,6 +59,7 @@ internal data class ConceptUiState(
     val log: List<String> = emptyList(),
     val documents: Set<String> = emptySet(),
     val applied: Boolean = false,
+    val exampleDetection: DetectionState = DetectionState(),
 ) {
     // 수기 해지 기록에는 금액이 없다. 등록된 정기지출만 합산한다.
     val total = expenses.sumOf { it.amount }
@@ -97,7 +102,9 @@ private object Examples {
             Scenario.NORMAL -> listOf(chat.copy(dueDay = today + 7))
             Scenario.CHARGED -> listOf(chat.recordResult(Outcome.CHARGED, today), netflix.copy(dueDay = today + 4))
             Scenario.DISCOVERY -> listOf(chat, netflix)
+            Scenario.DETECTION -> listOf(chat)
         },
+        exampleDetection = if (scenario == Scenario.DETECTION) detectionExample(today) else DetectionState(),
     )
 }
 
@@ -123,6 +130,20 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     var error by mutableStateOf<String?>(null)
     private var lastCandidate: Expense? = null
     private var syncVersion = 0
+
+    val detection = DetectionController(app, app?.let { viewModelScope })
+    val journal get() = if (state.demo) state.exampleDetection else detection.data
+    val signals by derivedStateOf { detectedSignals(state, journal) }
+
+    fun dismiss(signal: Signal) {
+        if (state.demo) state = state.copy(exampleDetection = journal.copy(dismissed = journal.dismissed + signal.id))
+        else detection.dismiss(signal)
+    }
+
+    fun restoreSignals() {
+        if (state.demo) state = state.copy(exampleDetection = journal.copy(dismissed = emptySet()))
+        else detection.restore()
+    }
 
     init { if (app != null) load() }
 
@@ -156,6 +177,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         val day = LocalDate.now().toEpochDay()
         if (state.today != day) {
             state = state.copy(today = day)
+            detection.retry()
             syncReminders()
         }
     }
@@ -224,7 +246,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     }
 
     fun saveExpense(expense: Expense, done: () -> Unit) {
-        if (state.demo) return
+        if (state.demo && state.scenario != Scenario.DETECTION) return
         val costs = state.expenses.filterNot { it.id == expense.id } + expense
         commit(state.copy(expenses = costs.sortedBy { it.day }), "${expense.name} 정기지출 저장", done)
     }

@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.xkg4real.leap.assistant.*
+import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +66,7 @@ private fun AssistantLink.label() = when (this) {
     AssistantLink.Monthly -> "정기지출 보기"
     AssistantLink.Subscriptions -> "구독 보기"
     AssistantLink.Fixed -> "고정비 보기"
+    AssistantLink.Insights -> "감지 내역 보기"
 }
 
 /** Host owns navigation and insets. Messages are scoped to this screen, never saved in a Bundle. */
@@ -77,13 +79,15 @@ fun AssistantScreen(
     modifier: Modifier = Modifier,
     samples: List<SampleCharge>? = null,
     demo: Boolean = samples != null,
+    signals: List<Signal> = emptyList(),
 ) {
     val colors = MaterialTheme.colorScheme
     val spending = samples != null
-    val engine = remember(records, today, samples, demo) { Assistant(records, today, samples, demo) }
+    val engine = remember(records, today, samples, demo, signals) { Assistant(records, today, samples, demo, signals) }
     var generation by remember { mutableIntStateOf(0) }
-    // Changing the source or clearing the conversation also cancels work on old messages.
-    key(engine, generation) {
+    // A new receipt must not erase a question in progress. Each send captures the
+    // latest engine. Clearing, changing modes or replacing the ledger resets the chat.
+    key(records, today, samples, demo, generation) {
         var input by remember { mutableStateOf("") }
         var pending by remember { mutableStateOf(false) }
         val history = remember { mutableStateListOf<Turn>() }
@@ -143,7 +147,7 @@ fun AssistantScreen(
                             lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
                         ), textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
                 }
-                if (history.isEmpty()) Welcome(spending, charged, demo, ::send)
+                if (history.isEmpty()) Welcome(spending, charged, demo, signals.isNotEmpty(), ::send)
                 history.forEachIndexed { index, turn ->
                     key(turn) {
                         val latest = index == history.lastIndex
@@ -248,12 +252,13 @@ private fun Symbol(mark: Mark) {
 private fun fixedQuestion(demo: Boolean) = if (demo) "고정비가 왜 늘었어?" else "이번 달 고정비 얼마야?"
 
 @Composable
-private fun Welcome(spending: Boolean, charged: Boolean, demo: Boolean, send: (String) -> Unit) {
+private fun Welcome(spending: Boolean, charged: Boolean, demo: Boolean, hasSignals: Boolean, send: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val prompts = buildList {
         if (charged) add(Mark.Message to "재결제 문의 문구 써줘")
+        if (spending) add(Mark.Wallet to "이번 달 정기지출 얼마야?")
+        if (hasSignals || (spending && !demo)) add(Mark.Chart to "지출을 줄이려면?")
         if (spending) {
-            add(Mark.Wallet to "이번 달 정기지출 얼마야?")
             add(Mark.Calendar to "다음 결제는 언제야?")
             add(Mark.Chart to fixedQuestion(demo))
         }
@@ -297,6 +302,10 @@ private fun Related(turn: Turn, spending: Boolean, charged: Boolean, demo: Boole
     val review = if (charged) "재결제 문의 문구 써줘" else "해지 방법 알려줘"
     val suggestions = when {
         !spending -> listOf("오늘 확인할 구독은?", review, "내 해지 기록 보여줘")
+        turn.reply.link == AssistantLink.Insights ->
+            listOf("정기결제 감지 내역 보여줘", "가격 인상된 구독 있어?", "중복 결제 있어?")
+        !demo && turn.reply.link == AssistantLink.Monthly ->
+            listOf("다음 결제는 언제야?", "지출을 줄이려면?", "정기결제 감지 내역 보여줘")
         turn.reply.link == AssistantLink.Monthly -> listOf("다음 결제는 언제야?", fixedQuestion(demo), "구독료는 얼마야?")
         turn.reply.link == AssistantLink.Records || turn.reply.link is AssistantLink.Review ->
             listOf(review, "오늘 확인할 구독은?", "다음 결제는 언제야?")

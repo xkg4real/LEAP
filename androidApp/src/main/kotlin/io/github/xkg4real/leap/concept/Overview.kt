@@ -59,6 +59,7 @@ private fun FirstHome(c: Concept) {
         Gap(20)
         AddExpense(c)
     }
+    DetectionHome(c)
     Gap(12)
     Panel {
         Section("구독 해지 안내")
@@ -147,6 +148,7 @@ internal fun Home(c: Concept) {
         Gap(12)
         SpendSummary(c, link = true)
     }
+    DetectionHome(c)
     if (state.demo && state.candidate != null) CandidatePanel(c)
     if (due.isNotEmpty() && charged.isNotEmpty()) {
         Gap(12)
@@ -534,7 +536,8 @@ internal fun Subscriptions(c: Concept) {
                         }
                     }
                 }
-                if (state.demo && state.candidate != null) CandidatePanel(c)
+                DetectionHome(c)
+    if (state.demo && state.candidate != null) CandidatePanel(c)
             } else {
                 Panel(top = 14, bottom = 14) {
                     if (rows.isEmpty()) Note(if (selected == Filter.COMPLETE) "아직 확인을 마친 기록이 없어요."
@@ -592,6 +595,10 @@ internal fun ActivityFeed(c: Concept) {
     Title("결제 알림")
     Gap(14)
     if (!c.state.demo) {
+        if (c.vm.signals.isNotEmpty()) {
+            LineItem("결제 자동 감지", detectionSummary(c), icon = "shield") { c.open(Page.INSIGHTS) }
+            Gap(12)
+        }
         val today = c.state.thisMonth.filter { it.day == c.state.dayOfMonth }
         if (today.isNotEmpty()) {
             Panel {

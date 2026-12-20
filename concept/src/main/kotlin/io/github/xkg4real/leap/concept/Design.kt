@@ -2,7 +2,9 @@ package io.github.xkg4real.leap.concept
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -24,44 +26,60 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.xkg4real.leap.followup.Stage
+import kotlinx.coroutines.flow.first
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val light = lightColorScheme(
-    primary = Color(0xFF176B59), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE1F2EC), onPrimaryContainer = Color(0xFF135543),
-    secondary = Color(0xFF176B59), secondaryContainer = Color(0xFFDAEEE6),
-    surface = Color.White, onSurface = Color(0xFF192320),
-    onSurfaceVariant = Color(0xFF56645F), surfaceVariant = Color(0xFFF3F6F4),
-    outline = Color(0xFF778580), outlineVariant = Color(0xFFE4EAE7),
-    surfaceContainerLow = Color.White, surfaceContainerHigh = Color.White,
-    background = Color.White, onBackground = Color(0xFF192320),
-    error = Color(0xFFB33728), tertiary = Color(0xFF92500C),
+    primary = Color(0xFF1761D3), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE7F0FF), onPrimaryContainer = Color(0xFF124C9E),
+    secondary = Color(0xFF00765F), secondaryContainer = Color(0xFFDAF6EE),
+    surface = Color.White, onSurface = Color(0xFF191F28),
+    onSurfaceVariant = Color(0xFF5F6978), surfaceVariant = Color(0xFFEFF2F6),
+    outline = Color(0xFF818C99), outlineVariant = Color(0xFFE7EAF0),
+    surfaceContainerLow = Color(0xFFF2F4F7), surfaceContainerHigh = Color.White,
+    background = Color(0xFFF2F4F7), onBackground = Color(0xFF191F28),
+    error = Color(0xFFC13346), tertiary = Color(0xFFA45C00),
 )
 private val dark = darkColorScheme(
-    primary = Color(0xFF91DBC4), onPrimary = Color(0xFF12251F),
-    primaryContainer = Color(0xFF173E34), onPrimaryContainer = Color(0xFFA4E3CB),
-    secondary = Color(0xFF91DBC4), secondaryContainer = Color(0xFF1C4136),
-    surface = Color(0xFF121815), onSurface = Color(0xFFF1F6F3),
-    onSurfaceVariant = Color(0xFFBCC8C3), surfaceVariant = Color(0xFF202B26),
-    outline = Color(0xFF8D9C94), outlineVariant = Color(0xFF34413B),
-    surfaceContainerLow = Color(0xFF1B2421), surfaceContainerHigh = Color(0xFF202B26),
-    background = Color(0xFF121815), onBackground = Color(0xFFF1F6F3),
-    error = Color(0xFFFFB4A7), tertiary = Color(0xFFF6C582),
+    primary = Color(0xFF75AEFF), onPrimary = Color(0xFF071933),
+    primaryContainer = Color(0xFF212F49), onPrimaryContainer = Color(0xFFABCFFF),
+    secondary = Color(0xFF54D9B4), secondaryContainer = Color(0xFF183D36),
+    surface = Color(0xFF1C1D21), onSurface = Color(0xFFF4F5F7),
+    onSurfaceVariant = Color(0xFFA7ACB8), surfaceVariant = Color(0xFF2B2D34),
+    outline = Color(0xFF8C929D), outlineVariant = Color(0xFF33363C),
+    surfaceContainerLow = Color(0xFF101114), surfaceContainerHigh = Color(0xFF26282F),
+    background = Color(0xFF101114), onBackground = Color(0xFFF4F5F7),
+    error = Color(0xFFFF7886), tertiary = Color(0xFFFFBC62),
 )
 
+internal val backdrop: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainerLow
+internal val mint: Color @Composable get() = MaterialTheme.colorScheme.secondary
+internal val sky: Color @Composable get() = MaterialTheme.colorScheme.primaryContainer
 internal val ink: Color @Composable get() = MaterialTheme.colorScheme.onSurface
 internal val paper: Color @Composable get() = MaterialTheme.colorScheme.surface
 internal val muted: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
-internal val teal: Color @Composable get() = MaterialTheme.colorScheme.primary
+internal val blue: Color @Composable get() = MaterialTheme.colorScheme.primary
 internal val wash: Color @Composable get() = MaterialTheme.colorScheme.surfaceVariant
 internal val line: Color @Composable get() = MaterialTheme.colorScheme.outlineVariant
 internal val danger: Color @Composable get() = MaterialTheme.colorScheme.error
 internal val amber: Color @Composable get() = MaterialTheme.colorScheme.tertiary
 internal val compact: Boolean @Composable get() =
     LocalWindowInfo.current.containerSize.width / LocalDensity.current.density / LocalDensity.current.fontScale < 295f
+
+internal val roomy: Boolean @Composable get() =
+    LocalWindowInfo.current.containerSize.width / LocalDensity.current.density / LocalDensity.current.fontScale >= 360f
+
+@Composable
+internal fun Stage.tone() = when (this) {
+    Stage.CHARGED -> danger
+    Stage.NO_CHARGE, Stage.RESOLVED -> mint
+    Stage.UPCOMING -> muted
+    Stage.DUE -> blue
+}
 
 private val pretendard = FontFamily(
     listOf(400, 500, 600, 700, 800).map { weight ->
@@ -121,14 +139,44 @@ internal fun Symbol(name: String, size: Int = 22, tint: Color = ink) {
     Icon(painterResource(glyph(name)), null, Modifier.size(size.dp), tint = tint)
 }
 
+/** Group related rows on one surface, keeping the whole row as the touch target. */
 @Composable
-internal fun Mark(name: String, size: Int = 40) {
-    Box(Modifier.joinMark().size(size.dp).background(wash, RoundedCornerShape((size * .34f).dp)),
-        contentAlignment = Alignment.Center) { Symbol(name, (size * .56f).toInt()) }
+internal fun Panel(
+    top: Int = 20, bottom: Int = 12, onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    val source = remember { MutableInteractionSource() }
+    val press = if (onClick != null) Modifier.pressScale(source) else Modifier
+    val tap = if (onClick != null) Modifier.clickable(
+        interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick,
+    ) else Modifier
+    Column(Modifier.fillMaxWidth().then(press).clip(shape).background(paper).then(tap)
+        .padding(horizontal = if (compact) 16.dp else 20.dp).padding(top = top.dp, bottom = bottom.dp),
+        content = content)
 }
 
 @Composable
-private fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
+internal fun Mark(name: String, size: Int = 42) {
+    val brand = brandIcon(name)
+    val tone = when (name) {
+        "check", "done", "shield", "insurance" -> mint
+        "power", "bell", "folder" -> amber
+        "gift" -> danger
+        else -> blue
+    }
+    val tile = brand?.background ?: tone.copy(alpha = .13f)
+    val shape = RoundedCornerShape((size * .36f).dp)
+    val edge = if (tile == Color.White && paper == Color.White) Modifier.border(1.dp, line, shape) else Modifier
+    Box(Modifier.joinMark().size(size.dp).background(tile, shape).then(edge),
+        contentAlignment = Alignment.Center) {
+        if (brand == null) Symbol(name, (size * .55f).toInt(), tone)
+        else Image(painterResource(brand.resource), null, Modifier.size((size * brand.scale).dp))
+    }
+}
+
+@Composable
+internal fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) .98f else 1f, tween(60), label = "Press")
     return graphicsLayer { scaleX = scale; scaleY = scale }
@@ -137,33 +185,42 @@ private fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
 @Composable
 internal fun LineItem(
     title: String, subtitle: String? = null, value: String? = null, icon: String? = null,
-    accent: Boolean = false, onClick: (() -> Unit)? = null,
+    accent: Boolean = false, valueColor: Color = if (accent) blue else ink,
+    leading: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
     val target = if (onClick != null) Modifier.pressScale(source)
         .clip(RoundedCornerShape(10.dp))
         .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick)
     else Modifier
-    val stacked = compact || (value != null && title.length + value.length > 25)
-    val color = if (accent) teal else ink
-    Row(Modifier.fillMaxWidth().then(target).heightIn(min = 68.dp).padding(vertical = 9.dp),
+    val stacked = compact || (value != null && title.length + value.length > 24)
+    val action = accent && onClick != null && value != null
+    // The date rail spans the full row, even when a service name wraps.
+    val railHeight = if (leading != null) Modifier.height(IntrinsicSize.Min) else Modifier
+    Row(Modifier.fillMaxWidth().then(target).heightIn(min = 68.dp).then(railHeight),
         verticalAlignment = Alignment.CenterVertically) {
+        leading?.invoke()
         if (icon != null) {
-            Mark(icon)
-            Gap(13)
+            Mark(icon, size = if (leading == null) 42 else 38)
+            Gap(if (leading == null) 12 else 9)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, modifier = Modifier.joinName(), style = type.titleMedium, color = ink)
             if (!subtitle.isNullOrEmpty()) Note(subtitle)
-            if (value != null && stacked) Text(value, style = type.titleSmall, color = color)
+            if (value != null && stacked) Text(value, style = type.titleSmall, color = valueColor)
         }
         if (value != null && !stacked) {
             Gap(8)
-            Text(value, style = if (accent) type.titleSmall else type.titleMedium, color = color)
+            if (action) {
+                val fill = if (valueColor == blue) sky else valueColor.copy(alpha = .12f)
+                Text(value, style = type.titleSmall, color = valueColor,
+                    modifier = Modifier.background(fill, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 13.dp, vertical = 8.dp))
+            } else Text(value, style = type.titleMedium, color = valueColor)
         }
-        if (onClick != null) {
+        if (onClick != null && !action) {
             Gap(4)
-            Symbol("next", 17, if (accent) teal else muted)
+            Symbol("next", 17, if (accent) blue else muted)
         }
     }
 }
@@ -171,7 +228,7 @@ internal fun LineItem(
 @Composable
 internal fun Primary(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    Button(onClick = onClick, enabled = enabled, interactionSource = source, shape = RoundedCornerShape(14.dp),
+    Button(onClick = onClick, enabled = enabled, interactionSource = source, shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).pressScale(source)) {
         Text(text, style = type.titleMedium)
     }
@@ -180,15 +237,16 @@ internal fun Primary(text: String, enabled: Boolean = true, onClick: () -> Unit)
 @Composable
 internal fun Secondary(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    OutlinedButton(onClick = onClick, enabled = enabled, interactionSource = source,
-        shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+    FilledTonalButton(onClick = onClick, enabled = enabled, interactionSource = source,
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = wash, contentColor = ink),
+        shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .pressScale(source)) { Text(text, style = type.titleMedium, color = if (enabled) ink else muted) }
 }
 
 @Composable
 internal fun TextAction(text: String, danger: Boolean = false, onClick: () -> Unit) {
     TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
-        Text(text, color = if (danger) MaterialTheme.colorScheme.error else teal, style = type.titleSmall)
+        Text(text, color = if (danger) MaterialTheme.colorScheme.error else blue, style = type.titleSmall)
     }
 }
 
@@ -209,7 +267,13 @@ internal fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onCha
 @Composable
 internal fun HeroAmount(amount: Int, initial: Int = amount) {
     var displayed by remember { mutableIntStateOf(initial) }
-    LaunchedEffect(amount) { displayed = amount }
+    val page = LocalMotion.current?.visibility?.transition
+    LaunchedEffect(amount) {
+        if (displayed != amount && page != null) {
+            snapshotFlow { page.currentState }.first { it != EnterExitState.PreEnter }
+        }
+        displayed = amount
+    }
     val label = won(displayed)
     if (compact) {
         Text(label, style = type.headlineMedium, color = ink)

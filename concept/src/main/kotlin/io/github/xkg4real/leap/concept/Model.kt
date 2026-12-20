@@ -17,6 +17,10 @@ internal enum class DisplayMode(val label: String) {
     SYSTEM("기기 설정"), LIGHT("라이트"), DARK("다크"),
 }
 
+internal enum class Bank(val id: String, val label: String) {
+    HANA("hana", "하나은행"),
+}
+
 internal data class Expense(
     val id: String,
     val name: String,
@@ -24,6 +28,7 @@ internal data class Expense(
     val day: Int,
     val fixed: Boolean = false,
     val previous: Int = amount,
+    val autoDebit: Bank? = null,
 )
 
 internal data class ConceptUiState(
@@ -41,7 +46,7 @@ internal data class ConceptUiState(
 ) {
     // 수기 해지 기록에는 금액이 없다. 사용자가 추적하는 월별 예시 명세만 합산한다.
     val total = expenses.sumOf { it.amount }
-    private val dayOfMonth = LocalDate.ofEpochDay(today).dayOfMonth
+    val dayOfMonth = LocalDate.ofEpochDay(today).dayOfMonth
     val paid = expenses.filter { it.day <= dayOfMonth }.sumOf { it.amount }
     val planned = total - paid
     val bills = expenses.filter { it.fixed }.sumOf { it.amount }
@@ -55,7 +60,7 @@ private object Examples {
         Expense("mobile", "통신비", 24_000, 5, fixed = true, previous = 26_000),
         Expense("youtube", "YouTube Premium", 18_000, 8),
         Expense("insurance", "보험료", 15_000, 14, fixed = true),
-        Expense("power", "전기요금", 30_000, 22, fixed = true, previous = 24_000),
+        Expense("power", "전기요금", 30_000, 22, fixed = true, previous = 24_000, autoDebit = Bank.HANA),
         Expense("claude", "Claude", 9_000, 25),
     )
     private val spotify = Expense("spotify", "Spotify Premium", 10_900, 15)

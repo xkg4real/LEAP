@@ -14,16 +14,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.followup.*
-import java.time.LocalDate
 
-private val ConceptUiState.day get() = LocalDate.ofEpochDay(today).dayOfMonth
-private val ConceptUiState.upcoming get() = expenses.filter { it.day > day }.sortedBy { it.day }
+private val ConceptUiState.upcoming get() = expenses.filter { it.day > dayOfMonth }.sortedBy { it.day }
 private val ConceptUiState.tracked get() = expenses.filterNot { it.fixed }.sortedBy { it.day }
 private fun Concept.openExpense(item: Expense) = open(if (item.fixed) Page.BILL else Page.SUB, item.id)
 
@@ -34,85 +34,82 @@ internal fun Home(c: Concept) {
     val charged = state.records.filter { it.outcome == Outcome.CHARGED }
     val next = state.upcoming.firstOrNull()
     val upcomingReview = state.records.filter { it.stage(state.today) == Stage.UPCOMING }.minByOrNull { it.dueDay }
-    Gap(18)
-    when {
-        due.isNotEmpty() -> {
-            Text(buildAnnotatedString {
-                append("오늘 확인할 구독이\n")
-                withStyle(SpanStyle(color = teal)) { append("${due.size}개") }
-                append(" 있어요")
-            }, color = ink, style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.semantics { heading() })
-            Gap(12)
-            due.forEach { ReviewRow(c, it) }
-        }
-        charged.isNotEmpty() -> {
-            Title("해지 후 결제된 내역이\n${charged.size}건 있어요")
-            Gap(12)
-            charged.forEach { ReviewRow(c, it) }
-        }
-        next != null -> {
-            Title("다음 결제는 ${next.day}일이에요")
-            Gap(8)
-            ExpenseRow(c, next)
-        }
-        upcomingReview != null -> {
-            Title("다음 결제 확인일은\n${date(upcomingReview.dueDay)}이에요")
-            Gap(8)
-            ReviewRow(c, upcomingReview)
-        }
-        else -> {
-            Title("어떤 구독을\n해지하고 싶나요?")
-            Gap(10)
-            Note("결제처별 해지 방법을 보고, 다음 결제일에 다시 청구됐는지 확인해 보세요.")
-            Gap(18)
-            subscriptionServices.forEach { item ->
-                LineItem(item.name, icon = item.id) { c.open(Page.SERVICES, item.id) }
+    Gap(6)
+    Panel {
+        when {
+            due.isNotEmpty() -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(buildAnnotatedString {
+                        append("오늘 확인할 구독이\n")
+                        withStyle(SpanStyle(color = blue)) { append("${due.size}개") }
+                        append(" 있어요")
+                    }, color = ink, style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.weight(1f).semantics { heading() })
+                    if (roomy) CalendarMark(state.dayOfMonth)
+                }
+                Gap(12)
+                due.forEach { ReviewRow(c, it) }
             }
-            Gap(12)
-            Rule()
-            Gap(20)
-            Note("이 화면은 가상의 날짜와 금액을 사용해요. 금융 계정이나 결제 알림에 접근하지 않아요.")
+            charged.isNotEmpty() -> {
+                Title("해지 신청 후 확인한 결제가\n${charged.size}건 있어요")
+                Gap(12)
+                charged.forEach { ReviewRow(c, it) }
+            }
+            next != null -> {
+                Title("다음 결제는 ${next.day}일이에요")
+                Gap(8)
+                ExpenseRow(c, next)
+            }
+            upcomingReview != null -> {
+                Title("다음 결제 확인일은\n${date(upcomingReview.dueDay)}이에요")
+                Gap(8)
+                ReviewRow(c, upcomingReview)
+            }
+            else -> {
+                Title("어떤 구독을\n해지하고 싶나요?")
+                Gap(10)
+                Note("결제처별 해지 방법을 보고, 다음 결제일에 다시 청구됐는지 확인해 보세요.")
+                Gap(18)
+                subscriptionServices.forEach { item ->
+                    LineItem(item.name, icon = item.id) { c.open(Page.SERVICES, item.id) }
+                }
+                Gap(12)
+                Rule()
+                Gap(20)
+                Note("이 화면은 가상의 날짜와 금액을 사용해요. 금융 계정이나 결제 알림에 접근하지 않아요.")
+                Gap(8)
+            }
         }
     }
     if (state.expenses.isNotEmpty()) {
-        Gap(17)
-        Rule()
-        Gap(23)
+        Gap(12)
         SpendSummary(c, link = true)
     }
-    if (state.candidate != null) {
-        Gap(24)
-        Rule()
-        Gap(22)
-        Section("새로 발견한 정기결제")
-        Gap(4)
-        CandidateRow(c)
-    }
+    if (state.candidate != null) CandidatePanel(c)
     if (due.isNotEmpty() && charged.isNotEmpty()) {
-        Gap(22)
-        Section("문의 진행 중")
-        charged.forEach { ReviewRow(c, it) }
+        Gap(12)
+        Panel {
+            Section("추가 결제 확인")
+            charged.forEach { ReviewRow(c, it) }
+        }
     }
     val later = if (due.isEmpty() && charged.isEmpty()) state.upcoming.drop(1) else state.upcoming
     if (later.isNotEmpty()) {
-        Gap(20)
-        Rule()
-        Gap(22)
-        Section("앞으로 나갈 돈")
-        Gap(4)
-        later.forEach { ExpenseRow(c, it) }
+        Gap(12)
+        Schedule(c, "앞으로 나갈 돈", later)
     }
     if (upcomingReview != null && state.expenses.isNotEmpty()) {
-        Gap(24)
-        Section("다음 명세서 확인")
-        ReviewRow(c, upcomingReview)
+        Gap(12)
+        Panel {
+            Section("다음 명세서 확인")
+            ReviewRow(c, upcomingReview)
+        }
     }
     if (state.expenses.isNotEmpty() || state.records.isNotEmpty()) {
-        Gap(20)
+        Gap(16)
         Secondary("해지 방법 찾기") { c.open(Page.SERVICES) }
     }
-    Gap(28)
+    Gap(18)
 }
 
 @Composable
@@ -123,7 +120,8 @@ private fun ReviewRow(c: Concept, record: FollowUp) {
         state.today - 1 -> "어제"
         else -> date(record.dueDay)
     }
-    val caption = when (record.stage(state.today)) {
+    val stage = record.stage(state.today)
+    val caption = when (stage) {
         Stage.DUE -> "확인"
         Stage.CHARGED -> "문의 초안"
         Stage.UPCOMING -> "확인 예정"
@@ -132,52 +130,98 @@ private fun ReviewRow(c: Concept, record: FollowUp) {
     }
     val channel = if (record.channel == BillingChannel.WEB) "직접 결제" else record.channel.label
     CompositionLocalProvider(LocalMarkKey provides "review-${record.id}") {
-        LineItem(record.service.name, "$whenDue · $channel", caption, record.serviceId, accent = true) {
+        LineItem(record.service.name, "$whenDue · $channel", caption, record.serviceId, accent = true, valueColor = stage.tone()) {
             c.open(Page.REVIEW, record.id)
         }
     }
 }
 
 @Composable
-private fun ExpenseRow(c: Concept, item: Expense) {
-    val paid = item.day <= c.state.day
-    val caption = "12월 ${item.day}일 · " + if (paid) "결제" else "예정"
-    LineItem(item.name, caption, won(item.amount), item.id) { c.openExpense(item) }
+private fun ExpenseRow(c: Concept, item: Expense, dayMarker: (@Composable () -> Unit)? = null) {
+    val showDay = dayMarker == null
+    val paid = item.day <= c.state.dayOfMonth
+    val caption = buildList {
+        if (showDay) add("12월 ${item.day}일")
+        add(item.autoDebit?.let { "${it.label} 자동이체" } ?: when {
+            !showDay -> if (item.fixed) "고정비" else "구독료"
+            paid -> "결제"
+            else -> "예정"
+        })
+    }.joinToString(" · ")
+    LineItem(item.name, caption, won(item.amount), item.autoDebit?.id ?: item.id, leading = dayMarker) { c.openExpense(item) }
+}
+
+@Composable
+private fun Schedule(c: Concept, title: String, items: List<Expense>) {
+    Panel {
+        Section(title)
+        Gap(8)
+        val rail = line
+        items.forEachIndexed { index, item ->
+            if (!roomy) ExpenseRow(c, item)
+            else ExpenseRow(c, item) {
+                val upcoming = item.day > c.state.dayOfMonth
+                Box(Modifier.width(38.dp).fillMaxHeight().drawBehind {
+                    val x = size.width / 2
+                    val start = if (index == 0) center.y else 0f
+                    val end = if (index == items.lastIndex) center.y else size.height
+                    drawLine(rail, Offset(x, start), Offset(x, end), 2.dp.toPx())
+                }, contentAlignment = Alignment.Center) {
+                    Text("${item.day}일", color = if (upcoming) blue else muted,
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().background(if (upcoming) sky else wash,
+                            RoundedCornerShape(12.dp)).padding(vertical = 7.dp))
+                }
+                Gap(8)
+            }
+        }
+    }
 }
 
 @Composable
 private fun SpendSummary(c: Concept, link: Boolean) {
     val state = c.state
-    val ratio by animateFloatAsState(if (state.total == 0) 0f else state.paid.toFloat() / state.total,
-        tween(320, easing = FastOutSlowInEasing), label = "Paid")
-    val clickable = if (link) Modifier.clickable(role = Role.Button, onClickLabel = "월별 내역 보기") {
-        c.open(Page.MONEY)
-    } else Modifier
-    Column(Modifier.fillMaxWidth().then(clickable)) {
+    Panel(bottom = 20, onClick = if (link) ({ c.open(Page.MONEY) }) else null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (link) "이번 달 정기지출" else "12월 정기지출", color = muted,
-                style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            if (link) Symbol("next", 18, muted)
+            Text(if (link) "이번 달 정기지출" else "12월 정기지출", color = ink,
+                style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (link) Symbol("next", 19, muted)
         }
-        Gap(3)
+        Gap(4)
         HeroAmount(state.total)
-        Gap(17)
-        Row(Modifier.fillMaxWidth().height(10.dp)) {
-            if (ratio > 0f) Box(Modifier.weight(ratio).fillMaxHeight().background(teal, CircleShape))
-            if (ratio in 0.001f..0.999f) Gap(4)
-            if (ratio < 1f) Box(Modifier.weight(1f - ratio).fillMaxHeight()
-                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape))
-        }
-        Gap(10)
+        Gap(16)
+        val paid = Color(0xFF4287F8)
+        val planned = Color(0xFF34C5A2)
+        SplitBar(listOf(state.paid to paid, state.planned to planned))
+        Gap(12)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Note("결제  ${won(state.paid)}", Modifier.padding(end = 12.dp), color = teal)
-            Note("예정  ${won(state.planned)}")
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Legend(paid, "결제", state.paid)
+            Legend(planned, "예정", state.planned)
         }
-        Gap(20)
-        Breakdown("구독료", state.subscriptions)
-        Gap(10)
-        Breakdown("고정비", state.bills)
+    }
+}
+
+@Composable
+private fun SplitBar(parts: List<Pair<Int, Color>>) {
+    Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(wash),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        parts.forEach { (amount, color) ->
+            val share by animateFloatAsState(amount.toFloat(), tween(320), label = "Share")
+            if (share > 0f) Spacer(Modifier.weight(share).fillMaxHeight().background(color, RoundedCornerShape(3.dp)))
+        }
+    }
+}
+
+@Composable
+private fun Legend(color: Color, label: String, amount: Int) {
+    Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.size(9.dp).background(color, CircleShape))
+        Gap(6)
+        Note(label)
+        Gap(6)
+        Text(won(amount), color = ink, style = MaterialTheme.typography.titleSmall)
     }
 }
 
@@ -190,21 +234,80 @@ private fun Breakdown(label: String, amount: Int) {
 }
 
 @Composable
+private fun CategoryShare(state: ConceptUiState) {
+    val subs = Color(0xFF4287F8)
+    val fixed = Color(0xFFF1A039)
+    val ratio by animateFloatAsState(state.subscriptions.toFloat() / state.total.coerceAtLeast(1),
+        tween(320), label = "Subscription share")
+    if (!roomy) {
+        SplitBar(listOf(state.subscriptions to subs, state.bills to fixed))
+        Gap(12)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (roomy) {
+            Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize().padding(7.dp)) {
+                    val ring = Stroke(width = 13.dp.toPx())
+                    val gap = if (ratio > 0f && ratio < 1f) 4f else 0f
+                    val end = 360f * ratio
+                    if (state.bills > 0) drawArc(fixed, end - 90f, 360f - end - gap, false, style = ring)
+                    if (state.subscriptions > 0) drawArc(subs, -90f, end - gap, false, style = ring)
+                }
+                Text("${state.expenses.size}건", style = MaterialTheme.typography.titleMedium, color = ink)
+            }
+            Gap(20)
+        }
+        Column(Modifier.weight(1f)) {
+            CategoryValue("구독료", subs, state.subscriptions)
+            CategoryValue("고정비", fixed, state.bills)
+        }
+    }
+}
+
+@Composable
+private fun CategoryValue(label: String, color: Color, amount: Int) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(11.dp).background(color, RoundedCornerShape(4.dp)))
+        Gap(8)
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = ink, modifier = Modifier.weight(1f))
+        Text(won(amount), style = MaterialTheme.typography.titleMedium, color = ink)
+    }
+}
+
+@Composable
 internal fun Monthly(c: Concept) {
-    Gap(20)
+    val state = c.state
+    Gap(6)
     SpendSummary(c, link = false)
-    Gap(20)
-    Note("추적 중인 구독과 고정비만 합산했어요. 확인 전인 후보와 수기 해지 기록은 빠져 있어요.")
+    Gap(12)
+    Panel(bottom = 20) {
+        Section("지출 구성")
+        Gap(18)
+        CategoryShare(state)
+        Gap(10)
+        Note("추적 중인 구독과 고정비만 합산했어요. 확인 전인 후보와 수기 해지 기록은 빠져 있어요.")
+    }
+    if (state.upcoming.isNotEmpty()) {
+        Gap(12)
+        Schedule(c, "결제 예정", state.upcoming)
+    }
+    val paid = state.expenses.filter { it.day <= state.dayOfMonth }.sortedByDescending { it.day }
+    if (paid.isNotEmpty()) {
+        Gap(12)
+        Schedule(c, "결제한 내역", paid)
+    }
     Gap(24)
-    Rule()
-    Gap(24)
-    Section("결제 예정")
-    c.state.upcoming.forEach { ExpenseRow(c, it) }
-    Gap(20)
-    Section("결제한 내역")
-    c.state.expenses.filter { it.day <= c.state.day }.sortedByDescending { it.day }
-        .forEach { ExpenseRow(c, it) }
-    Gap(24)
+}
+
+@Composable
+private fun CandidatePanel(c: Concept) {
+    Gap(12)
+    Panel {
+        Section("새로 발견한 정기결제")
+        Gap(6)
+        CandidateRow(c)
+    }
 }
 
 @Composable
@@ -241,8 +344,15 @@ internal fun Candidate(c: Concept) {
         Breakdown("${month}월 ${item.day}일", item.amount)
         Gap(12)
     }
-    Gap(16)
-    Note("추적하면 이번 달 정기지출이 ${won(before)}에서 ${won(before + item.amount)}으로 바뀌어요.")
+    Gap(12)
+    Column(Modifier.fillMaxWidth().background(sky, RoundedCornerShape(20.dp)).padding(18.dp)) {
+        Note("추적하면 이번 달 정기지출은", color = ink)
+        Gap(6)
+        FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(won(before) + " → ", style = MaterialTheme.typography.titleLarge, color = ink)
+            Text(won(before + item.amount), style = MaterialTheme.typography.titleLarge, color = blue)
+        }
+    }
     Gap(22)
     FixedAction {
         Primary("추적하기") {
@@ -270,20 +380,24 @@ internal fun Subscriptions(c: Concept) {
     val active = state.tracked.sortedByDescending { it.id == c.route.id }
     val reviewing = state.records.filter { it.outcome == Outcome.WAITING || it.outcome == Outcome.CHARGED }
     val complete = state.records - reviewing.toSet()
+    // Animate the addition once. Restoring a filter or returning from a detail is not another debit.
+    var added by rememberSaveable { mutableIntStateOf(active.find { it.id == c.route.id }?.amount ?: 0) }
+    LaunchedEffect(Unit) { added = 0 }
     var filter by rememberSaveable { mutableStateOf(
         if (active.isEmpty() && reviewing.isNotEmpty()) Filter.REVIEWING else Filter.USING
     ) }
-    Gap(20)
-    Title("내 구독")
-    Gap(18)
-    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Gap(6)
+    Title("내 구독", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+    Gap(6)
+    FlowRow(Modifier.fillMaxWidth().selectableGroup().background(line, RoundedCornerShape(26.dp)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Filter.entries.forEach {
             val selected = filter == it
-            Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            val fill by animateColorAsState(if (selected) paper else Color.Transparent, tween(160), label = "Filter")
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).background(fill)
                 .selectable(selected, role = Role.Tab) { filter = it }
-                .padding(horizontal = 13.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-                Text(it.label, style = MaterialTheme.typography.titleSmall, color = if (selected) teal else muted)
+                .padding(horizontal = 6.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                Text(it.label, style = MaterialTheme.typography.titleSmall, color = if (selected) blue else muted)
             }
         }
     }
@@ -298,30 +412,29 @@ internal fun Subscriptions(c: Concept) {
                 Filter.COMPLETE -> complete
             }
             if (selected == Filter.USING) {
-                if (active.isEmpty()) Note("아직 추적 중인 구독이 없어요.", Modifier.padding(vertical = 16.dp))
-                active.forEach { item ->
-                    CompositionLocalProvider(LocalMarkKey provides "tracking-${item.id}") {
-                        ExpenseRow(c, item)
+                Panel(bottom = 16) {
+                    if (active.isEmpty()) Note("아직 추적 중인 구독이 없어요.")
+                    else {
+                        Note("이번 달 구독료")
+                        Gap(4)
+                        HeroAmount(state.subscriptions, initial = state.subscriptions - added)
+                        Gap(14)
+                        Rule()
+                        Gap(8)
+                        active.forEach { item ->
+                            CompositionLocalProvider(LocalMarkKey provides "tracking-${item.id}") {
+                                ExpenseRow(c, item)
+                            }
+                        }
                     }
                 }
-                if (active.isNotEmpty()) {
-                    Gap(14)
-                    Rule()
-                    Gap(16)
-                    Note("이번 달 구독료")
-                    Gap(4)
-                    val added = active.find { it.id == c.route.id }?.amount ?: 0
-                    HeroAmount(state.subscriptions, initial = state.subscriptions - added)
-                }
-                if (state.candidate != null) {
-                    Gap(28)
-                    Section("새로 발견한 정기결제")
-                    CandidateRow(c)
-                }
+                if (state.candidate != null) CandidatePanel(c)
             } else {
-                if (rows.isEmpty()) Note(if (selected == Filter.COMPLETE) "아직 확인을 마친 기록이 없어요."
-                    else "지금 확인할 해지 기록이 없어요.", Modifier.padding(vertical = 12.dp))
-                rows.forReview(state.today).forEach { ReviewRow(c, it) }
+                Panel(top = 14, bottom = 14) {
+                    if (rows.isEmpty()) Note(if (selected == Filter.COMPLETE) "아직 확인을 마친 기록이 없어요."
+                        else "지금 확인할 해지 기록이 없어요.", Modifier.padding(vertical = 12.dp))
+                    rows.forReview(state.today).forEach { ReviewRow(c, it) }
+                }
             }
         }
     }
@@ -346,13 +459,13 @@ internal fun SubscriptionDetail(c: Concept) {
     Gap(8)
     HeroAmount(item.amount)
     Gap(8)
-    Note("매월 ${item.day}일 · ${if (item.day <= c.state.day) "이번 달 결제 완료" else "이번 달 결제 예정"}")
+    Note("매월 ${item.day}일 · ${if (item.day <= c.state.dayOfMonth) "이번 달 결제 완료" else "이번 달 결제 예정"}")
     Gap(26)
     Rule()
     Gap(22)
     Section("최근 결제 내역")
     Gap(14)
-    val month = if (item.day <= c.state.day) 12 else 11
+    val month = if (item.day <= c.state.dayOfMonth) 12 else 11
     for (m in month downTo month - 2) {
         Breakdown("${m}월 ${item.day}일", item.amount)
         Gap(14)

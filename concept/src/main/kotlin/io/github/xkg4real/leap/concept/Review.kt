@@ -9,7 +9,9 @@ import android.net.Uri
 import android.os.PersistableBundle
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -124,7 +126,7 @@ internal fun GuideScreen(c: Concept) {
         route.steps.forEachIndexed { index, step ->
             Gap(14)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("${index + 1}", style = MaterialTheme.typography.titleMedium, color = teal)
+                Text("${index + 1}", style = MaterialTheme.typography.titleMedium, color = blue)
                 Text(step, style = MaterialTheme.typography.bodyLarge, color = ink, modifier = Modifier.weight(1f))
             }
         }
@@ -249,7 +251,7 @@ internal fun ReviewScreen(c: Concept) {
     val record = c.state.records.find { it.id == c.route.id } ?: return MissingRecord(c)
     val stage = record.stage(c.state.today)
     var deleting by rememberSaveable(record.id) { mutableStateOf(false) }
-    val status = when (stage) {
+    fun status(stage: Stage) = when (stage) {
         Stage.DUE -> "명세서 확인 필요"
         Stage.UPCOMING -> "확인 예정"
         Stage.CHARGED -> "추가 결제 확인"
@@ -275,19 +277,22 @@ internal fun ReviewScreen(c: Concept) {
         ServiceHeading(record.service, record.channel.label)
     }
     Gap(24)
-    AnimatedContent(status, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    AnimatedContent(stage, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         transitionSpec = {
             (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 }) togetherWith fadeOut(tween(100))
-        }, label = "Review status") { label ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (label == "결제 내역 없음" || label == "문의 해결") {
-                Symbol("done", 17, teal)
+        }, label = "Review status") { current ->
+        val complete = current == Stage.NO_CHARGE || current == Stage.RESOLVED
+        val color = current.tone()
+        Row(Modifier.background(color.copy(alpha = .11f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (complete) {
+                Symbol("done", 17, color)
                 Gap(5)
             }
-            Note(label, color = if (label == "추가 결제 확인") amber else teal)
+            Note(status(current), color = color)
         }
     }
-    Gap(6)
+    Gap(12)
     when (stage) {
         Stage.DUE, Stage.UPCOMING -> {
             val due = stage == Stage.DUE

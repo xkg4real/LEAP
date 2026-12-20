@@ -24,6 +24,12 @@ __pycache__/
 # 명세 검토 세션의 원문과 중간 결과
 .adversarial-spec-checkpoints/
 
+# UI 검토 중 생성되는 미리보기, 캡처와 로컬 엔진 캐시
+.taste-skill/
+.impeccable/wiring/
+.cache/impeccable/
+.cache/uv/
+
 # 비밀 값과 서명 키는 저장소에 올리지 않습니다.
 .env
 .env.*

@@ -23,6 +23,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.xkg4real.leap.assistant.AssistantLink
+import io.github.xkg4real.leap.assistant.ui.AssistantScreen
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 
@@ -31,7 +33,7 @@ internal interface CollectionLab {
     @Composable fun Screen(resumeCount: Int)
 }
 
-private enum class Page { HOME, RECORDS, GUIDE, FORM, DETAIL, LAB }
+private enum class Page { HOME, RECORDS, GUIDE, FORM, DETAIL, LAB, ASSISTANT }
 
 @Composable
 internal fun FollowUpApp(
@@ -41,6 +43,7 @@ internal fun FollowUpApp(
     lab: CollectionLab?,
 ) {
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    var assistantOrigin by rememberSaveable { mutableStateOf(Page.HOME) }
     var serviceId by rememberSaveable { mutableStateOf(subscriptionServices.first().id) }
     var channel by rememberSaveable { mutableStateOf<BillingChannel?>(null) }
     var recordId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -67,12 +70,27 @@ internal fun FollowUpApp(
         }
     }
 
+    fun openGuide(item: SubscriptionService) {
+        recordId = null
+        serviceId = item.id
+        channel = null
+        page = Page.GUIDE
+    }
+
+    fun openRecord(item: FollowUp) {
+        recordId = item.id
+        serviceId = item.serviceId
+        channel = item.channel
+        page = Page.DETAIL
+    }
+
     fun back() {
         if (tracker.saving) return
         page = when (page) {
             Page.GUIDE -> if (recordId == null) Page.HOME else Page.DETAIL
             Page.FORM -> if (recordId == null) Page.GUIDE else Page.DETAIL
             Page.DETAIL -> Page.RECORDS
+            Page.ASSISTANT -> assistantOrigin
             else -> Page.HOME
         }
     }
@@ -84,13 +102,46 @@ internal fun FollowUpApp(
                 Modifier.safeDrawingPadding().imePadding().widthIn(max = 600.dp).fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // 로딩·오류를 빈 기록으로 간주하지 않는다. 수집 시험 자료나 저장 기능은 전달하지 않는다.
+                if (page == Page.ASSISTANT && records != null && !tracker.loadFailed) {
+                    AssistantScreen(
+                        records = records,
+                        today = today,
+                        onBack = ::back,
+                        onOpen = { link ->
+                            when (link) {
+                                is AssistantLink.Guide -> {
+                                    val target = subscriptionServices.find { it.id == link.serviceId }
+                                    if (target != null) openGuide(target) else page = Page.HOME
+                                }
+                                is AssistantLink.Review -> {
+                                    val target = records.find { it.id == link.recordId }
+                                    if (target != null) openRecord(target) else page = Page.RECORDS
+                                }
+                                AssistantLink.Records -> page = Page.RECORDS
+                                AssistantLink.Services -> page = Page.HOME
+                                // 가상 지출 자료를 쓰는 시안 전용 링크는 체험판에서 제공하지 않는다.
+                                AssistantLink.Monthly, AssistantLink.Fixed, AssistantLink.Subscriptions ->
+                                    tracker.error = "체험판에서는 수기 해지 기록과 해지 안내만 볼 수 있어요."
+                            }
+                        },
+                    )
+                    return@Column
+                }
                 if (top) {
-                    BrandBar(if (lab != null) ({ page = Page.LAB }) else null)
+                    BrandBar(
+                        onAssistant = {
+                            assistantOrigin = page
+                            page = Page.ASSISTANT
+                        },
+                        onLab = if (lab != null) ({ page = Page.LAB }) else null,
+                    )
                 } else {
                     val title = when (page) {
                         Page.GUIDE -> "해지 방법"
                         Page.FORM -> if (recordId == null) "해지 신청 기록" else "일정 수정"
                         Page.LAB -> "수집 시험"
+                        Page.ASSISTANT -> "AI에게 묻기"
                         else -> "기록 상세"
                     }
                     Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -116,12 +167,7 @@ internal fun FollowUpApp(
                                 }
                             }
                         } else if (page == Page.RECORDS && records != null) {
-                            Records(records, today, tracker.remindersUnavailable, { page = Page.HOME }) {
-                                recordId = it.id
-                                serviceId = it.serviceId
-                                channel = it.channel
-                                page = Page.DETAIL
-                            }
+                            Records(records, today, tracker.remindersUnavailable, { page = Page.HOME }, ::openRecord)
                         } else {
                             Column(
                                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -129,12 +175,7 @@ internal fun FollowUpApp(
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 when (page) {
-                                    Page.HOME -> Home(records.orEmpty(), today, { page = Page.RECORDS }) {
-                                        recordId = null
-                                        serviceId = it.id
-                                        channel = null
-                                        page = Page.GUIDE
-                                    }
+                                    Page.HOME -> Home(records.orEmpty(), today, { page = Page.RECORDS }, ::openGuide)
                                     Page.GUIDE -> Guide(service, channel, { channel = it }, recordId == null) {
                                         page = Page.FORM
                                     }
@@ -174,18 +215,33 @@ private fun Loading() {
 }
 
 @Composable
-private fun BrandBar(onLab: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(start = 22.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Glyph(Symbol.LOGO, Color.White, 28.dp)
-        Spacer(Modifier.width(8.dp))
-        Text("LEAP", fontSize = 22.sp, color = Ink, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
-        Spacer(Modifier.weight(1f))
-        if (onLab != null) {
-            TextButton(onClick = onLab) {
-                Glyph(Symbol.LAB, Slate, 17.dp)
-                Spacer(Modifier.width(4.dp))
-                Text("수집 시험", style = Caption)
+private fun BrandBar(onAssistant: () -> Unit, onLab: (() -> Unit)?) {
+    // 작은 기기나 큰 글씨에서도 동작을 숨기지 않고 다음 줄로 넘긴다.
+    FlowRow(
+        Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(start = 20.dp, end = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(Symbol.LOGO, Color.White, 28.dp)
+            Spacer(Modifier.width(8.dp))
+            Text("LEAP", fontSize = 22.sp, color = Ink, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            FilledTonalButton(
+                onClick = onAssistant,
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = Tint, contentColor = Blue),
+                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
+            ) {
+                Text("AI에게 묻기", style = Body, color = Blue, fontWeight = FontWeight.Bold)
+            }
+            if (onLab != null) {
+                TextButton(onClick = onLab) {
+                    Glyph(Symbol.LAB, Slate, 17.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Text("수집 시험", style = Caption)
+                }
             }
         }
     }

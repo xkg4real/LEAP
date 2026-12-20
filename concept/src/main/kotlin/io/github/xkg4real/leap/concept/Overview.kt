@@ -109,6 +109,10 @@ internal fun Home(c: Concept) {
         Gap(16)
         Secondary("해지 방법 찾기") { c.open(Page.SERVICES) }
     }
+    Gap(12)
+    Panel(top = 4, bottom = 4) {
+        LineItem("AI에게 묻기", "이번 달 정기지출 얼마야?", icon = "chat") { c.open(Page.ASSISTANT) }
+    }
     Gap(18)
 }
 
@@ -384,7 +388,11 @@ internal fun Subscriptions(c: Concept) {
     var added by rememberSaveable { mutableIntStateOf(active.find { it.id == c.route.id }?.amount ?: 0) }
     LaunchedEffect(Unit) { added = 0 }
     var filter by rememberSaveable { mutableStateOf(
-        if (active.isEmpty() && reviewing.isNotEmpty()) Filter.REVIEWING else Filter.USING
+        when {
+            c.route.id == "records" -> if (reviewing.isEmpty() && complete.isNotEmpty()) Filter.COMPLETE else Filter.REVIEWING
+            active.isEmpty() && reviewing.isNotEmpty() -> Filter.REVIEWING
+            else -> Filter.USING
+        }
     ) }
     Gap(6)
     Title("내 구독", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))

@@ -16,5 +16,6 @@ dependencyResolutionManagement {
 rootProject.name = "LEAP"
 
 include(":shared")
+include(":assistantUi")
 include(":androidApp")
 include(":concept")

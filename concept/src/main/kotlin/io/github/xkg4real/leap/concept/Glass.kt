@@ -63,8 +63,8 @@ internal fun Modifier.glassBackground(grouped: Boolean) = drawWithCache {
 }
 
 private val frost = Brush.linearGradient(
-    0f to Color(0xEEFFFFFF), .46f to Color(0xAEFFFFFF),
-    .81f to Color(0x94FFFFFF), 1f to Color(0xBDFFFFFF),
+    0f to Color(0xDAFFFFFF), .46f to Color(0x9AFFFFFF),
+    .81f to Color(0x80FFFFFF), 1f to Color(0xA9FFFFFF),
 )
 private val rim = Brush.linearGradient(
     0f to Color.White, .34f to Color(0xDBFFFFFF), .68f to Color(0x55FFFFFF), 1f to Color.White,

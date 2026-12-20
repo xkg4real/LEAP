@@ -19,6 +19,10 @@ DerivedData/
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
+
+# 명세 검토 세션의 원문과 중간 결과
+.adversarial-spec-checkpoints/
 
 # 비밀 값과 서명 키는 저장소에 올리지 않습니다.
 .env

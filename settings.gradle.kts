@@ -17,3 +17,4 @@ rootProject.name = "LEAP"
 
 include(":shared")
 include(":androidApp")
+include(":concept")

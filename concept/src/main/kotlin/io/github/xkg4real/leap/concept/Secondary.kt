@@ -1,0 +1,406 @@
+package io.github.xkg4real.leap.concept
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import kotlin.math.abs
+
+@Composable
+internal fun SecondaryScreen(c: Concept) {
+    Gap(24)
+    when (c.route.page) {
+        Page.FIXED -> FixedCosts(c)
+        Page.BILL -> BillDetails(c)
+        Page.PERKS -> Perks(c)
+        Page.BENEFIT -> BenefitDetails(c)
+        Page.MORE -> More(c)
+        Page.SCENARIOS -> Scenarios(c)
+        Page.PREFS -> Preferences(c)
+        Page.SOURCES -> Sources(c)
+        Page.LOG -> ActivityLog(c)
+        Page.PRIVACY -> Privacy(c)
+        else -> error("지원하지 않는 화면")
+    }
+    Gap(24)
+}
+
+private fun changeText(amount: Int, previous: Int): String = when {
+    amount == previous -> "지난달과 같아요"
+    amount > previous -> "지난달보다 ${won(amount - previous)} 늘었어요"
+    else -> "지난달보다 ${won(previous - amount)} 줄었어요"
+}
+
+@Composable
+private fun FixedCosts(c: Concept) {
+    val today = LocalDate.ofEpochDay(c.state.today)
+    val bills = c.state.expenses.filter { it.fixed }.sortedBy { it.day }
+    Title("${today.monthValue}월 고정비")
+    Gap(12)
+    if (bills.isEmpty()) {
+        Note("아직 등록된 고정비가 없어요. 일반 사용 시나리오에서 예시를 볼 수 있어요.")
+        Gap(24)
+        Secondary("체험 시나리오 보기") { c.open(Page.SCENARIOS) }
+        return
+    }
+
+    val previous = bills.sumOf { it.previous }
+    HeroAmount(c.state.bills)
+    Gap(6)
+    Note(changeText(c.state.bills, previous))
+    Gap(28)
+    MonthBars(today, c.state.bills, previous)
+    Gap(32)
+    Section("납부 내역")
+    Gap(8)
+    for (bill in bills) {
+        val difference = bill.amount - bill.previous
+        val change = when {
+            difference == 0 -> "변동 없음"
+            difference > 0 -> "${won(difference)} 증가"
+            else -> "${won(abs(difference))} 감소"
+        }
+        val status = if (bill.day <= today.dayOfMonth) "납부 완료" else "납부 예정"
+        LineItem(
+            title = bill.name, subtitle = "${bill.day}일 $status · $change",
+            value = won(bill.amount), icon = bill.id,
+        ) { c.open(Page.BILL, bill.id) }
+    }
+    Gap(12)
+    Rule()
+    val planned = bills.filter { it.day > today.dayOfMonth }.sumOf { it.amount }
+    LineItem("남은 고정비", value = won(planned), accent = true)
+}
+
+@Composable
+private fun BillDetails(c: Concept) {
+    val item = c.state.expenses.firstOrNull { it.fixed && it.id == c.route.id }
+    if (item == null) {
+        Title("고정비 내역을 찾을 수 없어요")
+        Gap(16)
+        Secondary("돌아가기") { c.back() }
+        return
+    }
+    val today = LocalDate.ofEpochDay(c.state.today)
+    Mark(item.id)
+    Gap(16)
+    Title(item.name)
+    Gap(12)
+    HeroAmount(item.amount)
+    Gap(6)
+    Note(changeText(item.amount, item.previous))
+    Gap(32)
+    Section("월별 비교")
+    Gap(16)
+    MonthBars(today, item.amount, item.previous)
+    Gap(32)
+    Section("납부 일정")
+    Gap(8)
+    val status = if (item.day <= today.dayOfMonth) "납부 완료" else "납부 예정"
+    LineItem("${today.monthValue}월 ${item.day}일", status, value = won(item.amount), icon = "calendar")
+    LineItem("${today.minusMonths(1).monthValue}월 ${item.day}일", "납부 완료", value = won(item.previous), icon = "check")
+    if (item.amount > item.previous) {
+        Gap(16)
+        Note("금액이 오른 이유는 고지서에서 확인해 보세요. 지난달 사용량과 할인 내역을 비교하면 도움이 돼요.")
+    }
+}
+
+/** 두 막대는 같은 기준을 쓴다. 색상을 구분하기 어려워도 월과 금액을 함께 읽을 수 있다. */
+@Composable
+private fun MonthBars(today: LocalDate, current: Int, previous: Int) {
+    val scale = maxOf(current, previous, 1).toFloat()
+    val shape = RoundedCornerShape(4.dp)
+    listOf(today.minusMonths(1) to previous, today to current).forEachIndexed { index, (month, amount) ->
+        if (index != 0) Gap(16)
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Note("${month.monthValue}월", Modifier.weight(1f))
+                Text(won(amount), color = ink, style = MaterialTheme.typography.bodyMedium)
+            }
+            Gap(6)
+            Box(Modifier.fillMaxWidth().height(8.dp).background(wash, shape)) {
+                Box(
+                    Modifier.fillMaxWidth(amount / scale).fillMaxHeight()
+                        .background(if (index == 0) muted else teal, shape),
+                )
+            }
+        }
+    }
+}
+
+private const val PERK = "대중교통비 지원"
+private val documents = listOf("이용 내역서", "주소 확인서", "본인 명의 통장 사본")
+
+@Composable
+private fun Perks(c: Concept) {
+    val checked = documents.count { it in c.state.documents }
+    val status = when {
+        c.state.applied -> "모의 신청 완료 · 결과 대기 중"
+        checked == documents.size -> "서류 준비 완료 · 신청 가능"
+        checked > 0 -> "서류 준비 중 · ${checked}개 확인"
+        else -> "새로 발견한 혜택"
+    }
+    Title("혜택")
+    Gap(24)
+    Mark(if (c.state.applied) "check" else "gift")
+    Gap(16)
+    Note(status, color = teal)
+    Gap(6)
+    Section(PERK)
+    Gap(8)
+    Note("한 달에 대중교통을 15회 이상 이용하면 최대 10,000원을 돌려받는 가상 혜택이에요.")
+    Gap(24)
+    val action = when {
+        c.state.applied -> "신청 내역 보기"
+        checked > 0 -> "신청 준비 이어가기"
+        else -> "필요한 서류 확인하기"
+    }
+    Primary(action) { c.open(Page.BENEFIT) }
+    Gap(24)
+    Rule()
+    Gap(16)
+    Note("이 체험에서는 서류를 올리지 않아요. 준비한 항목을 체크하는 것만으로 신청 과정을 살펴볼 수 있어요.")
+}
+
+@Composable
+private fun BenefitDetails(c: Concept) {
+    val checked = documents.count { it in c.state.documents }
+    val applied = c.state.applied
+    Title(PERK)
+    Gap(12)
+    if (applied) {
+        LineItem("모의 신청 완료", "${date(c.state.today)} 신청 · 결과 대기 중", icon = "check")
+        Note("체험이 끝났어요. 실제로 제출한 서류나 신청 내역은 없어요.")
+    } else {
+        Note("교통비 지원을 신청하려면 아래 서류가 필요해요. 준비했다고 가정하고 하나씩 체크해 보세요.")
+    }
+    Gap(28)
+    Section(if (applied) "확인한 서류" else "서류 준비")
+    Gap(8)
+    Note("${documents.size}개 중 ${checked}개 준비", color = teal)
+    Gap(12)
+    for (name in documents) {
+        if (applied) {
+            LineItem(name, icon = "check")
+        } else {
+            val ready = name in c.state.documents
+            Row(
+                Modifier.fillMaxWidth().toggleable(value = ready, role = Role.Checkbox) {
+                    c.vm.setDocument(name, it)
+                }.heightIn(min = 56.dp).padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Checkbox(
+                    checked = ready, onCheckedChange = null,
+                    colors = CheckboxDefaults.colors(checkedColor = teal, uncheckedColor = muted, checkmarkColor = paper),
+                )
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = ink)
+            }
+        }
+    }
+    Gap(20)
+    if (applied) {
+        Secondary("서류 준비로 돌아가기") {
+            c.vm.setApplied(false)
+            c.feedback("모의 신청을 취소했어요")
+        }
+    } else {
+        Note("가상 신청으로 진행해요. 외부로 보내는 정보는 없어요.")
+        Gap(16)
+        Primary("모의 신청하기", enabled = checked == documents.size) {
+            c.vm.setApplied(true)
+            c.feedback("모의 신청을 마쳤어요")
+        }
+    }
+}
+
+@Composable
+private fun More(c: Concept) {
+    Title("더보기")
+    Gap(16)
+    LineItem("체험 시나리오", c.state.scenario.label, icon = "folder") { c.open(Page.SCENARIOS) }
+    LineItem("활동 기록", icon = "history") { c.open(Page.LOG) }
+    Gap(12)
+    Rule()
+    Gap(20)
+    Section("설정")
+    Gap(8)
+    LineItem("결제 알림", value = if (c.state.reminders) "켬" else "끔", icon = "bell") { c.open(Page.PREFS) }
+    val sourceCount = c.state.sources.size
+    LineItem("감지 범위", value = if (sourceCount == 0) "끔" else "${sourceCount}곳", icon = "eye") {
+        c.open(Page.SOURCES)
+    }
+    LineItem("개인정보 보호", icon = "shield") { c.open(Page.PRIVACY) }
+    Gap(12)
+    Rule()
+    Gap(20)
+    Section("화면 모드")
+    Gap(8)
+    Column(Modifier.selectableGroup()) {
+        for (mode in DisplayMode.entries) {
+            Choice(mode.label, c.state.mode == mode) { c.vm.setMode(mode) }
+        }
+    }
+}
+
+@Composable
+private fun Choice(label: String, chosen: Boolean, description: String? = null, select: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected = chosen, role = Role.RadioButton, onClick = select)
+            .heightIn(min = 52.dp).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = ink, style = MaterialTheme.typography.titleMedium)
+            if (description != null) {
+                Gap(4)
+                Note(description)
+            }
+        }
+        RadioButton(
+            selected = chosen, onClick = null,
+            colors = RadioButtonDefaults.colors(selectedColor = teal, unselectedColor = muted),
+        )
+    }
+}
+
+@Composable
+private fun Scenarios(c: Concept) {
+    var chosen by rememberSaveable(c.state.scenario) { mutableStateOf(c.state.scenario) }
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    Title("체험 시나리오")
+    Gap(12)
+    Note("선택한 상황의 예시 데이터로 시작해요. 화면 모드를 제외한 설정과 체험 기록이 초기화돼요.")
+    Gap(16)
+    Column(Modifier.selectableGroup()) {
+        for (scenario in Scenario.entries) {
+            val description = when (scenario) {
+                Scenario.FIRST -> "빈 화면에서 직접 구독을 기록해 봐요."
+                Scenario.NORMAL -> "이번 달 지출과 다음 결제일을 살펴봐요."
+                Scenario.CHARGED -> "해지 후 결제된 건의 문의 초안을 확인해요."
+                Scenario.DISCOVERY -> "새로 찾은 구독을 추적할지 정해요."
+            }
+            Choice(scenario.label, chosen == scenario, description) { chosen = scenario }
+        }
+    }
+    Gap(20)
+    Primary(if (chosen == c.state.scenario) "처음부터 다시 체험하기" else "선택한 상황 체험하기") { confirm = true }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("다시 시작할까요?") },
+            text = { Text("체험 기록이 지워지고 ‘${chosen.label}’ 상황으로 바뀌어요.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    c.reset(chosen)
+                }) { Text("다시 시작") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("취소") } },
+        )
+    }
+}
+
+@Composable
+private fun Preferences(c: Concept) {
+    Title("결제 알림")
+    Gap(16)
+    ToggleRow("결제일 알림", "확인할 결제 내역을 알림 목록에 표시해요.", c.state.reminders) {
+        c.vm.setReminders(it)
+    }
+    Gap(16)
+    Rule()
+    Gap(24)
+    if (c.state.reminders) {
+        LineItem("알림 목록 보기", icon = "bell") { c.open(Page.ACTIVITY) }
+    } else {
+        Note("결제일 알림을 꺼도 해지 기록은 그대로 남아요.")
+    }
+    Gap(12)
+    Note("체험 앱 안에서만 바뀌는 설정이에요. 휴대폰 알림은 보내지 않아요.")
+}
+
+private val sourceDescriptions = listOf(
+    "카드사 앱" to "카드 승인과 취소 알림",
+    "문자" to "카드사에서 보낸 결제 문자",
+    "메신저" to "지정한 채널의 결제 알림톡",
+)
+
+@Composable
+private fun Sources(c: Concept) {
+    Title("감지 범위")
+    Gap(12)
+    Note("새 구독을 찾을 때 참고할 예시 알림을 골라 보세요. 휴대폰에 도착한 알림은 읽지 않아요.")
+    Gap(16)
+    for ((name, description) in sourceDescriptions) {
+        ToggleRow(name, description, name in c.state.sources) { c.vm.setSource(name, it) }
+    }
+    Gap(16)
+    Rule()
+    Gap(20)
+    if (c.state.sources.isEmpty()) {
+        Note("새 구독 감지를 쉬고 있어요. 이전에 찾은 후보와 추적 중인 항목은 그대로 남아요.")
+    } else {
+        Note("선택을 바꿔도 이미 찾은 후보와 추적 중인 항목은 유지돼요.")
+    }
+}
+
+@Composable
+private fun ActivityLog(c: Concept) {
+    Title("활동 기록")
+    Gap(12)
+    if (c.state.log.isEmpty()) {
+        Note("아직 활동이 없어요. 해지 신청을 기록하거나 혜택 서류를 체크하면 여기에 표시돼요.")
+        return
+    }
+    Note("최근 활동부터 보여 드려요.")
+    Gap(16)
+    for (entry in c.state.log) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.padding(top = 8.dp).size(7.dp).background(teal, RoundedCornerShape(4.dp)))
+            Text(entry, color = ink, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+@Composable
+private fun Privacy(c: Concept) {
+    Title("개인정보 보호")
+    Gap(24)
+    Section("예시 데이터로 체험해요")
+    Gap(8)
+    Note("구독과 결제 내역은 모두 예시예요. 은행이나 카드 계정을 연결하지 않고 문자나 메신저도 읽지 않아요.")
+    Gap(24)
+    Section("기기 안에서만 처리해요")
+    Gap(8)
+    Note("체험 기록과 설정은 앱을 실행하는 동안만 유지돼요. 앱이 완전히 종료되면 사라져요.")
+    Gap(24)
+    Section("직접 열거나 복사할 때")
+    Gap(8)
+    Note("공식 링크는 실제 사이트로 연결돼요. 복사한 문의 문구는 휴대폰 클립보드에 남고 기기 설정에 따라 동기화될 수 있어요.")
+    Gap(24)
+    Section("직접 초기화할 수 있어요")
+    Gap(8)
+    Note("체험 시나리오를 다시 시작하면 화면 모드를 제외하고 모든 체험 기록과 설정을 초기화해요.")
+    Gap(20)
+    Secondary("시나리오 선택하기") { c.open(Page.SCENARIOS) }
+}

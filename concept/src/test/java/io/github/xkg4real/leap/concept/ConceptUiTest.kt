@@ -1,0 +1,152 @@
+package io.github.xkg4real.leap.concept
+
+import android.app.DatePickerDialog
+import android.content.DialogInterface
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ConceptUiTest {
+    @get:Rule val rule = createAndroidComposeRule<ConceptActivity>()
+
+    private fun tap(text: String) {
+        val node = rule.onNode(hasText(text) and hasClickAction())
+        if (!node.isDisplayed()) node.performScrollTo()
+        node.performClick()
+        rule.waitForIdle()
+    }
+
+    private fun back() {
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        rule.waitForIdle()
+    }
+
+    @Test fun twoTapsOpenInquiryAndResolutionIsReversible() {
+        tap("ChatGPT")
+        tap("결제 내역이 있어요")
+        rule.onNodeWithText("문의 초안").assertExists()
+        tap("문구 복사하기")
+        tap("문의가 해결됐어요")
+        rule.onNodeWithText("문의 해결").assertExists()
+        tap("확인 전으로 되돌리기")
+        tap("결제 내역이 없어요")
+        rule.onNodeWithText("결제 내역 없음").assertExists()
+        back()
+        rule.onNodeWithText("1개 있어요", substring = true).assertExists()
+        tap("구독")
+        tap("확인 완료")
+        rule.onNodeWithText("ChatGPT").assertExists()
+    }
+
+    @Test fun candidateApprovalReconcilesBothTotals() {
+        rule.onNodeWithContentDescription("96,000원").assertExists()
+        tap("Spotify Premium")
+        tap("추적하기")
+        rule.onNodeWithText("내 구독").assertExists()
+        rule.onNodeWithContentDescription("37,900원").assertExists()
+        tap("전체")
+        rule.onNodeWithContentDescription("106,900원").assertExists()
+        rule.onNodeWithText("새로 발견한 정기결제").assertDoesNotExist()
+    }
+
+    @Test fun newRecordAndDateValidation() {
+        tap("구독")
+        tap("해지 방법 찾기")
+        tap("Claude")
+        tap("잘 모르겠어요")
+        rule.onNodeWithText("해지 신청 기록하기").assertDoesNotExist()
+        tap("결제처 다시 선택")
+        tap("Google Play")
+        tap("해지 신청 기록하기")
+        rule.onNodeWithText("기록 저장").assertIsNotEnabled()
+        fun day(value: Int) {
+            tap("다음 결제 예정일")
+            rule.runOnIdle {
+                val d = ShadowDialog.getLatestDialog() as DatePickerDialog
+                d.updateDate(2026, 11, value)
+                d.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            }
+            rule.waitForIdle()
+        }
+        day(16)
+        rule.onNodeWithText("기록 저장").assertIsNotEnabled()
+        day(25)
+        tap("기록 저장")
+        rule.onNodeWithText("확인 예정").assertExists()
+        rule.onNodeWithText("결제 내역이 없어요").assertDoesNotExist()
+        back()
+        rule.onNodeWithText("내 구독").assertExists()
+        tap("해지 진행")
+        rule.onNodeWithText("Claude").assertExists()
+    }
+
+    @Test fun mockBenefitsRequireAllDocuments() {
+        tap("혜택")
+        tap("필요한 서류 확인하기")
+        tap("이용 내역서")
+        tap("주소 확인서")
+        rule.onNodeWithText("모의 신청하기").assertIsNotEnabled()
+        tap("본인 명의 통장 사본")
+        tap("모의 신청하기")
+        rule.onNodeWithText("모의 신청 완료").assertExists()
+    }
+
+    @Test fun switchToFirstUseClearsOtherExamples() {
+        tap("기타")
+        tap("체험 시나리오")
+        tap("처음 사용")
+        tap("선택한 상황 체험하기")
+        tap("다시 시작")
+        rule.onNodeWithText("어떤 구독을", substring = true).assertExists()
+        rule.onNodeWithText("이번 달 정기지출").assertDoesNotExist()
+        rule.onNodeWithText("결제 내역이 없어요").assertDoesNotExist()
+    }
+
+    @Test fun rejectingACandidateCanBeUndone() {
+        tap("Spotify Premium")
+        tap("아니에요")
+        rule.onNodeWithText("새로 발견한 정기결제").assertDoesNotExist()
+        tap("되돌리기")
+        rule.onNodeWithText("Spotify Premium").assertExists()
+        rule.onNodeWithContentDescription("96,000원").assertExists()
+    }
+
+    @Test fun notificationAndPaymentSourcePreferencesAreSeparate() {
+        tap("기타")
+        tap("결제 알림")
+        tap("결제일 알림")
+        rule.onNodeWithText("알림 목록 보기").assertDoesNotExist()
+        back()
+        tap("감지 범위")
+        tap("문자")
+        back()
+        rule.onNodeWithText("2곳").assertExists()
+        rule.onNodeWithContentDescription("알림").performClick()
+        rule.onNodeWithText("결제 알림이 꺼져 있어요.", substring = true).assertExists()
+        back()
+        rule.onNodeWithText("더보기").assertExists()
+    }
+
+    @Config(sdk = [26, 35])
+    @Test fun backRestoresSubscriptionFilterAndThenHome() {
+        tap("구독")
+        tap("해지 진행")
+        tap("넷플릭스")
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("해지 진행").assertIsSelected()
+        rule.onNodeWithText("넷플릭스").assertExists()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("전체").assertIsSelected()
+    }
+}

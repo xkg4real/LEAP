@@ -2,6 +2,8 @@
 
 휴대폰이 받는 결제 알림을 기기 안에서 읽어 재정 현황을 정리하고 정기지출을 관리해 주는 개인 재정 에이전트 앱입니다. 안드로이드와 아이폰을 함께 개발합니다.
 
+**[LEAP Concept 0.2 사용법](docs/concept.md)** · 다섯 탭을 직접 눌러 보는 별도 안드로이드 디자인 시안입니다. 구독 탐지, 정기지출, 고정비, 혜택은 가상 데이터이며 기존 앱과 기록을 공유하지 않습니다.
+
 안드로이드 0.1.0에서 해지 방법 확인부터 다음 결제일의 명세서 대조까지 직접 써 볼 수 있습니다. 체험판은 금융 계정 연결과 다른 앱의 알림 접근 없이 동작합니다. 결제 내역 자동 탐지와 자동 해지는 구현하지 않았습니다.
 
 - [체험판 사용 및 검증 방법](docs/follow-up.md) · [결제처별 공식 출처](docs/cancellation-sources.md)
@@ -20,6 +22,7 @@
 |---|---|---|
 | `shared/` | Kotlin Multiplatform 공용 코어: 파서, 정기결제 탐지, 판단 정책, 에이전트 루프, DB 구조 | 결제처별 해지 안내, 명세서 대조 상태와 문의 문안, 금액 후보 추출, 알림 선별 및 기록 형식 |
 | `androidApp/` | 안드로이드 앱 (Kotlin + Jetpack Compose) | 해지 안내·기록·알림·문의 초안, 디버그 앱의 수집 시험 |
+| `concept/` | 안드로이드 UX 시안 (Kotlin + Jetpack Compose) | 가상 데이터와 기기 내 임시 상태로 동작하는 전체·구독·고정비·혜택·기타 탭 |
 | `iosApp/` | 아이폰 앱 (Swift + SwiftUI) | 코드 없음. 맥 확보 뒤 시작 |
 | `server/` | 카탈로그, 배포, 계정 | 코드 없음. 출시 단계에 시작 |
 | `ml/` | 합성 데이터, 학습, 평가, 변환 | 코드 없음 |
@@ -30,6 +33,8 @@
 JDK 17 이상과 Android SDK가 필요합니다. 윈도우에서는 `./gradlew` 대신 `gradlew.bat`을 씁니다.
 
 ```
+./gradlew :concept:assembleRelease          디자인 시안 APK (별도 앱, 시험용 서명)
+./gradlew :concept:testDebugUnitTest        시안 데이터와 사용자 동선 시험
 ./gradlew :shared:jvmTest             공용 코어 시험
 ./gradlew :androidApp:assemblePreview        체험판 APK (별도 앱, 시험용 서명)
 ./gradlew :androidApp:assembleDebug          수집 시험을 포함하는 디버그 APK

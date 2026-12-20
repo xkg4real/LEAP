@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 
 internal val LocalGlass = staticCompositionLocalOf { false }
-internal val glassBase = Color(0xFFE3EEF8)
+internal val glassBase = Color(0xFFE8EBE9)
 
 /**
  * Keep the light field fixed behind the scrolling surfaces. The colour transitions
@@ -26,15 +26,15 @@ internal fun Modifier.glassBackground(grouped: Boolean) = drawWithCache {
     val w = size.width
     val h = size.height
     val field = Brush.verticalGradient(
-        0f to Color(0xFFF6FAFF), .42f to Color(0xFFDDEBFB),
-        .75f to Color(0xFFF1F6FC), 1f to glassBase,
+        0f to Color(0xFFF8F7F4), .42f to Color(0xFFE6E9E7),
+        .75f to Color(0xFFF3F5F2), 1f to glassBase,
     )
-    val ice = Brush.radialGradient(
-        0f to Color(0xB579B7FF), .63f to Color(0x539AD2FF), 1f to Color(0x009AD2FF),
+    val pearl = Brush.radialGradient(
+        0f to Color(0xB5D9CDBF), .63f to Color(0x53E2DCD3), 1f to Color(0x00E2DCD3),
         center = Offset(w * 1.03f, h * .19f), radius = w * .83f,
     )
     val sea = Brush.radialGradient(
-        0f to Color(0x8F72DCCB), 1f to Color(0x0072DCCB),
+        0f to Color(0x8F9ACBBC), 1f to Color(0x009ACBBC),
         center = Offset(-w * .08f, h * .63f), radius = minOf(w * .75f, h * .37f),
     )
     // A broad curved highlight stays visible through the edges of adjacent cards.
@@ -47,11 +47,11 @@ internal fun Modifier.glassBackground(grouped: Boolean) = drawWithCache {
     onDrawBehind {
         drawRect(field)
         if (grouped) {
-            drawRect(ice)
+            drawRect(pearl)
             drawRect(sea)
             drawRect(reflection)
         } else {
-            drawRect(ice, alpha = .4f)
+            drawRect(pearl, alpha = .4f)
             drawRect(Color.White.copy(alpha = .56f))
         }
     }

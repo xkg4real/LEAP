@@ -94,20 +94,21 @@ class ConceptUiTest {
     }
 
     @Config(qualifiers = "ko-rKR-w390dp-h844dp-night-xxhdpi")
-    @Test fun freshLaunchDefaultsToLightEvenWhenDeviceIsDark() {
+    @Test fun freshLaunchDefaultsToGrayEvenWhenDeviceIsDark() {
         assertEquals(Configuration.UI_MODE_NIGHT_YES,
             rule.activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
         tap("기타")
         rule.onNodeWithText("화면 모드").assertExists()
-        rule.onNodeWithText("라이트").assertIsSelected()
-        rule.onNodeWithText("기기 설정").assertIsNotSelected()
-        rule.onNodeWithText("다크").assertIsNotSelected()
-        tap("기기 설정")
-        rule.onNodeWithText("기기 설정").assertIsSelected()
-        rule.onNodeWithText("라이트").assertIsNotSelected()
-        tap("다크")
-        rule.onNodeWithText("다크").assertIsSelected()
-        rule.onNodeWithText("기기 설정").assertIsNotSelected()
+        val modes = listOf("라이트", "기기 설정", "다크", "그레이")
+        fun assertMode(selected: String) {
+            rule.onNodeWithText(selected).assertIsSelected()
+            for (other in modes - selected) rule.onNodeWithText(other).assertIsNotSelected()
+        }
+        assertMode("그레이")
+        for (mode in modes) {
+            tap(mode)
+            assertMode(mode)
+        }
     }
 
     @Test fun darkModeKeepsTheRemainingBillSeparateFromPaidBills() {

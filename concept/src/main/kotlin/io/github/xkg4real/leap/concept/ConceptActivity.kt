@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -45,15 +46,11 @@ class ConceptActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val night = when (model.state.mode) {
-                DisplayMode.LIGHT -> false
-                DisplayMode.DARK -> true
-                DisplayMode.SYSTEM -> isSystemInDarkTheme()
-            }
-            ConceptTheme(night) {
+            ConceptTheme(model.state.mode) {
                 val bg = backdrop.toArgb()
-                LaunchedEffect(night) {
-                    val style = if (night) SystemBarStyle.dark(0) else SystemBarStyle.light(0, bg)
+                val darkIcons = ink.luminance() < backdrop.luminance()
+                LaunchedEffect(bg, darkIcons) {
+                    val style = if (darkIcons) SystemBarStyle.light(0, bg) else SystemBarStyle.dark(0)
                     enableEdgeToEdge(style, style)
                 }
                 ConceptApp(model, navigation)

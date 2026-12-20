@@ -75,6 +75,11 @@ jobs:
               echo "::error::앱에 네트워크 관련 권한이 들어 있습니다: $apk"
               exit 1
             fi
+            manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
+            if grep -Fq 'com.google.android.datatransport.runtime.backends.TransportBackendDiscovery' <<< "$manifest"; then
+              echo "::error::앱에 데이터 전송 서비스가 등록되어 있습니다: $apk"
+              exit 1
+            fi
           done
           for apk in "${samples[@]}"; do
             manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)

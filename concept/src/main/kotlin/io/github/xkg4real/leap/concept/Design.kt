@@ -40,8 +40,8 @@ private val light = lightColorScheme(
     surface = Color.White, onSurface = Color(0xFF191F28),
     onSurfaceVariant = Color(0xFF5F6978), surfaceVariant = Color(0xFFEFF2F6),
     outline = Color(0xFF818C99), outlineVariant = Color(0xFFE7EAF0),
-    surfaceContainerLow = Color(0xFFF2F4F7), surfaceContainerHigh = Color.White,
-    background = Color(0xFFF2F4F7), onBackground = Color(0xFF191F28),
+    surfaceContainerLow = Color.White, surfaceContainerHigh = Color.White,
+    background = Color.White, onBackground = Color(0xFF191F28),
     error = Color(0xFFC13346), tertiary = Color(0xFFA45C00),
 )
 private val dark = darkColorScheme(
@@ -151,7 +151,8 @@ internal fun Panel(
     val tap = if (onClick != null) Modifier.clickable(
         interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick,
     ) else Modifier
-    Column(Modifier.fillMaxWidth().then(press).clip(shape).background(paper).then(tap)
+    val edge = if (paper == backdrop) Modifier.border(1.dp, line, shape) else Modifier
+    Column(Modifier.fillMaxWidth().then(press).clip(shape).background(paper).then(edge).then(tap)
         .padding(horizontal = if (compact) 16.dp else 20.dp).padding(top = top.dp, bottom = bottom.dp),
         content = content)
 }

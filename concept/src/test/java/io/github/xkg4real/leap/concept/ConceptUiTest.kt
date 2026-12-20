@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.concept
 
 import android.app.DatePickerDialog
 import android.content.DialogInterface
+import android.content.res.Configuration
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.text.TextLayoutResult
@@ -90,6 +91,23 @@ class ConceptUiTest {
         }
         tap("22일")
         rule.onNodeWithText("하나은행").assertExists()
+    }
+
+    @Config(qualifiers = "ko-rKR-w390dp-h844dp-night-xxhdpi")
+    @Test fun freshLaunchDefaultsToLightEvenWhenDeviceIsDark() {
+        assertEquals(Configuration.UI_MODE_NIGHT_YES,
+            rule.activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
+        tap("기타")
+        rule.onNodeWithText("화면 모드").assertExists()
+        rule.onNodeWithText("라이트").assertIsSelected()
+        rule.onNodeWithText("기기 설정").assertIsNotSelected()
+        rule.onNodeWithText("다크").assertIsNotSelected()
+        tap("기기 설정")
+        rule.onNodeWithText("기기 설정").assertIsSelected()
+        rule.onNodeWithText("라이트").assertIsNotSelected()
+        tap("다크")
+        rule.onNodeWithText("다크").assertIsSelected()
+        rule.onNodeWithText("기기 설정").assertIsNotSelected()
     }
 
     @Test fun darkModeKeepsTheRemainingBillSeparateFromPaidBills() {

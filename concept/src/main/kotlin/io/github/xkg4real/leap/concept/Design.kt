@@ -45,6 +45,13 @@ private val light = lightColorScheme(
     background = Color.White, onBackground = Color(0xFF191F28),
     error = Color(0xFFC13346), tertiary = Color(0xFFA45C00),
 )
+private val glass = light.copy(
+    primary = Color(0xFF1055BF), primaryContainer = Color(0xFFD6E9FF),
+    secondary = Color(0xFF006B59), error = Color(0xFFAE2F44),
+    onSurface = Color(0xFF12243B), onSurfaceVariant = Color(0xFF465872),
+    background = glassBase, surfaceContainerLow = glassBase,
+    surfaceVariant = Color(0xFFE4EDF6), outlineVariant = Color(0xFFD4E1EE),
+)
 private val gray = lightColorScheme(
     primary = Color(0xFF103A85), onPrimary = Color(0xFFF2F6FF),
     primaryContainer = Color(0xFFCEDFF8), onPrimaryContainer = Color(0xFF103A85),
@@ -118,11 +125,14 @@ private val type = Typography(
 internal fun ConceptTheme(mode: DisplayMode, content: @Composable () -> Unit) {
     val colors = when (mode) {
         DisplayMode.SYSTEM -> if (isSystemInDarkTheme()) dark else light
+        DisplayMode.GLASS -> glass
         DisplayMode.LIGHT -> light
         DisplayMode.GRAY -> gray
         DisplayMode.DARK -> dark
     }
-    MaterialTheme(colorScheme = colors, typography = type, content = content)
+    CompositionLocalProvider(LocalGlass provides (mode == DisplayMode.GLASS)) {
+        MaterialTheme(colorScheme = colors, typography = type, content = content)
+    }
 }
 
 // Deeper fills keep the chart segments distinct against the mid-tone surface.
@@ -177,8 +187,12 @@ internal fun Panel(
     val tap = if (onClick != null) Modifier.clickable(
         interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick,
     ) else Modifier
-    val edge = if (paper == backdrop) Modifier.border(1.dp, line, shape) else Modifier
-    Column(Modifier.fillMaxWidth().then(press).clip(shape).background(paper).then(edge).then(tap)
+    val surface = when {
+        LocalGlass.current -> Modifier.glassSurface(shape)
+        paper == backdrop -> Modifier.clip(shape).background(paper).border(1.dp, line, shape)
+        else -> Modifier.clip(shape).background(paper)
+    }
+    Column(Modifier.fillMaxWidth().then(press).then(surface).then(tap)
         .padding(horizontal = if (compact) 16.dp else 20.dp).padding(top = top.dp, bottom = bottom.dp),
         content = content)
 }
@@ -240,9 +254,11 @@ internal fun LineItem(
             Gap(8)
             if (action) {
                 val fill = if (valueColor == blue) sky else valueColor.copy(alpha = .12f)
+                val shape = RoundedCornerShape(12.dp)
+                val tile = if (LocalGlass.current && valueColor == blue) Modifier.glassSelection(shape)
+                    else Modifier.background(fill, shape)
                 Text(value, style = type.titleSmall, color = valueColor,
-                    modifier = Modifier.background(fill, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 13.dp, vertical = 8.dp))
+                    modifier = tile.padding(horizontal = 13.dp, vertical = 8.dp))
             } else Text(value, style = type.titleMedium, color = valueColor)
         }
         if (onClick != null && !action) {

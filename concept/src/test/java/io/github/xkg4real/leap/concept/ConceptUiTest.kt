@@ -94,20 +94,25 @@ class ConceptUiTest {
     }
 
     @Config(qualifiers = "ko-rKR-w390dp-h844dp-night-xxhdpi")
-    @Test fun freshLaunchDefaultsToGrayEvenWhenDeviceIsDark() {
+    @Test fun freshLaunchDefaultsToWhiteGlassEvenWhenDeviceIsDark() {
         assertEquals(Configuration.UI_MODE_NIGHT_YES,
             rule.activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
         tap("기타")
         rule.onNodeWithText("화면 모드").assertExists()
-        val modes = listOf("라이트", "기기 설정", "다크", "그레이")
+        val modes = listOf("라이트", "기기 설정", "다크", "그레이", "화이트 글래스")
         fun assertMode(selected: String) {
             rule.onNodeWithText(selected).assertIsSelected()
             for (other in modes - selected) rule.onNodeWithText(other).assertIsNotSelected()
         }
-        assertMode("그레이")
+        assertMode("화이트 글래스")
         for (mode in modes) {
             tap(mode)
             assertMode(mode)
+            if (mode == "그레이" || mode == "화이트 글래스") {
+                tap("전체")
+                tap("기타")
+                assertMode(mode)
+            }
         }
     }
 

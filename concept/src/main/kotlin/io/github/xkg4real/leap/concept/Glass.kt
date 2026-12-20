@@ -1,0 +1,84 @@
+package io.github.xkg4real.leap.concept
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+
+internal val LocalGlass = staticCompositionLocalOf { false }
+internal val glassBase = Color(0xFFE3EEF8)
+
+/**
+ * Keep the light field fixed behind the scrolling surfaces. The colour transitions
+ * are soft at source, so text and logos never pass through a blur layer.
+ */
+internal fun Modifier.glassBackground(grouped: Boolean) = drawWithCache {
+    val w = size.width
+    val h = size.height
+    val field = Brush.verticalGradient(
+        0f to Color(0xFFF6FAFF), .42f to Color(0xFFDDEBFB),
+        .75f to Color(0xFFF1F6FC), 1f to glassBase,
+    )
+    val ice = Brush.radialGradient(
+        0f to Color(0xB579B7FF), .63f to Color(0x539AD2FF), 1f to Color(0x009AD2FF),
+        center = Offset(w * 1.03f, h * .19f), radius = w * .83f,
+    )
+    val sea = Brush.radialGradient(
+        0f to Color(0x8F72DCCB), 1f to Color(0x0072DCCB),
+        center = Offset(-w * .08f, h * .63f), radius = minOf(w * .75f, h * .37f),
+    )
+    // A broad curved highlight stays visible through the edges of adjacent cards.
+    val reflection = Brush.radialGradient(
+        0f to Color.Transparent, .69f to Color.Transparent,
+        .84f to Color(0x1FFFFFFF), .9f to Color(0x85FFFFFF),
+        .91f to Color(0x60FFFFFF), 1f to Color.Transparent,
+        center = Offset(w * 1.23f, -h * .24f), radius = h * .87f,
+    )
+    onDrawBehind {
+        drawRect(field)
+        if (grouped) {
+            drawRect(ice)
+            drawRect(sea)
+            drawRect(reflection)
+        } else {
+            drawRect(ice, alpha = .4f)
+            drawRect(Color.White.copy(alpha = .56f))
+        }
+    }
+}
+
+private val frost = Brush.linearGradient(
+    0f to Color(0xEEFFFFFF), .46f to Color(0xAEFFFFFF),
+    .81f to Color(0x94FFFFFF), 1f to Color(0xBDFFFFFF),
+)
+private val rim = Brush.linearGradient(
+    0f to Color.White, .34f to Color(0xDBFFFFFF), .68f to Color(0x55FFFFFF), 1f to Color.White,
+)
+private val cardShadow = Shadow(
+    radius = 10.dp, spread = (-2).dp, color = Color(0x20426A91), offset = DpOffset(0.dp, 4.dp),
+)
+private val dockShadow = Shadow(
+    radius = 12.dp, color = Color(0x29406391), offset = DpOffset(0.dp, 3.dp),
+)
+
+internal fun Modifier.glassSurface(shape: Shape, dock: Boolean = false): Modifier =
+    dropShadow(shape, if (dock) dockShadow else cardShadow)
+        .clip(shape)
+        .background(frost)
+        .border(if (dock) 1.5.dp else 1.dp, rim, shape)
+
+private val tint = Brush.verticalGradient(listOf(Color(0xE1E3F3FF), Color(0xDBC1DEFF)))
+private val tintEdge = Brush.verticalGradient(listOf(Color.White, Color(0x5274AFF3)))
+
+internal fun Modifier.glassSelection(shape: Shape): Modifier =
+    background(tint, shape).border(1.dp, tintEdge, shape)

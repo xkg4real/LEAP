@@ -14,7 +14,7 @@ internal enum class Scenario(val label: String) {
 }
 
 internal enum class DisplayMode(val label: String) {
-    SYSTEM("기기 설정"), LIGHT("라이트"), GRAY("그레이"), DARK("다크"),
+    SYSTEM("기기 설정"), GLASS("화이트 글래스"), LIGHT("라이트"), GRAY("그레이"), DARK("다크"),
 }
 
 internal enum class Bank(val id: String, val label: String) {
@@ -37,7 +37,7 @@ internal data class ConceptUiState(
     val expenses: List<Expense>,
     val records: List<FollowUp>,
     val candidate: Expense?,
-    val mode: DisplayMode = DisplayMode.GRAY,
+    val mode: DisplayMode = DisplayMode.GLASS,
     val reminders: Boolean = true,
     val sources: Set<String> = setOf("카드사 앱", "문자", "메신저"),
     val log: List<String> = emptyList(),

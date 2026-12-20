@@ -19,6 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.toArgb
@@ -49,7 +51,7 @@ class ConceptActivity : ComponentActivity() {
                 DisplayMode.SYSTEM -> isSystemInDarkTheme()
             }
             ConceptTheme(night) {
-                val bg = paper.toArgb()
+                val bg = backdrop.toArgb()
                 LaunchedEffect(night) {
                     val style = if (night) SystemBarStyle.dark(0) else SystemBarStyle.light(0, bg)
                     enableEdgeToEdge(style, style)
@@ -147,7 +149,9 @@ private fun ConceptApp(model: ConceptModel, nav: Navigation) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
+    var feedbackRoute by remember { mutableStateOf<Route?>(null) }
     val notify: (String, (() -> Unit)?) -> Unit = { message, undo ->
+        feedbackRoute = nav.current
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
@@ -158,9 +162,9 @@ private fun ConceptApp(model: ConceptModel, nav: Navigation) {
     }
     LaunchedEffect(nav.epoch) { snackbar.currentSnackbarData?.dismiss() }
     LaunchedEffect(nav.current) {
-        if (nav.current.page == Page.FORM) snackbar.currentSnackbarData?.dismiss()
+        if (feedbackRoute != nav.current) snackbar.currentSnackbarData?.dismiss()
     }
-    Surface(Modifier.fillMaxSize(), color = paper) {
+    Surface(Modifier.fillMaxSize(), color = backdrop) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
@@ -187,7 +191,7 @@ internal fun Modifier.joinMark(): Modifier {
     val id = LocalMarkKey.current ?: return this
     return with(motion.scope) {
         this@joinMark.sharedElement(rememberSharedContentState(id), motion.visibility,
-            boundsTransform = { _, _ -> tween(if (id.startsWith("tracking-")) 320 else 280, easing = FastOutSlowInEasing) })
+            boundsTransform = { _, _ -> tween(200, easing = FastOutSlowInEasing) })
     }
 }
 
@@ -198,7 +202,7 @@ internal fun Modifier.joinName(): Modifier {
     val id = LocalMarkKey.current ?: return this
     return with(motion.scope) {
         this@joinName.sharedBounds(rememberSharedContentState("name-$id"), motion.visibility,
-            boundsTransform = { _, _ -> tween(if (id.startsWith("tracking-")) 320 else 280, easing = FastOutSlowInEasing) })
+            boundsTransform = { _, _ -> tween(200, easing = FastOutSlowInEasing) })
     }
 }
 
@@ -228,14 +232,28 @@ private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> U
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 val backwards = targetState.visit < initialState.visit
-                val dir = if (backwards) -1 else 1
-                if (targetState.page.isTab && initialState.page.isTab) {
-                    fadeIn(tween(160)) togetherWith fadeOut(tween(110))
-                } else {
-                    (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { dir * it / 7 } +
-                        fadeIn(tween(165, delayMillis = 95))) togetherWith
-                        (slideOutHorizontally(tween(240)) { -dir * it / 10 } + fadeOut(tween(95)))
-                }.using(null)
+                val detail = if (backwards) initialState.page else targetState.page
+                val duration = 280
+                when {
+                    targetState.page.isTab && initialState.page.isTab ->
+                        fadeIn(tween(160)) togetherWith fadeOut(tween(110))
+                    detail == Page.CANDIDATE || detail == Page.REVIEW || detail == Page.SUB ||
+                        (initialState.page == Page.CANDIDATE && targetState.page == Page.SUBS) -> {
+                        // The service mark and name settle before detailed amounts appear beneath them.
+                        (fadeIn(tween(140, delayMillis = 135)) togetherWith fadeOut(tween(130))).using(null)
+                    }
+                    backwards -> {
+                        val reveal = slideInHorizontally(tween(duration)) { -it / 5 } +
+                            fadeIn(tween(duration), initialAlpha = .7f)
+                        (reveal togetherWith slideOutHorizontally(tween(duration)) { it })
+                            .apply { targetContentZIndex = -1f }.using(null)
+                    }
+                    else -> {
+                        val cover = slideOutHorizontally(tween(duration)) { -it / 5 } +
+                            fadeOut(tween(duration), targetAlpha = .7f)
+                        (slideInHorizontally(tween(duration)) { it } togetherWith cover).using(null)
+                    }
+                }
             },
         ) { route ->
             val motion = remember { Continuity(shared, this) }
@@ -265,10 +283,11 @@ private fun PageBody(c: Concept, active: Boolean) {
             while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
         }
     }
-    Column(Modifier.fillMaxSize().then(touch)) {
+    val grouped = route.page.isTab || route.page == Page.MONEY
+    Column(Modifier.fillMaxSize().background(if (grouped) backdrop else paper).then(touch)) {
         AppBar(c)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
-            .padding(horizontal = 24.dp)) {
+            .padding(horizontal = if (grouped) 12.dp else 24.dp)) {
             CompositionLocalProvider(LocalAction provides slot) {
                 when (route.page) {
                     Page.HOME -> Home(c)
@@ -291,7 +310,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
         }
         slot.render?.let { block ->
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) { block() }
+            Column(Modifier.fillMaxWidth().padding(horizontal = if (grouped) 16.dp else 24.dp, vertical = 10.dp)) { block() }
         }
     }
 }
@@ -305,7 +324,7 @@ private fun AppBar(c: Concept) {
             Gap(12)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Icon(painter = androidx.compose.ui.res.painterResource(R.drawable.brand_mark),
-                    contentDescription = null, tint = teal, modifier = Modifier.size(26.dp)
+                    contentDescription = null, tint = mint, modifier = Modifier.size(26.dp)
                         .graphicsLayer { scaleX = 2.15f; scaleY = 2.15f })
                 Gap(7)
                 Text("LEAP", color = ink, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
@@ -320,7 +339,7 @@ private fun AppBar(c: Concept) {
                 Box {
                     Symbol("bell", 23)
                     if (c.state.reminders && c.state.records.any { it.remind && it.stage(c.state.today) == Stage.DUE })
-                        Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(teal, CircleShape).border(1.dp, paper, CircleShape))
+                        Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(danger, CircleShape).border(1.dp, backdrop, CircleShape))
                 }
             }
         } else {
@@ -334,19 +353,34 @@ private fun AppBar(c: Concept) {
 
 @Composable
 private fun TabBar(nav: Navigation) {
-    Rule()
-    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.Top) {
-        Page.entries.filter { it.isTab }.forEach { tab ->
-            val selected = tab == nav.current.page
-            val color by animateColorAsState(if (selected) teal else muted, tween(160), label = "Tab")
-            Column(Modifier.weight(1f).selectable(selected, role = Role.Tab) { nav.select(tab) }
-                .heightIn(min = 65.dp).padding(vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Symbol(tab.icon, 23, color)
-                Text(tab.label, style = MaterialTheme.typography.labelSmall, color = color,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    val tabs = Page.entries.filter { it.isTab }
+    val narrow = compact
+    // Reserve extra room for the three-syllable label when text scaling is high.
+    fun weight(tab: Page) = if (narrow && tab == Page.FIXED) 1.36f else 1f
+    val weights = tabs.map(::weight)
+    val index = tabs.indexOf(nav.current.page)
+    val position by animateFloatAsState(weights.take(index).sum(), tween(240), label = "Selected tab")
+    val width by animateFloatAsState(weights[index], tween(240), label = "Selected tab width")
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (narrow) 6.dp else 14.dp)
+        .padding(top = 6.dp, bottom = 8.dp).shadow(7.dp, CircleShape).background(paper)
+        .border(1.dp, line, CircleShape).padding(5.dp)) {
+        val cell = maxWidth / weights.sum()
+        Box(Modifier.matchParentSize().wrapContentWidth(Alignment.Start)
+            .offset { androidx.compose.ui.unit.IntOffset((cell * position).roundToPx(), 0) }
+            .width(cell * width).background(sky, CircleShape))
+        Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEach { tab ->
+                val selected = tab == nav.current.page
+                val color by animateColorAsState(if (selected) blue else muted, tween(160), label = "Tab")
+                Column(Modifier.weight(weight(tab)).clip(CircleShape)
+                    .selectable(selected, role = Role.Tab) { nav.select(tab) }
+                    .heightIn(min = 54.dp).padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Symbol(tab.icon, 22, color)
+                    Text(tab.label, style = MaterialTheme.typography.labelSmall, color = color,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
         }
     }

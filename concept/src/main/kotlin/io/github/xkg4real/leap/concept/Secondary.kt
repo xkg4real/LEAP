@@ -22,7 +22,7 @@ import kotlin.math.abs
 
 @Composable
 internal fun SecondaryScreen(c: Concept) {
-    Gap(24)
+    Gap(if (c.route.page.isTab) 6 else 24)
     when (c.route.page) {
         Page.FIXED -> FixedCosts(c)
         Page.BILL -> BillDetails(c)
@@ -49,41 +49,51 @@ private fun changeText(amount: Int, previous: Int): String = when {
 private fun FixedCosts(c: Concept) {
     val today = LocalDate.ofEpochDay(c.state.today)
     val bills = c.state.expenses.filter { it.fixed }.sortedBy { it.day }
-    Title("${today.monthValue}월 고정비")
-    Gap(12)
-    if (bills.isEmpty()) {
-        Note("아직 등록된 고정비가 없어요. 일반 사용 시나리오에서 예시를 볼 수 있어요.")
-        Gap(24)
-        Secondary("체험 시나리오 보기") { c.open(Page.SCENARIOS) }
-        return
-    }
-
-    val previous = bills.sumOf { it.previous }
-    HeroAmount(c.state.bills)
-    Gap(6)
-    Note(changeText(c.state.bills, previous))
-    Gap(28)
-    MonthBars(today, c.state.bills, previous)
-    Gap(32)
-    Section("납부 내역")
-    Gap(8)
-    for (bill in bills) {
-        val difference = bill.amount - bill.previous
-        val change = when {
-            difference == 0 -> "변동 없음"
-            difference > 0 -> "${won(difference)} 증가"
-            else -> "${won(abs(difference))} 감소"
+    Panel(bottom = 20) {
+        Section("${today.monthValue}월 고정비")
+        Gap(6)
+        if (bills.isEmpty()) {
+            Note("아직 등록된 고정비가 없어요. 일반 사용 시나리오에서 예시를 볼 수 있어요.")
+            Gap(24)
+            Secondary("체험 시나리오 보기") { c.open(Page.SCENARIOS) }
+        } else {
+            val previous = bills.sumOf { it.previous }
+            HeroAmount(c.state.bills)
+            Gap(6)
+            Note(changeText(c.state.bills, previous), color = changeColor(c.state.bills - previous))
+            Gap(18)
+            BillTrend(today, bills)
         }
-        val status = if (bill.day <= today.dayOfMonth) "납부 완료" else "납부 예정"
-        LineItem(
-            title = bill.name, subtitle = "${bill.day}일 $status · $change",
-            value = won(bill.amount), icon = bill.id,
-        ) { c.open(Page.BILL, bill.id) }
     }
+    if (bills.isEmpty()) return
     Gap(12)
-    Rule()
-    val planned = bills.filter { it.day > today.dayOfMonth }.sumOf { it.amount }
-    LineItem("남은 고정비", value = won(planned), accent = true)
+    Panel(bottom = 4) {
+        Section("납부 내역")
+        Gap(8)
+        for (bill in bills) {
+            val difference = bill.amount - bill.previous
+            val change = when {
+                difference == 0 -> "변동 없음"
+                difference > 0 -> "${won(difference)} 증가"
+                else -> "${won(abs(difference))} 감소"
+            }
+            val status = if (bill.day <= today.dayOfMonth) "납부 완료" else "납부 예정"
+            LineItem(bill.name, "${bill.day}일 $status · $change", won(bill.amount), bill.id) {
+                c.open(Page.BILL, bill.id)
+            }
+        }
+        Gap(6)
+        Rule()
+        val planned = bills.filter { it.day > today.dayOfMonth }.sumOf { it.amount }
+        LineItem("남은 고정비", value = won(planned), accent = true)
+    }
+}
+
+@Composable
+private fun changeColor(delta: Int) = when {
+    delta > 0 -> danger
+    delta < 0 -> mint
+    else -> muted
 }
 
 @Composable
@@ -96,18 +106,26 @@ private fun BillDetails(c: Concept) {
         return
     }
     val today = LocalDate.ofEpochDay(c.state.today)
-    Mark(item.id)
-    Gap(16)
-    Title(item.name)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Mark(item.id)
+        Gap(12)
+        Title(item.name)
+    }
     Gap(12)
     HeroAmount(item.amount)
     Gap(6)
-    Note(changeText(item.amount, item.previous))
-    Gap(32)
+    Note(changeText(item.amount, item.previous), color = changeColor(item.amount - item.previous))
+    item.autoDebit?.let { bank ->
+        Gap(18)
+        Row(Modifier.fillMaxWidth().background(wash, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp)) {
+            LineItem(bank.label, "자동이체 · 예시 출금 계좌", icon = bank.id)
+        }
+    }
+    Gap(24)
     Section("월별 비교")
     Gap(16)
     MonthBars(today, item.amount, item.previous)
-    Gap(32)
+    Gap(24)
     Section("납부 일정")
     Gap(8)
     val status = if (item.day <= today.dayOfMonth) "납부 완료" else "납부 예정"
@@ -123,7 +141,7 @@ private fun BillDetails(c: Concept) {
 @Composable
 private fun MonthBars(today: LocalDate, current: Int, previous: Int) {
     val scale = maxOf(current, previous, 1).toFloat()
-    val shape = RoundedCornerShape(4.dp)
+    val shape = RoundedCornerShape(8.dp)
     listOf(today.minusMonths(1) to previous, today to current).forEachIndexed { index, (month, amount) ->
         if (index != 0) Gap(16)
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
@@ -135,7 +153,7 @@ private fun MonthBars(today: LocalDate, current: Int, previous: Int) {
             Box(Modifier.fillMaxWidth().height(8.dp).background(wash, shape)) {
                 Box(
                     Modifier.fillMaxWidth(amount / scale).fillMaxHeight()
-                        .background(if (index == 0) muted else teal, shape),
+                        .background(if (index == 0) muted else blue, shape),
                 )
             }
         }
@@ -154,26 +172,31 @@ private fun Perks(c: Concept) {
         checked > 0 -> "서류 준비 중 · ${checked}개 확인"
         else -> "새로 발견한 혜택"
     }
-    Title("혜택")
-    Gap(24)
-    Mark(if (c.state.applied) "check" else "gift")
-    Gap(16)
-    Note(status, color = teal)
+    Title("혜택", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     Gap(6)
-    Section(PERK)
-    Gap(8)
-    Note("한 달에 대중교통을 15회 이상 이용하면 최대 10,000원을 돌려받는 가상 혜택이에요.")
-    Gap(24)
-    val action = when {
-        c.state.applied -> "신청 내역 보기"
-        checked > 0 -> "신청 준비 이어가기"
-        else -> "필요한 서류 확인하기"
+    Panel(bottom = 20) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Mark(if (c.state.applied) "check" else "gift", 52)
+            Gap(14)
+            Column {
+                Note(status, color = if (c.state.applied) mint else blue)
+                Section(PERK)
+            }
+        }
+        Gap(20)
+        Note("한 달에 대중교통을 15회 이상 이용하면")
+        Text("최대 10,000원을 돌려받아요", color = ink, style = MaterialTheme.typography.headlineSmall)
+        Gap(18)
+        val action = when {
+            c.state.applied -> "신청 내역 보기"
+            checked > 0 -> "신청 준비 이어가기"
+            else -> "필요한 서류 확인하기"
+        }
+        Primary(action) { c.open(Page.BENEFIT) }
     }
-    Primary(action) { c.open(Page.BENEFIT) }
-    Gap(24)
-    Rule()
     Gap(16)
-    Note("이 체험에서는 서류를 올리지 않아요. 준비한 항목을 체크하는 것만으로 신청 과정을 살펴볼 수 있어요.")
+    Note("체험용 가상 혜택이에요. 실제 서류를 올릴 필요 없이 준비한 항목을 체크해 신청 과정을 살펴보세요.",
+        Modifier.padding(horizontal = 16.dp))
 }
 
 @Composable
@@ -191,7 +214,7 @@ private fun BenefitDetails(c: Concept) {
     Gap(28)
     Section(if (applied) "확인한 서류" else "서류 준비")
     Gap(8)
-    Note("${documents.size}개 중 ${checked}개 준비", color = teal)
+    Note("${documents.size}개 중 ${checked}개 준비", color = blue)
     Gap(12)
     for (name in documents) {
         if (applied) {
@@ -207,7 +230,7 @@ private fun BenefitDetails(c: Concept) {
             ) {
                 Checkbox(
                     checked = ready, onCheckedChange = null,
-                    colors = CheckboxDefaults.colors(checkedColor = teal, uncheckedColor = muted, checkmarkColor = paper),
+                    colors = CheckboxDefaults.colors(checkedColor = blue, uncheckedColor = muted, checkmarkColor = paper),
                 )
                 Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = ink)
             }
@@ -231,29 +254,31 @@ private fun BenefitDetails(c: Concept) {
 
 @Composable
 private fun More(c: Concept) {
-    Title("더보기")
-    Gap(16)
-    LineItem("체험 시나리오", c.state.scenario.label, icon = "folder") { c.open(Page.SCENARIOS) }
-    LineItem("활동 기록", icon = "history") { c.open(Page.LOG) }
-    Gap(12)
-    Rule()
-    Gap(20)
-    Section("설정")
-    Gap(8)
-    LineItem("결제 알림", value = if (c.state.reminders) "켬" else "끔", icon = "bell") { c.open(Page.PREFS) }
-    val sourceCount = c.state.sources.size
-    LineItem("감지 범위", value = if (sourceCount == 0) "끔" else "${sourceCount}곳", icon = "eye") {
-        c.open(Page.SOURCES)
+    Title("더보기", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+    Gap(6)
+    Panel(top = 10) {
+        LineItem("체험 시나리오", c.state.scenario.label, icon = "folder") { c.open(Page.SCENARIOS) }
+        LineItem("활동 기록", icon = "history") { c.open(Page.LOG) }
     }
-    LineItem("개인정보 보호", icon = "shield") { c.open(Page.PRIVACY) }
     Gap(12)
-    Rule()
-    Gap(20)
-    Section("화면 모드")
-    Gap(8)
-    Column(Modifier.selectableGroup()) {
-        for (mode in DisplayMode.entries) {
-            Choice(mode.label, c.state.mode == mode) { c.vm.setMode(mode) }
+    Panel {
+        Section("설정")
+        Gap(6)
+        LineItem("결제 알림", value = if (c.state.reminders) "켬" else "끔", icon = "bell") { c.open(Page.PREFS) }
+        val sourceCount = c.state.sources.size
+        LineItem("감지 범위", value = if (sourceCount == 0) "끔" else "${sourceCount}곳", icon = "eye") {
+            c.open(Page.SOURCES)
+        }
+        LineItem("개인정보 보호", icon = "shield") { c.open(Page.PRIVACY) }
+    }
+    Gap(12)
+    Panel {
+        Section("화면 모드")
+        Gap(4)
+        Column(Modifier.selectableGroup()) {
+            for (mode in DisplayMode.entries) {
+                Choice(mode.label, c.state.mode == mode) { c.vm.setMode(mode) }
+            }
         }
     }
 }
@@ -275,7 +300,7 @@ private fun Choice(label: String, chosen: Boolean, description: String? = null, 
         }
         RadioButton(
             selected = chosen, onClick = null,
-            colors = RadioButtonDefaults.colors(selectedColor = teal, unselectedColor = muted),
+            colors = RadioButtonDefaults.colors(selectedColor = blue, unselectedColor = muted),
         )
     }
 }
@@ -376,7 +401,7 @@ private fun ActivityLog(c: Concept) {
             Modifier.fillMaxWidth().padding(vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.padding(top = 8.dp).size(7.dp).background(teal, RoundedCornerShape(4.dp)))
+            Box(Modifier.padding(top = 8.dp).size(7.dp).background(blue, RoundedCornerShape(4.dp)))
             Text(entry, color = ink, style = MaterialTheme.typography.bodyLarge)
         }
     }

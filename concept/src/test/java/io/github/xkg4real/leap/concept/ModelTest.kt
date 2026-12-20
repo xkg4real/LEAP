@@ -51,6 +51,15 @@ class ModelTest {
         }
     }
 
+    @Test fun exampleBrandsUseDedicatedAssetsAndFallbackIsReservedForUnknowns() {
+        val ids = io.github.xkg4real.leap.followup.subscriptionServices.map { it.id } +
+            model.state.expenses.mapNotNull { it.autoDebit?.id }
+        val logos = ids.map { requireNotNull(brandIcon(it)).resource }
+        assertEquals(6, logos.toSet().size)
+        assertNull(brandIcon("unknown"))
+        assertEquals(R.drawable.ic_receipt, glyph("unknown"))
+    }
+
     @Test fun trackingAndIgnoringCanBeUndoneWithoutRevertingOtherWork() {
         val original = model.state
         model.track()

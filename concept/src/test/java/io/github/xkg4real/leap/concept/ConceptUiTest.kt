@@ -2,8 +2,11 @@ package io.github.xkg4real.leap.concept
 
 import android.app.DatePickerDialog
 import android.content.DialogInterface
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,7 +58,49 @@ class ConceptUiTest {
         rule.onNodeWithContentDescription("37,900원").assertExists()
         tap("전체")
         rule.onNodeWithContentDescription("106,900원").assertExists()
+        rule.onNodeWithText("내 구독에 추가했어요").assertDoesNotExist()
         rule.onNodeWithText("새로 발견한 정기결제").assertDoesNotExist()
+    }
+
+    @Test fun monthlyTotalsAndScheduledDebitUseTheSameSampleAsHome() {
+        tap("이번 달 정기지출")
+        rule.onNodeWithText("57,000원").assertExists()
+        rule.onNodeWithText("39,000원").assertExists()
+        rule.onNodeWithText("27,000원").assertExists()
+        rule.onNodeWithText("69,000원").assertExists()
+        rule.onNodeWithText("Spotify Premium").assertDoesNotExist()
+        tap("하나은행 자동이체")
+        rule.onNodeWithText("하나은행").assertExists()
+        rule.onNodeWithContentDescription("30,000원").assertExists()
+        rule.onNodeWithText("납부 예정").assertExists()
+        back()
+        rule.onNodeWithText("지출 구성").assertExists()
+        back()
+        rule.onNodeWithText("전체").assertIsSelected()
+    }
+
+    @Config(qualifiers = "ko-rKR-w360dp-h780dp-night-xxhdpi")
+    @Test fun dateAndBankLabelFitOnOneLineInThePaymentSchedule() {
+        tap("이번 달 정기지출")
+        for (caption in listOf("22일", "25일", "하나은행 자동이체")) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            rule.onNodeWithText(caption, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { check(it(layouts)) }
+            assertEquals(caption, 1, layouts.single().lineCount)
+        }
+        tap("22일")
+        rule.onNodeWithText("하나은행").assertExists()
+    }
+
+    @Test fun darkModeKeepsTheRemainingBillSeparateFromPaidBills() {
+        tap("기타")
+        tap("다크")
+        tap("고정비")
+        rule.onNodeWithContentDescription("12월 20일까지 39,000원 납부, 남은 예정액 30,000원",
+            substring = true).assertExists()
+        tap("전기요금")
+        rule.onNodeWithText("하나은행").assertExists()
+        rule.onNodeWithText("지난달보다 6,000원 늘었어요").assertExists()
     }
 
     @Test fun newRecordAndDateValidation() {

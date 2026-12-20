@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
+import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.concept.Expense
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -26,6 +28,8 @@ class AndroidFollowUpTest {
     private val today get() = LocalDate.now().toEpochDay()
     private val item get() = FollowUp("example", "chatgpt", BillingChannel.GOOGLE_PLAY, today - 3, today - 1, true)
     private val savedFile get() = File(context.noBackupFilesDir, "follow-ups.v1")
+
+    private fun LocalDate.localNine() = atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     @Before fun setUp() {
         TestKeys.register()
@@ -117,5 +121,138 @@ class AndroidFollowUpTest {
         assertTrue(alarms.scheduledAlarms.isEmpty())
         assertTrue(notifications.activeNotifications.isEmpty())
         assertTrue(Reminders.sync(context, listOf(item.copy(remind = false))))
+    }
+
+    @Test fun globalSwitchCancelsAndRecomputesWithoutChangingRecords() {
+        val items = listOf(item, item.copy(id = "later", dueDay = today + 3))
+        FollowUpStore.save(context, items)
+        assertTrue(Reminders.enabled(context))
+        assertTrue(Reminders.refresh(context))
+        assertEquals(1, alarms.scheduledAlarms.size)
+        val oldTarget = notifications.activeNotifications.single().notification.contentIntent
+
+        assertTrue(Reminders.setEnabled(context, false))
+        assertFalse(Reminders.enabled(context))
+        assertTrue(Reminders.allowed(context))
+        assertTrue(shadowOf(oldTarget).isCanceled)
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+        assertTrue(notifications.activeNotifications.isEmpty())
+        assertTrue(Reminders.sync(context, items))
+        assertTrue(Reminders.refresh(context))
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+        assertTrue(notifications.activeNotifications.isEmpty())
+        assertEquals(items, FollowUpStore.load(context))
+
+        assertTrue(Reminders.setEnabled(context, true))
+        assertTrue(Reminders.refresh(context))
+        assertEquals(1, alarms.scheduledAlarms.size)
+        assertEquals(1, notifications.activeNotifications.size)
+    }
+
+    @Test fun notificationTargetsOnlyTheSingleDueRecordAndClearsStaleLinks() {
+        val second = item.copy(id = "second")
+        assertTrue(Reminders.sync(context, listOf(item, second.copy(dueDay = today + 2))))
+        val firstTarget = shadowOf(notifications.activeNotifications.single().notification.contentIntent)
+        assertTrue(firstTarget.isImmutable)
+        assertEquals(MainActivity::class.java.name, firstTarget.savedIntent.component?.className)
+        assertEquals(Reminders.SHOW_FOLLOW_UPS, firstTarget.savedIntent.action)
+        assertEquals(setOf(Reminders.EXTRA_RECORD_ID), firstTarget.savedIntent.extras?.keySet())
+        assertEquals(item.id, firstTarget.savedIntent.getStringExtra(Reminders.EXTRA_RECORD_ID))
+
+        assertTrue(Reminders.sync(context, listOf(item, second)))
+        val multiple = shadowOf(notifications.activeNotifications.single().notification.contentIntent)
+        assertTrue(firstTarget.isCanceled)
+        assertFalse(multiple.savedIntent.hasExtra(Reminders.EXTRA_RECORD_ID))
+
+        assertTrue(Reminders.sync(context, listOf(item.recordResult(Outcome.NO_CHARGE, today), second)))
+        val last = notifications.activeNotifications.single().notification
+        assertTrue(multiple.isCanceled)
+        assertEquals(second.id, shadowOf(last.contentIntent).savedIntent.getStringExtra(Reminders.EXTRA_RECORD_ID))
+        assertTrue(last.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertTrue(Reminders.sync(context, emptyList()))
+        assertTrue(shadowOf(last.contentIntent).isCanceled)
+    }
+
+    @Test fun removingPartOfDismissedGroupDoesNotNotifyAgain() {
+        val second = item.copy(id = "second")
+        assertTrue(Reminders.sync(context, listOf(item, second)))
+        notifications.cancelAll()
+        assertTrue(Reminders.sync(context, listOf(second)))
+        assertTrue(notifications.activeNotifications.isEmpty())
+    }
+
+    @Test fun monthlyOptInSharesTheEarliestLocalAlarmWithFollowUps() {
+        val day = LocalDate.now()
+        val tomorrow = day.plusDays(1)
+        val bill = Expense("mobile", "통신비", 12_345, day.dayOfMonth, fixed = true)
+        val review = item.copy(dueDay = tomorrow.toEpochDay())
+        val beforeNine = day.localNine() - 60_000
+        FollowUpStore.write(context, Ledger(listOf(review), listOf(bill)))
+        assertFalse(FollowUpStore.read(context).expenses.single().remind)
+        assertTrue(Reminders.refresh(context, beforeNine))
+        assertEquals(tomorrow.localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+
+        val optedIn = Ledger(listOf(review), listOf(bill.copy(remind = true)))
+        FollowUpStore.write(context, optedIn)
+        assertEquals(optedIn, FollowUpStore.read(context))
+        assertTrue(Reminders.refresh(context, beforeNine))
+        assertEquals(day.localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+        assertTrue(notifications.activeNotifications.isEmpty())
+
+        assertTrue(Reminders.refresh(context, day.localNine()))
+        assertEquals(tomorrow.localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+        val notice = notifications.activeNotifications.single().notification
+        assertEquals(Notification.VISIBILITY_PRIVATE, notice.visibility)
+        val midnight = tomorrow.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        assertEquals(midnight - day.localNine(), notice.timeoutAfter)
+        val text = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT)
+            .joinToString { notice.extras.getCharSequence(it).toString() }
+        assertFalse(text.contains(bill.name) || text.contains("12,345") || text.contains("12345"))
+        val target = shadowOf(notice.contentIntent)
+        assertTrue(target.isImmutable)
+        assertEquals(Reminders.SHOW_ACTIVITY, target.savedIntent.action)
+        assertTrue(target.savedIntent.extras?.keySet().isNullOrEmpty())
+        notifications.cancelAll()
+        assertTrue(Reminders.refresh(context, day.localNine() + 60_000))
+        assertTrue(notifications.activeNotifications.isEmpty())
+    }
+
+    @Test fun day31ClampsForFebruaryAndReturnsToMarch31UntilOptOut() {
+        val february = LocalDate.of(2028, 2, 29)
+        val bill = Expense("chatgpt", "ChatGPT", 20_000, 31, remind = true)
+        FollowUpStore.write(context, Ledger(emptyList(), listOf(bill)))
+        assertTrue(Reminders.refresh(context, february.minusDays(1).localNine()))
+        assertEquals(february.localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+        assertTrue(Reminders.refresh(context, february.localNine() + 60_000))
+        assertEquals(1, notifications.activeNotifications.size)
+        assertEquals(LocalDate.of(2028, 3, 31).localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+        assertEquals(31, FollowUpStore.read(context).expenses.single().day)
+
+        FollowUpStore.write(context, Ledger(emptyList(), listOf(bill.copy(remind = false))))
+        assertTrue(Reminders.refresh(context, february.localNine() + 120_000))
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+        assertTrue(notifications.activeNotifications.isEmpty())
+    }
+
+    @Test fun mixedNoticeOpensActivityFeedUntilOnlyTheFollowUpRemains() {
+        val day = LocalDate.now()
+        val bill = Expense("power", "전기요금", 32_000, day.dayOfMonth, fixed = true, remind = true)
+        val review = item
+        val afterNine = day.localNine() + 60_000
+        FollowUpStore.write(context, Ledger(listOf(review), listOf(bill)))
+        assertTrue(Reminders.refresh(context, afterNine))
+        val notice = notifications.activeNotifications.single().notification
+        assertEquals(0L, notice.timeoutAfter)
+        val mixed = shadowOf(notice.contentIntent)
+        assertEquals(Reminders.SHOW_ACTIVITY, mixed.savedIntent.action)
+        assertTrue(mixed.savedIntent.extras?.keySet().isNullOrEmpty())
+
+        FollowUpStore.write(context, Ledger(listOf(review), listOf(bill.copy(remind = false))))
+        assertTrue(Reminders.refresh(context, afterNine))
+        assertTrue(mixed.isCanceled)
+        val remaining = shadowOf(notifications.activeNotifications.single().notification.contentIntent).savedIntent
+        assertEquals(Reminders.SHOW_FOLLOW_UPS, remaining.action)
+        assertEquals(review.id, remaining.getStringExtra(Reminders.EXTRA_RECORD_ID))
+        assertTrue(alarms.scheduledAlarms.isEmpty())
     }
 }

@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import io.github.xkg4real.leap.followup.CollectionLab
 import java.time.LocalDate
 import kotlin.math.abs
 
@@ -48,7 +50,38 @@ private fun changeText(amount: Int, previous: Int): String = when {
 @Composable
 private fun FixedCosts(c: Concept) {
     val today = LocalDate.ofEpochDay(c.state.today)
-    val bills = c.state.expenses.filter { it.fixed }.sortedBy { it.day }
+    val bills = c.state.thisMonth.filter { it.fixed }.sortedBy { it.day }
+    if (!c.state.demo) {
+        Panel(bottom = 20) {
+            Section("${today.monthValue}월 고정비")
+            Gap(8)
+            if (bills.isEmpty()) {
+                Note("통신비, 전기요금, 보험료를 등록하면 매월 결제 일정을 볼 수 있어요.")
+            } else {
+                HeroAmount(c.state.bills)
+                Gap(12)
+                Note("직접 등록한 일정이에요. 실제 납부 여부는 명세서에서 확인하세요.")
+                Gap(16)
+                Rule()
+                for (bill in bills) {
+                    val day = when {
+                        bill.day < today.dayOfMonth -> "일정 지남"
+                        bill.day == today.dayOfMonth -> "오늘"
+                        else -> "예정"
+                    }
+                    LineItem(bill.name, "${bill.day}일 · $day", won(bill.amount), bill.id) {
+                        c.open(Page.EXPENSE, bill.id)
+                    }
+                }
+                Rule()
+                val rest = bills.filter { it.day >= today.dayOfMonth }.sumOf { it.amount }
+                LineItem("오늘부터 남은 금액", value = won(rest), accent = true)
+            }
+        }
+        Gap(16)
+        Primary("정기지출 추가") { c.open(Page.EXPENSE) }
+        return
+    }
     Panel(bottom = 20) {
         Section("${today.monthValue}월 고정비")
         Gap(6)
@@ -165,6 +198,18 @@ private val documents = listOf("이용 내역서", "주소 확인서", "본인 �
 
 @Composable
 private fun Perks(c: Concept) {
+    if (!c.state.demo) {
+        Panel(bottom = 20) {
+            Mark("gift", 50)
+            Gap(14)
+            Section("혜택 안내를 준비하고 있어요")
+            Gap(8)
+            Note("아직 실제 지원 자격을 조회할 수 없어요. 예시 모드에서 서류 준비와 신청 과정을 살펴보세요.")
+            Gap(18)
+            Secondary("체험 시나리오 보기") { c.open(Page.SCENARIOS) }
+        }
+        return
+    }
     val checked = documents.count { it in c.state.documents }
     val status = when {
         c.state.applied -> "모의 신청 완료 · 결과 대기 중"
@@ -257,8 +302,15 @@ private fun More(c: Concept) {
     Title("더보기", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     Gap(6)
     Panel(top = 10) {
+        if (c.state.demo) {
+            LineItem("내 기록으로 돌아가기", "예시 모드 종료", icon = "home", accent = true) { c.resumeLive() }
+        }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
-        LineItem("체험 시나리오", c.state.scenario.label, icon = "folder") { c.open(Page.SCENARIOS) }
+        LineItem("체험 시나리오", if (c.state.demo) c.state.scenario.label else "예시 내역으로 둘러보기",
+            icon = "folder") { c.open(Page.SCENARIOS) }
+        if (!c.state.demo && LocalContext.current.applicationContext is CollectionLab) {
+            LineItem("수집 시험", "개발자용", icon = "eye") { c.open(Page.LAB) }
+        }
         LineItem("활동 기록", icon = "history") { c.open(Page.LOG) }
     }
     Gap(12)
@@ -266,9 +318,11 @@ private fun More(c: Concept) {
         Section("설정")
         Gap(6)
         LineItem("결제 알림", value = if (c.state.reminders) "켬" else "끔", icon = "bell") { c.open(Page.PREFS) }
-        val sourceCount = c.state.sources.size
-        LineItem("감지 범위", value = if (sourceCount == 0) "끔" else "${sourceCount}곳", icon = "eye") {
-            c.open(Page.SOURCES)
+        if (c.state.demo) {
+            val sourceCount = c.state.sources.size
+            LineItem("감지 범위", value = if (sourceCount == 0) "끔" else "${sourceCount}곳", icon = "eye") {
+                c.open(Page.SOURCES)
+            }
         }
         LineItem("개인정보 보호", icon = "shield") { c.open(Page.PRIVACY) }
     }
@@ -312,7 +366,11 @@ private fun Scenarios(c: Concept) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     Title("체험 시나리오")
     Gap(12)
-    Note("선택한 상황의 예시 데이터로 시작해요. 화면 모드를 제외한 설정과 체험 기록이 초기화돼요.")
+    if (c.state.demo) {
+        Secondary("내 기록으로 돌아가기") { c.resumeLive() }
+        Gap(14)
+    }
+    Note("예시 내역과 내 기록은 따로 관리해요. 체험 중 바꾼 내용은 저장되지 않으며 내 기록과 실제 알림은 그대로 유지돼요.")
     Gap(16)
     Column(Modifier.selectableGroup()) {
         for (scenario in Scenario.entries) {
@@ -326,12 +384,12 @@ private fun Scenarios(c: Concept) {
         }
     }
     Gap(20)
-    Primary(if (chosen == c.state.scenario) "처음부터 다시 체험하기" else "선택한 상황 체험하기") { confirm = true }
+    Primary(if (c.state.demo && chosen == c.state.scenario) "처음부터 다시 체험하기" else "선택한 상황 체험하기") { confirm = true }
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("다시 시작할까요?") },
-            text = { Text("체험 기록이 지워지고 ‘${chosen.label}’ 상황으로 바뀌어요.") },
+            text = { Text("‘${chosen.label}’ 예시로 시작해요. 직접 저장한 기록은 그대로 유지돼요.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
@@ -347,9 +405,13 @@ private fun Scenarios(c: Concept) {
 private fun Preferences(c: Concept) {
     Title("결제 알림")
     Gap(16)
-    ToggleRow("결제일 알림", "확인할 결제 내역을 알림 목록에 표시해요.", c.state.reminders) {
+    val requestPermission = rememberNotificationRequest(c)
+    ToggleRow("결제일 알림", if (c.state.demo) "확인할 결제 내역을 알림 목록에 표시해요."
+        else "알림을 켠 정기지출의 결제일과 해지 기록의 확인일에 알려드려요.", c.state.reminders) {
         c.vm.setReminders(it)
+        if (it) requestPermission()
     }
+    if (c.state.reminders) NotificationAccess(c)
     Gap(16)
     Rule()
     Gap(24)
@@ -359,7 +421,8 @@ private fun Preferences(c: Concept) {
         Note("결제일 알림을 꺼도 해지 기록은 그대로 남아요.")
     }
     Gap(12)
-    Note("체험 앱 안에서만 바뀌는 설정이에요. 휴대폰 알림은 보내지 않아요.")
+    Note(if (c.state.demo) "체험 앱 안에서만 바뀌는 설정이에요. 휴대폰 알림은 보내지 않아요."
+        else "알림은 오전 9시 무렵에 와요. 이미 확인일이 된 해지 기록과 오늘의 정기지출은 알림을 켜면 바로 알려드릴 수 있어요.")
 }
 
 private val sourceDescriptions = listOf(
@@ -391,6 +454,10 @@ private fun Sources(c: Concept) {
 private fun ActivityLog(c: Concept) {
     Title("활동 기록")
     Gap(12)
+    if (!c.state.demo) {
+        Note("이번 실행에서 변경한 기록만 표시해요. 앱을 종료해도 저장한 내역은 남아요.")
+        Gap(12)
+    }
     if (c.state.log.isEmpty()) {
         Note("아직 활동이 없어요. 해지 신청을 기록하거나 혜택 서류를 체크하면 여기에 표시돼요.")
         return
@@ -412,6 +479,20 @@ private fun ActivityLog(c: Concept) {
 private fun Privacy(c: Concept) {
     Title("개인정보 보호")
     Gap(24)
+    if (!c.state.demo) {
+        Section("저장한 내역은 이 기기에서만 사용해요")
+        Gap(8)
+        Note("직접 입력한 정기지출과 해지 기록은 암호화해 저장해요. 계좌를 연결하거나 실제 결제를 조회하지 않아요.")
+        Gap(20)
+        Section("AI 대화는 저장하지 않아요")
+        Gap(8)
+        Note("기기에서 내 기록으로 답해요. 문장 다듬기에는 공통 요청 문구만 사용해요. 복사한 초안은 클립보드에 남거나 다른 기기에 동기화될 수 있어요.")
+        Gap(20)
+        Section("기록 삭제")
+        Gap(8)
+        Note("기록을 열어 개별 삭제할 수 있어요. 앱을 삭제하면 저장한 기록을 복원할 수 없어요.")
+        return
+    }
     Section("예시 데이터로 체험해요")
     Gap(8)
     Note("구독과 결제 내역은 모두 예시예요. 은행이나 카드 계정을 연결하지 않고 문자나 메신저도 읽지 않아요.")

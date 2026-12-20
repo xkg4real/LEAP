@@ -4,8 +4,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.PersistableBundle
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,17 +24,27 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.xkg4real.leap.assistant.*
@@ -62,10 +76,11 @@ fun AssistantScreen(
     onOpen: (AssistantLink) -> Unit,
     modifier: Modifier = Modifier,
     samples: List<SampleCharge>? = null,
+    demo: Boolean = samples != null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val demo = samples != null
-    val engine = remember(records, today, samples) { Assistant(records, today, samples) }
+    val spending = samples != null
+    val engine = remember(records, today, samples, demo) { Assistant(records, today, samples, demo) }
     var generation by remember { mutableIntStateOf(0) }
     // Changing the source or clearing the conversation also cancels work on old messages.
     key(engine, generation) {
@@ -74,6 +89,7 @@ fun AssistantScreen(
         val history = remember { mutableStateListOf<Turn>() }
         val scope = rememberCoroutineScope()
         val focus = LocalFocusManager.current
+        val inputFocus = remember { FocusRequester() }
         val scroll = rememberScrollState()
         fun send(raw: String) {
             val question = raw.trim()
@@ -93,117 +109,252 @@ fun AssistantScreen(
         }
         val last = history.lastOrNull()
         val charged = records.any { it.outcome == Outcome.CHARGED }
-        LaunchedEffect(last, scroll.maxValue) {
-            if (last != null) scroll.scrollTo(scroll.maxValue)
+        var latestHeight by remember { mutableIntStateOf(0) }
+        // Keep the question and answer heading visible even for long drafts or large type.
+        LaunchedEffect(last, scroll.maxValue, latestHeight) {
+            if (last != null && scroll.maxValue != Int.MAX_VALUE) {
+                val overflow = (latestHeight - scroll.viewportSize).coerceAtLeast(0)
+                scroll.scrollTo((scroll.maxValue - overflow).coerceAtLeast(0))
+            }
         }
         Column(modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "뒤로" }) {
                     Arrow(back = true)
                 }
-                Text("LEAP AI", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold, color = colors.onSurface)
+                Text("LEAP AI", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold, color = colors.onSurface, textAlign = TextAlign.Center)
                 if (history.isNotEmpty() || pending || input.isNotEmpty()) {
                     TextButton(onClick = { generation++ }, modifier = Modifier.semantics {
                         contentDescription = "대화 지우기"
                     }) { Text("지우기") }
-                }
+                } else Spacer(Modifier.width(48.dp))
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
-                .padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(if (demo) "예시 내역 · 기기에서만 처리" else "내 해지 기록 · 기기에서만 처리",
-                    style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                if (history.isEmpty()) {
-                    Welcome(demo, charged, ::send)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp,
+                    if (history.isEmpty()) Alignment.CenterVertically else Alignment.Bottom),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Symbol(Mark.Lock)
+                    Text(if (demo) "예시 내역 · 기기에서만 처리" else "내 기록 · 기기에서만 처리",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
+                        ), textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
                 }
+                if (history.isEmpty()) Welcome(spending, charged, demo, ::send)
                 history.forEachIndexed { index, turn ->
                     key(turn) {
-                        Text(turn.question, modifier = Modifier.align(Alignment.End)
-                            .padding(start = 20.dp)
-                            .background(colors.primary, RoundedCornerShape(21.dp, 21.dp, 5.dp, 21.dp))
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                            style = MaterialTheme.typography.bodyLarge, color = colors.onPrimary)
-                        Answer(turn.reply, index == history.lastIndex, onOpen)
-                    }
-                }
-                if (pending) LinearProgressIndicator(Modifier.fillMaxWidth())
-                else if (last != null && last.reply.draft == null && input.isEmpty()) {
-                    val suggestions = when {
-                        last.reply.link == AssistantLink.Monthly -> listOf("다음 결제는 언제야?", "고정비가 왜 늘었어?", "구독료는 얼마야?")
-                        demo -> listOf("이번 달 정기지출 얼마야?", "오늘 확인할 구독은?", "구독료는 얼마야?")
-                        else -> listOf("오늘 확인할 구독은?", if (charged) "재결제 문의 문구 써줘" else "해지 방법 알려줘", "내 해지 기록 보여줘")
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        suggestions.filterNot { it == last.question }.take(2).forEach { prompt ->
-                            TextButton(onClick = { send(prompt) }, colors = ButtonDefaults.textButtonColors(
-                                containerColor = colors.primaryContainer.copy(alpha = .55f),
-                                contentColor = colors.onPrimaryContainer,
-                            )) { Text(prompt) }
+                        val latest = index == history.lastIndex
+                        Column(Modifier.fillMaxWidth().onSizeChanged { if (latest) latestHeight = it.height },
+                            verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Row(Modifier.align(Alignment.End).padding(start = 24.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                if (input.isEmpty() && !pending) {
+                                    TextButton(onClick = {
+                                        input = turn.question
+                                        inputFocus.requestFocus()
+                                    }, modifier = Modifier.semantics { contentDescription = "질문 수정하기" }) {
+                                        Text("수정", color = colors.onSurfaceVariant)
+                                    }
+                                }
+                                Text(turn.question, modifier = Modifier.weight(1f, fill = false)
+                                    .background(colors.primaryContainer, RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp))
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    style = MaterialTheme.typography.bodyLarge, color = colors.onPrimaryContainer)
+                            }
+                            Answer(turn.reply, latest, onOpen)
+                            if (latest && !pending && turn.reply.draft == null && input.isEmpty()) {
+                                Related(turn, spending, charged, demo, ::send)
+                            }
                         }
                     }
                 }
+                if (pending) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             val tooLong = input.length > IntentModel.MAX_LENGTH
             if (tooLong) Text("질문은 ${IntentModel.MAX_LENGTH}자까지 입력할 수 있어요.",
                 modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodySmall, color = colors.error)
-            Composer(input, { input = it }, !pending && !tooLong) { send(input) }
+            Composer(input, { input = it }, !pending && !tooLong, inputFocus) { send(input) }
+        }
+    }
+}
+
+private enum class Mark { Lock, Wallet, Calendar, Chart, Check, Guide, Message }
+
+@Composable
+private fun Symbol(mark: Mark) {
+    val colors = MaterialTheme.colorScheme
+    val color = when (mark) {
+        Mark.Lock -> colors.onSurfaceVariant
+        Mark.Check, Mark.Chart -> colors.secondary
+        else -> colors.primary
+    }
+    Canvas(Modifier.size(if (mark == Mark.Lock) 17.dp else 21.dp)) {
+        val unit = size.width / 24f
+        val pen = Stroke(1.9f * unit, cap = StrokeCap.Round)
+        fun line(x: Int, y: Int, x2: Int, y2: Int) =
+            drawLine(color, Offset(x * unit, y * unit), Offset(x2 * unit, y2 * unit), pen.width, pen.cap)
+        fun box(x: Int, y: Int, w: Int, h: Int) = drawRoundRect(color,
+            Offset(x * unit, y * unit), Size(w * unit, h * unit), CornerRadius(2 * unit), style = pen)
+        when (mark) {
+            Mark.Lock -> {
+                box(5, 10, 14, 11)
+                drawArc(color, 180f, 180f, false, Offset(8 * unit, 2 * unit), Size(8 * unit, 12 * unit), style = pen)
+                line(8, 8, 8, 10)
+                line(16, 8, 16, 10)
+                line(12, 15, 12, 16)
+            }
+            Mark.Wallet -> {
+                box(3, 6, 18, 14)
+                line(5, 4, 17, 3)
+                line(16, 13, 18, 13)
+            }
+            Mark.Calendar -> {
+                box(3, 5, 18, 16)
+                line(8, 3, 8, 7)
+                line(16, 3, 16, 7)
+                line(3, 10, 21, 10)
+                drawCircle(color, 1.6f * unit, Offset(9 * unit, 15 * unit))
+            }
+            Mark.Chart -> {
+                line(3, 21, 21, 21)
+                line(6, 16, 6, 13)
+                line(12, 16, 12, 9)
+                line(18, 16, 18, 4)
+            }
+            Mark.Check -> {
+                drawCircle(color, 9 * unit, style = pen)
+                line(8, 12, 11, 15)
+                line(11, 15, 16, 9)
+            }
+            Mark.Guide -> {
+                box(5, 3, 14, 18)
+                line(9, 8, 15, 8)
+                line(9, 12, 15, 12)
+                line(9, 16, 12, 16)
+            }
+            Mark.Message -> {
+                box(3, 5, 18, 14)
+                line(4, 7, 12, 13)
+                line(12, 13, 20, 7)
+            }
+        }
+    }
+}
+
+private fun fixedQuestion(demo: Boolean) = if (demo) "고정비가 왜 늘었어?" else "이번 달 고정비 얼마야?"
+
+@Composable
+private fun Welcome(spending: Boolean, charged: Boolean, demo: Boolean, send: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val prompts = buildList {
+        if (charged) add(Mark.Message to "재결제 문의 문구 써줘")
+        if (spending) {
+            add(Mark.Wallet to "이번 달 정기지출 얼마야?")
+            add(Mark.Calendar to "다음 결제는 언제야?")
+            add(Mark.Chart to fixedQuestion(demo))
+        }
+        add(Mark.Check to "오늘 확인할 구독은?")
+        add(Mark.Guide to "넷플릭스 해지 방법 알려줘")
+        if (!spending && !charged) add(Mark.Message to "해지했는데 또 결제됐어")
+    }
+    Column(Modifier.semantics(mergeDescendants = true) { heading() },
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(if (spending) "이번 달 지출과 구독," else "구독 해지 후,",
+            textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = colors.primary,
+            style = MaterialTheme.typography.headlineMedium)
+        Text("무엇이 궁금하세요?", fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center, color = colors.onSurface, style = MaterialTheme.typography.headlineMedium)
+    }
+    Suggestions("추천 질문") {
+        val shape = RoundedCornerShape(24.dp)
+        Column(Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .86f))
+            .border(1.dp, colors.outlineVariant.copy(alpha = .8f), shape)) {
+            prompts.forEachIndexed { index, (mark, prompt) ->
+                if (index > 0) HorizontalDivider(Modifier.padding(start = 52.dp, end = 18.dp),
+                    color = colors.outlineVariant.copy(alpha = .66f))
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { send(prompt) }
+                    .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Symbol(mark)
+                    Text(prompt, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium, color = colors.onSurface)
+                    Arrow()
+                }
+            }
+        }
+    }
+    Text("화면을 나가면 대화가 사라져요.\n계좌번호나 카드번호는 입력하지 마세요.",
+        textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+}
+
+@Composable
+private fun Related(turn: Turn, spending: Boolean, charged: Boolean, demo: Boolean, send: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val review = if (charged) "재결제 문의 문구 써줘" else "해지 방법 알려줘"
+    val suggestions = when {
+        !spending -> listOf("오늘 확인할 구독은?", review, "내 해지 기록 보여줘")
+        turn.reply.link == AssistantLink.Monthly -> listOf("다음 결제는 언제야?", fixedQuestion(demo), "구독료는 얼마야?")
+        turn.reply.link == AssistantLink.Records || turn.reply.link is AssistantLink.Review ->
+            listOf(review, "오늘 확인할 구독은?", "다음 결제는 언제야?")
+        else -> listOf("이번 달 정기지출 얼마야?", "오늘 확인할 구독은?", "구독료는 얼마야?")
+    }
+    Suggestions("관련 질문") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            suggestions.filterNot { it == turn.question }.take(2).forEach { prompt ->
+                TextButton(onClick = { send(prompt) },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+                    colors = ButtonDefaults.textButtonColors(containerColor = colors.surfaceVariant.copy(alpha = .68f),
+                        contentColor = colors.onSurface)) { Text(prompt) }
+            }
         }
     }
 }
 
 @Composable
-private fun Welcome(demo: Boolean, charged: Boolean, send: (String) -> Unit) {
+private fun Suggestions(title: String, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val prompts = buildList {
-        if (charged) add("재결제 문의 문구 써줘")
-        if (demo) {
-            add("이번 달 정기지출 얼마야?")
-            add("다음 결제는 언제야?")
-            add("고정비가 왜 늘었어?")
+    var expanded by remember { mutableStateOf(true) }
+    val action = if (expanded) "접기" else "펼치기"
+    Column {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClickLabel = action) { expanded = !expanded }
+            .semantics { stateDescription = if (expanded) "펼쳐짐" else "접힘" }
+            .heightIn(min = 48.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+            Text(action, style = MaterialTheme.typography.labelLarge, color = colors.primary)
         }
-        add("오늘 확인할 구독은?")
-        add("넷플릭스 해지 방법 알려줘")
-        if (!demo && !charged) add("해지했는데 또 결제됐어")
+        if (expanded) content()
     }
-    Text(if (demo) "이번 달 지출,\n뭐가 궁금하세요?" else "구독 해지 후,\n무엇을 확인할까요?",
-        fontWeight = FontWeight.Bold, color = colors.onSurface,
-        style = MaterialTheme.typography.headlineMedium, lineHeight = 36.sp)
-    Text(if (demo) "구독료와 고정비, 결제 일정을 예시 내역에서 찾아드려요."
-        else "직접 남긴 기록에서 확인할 날짜를 찾고, 결제처별 해지 방법을 안내해요.",
-        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.surface.copy(alpha = .86f))) {
-        prompts.forEachIndexed { index, prompt ->
-            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 17.dp), color = colors.outlineVariant)
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { send(prompt) }
-                .heightIn(min = 58.dp).padding(horizontal = 17.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(prompt, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-                Arrow()
-            }
-        }
-    }
-    Text("화면을 나가면 대화가 사라져요.\n계좌번호나 카드번호는 입력하지 마세요.",
-        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 }
 
 @Composable
 private fun Answer(reply: Reply, latest: Boolean, onOpen: (AssistantLink) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().padding(end = 12.dp)
-        .background(colors.surface.copy(alpha = .9f), RoundedCornerShape(6.dp, 22.dp, 22.dp, 22.dp))
-        .padding(18.dp).semantics { if (latest) liveRegion = LiveRegionMode.Polite },
-        verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text(reply.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-            color = colors.onSurface)
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { reveal.animateTo(1f, tween(180)) }
+    Column(Modifier.fillMaxWidth().graphicsLayer {
+        alpha = reveal.value
+        translationY = 6.dp.toPx() * (1 - reveal.value)
+    }.semantics { if (latest) liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(reply.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold, color = colors.onSurface)
         Text(reply.detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
-            lineHeight = 24.sp)
+            lineHeight = 26.sp)
         reply.draft?.let { Draft(it) }
         reply.link?.let { link ->
-            Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onOpen(link) }
-                .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(link.label(), color = colors.primary, fontWeight = FontWeight.Bold)
+            val shape = RoundedCornerShape(16.dp)
+            Row(Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .84f))
+                .border(1.dp, colors.outlineVariant, shape)
+                .clickable(role = Role.Button) { onOpen(link) }
+                .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(link.label(), Modifier.weight(1f), color = colors.primary, fontWeight = FontWeight.SemiBold)
                 Arrow()
             }
         }
@@ -218,14 +369,15 @@ private fun Draft(original: String) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    Text(draft, Modifier.background(colors.background, RoundedCornerShape(14.dp)).padding(14.dp),
-        style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+    Text(draft, Modifier.background(colors.surfaceVariant.copy(alpha = .68f), RoundedCornerShape(16.dp)).padding(16.dp),
+        style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
     Text(when {
         busy -> "기기에서 문장을 다듬고 있어요."
         unavailable -> "기기 모델을 사용할 수 없거나 결과를 확인하지 못해 기본 초안을 유지했어요."
         draft != original -> "기기 AI가 다듬은 문장이에요. 보내기 전에 확인하세요."
         else -> "지원 기기에서는 Gemini Nano로 요청 문장만 다듬을 수 있어요."
-    }, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    }, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     FlowRow {
         TextButton(enabled = !busy, onClick = {
             if (draft != original) {
@@ -254,13 +406,25 @@ private fun Draft(original: String) {
 }
 
 @Composable
-private fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, submit: () -> Unit) {
+private fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, focus: FocusRequester, submit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ready = enabled && value.isNotBlank()
+    var focused by remember { mutableStateOf(false) }
+    val highlight by animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "input focus")
+    val shape = RoundedCornerShape(29.dp)
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
-        .background(colors.surface, RoundedCornerShape(26.dp)).padding(start = 18.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
+        .background(colors.surface, shape)
+        .border(1.dp, lerp(colors.outlineVariant, colors.primary, highlight), shape)
+        .padding(start = 18.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(value, change, modifier = Modifier.weight(1f).testTag("assistant-input")
+            .focusRequester(focus).onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent {
+                if (ready && it.key == Key.Enter && it.type == KeyEventType.KeyDown) {
+                    submit()
+                    true
+                } else false
+            }
             .semantics { contentDescription = "질문 입력" }, singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
             cursorBrush = SolidColor(colors.primary),

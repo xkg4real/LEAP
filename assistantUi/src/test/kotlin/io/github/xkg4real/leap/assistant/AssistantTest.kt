@@ -23,6 +23,7 @@ class AssistantTest {
         SampleCharge("insurance", "보험료", 15_000, 20, true, 15_000),
     )
     private val demo = Assistant(emptyList(), today, samples)
+    private val manual = Assistant(listOf(charged), today, samples, demo = false)
 
     @Test fun monthTotalReconcilesWithBothBreakdowns() {
         val reply = demo.answer("이번 달 정기지출 얼마야?")
@@ -72,6 +73,15 @@ class AssistantTest {
         assertEquals(AssistantLink.Review(later.id), reply.link)
         assertTrue(reply.detail.contains("2026년 12월 22일 · 확인 예정"))
         assertFalse(reply.detail.contains("ChatGPT"))
+    }
+
+    @Test fun manualAssistantUsesUpcomingReviewsWhenNoExpenseMatches() {
+        val empty = Assistant(listOf(charged, later), today, emptyList(), demo = false)
+        val next = empty.answer("다음 결제는 언제야?")
+        assertEquals(AssistantLink.Review(later.id), next.link)
+        assertTrue(next.title.contains("확인 일정"))
+        assertFalse(next.detail.contains("ChatGPT"))
+        assertEquals("12월 고정비 예정 69,000원", manual.answer("이번 달 고정비 얼마야?").title)
     }
 
     @Test fun singleDueReviewLinksToItsRecord() {
@@ -137,5 +147,68 @@ class AssistantTest {
             assertNull(question, reply.draft)
             assertEquals(question, "그 질문은 답하기 어려워요", reply.title)
         }
+    }
+
+    @Test fun manualTotalsCoverTheWholeMonthAndIncludeTodayInUpcoming() {
+        val total = manual.answer("이번 달 정기지출 얼마야?")
+        assertEquals("12월 정기지출 예정 96,000원", total.title)
+        assertTrue(total.detail.contains("구독료 27,000원 · 고정비 69,000원"))
+        assertTrue(total.detail.contains("오늘부터 말일까지 예정 54,000원"))
+        assertEquals(AssistantLink.Monthly, total.link)
+        val next = manual.answer("다음 결제는 언제야?")
+        assertEquals("12월 남은 결제 예정 54,000원", next.title)
+        assertEquals("오늘부터 말일까지\n20일  보험료 · 15,000원\n22일  전기요금 · 30,000원\n25일  Claude · 9,000원", next.detail)
+        assertEquals("12월 구독료 예정 9,000원", manual.answer("클로드 구독료는 얼마야?").title)
+    }
+
+    @Test fun manualScheduleDoesNotInferDebitsOrUsageFromDates() {
+        val paid = manual.answer("이미 낸 돈은?")
+        assertEquals("실제 결제 여부는 알 수 없어요", paid.title)
+        assertTrue(paid.detail.contains("명세서"))
+        assertFalse(paid.detail.any { it.isDigit() })
+        val ended = manual.answer("유튜브 다음 결제는 언제야?")
+        assertEquals("이번 달에 남은 결제 일정이 없어요", ended.title)
+        assertFalse(ended.detail.contains("결제 완료"))
+        val savings = manual.answer("구독료 절약하려면 어떻게 해?")
+        assertEquals(AssistantLink.Subscriptions, savings.link)
+        assertFalse(savings.title.contains("사용 빈도"))
+        assertFalse(savings.detail.contains("보험료"))
+    }
+
+    @Test fun manualBillsIgnorePreviousValuesAndNeverSubstituteOtherBills() {
+        val fixed = manual.answer("고정비가 왜 늘었어?")
+        assertEquals("12월 고정비 예정 69,000원", fixed.title)
+        assertTrue(fixed.detail.contains("변동 금액은 알 수 없어요"))
+        assertFalse(fixed.detail.contains("→"))
+        val insurance = manual.answer("보험료 얼마야?")
+        assertEquals("12월 보험료 예정 15,000원", insurance.title)
+        assertFalse(insurance.detail.contains("전기요금"))
+        val missing = Assistant(emptyList(), today, samples.filterNot { it.id == "insurance" }, demo = false)
+            .answer("보험료 얼마야?")
+        assertEquals(AssistantLink.Fixed, missing.link)
+        assertTrue(missing.detail.contains("고정비 → 정기지출 추가"))
+    }
+
+    @Test fun manualEmptyScheduleOffersRegistrationWithoutHidingInquiries() {
+        val empty = Assistant(listOf(charged), today, emptyList(), demo = false)
+        val reply = empty.answer("이번 달 정기지출 얼마야?")
+        assertEquals("등록한 정기지출이 없어요", reply.title)
+        assertTrue(reply.detail.contains("정기지출 추가"))
+        assertEquals(AssistantLink.Subscriptions, reply.link)
+        assertEquals(AssistantLink.Fixed, empty.answer("고정비").link)
+        assertEquals(manual.answer("재결제 문의 문구 써줘").draft, empty.answer("재결제 문의 문구 써줘").draft)
+        assertTrue(empty.answer("재결제 문의 문구 써줘").draft.orEmpty().contains("ChatGPT"))
+        assertFalse(empty.answer("안녕").detail.contains("예시"))
+    }
+
+    @Test fun manualEditInstructionsOnlyOpenExistingScreens() {
+        assertEquals(AssistantLink.Fixed, manual.answer("고정비 금액 수정 방법 알려줘").link)
+        assertEquals(AssistantLink.Subscriptions, manual.answer("클로드 결제일 어떻게 바꿔?").link)
+        assertNull(manual.answer("클로드 결제일 바꿔줘").link)
+        assertNull(manual.answer("고정비 수정해 줘").link)
+        assertNull(manual.answer("수정 방법").link)
+        assertNull(manual.answer("정기지출 대신 결제해줘").link)
+        assertNull(manual.answer("계좌번호 변경 방법").link)
+        assertEquals(AssistantLink.Guide("chatgpt"), manual.answer("챗GPT 해지 방법 알려줘").link)
     }
 }

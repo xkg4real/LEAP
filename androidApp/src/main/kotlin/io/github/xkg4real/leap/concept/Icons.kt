@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.R
 import androidx.compose.ui.graphics.Color
 
 internal data class BrandIcon(val resource: Int, val background: Color, val scale: Float)

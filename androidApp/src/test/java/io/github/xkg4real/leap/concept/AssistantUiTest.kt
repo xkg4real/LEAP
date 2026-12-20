@@ -2,6 +2,8 @@ package io.github.xkg4real.leap.concept
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import io.github.xkg4real.leap.MainActivity
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,7 +15,15 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AssistantUiTest {
-    @get:Rule val rule = createAndroidComposeRule<ConceptActivity>()
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    @Before fun openDemo() {
+        rule.waitUntil(6_000) { rule.onAllNodesWithText("기타").fetchSemanticsNodes().isNotEmpty() }
+        tap("기타")
+        tap("체험 시나리오")
+        tap("선택한 상황 체험하기")
+        tap("다시 시작")
+    }
 
     private fun tap(text: String) {
         val node = rule.onNode(hasText(text) and hasClickAction())
@@ -42,6 +52,24 @@ class AssistantUiTest {
         rule.waitUntil(timeoutMillis) {
             rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test fun suggestionsCanBeCollapsedAndASentQuestionCanBeEditedAndResubmitted() {
+        val question = "이번 달 정기지출 얼마야?"
+        openAssistant()
+        tap("접기")
+        rule.onNodeWithText(question).assertDoesNotExist()
+        tap("펼치기")
+        tap(question)
+        awaitReply("12월 정기지출 96,000원")
+        rule.onNodeWithContentDescription("질문 수정하기").performClick()
+        rule.onNodeWithTag("assistant-input").assertTextEquals(question).performTextReplacement("오늘 확인할 구독은?")
+        rule.onNodeWithContentDescription("보내기").performClick()
+        awaitReply("명세서를 확인할 구독 2건")
+        rule.onNodeWithText("12월 정기지출 96,000원").assertExists()
+        rule.onNodeWithContentDescription("대화 지우기").performClick()
+        rule.onNodeWithText("12월 정기지출 96,000원").assertDoesNotExist()
+        rule.onNodeWithText("추천 질문").assertExists()
     }
 
     @Test fun monthlyAnswerOpensTheLedgerAndReflectsNewlyTrackedSubscriptions() {

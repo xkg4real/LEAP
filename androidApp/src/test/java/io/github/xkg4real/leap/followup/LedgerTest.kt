@@ -1,0 +1,114 @@
+package io.github.xkg4real.leap.followup
+
+import io.github.xkg4real.leap.concept.ConceptUiState
+import io.github.xkg4real.leap.concept.Expense
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+import java.time.LocalDate
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [26, 35], qualifiers = "ko-rKR")
+class LedgerTest {
+    private val context get() = RuntimeEnvironment.getApplication()
+    private val file get() = File(context.noBackupFilesDir, "follow-ups.v1")
+    private val day = LocalDate.of(2026, 2, 28).toEpochDay()
+    private val record = FollowUp("legacy-record", "chatgpt", BillingChannel.GOOGLE_PLAY, day - 3, day, true)
+    private val expenses = listOf(
+        Expense("mobile", "통신비", 21_000, 27, fixed = true),
+        Expense("netflix", "넷플릭스", 12_300, 31),
+    )
+
+    @Before fun setUp() = TestKeys.register()
+    @After fun tearDown() = TestKeys.unregister()
+
+    @Test fun legacyRecordsSurviveAddingAndRemovingExpenses() {
+        val checked = record.copy(id = "checked", requestedDay = day - 10, dueDay = day - 7)
+            .recordResult(Outcome.CHARGED, day - 6)
+        val records = listOf(record, checked)
+        FollowUpStore.save(context, records)
+        val original = file.readBytes()
+        val legacy = FollowUpStore.read(context)
+        assertEquals(Ledger(records, emptyList()), legacy)
+        assertArrayEquals(original, file.readBytes())
+
+        val combined = legacy.copy(expenses = expenses)
+        FollowUpStore.write(context, combined)
+        assertEquals(combined, FollowUpStore.read(context))
+        // 알림 수신기에서 쓰는 읽기 경로도 두 형식에서 같은 해지 기록을 반환해야 한다.
+        assertEquals(records, FollowUpStore.load(context))
+        val bytes = file.readBytes()
+        assertFalse(bytes.decodeToString().contains("netflix"))
+        assertFalse(bytes.decodeToString().contains("legacy-record"))
+        FollowUpStore.write(context, legacy)
+        assertEquals(legacy, FollowUpStore.read(context))
+        assertEquals(records, FollowUpStore.load(context))
+    }
+
+    @Test fun staleScreenCannotReplaceAConcurrentWriteOrLoseItsReminder() {
+        val snapshot = FollowUpStore.read(context)
+        val latest = Ledger(listOf(record), listOf(expenses.first().copy(remind = true)))
+        assertTrue(FollowUpStore.writeIfCurrent(context, snapshot, latest))
+        assertFalse(FollowUpStore.writeIfCurrent(context, snapshot, snapshot.copy(expenses = expenses)))
+        assertEquals(latest, FollowUpStore.read(context))
+    }
+
+    @Test fun expensesRemainWhenAllFollowUpsAreDeleted() {
+        val combined = Ledger(listOf(record), expenses)
+        FollowUpStore.write(context, combined)
+        val remaining = combined.copy(records = emptyList())
+        FollowUpStore.write(context, remaining)
+        assertTrue(FollowUpStore.load(context).isEmpty())
+        assertEquals(remaining, FollowUpStore.read(context))
+    }
+
+    @Test fun corruptLedgerIsNotTreatedAsEmptyOrReplacedOnRead() {
+        FollowUpStore.write(context, Ledger(listOf(record), expenses))
+        val original = file.readBytes()
+        val altered = original.copyOf().apply { this[lastIndex] = last().inc() }
+        for (invalid in listOf(altered, original.copyOf(5))) {
+            file.writeBytes(invalid)
+            assertThrows(Exception::class.java) { FollowUpStore.read(context) }
+            assertThrows(Exception::class.java) { FollowUpStore.load(context) }
+            assertArrayEquals(invalid, file.readBytes())
+        }
+    }
+
+    @Test fun missingKeyCannotOverwriteExistingLedger() {
+        FollowUpStore.write(context, Ledger(listOf(record), expenses))
+        val original = file.readBytes()
+        TestKeys.unregister()
+        TestKeys.register()
+        assertThrows(Exception::class.java) { FollowUpStore.read(context) }
+        assertThrows(Exception::class.java) { FollowUpStore.write(context, Ledger(emptyList(), expenses)) }
+        assertArrayEquals(original, file.readBytes())
+    }
+
+    @Test fun monthEndClampsOnlyTheDisplayedDayAndTodayIsStillPlanned() {
+        fun state(date: LocalDate) = ConceptUiState(
+            today = date.toEpochDay(), expenses = expenses, records = emptyList(), candidate = null, demo = false,
+        )
+
+        for (lastDay in listOf(LocalDate.of(2026, 2, 28), LocalDate.of(2028, 2, 29))) {
+            val february = state(lastDay)
+            assertEquals(lastDay.dayOfMonth, february.thisMonth.single { it.id == "netflix" }.day)
+            assertEquals(31, february.expenses.single { it.id == "netflix" }.day)
+            assertEquals(21_000, february.paid)
+            assertEquals(12_300, february.planned)
+            val march = state(lastDay.plusDays(1))
+            assertEquals(31, march.thisMonth.single { it.id == "netflix" }.day)
+            assertEquals(0, march.paid)
+            assertEquals(33_300, march.planned)
+        }
+    }
+}

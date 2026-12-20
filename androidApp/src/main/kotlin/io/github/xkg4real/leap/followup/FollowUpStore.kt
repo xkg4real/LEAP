@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import io.github.xkg4real.leap.concept.Expense
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -13,6 +14,14 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+internal data class Ledger(val records: List<FollowUp>, val expenses: List<Expense>) {
+    init {
+        require(records.distinctBy { it.id }.size == records.size)
+        require(expenses.distinctBy { it.id }.size == expenses.size)
+        require(expenses.size <= 8 && expenses.all { it.amount in 1..100_000_000 && it.day in 1..31 })
+    }
+}
 
 /** 소규모 수기 기록 전용. 수집 시험 파일이나 내보내기 경로와 공유하지 않는다. */
 internal object FollowUpStore {
@@ -40,20 +49,31 @@ internal object FollowUpStore {
         return generator.generateKey()
     }
 
+    fun load(context: Context): List<FollowUp> = read(context).records
+
     @Synchronized
-    fun load(context: Context): List<FollowUp> {
+    fun read(context: Context): Ledger {
         val file = file(context)
         // 구형 Android에서는 중단된 쓰기를 복구할 때 .bak 파일만 남아 있을 수 있다.
         val bytes = try {
             file.readFully()
         } catch (e: FileNotFoundException) {
             if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) throw e
-            return emptyList()
+            return Ledger(emptyList(), emptyList())
         }
         val cipher = Cipher.getInstance(ALGORITHM)
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes, 0, IV_BYTES))
-        val entries = JSONArray(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString())
-        return List(entries.length()) { index ->
+        val raw = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString()
+        // 0.2.0 saved a bare array. Reading it must not rewrite the file or replace its key.
+        val data = if (raw.startsWith("[")) null else JSONObject(raw).also { require(it.getInt("version") == 2) }
+        val entries = data?.getJSONArray("records") ?: JSONArray(raw)
+        val costs = data?.getJSONArray("expenses") ?: JSONArray()
+        val expenses = List(costs.length()) { index ->
+            val entry = costs.getJSONObject(index)
+            Expense(entry.getString("id"), entry.getString("name"), entry.getInt("amount"),
+                entry.getInt("day"), entry.getBoolean("fixed"), remind = entry.optBoolean("remind", false))
+        }
+        val records = List(entries.length()) { index ->
             val entry = entries.getJSONObject(index)
             FollowUp(
                 id = entry.getString("id"),
@@ -66,12 +86,26 @@ internal object FollowUpStore {
                 checkedDay = if (entry.has("checked")) entry.getLong("checked") else null,
             )
         }
+        return Ledger(records, expenses)
     }
 
     @Synchronized
     fun save(context: Context, records: List<FollowUp>) {
+        write(context, read(context).copy(records = records))
+    }
+
+    // 두 창에서 편집하거나 파일이 손상돼도 예전 화면이 새 원장을 덮어쓰지 않게 한다.
+    @Synchronized
+    fun writeIfCurrent(context: Context, expected: Ledger, next: Ledger): Boolean {
+        if (read(context) != expected) return false
+        write(context, next)
+        return true
+    }
+
+    @Synchronized
+    fun write(context: Context, ledger: Ledger) {
         val entries = JSONArray()
-        for (record in records) {
+        for (record in ledger.records) {
             entries.put(
                 JSONObject().put("id", record.id)
                     .put("service", record.serviceId)
@@ -87,7 +121,14 @@ internal object FollowUpStore {
         val cipher = Cipher.getInstance(ALGORITHM)
         cipher.init(Cipher.ENCRYPT_MODE, key(!file.baseFile.exists()))
         check(cipher.iv.size == IV_BYTES)
-        val encrypted = cipher.iv + cipher.doFinal(entries.toString().encodeToByteArray())
+        val costs = JSONArray()
+        for (item in ledger.expenses) {
+            costs.put(JSONObject().put("id", item.id).put("name", item.name).put("amount", item.amount)
+                .put("day", item.day).put("fixed", item.fixed).put("remind", item.remind))
+        }
+        val payload = if (ledger.expenses.isEmpty()) entries.toString()
+            else JSONObject().put("version", 2).put("records", entries).put("expenses", costs).toString()
+        val encrypted = cipher.iv + cipher.doFinal(payload.encodeToByteArray())
         val output = file.startWrite()
         try {
             output.write(encrypted)

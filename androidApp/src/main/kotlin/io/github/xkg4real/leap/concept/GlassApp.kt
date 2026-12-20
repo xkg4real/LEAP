@@ -1,12 +1,8 @@
 package io.github.xkg4real.leap.concept
 
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
+import io.github.xkg4real.leap.R
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -23,8 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import io.github.xkg4real.leap.followup.CollectionLab
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -41,26 +37,7 @@ import io.github.xkg4real.leap.followup.Stage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-class ConceptActivity : ComponentActivity() {
-    private val model by viewModels<ConceptModel>()
-    private val navigation by viewModels<Navigation>()
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent {
-            ConceptTheme(model.state.mode) {
-                val bg = backdrop.toArgb()
-                val darkIcons = ink.luminance() < backdrop.luminance()
-                LaunchedEffect(bg, darkIcons) {
-                    val style = if (darkIcons) SystemBarStyle.light(0, bg) else SystemBarStyle.dark(0)
-                    enableEdgeToEdge(style, style)
-                }
-                ConceptApp(model, navigation)
-            }
-        }
-    }
-}
+internal val LocalResumeCount = staticCompositionLocalOf { 0 }
 
 internal enum class Page(val label: String, val icon: String = "") {
     HOME("전체", "home"), SUBS("구독", "subs"), FIXED("고정비", "fixed"),
@@ -69,7 +46,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     GUIDE("해지 방법"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
     BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
-    ACTIVITY("알림"), SUB("구독 상세"), ASSISTANT("AI에게 묻기");
+    EXPENSE("정기지출"), LAB("수집 시험"), ACTIVITY("알림"), SUB("구독 상세"), ASSISTANT("AI에게 묻기");
 
     val isTab get() = icon.isNotEmpty()
 }
@@ -80,6 +57,11 @@ internal data class Route(
     val key get() = "${page.name}-${id}-${visit}"
 }
 
+internal sealed interface ReminderTarget {
+    data object Activity : ReminderTarget
+    data class FollowUps(val recordId: String?) : ReminderTarget
+}
+
 internal class Navigation : ViewModel() {
     var stack by mutableStateOf(listOf(Route(Page.HOME)))
         private set
@@ -88,6 +70,32 @@ internal class Navigation : ViewModel() {
     private var visit = 0
     val current get() = stack.last()
     val previous get() = stack.dropLast(1).lastOrNull()
+
+    var pendingReminder by mutableStateOf<ReminderTarget?>(null)
+
+    fun openReminder(model: ConceptModel) {
+        val target = pendingReminder ?: return
+        if (model.state.demo) {
+            restart()
+            model.load()
+            return
+        }
+        pendingReminder = null
+        if (target is ReminderTarget.Activity) {
+            if (current.page != Page.ACTIVITY) push(Page.ACTIVITY, "", null)
+            return
+        }
+        val state = model.state
+        val recordId = (target as ReminderTarget.FollowUps).recordId
+        val item = state.records.find {
+            it.id == recordId && it.remind && state.reminders && it.stage(state.today) == Stage.DUE
+        }
+        // Keep an unfinished form reachable with Back when a notification interrupts it.
+        val keepForm = current.page == Page.FORM || current.page == Page.EXPENSE
+        if (!keepForm) focusSubscription("records")
+        if (item != null) push(Page.REVIEW, item.id, null)
+        else if (keepForm) push(Page.ACTIVITY, "", null)
+    }
 
     fun select(page: Page) {
         stack = if (page == Page.HOME) listOf(Route(page)) else listOf(Route(Page.HOME), Route(page))
@@ -124,9 +132,10 @@ internal class Concept(
     fun saved(id: String) = nav.saved(id)
     fun showTracked(id: String) = nav.focusSubscription(id)
     fun showSubscriptions(records: Boolean) {
-        if (nav.current == route) nav.focusSubscription(if (records) "records" else "")
+        if (nav.current == route) nav.focusSubscription(if (records) "records" else "using")
     }
     fun reset(scenario: Scenario) { vm.reset(scenario); nav.restart() }
+    fun resumeLive() { nav.restart(); vm.load() }
     fun feedback(message: String, undo: (() -> Unit)? = null) = notify(message, undo)
 }
 
@@ -148,7 +157,27 @@ internal fun FixedAction(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ConceptApp(model: ConceptModel, nav: Navigation) {
+internal fun GlassApp(model: ConceptModel, nav: Navigation) {
+    if (model.loading || model.loadFailed) {
+        Box(Modifier.fillMaxSize().background(backdrop).safeDrawingPadding().padding(24.dp),
+            contentAlignment = Alignment.Center) {
+            if (model.loading) CircularProgressIndicator()
+            else Column(Modifier.verticalScroll(rememberScrollState())) {
+                Title("기록을 열 수 없어요")
+                Gap(12)
+                Note("파일을 그대로 보존했어요. 기기 잠금과 저장 공간을 확인한 뒤 다시 시도하세요.")
+                Gap(20)
+                Primary("다시 시도") { model.load() }
+            }
+        }
+        return
+    }
+    model.error?.let { message ->
+        AlertDialog(onDismissRequest = { model.error = null }, title = { Text("기록 확인") },
+            text = { Text(message) }, confirmButton = {
+                TextButton(onClick = { model.error = null }) { Text("확인") }
+            })
+    }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
@@ -176,6 +205,12 @@ private fun ConceptApp(model: ConceptModel, nav: Navigation) {
                     }
                 }
                 if (nav.current.page.isTab) TabBar(nav)
+            }
+            if (model.saving) {
+                BackHandler { }
+                Box(Modifier.matchParentSize().pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+                }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             }
         }
     }
@@ -307,19 +342,26 @@ private fun PageBody(c: Concept, active: Boolean) {
                 }
             },
             modifier = background.then(touch),
-            samples = remember(state.expenses) {
-                state.expenses.map { SampleCharge(it.id, it.name, it.amount, it.day, it.fixed, it.previous) }
+            demo = state.demo,
+            samples = remember(state.thisMonth) {
+                state.thisMonth.map { SampleCharge(it.id, it.name, it.amount, it.day, it.fixed, it.previous) }
             },
         )
         return
     }
     Column(Modifier.fillMaxSize().then(background).then(touch)) {
         AppBar(c)
+        if (route.page == Page.LAB) {
+            val lab = LocalContext.current.applicationContext as? CollectionLab
+            if (lab != null) MaterialTheme { lab.Screen(LocalResumeCount.current) }
+            return@Column
+        }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
             .padding(horizontal = if (grouped) 12.dp else 24.dp)) {
             CompositionLocalProvider(LocalAction provides slot) {
                 when (route.page) {
                     Page.HOME -> Home(c)
+                    Page.EXPENSE -> ExpenseEntry(c)
                     Page.SUBS -> Subscriptions(c)
                     Page.MONEY -> Monthly(c)
                     Page.ACTIVITY -> ActivityFeed(c)
@@ -359,7 +401,16 @@ private fun AppBar(c: Concept) {
                 Text("LEAP", color = ink, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-.55).sp, maxLines = 1)
             }
-            TextButton(onClick = { c.open(Page.SCENARIOS) }) {
+            if (!c.state.demo && page != Page.MORE) {
+                TextButton(onClick = { c.open(Page.ASSISTANT) }) {
+                    Symbol("chat", 19, blue)
+                    Gap(5)
+                    Text(if (compact) "AI" else "AI에게 묻기", style = MaterialTheme.typography.bodySmall,
+                        color = blue, modifier = if (compact) Modifier.clearAndSetSemantics {
+                            contentDescription = "AI에게 묻기"
+                        } else Modifier)
+                }
+            } else if (c.state.demo) TextButton(onClick = { c.open(Page.SCENARIOS) }) {
                 Text(if (compact) "예시" else "12.20 · 예시", color = muted, style = MaterialTheme.typography.bodySmall)
                 Gap(3)
                 Symbol("down", 14, muted)
@@ -367,7 +418,7 @@ private fun AppBar(c: Concept) {
             IconButton(onClick = { c.open(Page.ACTIVITY) }, modifier = Modifier.semantics { contentDescription = "알림" }) {
                 Box {
                     Symbol("bell", 23)
-                    if (c.state.reminders && c.state.records.any { it.remind && it.stage(c.state.today) == Stage.DUE })
+                    if (c.state.hasReminder)
                         Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(danger, CircleShape).border(1.dp, backdrop, CircleShape))
                 }
             }
@@ -375,7 +426,7 @@ private fun AppBar(c: Concept) {
             IconButton(onClick = c::back, modifier = Modifier.semantics { contentDescription = "뒤로" }) { Symbol("back") }
             Text(if (page == Page.FORM && c.route.channel == null) "일정 수정" else page.label,
                 style = MaterialTheme.typography.titleMedium, color = ink, modifier = Modifier.weight(1f))
-            Text("예시", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 12.dp))
+            if (c.state.demo) Text("예시", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 12.dp))
         }
     }
 }

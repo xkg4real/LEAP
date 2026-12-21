@@ -21,8 +21,7 @@ class AssistantUiTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Before fun openDemo() {
-        rule.waitUntil(6_000) { rule.onAllNodesWithText("기타").fetchSemanticsNodes().isNotEmpty() }
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("체험 시나리오")
         tap("선택한 상황 체험하기")
         tap("다시 시작")
@@ -41,7 +40,7 @@ class AssistantUiTest {
     }
 
     private fun openAssistant() {
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("AI에게 묻기")
         rule.onNodeWithTag("assistant-input").assertIsDisplayed()
     }
@@ -55,6 +54,15 @@ class AssistantUiTest {
         rule.waitUntil(timeoutMillis) {
             rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test fun assistantTabReturnsToTodayEvenWhenOpenedFromAnotherTab() {
+        rule.tapTab("내 정보")
+        rule.tapTab("LEAP AI")
+        rule.onNodeWithTag("assistant-input").assertIsDisplayed()
+        rule.onNode(bottomTab("LEAP AI")).assertIsSelected()
+        back()
+        rule.onNode(bottomTab("오늘")).assertIsSelected()
     }
 
     @Test fun suggestionsCanBeCollapsedAndASentQuestionCanBeEditedAndResubmitted() {
@@ -87,9 +95,9 @@ class AssistantUiTest {
         rule.onNodeWithTag("assistant-input").assertIsDisplayed()
         rule.onNodeWithText("12월 정기지출 96,000원").assertDoesNotExist()
         back()
-        rule.onNodeWithText("기타").assertIsSelected()
+        rule.onNode(bottomTab("내 정보")).assertIsSelected()
 
-        tap("전체")
+        rule.tapTab("오늘")
         tap("Spotify Premium")
         tap("추적하기")
         openAssistant()
@@ -117,7 +125,7 @@ class AssistantUiTest {
     }
 
     @Test fun offlineDraftPreservesFactsCopiesTheDisplayedVersionAndReverts() {
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("체험 시나리오")
         tap("재결제 발생")
         tap("선택한 상황 체험하기")

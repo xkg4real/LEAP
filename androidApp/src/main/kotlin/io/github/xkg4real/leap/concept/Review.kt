@@ -210,7 +210,7 @@ internal fun FormScreen(c: Concept) {
     Rule()
     val requestPermission = rememberNotificationRequest(c)
     ToggleRow("결제일 알림", when {
-        remind && !c.state.reminders -> "전체 알림이 꺼져 있어요. 기타에서 결제 알림을 켜세요."
+        remind && !c.state.reminders -> "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요."
         c.state.demo -> "체험용 설정으로 실제 알림은 울리지 않아요."
         else -> "확인일 오전 9시 무렵에 한 번 알려드려요. 기기 상태에 따라 늦어질 수 있어요."
     }, remind) {

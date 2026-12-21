@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,23 +46,31 @@ internal interface SyntheticDemo {
 }
 
 internal enum class Page(val label: String, val icon: String = "") {
-    HOME("전체", "home"), SUBS("구독", "subs"), FIXED("고정비", "fixed"),
-    BANK("입출금", "bank"), PERKS("혜택", "gift"), MORE("기타", "more"),
+    HOME("오늘", "home"), SPACES("공간", "subs"), ASSISTANT("LEAP AI", "chat"),
+    GOALS("목표", "goal"), MORE("내 정보", "more"),
+    SPACE_DETAIL("공간 상세"), GOAL_FORM("목표 설정"),
+    SUBS("구독"), FIXED("고정비"), BANK("입출금"), PERKS("혜택"),
     BANK_FORM("입출금 일정"), BANK_SETTINGS("입출금 감지 설정"),
     MONEY("정기지출"), CANDIDATE("새로 발견한 결제"), SERVICES("해지 안내"),
     GUIDE("해지 방법"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
     PERKS_INFO("혜택"), BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
     INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
-    EXPENSE("정기지출"), LAB("수집 시험"), AI_DEMO("Mistral 5 Flash"), ACTIVITY("알림"), SUB("구독 상세"), ASSISTANT("AI에게 묻기");
+    EXPENSE("정기지출"), LAB("수집 시험"), AI_DEMO("AI 모델 체험"), ACTIVITY("알림"), SUB("구독 상세");
 
     val isTab get() = icon.isNotEmpty()
+    val tab get() = when (this) {
+        SUBS, FIXED, BANK, SPACE_DETAIL -> SPACES
+        else -> takeIf { it.isTab }
+    }
 }
 
 internal data class Route(
     val page: Page, val id: String = "", val channel: BillingChannel? = null, val visit: Int = 0,
 ) {
-    val key get() = "${page.name}-${id}-${visit}"
+    // Kept only while this route is reachable in the navigation ViewModel.
+    val draft by lazy { FormDraft() }
+    val key get() = "${page.name}-${visit}"
 }
 
 internal sealed interface ReminderTarget {
@@ -98,7 +107,7 @@ internal class Navigation : ViewModel() {
             it.id == recordId && it.remind && state.reminders && it.stage(state.today) == Stage.DUE
         }
         // Keep an unfinished form reachable with Back when a notification interrupts it.
-        val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE, Page.BANK_FORM)
+        val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE, Page.BANK_FORM, Page.GOAL_FORM)
         if (!keepForm) focusSubscription("records")
         if (item != null) push(Page.REVIEW, item.id, null)
         else if (keepForm) push(Page.ACTIVITY, "", null)
@@ -108,7 +117,8 @@ internal class Navigation : ViewModel() {
         stack = if (page == Page.HOME) listOf(Route(page)) else listOf(Route(Page.HOME), Route(page))
     }
     fun push(page: Page, id: String, channel: BillingChannel?) {
-        if (page.isTab) return select(page)
+        // An AI shortcut keeps its originating space or form on the back stack.
+        if (page.isTab && page != Page.ASSISTANT && id.isEmpty()) return select(page)
         stack = stack + Route(page, id, channel, ++visit)
     }
     fun pop() { if (stack.size > 1) stack = stack.dropLast(1) }
@@ -216,7 +226,7 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
                         key(nav.epoch) { Screens(model, nav, notify) }
                     }
                 }
-                if (nav.current.page.isTab) TabBar(nav, model.state.demo && model.state.scenario != Scenario.BANK && nav.current.page != Page.BANK)
+                nav.current.page.tab?.let { TabBar(nav, it) }
             }
             if (model.saving || model.detection.busy) {
                 BackHandler { }
@@ -311,7 +321,7 @@ private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> U
             val c = Concept(vm, route, nav, fromReview, notify)
             DisposableEffect(route) {
                 onDispose {
-                    if (!route.page.isTab && route !in nav.stack) holder.removeState(route.key)
+                    if ((!route.page.isTab || route.visit != 0) && route !in nav.stack) holder.removeState(route.key)
                 }
             }
             holder.SaveableStateProvider(route.key) {
@@ -333,7 +343,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
         }
     }
-    val grouped = route.page.isTab || route.page in setOf(Page.AI_DEMO, Page.MONEY, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS)
+    val grouped = route.page.tab != null || route.page in setOf(Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS)
     val background = if (LocalGlass.current) Modifier.glassBackground(grouped)
         else Modifier.background(if (grouped) backdrop else paper)
     if (route.page == Page.ASSISTANT) {
@@ -342,6 +352,9 @@ private fun PageBody(c: Concept, active: Boolean) {
             onTryDemo = if (LocalContext.current.applicationContext is SyntheticDemo) {
                 { c.open(Page.AI_DEMO) }
             } else null,
+            initialScope = route.id,
+            goalContext = if (route.id.startsWith("goal:")) state.goalContext(route.id.removePrefix("goal:")) else null,
+            onGoal = { c.open(Page.GOAL_FORM) },
             records = state.records,
             today = state.today,
             onBack = c::back,
@@ -398,6 +411,10 @@ private fun PageBody(c: Concept, active: Boolean) {
             CompositionLocalProvider(LocalAction provides slot) {
                 when (route.page) {
                     Page.HOME -> Home(c)
+                    Page.SPACES -> Spaces(c)
+                    Page.SPACE_DETAIL -> SpaceDetail(c)
+                    Page.GOALS -> Goals(c)
+                    Page.GOAL_FORM -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) { GoalForm(c) }
                     Page.EXPENSE, Page.DETECTED_EXPENSE -> ExpenseEntry(c)
                     Page.DETECTION_SETTINGS, Page.BANK_SETTINGS -> DetectionSettings(c)
                     Page.BANK_FORM -> BankForm(c)
@@ -430,8 +447,10 @@ private fun AppBar(c: Concept) {
     val page = c.route.page
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (page.isTab) {
-            Gap(12)
+        if (page.tab != null) {
+            if (!page.isTab) {
+                IconButton(onClick = c::back, modifier = Modifier.semantics { contentDescription = "뒤로" }) { Symbol("back") }
+            } else Gap(12)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Icon(painter = androidx.compose.ui.res.painterResource(R.drawable.brand_mark),
                     contentDescription = null, tint = mint, modifier = Modifier.size(26.dp)
@@ -440,7 +459,7 @@ private fun AppBar(c: Concept) {
                 Text("LEAP", color = ink, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-.55).sp, maxLines = 1)
             }
-            if (!c.state.demo && page != Page.MORE) {
+            if (!c.state.demo && page !in setOf(Page.MORE, Page.SPACE_DETAIL, Page.SPACES, Page.GOALS)) {
                 TextButton(onClick = { c.open(Page.ASSISTANT) }) {
                     Symbol("chat", 19, blue)
                     Gap(5)
@@ -475,14 +494,16 @@ private fun AppBar(c: Concept) {
 }
 
 @Composable
-private fun TabBar(nav: Navigation, showPerks: Boolean) {
-    val omitted = if (showPerks) Page.BANK else Page.PERKS
-    val tabs = Page.entries.filter { it.isTab && it != omitted }
+private fun TabBar(nav: Navigation, activeTab: Page) {
+    val tabs = Page.entries.filter { it.isTab }
     val narrow = compact
-    // Reserve extra room for the three-syllable label when text scaling is high.
-    fun weight(tab: Page) = if (narrow && tab in listOf(Page.FIXED, Page.BANK)) 1.36f else 1f
+    fun weight(tab: Page) = when (tab) {
+        Page.ASSISTANT -> 1.32f
+        Page.MORE -> 1.2f
+        else -> 1f
+    }
     val weights = tabs.map(::weight)
-    val index = tabs.indexOf(nav.current.page).coerceAtLeast(0)
+    val index = tabs.indexOf(activeTab).coerceAtLeast(0)
     val position by animateFloatAsState(weights.take(index).sum(), tween(240), label = "Selected tab")
     val width by animateFloatAsState(weights[index], tween(240), label = "Selected tab width")
     val glass = LocalGlass.current
@@ -497,7 +518,7 @@ private fun TabBar(nav: Navigation, showPerks: Boolean) {
             .width(cell * width).then(selection))
         Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { tab ->
-                val selected = tab == nav.current.page
+                val selected = tab == activeTab
                 val color by animateColorAsState(if (selected) blue else muted, tween(160), label = "Tab")
                 Column(Modifier.weight(weight(tab)).clip(CircleShape)
                     .selectable(selected, role = Role.Tab) { nav.select(tab) }

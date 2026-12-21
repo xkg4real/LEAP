@@ -12,6 +12,8 @@ import io.github.xkg4real.leap.automation.PaymentIntake
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import io.github.xkg4real.leap.concept.ConceptModel
+import io.github.xkg4real.leap.concept.bottomTab
+import io.github.xkg4real.leap.concept.tapTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -151,10 +153,14 @@ class DetectionUiTest {
         assertTrue(FollowUpStore.read(context).expenses.isEmpty())
     }
 
-    @Test fun liveHomeHasFourTabsAndExampleJoinsTheMatchingApprovalToTheDueReview() {
+    @Test fun liveHomeHasFiveTabsAndExampleJoinsTheMatchingApprovalToTheDueReview() {
         await(hasText("정기지출 추가"))
+        for (label in listOf("오늘", "공간", "LEAP AI", "목표", "내 정보")) {
+            rule.onNode(bottomTab(label)).assertIsDisplayed()
+        }
+        rule.onNode(bottomTab("오늘")).assertIsSelected()
         rule.onNodeWithText("혜택").assertDoesNotExist()
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("혜택")
         await(hasText("혜택 안내를 준비하고 있어요"))
         rule.onNodeWithContentDescription("뒤로").performClick()
@@ -214,7 +220,7 @@ class DetectionUiTest {
     }
 
     @Test fun detectionStartsOffAndIgnoresReceipts() {
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("결제 자동 감지")
         tap("감지 설정")
         rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertIsOff()

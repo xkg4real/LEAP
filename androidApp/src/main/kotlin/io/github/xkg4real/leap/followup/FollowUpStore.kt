@@ -7,6 +7,8 @@ import android.util.AtomicFile
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.Goal
+import io.github.xkg4real.leap.concept.GoalKind
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -24,11 +26,17 @@ internal data class Ledger(
     val records: List<FollowUp>,
     val expenses: List<Expense>,
     val bankPlans: List<BankPlan> = emptyList(),
+    val goals: List<Goal> = emptyList(),
 ) {
     init {
         require(records.distinctBy { it.id }.size == records.size)
         require(expenses.distinctBy { it.id }.size == expenses.size)
         require(expenses.size <= 8 && expenses.all { it.amount in 1..100_000_000 && it.day in 1..31 })
+        require(goals.distinctBy { it.id }.size == goals.size)
+        val byId = bankPlans.associateBy { it.id }
+        for (goal in goals) {
+            require(goal.planIds.all { byId[it]?.let(goal.kind::accepts) == true })
+        }
         val ids = mutableSetOf<String>()
         val events = mutableSetOf<String>()
         for (plan in bankPlans) {
@@ -80,11 +88,11 @@ internal object FollowUpStore {
         val cipher = Cipher.getInstance(ALGORITHM)
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes, 0, IV_BYTES))
         val raw = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString()
-        // 구형 배열과 v2 원장은 읽을 때 다시 쓰지 않는다. v3에는 확정한 은행 일정만 추가한다.
-        val data = if (raw.startsWith("[")) null else JSONObject(raw).also { require(it.getInt("version") in 2..3) }
+        // 이전 원장은 읽을 때 다시 쓰지 않는다. v3에서 입출금 일정, v4에서 목표를 추가했다.
+        val data = if (raw.startsWith("[")) null else JSONObject(raw).also { require(it.getInt("version") in 2..4) }
         val entries = data?.getJSONArray("records") ?: JSONArray(raw)
         val costs = data?.getJSONArray("expenses") ?: JSONArray()
-        val plans = if (data != null && data.getInt("version") == 3) data.getJSONArray("bankPlans") else JSONArray()
+        val plans = if (data != null && data.getInt("version") >= 3) data.getJSONArray("bankPlans") else JSONArray()
         val bankPlans = List(plans.length()) { index ->
             val entry = plans.getJSONObject(index)
             BankPlan(
@@ -118,7 +126,20 @@ internal object FollowUpStore {
                 checkedAtMillis = if (entry.has("checkedAt")) entry.getLong("checkedAt") else null,
             )
         }
-        return Ledger(records, expenses, bankPlans)
+        val goals = if (data != null && data.getInt("version") >= 4) data.getJSONArray("goals") else JSONArray()
+        return Ledger(records, expenses, bankPlans, List(goals.length()) { index ->
+            val entry = goals.getJSONObject(index)
+            val links = entry.getJSONArray("planIds")
+            val ids = List(links.length()) { links.getString(it) }.toSet()
+            require(ids.size == links.length())
+            val months = entry.getJSONObject("history")
+            Goal(
+                id = entry.getString("id"), title = entry.getString("title"),
+                kind = GoalKind.valueOf(entry.getString("kind")), target = entry.getLong("target"),
+                start = YearMonth.parse(entry.getString("start")), deadline = YearMonth.parse(entry.getString("deadline")),
+                planIds = ids, history = months.keys().asSequence().associate { YearMonth.parse(it) to months.getLong(it) },
+            )
+        })
     }
 
     @Synchronized
@@ -168,7 +189,17 @@ internal object FollowUpStore {
                     .put("eventId", plan.eventId).put("checkedMonth", plan.checkedMonth),
             )
         }
+        val goals = JSONArray()
+        for (goal in ledger.goals) {
+            val history = JSONObject()
+            goal.history.forEach { (month, amount) -> history.put(month.toString(), amount) }
+            goals.put(JSONObject().put("id", goal.id).put("title", goal.title).put("kind", goal.kind.name)
+                .put("target", goal.target).put("start", goal.start.toString()).put("deadline", goal.deadline.toString())
+                .put("planIds", JSONArray(goal.planIds)).put("history", history))
+        }
         val payload = when {
+            ledger.goals.isNotEmpty() -> JSONObject().put("version", 4).put("records", entries)
+                .put("expenses", costs).put("bankPlans", plans).put("goals", goals).toString()
             ledger.bankPlans.isNotEmpty() -> JSONObject().put("version", 3).put("records", entries)
                 .put("expenses", costs).put("bankPlans", plans).toString()
             ledger.expenses.isNotEmpty() -> JSONObject().put("version", 2)

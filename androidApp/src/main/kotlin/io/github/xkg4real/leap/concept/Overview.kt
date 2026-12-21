@@ -77,8 +77,14 @@ private fun FirstHome(c: Concept) {
 internal fun Home(c: Concept) {
     val state = c.state
     Gap(6)
-    BankHome(c)
+    if (state.activeExpenses.isNotEmpty()) {
+        SpendSummary(c, link = true)
+        Gap(12)
+    }
     if (!state.demo && state.expenses.isEmpty() && state.records.isEmpty()) {
+        IdeaPanel(c)
+        GoalsPreview(c)
+        BankHome(c)
         FirstHome(c)
         return
     }
@@ -88,6 +94,8 @@ internal fun Home(c: Concept) {
     val charged = state.records.filter { it.outcome == Outcome.CHARGED }
     val next = state.upcoming.firstOrNull()
     val upcomingReview = state.records.filter { it.stage(state.today) == Stage.UPCOMING && it.id !in linked }.minByOrNull { it.dueDay }
+    val urgent = due.isNotEmpty() || charged.isNotEmpty()
+    if (!urgent) IdeaPanel(c)
     Panel {
         when {
             due.isNotEmpty() -> {
@@ -155,9 +163,11 @@ internal fun Home(c: Concept) {
             }
         }
     }
-    if (state.activeExpenses.isNotEmpty()) {
+    if (urgent || state.goals.isNotEmpty() || state.bankPlans.isNotEmpty() || c.vm.bankEvents.isNotEmpty()) {
         Gap(12)
-        SpendSummary(c, link = true)
+        if (urgent) IdeaPanel(c)
+        GoalsPreview(c)
+        BankHome(c)
     }
     DetectionHome(c, linked.values.map { it.id }.toSet())
     if (state.demo && state.candidate != null) CandidatePanel(c)
@@ -657,7 +667,7 @@ internal fun ActivityFeed(c: Concept) {
         return
     }
     if (!c.state.reminders) {
-        Note("결제 알림이 꺼져 있어요. 기타에서 결제 알림을 켤 수 있어요.")
+        Note("결제 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켤 수 있어요.")
     } else if (records.isEmpty()) {
         Note("오늘 확인할 알림이 없어요.")
     } else {

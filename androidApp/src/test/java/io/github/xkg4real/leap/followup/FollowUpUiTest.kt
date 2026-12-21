@@ -11,6 +11,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.concept.bottomTab
+import io.github.xkg4real.leap.concept.tapTab
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -135,12 +137,13 @@ class FollowUpUiTest {
         tap("결제 내역이 있어요")
         await("문의 초안")
         back()
+        rule.tapTab("공간")
         tap("구독")
         tap("해지 진행")
         tap("AI에게 묻기")
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
-        rule.onNodeWithText("구독").assertIsSelected()
+        rule.onNode(bottomTab("공간")).assertIsSelected()
         rule.onNodeWithText("해지 진행").assertIsSelected()
 
         tap("AI에게 묻기")
@@ -169,7 +172,7 @@ class FollowUpUiTest {
                 InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(activity, intent)
             }
             await("해지 진행")
-            rule.onNodeWithText("구독").assertIsSelected()
+            rule.onNode(bottomTab("공간")).assertIsSelected()
             rule.onNodeWithText("해지 진행").assertIsSelected()
             tap("ChatGPT")
             rule.onNodeWithText("명세서 확인 필요").assertExists()
@@ -179,7 +182,7 @@ class FollowUpUiTest {
     }
 
     private fun enterDemo() {
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("체험 시나리오")
         tap("선택한 상황 체험하기")
         tap("다시 시작")
@@ -203,7 +206,7 @@ class FollowUpUiTest {
         enterDemo()
         tap("Spotify Premium")
         tap("추적하기")
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("내 기록으로 돌아가기")
         await("오늘 확인할 구독이")
         rule.onNodeWithText("새로 발견한 정기결제").assertDoesNotExist()
@@ -299,6 +302,7 @@ class FollowUpUiTest {
         tap("삭제")
         await("구독 해지 안내")
         assertTrue(ledger().records.isEmpty())
+        rule.tapTab("공간")
         tap("구독")
         tap("해지 진행")
         rule.onNodeWithText("지금 확인할 해지 기록이 없어요.").assertExists()
@@ -316,6 +320,7 @@ class FollowUpUiTest {
         tap("지출 저장")
         await("이번 달 정기지출")
         val original = ledger().expenses.single()
+        rule.tapTab("공간")
         tap("구독")
         tap("해지 진행")
         tap("ChatGPT")
@@ -354,6 +359,7 @@ class FollowUpUiTest {
         await("정기지출 예정 12,345원")
         back()
 
+        rule.tapTab("공간")
         tap("구독")
         tap("이용 중")
         tap("ChatGPT")
@@ -375,13 +381,13 @@ class FollowUpUiTest {
 
     @Test
     @Config(qualifiers = "ko-rKR-w320dp-h640dp-xhdpi")
-    fun debugApplicationOffersCollectionOnlyInMore() {
-        rule.onNodeWithText("AI에게 묻기").assertIsDisplayed()
+    fun debugApplicationOffersCollectionOnlyInMyInfo() {
+        rule.onNode(bottomTab("LEAP AI")).assertIsDisplayed()
         rule.onNodeWithText("수집 시험").assertDoesNotExist()
         rule.onNodeWithContentDescription("알림").performClick()
         await("결제 알림")
         back()
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("수집 시험")
         rule.onNodeWithText("LEAP 수집 시험").assertExists()
     }
@@ -390,8 +396,8 @@ class FollowUpUiTest {
     @Config(application = Application::class)
     fun standardApplicationHasNoCollection() {
         rule.onNodeWithText("수집 시험").assertDoesNotExist()
-        tap("기타")
-        rule.onNodeWithText("더보기").assertExists()
+        rule.tapTab("내 정보")
+        rule.onNode(bottomTab("내 정보")).assertIsSelected()
         rule.onNodeWithText("수집 시험").assertDoesNotExist()
     }
 }

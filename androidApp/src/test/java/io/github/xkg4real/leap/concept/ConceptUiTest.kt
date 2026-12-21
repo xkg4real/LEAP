@@ -3,9 +3,12 @@ package io.github.xkg4real.leap.concept
 import android.app.DatePickerDialog
 import android.content.DialogInterface
 import android.content.res.Configuration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import org.junit.Assert.assertEquals
 import io.github.xkg4real.leap.MainActivity
@@ -18,6 +21,17 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 
+// A tab can share its name with a page title, shortcut or date in the schedule.
+internal fun bottomTab(label: String) = hasText(label) and hasClickAction() and
+    SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
+internal fun ComposeTestRule.tapTab(label: String) {
+    val target = bottomTab(label)
+    waitUntil(6_000) { onAllNodes(target).fetchSemanticsNodes().isNotEmpty() }
+    onNode(target).assertIsDisplayed().assertIsEnabled().performClick()
+    waitForIdle()
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -25,8 +39,7 @@ class ConceptUiTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     @Before fun openDemo() {
-        rule.waitUntil(6_000) { rule.onAllNodesWithText("기타").fetchSemanticsNodes().isNotEmpty() }
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("체험 시나리오")
         tap("선택한 상황 체험하기")
         tap("다시 시작")
@@ -56,6 +69,7 @@ class ConceptUiTest {
         rule.onNodeWithText("확인 시점까지 청구 없음").assertExists()
         back()
         rule.onNodeWithText("1개 있어요", substring = true).assertExists()
+        rule.tapTab("공간")
         tap("구독")
         tap("확인 완료")
         rule.onNodeWithText("ChatGPT").assertExists()
@@ -67,7 +81,7 @@ class ConceptUiTest {
         tap("추적하기")
         rule.onNodeWithText("내 구독").assertExists()
         rule.onNodeWithContentDescription("37,900원").assertExists()
-        tap("전체")
+        rule.tapTab("오늘")
         rule.onNodeWithContentDescription("106,900원").assertExists()
         rule.onNodeWithText("내 구독에 추가했어요").assertDoesNotExist()
         rule.onNodeWithText("새로 발견한 정기결제").assertDoesNotExist()
@@ -87,7 +101,7 @@ class ConceptUiTest {
         back()
         rule.onNodeWithText("지출 구성").assertExists()
         back()
-        rule.onNodeWithText("전체").assertIsSelected()
+        rule.onNode(bottomTab("오늘")).assertIsSelected()
     }
 
     @Config(qualifiers = "ko-rKR-w360dp-h780dp-night-xxhdpi")
@@ -107,7 +121,7 @@ class ConceptUiTest {
     @Test fun freshLaunchDefaultsToWhiteGlassEvenWhenDeviceIsDark() {
         assertEquals(Configuration.UI_MODE_NIGHT_YES,
             rule.activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
-        tap("기타")
+        rule.tapTab("내 정보")
         rule.onNodeWithText("화면 모드").assertExists()
         val modes = listOf("라이트", "기기 설정", "다크", "그레이", "화이트 글래스")
         fun assertMode(selected: String) {
@@ -119,16 +133,17 @@ class ConceptUiTest {
             tap(mode)
             assertMode(mode)
             if (mode == "그레이" || mode == "화이트 글래스") {
-                tap("전체")
-                tap("기타")
+                rule.tapTab("오늘")
+                rule.tapTab("내 정보")
                 assertMode(mode)
             }
         }
     }
 
     @Test fun darkModeKeepsTheRemainingBillSeparateFromPaidBills() {
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("다크")
+        rule.tapTab("공간")
         tap("고정비")
         rule.onNodeWithContentDescription("12월 20일까지 39,000원 납부, 남은 예정액 30,000원",
             substring = true).assertExists()
@@ -138,6 +153,7 @@ class ConceptUiTest {
     }
 
     @Test fun newRecordAndDateValidation() {
+        rule.tapTab("공간")
         tap("구독")
         tap("해지 방법 찾기")
         tap("Claude")
@@ -169,6 +185,7 @@ class ConceptUiTest {
     }
 
     @Test fun mockBenefitsRequireAllDocuments() {
+        rule.tapTab("내 정보")
         tap("혜택")
         tap("필요한 서류 확인하기")
         tap("이용 내역서")
@@ -180,7 +197,7 @@ class ConceptUiTest {
     }
 
     @Test fun switchToFirstUseClearsOtherExamples() {
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("체험 시나리오")
         tap("처음 사용")
         tap("선택한 상황 체험하기")
@@ -200,7 +217,7 @@ class ConceptUiTest {
     }
 
     @Test fun notificationAndPaymentSourcePreferencesAreSeparate() {
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("결제 알림")
         tap("결제일 알림")
         rule.onNodeWithText("알림 목록 보기").assertDoesNotExist()
@@ -212,11 +229,12 @@ class ConceptUiTest {
         rule.onNodeWithContentDescription("알림").performClick()
         rule.onNodeWithText("결제 알림이 꺼져 있어요.", substring = true).assertExists()
         back()
-        rule.onNodeWithText("더보기").assertExists()
+        rule.onNode(bottomTab("내 정보")).assertIsSelected()
     }
 
     @Config(sdk = [26, 35])
-    @Test fun backRestoresSubscriptionFilterAndThenHome() {
+    @Test fun backRestoresSubscriptionFilterThenSpacesThenHome() {
+        rule.tapTab("공간")
         tap("구독")
         tap("해지 진행")
         tap("넷플릭스")
@@ -226,6 +244,10 @@ class ConceptUiTest {
         rule.onNodeWithText("넷플릭스").assertExists()
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
-        rule.onNodeWithText("전체").assertIsSelected()
+        rule.onNode(bottomTab("공간")).assertIsSelected()
+        rule.onNode(hasText("구독") and hasClickAction()).assertExists()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNode(bottomTab("오늘")).assertIsSelected()
     }
 }

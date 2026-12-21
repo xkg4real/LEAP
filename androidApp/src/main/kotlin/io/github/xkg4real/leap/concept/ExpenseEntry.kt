@@ -10,7 +10,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -22,7 +22,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.followup.subscriptionServices
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 private data class ExpenseOption(
     val id: String, val name: String, val fixed: Boolean = false, val excluded: Boolean = false,
@@ -50,8 +49,6 @@ internal fun ExpenseEntry(c: Concept) {
     }
     val excluded = existing?.excludedFrom
     val inactive = excluded != null && excluded <= c.state.currentMonth
-    var resume by rememberSaveable(id, excluded) { mutableStateOf(false) }
-    var remind by rememberSaveable(id) { mutableStateOf(existing?.remind ?: false) }
     val requestPermission = rememberNotificationRequest(c)
     val saving = c.vm.saving
     val focus = LocalFocusManager.current
@@ -71,12 +68,15 @@ internal fun ExpenseEntry(c: Concept) {
         return
     }
 
-    var selectedId by rememberSaveable(id) { mutableStateOf(id) }
-    var choosing by rememberSaveable(id) { mutableStateOf(false) }
-    var deleting by rememberSaveable(id) { mutableStateOf(false) }
-    var amountText by rememberSaveable(id) { mutableStateOf((signal?.payment?.amount ?: existing?.amount)?.toString().orEmpty()) }
-    val initialDay = existing?.day ?: signal?.payment?.let { LocalDate.ofEpochDay(it.day).dayOfMonth }
-    var dayText by rememberSaveable(id) { mutableStateOf(initialDay?.toString().orEmpty()) }
+    val draft = c.route.draft.expense ?: ExpenseDraft(id, existing, signal?.payment).also { c.route.draft.expense = it }
+    var selectedId by draft.selectedId
+    var choosing by draft.choosing
+    var deleting by draft.deleting
+    var amountText by draft.amount
+    var dayText by draft.day
+    var resumeFrom by draft.resumeFrom
+    val resume = excluded != null && resumeFrom == excluded
+    var remind by draft.remind
     val choice = existing?.let { ExpenseOption(it.id, it.name, it.fixed) } ?: available.find { it.id == selectedId }
     val amount = amountText.toIntOrNull()?.takeIf { it in 1..100_000_000 }
     val day = dayText.toIntOrNull()?.takeIf { it in 1..31 }
@@ -128,11 +128,11 @@ internal fun ExpenseEntry(c: Concept) {
     if (excluded != null) {
         ToggleRow("일정 다시 포함", "${excluded.year}년 ${excluded.monthValue}월부터 제외돼요. 켜고 저장하면 합계와 알림에 다시 반영돼요.", resume) {
             focus.clearFocus()
-            resume = it
+            resumeFrom = if (it) excluded else null
         }
     }
     if (!c.state.demo && (!inactive || resume)) ToggleRow("매월 결제일 알림", if (remind && !c.state.reminders) {
-        "전체 알림이 꺼져 있어요. 기타에서 결제 알림을 켜세요."
+        "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요."
     } else "결제 예정일 오전 9시 무렵에 알려드려요.", remind) {
         focus.clearFocus()
         remind = it
@@ -203,20 +203,23 @@ internal fun ExpenseNumber(
     onChange: (String) -> Unit,
 ) {
     val focus = LocalFocusManager.current
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        suffix = { Text(unit) },
-        singleLine = true,
-        enabled = enabled,
-        textStyle = MaterialTheme.typography.titleMedium,
-        shape = RoundedCornerShape(16.dp),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = action),
-        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-        isError = problem != null,
-        modifier = Modifier.fillMaxWidth().testTag(tag).semantics { if (problem != null) error(problem) },
-    )
+    // Keep the text editor's internal saved state out of the Activity bundle too.
+    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            label = { Text(label) },
+            suffix = { Text(unit) },
+            singleLine = true,
+            enabled = enabled,
+            textStyle = MaterialTheme.typography.titleMedium,
+            shape = RoundedCornerShape(16.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = action),
+            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+            isError = problem != null,
+            modifier = Modifier.fillMaxWidth().testTag(tag).semantics { if (problem != null) error(problem) },
+        )
+    }
     if (problem != null) {
         Gap(6)
         Note(problem, color = danger)

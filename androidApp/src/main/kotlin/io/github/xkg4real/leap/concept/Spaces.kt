@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 
@@ -91,7 +92,7 @@ internal fun Spaces(c: Concept) {
                 val before = settings
                 fun save(value: String) {
                     settings = value
-                    preferences?.edit()?.putString("layout", value)?.apply()
+                    preferences?.edit { putString("layout", value) }
                 }
                 save(updated.encode())
                 c.feedback("공간 배치를 바꿨어요") { save(before) }

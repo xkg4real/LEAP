@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,19 +99,24 @@ fun AssistantScreen(
     hiddenSignals: List<Signal> = emptyList(),
     bankPlans: List<BankPlan> = emptyList(),
     onTryDemo: (() -> Unit)? = null,
+    initialScope: String = "",
+    goalContext: Pair<String, String>? = null,
+    onGoal: () -> Unit = {},
 ) {
-    val colors = MaterialTheme.colorScheme
-    val spending = samples != null
-    val snapshot = remember(signals, access, hiddenSignals) { Any() }
-    val bankQuestions = remember(bankPlans) { bankPrompts(bankPlans) }
-    val comparePay = !samples.isNullOrEmpty() && bankPlans.any { it.kind == BankKind.SALARY }
-    val engine = remember(records, today, samples, demo, snapshot, bankPlans) {
-        Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans)
+    var selected by remember(initialScope) { mutableStateOf(initialScope) }
+    val context = remember(selected, records, samples, signals, access, hiddenSignals, bankPlans, goalContext) {
+        AssistantContext(AssistantScope.from(selected), records, samples, signals, access, hiddenSignals, bankPlans, goalContext)
     }
+    val colors = MaterialTheme.colorScheme
+    val spending = context.samples != null
+    val snapshot = remember(context.signals, context.access, context.hiddenSignals) { Any() }
+    val bankQuestions = remember(context.plans) { bankPrompts(context.plans) }
+    val comparePay = !context.samples.isNullOrEmpty() && context.plans.any { it.kind == BankKind.SALARY }
+    val engine = remember(context, today, demo) { context.engine(today, demo) }
     var generation by remember { mutableIntStateOf(0) }
     // A new receipt must not erase a question in progress. Each send captures the
     // latest engine. Clearing, changing modes or replacing the ledger resets the chat.
-    key(records, today, samples, demo, bankPlans, generation) {
+    key(selected, context.records, today, context.samples, demo, context.plans, context.goal, generation) {
         var input by remember { mutableStateOf("") }
         var pending by remember { mutableStateOf(false) }
         var blocked by remember { mutableStateOf(false) }
@@ -139,7 +145,7 @@ fun AssistantScreen(
             }
         }
         val last = history.lastOrNull()
-        val charged = records.any { it.outcome == Outcome.CHARGED }
+        val charged = context.records.any { it.outcome == Outcome.CHARGED }
         var latestHeight by remember { mutableIntStateOf(0) }
         // Keep the question and answer heading visible even for long drafts or large type.
         LaunchedEffect(last, scroll.maxValue, latestHeight) {
@@ -162,6 +168,22 @@ fun AssistantScreen(
                     }) { Text("지우기") }
                 } else Spacer(Modifier.width(48.dp))
             }
+            if (context.scope == AssistantScope.ALL) {
+                Text(context.label, Modifier.align(Alignment.CenterHorizontally),
+                    style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+            } else {
+                FilledTonalButton(onClick = { selected = "" },
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 20.dp)
+                        .heightIn(min = 48.dp).semantics { contentDescription = "${context.label} 해제하고 전체 재정 보기" },
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
+                    )) {
+                    Text(context.label, Modifier.weight(1f, fill = false), maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(10.dp))
+                    Text("×", style = MaterialTheme.typography.titleLarge)
+                }
+            }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp,
@@ -174,17 +196,18 @@ fun AssistantScreen(
                             lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
                         ), textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
                 }
-                if (onTryDemo != null && history.isEmpty() && !pending && input.isEmpty()) {
+                if (context.scope == AssistantScope.ALL && onTryDemo != null && history.isEmpty() && !pending && input.isEmpty()) {
                     FilledTonalButton(onClick = onTryDemo, shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
                         )) {
-                        Text("Mistral 5 Flash 체험")
+                        Text("AI 모델 체험")
                         Spacer(Modifier.width(8.dp))
                         Arrow()
                     }
                 }
-                if (history.isEmpty()) Welcome(spending, charged, demo, signals.isNotEmpty(), bankQuestions.isNotEmpty(), comparePay, ::send)
+                if (history.isEmpty()) Welcome(context, spending, charged, demo, context.signals.isNotEmpty(),
+                    bankQuestions.isNotEmpty(), comparePay, ::send)
                 history.forEachIndexed { index, turn ->
                     key(turn) {
                         val latest = index == history.lastIndex
@@ -212,15 +235,19 @@ fun AssistantScreen(
                                     Text("다시 물어보기")
                                 }
                             } else {
-                                Answer(turn.reply, latest, onOpen)
-                                if (latest && !pending && turn.reply.draft == null && input.isEmpty()) {
-                                    Related(turn, spending, charged, demo, bankQuestions, ::send)
+                                Answer(turn.reply, latest, onOpen, onGoal)
+                                if (latest && !pending && turn.reply.draft == null && input.isEmpty() && context.scope != AssistantScope.UNAVAILABLE) {
+                                    Related(turn, spending, charged, demo, bankQuestions, context.prompts, ::send)
                                 }
                             }
                         }
                     }
                 }
-                if (pending) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (pending) {
+                    Text("등록한 내용을 기기에서 확인하고 있어요", style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
             }
             val tooLong = input.length > IntentModel.MAX_LENGTH
             if (tooLong) Text("질문은 ${IntentModel.MAX_LENGTH}자까지 입력할 수 있어요.",
@@ -229,7 +256,9 @@ fun AssistantScreen(
             if (blocked) Text("민감한 정보가 포함될 수 있어 입력을 지웠어요. 번호와 이메일을 빼고 물어보세요.",
                 modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodySmall, color = colors.error)
-            Composer(input, { blocked = false; input = it }, !pending && !tooLong, inputFocus) { send(input) }
+            CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                Composer(input, { blocked = false; input = it }, !pending && !tooLong, inputFocus) { send(input) }
+            }
         }
     }
 }
@@ -301,15 +330,19 @@ private fun fixedQuestion(demo: Boolean) = if (demo) "고정비가 왜 늘었어
 
 @Composable
 private fun Welcome(
+    context: AssistantContext,
     spending: Boolean, charged: Boolean, demo: Boolean, hasSignals: Boolean,
     hasBankPlans: Boolean, comparePay: Boolean, send: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val prompts = buildList {
+    val prompts = if (context.scope != AssistantScope.ALL) {
+        context.prompts.mapIndexed { index, question -> (if (index == 0) Mark.Chart else Mark.Calendar) to question }
+    } else buildList {
         if (charged) add(Mark.Message to "재결제 문의 문구 써줘")
         if (spending) add(Mark.Wallet to "이번 달 정기지출 얼마야?")
         if (hasBankPlans) add(Mark.Calendar to BANK_QUESTION)
         if (comparePay) add(Mark.Chart to PAY_QUESTION)
+        if (spending && !demo) add(Mark.Chart to PLAN_QUESTION)
         if (hasSignals || (spending && !demo)) add(Mark.Chart to "지출을 줄이려면?")
         if (spending) {
             add(Mark.Calendar to "다음 결제는 언제야?")
@@ -322,16 +355,21 @@ private fun Welcome(
     Column(Modifier.semantics(mergeDescendants = true) { heading() },
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text(when {
+            context.scope == AssistantScope.SAVINGS -> "적금 납입 일정 ${context.plans.size}건,"
+            context.scope == AssistantScope.ASSET -> "CMA 이체 일정 ${context.plans.size}건,"
+            context.scope == AssistantScope.BANK -> "이번 달 수입·이체 일정,"
+            context.scope == AssistantScope.GOAL -> "선택한 목표에 대해"
+            context.scope == AssistantScope.UNAVAILABLE -> "위의 범위를 해제해 주세요."
             hasBankPlans -> "이번 달 지출과 입출금,"
             spending -> "이번 달 지출과 구독,"
             else -> "구독 해지 후,"
         },
             textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = colors.primary,
             style = MaterialTheme.typography.headlineMedium)
-        Text("무엇이 궁금하세요?", fontWeight = FontWeight.Bold,
+        if (prompts.isNotEmpty()) Text("무엇이 궁금하세요?", fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center, color = colors.onSurface, style = MaterialTheme.typography.headlineMedium)
     }
-    Suggestions("추천 질문") {
+    if (prompts.isNotEmpty()) Suggestions("추천 질문") {
         val shape = RoundedCornerShape(24.dp)
         Column(Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .86f))
             .border(1.dp, colors.outlineVariant.copy(alpha = .8f), shape)) {
@@ -356,11 +394,12 @@ private fun Welcome(
 @Composable
 private fun Related(
     turn: Turn, spending: Boolean, charged: Boolean, demo: Boolean,
-    bankQuestions: List<String>, send: (String) -> Unit,
+    bankQuestions: List<String>, scopedQuestions: List<String>, send: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val review = if (charged) "재결제 문의 문구 써줘" else "해지 방법 알려줘"
     val suggestions = when {
+        scopedQuestions.isNotEmpty() -> scopedQuestions
         turn.reply.link == AssistantLink.BankPlans && bankQuestions.isNotEmpty() ->
             bankQuestions + listOf(BANK_QUESTION, "이번 달 정기지출 얼마야?")
         turn.reply.link == AssistantLink.Monthly && bankQuestions.isNotEmpty() ->
@@ -408,7 +447,7 @@ private fun Suggestions(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Answer(reply: Reply, latest: Boolean, onOpen: (AssistantLink) -> Unit) {
+private fun Answer(reply: Reply, latest: Boolean, onOpen: (AssistantLink) -> Unit, onGoal: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, tween(180)) }
@@ -419,6 +458,10 @@ private fun Answer(reply: Reply, latest: Boolean, onOpen: (AssistantLink) -> Uni
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(reply.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold, color = colors.onSurface)
+        if (reply.plan != null) {
+            PlanCard(reply.plan, reply.detail, { onOpen(AssistantLink.Monthly) }, onGoal)
+            return@Column
+        }
         Text(reply.detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
             lineHeight = 26.sp)
         reply.inquiry?.let { Draft(it) }
@@ -432,6 +475,34 @@ private fun Answer(reply: Reply, latest: Boolean, onOpen: (AssistantLink) -> Uni
                 Text(link.label(), Modifier.weight(1f), color = colors.primary, fontWeight = FontWeight.SemiBold)
                 Arrow()
             }
+        }
+    }
+}
+
+@Composable
+private fun PlanCard(plan: MonthlyPlan, limits: String, onDetail: () -> Unit, onGoal: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(24.dp)
+    Column(Modifier.fillMaxWidth().background(colors.surface.copy(alpha = .86f), shape)
+        .border(1.dp, colors.outlineVariant, shape).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((label, amount) in listOf("월급" to plan.salary, "정기지출" to plan.expenses,
+            "적금 납입" to plan.savings, "CMA 이체" to plan.cma)) {
+            FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, Modifier.padding(end = 8.dp), color = colors.onSurfaceVariant)
+                Text(amount?.let(::won) ?: "미등록", fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            }
+        }
+        HorizontalDivider(color = colors.outlineVariant)
+        val short = plan.unallocated < 0
+        Text(if (short) "월급을 초과한 금액" else "배분되지 않은 금액", color = colors.onSurfaceVariant)
+        Text(won(kotlin.math.abs(plan.unallocated)), style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold, color = if (short) colors.error else colors.primary)
+        Text(limits, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilledTonalButton(onClick = onDetail, modifier = Modifier.heightIn(min = 48.dp)) { Text("상세 내역") }
+            Button(onClick = onGoal, modifier = Modifier.heightIn(min = 48.dp)) { Text("목표 설정") }
         }
     }
 }

@@ -9,7 +9,9 @@ import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,11 +29,21 @@ internal class DetectionController(
         private set
     var busy by mutableStateOf(false)
         private set
+    var loading by mutableStateOf(app != null && scope != null)
+        private set
+    var stopping by mutableStateOf(false)
+        private set
+    var stopFailed by mutableStateOf(false)
+        private set
+    var needsConfirmation by mutableStateOf(false)
+        private set
+    private var retryStop: (() -> Unit)? = null
+    private var pendingStop: (() -> Unit)? = null
     private var version = 0
 
     init {
         scope?.launch {
-            DetectionStore.changes.collectLatest { refresh() }
+            DetectionStore.changes.collectLatest { if (!busy) refresh() }
         }
     }
 
@@ -39,66 +51,120 @@ internal class DetectionController(
         val context = app ?: return
         val expected = ++version
         try {
-            val current = withContext(Dispatchers.IO) {
-                DetectionStore.update(context) { it.retained(LocalDate.now().toEpochDay()) }
+            val (current, missingPermit) = withContext(Dispatchers.IO) {
+                val state = DetectionStore.update(context) { it.retained(LocalDate.now().toEpochDay()) }
+                state to DetectionStore.missingPermit(context, state)
             }
             if (expected == version) {
                 data = current
-                failed = false
+                val paused = DetectionStore.pauseRequested
+                needsConfirmation = missingPermit && !paused
+                stopFailed = missingPermit || paused
+                failed = stopFailed
+                loading = false
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             if (expected == version) {
-                data = DetectionState()
+                stopFailed = DetectionStore.pauseRequested
+                needsConfirmation = false
+                if (!stopFailed) data = DetectionState()
                 failed = true
+                loading = false
             }
         }
     }
 
-    private fun edit(transform: ((DetectionState) -> DetectionState)?) {
+    private fun edit(restrict: Boolean = false, transform: ((DetectionState) -> DetectionState)?) {
         val context = app ?: return
-        if (busy) return
+        val worker = scope ?: return
+        if (stopping || (!restrict && (busy || stopFailed))) return
+        ++version // Ignore a refresh that started before the request.
+        if (restrict) {
+            DetectionStore.requestPause()
+            stopping = true
+            stopFailed = false
+            needsConfirmation = false
+            // Accessibility actions can arrive while a normal edit is saving.
+            // Close intake now, then apply the opt-out to the latest journal.
+            if (busy) {
+                pendingStop = { edit(true, transform) }
+                return
+            }
+            retryStop = { edit(true, transform) }
+        }
         busy = true
-        scope?.launch {
+        worker.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                withContext(Dispatchers.IO) {
+                // A confirmed opt-out must survive the screen being closed.
+                withContext(if (restrict) NonCancellable + Dispatchers.IO else Dispatchers.IO) {
                     if (transform == null) {
                         DetectionStore.clear(context)
                         PaymentListener.missed.value = false
+                    } else if (restrict) {
+                        DetectionStore.restrict(context, transform)
                     } else DetectionStore.update(context, transform)
                 }
-                refresh()
+                if (pendingStop == null) {
+                    retryStop = null
+                    refresh()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                data = DetectionState()
+                stopFailed = restrict
                 failed = true
             } finally {
+                loading = false
+                stopping = false
                 busy = false
+                val pending = pendingStop
+                pendingStop = null
+                pending?.invoke()
             }
         }
     }
 
-    fun clear() = edit(null)
-    fun retry() { scope?.launch { refresh() } }
-    fun enable(value: Boolean) = edit { it.copy(enabled = value && it.sources.isNotEmpty()) }
-    fun select(source: String, value: Boolean) = edit {
+    fun clear() = edit(restrict = true, transform = null)
+    fun reload() { if (!busy) scope?.launch { refresh() } }
+    fun retry() {
+        if (stopFailed) retryStop?.invoke() ?: enable(false)
+        else reload()
+    }
+    fun enable(value: Boolean) = edit(restrict = !value) {
+        it.copy(enabled = value && (it.sources.isNotEmpty() || it.bankApps.isNotEmpty()))
+    }
+    fun select(source: String, value: Boolean) = edit(restrict = !value) {
         require(source in paymentSources)
         val sources = if (value) it.sources + source else it.sources - source
-        it.copy(sources = sources, enabled = it.enabled && sources.isNotEmpty())
+        it.copy(sources = sources, enabled = it.enabled && (sources.isNotEmpty() || it.bankApps.isNotEmpty()))
+    }
+    fun selectBank(source: String, value: Boolean) = edit(restrict = !value) {
+        require(source in bankSources)
+        val apps = if (value) it.bankApps + source else it.bankApps - source
+        it.copy(bankApps = apps, enabled = it.enabled && (it.sources.isNotEmpty() || apps.isNotEmpty()))
     }
     fun dismiss(signal: Signal) = edit {
         if (it.payments.none { item -> item.id == signal.payment.id }) it
         else it.copy(dismissed = it.dismissed + signal.id)
     }
-    fun restore() = edit { it.copy(dismissed = emptySet()) }
+    fun dismissBank(event: BankEvent) = edit {
+        if (it.bankEvents.none { item -> item.id == event.id }) it
+        else it.copy(dismissed = it.dismissed + ("bank:" + event.id))
+    }
+    fun restore() = edit { state ->
+        state.copy(dismissed = state.dismissed.filterTo(mutableSetOf()) { it.startsWith("bank:") })
+    }
+    fun restoreBanks() = edit { state ->
+        state.copy(dismissed = state.dismissed.filterNotTo(mutableSetOf()) { it.startsWith("bank:") })
+    }
 }
 
 internal fun detectedSignals(state: ConceptUiState, journal: DetectionState): List<Signal> =
     PaymentDetector.detect(journal.payments, state.records, state.today).filter { signal ->
         signal.id !in journal.dismissed && when (signal.kind) {
-            SignalKind.RECURRING, SignalKind.INCREASE -> state.expenses.none {
+            SignalKind.RECURRING, SignalKind.INCREASE -> state.activeExpenses.none {
                 it.id == signal.merchantId && it.amount == signal.payment.amount
             }
             else -> true

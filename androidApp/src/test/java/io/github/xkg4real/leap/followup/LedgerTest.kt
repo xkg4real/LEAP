@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.followup
 
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.ConceptUiState
 import io.github.xkg4real.leap.concept.Expense
 import org.junit.After
@@ -16,6 +18,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.LocalDate
+import java.time.YearMonth
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 35], qualifiers = "ko-rKR")
@@ -55,6 +58,39 @@ class LedgerTest {
         assertEquals(records, FollowUpStore.load(context))
     }
 
+    @Test fun bankPlansRoundTripAlongsideOldSchemasAndSurviveOtherEdits() {
+        val savings = BankPlan("goal-1", BankKind.SAVINGS, "여행 적금", 9_999_999_999L, 31,
+            remind = true, eventId = "event-savings", checkedMonth = "2028-02")
+        val plans = listOf(savings, savings.copy(id = "goal-2", label = "주택 적금", eventId = null,
+            checkedMonth = null), BankPlan("payday", BankKind.SALARY, "급여", 3_000_000L, 25))
+        for (legacy in listOf(Ledger(listOf(record), emptyList()), Ledger(listOf(record), expenses))) {
+            FollowUpStore.write(context, legacy)
+            val before = file.readBytes()
+            assertEquals(legacy, FollowUpStore.read(context))
+            assertArrayEquals(before, file.readBytes())
+            val combined = legacy.copy(bankPlans = plans)
+            assertTrue(FollowUpStore.writeIfCurrent(context, legacy, combined))
+            assertEquals(combined, FollowUpStore.read(context))
+            assertFalse(FollowUpStore.writeIfCurrent(context, legacy, legacy))
+            val encrypted = file.readBytes().decodeToString()
+            assertFalse(encrypted.contains(savings.label) || encrypted.contains("event-savings"))
+            FollowUpStore.save(context, emptyList())
+            assertEquals(combined.copy(records = emptyList()), FollowUpStore.read(context))
+        }
+    }
+
+    @Test fun duplicatePlanAndEventIdsAndInvalidMonthsAreRejected() {
+        val plan = BankPlan("cma", BankKind.CMA, "예비비", 120_000L, 20, eventId = "event-1")
+        fun ledger(vararg plans: BankPlan) = Ledger(emptyList(), emptyList(), plans.toList())
+        assertThrows(IllegalArgumentException::class.java) { ledger(plan, plan.copy(eventId = null)) }
+        assertThrows(IllegalArgumentException::class.java) { ledger(plan, plan.copy(id = "another")) }
+        assertThrows(IllegalArgumentException::class.java) { ledger(plan.copy(id = " ")) }
+        assertThrows(IllegalArgumentException::class.java) { ledger(plan.copy(eventId = "")) }
+        for (invalid in listOf("", "2028-2", "2028-00", "2028-13", "2028-01-01")) {
+            assertThrows(IllegalArgumentException::class.java) { ledger(plan.copy(checkedMonth = invalid)) }
+        }
+    }
+
     @Test fun staleScreenCannotReplaceAConcurrentWriteOrLoseItsReminder() {
         val snapshot = FollowUpStore.read(context)
         val latest = Ledger(listOf(record), listOf(expenses.first().copy(remind = true)))
@@ -70,6 +106,31 @@ class LedgerTest {
         FollowUpStore.write(context, remaining)
         assertTrue(FollowUpStore.load(context).isEmpty())
         assertEquals(remaining, FollowUpStore.read(context))
+    }
+
+    @Test fun onlyExplicitlyExcludedExpensesStopCountingAfterTheirLastMonth() {
+        val december = LocalDate.of(2026, 12, 31)
+        val january = YearMonth.from(december).plusMonths(1)
+        val chat = Expense("chatgpt", "ChatGPT", 20_000, 31, remind = true)
+        val checked = record.recordResult(Outcome.NO_CHARGE, day)
+        val ledger = Ledger(listOf(checked), expenses + chat)
+        fun state(date: LocalDate, data: Ledger) = ConceptUiState(
+            today = date.toEpochDay(), expenses = data.expenses, records = data.records, candidate = null, demo = false,
+        )
+        val next = january.atEndOfMonth()
+        assertEquals(53_300, state(next, ledger).total)
+        val scheduled = ledger.copy(expenses = expenses + chat.copy(excludedFrom = january))
+        FollowUpStore.write(context, scheduled)
+        val saved = FollowUpStore.read(context)
+        assertEquals(scheduled, saved)
+        assertEquals(53_300, state(december, saved).total)
+        assertTrue(state(december, saved).hasReminder)
+        val after = state(next, saved)
+        assertEquals(expenses, after.activeExpenses)
+        assertEquals(33_300, after.total)
+        assertEquals(12_300, after.subscriptions)
+        assertFalse(after.hasReminder)
+        assertEquals(33_300, state(next.plusYears(1), saved).total)
     }
 
     @Test fun corruptLedgerIsNotTreatedAsEmptyOrReplacedOnRead() {

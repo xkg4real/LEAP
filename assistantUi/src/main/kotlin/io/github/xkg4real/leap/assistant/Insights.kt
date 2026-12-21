@@ -59,7 +59,7 @@ private fun Signal.evidence(): String {
     return "${date(payment.day)} · ${merchantName(merchantId)} · $detail"
 }
 
-private fun String.includes(vararg terms: String) = terms.any { it in this }
+private fun Signal.link() = AssistantLink.SignalDetail(id, merchantName(merchantId), kind)
 
 // The local classifier rejects unsupported actions before we ever select a notification.
 internal fun insightReply(
@@ -68,16 +68,23 @@ internal fun insightReply(
     serviceId: String?,
     today: LocalDate,
     signals: List<Signal>,
+    hiddenSignals: List<Signal>,
+    access: DetectionAccess,
+    period: QueryPeriod,
 ): Reply? {
+    when (access) {
+        DetectionAccess.FAILED -> return Reply("감지 기록을 열지 못했어요",
+            "결제 알림을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.", AssistantLink.RetryDetection)
+        DetectionAccess.LOADING -> return Reply("감지 기록을 불러오고 있어요",
+            "기록을 다 읽은 뒤 다시 물어보세요.", usesDetection = true)
+        else -> Unit
+    }
     val savings = intent == QuestionIntent.SAVINGS
     val kind = when (intent) {
         QuestionIntent.SAVINGS -> null
-        QuestionIntent.INQUIRY -> when {
-            text.includes("문의", "초안", "문구", "고객센터", "환불") -> return null
-            text.includes("중복", "이중", "두번") -> SignalKind.DUPLICATE
-            else -> SignalKind.RECHARGE
-        }
+        QuestionIntent.INQUIRY -> if (text.isDuplicate()) SignalKind.DUPLICATE else SignalKind.RECHARGE
         QuestionIntent.INSIGHTS -> when {
+            text.isDuplicate() -> SignalKind.DUPLICATE
             text.includes("인상", "가격", "올랐", "오른", "비싸", "늘었") -> SignalKind.INCREASE
             text.includes("정기", "반복", "매달", "구독") -> SignalKind.RECURRING
             else -> null
@@ -87,25 +94,31 @@ internal fun insightReply(
     val billIds = fixedBills.filterKeys { it in text }.values
     val fixedOnly = "고정비" in text
     val subscriptionsOnly = "구독" in text
-    val matches = signals.filter { signal ->
+    val range = period.label
+    val days = when (period) {
+        QueryPeriod.TODAY -> today.toEpochDay()..today.toEpochDay()
+        QueryPeriod.THIS_MONTH -> today.withDayOfMonth(1).toEpochDay()..today.toEpochDay()
+        QueryPeriod.LAST_MONTH -> today.minusMonths(1).withDayOfMonth(1).toEpochDay() until today.withDayOfMonth(1).toEpochDay()
+        QueryPeriod.DEFAULT -> Long.MIN_VALUE..today.toEpochDay()
+        QueryPeriod.UNSUPPORTED -> error("지원하지 않는 기간이에요")
+    }
+    fun matchesScope(signal: Signal): Boolean {
         val id = signal.merchantId
-        val day = signal.payment.day
-        signal.usable() && day <= today.toEpochDay() && signal.matchesKind(kind) &&
+        return signal.usable() && signal.payment.day in days && signal.matchesKind(kind) &&
             (serviceId == null || serviceId == id) && (billIds.isEmpty() || id in billIds) &&
-            (!fixedOnly || id in fixedBills.values) && (!subscriptionsOnly || id !in fixedBills.values) &&
-            when {
-                "오늘" in text -> day == today.toEpochDay()
-                "이번달" in text || "이달" in text -> day >= today.withDayOfMonth(1).toEpochDay()
-                "지난달" in text -> day in today.minusMonths(1).withDayOfMonth(1).toEpochDay() until today.withDayOfMonth(1).toEpochDay()
-                else -> true
-            }
-    }.distinctBy { it.id }.sortedWith(firstToReview)
+            (!fixedOnly || id in fixedBills.values) && (!subscriptionsOnly || id !in fixedBills.values)
+    }
+    val matches = signals.filter(::matchesScope).distinctBy { it.id }.sortedWith(firstToReview)
     if (matches.isEmpty()) {
+        if (!savings) access.settingsPrompt()?.let { return it }
+        if (hiddenSignals.any(::matchesScope)) return Reply("해당 감지 내역이 숨겨져 있어요",
+            "$range · 숨긴 내역을 복원하면 다시 확인할 수 있어요.", AssistantLink.RestoreDetection)
         if (savings) return null // Fall back to the manual schedule, scoped to the same service.
         return Reply("해당하는 감지 내역이 없어요",
-            "기기에 저장된 알림만 살펴봤어요. 알림이 없어도 실제 청구가 있을 수 있으니 명세서를 확인해 주세요.",
+            "$range · 기기에 저장된 알림만 살펴봤어요. 알림이 없어도 실제 청구가 있을 수 있으니 명세서를 확인해 주세요.",
             AssistantLink.Insights)
     }
+    val scope = access.stopped?.let { "$it. 이전에 저장한 알림만 표시해요.\n" }.orEmpty()
     val first = matches.first()
     if (savings) {
         val amount = first.payment.amount
@@ -118,14 +131,14 @@ internal fun insightReply(
             else -> ""
         }
         return Reply("절약을 위해 먼저 확인할 항목",
-            "${date(first.payment.day)} · ${first.kind.label()}\n${savingsAdvice(matches, emptyList())}$projection",
-            AssistantLink.Insights)
+            "$scope${date(first.payment.day)} · ${first.kind.label()}\n${savingsAdvice(matches, emptyList())}$projection",
+            first.link())
     }
     val details = matches.take(4).joinToString("\n") {
         if (kind == null) "${it.kind.label()} · ${it.evidence()}" else it.evidence()
     }
     val more = if (matches.size > 4) "\n외 ${matches.size - 4}건" else ""
     return Reply("${kind?.label() ?: "감지 내역"} ${matches.size}건",
-        "$details$more\n저장된 알림을 바탕으로 추정했어요. 실제 청구 여부는 명세서에서 확인해 주세요.",
-        AssistantLink.Insights)
+        "$scope$details$more\n$range · 저장된 알림을 바탕으로 추정했어요. 실제 청구 여부는 명세서에서 확인해 주세요.",
+        matches.singleOrNull()?.link() ?: AssistantLink.Insights)
 }

@@ -3,6 +3,9 @@ package io.github.xkg4real.leap.assistant
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
+import io.github.xkg4real.leap.followup.BillingChannel
+import io.github.xkg4real.leap.followup.FollowUp
+import io.github.xkg4real.leap.followup.Outcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,6 +23,17 @@ class InsightsTest {
     private val signals = listOf(recurring, increase, duplicate, recharge)
     private val assistant = Assistant(emptyList(), today, charges, demo = false, signals = signals)
 
+    @Test fun anApprovalAfterCheckingReopensTheReviewQuestionWithoutChangingTheRecordedOutcome() {
+        val record = FollowUp("r", "chatgpt", BillingChannel.GOOGLE_PLAY, today - 7, today - 2, true)
+            .recordResult(Outcome.NO_CHARGE, today - 2)
+        val assistant = Assistant(listOf(record), today, charges, demo = false, signals = signals)
+        val answer = assistant.answer("오늘 확인할 구독은?")
+        assertTrue(answer.detail.contains("확인 시점까지 청구 없음"))
+        assertTrue(answer.detail.contains("승인 알림 재확인 필요"))
+        assertEquals(AssistantLink.Review(record.id), answer.link)
+        assertTrue(answer.usesDetection)
+    }
+
     @Test fun homeAdvicePrioritizesOneActionAndNeverSumsSuspectedCharges() {
         val advice = savingsAdvice(signals, charges)
         assertTrue(advice.contains("해지 신청 뒤 ChatGPT 29,000원"))
@@ -34,7 +48,7 @@ class InsightsTest {
 
     @Test fun savingsUsesTheSamePriorityWithinTheRequestedScope() {
         val general = assistant.answer("지출을 줄이려면?")
-        assertEquals(AssistantLink.Insights, general.link)
+        assertEquals(AssistantLink.SignalDetail(recharge.id, "ChatGPT", SignalKind.RECHARGE), general.link)
         assertTrue(general.detail.contains("2026년 12월 19일"))
         assertTrue(general.detail.contains(savingsAdvice(signals, charges)))
         val fixed = assistant.answer("고정비 절약 방법").detail
@@ -57,7 +71,7 @@ class InsightsTest {
         )
         for ((question, evidence) in cases) {
             val reply = assistant.answer(question)
-            assertEquals(question, AssistantLink.Insights, reply.link)
+            assertTrue(question, reply.link is AssistantLink.SignalDetail)
             assertTrue(question, reply.title.endsWith("1건"))
             assertTrue(question, reply.detail.contains(evidence))
             assertTrue(question, reply.detail.contains("명세서"))
@@ -89,6 +103,86 @@ class InsightsTest {
         assertFalse(detection.detail.contains("14,900원"))
     }
 
+    @Test fun duplicateInquiryNeverUsesAnUnrelatedCancellationDraft() {
+        val charged = FollowUp("r", "chatgpt", BillingChannel.WEB, today - 7, today, true)
+            .recordResult(Outcome.CHARGED, today)
+        val youtube = duplicate.copy(payment = duplicate.payment.copy(merchantId = "youtube", amount = 18_000))
+        val live = Assistant(listOf(charged), today, charges, demo = false, signals = listOf(youtube, recharge))
+        for (question in listOf("중복 결제 문의 문구", "유튜브 이중 결제 문의 문구를 만들어줘")) {
+            val answer = live.answer(question)
+            assertEquals(question, AssistantLink.SignalDetail(youtube.id, "YouTube Premium", SignalKind.DUPLICATE), answer.link)
+            assertTrue(answer.detail.contains("18,000원"))
+            assertFalse(answer.detail.contains("ChatGPT"))
+            assertNull(answer.draft)
+        }
+        for (question in listOf("쿠팡 중복 결제 있어?", "쿠팡 재결제 문의 문구 써줘", "결제 문의 문구", "해지 후 재청구와 중복 결제")) {
+            val answer = live.answer(question)
+            assertNull(question, answer.draft)
+            assertNull(question, answer.link)
+            assertFalse(question, answer.detail.contains("18,000원"))
+            assertFalse(question, answer.detail.contains("ChatGPT"))
+        }
+        assertTrue(live.answer("재결제 문의 문구 써줘").draft.orEmpty().contains("ChatGPT"))
+        assertNull(Assistant(listOf(charged), today, null).answer("중복 결제 문의 문구").draft)
+        assertNull(Assistant(listOf(charged), today, charges).answer("중복 결제 문의 문구").draft)
+    }
+
+    @Test fun failureLoadingPausedAndMissingPermissionDoNotImplySuccessfulSearch() {
+        val question = "중복 결제 있어?"
+        fun ask(access: DetectionAccess, visible: List<Signal> = emptyList()) =
+            Assistant(emptyList(), today, charges, demo = false, signals = visible, access = access).answer(question)
+        val failed = ask(DetectionAccess.FAILED)
+        assertEquals(AssistantLink.RetryDetection, failed.link)
+        assertTrue(failed.title.contains("열지 못했어요"))
+        assertEquals(failed, ask(DetectionAccess.FAILED, signals))
+        val loading = ask(DetectionAccess.LOADING)
+        assertTrue(loading.title.contains("불러오고"))
+        assertTrue(loading.usesDetection)
+        val permission = ask(DetectionAccess.PERMISSION)
+        assertEquals(AssistantLink.DetectionSettings, permission.link)
+        assertTrue(permission.title.contains("권한"))
+        val paused = ask(DetectionAccess.PAUSED)
+        assertEquals(AssistantLink.DetectionSettings, paused.link)
+        assertTrue(paused.title.contains("꺼져"))
+        for (reply in listOf(failed, loading, permission, paused)) {
+            assertFalse(reply.detail.contains("살펴봤어요"))
+            assertFalse(reply.title.contains("내역이 없어요"))
+        }
+        val retained = ask(DetectionAccess.PERMISSION, signals)
+        assertTrue(retained.detail.contains("이전에 저장한 알림"))
+        assertEquals(AssistantLink.SignalDetail(duplicate.id, "넷플릭스", duplicate.kind), retained.link)
+    }
+
+    @Test fun hiddenAndVisibleResultsAreFilteredByTheSameServiceAndDate() {
+        val previous = duplicate.copy(payment = duplicate.payment.copy(id = "previous", day = today - 31))
+        val live = Assistant(emptyList(), today, charges, demo = false,
+            signals = listOf(previous, recharge), hiddenSignals = listOf(duplicate))
+        val hidden = live.answer("이번 달 넷플릭스 중복 결제 있어?")
+        assertEquals(AssistantLink.RestoreDetection, hidden.link)
+        assertFalse(hidden.detail.contains("17,000원"))
+        val visible = live.answer("지난달 넷플릭스 중복 결제 있어?")
+        assertEquals(AssistantLink.SignalDetail(previous.id, "넷플릭스", previous.kind), visible.link)
+        assertTrue(visible.detail.contains("2026년 11월 19일"))
+        val absent = live.answer("유튜브 중복 결제")
+        assertEquals(AssistantLink.Insights, absent.link)
+        assertFalse(absent.detail.contains("숨"))
+    }
+
+    @Test fun stoppedDetectionStillOffersSavingsFromTheSameManualSchedule() {
+        for (access in listOf(DetectionAccess.PERMISSION, DetectionAccess.PAUSED)) {
+            val live = Assistant(emptyList(), today, charges, demo = false, access = access)
+            val advice = live.answer("지출을 줄이려면?")
+            assertTrue(advice.detail.contains(savingsAdvice(emptyList(), charges)))
+            assertTrue(advice.detail.contains("직접 등록한 일정만"))
+            assertTrue(advice.usesDetection)
+            assertEquals(AssistantLink.Subscriptions, advice.link)
+            assertEquals(AssistantLink.DetectionSettings, live.answer("중복 결제 있어?").link)
+            val missing = live.answer("넷플릭스 절약 방법")
+            assertFalse(missing.detail.contains("Claude"))
+            assertEquals(AssistantLink.DetectionSettings, missing.link)
+        }
+    }
+
     @Test fun detectionDemoIncludesRecurringPriceIncreasesWithoutCountingUnrelatedSignals() {
         val single = increase.copy(payment = increase.payment.copy(id = "e", merchantId = "power"), count = 1)
         val demo = Assistant(emptyList(), today, charges, demo = true, signals = signals + single)
@@ -98,7 +192,7 @@ class InsightsTest {
         assertTrue(detection.detail.contains("YouTube Premium · 14,900원 · 알림 3회"))
         assertFalse(detection.detail.contains("전기요금"))
         assertEquals(AssistantLink.Insights, detection.link)
-        assertEquals(AssistantLink.Insights, demo.answer("지출을 줄이려면?").link)
+        assertEquals(AssistantLink.SignalDetail(recharge.id, "ChatGPT", SignalKind.RECHARGE), demo.answer("지출을 줄이려면?").link)
         assertEquals("12월 정기지출 9,000원", demo.answer("이번 달 정기지출 얼마야?").title)
     }
 }

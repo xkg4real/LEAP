@@ -26,6 +26,14 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 합성 데이터 전용 게이트웨이 시험
+        run: |
+          python -m pip install -r server/requirements.txt
+          python -m unittest discover -s server -v
+
       - name: 공용 코어와 안드로이드 모의 시험
         run: ./gradlew :shared:jvmTest :assistantUi:testDebugUnitTest :androidApp:testDebugUnitTest
 
@@ -44,6 +52,11 @@ jobs:
 
       - name: 안드로이드 디버그·체험판 빌드
         run: ./gradlew :androidApp:assembleDebug :androidApp:assemblePreview :androidApp:lintPreview :assistantUi:lintDebug
+
+      - name: AI Lab 빌드 및 USB 경로 모의 시험
+        run: |
+          export LEAP_TEST_PYTHON="$(command -v python)"
+          ./gradlew :androidApp:testLabUnitTest --tests 'io.github.xkg4real.leap.lab.*' :androidApp:assembleLab :androidApp:lintLab
 
       - name: 네트워크·문자 권한, 자동 감지 서비스와 원문 수집 코드 분리 검사
         run: |
@@ -68,8 +81,26 @@ jobs:
               exit 1
             fi
             manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
+            if grep -Fq 'com.google.android.apps.aicore' <<< "$manifest"; then
+              echo "::error::앱에 AICore 연결이 남아 있습니다: $apk"
+              exit 1
+            fi
             if grep -Fq 'com.google.android.datatransport.runtime.backends.TransportBackendDiscovery' <<< "$manifest"; then
               echo "::error::앱에 데이터 전송 서비스가 등록되어 있습니다: $apk"
+              exit 1
+            fi
+          done
+          # 인터넷 연결과 금융 알림 접근 서비스를 함께 허용하는 APK가 없어야 합니다.
+          lab=(androidApp/build/outputs/apk/lab/*.apk)
+          test "${#lab[@]}" -gt 0
+          for apk in "${lab[@]}"; do
+            permissions=$("${build_tools}aapt2" dump permissions "$apk")
+            manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
+            grep -Fq "name='android.permission.INTERNET'" <<< "$permissions"
+            grep -Fq "package: io.github.xkg4real.leap.lab" <<< "$permissions"
+            grep -Fq 'android:networkSecurityConfig' <<< "$manifest"
+            if grep -Eq 'BIND_NOTIFICATION_LISTENER_SERVICE|NotificationListenerService|PaymentListener|android[.]permission[.](READ_SMS|WRITE_SMS|RECEIVE_SMS|SEND_SMS|RECEIVE_MMS|RECEIVE_WAP_PUSH)' <<< "$manifest"; then
+              echo "::error::AI Lab에 금융 알림 또는 문자 접근이 포함됐습니다."
               exit 1
             fi
           done
@@ -108,6 +139,9 @@ jobs:
               b"Lio/github/xkg4real/leap/collect/NotificationCollectorService;",
               b"Lio/github/xkg4real/leap/collect/CollectStore;",
               b"leap-records.jsonl",
+              b"Lcom/google/mlkit/genai/",
+              b"Lio/github/xkg4real/leap/lab/DemoClient;",
+              b"127.0.0.1:8787",
           )
           for apk in sys.argv[1:]:
               with zipfile.ZipFile(apk) as archive:
@@ -117,7 +151,7 @@ jobs:
                   for name in dex:
                       code = archive.read(name)
                       if any(marker in code for marker in markers):
-                          sys.exit(f"::error::체험판에 수집 시험 코드가 포함됐습니다: {apk} {name}")
+                          sys.exit(f"::error::체험판에 수집 시험, AI Lab 또는 ML Kit 생성 모델 코드가 포함됐습니다: {apk} {name}")
           PYTHON
 
       - name: 서명 키 파일 지우기
@@ -137,6 +171,14 @@ jobs:
         with:
           name: leap-preview-apk
           path: androidApp/build/outputs/apk/preview/*.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: 합성 데이터 전용 AI Lab APK 보관
+        uses: actions/upload-artifact@v7
+        with:
+          name: leap-ai-lab-apk
+          path: androidApp/build/outputs/apk/lab/*.apk
           retention-days: 14
           if-no-files-found: error
 

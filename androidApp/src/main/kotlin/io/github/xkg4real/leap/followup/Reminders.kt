@@ -16,6 +16,7 @@ import android.util.Base64
 import androidx.core.content.edit
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.R
+import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.Expense
 import java.security.MessageDigest
 import java.time.Instant
@@ -63,30 +64,36 @@ object Reminders {
     internal fun refresh(context: Context, now: Long = System.currentTimeMillis()): Boolean {
         if (!enabled(context)) return sync(context, emptyList())
         val ledger = FollowUpStore.read(context)
-        return sync(context, ledger.records, ledger.expenses, now)
+        return sync(context, ledger.records, ledger.expenses, ledger.bankPlans, now)
     }
 
     /** 저장이 끝난 뒤 호출한다. 알림이 막혔거나 예약에 실패해도 저장한 기록은 유지한다. */
     @Synchronized
     fun sync(context: Context, items: List<FollowUp>): Boolean =
-        sync(context, items, emptyList(), System.currentTimeMillis())
+        sync(context, items, emptyList(), emptyList(), System.currentTimeMillis())
 
-    private fun sync(context: Context, items: List<FollowUp>, expenses: List<Expense>, now: Long): Boolean = try {
-        reconcile(context, items, expenses, now)
+    private fun sync(
+        context: Context, items: List<FollowUp>, expenses: List<Expense>, bankPlans: List<BankPlan>, now: Long,
+    ): Boolean = try {
+        reconcile(context, items, expenses, bankPlans, now)
     } catch (_: Exception) {
         false
     }
 
-    private fun reconcile(context: Context, items: List<FollowUp>, expenses: List<Expense>, now: Long): Boolean {
+    private fun reconcile(
+        context: Context, items: List<FollowUp>, expenses: List<Expense>, bankPlans: List<BankPlan>, now: Long,
+    ): Boolean {
         val notifications = context.getSystemService(NotificationManager::class.java) ?: return false
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return false
         val active = enabled(context)
-        val pending = if (active) items.filter { it.remind && it.checkedDay == null } else emptyList()
-        val recurring = if (active) expenses.filter { it.remind } else emptyList()
-        val hasReminders = pending.isNotEmpty() || recurring.isNotEmpty()
-        val canNotify = hasReminders && allowed(context)
         val zone = ZoneId.systemDefault()
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val month = YearMonth.from(today)
+        val pending = if (active) items.filter { it.remind && it.checkedDay == null } else emptyList()
+        val recurring = if (active) expenses.filter { it.remind && it.activeIn(month) } else emptyList()
+        val plans = if (active) bankPlans.filter { it.remind } else emptyList()
+        val hasReminders = pending.isNotEmpty() || recurring.isNotEmpty() || plans.isNotEmpty()
+        val canNotify = hasReminders && allowed(context)
         fun LocalDate.atNine() = atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
         val due = mutableSetOf<String>()
         var singleRecordId: String? = null
@@ -101,22 +108,30 @@ object Reminders {
             }
         }
         val hasDueRecord = due.isNotEmpty()
-        val month = YearMonth.from(today)
-        var hasDueExpense = false
-        // 지난달 또는 어제의 정기지출은 뒤늦게 알리지 않는다. 다음 달은 원래 등록한 일자로 계산한다.
-        for (item in recurring) {
-            fun YearMonth.paymentDate() = atDay(minOf(item.day, lengthOfMonth()))
-            val date = month.paymentDate()
+        val nextMonth = month.plusMonths(1)
+        var hasDueMonthly = false
+        // 지난 일정은 뒤늦게 알리지 않는다. 각 달의 말일 보정은 원래 등록한 일자로 계산한다.
+        fun scheduleMonthly(identity: String, day: Int, includeCurrent: Boolean, following: YearMonth?) {
+            fun YearMonth.scheduledDate() = atDay(minOf(day, lengthOfMonth()))
+            val date = month.scheduledDate()
             val trigger = date.atNine()
-            if (trigger > now) {
+            if (includeCurrent && trigger > now) {
                 next = minOf(next, trigger)
-            } else {
-                if (date == today) {
-                    due.add(deliveryKey("expense:${item.id}:${date.toEpochDay()}"))
-                    hasDueExpense = true
-                }
-                next = minOf(next, month.plusMonths(1).paymentDate().atNine())
+                return
             }
+            if (includeCurrent && date == today) {
+                due.add(deliveryKey("$identity:${date.toEpochDay()}"))
+                hasDueMonthly = true
+            }
+            if (following != null) next = minOf(next, following.scheduledDate().atNine())
+        }
+        for (item in recurring) {
+            scheduleMonthly("expense:${item.id}", item.day, true, nextMonth.takeIf { item.activeIn(it) })
+        }
+        for (plan in plans) {
+            // 기기 시각을 이전 달로 돌려도 이미 확인한 달은 건너뛴다.
+            val following = if (plan.checkedMonth == nextMonth.toString()) nextMonth.plusMonths(1) else nextMonth
+            scheduleMonthly("bank:${plan.id}", plan.day, plan.checkedMonth != month.toString(), following)
         }
 
         // 기기 절전 상태에 따라 늦어질 수 있다. 같은 요청을 재사용해 변경 전 일정이 남지 않게 한다.
@@ -141,9 +156,9 @@ object Reminders {
             // 사용자가 알림을 지웠다면 새로 확인할 건이 생길 때까지 다시 띄우지 않는다.
             val reduced = delivered.containsAll(due)
             if (!reduced || notifications.activeNotifications.any { it.id == NOTIFICATION_ID && it.tag == null }) {
-                val open = openIntent(context, if (hasDueExpense) SHOW_ACTIVITY else SHOW_FOLLOW_UPS)
-                if (!hasDueExpense && singleRecordId != null) open.putExtra(EXTRA_RECORD_ID, singleRecordId)
-                // 정기지출만 담긴 알림은 오늘이 지나면 자동으로 닫는다.
+                val open = openIntent(context, if (hasDueMonthly) SHOW_ACTIVITY else SHOW_FOLLOW_UPS)
+                if (!hasDueMonthly && singleRecordId != null) open.putExtra(EXTRA_RECORD_ID, singleRecordId)
+                // 매월 일정만 담긴 알림은 오늘이 지나면 자동으로 닫는다.
                 val timeout = if (hasDueRecord) 0L
                     else today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - now
                 post(context, notifications, open, reduced, timeout)
@@ -177,7 +192,7 @@ object Reminders {
 
     @SuppressLint("MissingPermission") // 바로 위 reconcile에서 allowed가 참일 때만 호출한다.
     private fun post(context: Context, manager: NotificationManager, open: Intent, silent: Boolean, timeout: Long) {
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "결제 확인일", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "일정 확인", NotificationManager.IMPORTANCE_DEFAULT))
         // Android는 요청을 구분할 때 extras를 비교하지 않으므로 이전 이동 요청을 무효화한다.
         val target = PendingIntent.getActivity(
             context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT,
@@ -185,7 +200,7 @@ object Reminders {
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_reminder)
             .setContentTitle("확인할 기록이 있어요")
-            .setContentText("명세서를 보고 결제 여부를 확인해 주세요.")
+            .setContentText("LEAP에서 오늘의 일정을 확인해 주세요.")
             .setContentIntent(target)
             .setOnlyAlertOnce(silent)
             .setTimeoutAfter(timeout)

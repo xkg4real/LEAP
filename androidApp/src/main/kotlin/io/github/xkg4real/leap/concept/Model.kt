@@ -3,6 +3,8 @@ package io.github.xkg4real.leap.concept
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import io.github.xkg4real.leap.automation.DetectionState
+import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.Signal
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,10 +23,13 @@ import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
 import io.github.xkg4real.leap.followup.Stage
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 internal enum class Scenario(val label: String) {
     FIRST("처음 사용"), NORMAL("일반 사용"), CHARGED("재결제 발생"), DISCOVERY("자동 탐지 후보"),
-    DETECTION("결제 감지 체험"),
+    DETECTION("결제 감지 체험"), BANK("입출금 체험"),
 }
 
 internal enum class DisplayMode(val label: String) {
@@ -44,7 +49,10 @@ internal data class Expense(
     val previous: Int = amount,
     val autoDebit: Bank? = null,
     val remind: Boolean = false,
-)
+    val excludedFrom: YearMonth? = null,
+) {
+    fun activeIn(month: YearMonth) = excludedFrom == null || month < excludedFrom
+}
 
 internal data class ConceptUiState(
     val scenario: Scenario = Scenario.DISCOVERY,
@@ -60,21 +68,27 @@ internal data class ConceptUiState(
     val documents: Set<String> = emptySet(),
     val applied: Boolean = false,
     val exampleDetection: DetectionState = DetectionState(),
+    val bankPlans: List<BankPlan> = emptyList(),
 ) {
-    // 수기 해지 기록에는 금액이 없다. 등록된 정기지출만 합산한다.
-    val total = expenses.sumOf { it.amount }
     private val date = LocalDate.ofEpochDay(today)
+    // 원장에는 제외한 일정과 원래 알림 선택도 남긴다. 해지 기록만으로 일정을 바꾸지 않는다.
+    val currentMonth = YearMonth.from(date)
+    val activeExpenses = expenses.filter { it.activeIn(currentMonth) }
+    val total = activeExpenses.sumOf { it.amount }
     val dayOfMonth = date.dayOfMonth
     val month = date.monthValue
     // Store a 31st unchanged even in February. A date passing does not confirm a payment.
-    val thisMonth = expenses.map { it.copy(day = it.day.coerceAtMost(date.lengthOfMonth())) }
+    val thisMonth = activeExpenses.map { it.copy(day = it.day.coerceAtMost(date.lengthOfMonth())) }
     val paid = thisMonth.filter { it.day < dayOfMonth || demo && it.day == dayOfMonth }.sumOf { it.amount }
+    val bankToday = bankPlans.filter { it.day.coerceAtMost(date.lengthOfMonth()) == date.dayOfMonth &&
+        it.checkedMonth != currentMonth.toString() }
     val hasReminder = reminders && (
+        bankToday.any { it.remind } ||
         records.any { it.remind && it.stage(today) == Stage.DUE } ||
             !demo && thisMonth.any { it.remind && it.day == dayOfMonth }
         )
     val planned = total - paid
-    val bills = expenses.filter { it.fixed }.sumOf { it.amount }
+    val bills = activeExpenses.filter { it.fixed }.sumOf { it.amount }
     val subscriptions = total - bills
 }
 
@@ -98,13 +112,17 @@ private object Examples {
         expenses = if (scenario == Scenario.FIRST) emptyList() else tracked,
         candidate = spotify.takeIf { scenario == Scenario.DISCOVERY },
         records = when (scenario) {
-            Scenario.FIRST -> emptyList()
+            Scenario.FIRST, Scenario.BANK -> emptyList()
             Scenario.NORMAL -> listOf(chat.copy(dueDay = today + 7))
             Scenario.CHARGED -> listOf(chat.recordResult(Outcome.CHARGED, today), netflix.copy(dueDay = today + 4))
             Scenario.DISCOVERY -> listOf(chat, netflix)
             Scenario.DETECTION -> listOf(chat)
         },
-        exampleDetection = if (scenario == Scenario.DETECTION) detectionExample(today) else DetectionState(),
+        exampleDetection = when (scenario) {
+            Scenario.DETECTION -> detectionExample(today)
+            Scenario.BANK -> bankExample(today)
+            else -> DetectionState()
+        },
     )
 }
 
@@ -133,7 +151,34 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     val detection = DetectionController(app, app?.let { viewModelScope })
     val journal get() = if (state.demo) state.exampleDetection else detection.data
-    val signals by derivedStateOf { detectedSignals(state, journal) }
+    val signals by derivedStateOf {
+        if (!state.demo && (detection.failed || detection.stopping || detection.loading)) emptyList()
+        else detectedSignals(state, journal)
+    }
+    val hiddenSignals by derivedStateOf {
+        if (journal.dismissed.isEmpty()) emptyList()
+        else detectedSignals(state, journal.copy(dismissed = emptySet())).filter { it.id in journal.dismissed }
+    }
+
+    val bankEvents by derivedStateOf {
+        if (!state.demo && (detection.failed || detection.stopping || detection.loading)) emptyList()
+        else journal.bankEvents.filterNot { "bank:${it.id}" in journal.dismissed }
+    }
+
+    val bankRows by derivedStateOf {
+        if (bankEvents.isEmpty()) emptyList()
+        else bankHistory(journal.bankEvents, state.bankPlans, journal.dismissed)
+    }
+
+    fun hideBank(event: BankEvent) {
+        if (state.demo) state = state.copy(exampleDetection = journal.copy(dismissed = journal.dismissed + "bank:${event.id}"))
+        else detection.dismissBank(event)
+    }
+
+    fun restoreBanks() {
+        if (state.demo) state = state.copy(exampleDetection = journal.copy(dismissed = journal.dismissed.filterNot { it.startsWith("bank:") }.toSet()))
+        else detection.restoreBanks()
+    }
 
     fun dismiss(signal: Signal) {
         if (state.demo) state = state.copy(exampleDetection = journal.copy(dismissed = journal.dismissed + signal.id))
@@ -157,7 +202,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             try {
                 val loaded = withContext(Dispatchers.IO) {
                     val ledger = FollowUpStore.read(context)
-                    liveState().copy(records = ledger.records, expenses = ledger.expenses,
+                    liveState().copy(records = ledger.records, expenses = ledger.expenses, bankPlans = ledger.bankPlans,
                         reminders = Reminders.enabled(context))
                 }
                 state = loaded.copy(mode = state.mode)
@@ -177,7 +222,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         val day = LocalDate.now().toEpochDay()
         if (state.today != day) {
             state = state.copy(today = day)
-            detection.retry()
+            detection.reload()
             syncReminders()
         }
     }
@@ -213,7 +258,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         }
         val context = requireNotNull(app)
         val preferencesChanged = next.reminders != state.reminders
-        val original = Ledger(state.records, state.expenses)
+        val original = Ledger(state.records, state.expenses, state.bankPlans)
         saving = true
         viewModelScope.launch {
             try {
@@ -222,7 +267,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                         check(Reminders.setEnabled(context, next.reminders))
                         true
                     } else {
-                        FollowUpStore.writeIfCurrent(context, original, Ledger(next.records, next.expenses))
+                        FollowUpStore.writeIfCurrent(context, original, Ledger(next.records, next.expenses, next.bankPlans))
                     }
                 }
                 if (!saved) {
@@ -243,6 +288,22 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             syncReminders()
             done()
         }
+    }
+
+    fun saveBankPlan(plan: BankPlan, done: () -> Unit) {
+        if (plan.eventId != null && state.bankPlans.none { it.id == plan.id && it.eventId == plan.eventId }) {
+            val row = bankRows.find { it.event.id == plan.eventId }
+            if (row == null || row.linked != null) {
+                error = if (row == null) "알림을 다시 확인해 주세요." else "이미 연결된 일정이 있어요."
+                return
+            }
+        }
+        val plans = state.bankPlans.filterNot { it.id == plan.id } + plan
+        commit(state.copy(bankPlans = plans.sortedBy { it.day }), "입출금 일정 저장", done)
+    }
+
+    fun deleteBankPlan(id: String, done: () -> Unit) {
+        commit(state.copy(bankPlans = state.bankPlans.filterNot { it.id == id }), "입출금 일정 삭제", done)
     }
 
     fun saveExpense(expense: Expense, done: () -> Unit) {
@@ -278,6 +339,16 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         update(state.copy(expenses = tracked, candidate = item), "${item.name} 후보로 복원")
     }
 
+    fun reviewResult(record: FollowUp, outcome: Outcome): FollowUp? {
+        // 날짜와 시각은 한 번에 읽는다. 체험은 예시 알림이 도착한 뒤인 정오로 고정한다.
+        val now = if (state.demo) LocalDate.ofEpochDay(state.today).atTime(12, 0).atZone(ZoneId.systemDefault())
+            else ZonedDateTime.now()
+        val today = now.toLocalDate().toEpochDay()
+        if (outcome != Outcome.WAITING && today < record.requestedDay) return null
+        if (outcome == Outcome.NO_CHARGE && today < record.dueDay) return null
+        return record.recordResult(outcome, today, now.toInstant().toEpochMilli())
+    }
+
     fun save(record: FollowUp, done: () -> Unit = {}): Boolean {
         if (saving || loading || loadFailed) return false
         val current = state.records
@@ -294,7 +365,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                 else -> "날짜 및 알림 수정"
             }
             Outcome.CHARGED -> "추가 결제 확인"
-            Outcome.NO_CHARGE -> "결제 내역 없음"
+            Outcome.NO_CHARGE -> "확인 시점까지 청구 없음"
             Outcome.RESOLVED -> "문의 해결"
         }
         commit(state.copy(records = next), "${record.service.name} · $action", done)

@@ -1,8 +1,11 @@
 package io.github.xkg4real.leap.concept
 
+import android.content.ClipboardManager
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import io.github.xkg4real.leap.MainActivity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -113,7 +116,7 @@ class AssistantUiTest {
         rule.onNodeWithText("질문은 200자까지 입력할 수 있어요.").assertDoesNotExist()
     }
 
-    @Test fun rechargedDraftKeepsTheServiceAndBothDatesWhenDeviceAiIsUnavailable() {
+    @Test fun offlineDraftPreservesFactsCopiesTheDisplayedVersionAndReverts() {
         tap("기타")
         tap("체험 시나리오")
         tap("재결제 발생")
@@ -122,15 +125,23 @@ class AssistantUiTest {
         openAssistant()
         ask("재결제 문의 문구 써줘")
         awaitReply("ChatGPT 문의 초안")
-        val draft = rule.onNode(
-            hasText("2026년 12월 15일에 ChatGPT 구독 해지를 신청했습니다", substring = true) and
-                hasText("다음 결제 예정일은 2026년 12월 20일", substring = true)
-        )
-        draft.assertExists()
-        // Robolectric has no device model. The original draft must remain usable.
+        val facts = "안녕하세요. 2026년 12월 15일에 ChatGPT 구독 해지를 신청했습니다. " +
+            "다음 결제 예정일은 2026년 12월 20일입니다. 명세서에 추가 결제 내역이 보입니다. "
+        val original = facts + "해지 처리 상태와 이번 결제의 이용 기간을 확인해 주세요. " +
+            "취소나 환불이 가능하다면 절차도 안내 부탁드립니다."
+        rule.onNodeWithText(original).assertExists()
         tap("문장 다듬기")
-        awaitReply("기본 초안", timeoutMillis = 12_000)
-        draft.assertExists()
-        rule.onNodeWithText("초안 복사").assertIsEnabled()
+        val polished = facts + "구독 해지 처리 상태와 이번 결제에 해당하는 이용 기간을 확인해 주시겠어요? " +
+            "취소 또는 환불이 가능한 경우 절차도 안내해 주시면 감사하겠습니다."
+        rule.onNodeWithText(polished).assertExists()
+        tap("초안 복사")
+        rule.runOnIdle {
+            val clip = requireNotNull(rule.activity.getSystemService(ClipboardManager::class.java)?.primaryClip)
+            assertEquals(polished, clip.getItemAt(0).text.toString())
+            assertTrue(clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true)
+        }
+        tap("원문 보기")
+        rule.onNodeWithText(original).assertExists()
+        rule.onNodeWithText(polished).assertDoesNotExist()
     }
 }

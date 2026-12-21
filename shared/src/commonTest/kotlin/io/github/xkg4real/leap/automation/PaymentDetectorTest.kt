@@ -27,7 +27,8 @@ class PaymentDetectorTest {
         val feb = pay("feb", 28)
         val mar = pay("mar", 59, 15_000)
         assertEquals(Signal(SignalKind.RECURRING, feb, count = 2), detect(feb, jan).single())
-        assertEquals(Signal(SignalKind.INCREASE, mar, 12_000, 3), detect(feb, mar, jan, today = 59).single())
+        assertEquals(Signal(SignalKind.INCREASE, mar, 12_000, 3, earlierMillis = feb.atMillis),
+            detect(feb, mar, jan, today = 59).single())
         val reduced = mar.copy(amount = 11_000)
         assertEquals(Signal(SignalKind.RECURRING, reduced, count = 3), detect(jan, feb, reduced, today = 59).single())
     }
@@ -105,7 +106,28 @@ class PaymentDetectorTest {
     }
 
     @Test
-    fun rechargeRequiresAnUnconfirmedRecordAfterApplicationAndNearTheDueDate() {
+    fun interveningReversalBreaksTheMirrorWindowOnlyForTheMatchingAmount() {
+        val first = pay("first", 30)
+        val cancelled = first.copy(id = "cancel", atMillis = first.atMillis + 30_000, cancelled = true)
+        for (seconds in listOf(90, 120, 121)) {
+            val next = first.copy(id = "next", atMillis = first.atMillis + seconds * 1000L)
+            val review = listOf(request)
+            val retry = detect(next, cancelled, first, records = review)
+            assertEquals(Signal(SignalKind.RECHARGE, next, reviewId = request.id), retry.single())
+            val cancelAgain = cancelled.copy(id = "cancel-again", atMillis = next.atMillis + 1)
+            assertTrue(detect(first, cancelled, next, cancelAgain, records = review).isEmpty())
+
+            val mirror = detect(first, next, records = review).single()
+            assertEquals(if (seconds <= 120) first else next, mirror.payment)
+            assertEquals(listOf(mirror), detect(first, cancelled.copy(amount = 1), next, records = review))
+            val duplicates = detect(first, next)
+            if (seconds <= 120) assertTrue(duplicates.isEmpty())
+            else assertEquals(SignalKind.DUPLICATE, duplicates.single().kind)
+        }
+    }
+
+    @Test
+    fun waitingReviewRequiresApprovalAfterApplicationAndNearTheDueDate() {
         for (offset in listOf(27, 28, 30, 37, 38)) {
             val charge = pay("a", offset)
             val signals = detect(charge, today = offset, records = listOf(request))
@@ -122,6 +144,39 @@ class PaymentDetectorTest {
         val actual = detect(pay("before", 0), due, records = listOf(farther, request), today = 43)
         assertEquals(Signal(SignalKind.RECHARGE, due, reviewId = request.id), actual.single())
         assertEquals(Outcome.WAITING, request.outcome)
+    }
+
+    @Test
+    fun lateApprovalReopensOnlyTheCandidateThroughDaySevenAndAFullReversalClearsIt() {
+        val checked = request.recordResult(Outcome.NO_CHARGE, request.dueDay, pay("morning", 30, minute = 540).atMillis)
+        for (offset in listOf(1, 7, 8)) {
+            val charge = pay("late", 30 + offset, 29_000)
+            val signals = detect(charge, today = 30 + offset, records = listOf(checked))
+            if (offset <= 7) assertEquals(Signal(SignalKind.RECHARGE, charge, reviewId = checked.id), signals.single())
+            else assertTrue(signals.isEmpty())
+            val reversal = charge.copy(id = "void", atMillis = charge.atMillis + 30_000, cancelled = true)
+            assertTrue(detect(charge, reversal, today = 30 + offset, records = listOf(checked)).isEmpty())
+        }
+        assertEquals(Outcome.NO_CHARGE, checked.outcome)
+        assertEquals(request.dueDay, checked.checkedDay)
+    }
+
+    @Test
+    fun onlyApprovalsStrictlyAfterExplicitReviewQualifyAndRecheckingRetiresTheSignal() {
+        val morning = pay("morning", 30, minute = 540)
+        val later = morning.copy(id = "late", atMillis = morning.atMillis + 1)
+        val checked = request.recordResult(Outcome.NO_CHARGE, morning.day, morning.atMillis)
+        val legacy = checked.copy(checkedAtMillis = null)
+        val rechecked = checked.recordResult(Outcome.NO_CHARGE, later.day, later.atMillis + 1)
+        val charged = checked.recordResult(Outcome.CHARGED, later.day, later.atMillis + 1)
+        val resolved = charged.recordResult(Outcome.RESOLVED, later.day)
+        assertTrue(detect(morning.copy(atMillis = morning.atMillis - 1), records = listOf(checked)).isEmpty())
+        assertTrue(detect(morning, records = listOf(checked)).isEmpty())
+        assertEquals(later, detect(later, records = listOf(checked)).single().payment)
+        assertTrue(detect(later, records = listOf(legacy, rechecked)).isEmpty())
+        val tomorrow = pay("tomorrow", 31)
+        assertEquals(tomorrow, detect(tomorrow, today = 31, records = listOf(legacy)).single().payment)
+        assertTrue(detect(tomorrow, today = 31, records = listOf(charged, resolved)).isEmpty())
     }
 
     @Test

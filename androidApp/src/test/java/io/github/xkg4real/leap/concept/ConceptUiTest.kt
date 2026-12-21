@@ -53,7 +53,7 @@ class ConceptUiTest {
         rule.onNodeWithText("문의 해결").assertExists()
         tap("확인 전으로 되돌리기")
         tap("결제 내역이 없어요")
-        rule.onNodeWithText("결제 내역 없음").assertExists()
+        rule.onNodeWithText("확인 시점까지 청구 없음").assertExists()
         back()
         rule.onNodeWithText("1개 있어요", substring = true).assertExists()
         tap("구독")

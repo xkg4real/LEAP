@@ -24,7 +24,7 @@ object PaymentDetector {
             val charges = outstanding(receipts)
             val latest = charges.lastOrNull() ?: return@flatMap emptyList()
             val recent = charges.filter { it.day >= today - 13 }
-            val reviews = records.filter { it.serviceId == merchant && it.outcome == Outcome.WAITING }
+            val reviews = records.filter { it.serviceId == merchant }
             // 이후 회차가 취소됐다면 지난달의 정기 후보를 다시 권하지 않는다.
             val laterCycle = receipts.any { !it.cancelled && it.day - latest.day >= 27 }
             listOfNotNull(
@@ -37,12 +37,12 @@ object PaymentDetector {
     }
 
     private fun outstanding(receipts: List<Payment>): List<Payment> {
-        val lastSeen = mutableMapOf<Pair<Int, Boolean>, Long>()
+        val lastSeen = mutableMapOf<Int, Payment>()
         val charges = mutableListOf<Payment>()
         for (item in receipts) {
-            // 같은 승인이나 취소가 여러 앱에서 연달아 도착해도 최초 알림의 ID를 유지한다.
-            val prior = lastSeen.put(item.amount to item.cancelled, item.atMillis)
-            if (prior != null && item.atMillis - prior <= MIRROR_MS) continue
+            // 같은 상태가 연이어 온 경우만 복제다. 승인 → 취소 → 승인은 2분 안이라도 새 승인이다.
+            val prior = lastSeen.put(item.amount, item)
+            if (prior != null && prior.cancelled == item.cancelled && item.atMillis - prior.atMillis <= MIRROR_MS) continue
             if (item.cancelled) {
                 val index = charges.indexOfLast { it.amount == item.amount }
                 if (index >= 0) charges.removeAt(index)
@@ -55,9 +55,15 @@ object PaymentDetector {
 
     private fun recharge(recent: List<Payment>, reviews: List<FollowUp>): Signal? {
         for (charge in recent.asReversed()) {
-            // 해지 신청 시각은 모르므로 신청 당일 승인은 제외한다.
             val review = reviews.filter {
-                charge.day > it.requestedDay && charge.day - it.dueDay in -2L..7L
+                charge.day - it.dueDay in -2L..7L && when (it.outcome) {
+                    // 신청 시각을 모르는 미확인 기록은 신청 당일 승인을 제외한다.
+                    Outcome.WAITING -> charge.day > it.requestedDay
+                    // 확인 전 승인은 다시 권하지 않는다. 시각 없는 구버전은 다음 날부터 판정한다.
+                    Outcome.NO_CHARGE -> if (it.checkedAtMillis != null) charge.atMillis > it.checkedAtMillis
+                        else charge.day > requireNotNull(it.checkedDay)
+                    Outcome.CHARGED, Outcome.RESOLVED -> false
+                }
             }.minWithOrNull(compareBy<FollowUp> { abs(charge.day - it.dueDay) }
                 .thenByDescending { it.requestedDay }.thenBy { it.id }) ?: continue
             return Signal(SignalKind.RECHARGE, charge, reviewId = review.id)
@@ -85,8 +91,9 @@ object PaymentDetector {
         val count = charges.size - first
         if (count < 2) return null
         val latest = charges.last()
-        val previous = charges[charges.lastIndex - 1].amount
-        return if (latest.amount > previous) Signal(SignalKind.INCREASE, latest, previous, count)
-        else Signal(SignalKind.RECURRING, latest, count = count)
+        val previous = charges[charges.lastIndex - 1]
+        return if (latest.amount > previous.amount) {
+            Signal(SignalKind.INCREASE, latest, previous.amount, count, earlierMillis = previous.atMillis)
+        } else Signal(SignalKind.RECURRING, latest, count = count)
     }
 }

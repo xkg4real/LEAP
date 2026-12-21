@@ -3,10 +3,15 @@ package io.github.xkg4real.leap.assistant
 import io.github.xkg4real.leap.assistant.QuestionIntent.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class IntentModelTest {
     private fun expect(intent: QuestionIntent, vararg questions: String) {
-        for (question in questions) assertEquals(intent, IntentModel.predict(question), question)
+        for (question in questions) {
+            assertEquals(intent, IntentModel.predict(question), question)
+            if (intent != HELP && intent != UNKNOWN) assertTrue(IntentModel.supportsScope(question), question)
+        }
     }
 
     @Test fun suggestedQuestionsHaveStableTopics() {
@@ -42,6 +47,14 @@ class IntentModelTest {
     @Test fun rejectsUnrelatedAndAmbiguousQuestions() {
         expect(UNKNOWN, "내일 비 올까", "오늘의 추천 영화", "이모티콘 보여줘", "친구 생일은 언제야",
             "계좌 이체 부탁해", "카드번호가 뭐예요?", "휴대폰 사도 돼?", "Spotify Premium", "얼마야?")
+    }
+
+    @Test fun unrecognizedMerchantsNeverCountAsAnUnscopedQuestion() {
+        for (question in listOf(
+            "티빙 구독료 얼마야?", "쿠팡 중복 결제 있어?", "유튜브와 왓챠 구독료", "이번 달 디즈니플러스 구독료",
+            "중복 결제 있어? 쿠팡", "재결제 문의 문구 웨이브", "Apple TV+ 정기결제 감지", "티 빙구독료",
+        )) assertFalse(IntentModel.supportsScope(question), question)
+        expect(TOTAL, "전체 합계")
     }
 
     @Test fun supportsNotificationReviewAndSavingsWithoutAcceptingActions() {

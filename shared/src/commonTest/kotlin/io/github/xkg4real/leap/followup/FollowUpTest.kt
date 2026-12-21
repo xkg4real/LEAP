@@ -20,10 +20,11 @@ class FollowUpTest {
     @Test
     fun noChargeRequiresUserReviewOnOrAfterDueDay() {
         assertFailsWith<IllegalArgumentException> { record.recordResult(Outcome.NO_CHARGE, 19) }
-        val result = record.recordResult(Outcome.NO_CHARGE, 20)
+        val result = record.recordResult(Outcome.NO_CHARGE, 20, 1_760_400_000L)
         assertEquals(20L, result.checkedDay)
+        assertEquals(1_760_400_000L, result.checkedAtMillis)
         assertEquals(Stage.NO_CHARGE, result.stage(30))
-        assertEquals(record, result.recordResult(Outcome.WAITING, 40))
+        assertEquals(record, result.recordResult(Outcome.WAITING, 40, 3_456_000_000L))
     }
 
     @Test
@@ -51,11 +52,29 @@ class FollowUpTest {
     }
 
     @Test
+    fun bothTemplatesPreserveDatesAndServiceAndAskConditionallyForRefunds() {
+        for (service in subscriptionServices) {
+            val charged = record.copy(serviceId = service.id).recordResult(Outcome.CHARGED, 30)
+            val draft = charged.inquiryDraft { "날짜 $it" }
+            val facts = "안녕하세요. 날짜 10에 ${service.name} 구독 해지를 신청했습니다. " +
+                "다음 결제 예정일은 날짜 20입니다. 명세서에 추가 결제 내역이 보입니다. "
+            assertEquals(facts + "해지 처리 상태와 이번 결제의 이용 기간을 확인해 주세요. " +
+                "취소나 환불이 가능하다면 절차도 안내 부탁드립니다.", draft.original)
+            assertEquals(facts + "구독 해지 처리 상태와 이번 결제에 해당하는 이용 기간을 확인해 주시겠어요? " +
+                "취소 또는 환불이 가능한 경우 절차도 안내해 주시면 감사하겠습니다.", draft.polished)
+            val resolved = charged.recordResult(Outcome.RESOLVED, 31)
+            assertFailsWith<IllegalArgumentException> { resolved.inquiryDraft { it.toString() } }
+        }
+    }
+
+    @Test
     fun invalidRecordsCannotBeRestoredAsCompleted() {
         assertFailsWith<IllegalArgumentException> { record.copy(channel = BillingChannel.UNKNOWN) }
         assertFailsWith<IllegalArgumentException> { record.copy(channel = BillingChannel.PARTNER) }
         assertFailsWith<IllegalArgumentException> { record.copy(dueDay = 9) }
         assertFailsWith<IllegalArgumentException> { record.copy(checkedDay = 20) }
+        assertFailsWith<IllegalArgumentException> { record.copy(checkedAtMillis = 10) }
+        assertFailsWith<IllegalArgumentException> { record.recordResult(Outcome.NO_CHARGE, 20, -1) }
         assertFailsWith<IllegalArgumentException> { record.copy(outcome = Outcome.NO_CHARGE) }
         assertFailsWith<IllegalArgumentException> { record.recordResult(Outcome.CHARGED, 9) }
         assertFailsWith<IllegalArgumentException> { record.copy(serviceId = "missing") }

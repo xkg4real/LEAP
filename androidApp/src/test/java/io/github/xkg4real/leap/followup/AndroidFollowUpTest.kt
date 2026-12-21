@@ -5,6 +5,8 @@ import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.Expense
 import org.junit.After
 import org.junit.Assert.*
@@ -17,6 +19,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
@@ -41,7 +44,11 @@ class AndroidFollowUpTest {
 
     @Test fun saveReloadDelete() {
         assertTrue(FollowUpStore.load(context).isEmpty())
-        val records = listOf(item, item.copy(id = "second", remind = false).recordResult(Outcome.CHARGED, today))
+        val records = listOf(
+            item,
+            item.copy(id = "second", remind = false).recordResult(Outcome.CHARGED, today),
+            item.copy(id = "confirmed").recordResult(Outcome.NO_CHARGE, today, LocalDate.now().localNine()),
+        )
         FollowUpStore.save(context, records)
         assertEquals(records, FollowUpStore.load(context))
         val first = savedFile.readBytes()
@@ -232,6 +239,90 @@ class AndroidFollowUpTest {
         assertTrue(Reminders.refresh(context, february.localNine() + 120_000))
         assertTrue(alarms.scheduledAlarms.isEmpty())
         assertTrue(notifications.activeNotifications.isEmpty())
+    }
+
+    @Test fun excludedScheduleKeepsLastReminderAndCancelsNextMonthEvenOnRefresh() {
+        val february = LocalDate.of(2028, 2, 29)
+        val march = YearMonth.from(february).plusMonths(1)
+        val chat = Expense("chatgpt", "ChatGPT", 20_000, 31, remind = true)
+        val original = Ledger(emptyList(), listOf(chat))
+        val scheduled = Ledger(emptyList(), listOf(chat.copy(excludedFrom = march)))
+        FollowUpStore.write(context, scheduled)
+        assertTrue(Reminders.refresh(context, february.minusDays(1).localNine()))
+        assertEquals(february.localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+        assertTrue(Reminders.refresh(context, february.localNine()))
+        assertEquals(1, notifications.activeNotifications.size)
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+        assertTrue(Reminders.refresh(context, march.atEndOfMonth().localNine()))
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+        assertTrue(notifications.activeNotifications.isEmpty())
+
+        FollowUpStore.write(context, original)
+        assertTrue(Reminders.refresh(context, march.atDay(1).localNine()))
+        assertEquals(march.atEndOfMonth().localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+        FollowUpStore.write(context, scheduled)
+        assertTrue(Reminders.refresh(context, march.atDay(1).localNine()))
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+    }
+
+    @Test fun bankPlanReminderIsPrivateClampsMonthEndAndSkipsOnlyTheCheckedMonth() {
+        val february = LocalDate.of(2028, 2, 29)
+        val march = LocalDate.of(2028, 3, 31)
+        val plan = BankPlan("salary-id", BankKind.SALARY, "개인 급여", 3_456_789L, 31, remind = true,
+            eventId = "private-event")
+        fun schedule(item: BankPlan, now: Long) {
+            FollowUpStore.write(context, Ledger(emptyList(), emptyList(), listOf(item)))
+            assertTrue(Reminders.refresh(context, now))
+        }
+        val checked = plan.copy(checkedMonth = "2028-02")
+        val beforeNine = february.localNine() - 60_000
+        schedule(plan, beforeNine)
+        assertEquals(february.localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+        schedule(checked, beforeNine)
+        assertEquals(march.localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+        assertTrue(Reminders.refresh(context, february.localNine()))
+        assertTrue(notifications.activeNotifications.isEmpty())
+        schedule(plan, february.localNine())
+        val notice = notifications.activeNotifications.single().notification
+        assertEquals(Notification.VISIBILITY_PRIVATE, notice.visibility)
+        val text = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT)
+            .joinToString { notice.extras.getCharSequence(it).toString() }
+        assertTrue(listOf("급여", "3,456,789", "3456789", plan.id, "private-event", "결제").none { it in text })
+        val target = shadowOf(notice.contentIntent)
+        assertEquals(Reminders.SHOW_ACTIVITY, target.savedIntent.action)
+        assertTrue(target.savedIntent.extras?.keySet().isNullOrEmpty())
+        assertEquals(march.localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+        schedule(checked, february.localNine() + 60_000)
+        assertTrue(notifications.activeNotifications.isEmpty())
+        assertTrue(target.isCanceled)
+        assertTrue(Reminders.refresh(context, march.localNine()))
+        assertEquals(1, notifications.activeNotifications.size)
+        assertEquals(LocalDate.of(2028, 4, 30).localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+        schedule(checked.copy(remind = false), march.localNine() + 60_000)
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+        assertTrue(notifications.activeNotifications.isEmpty())
+    }
+
+    @Test fun bankPlansShareOneAlarmAndRescheduleAfterEditsChecksAndDeletion() {
+        val day = LocalDate.of(2027, 12, 20)
+        val first = BankPlan("a", BankKind.SAVINGS, "첫 적금", 50_000L, 20, remind = true)
+        val second = first.copy(id = "b", day = 21)
+        val bill = Expense("mobile", "통신비", 20_000, 22, fixed = true, remind = true)
+        val review = item.copy(requestedDay = day.toEpochDay(), dueDay = day.plusDays(3).toEpochDay())
+        val original = Ledger(listOf(review), listOf(bill), listOf(first, second))
+        fun checkAlarm(ledger: Ledger, expected: LocalDate) {
+            FollowUpStore.write(context, ledger)
+            assertTrue(Reminders.refresh(context, day.localNine() - 1))
+            assertEquals(expected.localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+        }
+        checkAlarm(original, day)
+        checkAlarm(original.copy(bankPlans = listOf(first.copy(checkedMonth = "2027-12"), second)), day.plusDays(1))
+        checkAlarm(original.copy(bankPlans = listOf(second.copy(day = 25))), day.plusDays(2))
+        checkAlarm(original.copy(expenses = emptyList(), bankPlans = emptyList()), day.plusDays(3))
+        checkAlarm(Ledger(emptyList(), emptyList(), listOf(first.copy(checkedMonth = "2027-12"))),
+            LocalDate.of(2028, 1, 20))
+        assertTrue(Reminders.setEnabled(context, false))
+        assertTrue(alarms.scheduledAlarms.isEmpty())
     }
 
     @Test fun mixedNoticeOpensActivityFeedUntilOnlyTheFollowUpRemains() {

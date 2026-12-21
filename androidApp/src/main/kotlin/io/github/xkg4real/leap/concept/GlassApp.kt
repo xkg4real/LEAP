@@ -39,15 +39,21 @@ import kotlinx.coroutines.launch
 
 internal val LocalResumeCount = staticCompositionLocalOf { 0 }
 
+// Only the lab Application implements this. Never pass a ledger, message or Context to the demo.
+internal interface SyntheticDemo {
+    @Composable fun DemoScreen()
+}
+
 internal enum class Page(val label: String, val icon: String = "") {
     HOME("전체", "home"), SUBS("구독", "subs"), FIXED("고정비", "fixed"),
-    PERKS("혜택", "gift"), MORE("기타", "more"),
+    BANK("입출금", "bank"), PERKS("혜택", "gift"), MORE("기타", "more"),
+    BANK_FORM("입출금 일정"), BANK_SETTINGS("입출금 감지 설정"),
     MONEY("정기지출"), CANDIDATE("새로 발견한 결제"), SERVICES("해지 안내"),
     GUIDE("해지 방법"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
-    BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
+    PERKS_INFO("혜택"), BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
     INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
-    EXPENSE("정기지출"), LAB("수집 시험"), ACTIVITY("알림"), SUB("구독 상세"), ASSISTANT("AI에게 묻기");
+    EXPENSE("정기지출"), LAB("수집 시험"), AI_DEMO("Mistral 5 Flash"), ACTIVITY("알림"), SUB("구독 상세"), ASSISTANT("AI에게 묻기");
 
     val isTab get() = icon.isNotEmpty()
 }
@@ -92,7 +98,7 @@ internal class Navigation : ViewModel() {
             it.id == recordId && it.remind && state.reminders && it.stage(state.today) == Stage.DUE
         }
         // Keep an unfinished form reachable with Back when a notification interrupts it.
-        val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE)
+        val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE, Page.BANK_FORM)
         if (!keepForm) focusSubscription("records")
         if (item != null) push(Page.REVIEW, item.id, null)
         else if (keepForm) push(Page.ACTIVITY, "", null)
@@ -138,6 +144,7 @@ internal class Concept(
     fun reset(scenario: Scenario) {
         vm.reset(scenario)
         nav.restart()
+        if (scenario == Scenario.BANK) nav.select(Page.BANK)
         if (scenario == Scenario.DETECTION) nav.push(Page.INSIGHTS, "", null)
     }
     fun resumeLive() { nav.restart(); vm.load() }
@@ -209,7 +216,7 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
                         key(nav.epoch) { Screens(model, nav, notify) }
                     }
                 }
-                if (nav.current.page.isTab) TabBar(nav)
+                if (nav.current.page.isTab) TabBar(nav, model.state.demo && model.state.scenario != Scenario.BANK && nav.current.page != Page.BANK)
             }
             if (model.saving || model.detection.busy) {
                 BackHandler { }
@@ -326,12 +333,15 @@ private fun PageBody(c: Concept, active: Boolean) {
             while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
         }
     }
-    val grouped = route.page.isTab || route.page in setOf(Page.MONEY, Page.INSIGHTS, Page.DETECTION_SETTINGS)
+    val grouped = route.page.isTab || route.page in setOf(Page.AI_DEMO, Page.MONEY, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS)
     val background = if (LocalGlass.current) Modifier.glassBackground(grouped)
         else Modifier.background(if (grouped) backdrop else paper)
     if (route.page == Page.ASSISTANT) {
         val state = c.state
         AssistantScreen(
+            onTryDemo = if (LocalContext.current.applicationContext is SyntheticDemo) {
+                { c.open(Page.AI_DEMO) }
+            } else null,
             records = state.records,
             today = state.today,
             onBack = c::back,
@@ -343,13 +353,24 @@ private fun PageBody(c: Concept, active: Boolean) {
                     AssistantLink.Subscriptions -> c.showSubscriptions(records = false)
                     AssistantLink.Records -> c.showSubscriptions(records = true)
                     AssistantLink.Fixed -> c.open(Page.FIXED)
+                    AssistantLink.BankPlans -> c.open(Page.BANK)
                     AssistantLink.Monthly -> c.open(Page.MONEY)
-                    AssistantLink.Insights -> c.open(Page.INSIGHTS)
+                    AssistantLink.Insights, AssistantLink.RestoreDetection -> c.open(Page.INSIGHTS)
+                    is AssistantLink.SignalDetail -> c.open(Page.INSIGHTS, link.signalId)
+                    AssistantLink.DetectionSettings -> c.open(Page.DETECTION_SETTINGS)
+                    AssistantLink.RetryDetection -> {
+                        // A failed stop may require a destructive retry. Keep confirmation in settings.
+                        if (!c.vm.detection.stopFailed) c.vm.detection.reload()
+                        c.open(Page.DETECTION_SETTINGS)
+                    }
                 }
             },
             modifier = background.then(touch),
             demo = state.demo,
+            bankPlans = state.bankPlans,
             signals = c.vm.signals,
+            access = detectionAccess(c),
+            hiddenSignals = c.vm.hiddenSignals,
             samples = remember(state.thisMonth) {
                 state.thisMonth.map { SampleCharge(it.id, it.name, it.amount, it.day, it.fixed, it.previous) }
             },
@@ -358,19 +379,28 @@ private fun PageBody(c: Concept, active: Boolean) {
     }
     Column(Modifier.fillMaxSize().then(background).then(touch)) {
         AppBar(c)
+        if (route.page == Page.AI_DEMO) {
+            val demo = LocalContext.current.applicationContext as? SyntheticDemo
+            if (active) demo?.DemoScreen()
+            return@Column
+        }
         if (route.page == Page.LAB) {
             val lab = LocalContext.current.applicationContext as? CollectionLab
             if (lab != null) MaterialTheme { lab.Screen(LocalResumeCount.current) }
             return@Column
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
+        if (route.page == Page.BANK) {
+            BankScreen(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
+        } else if (route.page == Page.INSIGHTS) {
+            DetectionFeed(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
+        } else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
             .padding(horizontal = if (grouped) 12.dp else 24.dp)) {
             CompositionLocalProvider(LocalAction provides slot) {
                 when (route.page) {
                     Page.HOME -> Home(c)
                     Page.EXPENSE, Page.DETECTED_EXPENSE -> ExpenseEntry(c)
-                    Page.INSIGHTS -> DetectionFeed(c)
-                    Page.DETECTION_SETTINGS -> DetectionSettings(c)
+                    Page.DETECTION_SETTINGS, Page.BANK_SETTINGS -> DetectionSettings(c)
+                    Page.BANK_FORM -> BankForm(c)
                     Page.SUBS -> Subscriptions(c)
                     Page.MONEY -> Monthly(c)
                     Page.ACTIVITY -> ActivityFeed(c)
@@ -424,10 +454,14 @@ private fun AppBar(c: Concept) {
                 Gap(3)
                 Symbol("down", 14, muted)
             }
-            IconButton(onClick = { c.open(Page.ACTIVITY) }, modifier = Modifier.semantics { contentDescription = "알림" }) {
+            val hasDot = c.state.hasReminder || (!c.state.demo && c.state.reminders && c.vm.signals.isNotEmpty())
+            IconButton(onClick = { c.open(Page.ACTIVITY) }, modifier = Modifier.semantics {
+                contentDescription = "알림"
+                if (hasDot) stateDescription = "새 알림 있음"
+            }) {
                 Box {
                     Symbol("bell", 23)
-                    if (c.state.hasReminder || (!c.state.demo && c.state.reminders && c.vm.signals.isNotEmpty()))
+                    if (hasDot)
                         Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(danger, CircleShape).border(1.dp, backdrop, CircleShape))
                 }
             }
@@ -441,13 +475,14 @@ private fun AppBar(c: Concept) {
 }
 
 @Composable
-private fun TabBar(nav: Navigation) {
-    val tabs = Page.entries.filter { it.isTab }
+private fun TabBar(nav: Navigation, showPerks: Boolean) {
+    val omitted = if (showPerks) Page.BANK else Page.PERKS
+    val tabs = Page.entries.filter { it.isTab && it != omitted }
     val narrow = compact
     // Reserve extra room for the three-syllable label when text scaling is high.
-    fun weight(tab: Page) = if (narrow && tab == Page.FIXED) 1.36f else 1f
+    fun weight(tab: Page) = if (narrow && tab in listOf(Page.FIXED, Page.BANK)) 1.36f else 1f
     val weights = tabs.map(::weight)
-    val index = tabs.indexOf(nav.current.page)
+    val index = tabs.indexOf(nav.current.page).coerceAtLeast(0)
     val position by animateFloatAsState(weights.take(index).sum(), tween(240), label = "Selected tab")
     val width by animateFloatAsState(weights[index], tween(240), label = "Selected tab width")
     val glass = LocalGlass.current

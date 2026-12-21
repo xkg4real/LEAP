@@ -22,7 +22,11 @@ import java.net.URL
 import java.nio.charset.CharacterCodingException
 
 internal enum class DemoTopic { BUDGET, CANCEL, PRIORITY }
-internal enum class DemoSource { MOCK, MISTRAL }
+internal enum class DemoSource(val id: String, val label: String) {
+    MOCK("mock", "PC 서버 · 모의 응답"),
+    MISTRAL("mistral", "Mistral 5 Flash · 안내 선택"),
+    MISTRAL_SMALL("mistral-small", "Mistral Small 4 · 안내 선택"),
+}
 internal enum class DemoFailure { PAIRING, LIMIT, UNAVAILABLE, INVALID }
 internal class DemoException(val reason: DemoFailure) : Exception()
 
@@ -33,13 +37,12 @@ internal class DemoClient(private val port: Int = 8787, private val readTimeoutM
     suspend fun stream(
         pairing: String,
         topic: DemoTopic,
-        history: List<DemoTopic>,
         onStart: (DemoSource) -> Unit,
         onDelta: (String) -> Unit,
     ) {
         if (pairing.length != 8 || pairing.any { it !in '0'..'9' }) throw DemoException(DemoFailure.PAIRING)
-        val ids = history.takeLast(3).joinToString(",") { "\"${it.name.lowercase()}\"" }
-        val body = """{"topic":"${topic.name.lowercase()}","history":[$ids]}""".encodeToByteArray()
+        // Keep the original gateway schema without ever sending a previous question.
+        val body = """{"topic":"${topic.name.lowercase()}","history":[]}""".encodeToByteArray()
         val caller = currentCoroutineContext().minusKey(Job)
         withTimeoutOrNull(90_000) {
             withContext(Dispatchers.IO) {
@@ -63,6 +66,9 @@ internal class DemoClient(private val port: Int = 8787, private val readTimeoutM
                         setRequestProperty("Authorization", "Bearer $pairing")
                         setRequestProperty("Content-Type", "application/json")
                         setRequestProperty("Accept", "application/x-ndjson")
+                        setRequestProperty("Accept-Encoding", "identity")
+                        setRequestProperty("Cache-Control", "no-store")
+                        setRequestProperty("User-Agent", "LEAP-Lab")
                     }
                     connection.outputStream.use { it.write(body) }
                     when (connection.responseCode) {
@@ -72,6 +78,7 @@ internal class DemoClient(private val port: Int = 8787, private val readTimeoutM
                         else -> throw DemoException(DemoFailure.UNAVAILABLE)
                     }
                     if (!connection.contentType?.substringBefore(';')?.trim().equals("application/x-ndjson", true)) invalid()
+                    if (connection.contentEncoding?.equals("identity", ignoreCase = true) == false) invalid()
                     InputStreamReader(connection.inputStream, Charsets.UTF_8.newDecoder()).buffered().use { reader ->
                         reader.receive(
                             { withContext(caller) { onStart(it) } },
@@ -97,17 +104,13 @@ internal class DemoClient(private val port: Int = 8787, private val readTimeoutM
         var started = false
         var length = 0
         var hasText = false
-        repeat(4096) {
+        repeat(128) {
             currentCoroutineContext().ensureActive()
             val record = nextRecord()
             when (record["type"]) {
                 "start" -> {
                     if (started || record.size != 2) invalid()
-                    val source = when (record["source"]) {
-                        "mock" -> DemoSource.MOCK
-                        "mistral" -> DemoSource.MISTRAL
-                        else -> invalid()
-                    }
+                    val source = DemoSource.entries.firstOrNull { it.id == record["source"] } ?: invalid()
                     started = true
                     start(source)
                 }
@@ -115,12 +118,14 @@ internal class DemoClient(private val port: Int = 8787, private val readTimeoutM
                     if (!started || record.size != 2) invalid()
                     val text = record["text"] ?: invalid()
                     length += text.length
-                    if (text.isEmpty() || length > 8192) invalid()
+                    if (text.isEmpty() || length > 2048 || text.any { ch ->
+                        ch != '\n' && (ch.isISOControl() || ch.isSurrogate() || ch.category == CharCategory.FORMAT)
+                    }) invalid()
                     if (text.isNotBlank()) hasText = true
                     delta(text)
                 }
-                "done" -> if (record.size == 1 && hasText) return else invalid()
-                "error" -> if (record.size == 2 && record["code"] == "upstream") {
+                "done" -> if (record.size == 1 && hasText && read() == -1) return else invalid()
+                "error" -> if (started && record.size == 2 && record["code"] == "upstream") {
                     throw DemoException(DemoFailure.UNAVAILABLE)
                 } else invalid()
                 else -> invalid()
@@ -132,13 +137,30 @@ internal class DemoClient(private val port: Int = 8787, private val readTimeoutM
     // Bound each line before decoding it. Reject duplicate keys, non-strings and trailing JSON.
     private fun Reader.nextRecord(): Map<String, String> {
         val line = StringBuilder()
+        var escaped = false
+        var hexDigits = 0
         while (true) {
             val ch = read()
             if (ch == -1) invalid()
             if (ch == '\n'.code) break
-            if (line.length >= 16_384) invalid()
-            line.append(ch.toChar())
+            if (line.length >= 4096) invalid()
+            val char = ch.toChar()
+            // Android's JsonReader also accepts unknown backslash escapes.
+            when {
+                hexDigits > 0 -> {
+                    if (char !in "0123456789abcdefABCDEF") invalid()
+                    hexDigits--
+                }
+                escaped -> {
+                    if (char !in "\"\\/bfnrtu") invalid()
+                    if (char == 'u') hexDigits = 4
+                    escaped = false
+                }
+                char == '\\' -> escaped = true
+            }
+            line.append(char)
         }
+        if (escaped || hexDigits != 0) invalid()
         val fields = mutableMapOf<String, String>()
         try {
             JsonReader(StringReader(line.toString())).use { json ->

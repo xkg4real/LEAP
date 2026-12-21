@@ -10,7 +10,9 @@ import httpx
 
 from server.__main__ import main
 from server.gateway import create_app
-from server.mistral import MODEL, URL
+from server.fixture import TIPS, summary, tip_menu
+from server.mistral import Mistral, URL
+from server.providers import Profile
 
 CODE = "01234567"
 HEADERS = {"Authorization": f"Bearer {CODE}", "Content-Type": "application/json"}
@@ -18,26 +20,23 @@ BODY = {"topic": "budget", "history": []}
 KEY = "not-a-real-provider-key"
 
 
-def tool_response(name="read_demo_summary", arguments="{}"):
-    call = {"id": "callAbc12", "type": "function", "function": {"name": name, "arguments": arguments}}
-    message = {"content": "hidden scratch", "tool_calls": [call]}
-    return httpx.Response(200, json={"choices": [{"message": message, "finish_reason": "tool_calls"}]})
+def tool_result(tip="account_balance", model="mistral-5-0-flash"):
+    function = {"name": "select_demo_tip", "arguments": json.dumps({"tip": tip})}
+    call = {"id": "callAbc12", "type": "function", "function": function}
+    message = {"role": "assistant", "content": "private answer", "tool_calls": [call]}
+    return {"model": model, "choices": [{"message": message, "finish_reason": "tool_calls"}]}
 
 
-def delta(content=None, reason=None, **kw):
-    chunk = {"choices": [{"delta": {"content": content, **kw}, "finish_reason": reason}]}
-    return ("data: " + json.dumps(chunk, ensure_ascii=False) + "\r\n\r\n").encode()
+class FakeProvider:
+    profile = Profile.SMALL
 
+    def __init__(self, choice):
+        self.choice = choice
+        self.menus = []
 
-class Fragments(httpx.AsyncByteStream):
-    async def __aiter__(self):
-        text = (
-            b": keepalive\n\n" + delta(reasoning_content="hidden scratch")
-            + delta([{"type": "thinking", "thinking": ["hidden scratch"]}, {"type": "text", "text": "C" }])
-            + delta("MA 이체를 확인하세요. ") + delta("함께 살펴봐요.") + delta(reason="stop") + b"data: [DONE]\n\n"
-        )
-        for i in range(0, len(text), 7):
-            yield text[i:i+7]
+    async def choose(self, menu):
+        self.menus.append(menu)
+        return self.choice
 
 
 def events(response):
@@ -49,11 +48,20 @@ def events(response):
 
 
 class GatewayTest(unittest.IsolatedAsyncioTestCase):
-    def client(self, handler=None, *, app=None):
+    def client(self, provider=None, *, app=None):
         if app is None:
-            app = create_app(CODE, api_key=KEY if handler else None,
-                             transport=httpx.MockTransport(handler) if handler else None)
+            app = create_app(CODE, provider=provider)
         return httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://127.0.0.1:8787")
+
+    async def request(self, provider, body=BODY):
+        async with self.client(provider) as client:
+            return await client.post("/v1/demo", headers=HEADERS, json=body)
+
+    def assert_closed(self, response, source="mistral"):
+        self.assertEqual(events(response), [
+            {"type": "start", "source": source},
+            {"type": "error", "code": "upstream"},
+        ])
 
     async def test_default_cli_uses_only_loopback_mock_even_with_a_key(self):
         output = io.StringIO()
@@ -124,73 +132,140 @@ class GatewayTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await client.post("/v1/demo", json={}, headers=HEADERS)).status_code, 400)
             self.assertEqual((await client.post("/v1/demo", json=BODY, headers=HEADERS)).status_code, 429)
 
-    async def test_exact_tool_then_stream_with_no_reasoning_or_secrets(self):
-        calls = []
+    async def test_only_explicit_live_starts_an_approved_provider(self):
+        for flags, profile in [([], Profile.FLASH), (["--provider", "flash"], Profile.FLASH),
+                               (["--provider", "small"], Profile.SMALL)]:
+            output = io.StringIO()
+            with patch.dict(os.environ, MISTRAL_API_KEY=KEY), patch("sys.argv", ["server", "--live", *flags]), \
+                    patch("server.__main__.create_app") as app, patch("server.__main__.uvicorn.run"), \
+                    redirect_stdout(output):
+                main()
+            self.assertIs(app.call_args.kwargs["provider"].profile, profile)
+            self.assertIn(profile.label, output.getvalue())
+            self.assertNotIn(KEY, output.getvalue())
 
-        def upstream(request):
-            calls.append(request)
-            return tool_response() if len(calls) == 1 else httpx.Response(200, stream=Fragments())
+        for flags in [["--provider", "small"], ["--live", "--provider", "anything"],
+                      ["--live", "--provider", "https://test.invalid"], ["--liv"]]:
+            with patch("sys.argv", ["server", *flags]), patch("server.__main__.uvicorn.run") as run, \
+                    redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                main()
+            run.assert_not_called()
+        with self.assertRaises(ValueError):
+            create_app(CODE, provider=type("Unknown", (), {"profile": "wrong"})())
 
-        async with self.client(upstream) as client:
-            response = await client.post("/v1/demo", headers=HEADERS, json={**BODY, "history": ["cancel"]})
-        self.assertEqual(len(calls), 2)
-        for req in calls:
-            self.assertEqual(str(req.url), URL)
-            self.assertEqual(req.headers["authorization"], f"Bearer {KEY}")
-            self.assertNotIn(CODE.encode(), req.content)
-            self.assertNotIn(b"hidden scratch", req.content)
-            self.assertEqual(json.loads(req.content)["model"], MODEL)
-        start, end = [json.loads(req.content) for req in calls]
-        self.assertEqual(start["messages"][1]["content"], "넷플릭스를 해지하면 얼마나 아껴?")
-        self.assertEqual(start["tool_choice"], "any")
-        self.assertEqual(end["messages"][-1]["role"], "tool")
-        self.assertIn("2,957,500원", end["messages"][-1]["content"])
-        self.assertTrue(end["stream"])
-        parts = events(response)
-        self.assertEqual(parts[0], {"type": "start", "source": "mistral"})
-        self.assertEqual(parts[-1], {"type": "done"})
-        self.assertEqual(parts[2]["text"], "CMA 이체를 확인하세요.")
-        self.assertEqual(parts[3]["text"], " 함께 살펴봐요.")
-        for secret in ["hidden scratch", "read_demo_summary", KEY, CODE]:
-            self.assertNotIn(secret, response.text)
+    async def test_menu_only_boundary_and_trusted_rendering_apply_to_every_provider(self):
+        provider = FakeProvider("variable_expenses")
+        for history in [[], ["cancel", "budget", "priority"]]:
+            response = await self.request(provider, {"topic": "budget", "history": history})
+            self.assertEqual(events(response), [
+                {"type": "start", "source": "mistral-small"},
+                {"type": "delta", "text": summary("budget")},
+                {"type": "delta", "text": "\n\n" + TIPS["budget"]["variable_expenses"]},
+                {"type": "done"},
+            ])
+        self.assertEqual(provider.menus, [tip_menu("budget")] * 2)
+        for bad in ["end_date", "국민은행 123456", ["account_balance"], None]:
+            self.assert_closed(await self.request(FakeProvider(bad)), "mistral-small")
 
-    async def test_unapproved_tools_errors_or_incomplete_stream_fail_closed(self):
-        for replies in [
-            [tool_response(name="transfer")],
-            [tool_response(arguments='{"query":"private"}')], [httpx.Response(200, content=b"x" * 65537)],
-            [tool_response(), httpx.Response(200, content=delta("취소"))],
-            [tool_response(), httpx.Response(200, content=delta("9원") + b"data: [DONE]\n\n")],
-            [tool_response(), httpx.Response(200, content=delta(tool_calls=[{}]) + b"data: [DONE]\n\n")],
+    async def test_unknown_inputs_never_reach_the_provider_or_logs(self):
+        provider = FakeProvider("account_balance")
+        log = io.StringIO()
+        async with self.client(provider) as client:
+            with redirect_stderr(log), redirect_stdout(log):
+                for field in ["provider", "key", "messages", "endpoint", "account", "topic", "history"]:
+                    response = await client.post("/v1/demo", headers=HEADERS, json={**BODY, field: "private"})
+                    self.assertEqual(response.status_code, 400)
+                    self.assertEqual(response.content, b"")
+        self.assertNotIn("private", log.getvalue())
+        self.assertEqual(provider.menus, [])
+
+    async def test_pinned_models_and_identical_public_requests_regardless_of_history(self):
+        for profile, source, model, effort in [
+            (Profile.FLASH, "mistral", "mistral-5-0-flash", "low"),
+            (Profile.SMALL, "mistral-small", "mistral-small-2603", "none"),
         ]:
-            async with self.client(lambda req: replies.pop(0)) as client:
-                response = await client.post("/v1/demo", headers=HEADERS, json=BODY)
-            parts = events(response)
-            self.assertEqual(parts[-1], {"type": "error", "code": "upstream"})
-            self.assertNotIn({"type": "done"}, parts)
-            for secret in [KEY, "9원", "private", "transfer"]:
-                self.assertNotIn(secret, response.text)
+            for topic in ("budget", "cancel", "priority"):
+                menu = tip_menu(topic)
+                calls = []
+
+                def upstream(request):
+                    calls.append(request)
+                    return httpx.Response(200, json=tool_result(menu.options[0], model))
+
+                adapter = Mistral(profile, KEY, transport=httpx.MockTransport(upstream))
+                for history in [[], ["cancel", "priority", "budget"]]:
+                    response = await self.request(adapter, {"topic": topic, "history": history})
+                    parts = events(response)
+                    self.assertEqual(parts[0], {"type": "start", "source": source})
+                    self.assertEqual(parts[-1], {"type": "done"})
+                    self.assertEqual(parts[1]["text"], summary(topic))
+                    for secret in ["private answer", "select_demo_tip", KEY, CODE]:
+                        self.assertNotIn(secret, response.text)
+
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(calls[0].content, calls[1].content)
+                for request in calls:
+                    self.assertEqual(str(request.url), URL)
+                    self.assertEqual(request.headers["authorization"], f"Bearer {KEY}")
+                    payload = json.loads(request.content)
+                    self.assertEqual(payload["model"], model)
+                    self.assertEqual(payload["reasoning_effort"], effort)
+                    self.assertEqual(payload["tool_choice"], "any")
+                    self.assertFalse(payload["stream"])
+                    self.assertEqual(payload["messages"], [{"role": "user", "content": menu.instruction}])
+                    tool, = payload["tools"]
+                    self.assertEqual(tool["function"]["name"], "select_demo_tip")
+                    self.assertEqual(tool["function"]["parameters"]["properties"]["tip"]["enum"], list(menu.options))
+                    public_input = json.dumps([payload["messages"], tool], ensure_ascii=False)
+                    self.assertNotRegex(public_input, r"[0-9]|넷플릭스|CMA|월급|통신비|budget|priority|cancel|history")
+                    for secret in [KEY, CODE]:
+                        self.assertNotIn(secret.encode(), request.content)
+
+    async def test_untrusted_tool_results_never_yield_even_partial_answers(self):
+        def altered(**changes):
+            result = tool_result()
+            result["choices"][0]["message"]["tool_calls"][0]["function"].update(changes)
+            return result
+
+        duplicate = tool_result()
+        duplicate["choices"][0]["message"]["tool_calls"] *= 2
+        wrong_finish = tool_result()
+        wrong_finish["choices"][0]["finish_reason"] = "stop"
+        for malformed in [
+            altered(name="transfer"), altered(arguments={"tip":"account_balance", "text":KEY}),
+            altered(arguments='{"tip":"x","tip":"account_balance"}'), altered(arguments="{}"),
+            duplicate, wrong_finish, tool_result("end_date"), tool_result("private"), tool_result(42),
+            tool_result(model="mistral-small-2603"), {"choices": []}, {"error": KEY},
+        ]:
+            provider = Mistral(Profile.FLASH, KEY, transport=httpx.MockTransport(
+                lambda _: httpx.Response(200, json=malformed)))
+            self.assert_closed(await self.request(provider))
+
+    async def test_timeout_redirect_corrupt_or_oversize_upstream_never_retry_or_fallback(self):
+        for failure in [
+            httpx.ReadTimeout(KEY), httpx.Response(307, headers={"location": "https://example.invalid"}),
+            httpx.Response(200, content=b"{broken", headers={"Content-Type": "application/json"}),
+            httpx.Response(200, content=b" " * 65537 + json.dumps(tool_result()).encode(),
+                           headers={"Content-Type": "application/json"}),
+        ]:
+            calls = []
+
+            def upstream(request):
+                calls.append(request)
+                if isinstance(failure, Exception):
+                    raise failure
+                return failure
+
+            provider = Mistral(Profile.FLASH, KEY, transport=httpx.MockTransport(upstream))
+            self.assert_closed(await self.request(provider))
+            self.assertEqual(len(calls), 1)
 
     async def test_provider_error_logs_only_numeric_status(self):
         output = io.StringIO()
-        async with self.client(lambda req: httpx.Response(401, text=KEY)) as client:
-            with redirect_stderr(output):
-                response = await client.post("/v1/demo", headers=HEADERS, json=BODY)
+        provider = Mistral(Profile.FLASH, KEY, transport=httpx.MockTransport(
+            lambda request: httpx.Response(401, text=KEY)))
+        with redirect_stderr(output):
+            response = await self.request(provider)
         self.assertEqual(output.getvalue().strip(), "Mistral HTTP 401")
-        self.assertEqual(events(response)[-1], {"type": "error", "code": "upstream"})
+        self.assert_closed(response)
         self.assertNotIn(KEY, response.text)
-
-    async def test_requires_a_clean_stop_then_done_and_filters_transaction_claims(self):
-        stop = delta(reason="stop")
-        for bad in [
-            delta("정상 문장."), b"data: {broken}\n\n", delta("미완성", reason="length"),
-            delta("해지") + delta("를 완료했습니다.") + stop,
-            delta("송금") + delta("했어요.") + stop,
-            delta("안내합니다.") + stop + delta("추가 출력."),
-            delta("거래 확인.") + stop + stop,
-        ]:
-            replies = [tool_response(), httpx.Response(200, content=bad + b"data: [DONE]\n\n")]
-            async with self.client(lambda req: replies.pop(0)) as client:
-                response = await client.post("/v1/demo", headers=HEADERS, json=BODY)
-            self.assertEqual(events(response)[-1], {"type": "error", "code": "upstream"})
-            for unsafe in ["완료했습니다", "송금", "추가 출력", "미완성"]:
-                self.assertNotIn(unsafe, response.text)

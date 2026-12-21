@@ -60,6 +60,7 @@ internal data class Reply(
     val link: AssistantLink? = null,
     val inquiry: InquiryDraft? = null,
     val usesDetection: Boolean = link is AssistantLink.Detection,
+    val plan: MonthlyPlan? = null,
 ) {
     val draft: String? get() = inquiry?.original
 }
@@ -105,6 +106,8 @@ internal class Assistant(
     private val access: DetectionAccess = DetectionAccess.READY,
     private val hiddenSignals: List<Signal> = emptyList(),
     private val bankPlans: List<BankPlan> = emptyList(),
+    private val scope: AssistantScope = AssistantScope.ALL,
+    private val goal: Pair<String, String>? = null,
 ) {
     private val now = LocalDate.ofEpochDay(today)
     private val noAmounts = Reply("결제 금액은 기록하지 않아요",
@@ -116,8 +119,9 @@ internal class Assistant(
         if (PrivateInput.mayContainSecret(question)) return Reply("민감한 정보는 입력하지 마세요",
             "계좌번호, 카드번호, 인증번호 없이 다시 물어보세요.")
         val text = question.lowercase().filter { it.isLetterOrDigit() }
+        scope.scopedReply(text, now, bankPlans, goal)?.let { return it }
         if (samples != null) planReply(text, samples, bankPlans)?.let { return it }
-        bankReply(text, now, bankPlans)?.let { return it }
+        if (scope == AssistantScope.ALL) bankReply(text, now, bankPlans)?.let { return it }
         val intent = IntentModel.predict(question)
         val matches = aliases.filterValues { names -> names.any { it in text } }.keys
         val bills = fixedBills.filterKeys { it in text }

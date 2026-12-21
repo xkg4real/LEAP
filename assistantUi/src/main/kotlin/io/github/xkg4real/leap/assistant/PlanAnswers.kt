@@ -6,6 +6,7 @@ import io.github.xkg4real.leap.followup.subscriptionServices
 import java.math.BigDecimal
 import java.math.RoundingMode
 
+internal const val PLAN_QUESTION = "이번 달 저축할 수 있는 돈이 얼마야?"
 internal const val PAY_QUESTION = "월급에서 정기지출 빼면 얼마 남아?"
 internal const val YEAR_QUESTION = "구독료 1년이면 얼마야?"
 
@@ -16,6 +17,34 @@ private data class PayComparison(val pay: Long, val subscriptions: Long, val fix
     // Round only the displayed percentage. Amounts stay in whole won.
     val percent = BigDecimal.valueOf(expenses).movePointRight(2)
         .divide(BigDecimal.valueOf(pay), 1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+}
+
+/** Monthly allocations only. A missing savings schedule is not evidence of a zero payment. */
+internal data class MonthlyPlan(val salary: Long, val expenses: Long, val savings: Long?, val cma: Long?) {
+    val unallocated = salary - expenses - (savings ?: 0L) - (cma ?: 0L)
+}
+
+private val allocationQuestion = Regex(
+    "(이번달|이달)?(내)?((등록된|등록한)?자금계획[은을]?|" +
+        "저축(할수있는돈|가능액|가능금액)[이은]?(얼마야|얼마지|얼마인가요)?|얼마나?저축할수있어)" +
+        "(알려줘|보여줘|알려주세요|보여주세요)?"
+)
+
+private fun allocationReply(charges: List<SampleCharge>, plans: List<BankPlan>): Reply {
+    // A notification can be linked to a plan. Count each source once, never the notification
+    // itself, unrelated transfers or amounts already attributed to a goal.
+    val sources = mutableSetOf<String>()
+    val unique = plans.filter { it.kind in setOf(BankKind.SALARY, BankKind.SAVINGS, BankKind.CMA) }
+        .distinctBy { it.id }.filter { it.eventId?.let(sources::add) ?: true }
+    fun amount(kind: BankKind) = unique.filter { it.kind == kind }.sumOf { it.amount }.takeIf { it > 0 }
+    val salary = amount(BankKind.SALARY) ?: return Reply("월급 일정을 먼저 등록해 주세요",
+        "매월 받을 월급을 등록하면 이번 달 자금 계획을 계산할 수 있어요.", AssistantLink.BankPlans)
+    if (charges.isEmpty()) return Reply("정기지출을 먼저 등록해 주세요",
+        "구독료나 고정비를 등록하면 월급에서 남는 금액을 계산할 수 있어요.", AssistantLink.Monthly)
+    val plan = MonthlyPlan(salary, charges.distinctBy { it.id }.monthly(), amount(BankKind.SAVINGS), amount(BankKind.CMA))
+    return Reply("이번 달 등록된 자금 계획",
+        "월급에서 등록한 정기지출과 적금·CMA 일정을 뺐어요. 생활비·변동지출과 기타 이체는 반영하지 않아 실제 잔액이나 저축 가능액과 달라요.",
+        AssistantLink.Monthly, plan = plan)
 }
 
 private val payQuestion = Regex(
@@ -33,6 +62,7 @@ private val cancellationQuestion = Regex(
 
 // A full match is required for each calculation. Never derive a scope from a fuzzy topic match.
 internal fun planReply(text: String, charges: List<SampleCharge>, plans: List<BankPlan>): Reply? {
+    if (allocationQuestion.matches(text)) return allocationReply(charges, plans)
     if (payQuestion.matches(text)) {
         val pay = plans.filter { it.kind == BankKind.SALARY }.sumOf { it.amount }
         if (pay == 0L) return Reply("월급 일정을 먼저 등록해 주세요",

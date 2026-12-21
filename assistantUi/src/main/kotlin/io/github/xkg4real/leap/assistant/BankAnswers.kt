@@ -36,18 +36,22 @@ internal fun bankPrompts(plans: List<BankPlan>) =
     plans.mapNotNull { topics[it.kind]?.prompt }.distinct()
 
 /** Only user-confirmed monthly plans. Notification events and account balances are not inputs. */
-internal fun bankReply(text: String, today: LocalDate, plans: List<BankPlan>): Reply? {
+internal fun bankReply(text: String, today: LocalDate, plans: List<BankPlan>, scope: AssistantScope = AssistantScope.ALL): Reply? {
     val topic = BankTopic.entries.firstOrNull { it.matches(text) }
-    if (topic == null && !overview.matches(text)) return null
-    val title = topic?.title ?: "입출금"
-    val selected = plans.filter { it.kind in topics && (topic == null || it.kind == topic.kind) }
+    if (topic != null && topic.kind !in scope.kinds) return null
+    if (topic == null) {
+        if (scope != AssistantScope.BANK && scope != AssistantScope.ALL) return null
+        if (!overview.matches(text) && !(scope == AssistantScope.BANK && text == "이번달수입이체일정알려줘")) return null
+    }
+    val title = topic?.title ?: if (scope == AssistantScope.BANK) "수입·이체" else "입출금"
+    val selected = plans.filter { it.kind in scope.kinds && (topic == null || it.kind == topic.kind) }
         .sortedBy { it.day }
     if (selected.isEmpty()) return Reply("등록한 $title 일정이 없어요",
         "입출금에서 매달 확인할 날짜와 금액을 등록해 주세요.", AssistantLink.BankPlans)
 
     val month = "${today.monthValue}월"
     // Salary and transfers serve different purposes. Only total a single requested kind.
-    val heading = if (topic == null) "$month 입출금 일정 ${selected.size}건"
+    val heading = if (topic == null) "$month $title 일정 ${selected.size}건"
         else "$month $title 예정 ${won(selected.sumOf { it.amount })}"
     val lines = selected.take(5).joinToString("\n") {
         val day = it.day.coerceAtMost(today.lengthOfMonth())

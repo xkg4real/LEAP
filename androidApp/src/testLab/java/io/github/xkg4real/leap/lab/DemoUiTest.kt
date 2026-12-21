@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.lab
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import io.github.xkg4real.leap.MainActivity
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNotNull
@@ -41,8 +42,8 @@ class DemoUiTest {
     }
 
     @Test fun localQuestionsUseOnlyExamplesAndResetWhenLeavingTheScreen() {
-        tap("AI에게 묻기")
-        tap("Mistral 5 Flash 체험")
+        tap("LEAP AI")
+        tap("AI 모델 체험")
         rule.onNodeWithTag("assistant-input").assertDoesNotExist()
         rule.onNodeWithTag("demo-code").assertDoesNotExist()
         ask(DemoTopic.BUDGET)
@@ -57,14 +58,27 @@ class DemoUiTest {
         code.performTextReplacement("00000001")
         rule.onNodeWithTag("ask-CANCEL").assertIsEnabled()
         rule.onNodeWithContentDescription("뒤로").performClick()
-        await("Mistral 5 Flash 체험")
-        tap("Mistral 5 Flash 체험")
+        tap("AI 모델 체험")
         rule.onNodeWithTag("demo-code").assertDoesNotExist()
+    }
+
+    @Test fun backgroundClearsPairingAndRestoresLocalMode() {
+        tap("내 정보")
+        tap("AI 모델 체험")
+        tap("PC 서버로 질문하기")
+        rule.onNodeWithTag("demo-code").performTextReplacement("00000001")
+        rule.onNodeWithTag("ask-PRIORITY").assertIsEnabled()
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        await("지금은 기기에서 계산해요")
+        rule.onNodeWithTag("demo-code").assertDoesNotExist()
+        tap("PC 서버로 질문하기")
+        rule.onNodeWithTag("ask-PRIORITY").assertIsNotEnabled()
     }
 
     // Opt in with LEAP_TEST_PYTHON=/path/to/python after installing server/requirements.txt.
     // This starts only our own mock child process. Never connect to an existing live gateway.
-    @Test fun androidToFastApiThroughLoopbackWithPairingContextAndFallback() {
+    @Test fun androidToFastApiThroughLoopbackWithPairingEmptyHistoryAndFallback() {
         val python = System.getenv("LEAP_TEST_PYTHON")
         assumeNotNull(python)
         val root = File("..").canonicalFile
@@ -82,8 +96,8 @@ class DemoUiTest {
             val first = child.inputStream.bufferedReader().readLine()
             val code = Regex("모의 응답 · 연결 코드 ([0-9]{8})").find(first.orEmpty())?.groupValues?.last()
             check(code != null)
-            tap("기타")
-            tap("Mistral 5 Flash 체험")
+            tap("내 정보")
+            tap("AI 모델 체험")
             tap("PC 서버로 질문하기")
             assertTrue(child.isAlive)
             val input = rule.onNodeWithTag("demo-code")
@@ -98,7 +112,8 @@ class DemoUiTest {
             await("162,000원")
             await("PC 서버 · 모의 응답")
             ask(DemoTopic.PRIORITY)
-            await("앞서 살펴본 넷플릭스")
+            await("넷플릭스를 얼마나 자주 보는지도 확인해 보세요")
+            rule.onNodeWithText("앞서 살펴본 넷플릭스", substring = true).assertDoesNotExist()
             tap("초기화")
             rule.onNodeWithText("162,000원", substring = true).assertDoesNotExist()
             rule.onNodeWithTag("ask-PRIORITY").assertIsNotEnabled()

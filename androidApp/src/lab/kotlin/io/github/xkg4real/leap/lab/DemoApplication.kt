@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -18,13 +19,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.xkg4real.leap.concept.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal class DemoApplication : Application(), SyntheticDemo {
     @Composable override fun DemoScreen() {
-        Trial(remember { DemoClient() })
+        // Exclude even the text field's internal editor state from navigation and Activity bundles.
+        CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+            Trial(remember { DemoClient() })
+        }
     }
 }
 
@@ -74,26 +81,46 @@ internal fun Trial(client: DemoClient) {
         val messages = remember { mutableStateListOf<Exchange>() }
         var streaming by remember { mutableStateOf<Exchange?>(null) }
         val busy = streaming != null
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+        fun clear() {
+            job?.cancel()
+            pairing = ""
+            streaming = null
+            messages.clear()
+            session++
+        }
+
+        DisposableEffect(lifecycle) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP) {
+                    clear()
+                    online = false
+                }
+            }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
+        }
 
         fun ask(topic: DemoTopic) {
-            if (busy || streaming != null || (online && pairing.length != 8)) return
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+                busy || streaming != null || (online && pairing.length != 8)) return
             focus.clearFocus()
             if (messages.size >= 12) messages.removeAt(0)
             if (!online) {
                 messages.add(Exchange(topic, localAnswer(topic)))
                 return
             }
-            val history = messages.filter { it.source != null }.takeLast(3).map { it.topic }
             var reply = Exchange(topic)
             streaming = reply
             job = scope.launch {
                 try {
-                    client.stream(pairing, topic, history, onStart = {
+                    client.stream(pairing, topic, onStart = {
                         reply = reply.copy(source = it)
                         streaming = reply
                     }, onDelta = {
+                        // A later frame can invalidate the whole answer. Publish only on clean completion.
                         reply = reply.copy(body = reply.body + it)
-                        streaming = reply
                     })
                     messages.add(reply)
                 } catch (e: DemoException) {
@@ -106,7 +133,7 @@ internal fun Trial(client: DemoClient) {
             }
         }
 
-        LaunchedEffect(messages.size, streaming?.body, busy, scroll.maxValue) {
+        LaunchedEffect(messages.size, busy, scroll.maxValue) {
             if ((messages.isNotEmpty() || busy) && scroll.maxValue != Int.MAX_VALUE) {
                 scroll.scrollTo(scroll.maxValue)
             }
@@ -118,7 +145,7 @@ internal fun Trial(client: DemoClient) {
                 Gap(6)
                 Note("가상 내역만 사용해요", Modifier.weight(1f), mint)
                 if (messages.isNotEmpty() || busy || pairing.isNotEmpty()) {
-                    TextAction("초기화") { session++ }
+                    TextAction("초기화") { clear() }
                 } else Gap(48)
             }
             Column(Modifier.weight(1f).verticalScroll(scroll),
@@ -127,8 +154,8 @@ internal fun Trial(client: DemoClient) {
                     ScenarioCard()
                 }
                 Panel(top = 4, bottom = if (online) 14 else 4) {
-                    ToggleRow("PC 서버로 질문하기", if (online) "선택한 질문 종류만 전송해요" else "지금은 기기에서 계산해요",
-                        online) { online = it }
+                    ToggleRow("PC 서버로 질문하기", if (online) "이번 질문만 PC로 보내요" else "지금은 기기에서 계산해요",
+                        online) { clear(); online = it }
                     if (online) {
                         OutlinedTextField(
                             value = pairing,
@@ -142,7 +169,9 @@ internal fun Trial(client: DemoClient) {
                             visualTransformation = PasswordVisualTransformation(),
                         )
                         Gap(8)
-                        Note("PC에 표시된 코드를 넣고 질문을 선택하세요. 최근 질문 종류 최대 3개를 함께 보내요. 실제 API 모드에서는 Mistral이 예시를 처리하고 비용이 발생해요.")
+                        Note("PC에 표시된 연결 코드를 입력하세요. PC에는 코드와 선택한 질문의 종류만 보내요. 내 기록과 이전 질문은 보내지 않아요.")
+                        Gap(6)
+                        Note("PC에서 실제 모델을 켜면 Mistral이 예시에 맞는 안내를 고르고 API 비용이 들 수 있어요. 금액은 PC가 계산해요.")
                     }
                 }
                 messages.forEach { ExchangeCard(it, pending = false) }
@@ -188,12 +217,7 @@ private fun ExchangeCard(turn: Exchange, pending: Boolean) {
             .background(sky, RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp), color = blue, style = MaterialTheme.typography.bodyMedium)
         Panel(top = 14, bottom = 16) {
-            val source = when {
-                turn.source == DemoSource.MISTRAL -> "Mistral 5 Flash · 서버 계산 포함"
-                turn.source == DemoSource.MOCK -> "PC 서버 · 모의 응답"
-                pending -> "서버에 연결하는 중…"
-                else -> "기기에서 계산한 예시"
-            }
+            val source = turn.source?.label ?: if (pending) "서버에 연결하는 중…" else "기기에서 계산한 예시"
             Note(source, color = mint)
             turn.failure?.let {
                 Gap(6)

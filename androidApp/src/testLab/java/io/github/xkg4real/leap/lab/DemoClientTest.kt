@@ -45,6 +45,9 @@ class DemoClientTest {
                             .associate { it.substringBefore(':').lowercase() to it.substringAfter(':').trim() }
                         assertEquals("Bearer $pairing", headers["authorization"])
                         assertEquals("application/json", headers["content-type"])
+                        assertEquals("LEAP-Lab", headers["user-agent"])
+                        assertEquals("identity", headers["accept-encoding"])
+                        assertEquals("no-store", headers["cache-control"])
                         assertEquals(null, headers["cookie"])
                         val body = CharArray(headers.getValue("content-length").toInt()) { input.read().toChar() }
                         val response = "HTTP/1.1 $status Response\r\nContent-Type: $mime\r\n" +
@@ -55,33 +58,37 @@ class DemoClientTest {
                     }
                 }
                 request(DemoClient(listener.localPort, readTimeout))
-                assertEquals("""{"topic":"budget","history":["priority","cancel","budget"]}""", server.await())
+                assertEquals("""{"topic":"budget","history":[]}""", server.await())
             }
         }
     }
 
     private suspend fun DemoClient.ask(start: (DemoSource) -> Unit = {}, delta: (String) -> Unit = {}) {
-        val history = listOf(DemoTopic.CANCEL, DemoTopic.PRIORITY, DemoTopic.CANCEL, DemoTopic.BUDGET)
-        stream(pairing, DemoTopic.BUDGET, history, start, delta)
+        stream(pairing, DemoTopic.BUDGET, start, delta)
     }
 
-    @Test fun postsOnlyTopicIdsAndStreamsOnCallerContext() {
-        for (source in DemoSource.entries) {
-            serve(start.replace("mock", source.name.lowercase()) + delta + delta + done) { client ->
+    @Test fun postsOnlyCurrentTopicAndMapsPairedServerSourcesOnCallerContext() {
+        val labels = mapOf(
+            "mock" to "PC 서버 · 모의 응답",
+            "mistral" to "Mistral 5 Flash · 안내 선택",
+            "mistral-small" to "Mistral Small 4 · 안내 선택",
+        )
+        for ((id, label) in labels) {
+            serve(start.replace("mock", id) + delta + delta + done) { client ->
                 val caller = Thread.currentThread()
-                val received = mutableListOf<Any>()
+                val received = mutableListOf<String>()
                 client.ask(
-                    { assertSame(caller, Thread.currentThread()); received.add(it) },
+                    { assertSame(caller, Thread.currentThread()); received.add(it.label) },
                     { assertSame(caller, Thread.currentThread()); received.add(it) },
                 )
-                assertEquals(listOf(source, "예산\n", "예산\n"), received)
+                assertEquals(listOf(label, "예산\n", "예산\n"), received)
             }
         }
     }
 
     @Test fun invalidCredentialsNeverReachTransport() = runBlocking {
         for (invalid in listOf("", "0000123", "123456789", "1234567\n", "１２３４５６７８")) {
-            val result = runCatching { DemoClient().stream(invalid, DemoTopic.CANCEL, emptyList(), {}, {}) }
+            val result = runCatching { DemoClient().stream(invalid, DemoTopic.CANCEL, {}, {}) }
             assertEquals(DemoFailure.PAIRING, (result.exceptionOrNull() as? DemoException)?.reason)
         }
     }
@@ -94,12 +101,19 @@ class DemoClientTest {
     @Test fun rejectsMalformedTruncatedAndOversizedResponses() {
         for (body in listOf(
             delta + done, start + start + delta + done, start + done, start + delta,
+            start + delta + done + done, start + delta + done + delta,
             start.replace("mock", "other") + delta + done,
+            start.replace("mock", "mistral-small ") + delta + done,
             start + """{"type":"delta","text":1}""" + "\n" + done,
             start + """{"type":"delta","text":"a","text":"b"}""" + "\n" + done,
             start + delta.trim() + "{}\n" + done,
             start + delta.replace("예산", "\\u00XX") + done,
-            start + delta.replace("예산", "x".repeat(8193)) + done,
+            start + delta.replace("예산", "\\q") + done,
+            start + delta.replace("예산", "\\u202e") + done,
+            start + delta.replace("예산", "\\ud800") + done,
+            start + delta.replace("예산", "\\u0000") + done,
+            start + delta.replace("예산", " ") + done,
+            start + delta.replace("예산", "x".repeat(1024)).repeat(2) + done,
             start + "x".repeat(17_000),
         )) serve(body) { it.expect(DemoFailure.INVALID) }
         serve(start + delta + done, mime = "application/json") { it.expect(DemoFailure.INVALID) }

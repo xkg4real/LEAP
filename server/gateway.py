@@ -2,16 +2,15 @@ import asyncio
 from collections import deque
 import json
 import secrets
-import sys
 import time
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import StreamingResponse
-import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
-from .fixture import Topic, mock_tip, summary
-from .mistral import explain
+from .fixture import Topic, approved_tip, mock_tip, summary, tip_menu
+from .providers import Profile, TipProvider
+from .wire import parse_object
 
 HOSTS = {"127.0.0.1:8787", "localhost:8787", "10.0.2.2:8787"}
 BODY_LIMIT = 512
@@ -23,13 +22,6 @@ class Demo(BaseModel):
     history: list[Topic] = Field(max_length=3)
 
 
-def unique_keys(pairs):
-    obj = dict(pairs)
-    if len(obj) != len(pairs):
-        raise ValueError
-    return obj
-
-
 async def read_demo(request: Request) -> Demo:
     body = bytearray()
     async with asyncio.timeout(4):
@@ -37,7 +29,7 @@ async def read_demo(request: Request) -> Demo:
             if len(body) + len(chunk) > BODY_LIMIT:
                 raise OverflowError
             body.extend(chunk)
-    return Demo.model_validate(json.loads(body.decode("utf-8"), object_pairs_hook=unique_keys))
+    return Demo.model_validate(parse_object(body))
 
 
 def limited(times: deque, maximum: int, *, record: bool = True) -> bool:
@@ -55,7 +47,10 @@ def event(kind: str, **data) -> bytes:
     return (json.dumps({"type": kind, **data}, ensure_ascii=False) + "\n").encode()
 
 
-def create_app(code: str, *, api_key: str | None = None, transport: httpx.AsyncBaseTransport | None = None):
+def create_app(code: str, *, provider: TipProvider | None = None) -> FastAPI:
+    if provider is not None and not isinstance(provider.profile, Profile):
+        raise ValueError("허용되지 않은 모델입니다.")
+    source = provider.profile.source if provider is not None else "mock"
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
     failures, calls = deque(), deque()
     slots = asyncio.Semaphore(2)
@@ -76,22 +71,23 @@ def create_app(code: str, *, api_key: str | None = None, transport: httpx.AsyncB
         return {"status": "ok"}
 
     async def stream(demo: Demo):
-        yield event("start", source="mistral" if api_key else "mock")
-        if api_key:
+        yield event("start", source=source)
+        if provider is not None:
             try:
+                # No provider receives the request, pairing code, history or summary.
+                menu = tip_menu(demo.topic)
                 async with asyncio.timeout(45), slots:
-                    async for text in explain(demo.topic, demo.history, api_key, transport):
-                        yield event("delta", text=text)
-            except Exception as exc:
-                # Only the provider's numeric HTTP status is safe to log.
-                if isinstance(exc, httpx.HTTPStatusError):
-                    print(f"Mistral HTTP {exc.response.status_code}", file=sys.stderr)
+                    selection = await provider.choose(menu)
+                tip = approved_tip(demo.topic, selection)
+            except Exception:
+                # Credentials and provider responses must never reach a client or log.
                 yield event("error", code="upstream")
                 return
         else:
-            yield event("delta", text=summary(demo.topic))
-            await asyncio.sleep(0.08)
-            yield event("delta", text="\n\n" + mock_tip(demo.topic, demo.history))
+            tip = mock_tip(demo.topic, demo.history)
+        # No partial answer can escape if the upstream response is invalid.
+        yield event("delta", text=summary(demo.topic))
+        yield event("delta", text="\n\n" + tip)
         yield event("done")
 
     @app.post("/v1/demo")

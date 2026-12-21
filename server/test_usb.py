@@ -45,3 +45,15 @@ class UsbLauncherTest(unittest.TestCase):
         calls = self.invoke(fail_at="--no-rebind")
         self.assertIn("--no-rebind", calls[-1][0])
         self.assertFalse(any("--remove" in cmd or "server" in cmd for cmd, _ in calls))
+
+    def test_usb_forwards_the_selected_profile_only_to_the_server(self):
+        calls = self.invoke("--live", "--provider", "small")
+        self.assertEqual([cmd[1:] for cmd, key in calls if key],
+                         [["-m", "server", "--live", "--provider", "small"]])
+
+    def test_invalid_profiles_fail_before_installation_or_usb_commands(self):
+        for flags in [["--provider", "small"], ["--live", "--provider", "unknown"]]:
+            with patch("sys.argv", ["run_usb.py", *flags]), patch.object(subprocess, "run") as run, \
+                    redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                run_usb.main()
+            run.assert_not_called()

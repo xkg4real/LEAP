@@ -73,10 +73,6 @@ internal fun DetectionHome(c: Concept, linkedIds: Set<String> = emptySet()) {
             icon = choice?.merchantId ?: "shield", value = if (choice != null) "보기" else null, accent = true) {
             c.open(Page.INSIGHTS)
         }
-        if (choice != null) {
-            Gap(4)
-            Note(savingsAdvice(others, emptyList()), color = ink)
-        }
         if (!c.state.demo && c.state.bankPlans.isEmpty() && c.vm.bankEvents.isEmpty()) {
             Rule()
             LineItem("월급과 정기이체", "월급일, 적금 납입일, CMA 이체일 관리", icon = "income") {

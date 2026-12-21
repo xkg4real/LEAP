@@ -299,7 +299,7 @@ private fun BenefitDetails(c: Concept) {
 
 @Composable
 private fun More(c: Concept) {
-    Title("더보기", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+    Title("내 정보와 설정", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     Gap(6)
     Panel(top = 10) {
         if (c.state.demo) {
@@ -308,13 +308,13 @@ private fun More(c: Concept) {
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
         val synthetic = LocalContext.current.applicationContext is SyntheticDemo
         if (synthetic) {
-            LineItem("Mistral 5 Flash 체험", "가상 월급과 구독료로 질문하기", icon = "income") { c.open(Page.AI_DEMO) }
+            LineItem("AI 모델 체험", "가상 월급과 구독료로 질문하기", icon = "income") { c.open(Page.AI_DEMO) }
         }
         if ((!c.state.demo && !synthetic) || c.state.scenario == Scenario.DETECTION) {
             LineItem("결제 자동 감지", detectionSummary(c), icon = "receipt") { c.open(Page.INSIGHTS) }
         }
-        if (!c.state.demo) {
-            LineItem("혜택", "예시로만 체험할 수 있어요", icon = "gift") { c.open(Page.PERKS_INFO) }
+        LineItem("혜택", "예시로만 체험할 수 있어요", icon = "gift") {
+            c.open(if (c.state.demo) Page.PERKS else Page.PERKS_INFO)
         }
         LineItem("체험 시나리오", if (c.state.demo) c.state.scenario.label else "예시 내역으로 둘러보기",
             icon = "folder") { c.open(Page.SCENARIOS) }
@@ -493,15 +493,15 @@ private fun Privacy(c: Concept) {
     val synthetic = LocalContext.current.applicationContext is SyntheticDemo
     if (synthetic) {
         Gap(24)
-        Section("Mistral 체험은 예시만 사용해요")
+        Section("AI 모델 체험은 예시만 사용해요")
         Gap(8)
-        Note("연결 코드를 입력하고 질문을 고르면 개발 PC에 코드와 선택한 질문 종류, 직전 질문 종류를 최대 3개 보내요. 실제 API 모드에서는 PC가 만든 가상 내역과 예시 질문을 Mistral로 보내요. 이 앱은 금융 앱 알림을 수집하지 않아요.")
+        Note("연결한 개발 PC에 코드와 이번에 고른 질문 종류만 보내요. 외부 모델을 켜면 PC가 정해진 주제와 설명 문구만 모델에 보내요. 내 기록과 대화는 보내지 않아요. 이 앱은 금융 앱 알림을 수집하지 않아요.")
     }
     Gap(24)
     if (!c.state.demo) {
         Section("저장한 내역은 이 기기에서만 사용해요")
         Gap(8)
-        Note("직접 입력한 정기지출과 입출금 일정, 해지 기록은 암호화해 저장해요. 계좌를 연결하거나 실제 결제를 조회하지 않아요.")
+        Note("직접 입력한 정기지출과 입출금 일정, 목표와 해지 기록은 암호화해 저장해요. 계좌를 연결하거나 실제 결제를 조회하지 않아요.")
         Gap(20)
         if (!synthetic) {
             Section("결제 자동 감지는 직접 켤 수 있어요")

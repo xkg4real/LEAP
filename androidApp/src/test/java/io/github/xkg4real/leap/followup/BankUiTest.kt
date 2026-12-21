@@ -14,6 +14,8 @@ import io.github.xkg4real.leap.automation.PaymentIntake
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import io.github.xkg4real.leap.concept.ConceptModel
+import io.github.xkg4real.leap.concept.bottomTab
+import io.github.xkg4real.leap.concept.tapTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -67,6 +69,12 @@ class BankUiTest {
         rule.waitForIdle()
     }
 
+    private fun openBank() {
+        rule.tapTab("공간")
+        tap("입출금")
+        rule.onNode(bottomTab("공간")).assertIsSelected()
+    }
+
     private fun tapInFeed(matcher: SemanticsMatcher) {
         await(hasTestTag("bank-feed"))
         val node = rule.onNode(matcher)
@@ -83,7 +91,7 @@ class BankUiTest {
         rule.onNodeWithTag("expenseDay").performTextInput("15")
         tap("지출 저장")
         await(hasText("이번 달 정기지출"))
-        tap("입출금")
+        openBank()
         tapInFeed(hasText("일정 추가") and hasClickAction())
         rule.onNodeWithTag("bankAmount").performTextInput("3000000")
         rule.onNodeWithTag("bankDay").performTextInput("25")
@@ -93,7 +101,7 @@ class BankUiTest {
         tap("일정 저장")
         await(hasTestTag("bank-feed"))
         val before = ledger()
-        tap("기타")
+        rule.tapTab("내 정보")
         tap("AI에게 묻기")
         val input = rule.onNodeWithTag("assistant-input")
         input.performTextInput("OTP 543210")
@@ -111,8 +119,25 @@ class BankUiTest {
         assertEquals(before, ledger())
     }
 
+    @Test fun anUnsubmittedPlanSurvivesRecreationButNeverEntersTheLedger() {
+        openBank()
+        tapInFeed(hasText("일정 추가") and hasClickAction())
+        rule.onNodeWithTag("bankLabel").performTextReplacement("연습용 월급")
+        rule.onNodeWithTag("bankAmount").performTextReplacement("3141592")
+        rule.onNodeWithTag("bankDay").performTextReplacement("28")
+        rule.activityRule.scenario.recreate()
+        await(hasTestTag("bankAmount"))
+        rule.onNodeWithTag("bankLabel").assertTextContains("연습용 월급")
+        rule.onNodeWithTag("bankAmount").assertTextContains("3141592")
+        rule.onNodeWithTag("bankDay").assertTextContains("28")
+        assertTrue(ledger().bankPlans.isEmpty())
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        tapInFeed(hasText("일정 추가") and hasClickAction())
+        rule.onNodeWithText("3141592", substring = true).assertDoesNotExist()
+    }
+
     @Test fun manualSavingsPlanCanBeCheckedEditedAndDeletedWithoutEnablingDetection() {
-        tap("입출금")
+        openBank()
         tapInFeed(hasText("일정 추가") and hasClickAction())
         tap("적금")
         rule.onNodeWithTag("bankLabel").performTextReplacement("여행 적금")
@@ -144,7 +169,7 @@ class BankUiTest {
         // Launch a new activity, so the plan must come from the ledger, not the old ViewModel.
         rule.activityRule.scenario.close()
         ActivityScenario.launch(MainActivity::class.java).use {
-            tap("입출금")
+            openBank()
             tapInFeed(row)
             rule.onNodeWithTag("bankAmount").assertTextContains("600000")
             rule.onNode(hasText("이번 달 확인 완료") and isToggleable()).assertIsOn()
@@ -158,7 +183,7 @@ class BankUiTest {
     }
 
     @Test fun salaryNotificationBecomesAPlanOnlyAfterConfirmation() {
-        tap("입출금")
+        openBank()
         await(hasTestTag("bank-feed"))
         val source = "com.kakaobank.channel"
         DetectionStore.update(context) { it.copy(enabled = true, bankApps = setOf(source)) }
@@ -190,7 +215,7 @@ class BankUiTest {
     }
 
     @Test fun sampleCmaPairCanBeComparedWithLastMonthWithoutChangingTheLiveLedger() {
-        tap("입출금")
+        openBank()
         tapInFeed(hasText("예시 입출금 보기") and hasClickAction())
         tapInFeed(hasText("반복 후보 3건만 보기") and hasClickAction())
         rule.onAllNodes(hasText("일정 등록") and hasClickAction()).onFirst().performClick()
@@ -209,7 +234,7 @@ class BankUiTest {
     }
 
     @Test fun selectingAndRevokingABankDoesNotGrantCardConsent() {
-        tap("입출금")
+        openBank()
         tapInFeed(hasText("감지 설정") and hasClickAction())
         val bank = hasText("KB스타뱅킹") and isToggleable()
         await(bank)

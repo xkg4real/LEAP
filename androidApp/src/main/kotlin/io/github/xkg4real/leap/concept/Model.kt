@@ -69,6 +69,7 @@ internal data class ConceptUiState(
     val applied: Boolean = false,
     val exampleDetection: DetectionState = DetectionState(),
     val bankPlans: List<BankPlan> = emptyList(),
+    val goals: List<Goal> = emptyList(),
 ) {
     private val date = LocalDate.ofEpochDay(today)
     // 원장에는 제외한 일정과 원래 알림 선택도 남긴다. 해지 기록만으로 일정을 바꾸지 않는다.
@@ -202,7 +203,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             try {
                 val loaded = withContext(Dispatchers.IO) {
                     val ledger = FollowUpStore.read(context)
-                    liveState().copy(records = ledger.records, expenses = ledger.expenses, bankPlans = ledger.bankPlans,
+                    liveState().copy(records = ledger.records, expenses = ledger.expenses, bankPlans = ledger.bankPlans, goals = ledger.goals,
                         reminders = Reminders.enabled(context))
                 }
                 state = loaded.copy(mode = state.mode)
@@ -258,7 +259,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         }
         val context = requireNotNull(app)
         val preferencesChanged = next.reminders != state.reminders
-        val original = Ledger(state.records, state.expenses, state.bankPlans)
+        val original = Ledger(state.records, state.expenses, state.bankPlans, state.goals)
         saving = true
         viewModelScope.launch {
             try {
@@ -267,7 +268,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                         check(Reminders.setEnabled(context, next.reminders))
                         true
                     } else {
-                        FollowUpStore.writeIfCurrent(context, original, Ledger(next.records, next.expenses, next.bankPlans))
+                        FollowUpStore.writeIfCurrent(context, original, Ledger(next.records, next.expenses, next.bankPlans, next.goals))
                     }
                 }
                 if (!saved) {
@@ -290,6 +291,41 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         }
     }
 
+    fun saveGoal(goal: Goal, done: (undo: () -> Unit) -> Unit) {
+        val old = state.goals.find { it.id == goal.id }
+        if (goal.start != (old?.start ?: state.currentMonth) ||
+            old != null && (old.kind != goal.kind || old.history.keys.any { it > goal.deadline })) {
+            error = "기간과 기존 납입 기록을 확인해 주세요."
+            return
+        }
+        val updated = goal.copy(history = old?.history.orEmpty()).reconcile(state.currentMonth, state.bankPlans)
+        val goals = if (old == null) listOf(updated) + state.goals
+            else state.goals.map { if (it.id == goal.id) updated else it }
+        changeGoals(goals, "목표 저장", done)
+    }
+
+    fun deleteGoal(id: String, done: (undo: () -> Unit) -> Unit) {
+        changeGoals(state.goals.filterNot { it.id == id }, "목표 삭제", done)
+    }
+
+    private fun changeGoals(next: List<Goal>, event: String, done: (undo: () -> Unit) -> Unit) {
+        val previous = state.goals
+        val month = state.currentMonth
+        val demo = state.demo
+        commit(state.copy(goals = next), event) {
+            done {
+                // Discard stale snackbar actions after a reload, another write or a demo switch.
+                if (state.goals === next && state.demo == demo && state.currentMonth == month) {
+                    commit(state.copy(goals = previous), "목표 변경 되돌리기") {}
+                }
+            }
+        }
+    }
+
+    private fun withPlans(plans: List<BankPlan>) = state.copy(
+        bankPlans = plans, goals = state.goals.map { it.reconcile(state.currentMonth, plans) },
+    )
+
     fun saveBankPlan(plan: BankPlan, done: () -> Unit) {
         if (plan.eventId != null && state.bankPlans.none { it.id == plan.id && it.eventId == plan.eventId }) {
             val row = bankRows.find { it.event.id == plan.eventId }
@@ -299,11 +335,11 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             }
         }
         val plans = state.bankPlans.filterNot { it.id == plan.id } + plan
-        commit(state.copy(bankPlans = plans.sortedBy { it.day }), "입출금 일정 저장", done)
+        commit(withPlans(plans.sortedBy { it.day }), "입출금 일정 저장", done)
     }
 
     fun deleteBankPlan(id: String, done: () -> Unit) {
-        commit(state.copy(bankPlans = state.bankPlans.filterNot { it.id == id }), "입출금 일정 삭제", done)
+        commit(withPlans(state.bankPlans.filterNot { it.id == id }), "입출금 일정 삭제", done)
     }
 
     fun saveExpense(expense: Expense, done: () -> Unit) {

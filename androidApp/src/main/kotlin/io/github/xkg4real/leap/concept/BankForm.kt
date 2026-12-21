@@ -8,8 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,40 +21,37 @@ import io.github.xkg4real.leap.assistant.PrivateInput
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.bankSources
-import java.time.LocalDate
 import java.util.UUID
-
-// Do not retain rejected labels in the Activity saved-state bundle.
-private val labelSaver = Saver<String, String>(
-    save = { it.takeUnless(PrivateInput::mayContainSecret) },
-    restore = { it },
-)
 
 @Composable
 internal fun BankForm(c: Concept) {
     val id = c.route.id
+    val preset = BankKind.entries.find { id == "new:${it.name}" }
     val match = c.vm.bankRows.find { id == "match:${it.event.id}" }
-    val matchingId = rememberSaveable(id) { match?.similar?.id.orEmpty() }
-    val existing = if (match != null) match.similar?.takeIf { it.id == matchingId }
+    val retained = c.route.draft.bank
+    // A refreshed notification must never redirect edits to a different plan.
+    val existing = if (match != null) match.similar?.takeIf { retained == null || it.id == retained.planId }
         else c.state.bankPlans.find { id == "plan:${it.id}" }
     val row = c.vm.bankRows.find { id == "event:${it.event.id}" }
     val event = row?.event
     Gap(18)
-    if (id.isNotEmpty() && existing == null && (event == null || row.linked != null)) {
+    if (id.isNotEmpty() && preset == null && existing == null && (event == null || row.linked != null)) {
         Title("일정이나 알림이 변경됐어요")
         Gap(12)
         Secondary("돌아가기", onClick = c::back)
         return
     }
     val month = c.state.currentMonth.toString()
-    var kind by rememberSaveable(id) { mutableStateOf(existing?.kind ?: event?.kind ?: BankKind.SALARY) }
-    var label by rememberSaveable(id, stateSaver = labelSaver) { mutableStateOf(existing?.label.orEmpty()) }
-    var amountText by rememberSaveable(id) { mutableStateOf((existing?.amount ?: event?.amount)?.toString().orEmpty()) }
-    val initialDay = existing?.day ?: event?.let { LocalDate.ofEpochDay(it.day).dayOfMonth }
-    var dayText by rememberSaveable(id) { mutableStateOf(initialDay?.toString().orEmpty()) }
-    var checked by rememberSaveable(id, month) { mutableStateOf(existing?.checkedMonth == month) }
-    var remind by rememberSaveable(id) { mutableStateOf(existing?.remind ?: false) }
-    var deleting by rememberSaveable(id) { mutableStateOf(false) }
+    val draft = retained ?: BankDraft(existing, event, preset).also { c.route.draft.bank = it }
+    var kind by draft.kind
+    var label by draft.label
+    var amountText by draft.amount
+    var dayText by draft.day
+    var checkedMonth by draft.checkedMonth
+    val checked = checkedMonth == month
+    var remind by draft.remind
+    var deleting by draft.deleting
+    val linked = existing != null && c.state.goals.any { existing.id in it.planIds && c.state.currentMonth in it.start..it.deadline }
     val amount = amountText.toLongOrNull()?.takeIf { it in 1L..9_999_999_999L }
     val day = dayText.toIntOrNull()?.takeIf { it in 1..31 }
     val sensitiveLabel = PrivateInput.mayContainSecret(label)
@@ -100,12 +96,14 @@ internal fun BankForm(c: Concept) {
         }
     }
     Gap(16)
-    OutlinedTextField(
-        value = label, isError = sensitiveLabel, onValueChange = { if (it.length <= 24) label = it },
-        label = { Text("일정 이름 (선택)") }, placeholder = { Text(kind.title) },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), singleLine = true, enabled = !saving,
-        shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().testTag("bankLabel"),
-    )
+    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+        OutlinedTextField(
+            value = label, isError = sensitiveLabel, onValueChange = { if (it.length <= 24) label = it },
+            label = { Text("일정 이름 (선택)") }, placeholder = { Text(kind.title) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), singleLine = true, enabled = !saving,
+            shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().testTag("bankLabel"),
+        )
+    }
     Gap(6)
     if (sensitiveLabel) Text("번호와 이메일을 빼고 일정 이름을 적어 주세요.", color = MaterialTheme.colorScheme.error)
     else Note("계좌번호나 실명은 입력하지 마세요.")
@@ -123,10 +121,11 @@ internal fun BankForm(c: Concept) {
     Gap(10)
     ToggleRow("이번 달 확인 완료", "직접 확인하면 이번 달 알림은 건너뛰어요.", checked) {
         focus.clearFocus()
-        checked = it
+        checkedMonth = if (it) month else null
     }
+    if (linked) Note("금액이나 확인 상태를 바꾸면 연결한 목표의 이번 달 납입액도 다시 계산해요. 지난달까지의 기록은 유지돼요.")
     if (!c.state.demo) {
-        ToggleRow("매월 일정 알림", if (remind && !c.state.reminders) "기타에서 결제 알림을 켜세요."
+        ToggleRow("매월 일정 알림", if (remind && !c.state.reminders) "내 정보에서 결제 알림을 켜세요."
             else "예정일 오전 9시 무렵에 알려드려요.", remind) {
             focus.clearFocus()
             remind = it
@@ -140,7 +139,8 @@ internal fun BankForm(c: Concept) {
         if (deleting) AlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text("매월 일정을 삭제할까요?") },
-            text = { Text("일정과 알림 예약만 삭제해요. 실제 자동이체와 감지한 입출금 내역은 그대로예요.") },
+            text = { Text(if (linked) "일정과 알림 예약을 삭제하고 연결한 목표의 이번 달 납입액을 다시 계산해요. 지난달까지의 기록과 실제 자동이체는 그대로예요."
+                else "일정과 알림 예약만 삭제해요. 실제 자동이체와 감지한 입출금 내역은 그대로예요.") },
             confirmButton = { TextAction("삭제", danger = true) {
                 deleting = false
                 c.vm.deleteBankPlan(existing.id) { c.back() }

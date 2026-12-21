@@ -4,6 +4,8 @@ import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.ConceptUiState
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.Goal
+import io.github.xkg4real.leap.concept.GoalKind
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -77,6 +79,30 @@ class LedgerTest {
             FollowUpStore.save(context, emptyList())
             assertEquals(combined.copy(records = emptyList()), FollowUpStore.read(context))
         }
+    }
+
+    @Test fun goalsUpgradeExistingLedgersAndKeepHistoryThroughUnrelatedEdits() {
+        val start = YearMonth.of(2026, 12)
+        val plan = BankPlan("cma", BankKind.CMA, "여행", 300_000L, 20, checkedMonth = "2027-01")
+        val before = Ledger(listOf(record), expenses, listOf(plan))
+        FollowUpStore.write(context, before)
+        val goal = Goal("holiday", "휴가 자금", GoalKind.COMBINED, 10_000_000_000L, start, start.plusMonths(8),
+            setOf(plan.id), mapOf(start to 150_000L, start.plusMonths(1) to plan.amount))
+        val after = before.copy(goals = listOf(goal))
+        assertTrue(FollowUpStore.writeIfCurrent(context, before, after))
+        assertEquals(after, FollowUpStore.read(context))
+        val encrypted = file.readBytes().decodeToString()
+        assertFalse(encrypted.contains(goal.title) || encrypted.contains(goal.id))
+        assertFalse(FollowUpStore.writeIfCurrent(context, before, before))
+        FollowUpStore.save(context, emptyList())
+        assertEquals(after.copy(records = emptyList()), FollowUpStore.read(context))
+        assertThrows(IllegalArgumentException::class.java) { after.copy(goals = listOf(goal, goal)) }
+        assertThrows(IllegalArgumentException::class.java) { after.copy(bankPlans = emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { after.copy(bankPlans = listOf(plan.copy(kind = BankKind.SALARY))) }
+        val cap = Goal("cap", "지출 관리", GoalKind.EXPENSE_CAP, 100_000L, start)
+        val onlyGoals = Ledger(emptyList(), emptyList(), goals = listOf(cap))
+        FollowUpStore.write(context, onlyGoals)
+        assertEquals(onlyGoals, FollowUpStore.read(context))
     }
 
     @Test fun duplicatePlanAndEventIdsAndInvalidMonthsAreRejected() {

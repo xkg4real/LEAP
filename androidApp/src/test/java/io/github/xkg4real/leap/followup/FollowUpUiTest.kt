@@ -27,6 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.LocalDate
+import java.time.YearMonth
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
@@ -277,11 +278,13 @@ class FollowUpUiTest {
         tap("확인 전으로 되돌리기")
         await("명세서 확인 필요")
         tap("결제 내역이 없어요")
-        await("결제 내역 없음")
+        await("확인 시점까지 청구 없음")
+        assertTrue(ledger().records.single().checkedAtMillis != null)
         tap("추가 결제가 있었어요")
         await("문의 초안")
         tap("확인 전으로 되돌리기")
         await("명세서 확인 필요")
+        assertEquals(null, ledger().records.single().checkedAtMillis)
         tap("날짜 및 알림 수정")
         tap("다음 결제 예정일")
         selectDate(today.plusDays(7))
@@ -300,6 +303,35 @@ class FollowUpUiTest {
         tap("해지 진행")
         rule.onNodeWithText("지금 확인할 해지 기록이 없어요.").assertExists()
         rule.onNodeWithText("ChatGPT").assertDoesNotExist()
+    }
+
+    @Test fun noChargeKeepsMatchingScheduleUnlessExplicitlyExcludedAndCanRestoreIt() {
+        saveDueToday()
+        back()
+        tap("정기지출 추가")
+        tap("항목 선택")
+        tap("ChatGPT")
+        rule.onNodeWithTag("expenseAmount").performTextInput("20000")
+        rule.onNodeWithTag("expenseDay").performTextInput("31")
+        tap("지출 저장")
+        await("이번 달 정기지출")
+        val original = ledger().expenses.single()
+        tap("구독")
+        tap("해지 진행")
+        tap("ChatGPT")
+        tap("결제 내역이 없어요")
+        await("다음 달부터 제외")
+        assertEquals(original, ledger().expenses.single())
+        tap("유지")
+        assertEquals(original, ledger().expenses.single())
+        tap("다시 선택")
+        tap("다음 달부터 제외")
+        await("일정 다시 포함")
+        assertEquals(original.copy(excludedFrom = YearMonth.now().plusMonths(1)), ledger().expenses.single())
+        tap("일정 다시 포함")
+        await("다음 달부터 제외")
+        assertEquals(original, ledger().expenses.single())
+        assertEquals(Outcome.NO_CHARGE, ledger().records.single().outcome)
     }
 
     @Test fun manualExpenseIsValidatedIncludedInAiAndEditableFromSubscriptions() {

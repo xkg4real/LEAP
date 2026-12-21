@@ -28,7 +28,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.followup.*
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
@@ -36,6 +38,8 @@ import kotlinx.coroutines.launch
 
 private val fullDate = DateTimeFormatter.ofPattern("yyyy년 M월 d일", Locale.KOREAN)
 private fun reviewDay(day: Long) = LocalDate.ofEpochDay(day).format(fullDate)
+private val fullTime = DateTimeFormatter.ofPattern("yyyy년 M월 d일 HH:mm", Locale.KOREAN)
+private fun reviewTime(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(fullTime)
 
 @Composable
 internal fun ServiceScreen(c: Concept) {
@@ -261,19 +265,17 @@ internal fun ReviewScreen(c: Concept) {
         Stage.DUE -> "명세서 확인 필요"
         Stage.UPCOMING -> "확인 예정"
         Stage.CHARGED -> "추가 결제 확인"
-        Stage.NO_CHARGE -> "결제 내역 없음"
+        Stage.NO_CHARGE -> "확인 시점까지 청구 없음"
         Stage.RESOLVED -> "문의 해결"
     }
     fun update(outcome: Outcome) {
-        val today = c.state.today
-        if ((outcome != Outcome.WAITING && today < record.requestedDay) ||
-            (outcome == Outcome.NO_CHARGE && today < record.dueDay)) {
+        val after = c.vm.reviewResult(record, outcome)
+        if (after == null) {
             c.feedback("휴대폰 날짜와 해지 신청일, 결제 예정일을 확인해 주세요.")
             return
         }
-        val after = record.recordResult(outcome, today)
         val message = when (outcome) {
-            Outcome.NO_CHARGE -> "결제 내역이 없다고 기록했어요."
+            Outcome.NO_CHARGE -> "지금까지 청구가 없다고 기록했어요."
             Outcome.CHARGED -> "추가 결제를 기록했어요."
             Outcome.RESOLVED -> "문의를 해결했다고 기록했어요."
             Outcome.WAITING -> "확인 전으로 되돌렸어요."
@@ -305,6 +307,9 @@ internal fun ReviewScreen(c: Concept) {
         }
     }
     Gap(12)
+    val lateApproval = if (stage == Stage.NO_CHARGE) {
+        c.vm.signals.firstOrNull { it.reviewId == record.id }?.payment
+    } else null
     when (stage) {
         Stage.DUE, Stage.UPCOMING -> {
             val due = stage == Stage.DUE
@@ -324,13 +329,23 @@ internal fun ReviewScreen(c: Concept) {
             Secondary("문의가 해결됐어요") { update(Outcome.RESOLVED) }
         }
         Stage.NO_CHARGE, Stage.RESOLVED -> {
-            Section(if (stage == Stage.NO_CHARGE) "명세서 확인을 마쳤어요" else "문의를 마쳤어요")
-            Gap(10)
-            Note("나중에 결제 내역을 발견하면 이 기록에서 다시 확인할 수 있어요.")
+            if (lateApproval != null) {
+                Section("확인 후 승인 알림이 왔어요")
+                Gap(10)
+                Note("${reviewTime(lateApproval.atMillis)} · ${won(lateApproval.amount)}")
+                Note("기존 기록은 그대로예요. 명세서에서 결제처와 이용 기간을 다시 확인해 주세요.")
+                Gap(18)
+                Primary("다시 확인해도 청구가 없어요") { update(Outcome.NO_CHARGE) }
+            } else {
+                Section(if (stage == Stage.NO_CHARGE) "명세서 확인을 마쳤어요" else "문의를 마쳤어요")
+                Gap(10)
+                Note("나중에 결제 내역을 발견하면 이 기록에서 다시 확인할 수 있어요.")
+            }
             Gap(18)
             Secondary("추가 결제가 있었어요") { update(Outcome.CHARGED) }
         }
     }
+    if (stage == Stage.NO_CHARGE && lateApproval == null) RecurringChoice(c, record)
     if (record.outcome != Outcome.WAITING) {
         TextAction("확인 전으로 되돌리기") { update(Outcome.WAITING) }
     }
@@ -352,7 +367,7 @@ internal fun ReviewScreen(c: Concept) {
         ReviewInfo("결제일 알림", reminder)
         TextAction("날짜 및 알림 수정") { c.open(Page.FORM, record.id) }
     } else {
-        ReviewInfo("직접 확인한 날", reviewDay(checked))
+        ReviewInfo("직접 확인한 때", record.checkedAtMillis?.let(::reviewTime) ?: reviewDay(checked))
     }
     Gap(12)
     Rule()
@@ -376,6 +391,45 @@ internal fun ReviewScreen(c: Concept) {
             },
             dismissButton = { TextAction("취소") { deleting = false } },
         )
+    }
+}
+
+@Composable
+private fun RecurringChoice(c: Concept, record: FollowUp) {
+    if (c.state.demo && c.state.scenario != Scenario.DETECTION) return
+    val item = c.state.expenses.find { !it.fixed && it.id == record.serviceId } ?: return
+    val excluded = item.excludedFrom
+    var kept by rememberSaveable(record.id, excluded) { mutableStateOf(false) }
+    Gap(16)
+    Panel {
+        Section("${item.name} 정기지출")
+        Gap(6)
+        Note("매월 ${item.day}일 · ${won(item.amount)}")
+        Gap(10)
+        when {
+            excluded != null -> {
+                Note("${excluded.year}년 ${excluded.monthValue}월부터 합계와 알림에서 제외돼요.")
+                TextAction("일정 다시 포함") {
+                    c.vm.saveExpense(item.copy(excludedFrom = null)) {
+                        c.feedback("정기지출 일정과 기존 알림 설정을 복원했어요.")
+                    }
+                }
+            }
+            kept -> {
+                Note("매월 일정과 알림 설정을 유지해요.")
+                TextAction("다시 선택") { kept = false }
+            }
+            else -> {
+                Note("제외하면 다음 달부터 LEAP의 합계와 매월 알림에서 빠져요. 이번 달 일정과 실제 구독은 그대로예요.")
+                Gap(12)
+                Secondary("다음 달부터 제외", enabled = !c.vm.saving) {
+                    c.vm.saveExpense(item.copy(excludedFrom = c.state.currentMonth.plusMonths(1))) {
+                        c.feedback("다음 달부터 ${item.name} 일정을 제외해요.")
+                    }
+                }
+                TextAction("유지") { if (!c.vm.saving) kept = true }
+            }
+        }
     }
 }
 

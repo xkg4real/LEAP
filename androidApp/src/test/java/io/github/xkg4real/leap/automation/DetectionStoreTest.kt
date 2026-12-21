@@ -21,6 +21,7 @@ import java.security.KeyStore
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 35], qualifiers = "ko-rKR")
@@ -54,6 +55,35 @@ class DetectionStoreTest {
         DetectionStore.update(context) { it.copy() }
         assertArrayEquals(encrypted, file.readBytes())
         assertEquals(start + 1, DetectionStore.changes.value)
+    }
+
+    @Test fun v1PaymentConsentSurvivesUpgradeWithoutEnablingBankEvents() {
+        val source = "com.kakaobank.channel"
+        DetectionStore.update(context) { it.copy(enabled = true, sources = setOf(source)) }
+        val legacy = """
+            {"version":1,"enabled":true,"sources":["com.kakaobank.channel"],
+             "payments":[{"id":"payment-1","merchant":"netflix","amount":13500,
+                          "day":20000,"at":1728000000000,"cancelled":false}],
+             "dismissed":["RECURRING:payment-1:"]}
+        """.trimIndent()
+        val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, keys.getKey("leap.detection.v1", null))
+        file.writeBytes(cipher.iv + cipher.doFinal(legacy.encodeToByteArray()))
+
+        val old = sample.copy(sources = setOf(source), payments = listOf(payment))
+        assertEquals(old, DetectionStore.read(context))
+        val event = BankEvent("bank-event", source, BankKind.DEPOSIT, 3_250_000_000L, payment.day,
+            payment.atMillis + 1, true)
+        val expected = old.copy(bankApps = setOf(source), bankEvents = listOf(event))
+        DetectionStore.update(context) { it.copy(bankApps = setOf(source), bankEvents = listOf(event)) }
+        assertEquals(expected, DetectionStore.read(context))
+        val ciphertext = file.readBytes().decodeToString()
+        for (privateValue in listOf(source, event.id, event.kind.name, event.amount.toString())) {
+            assertFalse(ciphertext.contains(privateValue))
+        }
+        DetectionStore.clear(context)
+        assertEquals(DetectionState(), DetectionStore.read(context))
     }
 
     @Test fun listenerAndScreenCannotOverwriteEachOthersChanges() {

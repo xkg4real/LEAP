@@ -26,6 +26,32 @@ object IntentModel {
         return classifier.nearest(text)
     }
 
+    // A similar sentence is enough to suggest a topic, never to infer "all merchants".
+    // Require every part of a financial question to be understood, even without spaces.
+    fun supportsScope(question: String): Boolean {
+        if (question.length > MAX_LENGTH) return false
+        val text = normalize(question)
+        val covered = BooleanArray(text.length + 1)
+        covered[0] = true
+        for (start in text.indices) {
+            if (!covered[start]) continue
+            for (word in scopeWords[text[start]].orEmpty()) {
+                if (text.startsWith(word, start)) covered[start + word.length] = true
+            }
+        }
+        return covered.last()
+    }
+
+    private val scopeWords by lazy {
+        val words = examples().filterKeys { it != UNKNOWN && it != HELP }.values.flatten().flatMap { it.split(' ') }
+        val variants = listOf(
+            "은", "는", "이", "가", "을", "를", "에", "에서", "만", "의", "도", "랑", "과", "와", "요", "죠", "지",
+            "지난달", "이달", "전체", "모든", "모두", "제가", "좀", "있을까", "있나요", "돼", "거야", "변동",
+            "남았어", "취소하나요", "해야", "청구", "만들어줘", "전기요금", "얼마지", "얼마인가요", "알려줄래",
+        )
+        (words + variants + endings).distinct().groupBy { it.first() }
+    }
+
     // 정보 안내 범위를 벗어나는 실행 요청과 투자 판단은 유사도가 높아도 답변하지 않는다.
     private val unsupported = listOf(
         "주식", "주가", "종목", "투자", "코인", "비트코인", "매매", "매수", "매도", "수익률", "증권",
@@ -49,10 +75,16 @@ object IntentModel {
         "알려주세요", "알려줄래", "알려줘", "보여주세요", "보여줄래", "보여줘", "궁금해요", "궁금해",
         "하고싶어요", "하고싶어", "도와줘",
     )
-    private val services = listOf(
-        "챗지피티", "챗gpt", "chatgpt", "클로드", "claude", "넷플릭스", "netflix",
-        "유튜브", "youtube", "스포티파이", "spotify", "프리미엄", "premium",
+    val serviceAliases = mapOf(
+        "chatgpt" to listOf("chatgpt", "챗gpt", "챗지피티"),
+        "claude" to listOf("claude", "클로드"),
+        "netflix" to listOf("넷플릭스", "netflix"),
+        "youtube" to listOf("youtube", "유튜브"),
+        "spotify" to listOf("spotify", "스포티파이"),
     )
+    private val services = serviceAliases.values.flatten().flatMap {
+        listOf(it + "프리미엄", it + "premium", it)
+    }
 
     // 음절 2~3개 단위의 이진 TF. 같은 표현을 반복해도 그 단어의 가중치가 커지지 않는다.
     private fun features(text: String): Set<String> = buildSet {
@@ -98,7 +130,7 @@ object IntentModel {
         TOTAL to listOf(
             "이번 달 정기지출 합계", "이번 달 총 지출 얼마야", "한 달에 총 얼마 나가", "이번 달 얼마나 써",
             "이번 달 얼마야", "월 지출 내역", "정기 지출은 얼마", "총 얼마야", "매달 나가는 돈",
-            "정기지출", "총액", "이번 달 총액은", "다 합쳐서 얼마",
+            "정기지출", "총액", "이번 달 총액은", "다 합쳐서 얼마", "전체 합계",
             "이번 달 나갈 돈이랑 쓴 돈", "한 달 지출 요약", "구독료랑 고정비 합치면 얼마", "이번 달 지출 보여줘",
         ),
         PAID to listOf(

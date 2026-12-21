@@ -4,22 +4,38 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.Expense
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileNotFoundException
 import java.security.KeyStore
+import java.time.YearMonth
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal data class Ledger(val records: List<FollowUp>, val expenses: List<Expense>) {
+private val bankMonth = Regex("[0-9]{4}-(0[1-9]|1[0-2])")
+
+internal data class Ledger(
+    val records: List<FollowUp>,
+    val expenses: List<Expense>,
+    val bankPlans: List<BankPlan> = emptyList(),
+) {
     init {
         require(records.distinctBy { it.id }.size == records.size)
         require(expenses.distinctBy { it.id }.size == expenses.size)
         require(expenses.size <= 8 && expenses.all { it.amount in 1..100_000_000 && it.day in 1..31 })
+        val ids = mutableSetOf<String>()
+        val events = mutableSetOf<String>()
+        for (plan in bankPlans) {
+            require(ids.add(plan.id))
+            plan.eventId?.let { require(it.isNotBlank() && events.add(it)) }
+            plan.checkedMonth?.let { require(bankMonth.matches(it)) }
+        }
     }
 }
 
@@ -64,14 +80,29 @@ internal object FollowUpStore {
         val cipher = Cipher.getInstance(ALGORITHM)
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes, 0, IV_BYTES))
         val raw = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString()
-        // 0.2.0 saved a bare array. Reading it must not rewrite the file or replace its key.
-        val data = if (raw.startsWith("[")) null else JSONObject(raw).also { require(it.getInt("version") == 2) }
+        // 구형 배열과 v2 원장은 읽을 때 다시 쓰지 않는다. v3에는 확정한 은행 일정만 추가한다.
+        val data = if (raw.startsWith("[")) null else JSONObject(raw).also { require(it.getInt("version") in 2..3) }
         val entries = data?.getJSONArray("records") ?: JSONArray(raw)
         val costs = data?.getJSONArray("expenses") ?: JSONArray()
+        val plans = if (data != null && data.getInt("version") == 3) data.getJSONArray("bankPlans") else JSONArray()
+        val bankPlans = List(plans.length()) { index ->
+            val entry = plans.getJSONObject(index)
+            BankPlan(
+                id = entry.getString("id"),
+                kind = BankKind.valueOf(entry.getString("kind")),
+                label = entry.getString("label"),
+                amount = entry.getLong("amount"),
+                day = entry.getInt("day"),
+                remind = entry.getBoolean("remind"),
+                eventId = if (entry.has("eventId")) entry.getString("eventId") else null,
+                checkedMonth = if (entry.has("checkedMonth")) entry.getString("checkedMonth") else null,
+            )
+        }
         val expenses = List(costs.length()) { index ->
             val entry = costs.getJSONObject(index)
             Expense(entry.getString("id"), entry.getString("name"), entry.getInt("amount"),
-                entry.getInt("day"), entry.getBoolean("fixed"), remind = entry.optBoolean("remind", false))
+                entry.getInt("day"), entry.getBoolean("fixed"), remind = entry.optBoolean("remind", false),
+                excludedFrom = if (entry.has("excludedFrom")) YearMonth.parse(entry.getString("excludedFrom")) else null)
         }
         val records = List(entries.length()) { index ->
             val entry = entries.getJSONObject(index)
@@ -84,9 +115,10 @@ internal object FollowUpStore {
                 remind = entry.getBoolean("remind"),
                 outcome = Outcome.valueOf(entry.getString("outcome")),
                 checkedDay = if (entry.has("checked")) entry.getLong("checked") else null,
+                checkedAtMillis = if (entry.has("checkedAt")) entry.getLong("checkedAt") else null,
             )
         }
-        return Ledger(records, expenses)
+        return Ledger(records, expenses, bankPlans)
     }
 
     @Synchronized
@@ -114,7 +146,8 @@ internal object FollowUpStore {
                     .put("due", record.dueDay)
                     .put("remind", record.remind)
                     .put("outcome", record.outcome.name)
-                    .put("checked", record.checkedDay),
+                    .put("checked", record.checkedDay)
+                    .put("checkedAt", record.checkedAtMillis),
             )
         }
         val file = file(context)
@@ -124,10 +157,24 @@ internal object FollowUpStore {
         val costs = JSONArray()
         for (item in ledger.expenses) {
             costs.put(JSONObject().put("id", item.id).put("name", item.name).put("amount", item.amount)
-                .put("day", item.day).put("fixed", item.fixed).put("remind", item.remind))
+                .put("day", item.day).put("fixed", item.fixed).put("remind", item.remind)
+                .put("excludedFrom", item.excludedFrom?.toString()))
         }
-        val payload = if (ledger.expenses.isEmpty()) entries.toString()
-            else JSONObject().put("version", 2).put("records", entries).put("expenses", costs).toString()
+        val plans = JSONArray()
+        for (plan in ledger.bankPlans) {
+            plans.put(
+                JSONObject().put("id", plan.id).put("kind", plan.kind.name).put("label", plan.label)
+                    .put("amount", plan.amount).put("day", plan.day).put("remind", plan.remind)
+                    .put("eventId", plan.eventId).put("checkedMonth", plan.checkedMonth),
+            )
+        }
+        val payload = when {
+            ledger.bankPlans.isNotEmpty() -> JSONObject().put("version", 3).put("records", entries)
+                .put("expenses", costs).put("bankPlans", plans).toString()
+            ledger.expenses.isNotEmpty() -> JSONObject().put("version", 2)
+                .put("records", entries).put("expenses", costs).toString()
+            else -> entries.toString()
+        }
         val encrypted = cipher.iv + cipher.doFinal(payload.encodeToByteArray())
         val output = file.startWrite()
         try {

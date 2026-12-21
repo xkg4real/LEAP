@@ -5,16 +5,20 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.assistant.DetectionAccess
 import io.github.xkg4real.leap.assistant.SampleCharge
 import io.github.xkg4real.leap.assistant.savingsAdvice
 import io.github.xkg4real.leap.automation.*
@@ -30,60 +34,154 @@ private fun hasAccess(): Boolean {
 }
 
 @Composable
-internal fun detectionSummary(c: Concept): String {
-    val count = c.vm.signals.size
-    return when {
-        c.state.demo -> "예시 알림 · 확인할 항목 ${count}건"
-        c.vm.detection.failed -> "감지 내역을 열 수 없어요"
-        count > 0 -> "확인할 항목 ${count}건"
-        !c.vm.journal.enabled -> "카드 알림으로 반복 지출 찾기"
-        !hasAccess() -> "알림 접근 허용이 필요해요"
-        else -> "금융 앱 ${c.vm.journal.sources.size}개 선택 · 새 알림부터 확인"
-    }
+internal fun detectionAccess(c: Concept, bank: Boolean = false): DetectionAccess = when {
+    c.state.demo -> DetectionAccess.READY
+    c.vm.detection.stopping || c.vm.detection.loading -> DetectionAccess.LOADING
+    c.vm.detection.failed -> DetectionAccess.FAILED
+    !c.vm.journal.enabled -> DetectionAccess.PAUSED
+    (if (bank) c.vm.journal.bankApps else c.vm.journal.sources).isEmpty() -> DetectionAccess.PAUSED
+    !hasAccess() -> DetectionAccess.PERMISSION
+    else -> DetectionAccess.READY
 }
 
 @Composable
-internal fun DetectionHome(c: Concept) {
-    if (c.state.demo && c.state.scenario != Scenario.DETECTION) return
-    val choice = c.vm.signals.firstOrNull()
-    Gap(12)
-    Panel(top = 8, bottom = if (choice == null) 8 else 16) {
-        LineItem("결제 자동 감지", detectionSummary(c), icon = choice?.merchantId ?: "shield",
-            value = if (choice != null) "보기" else null, accent = true) { c.open(Page.INSIGHTS) }
-        if (choice != null) {
-            Gap(4)
-            Note(savingsAdvice(c.vm.signals, emptyList()), color = ink)
+internal fun detectionSummary(c: Concept, count: Int = c.vm.signals.size, linked: Boolean = false): String {
+    val candidates = if (linked) "다른 결제 후보 ${count}건" else "확인할 항목 ${count}건"
+    val previous = if (count == 0) "" else if (linked) " · 이전 후보 중 다른 ${count}건" else " · 이전 후보 ${count}건"
+    return when (detectionAccess(c)) {
+        DetectionAccess.LOADING -> if (c.vm.detection.stopping) "중지 확인 중" else "감지 기록 확인 중"
+        DetectionAccess.FAILED -> if (c.vm.detection.stopFailed) "감지 중지 확인 필요" else "감지 기록 확인 필요"
+        DetectionAccess.PERMISSION -> "알림 접근 필요$previous"
+        DetectionAccess.PAUSED -> if (count == 0 && c.vm.journal.payments.isEmpty()) "카드 알림으로 반복 지출 찾기"
+            else "감지 중지$previous"
+        DetectionAccess.READY -> when {
+            c.state.demo -> "예시 알림 · $candidates"
+            count > 0 || linked -> candidates
+            else -> "금융 앱 ${c.vm.journal.sources.size}개 선택 · 새 알림부터 확인"
         }
     }
 }
 
 @Composable
-internal fun DetectionFeed(c: Concept) {
+internal fun DetectionHome(c: Concept, linkedIds: Set<String> = emptySet()) {
+    if (c.state.demo && c.state.scenario != Scenario.DETECTION) return
+    val others = c.vm.signals.filterNot { it.id in linkedIds }
+    val choice = others.firstOrNull()
+    Gap(12)
+    Panel(top = 8, bottom = if (choice == null) 8 else 16) {
+        LineItem("결제 자동 감지", detectionSummary(c, others.size, linkedIds.isNotEmpty()),
+            icon = choice?.merchantId ?: "shield", value = if (choice != null) "보기" else null, accent = true) {
+            c.open(Page.INSIGHTS)
+        }
+        if (choice != null) {
+            Gap(4)
+            Note(savingsAdvice(others, emptyList()), color = ink)
+        }
+        if (!c.state.demo && c.state.bankPlans.isEmpty() && c.vm.bankEvents.isEmpty()) {
+            Rule()
+            LineItem("월급과 정기이체", "월급일, 적금 납입일, CMA 이체일 관리", icon = "income") {
+                c.open(Page.BANK)
+            }
+        }
+    }
+}
+
+private val receiptTime = DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREA)
+private fun receivedAt(millis: Long): String =
+    receiptTime.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+
+@Composable
+internal fun DetectionFeed(c: Concept, modifier: Modifier) {
+    val journal = c.vm.journal
+    val signals = c.vm.signals
+    val access = detectionAccess(c)
+    val readable = access != DetectionAccess.FAILED && access != DetectionAccess.LOADING
+    val target = c.route.id
+    val payments = remember(journal.payments) { journal.payments.sortedByDescending { it.atMillis } }
+    LazyColumn(modifier.testTag("detection-feed"), contentPadding = PaddingValues(top = 6.dp, bottom = 18.dp)) {
+        item(key = "summary") {
+            Column {
+                if (target.isNotEmpty() && readable) {
+                    if (!c.state.demo && access != DetectionAccess.READY) Note(detectionSummary(c))
+                    val match = signals.find { it.id == target }
+                    if (match == null) Panel {
+                        Section("확인할 항목이 변경됐어요")
+                        Gap(8)
+                        Note("숨기거나 처리한 항목, 취소되거나 보관 기간이 지난 알림은 목록에서 사라질 수 있어요.")
+                    } else SignalCard(c, match)
+                    Gap(12)
+                    Secondary("모든 감지 내역 보기") { c.open(Page.INSIGHTS) }
+                } else {
+                    DetectionHeader(c, access)
+                    if (readable) {
+                        if (journal.dismissed.any { !it.startsWith("bank:") }) TextAction("숨긴 항목 다시 보기") { c.vm.restoreSignals() }
+                        if (signals.isNotEmpty()) {
+                            Gap(16)
+                            Note("알림으로 추정한 내역이에요. 직접 저장한 금액만 합계에 반영해요.", Modifier.padding(horizontal = 12.dp))
+                        }
+                    }
+                }
+            }
+        }
+        if (!readable || target.isNotEmpty()) return@LazyColumn
+        items(signals, key = { "signal-${it.id}" }) { signal ->
+            Column { Gap(12); SignalCard(c, signal) }
+        }
+        if (c.state.demo || payments.isEmpty()) item(key = "example") {
+            Column {
+                Gap(16)
+                if (c.state.demo) Secondary("내 기록으로 돌아가기") { c.resumeLive() }
+                else Secondary("예시 알림으로 체험하기") { c.reset(Scenario.DETECTION) }
+            }
+        }
+        if (payments.isNotEmpty()) {
+            item(key = "history") {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 16.dp)) {
+                    Section("최근 결제 알림")
+                    Gap(6)
+                    Note("수신 시각 기준 · 승인과 취소를 함께 표시해요.")
+                }
+            }
+            items(payments, key = { "receipt-${it.id}" }) { item ->
+                Box(Modifier.testTag("receipt-${item.id}").padding(bottom = 4.dp)) {
+                    Panel(top = 0, bottom = 0) {
+                        val label = if (item.cancelled) "취소" else "승인"
+                        LineItem(merchantName(item.merchantId), "${receivedAt(item.atMillis)} · $label",
+                            value = won(item.amount), icon = item.merchantId, valueColor = if (item.cancelled) muted else ink)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetectionHeader(c: Concept, access: DetectionAccess) {
     val controller = c.vm.detection
     val journal = c.vm.journal
     val signals = c.vm.signals
     val demo = c.state.demo
     val missed by PaymentListener.missed.collectAsState()
-    Gap(6)
     Panel(bottom = 18) {
         if (demo) {
             Note("결제 감지 체험 · 예시 알림", color = mint)
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                val status = when {
-                    controller.failed -> "기록 확인 필요"
-                    !journal.enabled -> "자동 감지 꺼짐"
-                    !hasAccess() -> "알림 접근 꺼짐"
-                    else -> "금융 앱 ${journal.sources.size}개 선택"
+                val status = when (access) {
+                    DetectionAccess.PAUSED -> "결제 알림 감지 꺼짐"
+                    DetectionAccess.PERMISSION -> "알림 접근 꺼짐"
+                    DetectionAccess.READY -> "금융 앱 ${journal.sources.size}개 선택"
+                    else -> detectionSummary(c)
                 }
-                Note(status, Modifier.weight(1f), color = mint)
+                Note(status, Modifier.weight(1f), color = if (access == DetectionAccess.READY) mint else muted)
                 TextAction("감지 설정") { c.open(Page.DETECTION_SETTINGS) }
             }
         }
         Gap(8)
         when {
-            !demo && controller.failed -> {
-                Section("감지 내역을 읽지 못했어요")
+            access == DetectionAccess.LOADING -> Unit
+            access == DetectionAccess.FAILED -> {
+                Section(if (controller.stopFailed) "감지 중지를 확인해 주세요" else "감지 기록을 확인하지 못했어요")
                 Note("설정에서 다시 시도해 주세요. 직접 저장한 지출은 그대로예요.")
             }
             signals.isNotEmpty() -> {
@@ -91,7 +189,7 @@ internal fun DetectionFeed(c: Concept) {
                 Gap(12)
                 Rule()
                 Gap(8)
-                LineItem("AI 절약 제안", savingsAdvice(signals, emptyList()), icon = "chat") {
+                LineItem("AI 절약 제안", "결제 내역에서 절약할 방법 물어보기", icon = "chat") {
                     c.open(Page.ASSISTANT)
                 }
             }
@@ -99,18 +197,18 @@ internal fun DetectionFeed(c: Concept) {
                 Title("반복 결제와\n달라진 금액을 찾아요")
                 Gap(10)
                 Note("정기결제, 가격 인상, 중복 결제와 해지 후 재청구가 의심되면 이곳에 표시해요.")
-                if (!demo && (!journal.enabled || !hasAccess())) {
+                if (!demo && access != DetectionAccess.READY) {
                     Gap(16)
-                    Primary(if (!journal.enabled) "감지 시작하기" else "알림 접근 확인하기") {
+                    Primary(if (access == DetectionAccess.PAUSED) "감지 시작하기" else "알림 접근 확인하기") {
                         c.open(Page.DETECTION_SETTINGS)
                     }
                 }
             }
             else -> {
-                Title("새로 확인할 항목이 없어요")
+                Title(if (c.vm.hiddenSignals.isEmpty()) "새로 확인할 항목이 없어요" else "숨긴 후보가 ${c.vm.hiddenSignals.size}건 있어요")
                 Gap(10)
                 Note("감지한 알림만 확인해요. 알림이 없어도 실제 결제가 있을 수 있어요.")
-                if (c.state.expenses.isNotEmpty()) LineItem("AI 절약 제안",
+                if (c.state.activeExpenses.isNotEmpty()) LineItem("AI 절약 제안",
                     savingsAdvice(emptyList(), c.state.thisMonth.map {
                         SampleCharge(it.id, it.name, it.amount, it.day, it.fixed, it.previous)
                     }), icon = "chat") { c.open(Page.ASSISTANT) }
@@ -121,44 +219,6 @@ internal fun DetectionFeed(c: Concept) {
             Note("일부 알림을 처리하지 못했어요. 명세서도 함께 확인해 주세요.", color = danger)
         }
     }
-    if (signals.isNotEmpty()) {
-        Gap(16)
-        Note("알림으로 추정한 내역이에요. 직접 저장한 금액만 합계에 반영해요.", Modifier.padding(horizontal = 12.dp))
-        signals.forEach { signal ->
-            key(signal.id) {
-                Gap(12)
-                SignalCard(c, signal)
-            }
-        }
-    }
-    if (journal.dismissed.isNotEmpty()) {
-        Gap(8)
-        TextAction("숨긴 항목 다시 보기") { c.vm.restoreSignals() }
-    }
-    if (journal.payments.isNotEmpty()) {
-        Gap(16)
-        Panel {
-            Section("최근 결제 알림")
-            Gap(6)
-            Note("수신 시각 기준 · 승인과 취소를 함께 표시해요.")
-            var count by rememberSaveable { mutableIntStateOf(5) }
-            val format = remember { DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREA) }
-            journal.payments.sortedByDescending { it.atMillis }.take(count).forEach { item ->
-                val time = Instant.ofEpochMilli(item.atMillis).atZone(ZoneId.systemDefault())
-                val label = if (item.cancelled) "취소" else "승인"
-                LineItem(merchantName(item.merchantId), "${format.format(time)} · $label",
-                    value = won(item.amount), icon = item.merchantId, valueColor = if (item.cancelled) muted else ink)
-            }
-            if (count < journal.payments.size) TextAction("알림 더 보기") { count += 10 }
-        }
-    }
-    Gap(16)
-    if (demo) {
-        Secondary("내 기록으로 돌아가기") { c.resumeLive() }
-    } else if (journal.payments.isEmpty()) {
-        Secondary("예시 알림으로 체험하기") { c.reset(Scenario.DETECTION) }
-    }
-    Gap(18)
 }
 
 @Composable
@@ -175,15 +235,21 @@ private fun SignalCard(c: Concept, signal: Signal) {
     Panel(top = 10, bottom = 14) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Note(tag, Modifier.weight(1f), color = if (kind == SignalKind.RECURRING) mint else blue)
-            TextAction("숨기기") { c.vm.dismiss(signal) }
+            TextAction("숨기기", accessibilityLabel = "${merchantName(payment.merchantId)} $tag 숨기기") { c.vm.dismiss(signal) }
         }
         LineItem(merchantName(payment.merchantId), date(payment.day), won(payment.amount), icon = payment.merchantId)
         val detail = when (kind) {
-            SignalKind.RECHARGE -> "해지 신청 후 예정일 무렵에 승인 알림이 왔어요. 이용 기간을 대조해 주세요."
+            SignalKind.RECHARGE -> {
+                val record = c.state.records.first { it.id == signal.reviewId }
+                "${date(record.requestedDay)} 해지 신청 · ${date(record.dueDay)} 결제 예정\n" +
+                    "${receivedAt(payment.atMillis)} 승인 알림을 받았어요. 명세서의 이용 기간을 대조해 주세요."
+            }
             SignalKind.DUPLICATE -> "24시간 안에 같은 금액의 승인 알림이 두 번 왔어요. 명세서에서 실제 청구 횟수를 확인하세요."
             SignalKind.INCREASE -> {
                 val prior = requireNotNull(signal.previousAmount)
-                "직전 ${won(prior)}보다 ${won(payment.amount - prior)} 늘었어요. 요금제나 할인 기간이 바뀌었는지 확인해 보세요."
+                "${receivedAt(requireNotNull(signal.earlierMillis))} · ${won(prior)}\n" +
+                    "${receivedAt(payment.atMillis)} · ${won(payment.amount)}\n" +
+                    "${won(payment.amount - prior)} 늘었어요. 요금제나 할인 기간이 바뀌었는지 확인해 보세요."
             }
             SignalKind.RECURRING -> "한 달 간격으로 ${signal.count}회 승인 알림이 왔어요. 매달 나가는 돈인지 확인해 보세요."
         }
@@ -196,10 +262,8 @@ private fun SignalCard(c: Concept, signal: Signal) {
             SignalKind.DUPLICATE -> {
                 var compare by rememberSaveable(signal.id) { mutableStateOf(false) }
                 if (compare) {
-                    val format = DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREA)
                     for (time in listOfNotNull(signal.earlierMillis, payment.atMillis)) {
-                        val date = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
-                        LineItem(format.format(date), "알림 수신", won(payment.amount), icon = "history")
+                        LineItem(receivedAt(time), "알림 수신", won(payment.amount), icon = "history")
                     }
                 }
                 Secondary(if (compare) "접기" else "승인 시각 비교") { compare = !compare }
@@ -213,75 +277,145 @@ private fun SignalCard(c: Concept, signal: Signal) {
 
 @Composable
 internal fun DetectionSettings(c: Concept) {
+    if (!c.state.demo && LocalContext.current.applicationContext is SyntheticDemo) {
+        Panel {
+            Section("AI 체험판에서는 알림을 읽지 않아요")
+            Gap(8)
+            Note("실제 결제와 입출금 감지는 인터넷 권한이 없는 LEAP 체험판에서 이용할 수 있어요.")
+        }
+        return
+    }
     if (c.state.demo) return
     val control = c.vm.detection
     val data = control.data
-    val context = LocalContext.current
     val granted = hasAccess()
+    val bank = c.route.page == Page.BANK_SETTINGS
+    val count = (data.sources + data.bankApps).size
+    val switch = if (bank) "자동 감지" else "결제 자동 감지"
     var confirm by rememberSaveable { mutableStateOf(false) }
+    val waiting = data.enabled && !granted
+    val unavailable = control.stopping || control.loading || control.failed
     Gap(6)
     Panel(bottom = 16) {
-        Section("읽을 알림을 직접 선택해요")
+        Section(if (bank) "입출금 알림을 직접 선택해요" else "읽을 알림을 직접 선택해요")
+        if (bank || data.bankApps.isNotEmpty()) {
+            Gap(6)
+            Note("결제 앱 ${data.sources.size}개 · 입출금 앱 ${data.bankApps.size}개\n자동 감지 스위치는 두 목록에 함께 적용돼요.")
+        }
         Gap(8)
-        Note("Android의 알림 접근은 여러 앱에 적용돼요. LEAP은 아래에서 선택한 금융 앱의 새 결제 알림만 분석해요.")
+        when {
+            control.stopping || control.loading -> Note(detectionSummary(c))
+            control.failed -> {
+                val error = when {
+                    control.needsConfirmation -> "이전 감지 설정을 다시 확인해야 해요. ‘다시 시도’로 감지를 끈 뒤 원하면 다시 켜 주세요. 기존 기록은 유지돼요."
+                    control.stopFailed -> "중지하지 못했어요. Android 알림 접근을 해제한 뒤 다시 시도해 주세요."
+                    else -> "감지 기록을 열거나 저장하지 못했어요. 기기 잠금과 저장 공간을 확인해 주세요."
+                }
+                Note(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = danger)
+                TextAction("다시 시도") { control.retry() }
+                OpenAccessSettings(c)
+            }
+            waiting -> {
+                Section("알림 접근을 기다리고 있어요")
+                Gap(6)
+                Note("선택한 앱 ${count}개 · 휴대폰 설정에서 ‘LEAP 결제 자동 감지’를 허용한 뒤 도착한 새 알림부터 확인해요.")
+                Gap(12)
+                OpenAccessSettings(c)
+                TextAction("감지 요청 취소") { control.enable(false) }
+            }
+            data.enabled -> {
+                ToggleRow(switch, "선택한 앱 ${count}개 · 알림 접근 허용됨", true) { control.enable(false) }
+                OpenAccessSettings(c)
+            }
+            else -> {
+                Note(if (count == 0) "먼저 아래에서 사용 중인 금융 앱을 골라 주세요."
+                    else "선택한 앱 ${count}개 · 수집 범위를 확인한 뒤 감지를 켜 주세요.")
+                if (granted) {
+                    Note("앱 안의 감지는 꺼져 있어요. Android 알림 접근도 해제할 수 있어요.")
+                    Gap(12)
+                    OpenAccessSettings(c)
+                }
+            }
+        }
+    }
+    if (!unavailable) {
         Gap(12)
-        Note("서비스, 금액, 수신 시각과 취소 여부를 기기에 암호화해 보관해요. 원문은 저장하거나 전송하지 않아요.")
-        Gap(8)
-        Rule()
-        ToggleRow("결제 자동 감지", if (data.sources.isEmpty()) "먼저 아래에서 금융 앱을 골라 주세요."
-            else "선택한 앱 ${data.sources.size}개 · ${if (granted) "알림 접근 허용됨" else "알림 접근 필요"}", data.enabled) {
-            if (data.sources.isEmpty()) c.feedback("감지할 앱을 먼저 선택해 주세요.")
-            else if (!control.failed) control.enable(it)
-        }
-        if (data.enabled || granted) {
-            if (!granted) Note("휴대폰 설정에서 ‘LEAP 결제 자동 감지’를 허용하면 시작해요.", color = blue)
-            else if (!data.enabled) Note("앱 안의 감지는 꺼져 있어요. 휴대폰의 접근 권한도 아래에서 해제할 수 있어요.")
-            Gap(12)
-            Secondary("알림 접근 설정 열기") {
-                val screens = buildList {
-                    if (Build.VERSION.SDK_INT >= 30) add(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-                        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listenerComponent(context).flattenToString()))
-                    add(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        if (bank) {
+            Panel {
+                Section("은행·증권 앱 선택")
+                Gap(6)
+                Note("선택한 앱에서 새 원화 입출금 알림을 읽어요. 급여, 적금, CMA 외에 일반 입출금도 포함돼요. 자동 감지 중이라면 선택한 즉시 적용돼요.")
+                Gap(8)
+                Note("원문, 계좌번호, 상대방 이름과 잔액은 저장하지 않아요. 종류·방향·금액·시각·출처를 기기에 암호화해 결제와 합쳐 최대 90일·500건 보관해요.")
+                bankSources.forEach { (source, label) ->
+                    ToggleRow(label, null, source in data.bankApps) { control.selectBank(source, it) }
                 }
-                val opened = screens.any {
-                    try { context.startActivity(it); true }
-                    catch (_: ActivityNotFoundException) { false }
-                    catch (_: SecurityException) { false }
-                }
-                if (!opened) c.feedback("휴대폰 설정에서 ‘알림 접근’을 검색해 주세요.")
+            }
+        } else Panel {
+            Section("금융 앱 선택")
+            Gap(6)
+            Note("설치 목록은 조회하지 않아요. 선택한 앱의 새 결제 알림만 분석해요.")
+            paymentSources.forEach { (source, label) ->
+                ToggleRow(label, null, source in data.sources) { control.select(source, it) }
+            }
+            Rule()
+            LineItem("은행 입출금 알림", "별도 선택 · ${data.bankApps.size}개", icon = "bank") {
+                c.open(Page.BANK_SETTINGS)
             }
         }
-        if (control.failed) {
-            Note("감지 기록을 열거나 저장하지 못했어요. 기기 잠금과 저장 공간을 확인해 주세요.",
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = danger)
-            TextAction("다시 시도") { control.retry() }
-        }
-    }
-    Gap(12)
-    Panel {
-        Section("금융 앱 선택")
-        Gap(6)
-        Note("사용 중인 앱만 선택하세요. 설치 목록은 조회하지 않아요.")
-        paymentSources.forEach { (source, label) ->
-            ToggleRow(label, null, source in data.sources) {
-                if (!control.failed) control.select(source, it)
+        Gap(12)
+        Panel(bottom = 16) {
+            Section("수집 범위와 보관 기간")
+            Gap(8)
+            if (bank) Note("입출금 종류, 방향, 금액, 수신 시각과 출처 앱을 저장해요. 실제 이체를 실행하지 않아요.")
+            else Note("ChatGPT, Claude, YouTube, 넷플릭스, Spotify, 통신비, 전기요금, 보험료 중 서비스와 금액이 분명한 원화 알림을 처리해요.")
+            Gap(8)
+            Note("결제와 입출금 내역은 기기에 암호화해 합쳐서 최대 90일·500건 보관해요. 앱 실행과 알림 수신 때 정리해요. 원문은 저장하거나 전송하지 않아요.")
+            Gap(8)
+            Note("Android 알림 접근은 여러 앱에 적용돼요. 감지를 꺼도 기존 기록은 남아요.")
+            if (!data.enabled && !bank) {
+                Gap(12)
+                Rule()
+                ToggleRow(switch, if (granted) "알림 접근 허용됨" else "켜려면 Android 알림 접근이 필요해요", false) {
+                    if (count == 0) c.feedback("감지할 앱을 먼저 선택해 주세요.")
+                    else control.enable(true)
+                }
             }
         }
     }
-    Gap(12)
-    Panel {
-        Section("감지 내역 관리")
-        Gap(8)
-        Note("최근 90일 안의 알림을 최대 500건 보관하고 앱 실행과 수신 시 정리해요. 감지를 꺼도 기존 기록은 남아요.")
-        Gap(10)
-        Note("지원 항목은 ChatGPT, Claude, YouTube, 넷플릭스, Spotify, 통신비, 전기요금, 보험료예요. 금액과 서비스가 분명한 원화 알림만 처리해요.")
+    if (bank && !unavailable && !data.enabled && data.bankApps.isNotEmpty()) {
+        FixedAction {
+            ToggleRow(switch, if (granted) "허용한 앱 ${count}개에 적용해요" else "켜려면 Android 알림 접근이 필요해요", false) {
+                control.enable(true)
+            }
+        }
+    }
+    if (!control.loading && !control.stopping) {
         Gap(8)
         TextAction("감지 내역 삭제", danger = true) { confirm = true }
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text("감지 내역을 삭제할까요?") },
-        text = { Text("자동 감지를 끄고 앱 선택과 감지 내역을 모두 지워요. 직접 저장한 정기지출과 해지 기록은 유지돼요. 휴대폰의 알림 접근 권한은 설정에서 해제할 수 있어요.") },
+        text = { Text("자동 감지를 끄고 결제와 입출금의 앱 선택 및 감지 내역을 모두 지워요. 직접 저장한 일정과 해지 기록은 유지돼요. 휴대폰의 알림 접근 권한은 설정에서 해제할 수 있어요.") },
         confirmButton = { TextButton(onClick = { confirm = false; control.clear() }) { Text("삭제", color = danger) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("취소") } })
     Gap(20)
+}
+
+@Composable
+private fun OpenAccessSettings(c: Concept) {
+    val context = LocalContext.current
+    Secondary("알림 접근 설정 열기") {
+        val screens = buildList {
+            if (Build.VERSION.SDK_INT >= 30) add(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listenerComponent(context).flattenToString()))
+            add(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        val opened = screens.any {
+            try { context.startActivity(it); true }
+            catch (_: ActivityNotFoundException) { false }
+            catch (_: SecurityException) { false }
+        }
+        if (!opened) c.feedback("휴대폰 설정에서 ‘알림 접근’을 검색해 주세요.")
+    }
 }

@@ -1,11 +1,14 @@
 package io.github.xkg4real.leap.followup
 
 import android.app.Application
+import io.github.xkg4real.leap.automation.BankEvent
+import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.DetectionStore
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.PaymentDetector
 import io.github.xkg4real.leap.automation.PaymentIntake
 import io.github.xkg4real.leap.automation.SignalKind
+import io.github.xkg4real.leap.automation.retained
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import org.junit.After
@@ -24,6 +27,8 @@ import java.time.ZonedDateTime
 class PaymentIntakeTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val source = "com.kbcard.cxh.appcard"
+    private val bank = "com.kbstar.kbbank"
+    private val shared = "com.kakaobank.channel"
     private val now = ZonedDateTime.now()
     private val today = now.toLocalDate().toEpochDay()
 
@@ -44,12 +49,80 @@ class PaymentIntakeTest {
             assertFalse(PaymentIntake.accept(context, app) { error("Unexpected notification read") })
         }
         blocked("com.kakaobank.channel") // Known but not selected.
+        blocked(bank)
         val lookalike = "$source.other"
-        DetectionStore.update(context) { it.copy(sources = it.sources + lookalike) }
+        DetectionStore.update(context) {
+            it.copy(sources = it.sources + lookalike + bank, bankApps = setOf(lookalike))
+        }
         blocked(lookalike)
-        DetectionStore.update(context) { it.copy(enabled = false) }
+        blocked(bank) // A bank-only package in the payment set is not bank consent.
+        DetectionStore.update(context) { it.copy(enabled = false, bankApps = setOf(bank)) }
         blocked(source)
+        blocked(bank)
         assertTrue(DetectionStore.read(context).payments.isEmpty())
+    }
+
+    @Test fun bankOnlyConsentKeepsNormalizedSalaryOnceWithoutBodyBalanceOrKey() {
+        DetectionStore.update(context) { it.copy(sources = emptySet(), bankApps = setOf(bank)) }
+        val salary = receipt().copy(sourceApp = bank, title = "입출금 알림",
+            text = "합성테스트 급여 3,215,000원 입금 잔액 4,567,890원")
+        assertFalse(PaymentIntake.accept(context, source) { error("Card body was read") })
+        assertFalse(PaymentIntake.accept(context, bank, { false }) { error("Revoked bank body was read") })
+        assertFalse(PaymentIntake.accept(context, salary.copy(isGroupSummary = true)))
+        assertFalse(PaymentIntake.accept(context, salary.copy(isOngoing = true)))
+        assertFalse(PaymentIntake.accept(context, salary.copy(platform = Platform.IOS)))
+        assertFalse(PaymentIntake.accept(context, salary.copy(postedAtEpochMillis = now.minusDays(90).toInstant().toEpochMilli())))
+        assertTrue(PaymentIntake.accept(context, salary))
+        val revision = DetectionStore.changes.value
+        assertFalse(PaymentIntake.accept(context, salary))
+        assertEquals(revision, DetectionStore.changes.value)
+        val state = DetectionStore.read(context)
+        val event = state.bankEvents.single()
+        assertEquals(bank, event.source)
+        assertEquals(BankKind.SALARY, event.kind)
+        assertEquals(3_215_000L, event.amount)
+        assertTrue(event.incoming && state.payments.isEmpty())
+        val ciphertext = File(context.noBackupFilesDir, "detection.v1").readBytes().decodeToString()
+        for (text in listOfNotNull(salary.title, salary.key, "합성테스트", "4567890", "4,567,890")) {
+            assertFalse(state.toString().contains(text))
+            assertFalse(ciphertext.contains(text))
+        }
+        assertFalse(ciphertext.contains(bank))
+    }
+
+    @Test fun sharedPackageUsesOnlyConsentedParsersAndOneRecordPerNotification() {
+        val card = receipt().copy(sourceApp = shared)
+        val transfer = card.copy(key = "transfer", text = "자동이체 500,000원")
+        DetectionStore.update(context) { it.copy(sources = setOf(shared)) }
+        assertFalse(PaymentIntake.accept(context, transfer))
+        DetectionStore.update(context) { it.copy(sources = emptySet(), bankApps = setOf(shared)) }
+        assertFalse(PaymentIntake.accept(context, card))
+        assertTrue(PaymentIntake.accept(context, transfer))
+        DetectionStore.update(context) { it.copy(sources = setOf(shared)) }
+        assertFalse(PaymentIntake.accept(context, transfer.copy(text = card.text)))
+        val bill = card.copy(key = "bill", text = "전기요금 32,000원 출금완료")
+        assertTrue(PaymentIntake.accept(context, bill))
+        assertFalse(PaymentIntake.accept(context, bill))
+        val saved = DetectionStore.read(context)
+        assertEquals("power", saved.payments.single().merchantId)
+        val event = saved.bankEvents.single()
+        assertEquals(BankKind.TRANSFER, event.kind)
+        assertEquals(500_000L, event.amount)
+        assertFalse(event.incoming)
+    }
+
+    @Test fun oneCapacityAndAgeLimitAppliesToBothKindsOfNotificationsAndDismissals() {
+        val cards = List(251) { Payment("p-$it", "netflix", 10_000, today, 2L * it) }
+        val events = List(251) { BankEvent("b-$it", bank, BankKind.CMA, 30_000L, today, 2L * it + 1, true) }
+        val expired = events.last().copy(id = "expired", day = today - 90)
+        val saved = DetectionStore.read(context).copy(
+            payments = cards.reversed(),
+            bankEvents = events.reversed() + expired,
+            dismissed = setOf("bank:expired", "bank:b-0", "bank:b-1", "DUPLICATE:p-0:", "INCREASE:p-1:"),
+        ).retained(today)
+        assertEquals(cards.drop(1), saved.payments)
+        assertEquals(events.drop(1), saved.bankEvents)
+        assertEquals(setOf("bank:b-1", "INCREASE:p-1:"), saved.dismissed)
     }
 
     @Test fun invalidOrOutOfWindowNotificationsDoNotChangeStorage() {

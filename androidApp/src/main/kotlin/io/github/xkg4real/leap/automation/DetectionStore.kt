@@ -22,6 +22,8 @@ internal data class DetectionState(
     val sources: Set<String> = emptySet(),
     val payments: List<Payment> = emptyList(),
     val dismissed: Set<String> = emptySet(),
+    val bankApps: Set<String> = emptySet(),
+    val bankEvents: List<BankEvent> = emptyList(),
 )
 
 /** 수기 원장과 키·파일을 분리한다. 감지를 초기화해도 수기 기록은 유지된다. */
@@ -34,6 +36,46 @@ internal object DetectionStore {
     val changes: StateFlow<Long> = revision.asStateFlow()
 
     private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "detection.v1"))
+
+    // The listener runs in this process. Close the gate on the caller's thread,
+    // before waiting for either the IO dispatcher or an in-flight journal write.
+    @Volatile
+    var pauseRequested = false
+        private set
+
+    fun requestPause() { pauseRequested = true }
+
+    // A positive permit can be removed even on a full disk. An old enabled
+    // journal alone must never restart intake after an interrupted opt-out.
+    private fun permit(context: Context) = File(context.noBackupFilesDir, "detection.allowed")
+
+    fun missingPermit(context: Context, state: DetectionState) =
+        state.enabled && !permit(context).isFile
+
+    private fun grant(context: Context) {
+        val marker = permit(context)
+        check(marker.createNewFile() || marker.isFile)
+    }
+
+    // Still try the encrypted opt-out if the marker cannot be removed.
+    private fun revoke(context: Context): Boolean = try {
+        val marker = permit(context)
+        marker.delete() || !marker.exists()
+    } catch (_: SecurityException) {
+        false
+    }
+
+    @Synchronized
+    fun restrict(context: Context, transform: (DetectionState) -> DetectionState) {
+        requestPause()
+        val revoked = revoke(context)
+        val state = update(context, transform)
+        check(revoked)
+        // Removing one of several sources may leave other sources enabled.
+        if (state.enabled) grant(context)
+        // On any failure stay paused until the user retries the actual operation.
+        pauseRequested = false
+    }
 
     private fun keyStore() = KeyStore.getInstance(PROVIDER).apply { load(null) }
 
@@ -91,6 +133,7 @@ internal object DetectionStore {
         }
         // 일부 기기에서는 최종 파일 교체 실패가 로그에만 남는다.
         check(file.readFully().contentEquals(encrypted))
+        if (!before.enabled && after.enabled && !pauseRequested) grant(context)
         revision.value++
         return after
     }
@@ -98,6 +141,8 @@ internal object DetectionStore {
     /** 사용자가 삭제를 확인한 뒤에만 호출한다. 손상된 파일도 복호화 없이 지울 수 있다. */
     @Synchronized
     fun clear(context: Context) {
+        requestPause()
+        val revoked = revoke(context)
         val file = file(context)
         file.delete()
         check(!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists() &&
@@ -109,6 +154,8 @@ internal object DetectionStore {
             // 키 보관소가 일시적으로 잠겨도 화면은 삭제된 상태를 반영한다.
             revision.value++
         }
+        check(revoked)
+        pauseRequested = false
     }
 
     // 알림 객체, 원문, 발신자, 알림 키는 저장하지 않는다.
@@ -124,20 +171,38 @@ internal object DetectionStore {
                     .put("cancelled", item.cancelled),
             )
         }
-        return JSONObject().put("version", 1)
+        val bankEvents = JSONArray()
+        for (event in state.bankEvents) {
+            bankEvents.put(
+                JSONObject().put("id", event.id)
+                    .put("source", event.source)
+                    .put("kind", event.kind.name)
+                    .put("amount", event.amount)
+                    .put("day", event.day)
+                    .put("at", event.atMillis)
+                    .put("incoming", event.incoming),
+            )
+        }
+        return JSONObject().put("version", 2)
             .put("enabled", state.enabled)
             .put("sources", JSONArray(state.sources))
             .put("payments", payments)
             .put("dismissed", JSONArray(state.dismissed))
+            .put("bankApps", JSONArray(state.bankApps))
+            .put("bankEvents", bankEvents)
     }
 
     private fun decode(data: JSONObject): DetectionState {
-        require(data.getInt("version") == 1)
+        val version = data.getInt("version")
+        require(version == 1 || version == 2)
         fun strings(name: String): Set<String> {
             val values = data.getJSONArray(name)
             return buildSet { for (index in 0 until values.length()) add(values.getString(index)) }
         }
         val payments = data.getJSONArray("payments")
+        // A v1 payment selection never grants access to account activity,
+        // even if the same package supports both kinds of notifications.
+        val bankEvents = if (version == 2) data.getJSONArray("bankEvents") else JSONArray()
         return DetectionState(
             enabled = data.getBoolean("enabled"),
             sources = strings("sources"),
@@ -153,6 +218,19 @@ internal object DetectionStore {
                 )
             },
             dismissed = strings("dismissed"),
+            bankApps = if (version == 2) strings("bankApps") else emptySet(),
+            bankEvents = List(bankEvents.length()) { index ->
+                val entry = bankEvents.getJSONObject(index)
+                BankEvent(
+                    id = entry.getString("id"),
+                    source = entry.getString("source"),
+                    kind = BankKind.valueOf(entry.getString("kind")),
+                    amount = entry.getLong("amount"),
+                    day = entry.getLong("day"),
+                    atMillis = entry.getLong("at"),
+                    incoming = entry.getBoolean("incoming"),
+                )
+            },
         )
     }
 }

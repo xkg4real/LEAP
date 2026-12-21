@@ -25,6 +25,7 @@ class PaymentParserTest {
     fun normalizesOnlyTheSelectedFieldsAndPreservesLocalDay() {
         val text = "넷플릭스 13,500원 승인"
         val expected = Payment("digest", "netflix", 13_500, 1L, 86_000_000L)
+        assertEquals(expected, parse("$text 1건"))
         assertEquals(expected, parse("$text\n잔액 120,000원"))
         val expanded = raw.copy(title = "카드 승인", text = text,
             bigText = "$text\n누적 이용금액 150,000원\n잔액: 120,000원")
@@ -38,6 +39,7 @@ class PaymentParserTest {
             Triple("[해외승인] KRW 29,000 OPENAI *CHATGPT", "chatgpt", 29_000),
             Triple("Claude Pro 결제 완료 ￦9,000", "claude", 9_000),
             Triple("14,900 원 승인 GOOGLE*YouTube Premium", "youtube", 14_900),
+            Triple("NETFLIX₩13,500 승인", "netflix", 13_500),
             Triple("netflix.com 13500원 결제되었습니다", "netflix", 13_500),
             Triple("일시불 10,900원 Spotify 승인", "spotify", 10_900),
             Triple("전기요금 자동이체 완료 35,000원", "power", 35_000),
@@ -61,6 +63,21 @@ class PaymentParserTest {
         }
         reject("넷플릭스 13,500원 구독 취소", "넷플릭스 13,500원 승인 취소 요청",
             "넷플릭스 승인 취소 13,500원 재승인", "넷플릭스 승인 13,500원 취소 가능")
+    }
+
+    @Test
+    fun negativeAndIncompleteMessagesCannotCreateOrReverseAnApproval() {
+        val receipt = "넷플릭스 13,500원"
+        assertEquals(false, parse("$receipt 승인")?.cancelled)
+        assertEquals(true, parse("$receipt 승인 취소")?.cancelled)
+        for (action in listOf("승인", "승인 취소", "취소 승인", "결제 취소")) {
+            for (failure in listOf("안 됨", "안됨", "안 돼요", "안 됐습니다", "안 됩니다", "되지 않음",
+                "되지 못했습니다", "거절", "실패", "미완료", "미처리", "처리 중", "보류")) {
+                reject("$receipt $action $failure")
+            }
+        }
+        reject("$receipt 승인취소 실패", "$receipt 승인: 안-됨", "$receipt 승인 후 취소 안 됨")
+        assertNull(PaymentParser.parse(raw.copy(title = "$receipt 승인 취소", bigText = "안 됨"), "id", 1))
     }
 
     @Test
@@ -90,12 +107,28 @@ class PaymentParserTest {
     }
 
     @Test
+    fun acceptsCompletedBillsAndRejectsMixedAmountsOrNonReceipts() {
+        val bill = Payment("digest", "power", 35_000, 1L, 86_000_000L)
+        assertEquals(bill, parse("전기요금 35,000\u00a0 원 납부되었습니다"))
+        assertEquals(bill, parse("전기요금 KRW   35,000 출금됐어요\n사용 가능 금액 123,456원"))
+        reject(
+            "넷플릭스 승인 1만3,500원", "넷플릭스 승인 1만 3,500원",
+            "넷플릭스 1.5원 승인 13,500원", "넷플릭스 13,500원 승인 5만원",
+            "넷플릭스 13,500원 승인 외 1건", "넷플릭스 13,500원 승인 외 2건", "넷플릭스 승인 사용가능금액 20,000원",
+            "넷플릭스 승인 예약 13,500원", "넷플릭스 승인취소 접수 13,500원",
+            "넷플릭스 승인 13,500원 보안 코드 321654", "넷플릭스 승인 13,500원 €9",
+        )
+    }
+
+    @Test
     fun rejectsUnsupportedAmbiguousAndNonPaymentNotifications() {
         reject("기타상점 13,500원 승인", "OpenAI 승인 29,000원", "ChatGPT API 승인 29,000원",
             "ClaudeShop 9,000원 승인", "MYNETFLIX 13,500원 승인", "넷플릭스 Spotify 승인 13,500원",
             "MYNETFLIX NETFLIX Spotify 13,500원 승인")
         val receipt = raw.copy(title = "승인", text = "스포티파이 10,900원")
         assertEquals("spotify", PaymentParser.parse(receipt, "digest", 1L)?.merchantId)
+        assertNull(PaymentParser.parse(receipt.copy(sourceApp = ""), "digest", 1L))
+        assertNull(PaymentParser.parse(receipt.copy(postedAtEpochMillis = -1), "digest", 1L))
         assertNull(PaymentParser.parse(receipt.copy(isGroupSummary = true), "digest", 1L))
         assertNull(PaymentParser.parse(receipt.copy(isOngoing = true), "digest", 1L))
         assertNull(PaymentParser.parse(receipt.copy(bigText = "가".repeat(4097)), "digest", 1L))

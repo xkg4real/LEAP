@@ -51,11 +51,11 @@ private fun QuickServices(c: Concept) {
 private fun FirstHome(c: Concept) {
     Panel(bottom = 20) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Title("매달 나가는 돈을\n한눈에 살펴보세요", Modifier.weight(1f))
+            Title("구독 5종과 고정비 3종을\n관리해요", Modifier.weight(1f))
             if (roomy) CalendarMark(c.state.dayOfMonth)
         }
         Gap(12)
-        Note("구독료와 고정비를 입력하면 이번 달 일정과 금액을 모아 볼 수 있어요.")
+        Note("항목마다 월 금액과 결제일을 한 건씩 기록할 수 있어요.")
         Gap(20)
         AddExpense(c)
     }
@@ -77,14 +77,17 @@ private fun FirstHome(c: Concept) {
 internal fun Home(c: Concept) {
     val state = c.state
     Gap(6)
+    BankHome(c)
     if (!state.demo && state.expenses.isEmpty() && state.records.isEmpty()) {
         FirstHome(c)
         return
     }
-    val due = state.records.filter { it.stage(state.today) == Stage.DUE }.sortedByDescending { it.dueDay }
+    val linked = c.vm.signals.filter { it.reviewId != null }.associateBy { it.reviewId }
+    val due = state.records.filter { it.stage(state.today) == Stage.DUE || it.id in linked }
+        .sortedByDescending { it.dueDay }
     val charged = state.records.filter { it.outcome == Outcome.CHARGED }
     val next = state.upcoming.firstOrNull()
-    val upcomingReview = state.records.filter { it.stage(state.today) == Stage.UPCOMING }.minByOrNull { it.dueDay }
+    val upcomingReview = state.records.filter { it.stage(state.today) == Stage.UPCOMING && it.id !in linked }.minByOrNull { it.dueDay }
     Panel {
         when {
             due.isNotEmpty() -> {
@@ -98,7 +101,15 @@ internal fun Home(c: Concept) {
                     if (roomy) CalendarMark(state.dayOfMonth)
                 }
                 Gap(12)
-                due.forEach { ReviewRow(c, it) }
+                due.forEach { record ->
+                    val signal = linked[record.id]
+                    if (signal == null) ReviewRow(c, record)
+                    else {
+                        val after = if (record.outcome == Outcome.NO_CHARGE) "확인 뒤" else "해지 신청 뒤"
+                        LineItem(record.service.name, "$after ${won(signal.payment.amount)} 승인 알림",
+                            "대조하기", record.serviceId, accent = true) { c.open(Page.INSIGHTS, signal.id) }
+                    }
+                }
             }
             charged.isNotEmpty() -> {
                 Title("해지 신청 후 확인한 결제가\n${charged.size}건 있어요")
@@ -120,7 +131,7 @@ internal fun Home(c: Concept) {
                 ReviewRow(c, upcomingReview)
             }
             !state.demo -> {
-                if (state.expenses.isNotEmpty()) {
+                if (state.activeExpenses.isNotEmpty()) {
                     Title("이번 달 결제 예정일이\n모두 지났어요")
                     Gap(10)
                     Note("실제로 결제됐는지는 명세서에서 확인해 주세요.")
@@ -144,11 +155,11 @@ internal fun Home(c: Concept) {
             }
         }
     }
-    if (state.expenses.isNotEmpty()) {
+    if (state.activeExpenses.isNotEmpty()) {
         Gap(12)
         SpendSummary(c, link = true)
     }
-    DetectionHome(c)
+    DetectionHome(c, linked.values.map { it.id }.toSet())
     if (state.demo && state.candidate != null) CandidatePanel(c)
     if (due.isNotEmpty() && charged.isNotEmpty()) {
         Gap(12)
@@ -195,16 +206,18 @@ private fun ReviewRow(c: Concept, record: FollowUp) {
         else -> date(record.dueDay)
     }
     val stage = record.stage(state.today)
+    val recheck = stage == Stage.NO_CHARGE && c.vm.signals.any { it.reviewId == record.id }
     val caption = when (stage) {
         Stage.DUE -> "확인"
         Stage.CHARGED -> "문의 초안"
         Stage.UPCOMING -> "확인 예정"
-        Stage.NO_CHARGE -> "청구 없음"
+        Stage.NO_CHARGE -> if (recheck) "재확인" else "확인 당시 청구 없음"
         Stage.RESOLVED -> "문의 해결"
     }
     val channel = if (record.channel == BillingChannel.WEB) "직접 결제" else record.channel.label
     CompositionLocalProvider(LocalMarkKey provides "review-${record.id}") {
-        LineItem(record.service.name, "$whenDue · $channel", caption, record.serviceId, accent = true, valueColor = stage.tone()) {
+        LineItem(record.service.name, "$whenDue · $channel", caption, record.serviceId, accent = true,
+            valueColor = if (recheck) blue else stage.tone()) {
             c.open(Page.REVIEW, record.id)
         }
     }
@@ -339,7 +352,7 @@ private fun CategoryShare(state: ConceptUiState) {
                     if (state.bills > 0) drawArc(fixed, end - 90f, 360f - end - gap, false, style = ring)
                     if (state.subscriptions > 0) drawArc(subs, -90f, end - gap, false, style = ring)
                 }
-                Text("${state.expenses.size}건", style = MaterialTheme.typography.titleMedium, color = ink)
+                Text("${state.activeExpenses.size}건", style = MaterialTheme.typography.titleMedium, color = ink)
             }
             Gap(20)
         }
@@ -365,9 +378,9 @@ private fun CategoryValue(label: String, color: Color, amount: Int) {
 internal fun Monthly(c: Concept) {
     val state = c.state
     Gap(6)
-    if (!state.demo && state.expenses.isEmpty()) {
+    if (!state.demo && state.activeExpenses.isEmpty()) {
         Panel(bottom = 20) {
-            Section("등록한 정기지출이 없어요")
+            Section(if (state.expenses.isEmpty()) "등록한 정기지출이 없어요" else "이번 달에 예정된 정기지출이 없어요")
             Gap(16)
             AddExpense(c)
         }
@@ -477,7 +490,10 @@ private enum class Filter(val label: String) {
 internal fun Subscriptions(c: Concept) {
     val state = c.state
     val active = state.tracked.sortedByDescending { it.id == c.route.id }
-    val reviewing = state.records.filter { it.outcome == Outcome.WAITING || it.outcome == Outcome.CHARGED }
+    val reviewing = state.records.filter { record ->
+        record.outcome == Outcome.WAITING || record.outcome == Outcome.CHARGED ||
+            c.vm.signals.any { it.reviewId == record.id }
+    }
     val complete = state.records - reviewing.toSet()
     // Animate the addition once. Restoring a filter or returning from a detail is not another debit.
     var added by rememberSaveable { mutableIntStateOf(active.find { it.id == c.route.id }?.amount ?: 0) }
@@ -537,7 +553,7 @@ internal fun Subscriptions(c: Concept) {
                     }
                 }
                 DetectionHome(c)
-    if (state.demo && state.candidate != null) CandidatePanel(c)
+                if (state.demo && state.candidate != null) CandidatePanel(c)
             } else {
                 Panel(top = 14, bottom = 14) {
                     if (rows.isEmpty()) Note(if (selected == Filter.COMPLETE) "아직 확인을 마친 기록이 없어요."
@@ -590,13 +606,27 @@ internal fun SubscriptionDetail(c: Concept) {
 
 @Composable
 internal fun ActivityFeed(c: Concept) {
-    val records = c.state.records.filter { it.remind && it.stage(c.state.today) == Stage.DUE }
+    val records = c.state.records.filter { record ->
+        (record.remind && record.stage(c.state.today) == Stage.DUE) || c.vm.signals.any { it.reviewId == record.id }
+    }
     Gap(22)
     Title("결제 알림")
     Gap(14)
     if (!c.state.demo) {
         if (c.vm.signals.isNotEmpty()) {
             LineItem("결제 자동 감지", detectionSummary(c), icon = "shield") { c.open(Page.INSIGHTS) }
+            Gap(12)
+        }
+        if (c.state.bankToday.isNotEmpty()) {
+            Panel {
+                Section("오늘의 입출금 일정")
+                Gap(8)
+                c.state.bankToday.forEach { plan ->
+                    LineItem(plan.label, plan.kind.title, bankWon(plan.amount), icon = "bank") {
+                        c.open(Page.BANK_FORM, "plan:${plan.id}")
+                    }
+                }
+            }
             Gap(12)
         }
         val today = c.state.thisMonth.filter { it.day == c.state.dayOfMonth }
@@ -620,7 +650,7 @@ internal fun ActivityFeed(c: Concept) {
         Note(when {
             !c.state.reminders -> "결제 알림이 꺼져 있어요."
             !c.vm.notificationAllowed -> "기기에서 알림을 허용해 주세요."
-            else -> "정기지출이나 해지 기록에서 알림을 켜면 예정일 오전 9시 무렵에 알려드려요."
+            else -> "입출금 일정, 정기지출, 해지 기록에서 알림을 켜면 예정일 오전 9시 무렵에 알려드려요."
         })
         LineItem("알림 설정", icon = "bell") { c.open(Page.PREFS) }
         Gap(18)

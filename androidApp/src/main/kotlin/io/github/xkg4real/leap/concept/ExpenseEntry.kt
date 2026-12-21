@@ -24,7 +24,9 @@ import io.github.xkg4real.leap.followup.subscriptionServices
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-private data class ExpenseOption(val id: String, val name: String, val fixed: Boolean = false)
+private data class ExpenseOption(
+    val id: String, val name: String, val fixed: Boolean = false, val excluded: Boolean = false,
+)
 
 private val expenseOptions = subscriptionServices.map { ExpenseOption(it.id, it.name) } + listOf(
     ExpenseOption("mobile", "통신비", fixed = true),
@@ -38,7 +40,17 @@ internal fun ExpenseEntry(c: Concept) {
     val signal = if (suggested) c.vm.signals.find { it.id == c.route.id } else null
     val id = signal?.merchantId ?: c.route.id
     val existing = c.state.expenses.find { it.id == id }
-    val available = expenseOptions.filter { option -> c.state.expenses.none { it.id == option.id } }
+    val available = expenseOptions.mapNotNull { option ->
+        val saved = c.state.expenses.find { it.id == option.id }
+        when {
+            saved == null -> option
+            saved.activeIn(c.state.currentMonth) -> null
+            else -> option.copy(excluded = true)
+        }
+    }
+    val excluded = existing?.excludedFrom
+    val inactive = excluded != null && excluded <= c.state.currentMonth
+    var resume by rememberSaveable(id, excluded) { mutableStateOf(false) }
     var remind by rememberSaveable(id) { mutableStateOf(existing?.remind ?: false) }
     val requestPermission = rememberNotificationRequest(c)
     val saving = c.vm.saving
@@ -76,6 +88,10 @@ internal fun ExpenseEntry(c: Concept) {
         suggested -> "알림에서 찾은 금액이에요. 매월 나가는 돈이 맞는지 금액과 날짜를 확인해 주세요."
         else -> "계획을 세우기 위한 기록이에요. 실제 결제나 자동이체는 일어나지 않아요."
     })
+    if (existing == null) {
+        Gap(6)
+        Note("총 ${expenseOptions.size}종(구독 ${subscriptionServices.size}종, 고정비 ${expenseOptions.count { it.fixed }}종)을 항목별로 1건씩 등록할 수 있어요.")
+    }
     Gap(22)
     Panel(top = 4, bottom = 4) {
         val category = choice?.let { if (it.fixed) "고정비" else "구독" }
@@ -109,14 +125,20 @@ internal fun ExpenseEntry(c: Concept) {
         Note("해당 날짜가 없는 달에는 그달 마지막 날로 표시해요.")
     }
     Gap(16)
-    if (!c.state.demo) ToggleRow("매월 결제일 알림", if (remind && !c.state.reminders) {
+    if (excluded != null) {
+        ToggleRow("일정 다시 포함", "${excluded.year}년 ${excluded.monthValue}월부터 제외돼요. 켜고 저장하면 합계와 알림에 다시 반영돼요.", resume) {
+            focus.clearFocus()
+            resume = it
+        }
+    }
+    if (!c.state.demo && (!inactive || resume)) ToggleRow("매월 결제일 알림", if (remind && !c.state.reminders) {
         "전체 알림이 꺼져 있어요. 기타에서 결제 알림을 켜세요."
     } else "결제 예정일 오전 9시 무렵에 알려드려요.", remind) {
         focus.clearFocus()
         remind = it
         if (it && c.state.reminders) requestPermission()
     }
-    if (remind && c.state.reminders) NotificationAccess(c)
+    if (remind && c.state.reminders && (!inactive || resume)) NotificationAccess(c)
     if (existing != null && !suggested) {
         Gap(18)
         TextAction("지출 삭제", danger = true) {
@@ -130,19 +152,26 @@ internal fun ExpenseEntry(c: Concept) {
     FixedAction {
         Primary(
             if (existing == null) "지출 저장" else "수정 저장",
-            enabled = !saving && choice != null && amount != null && day != null,
+            enabled = !saving && choice != null && amount != null && day != null && (!inactive || resume),
         ) {
             if (choice == null || amount == null || day == null || c.vm.saving) return@Primary
             focus.clearFocus()
             // 말일 보정은 표시할 달에만 적용한다. 등록한 일자는 그대로 보존한다.
-            c.vm.saveExpense(Expense(choice.id, choice.name, amount, day, fixed = choice.fixed, remind = remind)) { c.back() }
+            val expense = Expense(
+                choice.id, choice.name, amount, day, fixed = choice.fixed, remind = remind,
+                excludedFrom = if (resume) null else excluded,
+            )
+            c.vm.saveExpense(expense) {
+                c.back()
+                if (resume) c.feedback("${choice.name} 일정을 다시 포함했어요.")
+            }
         }
     }
 
     if (choosing) {
         ExpenseChooser(available, { choosing = false }) {
-            selectedId = it.id
             choosing = false
+            if (it.excluded) c.open(Page.EXPENSE, it.id) else selectedId = it.id
         }
     }
     if (deleting && existing != null) {
@@ -163,7 +192,7 @@ internal fun ExpenseEntry(c: Concept) {
 }
 
 @Composable
-private fun ExpenseNumber(
+internal fun ExpenseNumber(
     label: String,
     unit: String,
     tag: String,
@@ -208,7 +237,7 @@ private fun ExpenseChooser(
         modifier = Modifier.semantics { paneTitle = "정기지출 항목 선택" },
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
-            Note("아직 등록하지 않은 항목만 보여요.")
+            Note("이번 달 일정에 없는 항목만 보여요.")
             for (fixed in listOf(false, true)) {
                 val choices = options.filter { it.fixed == fixed }
                 if (choices.isEmpty()) continue
@@ -216,7 +245,7 @@ private fun ExpenseChooser(
                 Section(if (fixed) "고정비" else "구독")
                 Gap(6)
                 for (item in choices) {
-                    LineItem(item.name, icon = item.id) {
+                    LineItem(item.name, if (item.excluded) "제외한 일정 · 복원 또는 삭제" else null, icon = item.id) {
                         scope.launch {
                             sheet.hide()
                             select(item)

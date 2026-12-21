@@ -40,8 +40,11 @@ class PaymentListener : NotificationListenerService() {
         worker.launch {
             for (event in queue) {
                 try {
-                    if (detectionGranted(applicationContext)) {
-                        PaymentIntake.accept(applicationContext, event.packageName) { event.receipt() }
+                    val context = applicationContext
+                    if (detectionGranted(context)) {
+                        PaymentIntake.accept(context, event.packageName, { detectionGranted(context) }) {
+                            event.receipt()
+                        }
                     }
                 } catch (_: Exception) {
                     // Never log the event or a parser error containing user text.
@@ -52,7 +55,7 @@ class PaymentListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn == null || sbn.packageName !in paymentSources || sbn.isOngoing ||
+        if (DetectionStore.pauseRequested || sbn == null || !isDetectionSource(sbn.packageName) || sbn.isOngoing ||
             sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
         ) return
         if (queue.trySend(sbn).isFailure) missed.value = true

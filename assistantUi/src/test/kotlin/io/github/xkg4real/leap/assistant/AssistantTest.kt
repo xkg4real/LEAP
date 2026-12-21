@@ -201,6 +201,33 @@ class AssistantTest {
         assertFalse(empty.answer("안녕").detail.contains("예시"))
     }
 
+    @Test fun onlySupportedScopesCanReturnAmounts() {
+        val charges = listOf(
+            SampleCharge("netflix", "넷플릭스", 13_500, 23, false, 13_500),
+            SampleCharge("claude", "Claude", 9_000, 25, false, 9_000),
+        )
+        val live = Assistant(listOf(charged), today, charges, demo = false)
+        assertEquals("12월 정기지출 예정 22,500원", live.answer("이번 달 정기지출 합계").title)
+        assertEquals("12월 구독료 예정 22,500원", live.answer("전체 구독료 합계").title)
+        assertEquals("12월 구독료 예정 13,500원", live.answer("넷플릭스 구독료 얼마야?").title)
+        assertTrue(live.answer("유튜브 구독료 얼마야?").title.contains("등록한 YouTube Premium 일정이 없어요"))
+        for (question in listOf(
+            "티빙 구독료 얼마야?", "넷플릭스랑 티빙 구독료 얼마야?", "Disney+ 구독료 얼마야?", "구독료 얼마야 쿠팡",
+            "지난달 정기지출 합계", "다음 달 정기지출 얼마야?", "오늘 구독료 얼마야?", "11월 구독료 얼마야?",
+            "지난달 재청구 문의 문구", "이번 달과 지난달 정기지출 합계", "통신비랑 전기요금 얼마야?",
+        )) {
+            val result = live.answer(question)
+            assertNull(question, result.link)
+            assertNull(question, result.draft)
+            assertFalse(question, (result.title + result.detail).any { it.isDigit() })
+        }
+        assertTrue(live.answer("티빙 구독료 얼마야?").title.contains("대상"))
+        assertTrue(live.answer("지난달 정기지출 합계").title.contains("기간"))
+        assertTrue(live.answer("다음 달 정기지출 얼마야?").title.contains("기간"))
+        val missing = Assistant(emptyList(), today, samples.filterNot { it.id == "insurance" })
+        assertFalse(missing.answer("보험료 얼마야?").detail.contains("전기요금"))
+    }
+
     @Test fun manualEditInstructionsOnlyOpenExistingScreens() {
         assertEquals(AssistantLink.Fixed, manual.answer("고정비 금액 수정 방법 알려줘").link)
         assertEquals(AssistantLink.Subscriptions, manual.answer("클로드 결제일 어떻게 바꿔?").link)

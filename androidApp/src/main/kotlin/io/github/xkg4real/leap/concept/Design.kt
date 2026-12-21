@@ -202,8 +202,8 @@ internal fun Panel(
 internal fun Mark(name: String, size: Int = 42) {
     val brand = brandIcon(name)
     val tone = when (name) {
-        "check", "done", "shield", "insurance" -> mint
-        "power", "bell", "folder" -> amber
+        "check", "done", "shield", "insurance", "income" -> mint
+        "power", "bell", "folder", "savings" -> amber
         "gift" -> danger
         else -> blue
     }
@@ -288,8 +288,10 @@ internal fun Secondary(text: String, enabled: Boolean = true, onClick: () -> Uni
 }
 
 @Composable
-internal fun TextAction(text: String, danger: Boolean = false, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
+internal fun TextAction(text: String, danger: Boolean = false, accessibilityLabel: String? = null, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).semantics {
+        if (accessibilityLabel != null) contentDescription = accessibilityLabel
+    }) {
         Text(text, color = if (danger) MaterialTheme.colorScheme.error else blue, style = type.titleSmall)
     }
 }

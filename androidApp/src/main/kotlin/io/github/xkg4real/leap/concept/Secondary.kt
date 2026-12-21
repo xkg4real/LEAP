@@ -28,7 +28,7 @@ internal fun SecondaryScreen(c: Concept) {
     when (c.route.page) {
         Page.FIXED -> FixedCosts(c)
         Page.BILL -> BillDetails(c)
-        Page.PERKS -> Perks(c)
+        Page.PERKS, Page.PERKS_INFO -> Perks(c)
         Page.BENEFIT -> BenefitDetails(c)
         Page.MORE -> More(c)
         Page.SCENARIOS -> Scenarios(c)
@@ -306,8 +306,15 @@ private fun More(c: Concept) {
             LineItem("내 기록으로 돌아가기", "예시 모드 종료", icon = "home", accent = true) { c.resumeLive() }
         }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
-        if (!c.state.demo || c.state.scenario == Scenario.DETECTION) {
+        val synthetic = LocalContext.current.applicationContext is SyntheticDemo
+        if (synthetic) {
+            LineItem("Mistral 5 Flash 체험", "가상 월급과 구독료로 질문하기", icon = "income") { c.open(Page.AI_DEMO) }
+        }
+        if ((!c.state.demo && !synthetic) || c.state.scenario == Scenario.DETECTION) {
             LineItem("결제 자동 감지", detectionSummary(c), icon = "receipt") { c.open(Page.INSIGHTS) }
+        }
+        if (!c.state.demo) {
+            LineItem("혜택", "예시로만 체험할 수 있어요", icon = "gift") { c.open(Page.PERKS_INFO) }
         }
         LineItem("체험 시나리오", if (c.state.demo) c.state.scenario.label else "예시 내역으로 둘러보기",
             icon = "folder") { c.open(Page.SCENARIOS) }
@@ -382,6 +389,7 @@ private fun Scenarios(c: Concept) {
                 Scenario.NORMAL -> "이번 달 지출과 다음 결제일을 살펴봐요."
                 Scenario.CHARGED -> "해지 후 결제된 건의 문의 초안을 확인해요."
                 Scenario.DISCOVERY -> "새로 찾은 구독을 추적할지 정해요."
+                Scenario.BANK -> "은행 알림에서 월급, 적금 납입과 CMA 이체 일정을 찾아 등록해 봐요."
                 Scenario.DETECTION -> "예시 알림으로 정기결제, 인상, 중복, 재청구와 AI 절약 제안을 살펴봐요."
             }
             Choice(scenario.label, chosen == scenario, description) { chosen = scenario }
@@ -411,7 +419,7 @@ private fun Preferences(c: Concept) {
     Gap(16)
     val requestPermission = rememberNotificationRequest(c)
     ToggleRow("결제일 알림", if (c.state.demo) "확인할 결제 내역을 알림 목록에 표시해요."
-        else "알림을 켠 정기지출의 결제일과 해지 기록의 확인일에 알려드려요.", c.state.reminders) {
+        else "알림을 켠 정기지출과 입출금 일정, 해지 확인일에 알려드려요.", c.state.reminders) {
         c.vm.setReminders(it)
         if (it) requestPermission()
     }
@@ -482,20 +490,29 @@ private fun ActivityLog(c: Concept) {
 @Composable
 private fun Privacy(c: Concept) {
     Title("개인정보 보호")
+    val synthetic = LocalContext.current.applicationContext is SyntheticDemo
+    if (synthetic) {
+        Gap(24)
+        Section("Mistral 체험은 예시만 사용해요")
+        Gap(8)
+        Note("연결 코드를 입력하고 질문을 고르면 개발 PC에 코드와 선택한 질문 종류, 직전 질문 종류를 최대 3개 보내요. 실제 API 모드에서는 PC가 만든 가상 내역과 예시 질문을 Mistral로 보내요. 이 앱은 금융 앱 알림을 수집하지 않아요.")
+    }
     Gap(24)
     if (!c.state.demo) {
         Section("저장한 내역은 이 기기에서만 사용해요")
         Gap(8)
-        Note("직접 입력한 정기지출과 해지 기록은 암호화해 저장해요. 계좌를 연결하거나 실제 결제를 조회하지 않아요.")
+        Note("직접 입력한 정기지출과 입출금 일정, 해지 기록은 암호화해 저장해요. 계좌를 연결하거나 실제 결제를 조회하지 않아요.")
         Gap(20)
-        Section("결제 자동 감지는 직접 켤 수 있어요")
-        Gap(8)
-        Note("선택한 금융 앱의 결제 알림에서 서비스, 금액, 시각과 취소 여부를 읽어요. 알림 원문은 저장하지 않아요.")
-        LineItem("감지 설정", icon = "shield") { c.open(Page.DETECTION_SETTINGS) }
-        Gap(20)
+        if (!synthetic) {
+            Section("결제 자동 감지는 직접 켤 수 있어요")
+            Gap(8)
+            Note("선택한 금융 앱의 결제 알림에서 서비스, 금액, 시각과 취소 여부를 읽어요. 입출금은 별도로 선택한 앱에서만 종류, 입출금 방향, 금액과 시각, 앱 구분을 읽어요. 알림 원문, 계좌번호와 거래 상대 이름은 저장하지 않아요.")
+            LineItem("감지 설정", icon = "shield") { c.open(Page.DETECTION_SETTINGS) }
+            Gap(20)
+        }
         Section("AI 대화는 저장하지 않아요")
         Gap(8)
-        Note("기기에서 내 기록으로 답해요. 문장 다듬기에는 공통 요청 문구만 사용해요. 복사한 초안은 클립보드에 남거나 다른 기기에 동기화될 수 있어요.")
+        Note("기기에 등록한 일정과 알림을 앱이 직접 계산해요. 문의 초안은 정해진 두 문안 중에서 선택해요. 복사한 초안은 클립보드에 남거나 다른 기기에 동기화될 수 있어요.")
         Gap(20)
         Section("기록 삭제")
         Gap(8)

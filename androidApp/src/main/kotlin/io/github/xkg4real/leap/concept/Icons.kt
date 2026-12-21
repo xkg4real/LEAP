@@ -19,6 +19,9 @@ internal fun brandIcon(name: String) = brands[name]
 
 internal fun glyph(name: String) = when (name) {
     "home" -> R.drawable.ic_home
+    "bank" -> R.drawable.ic_bank
+    "income" -> R.drawable.ic_salary
+    "savings" -> R.drawable.ic_savings
     "subs" -> R.drawable.ic_subs
     "fixed" -> R.drawable.ic_fixed
     "gift" -> R.drawable.ic_gift

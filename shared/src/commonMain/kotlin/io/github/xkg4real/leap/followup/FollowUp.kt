@@ -18,6 +18,8 @@ data class FollowUp(
     val remind: Boolean,
     val outcome: Outcome = Outcome.WAITING,
     val checkedDay: Long? = null,
+    // 이전 기록에는 날짜만 있다. 기기 시간대가 바뀌어도 새 승인과 비교할 수 있게 절대 시각을 쓴다.
+    val checkedAtMillis: Long? = null,
 ) {
     val service: SubscriptionService
         get() = requireNotNull(subscriptionServices.find { it.id == serviceId })
@@ -28,6 +30,7 @@ data class FollowUp(
         require(requestedDay <= dueDay)
         require((outcome == Outcome.WAITING) == (checkedDay == null))
         require(checkedDay == null || checkedDay >= requestedDay)
+        require(checkedAtMillis == null || (checkedDay != null && checkedAtMillis >= 0))
         if (outcome == Outcome.NO_CHARGE) require(checkedDay != null && checkedDay >= dueDay)
     }
 
@@ -38,20 +41,30 @@ data class FollowUp(
         Outcome.RESOLVED -> Stage.RESOLVED
     }
 
-    fun recordResult(result: Outcome, today: Long): FollowUp {
+    fun recordResult(result: Outcome, today: Long, checkedAtMillis: Long? = null): FollowUp {
         // 갱신일 전에 승인될 수도 있지만, 청구가 없다는 결론은 예정일 뒤에만 내린다.
         require(result != Outcome.RESOLVED || outcome == Outcome.CHARGED)
-        return copy(outcome = result, checkedDay = if (result == Outcome.WAITING) null else today)
+        return if (result == Outcome.WAITING) copy(outcome = result, checkedDay = null, checkedAtMillis = null)
+        else copy(outcome = result, checkedDay = today, checkedAtMillis = checkedAtMillis)
     }
 
-    /** 링크, 계정 정보, 추정 금액을 본문에 넣지 않는다. 날짜 표시는 플랫폼에서 맡는다. */
-    fun inquiry(dateText: (Long) -> String): String {
+    fun inquiry(dateText: (Long) -> String): String = inquiryDraft(dateText).original
+
+    /** 두 문안 모두 사용자가 확인한 기록만 사용한다. 날짜 표시는 플랫폼에서 맡는다. */
+    fun inquiryDraft(dateText: (Long) -> String): InquiryDraft {
         require(outcome == Outcome.CHARGED)
-        return "안녕하세요. ${dateText(requestedDay)}에 ${service.name} 구독 해지를 신청했습니다. " +
-            "다음 결제 예정일은 ${dateText(dueDay)}입니다. 명세서에 추가 결제 내역이 보입니다. " +
-            "해지 처리 상태와 이번 결제의 이용 기간을 확인해 주세요. " +
-            "취소나 환불이 가능하다면 절차도 안내 부탁드립니다."
+        return InquiryDraft(
+            "안녕하세요. ${dateText(requestedDay)}에 ${service.name} 구독 해지를 신청했습니다. " +
+                "다음 결제 예정일은 ${dateText(dueDay)}입니다. 명세서에 추가 결제 내역이 보입니다. ",
+        )
     }
+}
+
+class InquiryDraft internal constructor(facts: String) {
+    val original = facts + "해지 처리 상태와 이번 결제의 이용 기간을 확인해 주세요. " +
+        "취소나 환불이 가능하다면 절차도 안내 부탁드립니다."
+    val polished = facts + "구독 해지 처리 상태와 이번 결제에 해당하는 이용 기간을 확인해 주시겠어요? " +
+        "취소 또는 환불이 가능한 경우 절차도 안내해 주시면 감사하겠습니다."
 }
 
 fun List<FollowUp>.forReview(today: Long): List<FollowUp> = sortedWith(

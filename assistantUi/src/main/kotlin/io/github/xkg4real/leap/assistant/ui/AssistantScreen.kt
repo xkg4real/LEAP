@@ -48,15 +48,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.xkg4real.leap.assistant.*
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Signal
+import io.github.xkg4real.leap.automation.SignalKind
 import io.github.xkg4real.leap.followup.FollowUp
+import io.github.xkg4real.leap.followup.InquiryDraft
 import io.github.xkg4real.leap.followup.Outcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Each turn owns its draft and rewrite job, even if the same question is repeated.
-private class Turn(val question: String, val reply: Reply)
+// Each turn owns its draft selection, even if the same question is repeated.
+private class Turn(val question: String, val reply: Reply, val snapshot: Any)
 
 private fun AssistantLink.label() = when (this) {
     is AssistantLink.Guide -> "해지 방법 보기"
@@ -64,9 +68,19 @@ private fun AssistantLink.label() = when (this) {
     AssistantLink.Services -> "서비스 선택하기"
     AssistantLink.Records -> "내 기록 보기"
     AssistantLink.Monthly -> "정기지출 보기"
+    AssistantLink.BankPlans -> "입출금 일정 보기"
     AssistantLink.Subscriptions -> "구독 보기"
     AssistantLink.Fixed -> "고정비 보기"
     AssistantLink.Insights -> "감지 내역 보기"
+    AssistantLink.DetectionSettings -> "자동 감지 설정 보기"
+    AssistantLink.RetryDetection -> "감지 기록 다시 읽기"
+    AssistantLink.RestoreDetection -> "숨긴 내역 복원하기"
+    is AssistantLink.SignalDetail -> when (kind) {
+        SignalKind.RECHARGE -> "$name 재청구 확인하기"
+        SignalKind.DUPLICATE -> "$name 중복 결제 확인하기"
+        SignalKind.INCREASE -> "$name 가격 인상 확인하기"
+        SignalKind.RECURRING -> "$name 정기결제 확인하기"
+    }
 }
 
 /** Host owns navigation and insets. Messages are scoped to this screen, never saved in a Bundle. */
@@ -80,16 +94,26 @@ fun AssistantScreen(
     samples: List<SampleCharge>? = null,
     demo: Boolean = samples != null,
     signals: List<Signal> = emptyList(),
+    access: DetectionAccess = DetectionAccess.READY,
+    hiddenSignals: List<Signal> = emptyList(),
+    bankPlans: List<BankPlan> = emptyList(),
+    onTryDemo: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val spending = samples != null
-    val engine = remember(records, today, samples, demo, signals) { Assistant(records, today, samples, demo, signals) }
+    val snapshot = remember(signals, access, hiddenSignals) { Any() }
+    val bankQuestions = remember(bankPlans) { bankPrompts(bankPlans) }
+    val comparePay = !samples.isNullOrEmpty() && bankPlans.any { it.kind == BankKind.SALARY }
+    val engine = remember(records, today, samples, demo, snapshot, bankPlans) {
+        Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans)
+    }
     var generation by remember { mutableIntStateOf(0) }
     // A new receipt must not erase a question in progress. Each send captures the
     // latest engine. Clearing, changing modes or replacing the ledger resets the chat.
-    key(records, today, samples, demo, generation) {
+    key(records, today, samples, demo, bankPlans, generation) {
         var input by remember { mutableStateOf("") }
         var pending by remember { mutableStateOf(false) }
+        var blocked by remember { mutableStateOf(false) }
         val history = remember { mutableStateListOf<Turn>() }
         val scope = rememberCoroutineScope()
         val focus = LocalFocusManager.current
@@ -100,12 +124,15 @@ fun AssistantScreen(
             if (question.isEmpty() || pending || raw.length > IntentModel.MAX_LENGTH) return
             input = ""
             focus.clearFocus()
+            // Keep sensitive text out of Turn, the edit button and the background task.
+            blocked = PrivateInput.mayContainSecret(question)
+            if (blocked) return
             pending = true
             scope.launch {
                 try {
                     val answer = withContext(Dispatchers.Default) { engine.answer(question) }
                     if (history.size >= 20) history.removeAt(0)
-                    history.add(Turn(question, answer))
+                    history.add(Turn(question, answer, snapshot))
                 } finally {
                     pending = false
                 }
@@ -129,7 +156,7 @@ fun AssistantScreen(
                 }
                 Text("LEAP AI", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold, color = colors.onSurface, textAlign = TextAlign.Center)
-                if (history.isNotEmpty() || pending || input.isNotEmpty()) {
+                if (history.isNotEmpty() || pending || input.isNotEmpty() || blocked) {
                     TextButton(onClick = { generation++ }, modifier = Modifier.semantics {
                         contentDescription = "대화 지우기"
                     }) { Text("지우기") }
@@ -147,7 +174,17 @@ fun AssistantScreen(
                             lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
                         ), textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
                 }
-                if (history.isEmpty()) Welcome(spending, charged, demo, signals.isNotEmpty(), ::send)
+                if (onTryDemo != null && history.isEmpty() && !pending && input.isEmpty()) {
+                    FilledTonalButton(onClick = onTryDemo, shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
+                        )) {
+                        Text("Mistral 5 Flash 체험")
+                        Spacer(Modifier.width(8.dp))
+                        Arrow()
+                    }
+                }
+                if (history.isEmpty()) Welcome(spending, charged, demo, signals.isNotEmpty(), bankQuestions.isNotEmpty(), comparePay, ::send)
                 history.forEachIndexed { index, turn ->
                     key(turn) {
                         val latest = index == history.lastIndex
@@ -157,6 +194,7 @@ fun AssistantScreen(
                                 verticalAlignment = Alignment.CenterVertically) {
                                 if (input.isEmpty() && !pending) {
                                     TextButton(onClick = {
+                                        blocked = false
                                         input = turn.question
                                         inputFocus.requestFocus()
                                     }, modifier = Modifier.semantics { contentDescription = "질문 수정하기" }) {
@@ -168,9 +206,16 @@ fun AssistantScreen(
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                     style = MaterialTheme.typography.bodyLarge, color = colors.onPrimaryContainer)
                             }
-                            Answer(turn.reply, latest, onOpen)
-                            if (latest && !pending && turn.reply.draft == null && input.isEmpty()) {
-                                Related(turn, spending, charged, demo, ::send)
+                            if (turn.reply.usesDetection && turn.snapshot !== snapshot) {
+                                Text("감지 내역이나 접근 상태가 변경됐어요.", color = colors.onSurfaceVariant)
+                                TextButton(onClick = { send(turn.question) }, enabled = !pending && input.isEmpty()) {
+                                    Text("다시 물어보기")
+                                }
+                            } else {
+                                Answer(turn.reply, latest, onOpen)
+                                if (latest && !pending && turn.reply.draft == null && input.isEmpty()) {
+                                    Related(turn, spending, charged, demo, bankQuestions, ::send)
+                                }
                             }
                         }
                     }
@@ -181,7 +226,10 @@ fun AssistantScreen(
             if (tooLong) Text("질문은 ${IntentModel.MAX_LENGTH}자까지 입력할 수 있어요.",
                 modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodySmall, color = colors.error)
-            Composer(input, { input = it }, !pending && !tooLong, inputFocus) { send(input) }
+            if (blocked) Text("민감한 정보가 포함될 수 있어 입력을 지웠어요. 번호와 이메일을 빼고 물어보세요.",
+                modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodySmall, color = colors.error)
+            Composer(input, { blocked = false; input = it }, !pending && !tooLong, inputFocus) { send(input) }
         }
     }
 }
@@ -252,11 +300,16 @@ private fun Symbol(mark: Mark) {
 private fun fixedQuestion(demo: Boolean) = if (demo) "고정비가 왜 늘었어?" else "이번 달 고정비 얼마야?"
 
 @Composable
-private fun Welcome(spending: Boolean, charged: Boolean, demo: Boolean, hasSignals: Boolean, send: (String) -> Unit) {
+private fun Welcome(
+    spending: Boolean, charged: Boolean, demo: Boolean, hasSignals: Boolean,
+    hasBankPlans: Boolean, comparePay: Boolean, send: (String) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val prompts = buildList {
         if (charged) add(Mark.Message to "재결제 문의 문구 써줘")
         if (spending) add(Mark.Wallet to "이번 달 정기지출 얼마야?")
+        if (hasBankPlans) add(Mark.Calendar to BANK_QUESTION)
+        if (comparePay) add(Mark.Chart to PAY_QUESTION)
         if (hasSignals || (spending && !demo)) add(Mark.Chart to "지출을 줄이려면?")
         if (spending) {
             add(Mark.Calendar to "다음 결제는 언제야?")
@@ -268,7 +321,11 @@ private fun Welcome(spending: Boolean, charged: Boolean, demo: Boolean, hasSigna
     }
     Column(Modifier.semantics(mergeDescendants = true) { heading() },
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (spending) "이번 달 지출과 구독," else "구독 해지 후,",
+        Text(when {
+            hasBankPlans -> "이번 달 지출과 입출금,"
+            spending -> "이번 달 지출과 구독,"
+            else -> "구독 해지 후,"
+        },
             textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = colors.primary,
             style = MaterialTheme.typography.headlineMedium)
         Text("무엇이 궁금하세요?", fontWeight = FontWeight.Bold,
@@ -297,15 +354,24 @@ private fun Welcome(spending: Boolean, charged: Boolean, demo: Boolean, hasSigna
 }
 
 @Composable
-private fun Related(turn: Turn, spending: Boolean, charged: Boolean, demo: Boolean, send: (String) -> Unit) {
+private fun Related(
+    turn: Turn, spending: Boolean, charged: Boolean, demo: Boolean,
+    bankQuestions: List<String>, send: (String) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val review = if (charged) "재결제 문의 문구 써줘" else "해지 방법 알려줘"
     val suggestions = when {
+        turn.reply.link == AssistantLink.BankPlans && bankQuestions.isNotEmpty() ->
+            bankQuestions + listOf(BANK_QUESTION, "이번 달 정기지출 얼마야?")
+        turn.reply.link == AssistantLink.Monthly && bankQuestions.isNotEmpty() ->
+            listOf("다음 결제는 언제야?", BANK_QUESTION, "지출을 줄이려면?")
         !spending -> listOf("오늘 확인할 구독은?", review, "내 해지 기록 보여줘")
-        turn.reply.link == AssistantLink.Insights ->
+        turn.reply.link == AssistantLink.Subscriptions ->
+            listOf(YEAR_QUESTION, "이번 달 정기지출 얼마야?", "지출을 줄이려면?")
+        turn.reply.usesDetection ->
             listOf("정기결제 감지 내역 보여줘", "가격 인상된 구독 있어?", "중복 결제 있어?")
         !demo && turn.reply.link == AssistantLink.Monthly ->
-            listOf("다음 결제는 언제야?", "지출을 줄이려면?", "정기결제 감지 내역 보여줘")
+            listOf("다음 결제는 언제야?", YEAR_QUESTION, "지출을 줄이려면?")
         turn.reply.link == AssistantLink.Monthly -> listOf("다음 결제는 언제야?", fixedQuestion(demo), "구독료는 얼마야?")
         turn.reply.link == AssistantLink.Records || turn.reply.link is AssistantLink.Review ->
             listOf(review, "오늘 확인할 구독은?", "다음 결제는 언제야?")
@@ -355,7 +421,7 @@ private fun Answer(reply: Reply, latest: Boolean, onOpen: (AssistantLink) -> Uni
             fontWeight = FontWeight.Bold, color = colors.onSurface)
         Text(reply.detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
             lineHeight = 26.sp)
-        reply.draft?.let { Draft(it) }
+        reply.inquiry?.let { Draft(it) }
         reply.link?.let { link ->
             val shape = RoundedCornerShape(16.dp)
             Row(Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .84f))
@@ -371,39 +437,22 @@ private fun Answer(reply: Reply, latest: Boolean, onOpen: (AssistantLink) -> Uni
 }
 
 @Composable
-private fun Draft(original: String) {
-    var draft by remember(original) { mutableStateOf(original) }
-    var busy by remember { mutableStateOf(false) }
-    var unavailable by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+private fun Draft(inquiry: InquiryDraft) {
+    var polished by remember(inquiry) { mutableStateOf(false) }
+    val draft = if (polished) inquiry.polished else inquiry.original
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     Text(draft, Modifier.background(colors.surfaceVariant.copy(alpha = .68f), RoundedCornerShape(16.dp)).padding(16.dp),
         style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
-    Text(when {
-        busy -> "기기에서 문장을 다듬고 있어요."
-        unavailable -> "기기 모델을 사용할 수 없거나 결과를 확인하지 못해 기본 초안을 유지했어요."
-        draft != original -> "기기 AI가 다듬은 문장이에요. 보내기 전에 확인하세요."
-        else -> "지원 기기에서는 Gemini Nano로 요청 문장만 다듬을 수 있어요."
-    }, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    Text(if (polished) "서비스 이름과 날짜는 그대로 두고 요청 문장만 다듬었어요."
+        else "요청 문장을 조금 더 정중하게 바꿀 수 있어요.",
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     FlowRow {
-        TextButton(enabled = !busy, onClick = {
-            if (draft != original) {
-                draft = original
-            } else {
-                busy = true
-                unavailable = false
-                scope.launch {
-                    try {
-                        val result = rephraseOnDevice(original)
-                        unavailable = result == null
-                        draft = result ?: original
-                    } finally { busy = false }
-                }
-            }
-        }) { Text(if (draft == original) "문장 다듬기" else "원문 보기") }
-        TextButton(enabled = !busy, onClick = {
+        TextButton(onClick = { polished = !polished }) {
+            Text(if (polished) "원문 보기" else "문장 다듬기")
+        }
+        TextButton(onClick = {
             val clip = ClipData.newPlainText("문의 초안", draft)
             clip.description.extras = PersistableBundle().apply {
                 putBoolean("android.content.extra.IS_SENSITIVE", true)

@@ -7,7 +7,7 @@ import java.time.LocalDate
 internal const val BANK_QUESTION = "이번 달 입출금 일정 알려줘"
 
 // Only accept complete read-only questions. Never guess a bank, account, payee or time range.
-private enum class BankTopic(val kind: BankKind, val title: String, val prompt: String, subject: String) {
+internal enum class BankTopic(val kind: BankKind, val title: String, val prompt: String, subject: String) {
     SALARY(BankKind.SALARY, "월급", "이번 달 월급 얼마야?", "(월급|급여)(입금|지급)?"),
     SAVINGS(BankKind.SAVINGS, "적금 납입", "적금 납입일 알려줘", "적금(납입|납부|이체)?"),
     CMA(BankKind.CMA, "CMA 이체", "CMA 이체 얼마야?", "cma(정기이체|이체)?"),

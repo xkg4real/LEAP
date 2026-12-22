@@ -2,7 +2,10 @@ package io.github.xkg4real.leap.followup
 
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.ConceptUiState
+import io.github.xkg4real.leap.concept.CustomSpace
+import io.github.xkg4real.leap.concept.PlanSnapshot
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
@@ -36,6 +39,38 @@ class LedgerTest {
 
     @Before fun setUp() = TestKeys.register()
     @After fun tearDown() = TestKeys.unregister()
+
+    @Test fun encryptedPlanningUpgradePreservesExistingRecordsAndRejectsStaleOrDanglingWrites() {
+        val plan = BankPlan("cma", BankKind.CMA, "여행 이체", 300_000, 24)
+        val goal = Goal("trip", "가족 여행", GoalKind.CMA, 1_250_000, YearMonth.of(2026, 2),
+            planIds = setOf(plan.id))
+        val before = Ledger(listOf(record), expenses, listOf(plan), listOf(goal))
+        FollowUpStore.write(context, before)
+        assertEquals(before, FollowUpStore.read(context))
+        val task = CheckTask("trip-review", "여행 점검", day, monthly = true, remind = true, goalId = goal.id,
+            anchorDay = 31).complete(day)
+        val idea = CheckTask("review", "계획 확인", day, ideaKey = "idea-reference")
+        val snapshot = PlanSnapshot(day, 9_999_999_999L, 33_300, null, plan.amount)
+        val space = CustomSpace("saved-trip", "함께 준비", setOf(goal.id), setOf(plan.id), listOf(snapshot))
+        val after = before.copy(tasks = listOf(task, idea), spaces = listOf(space),
+            ideaPauses = mapOf("pause-reference" to day + 1))
+        assertTrue(FollowUpStore.writeIfCurrent(context, before, after))
+        assertFalse(FollowUpStore.writeIfCurrent(context, before, before))
+        assertEquals(after, FollowUpStore.read(context))
+        val bytes = file.readBytes().decodeToString()
+        for (text in listOf(task.title, space.title, "idea-reference", "pause-reference", "9999999999")) {
+            assertFalse(bytes.contains(text))
+        }
+        FollowUpStore.save(context, emptyList())
+        assertEquals(after.copy(records = emptyList()), FollowUpStore.read(context))
+        assertThrows(IllegalArgumentException::class.java) { after.copy(tasks = listOf(task, task)) }
+        assertThrows(IllegalArgumentException::class.java) { after.copy(spaces = listOf(space, space)) }
+        assertThrows(IllegalArgumentException::class.java) { after.copy(goals = emptyList(), spaces = emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { after.copy(goals = emptyList(), tasks = emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) {
+            after.copy(spaces = listOf(space.copy(planIds = setOf("missing"))))
+        }
+    }
 
     @Test fun legacyRecordsSurviveAddingAndRemovingExpenses() {
         val checked = record.copy(id = "checked", requestedDay = day - 10, dueDay = day - 7)

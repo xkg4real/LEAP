@@ -234,7 +234,7 @@ internal fun FormScreen(c: Concept) {
 }
 
 @Composable
-private fun DateField(label: String, day: Long?, today: Long, onSelect: (Long) -> Unit) {
+internal fun DateField(label: String, day: Long?, today: Long, onSelect: (Long) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     LineItem(label, subtitle = day?.let(::reviewDay) ?: "날짜 선택", icon = "calendar") { open = true }
     if (open) {

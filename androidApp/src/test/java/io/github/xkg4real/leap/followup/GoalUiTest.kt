@@ -129,6 +129,9 @@ class GoalUiTest {
             tap("목표 진행 상황 보여줘")
             await(hasText("500,000원 / 1,000,000원", substring = true))
             rule.onNodeWithText(plan.label, substring = true).assertDoesNotExist()
+            tap("다음 점검 예약해 줘")
+            tap("점검 일정 열기")
+            await(hasText("연결한 목표 · 가족 여행"))
             assertEquals(checked, ledger())
         }
     }

@@ -81,6 +81,7 @@ internal fun Home(c: Concept) {
         SpendSummary(c, link = true)
         Gap(12)
     }
+    TaskPreview(c)
     if (!state.demo && state.expenses.isEmpty() && state.records.isEmpty()) {
         IdeaPanel(c)
         GoalsPreview(c)
@@ -622,6 +623,7 @@ internal fun ActivityFeed(c: Concept) {
     Gap(22)
     Title("결제 알림")
     Gap(14)
+    TaskActivity(c)
     if (!c.state.demo) {
         if (c.vm.signals.isNotEmpty()) {
             LineItem("결제 자동 감지", detectionSummary(c), icon = "shield") { c.open(Page.INSIGHTS) }
@@ -660,7 +662,7 @@ internal fun ActivityFeed(c: Concept) {
         Note(when {
             !c.state.reminders -> "결제 알림이 꺼져 있어요."
             !c.vm.notificationAllowed -> "기기에서 알림을 허용해 주세요."
-            else -> "입출금 일정, 정기지출, 해지 기록에서 알림을 켜면 예정일 오전 9시 무렵에 알려드려요."
+            else -> "점검 일정, 입출금, 정기지출, 해지 기록에서 알림을 켜면 예정일 오전 9시 무렵에 알려드려요."
         })
         LineItem("알림 설정", icon = "bell") { c.open(Page.PREFS) }
         Gap(18)
@@ -669,7 +671,9 @@ internal fun ActivityFeed(c: Concept) {
     if (!c.state.reminders) {
         Note("결제 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켤 수 있어요.")
     } else if (records.isEmpty()) {
-        Note("오늘 확인할 알림이 없어요.")
+        if (c.state.tasks.none { !it.done && it.nextDue(c.state.today) <= c.state.today }) {
+            Note("오늘 확인할 알림이 없어요.")
+        }
     } else {
         records.forEach { ReviewRow(c, it) }
     }

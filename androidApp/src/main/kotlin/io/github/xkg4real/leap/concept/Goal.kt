@@ -82,7 +82,7 @@ internal fun ConceptUiState.goalProgress(goal: Goal): GoalProgress {
         kind.cap -> "상한까지 ${kind.format(remaining)} 남았어요"
         remaining == 0L -> "저축 목표를 달성했어요"
         monthly == null -> "기한이 지났어요. ${bankWon(remaining)} 남았어요"
-        else -> "남은 ${bankWon(remaining)} · 이번 달 포함 ${months}개월 · 월초 기준 월 목표 ${bankWon(monthly)}"
+        else -> "남은 ${bankWon(remaining)} · 이번 달 포함 ${months}개월\n월초 기준 월 목표 ${bankWon(monthly)}"
     }
     return GoalProgress(value, remaining, months, monthly, status)
 }

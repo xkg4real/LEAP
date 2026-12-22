@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.concept
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -13,16 +14,34 @@ import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
 import io.github.xkg4real.leap.automation.merchantName
+import java.util.UUID
 
 internal enum class Priority { BILLING, DUE, LIMIT, REVIEW, PLAN }
 
 internal data class Idea(
     val priority: Priority, val title: String, val reason: String, val action: String, val icon: String,
     val page: Page, val id: String,
-)
+) {
+    // Stable across refreshes. A reminder needs neither the original message nor the amount.
+    val key get() = UUID.nameUUIDFromBytes("$page:$priority:$id".toByteArray()).toString()
+    val taskRoute get() = if (page == Page.GOAL_REVIEW) "goal:$id" else {
+        val label = when (page) {
+            Page.ASSISTANT -> "자금 계획 확인"
+            Page.BANK_FORM -> "입출금 일정 확인"
+            else -> "결제 내역 확인"
+        }
+        "idea:$key:$label"
+    }
+}
+
+internal fun ConceptUiState.scheduledFor(idea: Idea) = tasks.firstOrNull {
+    !it.done && (it.ideaKey == idea.key || idea.page == Page.GOAL_REVIEW && it.goalId == idea.id)
+}
 
 // No usage or balance inference. A recharge linked to a review already has a dedicated action on Today.
-internal fun ConceptUiState.ideas(signals: List<Signal>, rows: List<BankRow>): List<Idea> = buildList {
+internal fun ConceptUiState.ideas(
+    signals: List<Signal>, rows: List<BankRow>, includePaused: Boolean = false,
+): List<Idea> = buildList {
     for (signal in signals) {
         if (signal.reviewId != null) continue
         val payment = signal.payment
@@ -59,17 +78,34 @@ internal fun ConceptUiState.ideas(signals: List<Signal>, rows: List<BankRow>): L
                 "일정 대조", "income", Page.BANK_FORM, (if (match == null) "event:" else "match:") + salary.event.id))
         }
     }
+    planSnapshot()?.let { plan ->
+        val saved = spaces.asSequence().flatMap { it.snapshots }.filter { it.month == currentMonth }
+        val confirmed = bankPlans.filter { it.kind == BankKind.SALARY }.all { it.checkedMonth == month }
+        val short = plan.unallocated < 0
+        val changed = saved.any()
+        if ((confirmed || short || changed) && saved.none { it.matches(plan) }) {
+            val reason = when {
+                short -> "등록한 지출과 저축 일정이 월급보다 ${bankWon(-plan.unallocated)} 많아요"
+                changed -> "보관한 계산과 이번 달 일정이 달라졌어요"
+                plan.savings != null || plan.cma != null ->
+                    "저축에 ${bankWon((plan.savings ?: 0) + (plan.cma ?: 0))} 배정"
+                else -> "월급에서 정기지출 ${bankWon(plan.expenses)} 차감"
+            }
+            add(Idea(if (short) Priority.LIMIT else Priority.PLAN, "이번 달 자금 계획", reason,
+                "계획 보기", "bank", Page.ASSISTANT, OPEN_PLAN))
+        }
+    }
     for (goal in goals) {
         val progress = goalProgress(goal)
         if (goal.kind.cap && progress.value > goal.target) {
-            add(Idea(Priority.LIMIT, goal.title, progress.status, "상한 확인", "goal", Page.GOALS, goal.id))
+            add(Idea(Priority.LIMIT, goal.title, progress.status, "상한 확인", "goal", Page.GOAL_REVIEW, goal.id))
         } else if (!goal.kind.cap && progress.remaining > 0) {
             // Compare the opening target with the entire plan, including already checked items.
             val scheduled = bankPlans.filter { it.id in goal.planIds && goal.kind.accepts(it) }.sumOf { it.amount }
             val needed = progress.monthly?.minus(scheduled)
             if (needed == null || needed > 0) {
                 val reason = if (needed == null) progress.status else "이번 달 예정액 외에 ${bankWon(needed)} 더 필요해요"
-                add(Idea(Priority.PLAN, goal.title, reason, "계획 조정", "goal", Page.GOAL_FORM, goal.id))
+                add(Idea(Priority.PLAN, goal.title, reason, "계획 검토", "goal", Page.GOAL_REVIEW, goal.id))
             }
         }
     }
@@ -79,25 +115,44 @@ internal fun ConceptUiState.ideas(signals: List<Signal>, rows: List<BankRow>): L
                 "비교하기", it.id, if (it.fixed) Page.BILL else Page.SUB, it.id))
         }
     }
-}.sortedBy { it.priority }
+}.filter { includePaused || (ideaPauses[it.key] ?: Long.MIN_VALUE) <= today }.sortedBy { it.priority }
 
 @Composable
 internal fun IdeaPanel(c: Concept) {
     val ideas = c.state.ideas(c.vm.signals, c.vm.bankRows)
-    if (ideas.isEmpty()) return
+    val paused = c.state.ideaPauses.any { it.value > c.state.today }
+    if (ideas.isEmpty() && !paused) return
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var manage by rememberSaveable { mutableStateOf(false) }
     Panel(bottom = 10) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Section("LEAP의 제안", Modifier.weight(1f))
-            if (ideas.size > 3) TextAction(if (expanded) "접기" else "전체 ${ideas.size}건") { expanded = !expanded }
+            if (ideas.isNotEmpty()) TextAction(if (manage) "닫기" else "제안 관리") { manage = !manage }
         }
         Gap(6)
-        (if (expanded) ideas else ideas.take(3)).forEachIndexed { index, idea ->
+        (if (expanded || manage) ideas else ideas.take(3)).forEachIndexed { index, idea ->
             if (index > 0) Rule()
             LineItem(idea.title, idea.reason, idea.action, idea.icon, accent = true,
                 valueColor = if (idea.priority == Priority.BILLING) danger else blue) {
                 c.open(idea.page, idea.id)
             }
+            if (manage) {
+                val task = c.state.scheduledFor(idea)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextAction("오늘은 숨기기", accessibilityLabel = "${idea.title} 오늘은 숨기기") {
+                        c.vm.pauseIdea(idea.key) { c.feedback("내일 다시 제안할게요.") }
+                    }
+                    if (task == null) TextAction("점검 예약", accessibilityLabel = "${idea.title} 점검 예약") {
+                        c.open(Page.TASK_FORM, idea.taskRoute)
+                    } else TextAction("예약 보기", accessibilityLabel = "${idea.title} 예약 보기") {
+                        c.open(Page.TASKS, task.id)
+                    }
+                }
+            }
+        }
+        if (!manage && ideas.size > 3) TextAction(if (expanded) "접기" else "전체 ${ideas.size}건") { expanded = !expanded }
+        if (paused) TextAction("오늘 숨긴 제안 다시 보기") {
+            c.vm.pauseIdea(null) { c.feedback("숨긴 제안을 다시 표시해요.") }
         }
     }
     Gap(12)

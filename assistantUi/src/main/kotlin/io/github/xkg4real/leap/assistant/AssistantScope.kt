@@ -59,7 +59,7 @@ internal class AssistantContext(
         Assistant(records, today, samples, demo, signals, access, hiddenSignals, plans, scope, goal)
 }
 
-private val goalProgress = Regex("(이|내)?목표(의)?(진행상황|달성률|현황|진척도)[을를은는]?(알려줘|보여줘|알려주세요|보여주세요)?")
+internal val goalProgress = Regex("(이|내)?목표(의)?(진행상황|달성률|현황|진척도)[을를은는]?(알려줘|보여줘|알려주세요|보여주세요)?")
 private val otherTopics = Regex("은행|수입|월급|급여|입출금|적금|예금|이체|입금|출금|cma|저축|자금계획|목표|잔액")
 
 /** Restricted contexts never fall through to a general query based on textual similarity. */

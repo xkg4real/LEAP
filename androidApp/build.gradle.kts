@@ -38,7 +38,7 @@ android {
 
     // 수집 시험 앱의 기록을 보호하기 위해 별도 식별자로 설치한다.
     buildTypes {
-        // Only this separately installed variant contains the USB demo transport.
+        // Only this separately installed variant contains the Mistral HTTPS and USB demo transports.
         create("lab") {
             applicationIdSuffix = ".lab"
             signingConfig = signingConfigs.getByName("debug")

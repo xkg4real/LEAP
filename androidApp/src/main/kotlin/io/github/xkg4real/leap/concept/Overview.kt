@@ -42,7 +42,7 @@ private fun AddExpense(c: Concept) {
 
 @Composable
 private fun QuickServices(c: Concept) {
-    subscriptionServices.forEach { item ->
+    subscriptionServices.filter { service -> service.routes.any { it.channel == BillingChannel.WEB && it.url != null } }.forEach { item ->
         LineItem(item.name, icon = item.id) { c.open(Page.SERVICES, item.id) }
     }
 }
@@ -51,7 +51,7 @@ private fun QuickServices(c: Concept) {
 private fun FirstHome(c: Concept) {
     Panel(bottom = 20) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Title("구독 5종과 고정비 3종을\n관리해요", Modifier.weight(1f))
+            Title("구독 ${subscriptionServices.size}종과 고정비 3종을\n관리해요", Modifier.weight(1f))
             if (roomy) CalendarMark(c.state.dayOfMonth)
         }
         Gap(12)

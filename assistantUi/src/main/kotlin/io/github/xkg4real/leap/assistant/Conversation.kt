@@ -140,7 +140,7 @@ internal fun Assistant.respond(question: String, previous: Topic?): Conversation
     if (question.length > IntentModel.MAX_LENGTH || PrivateInput.mayContainSecret(question)) {
         return ConversationReply(answer(question), null)
     }
-    val text = question.lowercase().filter { it.isLetterOrDigit() }
+    val text = IntentModel.compactQuery(question)
     // A scheduling request can only open a review screen. Never infer dates from arbitrary text.
     if (checkRequest.matches(text.replaceFirst(prefix, ""))) {
         if (scope == AssistantScope.GOAL && hasGoal) {
@@ -156,7 +156,7 @@ internal fun Assistant.respond(question: String, previous: Topic?): Conversation
     }
     val resolved = resolve(text, previous) ?: question
     val reply = answer(resolved)
-    val next = subject(resolved.lowercase().filter { it.isLetterOrDigit() }, reply)
+    val next = subject(IntentModel.compactQuery(resolved), reply)
     val plan = reply.plan
     if (plan != null && how.matches(text.replaceFirst(prefix, ""))) {
         val calculation = buildList {

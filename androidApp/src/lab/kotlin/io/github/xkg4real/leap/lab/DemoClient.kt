@@ -27,7 +27,7 @@ internal enum class DemoSource(val id: String, val label: String) {
     MISTRAL("mistral", "Mistral 5 Flash · 안내 선택"),
     MISTRAL_SMALL("mistral-small", "Mistral Small 4 · 안내 선택"),
 }
-internal enum class DemoFailure { PAIRING, LIMIT, UNAVAILABLE, INVALID }
+internal enum class DemoFailure { PAIRING, LIMIT, UNAVAILABLE, INVALID, NETWORK, AUTH, MODEL, BILLING }
 internal class DemoException(val reason: DemoFailure) : Exception()
 
 private fun invalid(): Nothing = throw DemoException(DemoFailure.INVALID)

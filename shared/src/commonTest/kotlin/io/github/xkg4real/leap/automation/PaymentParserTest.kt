@@ -17,6 +17,42 @@ class PaymentParserTest {
 
     private fun parse(text: String) = PaymentParser.parse(raw.copy(text = text), "digest", 1L)
 
+    @Test fun everyCatalogItemSupportsRecurringDetectionAndAliasResolution() {
+        val catalog = io.github.xkg4real.leap.followup.subscriptionServices
+        val payments = catalog.flatMap { service ->
+            for (name in service.aliases + service.name) {
+                assertEquals(service.id, parse("$name 9,900원 승인")?.merchantId, name)
+            }
+            val item = requireNotNull(parse("Google Play *" + service.name + " 9,900원 승인"))
+            assertEquals(PaymentChannel.PLAY, item.channel)
+            listOf(item.copy(id = service.id, day = 1), item.copy(id = service.id + "-2",
+                day = 31, atMillis = item.atMillis + 30 * 86_400_000L))
+        }
+        val signals = PaymentDetector.detect(payments, emptyList(), 31)
+        assertEquals(catalog.map { it.id }.toSet(), signals.map { it.merchantId }.toSet())
+        assertEquals(setOf(SignalKind.RECURRING), signals.map { it.kind }.toSet())
+    }
+
+    @Test fun merchantAndGatewayDoNotBecomeASubscription() {
+        fun shop(text: String) = PaymentParser.parse(raw.copy(text = text), "test", 1, includeShops = true)
+        reject("쿠팡 9,900원 승인", "APPLE.COM/BILL 3,300원 승인", "네이버페이 9,900원 승인")
+        val receipt = requireNotNull(shop("쿠팡 9,900원 승인"))
+        assertEquals("쿠팡", receipt.displayMerchant)
+        assertEquals("쿠팡", shop("가맹점: 쿠팡 9,900원 승인")?.displayMerchant)
+        assertNull(shop("가맹점: 쿠팡\n가맹점: 연두커피 9,900원 승인"))
+        assertEquals("shop", receipt.merchantId)
+        val again = receipt.copy(id = "again", day = 31, atMillis = 3_000_000_000L)
+        assertEquals(emptyList(), PaymentDetector.detect(listOf(receipt, again), emptyList(), 31))
+        assertEquals("가맹점 미확인", shop("APPLE.COM/BILL 3,300원 승인")?.displayMerchant)
+        assertEquals(PaymentChannel.APPLE, shop("APPLE.COM/BILL 3,300원 승인")?.channel)
+        assertEquals("티빙", shop("네이버페이 *TVING 9,900원 승인")?.displayMerchant)
+        assertNull(shop("가맹점: 홍길동님 900원 승인"))
+        assertNull(shop("가맹점: 010-1234-5678 900원 승인"))
+        assertNull(shop("티빙 넷플릭스 900원 승인"))
+        assertNull(shop("쿠팡 900원 승인 거절"))
+        assertNull(shop("카카오페이 900원 출금완료"))
+    }
+
     private fun reject(vararg examples: String) {
         examples.forEach { assertNull(parse(it), it) }
     }

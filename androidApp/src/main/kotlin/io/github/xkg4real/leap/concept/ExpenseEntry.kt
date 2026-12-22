@@ -241,8 +241,16 @@ private fun ExpenseChooser(
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
             Note("이번 달 일정에 없는 항목만 보여요.")
+            var query by remember { mutableStateOf("") }
+            OutlinedTextField(query, { query = it.take(40) }, singleLine = true,
+                label = { Text("서비스 이름 검색") }, modifier = Modifier.fillMaxWidth().testTag("service-search"))
+            val matches = options.filter { item ->
+                item.name.contains(query.trim(), ignoreCase = true) || subscriptionServices.find { it.id == item.id }
+                    ?.aliases?.any { it.contains(query.trim(), ignoreCase = true) } == true
+            }
+            if (matches.isEmpty()) Note("일치하는 항목이 없어요.")
             for (fixed in listOf(false, true)) {
-                val choices = options.filter { it.fixed == fixed }
+                val choices = matches.filter { it.fixed == fixed }
                 if (choices.isEmpty()) continue
                 Gap(18)
                 Section(if (fixed) "고정비" else "구독")

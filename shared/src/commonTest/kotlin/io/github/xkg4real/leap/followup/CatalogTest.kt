@@ -17,12 +17,15 @@ class CatalogTest {
             "netflix" to direct + BillingChannel.APPLE + BillingChannel.PARTNER,
             "spotify" to direct + BillingChannel.GOOGLE_PLAY + BillingChannel.PARTNER,
         )
-        assertEquals(expected.size, subscriptionServices.size)
-        assertEquals(expected.keys, subscriptionServices.map { it.id }.toSet())
+        val added = setOf("tving", "wavve", "watcha", "disney", "laftel", "wow", "naverplus",
+            "melon", "millie", "googleone", "icloud", "applemusic", "microsoft365")
+        val complete = expected + added.associateWith { direct + stores }
+        assertEquals(complete.size, subscriptionServices.size)
+        assertEquals(complete.keys, subscriptionServices.map { it.id }.toSet())
         for (service in subscriptionServices) {
             val channels = service.routes.map { it.channel }
             assertEquals(channels.size, channels.distinct().size, service.id)
-            assertEquals(expected.getValue(service.id), channels.toSet(), service.id)
+            assertEquals(complete.getValue(service.id), channels.toSet(), service.id)
         }
     }
 
@@ -37,6 +40,10 @@ class CatalogTest {
         )
         for (service in subscriptionServices) {
             for (route in service.routes) {
+                if (service.id !in hosts && route.channel in setOf(BillingChannel.WEB, BillingChannel.UNKNOWN)) {
+                    assertEquals(null, route.url)
+                    continue
+                }
                 val url = assertNotNull(route.url, service.id)
                 assertTrue(url.startsWith("https://") && url.none { it.isWhitespace() }, url)
                 when (route.channel) {

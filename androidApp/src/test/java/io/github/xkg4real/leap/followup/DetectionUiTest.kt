@@ -93,6 +93,19 @@ class DetectionUiTest {
         assertTrue(FollowUpStore.read(context).expenses.isEmpty())
     }
 
+    @Test fun aSingleReceiptShowsTheStoreChannelAndReportingAppWithoutRecurrence() {
+        tap("결제 자동 감지")
+        await(hasText("감지 설정") and hasClickAction())
+        DetectionStore.update(context) { it.copy(enabled = true, sources = setOf(source), includeShops = true) }
+        val raw = receipt(ZonedDateTime.now().minusMinutes(1), "4,500")
+            .copy(text = "네이버페이 4,500원 승인\n가맹점: 새봄카페 강남점")
+        assertTrue(PaymentIntake.accept(context, raw))
+        await(hasText("최근 결제 알림"))
+        findInFeed("새봄카페 강남점")
+        rule.onNodeWithText("결제 경로 · 네이버페이   /   알림 · KB Pay").assertExists()
+        rule.onNodeWithText("정기결제 후보").assertDoesNotExist()
+    }
+
     @Test fun aLateApprovalKeepsTheOriginalResultUntilTheUserChecksAgain() {
         tap("결제 자동 감지")
         val checked = ZonedDateTime.now().minusMinutes(10)

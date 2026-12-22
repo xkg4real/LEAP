@@ -136,6 +136,21 @@ class PaymentIntakeTest {
         assertEquals(start, DetectionStore.changes.value)
     }
 
+    @Test fun generalMerchantsRequireOptInAndOnlyNormalizedFieldsSurvive() {
+        val raw = receipt().copy(text = "카카오페이 승인 4,500원\n가맹점: 연두커피 강남점\n잔액 123,456원")
+        assertFalse(PaymentIntake.accept(context, raw))
+        DetectionStore.update(context) { it.copy(includeShops = true) }
+        assertTrue(PaymentIntake.accept(context, raw))
+        val result = DetectionStore.read(context).payments.single()
+        assertEquals("연두커피 강남점", result.displayMerchant)
+        assertEquals("카카오페이", result.channel?.label)
+        assertEquals("KB Pay", result.source)
+        assertFalse(result.toString().contains("123,456"))
+        assertFalse(File(context.noBackupFilesDir, "detection.v1").readBytes().decodeToString().contains("연두커피"))
+        DetectionStore.update(context) { it.copy(includeShops = false) }
+        assertFalse(PaymentIntake.accept(context, raw.copy(key = "second")))
+    }
+
     @Test fun replayKeepsOnlyOneNormalizedPaymentAndNoPlaintext() {
         val raw = receipt()
         assertTrue(PaymentIntake.accept(context, raw))

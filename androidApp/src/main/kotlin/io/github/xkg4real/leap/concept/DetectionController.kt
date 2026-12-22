@@ -135,6 +135,7 @@ internal class DetectionController(
     fun enable(value: Boolean) = edit(restrict = !value) {
         it.copy(enabled = value && (it.sources.isNotEmpty() || it.bankApps.isNotEmpty()))
     }
+    fun includeShops(value: Boolean) = edit(restrict = !value) { it.copy(includeShops = value) }
     fun select(source: String, value: Boolean) = edit(restrict = !value) {
         require(source in paymentSources)
         val sources = if (value) it.sources + source else it.sources - source
@@ -181,7 +182,7 @@ internal fun detectionExample(today: Long): DetectionState {
         Triple(-2, 10, "넷플릭스 17,000원 승인"),
         Triple(-1, 13, "YouTube 18,000원 승인"),
         Triple(-1, 14, "YouTube 18,000원 승인"),
-        Triple(0, 11, "ChatGPT 29,000원 승인"),
+        Triple(0, 11, "Google Play *ChatGPT 29,000원 승인"),
     )
     return DetectionState(payments = notifications.mapIndexed { index, (offset, hour, message) ->
         val day = today + offset

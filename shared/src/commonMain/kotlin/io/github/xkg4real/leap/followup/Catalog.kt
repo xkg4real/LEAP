@@ -21,6 +21,7 @@ data class SubscriptionService(
     val id: String,
     val name: String,
     val routes: List<CancelRoute>,
+    val aliases: List<String>,
 )
 
 private fun googlePlay(item: String) = CancelRoute(
@@ -58,10 +59,28 @@ private fun identifyBiller(hint: String, helpUrl: String) = CancelRoute(
 private const val STORE_HINT = "Apple 또는 Google Play가 보이면 해당 스토어를, 서비스가 직접 청구하면 직접 결제를 고르세요."
 private const val YOUTUBE_HELP = "https://support.google.com/youtube/answer/6308278?hl=ko"
 
+// No unverified service links. Store instructions apply only if the receipt names that store.
+private fun standardService(id: String, name: String, vararg aliases: String) = SubscriptionService(
+    id, name,
+    listOf(
+        CancelRoute(BillingChannel.WEB, listOf(
+            "영수증에서 $name 직접 결제가 맞는지 확인하세요.",
+            "결제한 계정의 구독·멤버십 관리에서 갱신 중단을 신청하고 종료일을 확인하세요. 메뉴가 없으면 결제처에 문의하세요.",
+        ), null, "직접 결제 안내"),
+        googlePlay(name), apple(name),
+        CancelRoute(BillingChannel.UNKNOWN, listOf(
+            "영수증이나 가입 메일에서 실제 청구한 곳을 확인하세요.",
+            "스토어 결제는 해당 구독 목록에서, 제휴 상품은 통신사나 제휴사에서 확인하세요.",
+        ), null, "결제처 확인 안내"),
+    ),
+    (listOf(name) + aliases).map { it.uppercase() }.distinct(),
+)
+
 /** 공식 출처와 지원 범위는 docs/cancellation-sources.md에 기록한다. 링크에는 사용자 정보를 붙이지 않는다. */
 val subscriptionServices = listOf(
     SubscriptionService(
         id = "chatgpt",
+        aliases = listOf("CHATGPT", "CHAT GPT", "챗GPT", "챗 GPT", "챗지피티"),
         name = "ChatGPT",
         routes = listOf(
             CancelRoute(
@@ -80,6 +99,7 @@ val subscriptionServices = listOf(
     ),
     SubscriptionService(
         id = "claude",
+        aliases = listOf("CLAUDE", "클로드"),
         name = "Claude",
         routes = listOf(
             CancelRoute(
@@ -98,6 +118,7 @@ val subscriptionServices = listOf(
     ),
     SubscriptionService(
         id = "youtube",
+        aliases = listOf("YOUTUBE", "유튜브", "유튜브프리미엄", "YOUTUBEPREMIUM"),
         name = "YouTube Premium",
         routes = listOf(
             CancelRoute(
@@ -125,6 +146,7 @@ val subscriptionServices = listOf(
     ),
     SubscriptionService(
         id = "netflix",
+        aliases = listOf("NETFLIX", "넷플릭스"),
         name = "넷플릭스",
         routes = listOf(
             CancelRoute(
@@ -154,6 +176,7 @@ val subscriptionServices = listOf(
     ),
     SubscriptionService(
         id = "spotify",
+        aliases = listOf("SPOTIFY", "스포티파이"),
         name = "Spotify Premium",
         routes = listOf(
             CancelRoute(
@@ -181,4 +204,17 @@ val subscriptionServices = listOf(
             ),
         ),
     ),
+    standardService("tving", "티빙", "TVING"),
+    standardService("wavve", "웨이브", "WAVVE"),
+    standardService("watcha", "왓챠", "WATCHA"),
+    standardService("disney", "디즈니+", "디즈니플러스", "디즈니 플러스", "DISNEY+", "DISNEY PLUS", "DISNEYPLUS"),
+    standardService("laftel", "라프텔", "LAFTEL"),
+    standardService("wow", "쿠팡 와우", "쿠팡와우", "쿠팡 와우멤버십", "쿠팡와우멤버십", "COUPANG WOW"),
+    standardService("naverplus", "네이버플러스 멤버십", "네이버플러스멤버십", "네이버 플러스 멤버십", "NAVER PLUS MEMBERSHIP"),
+    standardService("melon", "멜론", "MELON"),
+    standardService("millie", "밀리의 서재", "밀리의서재"),
+    standardService("googleone", "Google One", "GOOGLEONE", "구글 원", "구글원"),
+    standardService("icloud", "iCloud+", "ICLOUD PLUS", "아이클라우드+", "아이클라우드 플러스"),
+    standardService("applemusic", "Apple Music", "애플 뮤직", "애플뮤직", "APPLEMUSIC"),
+    standardService("microsoft365", "Microsoft 365", "MICROSOFT365", "마이크로소프트 365", "MS 365"),
 )

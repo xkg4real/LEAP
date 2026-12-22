@@ -22,6 +22,7 @@ import io.github.xkg4real.leap.assistant.DetectionAccess
 import io.github.xkg4real.leap.assistant.SampleCharge
 import io.github.xkg4real.leap.assistant.savingsAdvice
 import io.github.xkg4real.leap.automation.*
+import io.github.xkg4real.leap.followup.subscriptionServices
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -87,6 +88,17 @@ private fun receivedAt(millis: Long): String =
     receiptTime.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
 @Composable
+private fun ReceiptOrigin(payment: Payment) {
+    val channel = payment.channel?.label ?: "미확인"
+    val sender = payment.source
+    Note("결제 경로 · $channel" + (sender?.let { "   /   알림 · $it" } ?: ""))
+    if (payment.merchantId == "shop" && payment.shop == null) {
+        Note("결제 경로만 확인됐어요. 실제 판매자는 영수증에서 확인하세요.")
+    }
+    Gap(12)
+}
+
+@Composable
 internal fun DetectionFeed(c: Concept, modifier: Modifier) {
     val journal = c.vm.journal
     val signals = c.vm.signals
@@ -135,15 +147,16 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 16.dp)) {
                     Section("최근 결제 알림")
                     Gap(6)
-                    Note("수신 시각 기준 · 승인과 취소를 함께 표시해요.")
+                    Note("수신 시각 기준 · 가맹점과 결제 경로는 알림에 표시된 정보예요. 알림을 보낸 앱은 결제처와 다를 수 있어요.")
                 }
             }
             items(payments, key = { "receipt-${it.id}" }) { item ->
                 Box(Modifier.testTag("receipt-${item.id}").padding(bottom = 4.dp)) {
                     Panel(top = 0, bottom = 0) {
                         val label = if (item.cancelled) "취소" else "승인"
-                        LineItem(merchantName(item.merchantId), "${receivedAt(item.atMillis)} · $label",
+                        LineItem(item.displayMerchant, "${receivedAt(item.atMillis)} · $label",
                             value = won(item.amount), icon = item.merchantId, valueColor = if (item.cancelled) muted else ink)
+                        ReceiptOrigin(item)
                     }
                 }
             }
@@ -234,6 +247,7 @@ private fun SignalCard(c: Concept, signal: Signal) {
             TextAction("숨기기", accessibilityLabel = "${merchantName(payment.merchantId)} $tag 숨기기") { c.vm.dismiss(signal) }
         }
         LineItem(merchantName(payment.merchantId), date(payment.day), won(payment.amount), icon = payment.merchantId)
+        ReceiptOrigin(payment)
         val detail = when (kind) {
             SignalKind.RECHARGE -> {
                 val record = c.state.records.first { it.id == signal.reviewId }
@@ -355,6 +369,9 @@ internal fun DetectionSettings(c: Concept) {
                 ToggleRow(label, null, source in data.sources) { control.select(source, it) }
             }
             Rule()
+            ToggleRow("일반 결제처도 기록", "알림에 명시된 가맹점명이나 알려진 상점, 결제 경로를 기기에 저장해요. 구독으로 등록하지 않아요.",
+                data.includeShops) { control.includeShops(it) }
+            Rule()
             LineItem("은행 입출금 알림", "별도 선택 · ${data.bankApps.size}개", icon = "bank") {
                 c.open(Page.BANK_SETTINGS)
             }
@@ -364,7 +381,7 @@ internal fun DetectionSettings(c: Concept) {
             Section("수집 범위와 보관 기간")
             Gap(8)
             if (bank) Note("입출금 종류, 방향, 금액, 수신 시각과 출처 앱을 저장해요. 실제 이체를 실행하지 않아요.")
-            else Note("ChatGPT, Claude, YouTube, 넷플릭스, Spotify, 통신비, 전기요금, 보험료 중 서비스와 금액이 분명한 원화 알림을 처리해요.")
+            else Note("구독 ${subscriptionServices.size}종과 고정비 3종의 원화 승인·취소 알림에서 서비스, 금액, 시각, 결제 경로와 알림 앱을 기록해요. 일반 결제처 기록은 별도로 켤 수 있어요.")
             Gap(8)
             Note("결제와 입출금 내역은 기기에 암호화해 합쳐서 최대 90일·500건 보관해요. 앱 실행과 알림 수신 때 정리해요. 원문은 저장하거나 전송하지 않아요.")
             Gap(8)

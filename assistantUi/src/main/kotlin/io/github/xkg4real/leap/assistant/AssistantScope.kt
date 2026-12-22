@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.followup.FollowUp
 import java.time.LocalDate
@@ -34,8 +35,10 @@ internal class AssistantContext(
     hiddenSignals: List<Signal>,
     bankPlans: List<BankPlan>,
     goalContext: Pair<String, String>?,
+    receipts: List<Payment> = emptyList(),
 ) {
     private val expenses = scope == AssistantScope.ALL || scope == AssistantScope.EXPENSE
+    val receipts = if (expenses) receipts else emptyList()
     val records = if (expenses) records else emptyList()
     val samples = samples.takeIf { expenses }
     val signals = if (expenses) signals else emptyList()
@@ -56,7 +59,7 @@ internal class AssistantContext(
     }
 
     fun engine(today: Long, demo: Boolean) =
-        Assistant(records, today, samples, demo, signals, access, hiddenSignals, plans, scope, goal)
+        Assistant(records, today, samples, demo, signals, access, hiddenSignals, plans, scope, goal, receipts)
 }
 
 internal val goalProgress = Regex("(이|내)?목표(의)?(진행상황|달성률|현황|진척도)[을를은는]?(알려줘|보여줘|알려주세요|보여주세요)?")

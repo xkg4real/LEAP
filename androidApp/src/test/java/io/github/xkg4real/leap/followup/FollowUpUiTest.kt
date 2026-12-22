@@ -235,6 +235,18 @@ class FollowUpUiTest {
         assertEquals(saved, ledger().records.single())
     }
 
+    @Test fun searchAliasAndSaveNewService() {
+        tap("정기지출 추가")
+        tap("항목 선택")
+        rule.onNodeWithTag("service-search").performTextInput("tving")
+        tap("티빙")
+        rule.onNodeWithTag("expenseAmount").performTextInput("9900")
+        rule.onNodeWithTag("expenseDay").performTextInput("21")
+        tap("지출 저장")
+        await("이번 달 정기지출")
+        assertEquals("tving", ledger().expenses.single().id)
+    }
+
     @Test fun expenseNotificationOpensTodaysActualSchedule() {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         tap("정기지출 추가")

@@ -1,0 +1,189 @@
+"""Four vendor APIs behind one shape: a synthetic question in, a routing object out.
+
+Request fields were checked against each vendor's SDK or public API description in December 2026.
+Every model runs at its lowest documented reasoning setting. Error bodies are never read, because
+some vendors echo part of the key in them.
+"""
+import json
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from typing import Callable
+
+MAX_OUTPUT = 512
+MAX_BODY = 256 * 1024
+RETRY = {429, 500, 502, 503, 504, 529}
+
+
+class VendorError(Exception):
+    """A short reason that is safe to print. `fatal` means that later questions would fail too."""
+
+    def __init__(self, reason: str, *, fatal: bool = False, billed: bool = False):
+        super().__init__(reason)
+        self.fatal, self.billed = fatal, billed
+
+
+@dataclass(frozen=True)
+class Answer:
+    text: str
+    tokens_in: int
+    tokens_out: int  # Billed output, including any reasoning tokens.
+
+
+@dataclass(frozen=True)
+class Model:
+    key: str
+    name: str
+    env: str
+    price_in: float  # USD per million tokens
+    price_out: float
+    url: str
+    headers: Callable[[str], dict]
+    body: Callable[[str, str, dict], dict]
+    read: Callable[[dict], Answer]
+
+    def cost(self, tokens_in: int, tokens_out: int) -> float:
+        return (tokens_in * self.price_in + tokens_out * self.price_out) / 1e6
+
+
+def _bearer(key):
+    return {"Authorization": f"Bearer {key}"}
+
+
+def _finished(actual, expected):
+    if actual != expected:
+        raise VendorError(f"미완료 응답 ({str(actual)[:40]})", billed=True)
+
+
+def _openai_body(system, question, schema):
+    return {
+        "model": "gpt-6-luna", "instructions": system, "input": question, "store": False,
+        "reasoning": {"effort": "none"}, "max_output_tokens": MAX_OUTPUT,
+        "text": {"format": {"type": "json_schema", "name": "route", "schema": schema, "strict": True}},
+    }
+
+
+def _openai_read(data):
+    _finished(data["status"], "completed")
+    parts = [p for item in data["output"] if item["type"] == "message" for p in item["content"]]
+    text = "".join(p["text"] for p in parts if p["type"] == "output_text")
+    return Answer(text, data["usage"]["input_tokens"], data["usage"]["output_tokens"])
+
+
+def _claude_headers(key):
+    return {"x-api-key": key, "anthropic-version": "2026-10-21"}
+
+
+def _claude_body(system, question, schema):
+    return {
+        "model": "claude-haiku-5-5", "max_tokens": MAX_OUTPUT, "system": system,
+        "messages": [{"role": "user", "content": question}], "thinking": {"type": "disabled"},
+        "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+    }
+
+
+def _claude_read(data):
+    _finished(data["stop_reason"], "end_turn")
+    text = "".join(b["text"] for b in data["content"] if b["type"] == "text")
+    return Answer(text, data["usage"]["input_tokens"], data["usage"]["output_tokens"])
+
+
+def _gemini_body(system, question, schema):
+    return {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "user", "parts": [{"text": question}]}], "store": False,
+        "generationConfig": {
+            "maxOutputTokens": MAX_OUTPUT, "thinkingConfig": {"thinkingLevel": "MINIMAL"},
+            "responseFormat": {"text": {"mimeType": "APPLICATION_JSON", "schema": schema}},
+        },
+    }
+
+
+def _gemini_read(data):
+    candidate, = data["candidates"]
+    _finished(candidate["finishReason"], "STOP")
+    text = "".join(p.get("text", "") for p in candidate["content"]["parts"] if not p.get("thought"))
+    usage = data["usageMetadata"]
+    return Answer(text, usage["promptTokenCount"],
+                  usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0))
+
+
+def _mistral_body(system, question, schema):
+    return {
+        "model": "mistral-small-2603", "max_tokens": MAX_OUTPUT, "stream": False, "reasoning_effort": "none",
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": question}],
+        "response_format": {"type": "json_schema",
+                            "json_schema": {"name": "route", "schema": schema, "strict": True}},
+    }
+
+
+def _mistral_read(data):
+    choice, = data["choices"]
+    _finished(choice["finish_reason"], "stop")
+    text = choice["message"]["content"]
+    if not isinstance(text, str):
+        raise VendorError("예상하지 못한 응답 형식", billed=True)
+    return Answer(text, data["usage"]["prompt_tokens"], data["usage"]["completion_tokens"])
+
+
+# List prices for the global endpoints in December 2026. Recheck them before a paid run.
+MODELS = {m.key: m for m in (
+    Model("luna", "GPT-6 Luna", "OPENAI_API_KEY", 0.10, 0.50,
+          "https://api.openai.com/v1/responses", _bearer, _openai_body, _openai_read),
+    Model("haiku", "Claude Haiku 5.5", "ANTHROPIC_API_KEY", 0.10, 0.50,
+          "https://api.anthropic.com/v1/messages", _claude_headers, _claude_body, _claude_read),
+    Model("gemini", "Gemini 3.5 Flash-Lite", "GEMINI_API_KEY", 0.30, 2.50,
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+          lambda key: {"x-goog-api-key": key}, _gemini_body, _gemini_read),
+    Model("small", "Mistral Small 4", "MISTRAL_API_KEY", 0.15, 0.60,
+          "https://api.mistral.ai/v1/chat/completions", _bearer, _mistral_body, _mistral_read),
+)}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None  # A redirect must not carry the key to another host.
+
+
+def https(url: str, headers: dict, body: bytes) -> bytes:
+    request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    with urllib.request.build_opener(_NoRedirect).open(request, timeout=60) as response:
+        data = response.read(MAX_BODY + 1)
+    if len(data) > MAX_BODY:
+        raise VendorError("응답이 너무 큼", billed=True)
+    return data
+
+
+# Google answers 400, not 401, to an invalid key.
+_HINTS = {400: "API 키, 모델 이름 또는 요청 형식", 401: "API 키", 402: "결제 상태", 403: "키 권한 또는 모델 접근",
+          404: "모델 이름", 422: "요청 형식"}
+
+
+def ask(model: Model, key: str, system: str, question: str, schema: dict, *,
+        send=https, sleep=time.sleep) -> tuple[Answer, float]:
+    """Return the answer and the seconds taken by the successful attempt."""
+    headers = {"Content-Type": "application/json", "User-Agent": "routing-eval/1", **model.headers(key)}
+    body = json.dumps(model.body(system, question, schema), ensure_ascii=False).encode()
+    for attempt in range(3):
+        started = time.perf_counter()
+        try:
+            data = json.loads(send(model.url, headers, body))
+            seconds = time.perf_counter() - started
+            return model.read(data), seconds
+        except urllib.error.HTTPError as error:
+            error.close()
+            if error.code in RETRY and attempt < 2:
+                wait = error.headers.get("Retry-After", "") if error.headers else ""
+                sleep(min(int(wait), 30) if wait.isdigit() else 2 * 3 ** attempt)
+                continue
+            if error.code in _HINTS:
+                raise VendorError(f"HTTP {error.code}: {_HINTS[error.code]} 확인", fatal=True) from None
+            raise VendorError(f"HTTP {error.code}") from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            # The vendor may have finished and billed a request that timed out here. Do not repeat it.
+            timed_out = isinstance(error, TimeoutError) or isinstance(getattr(error, "reason", None), TimeoutError)
+            raise VendorError("시간 초과" if timed_out else "연결 실패", billed=timed_out) from None
+        except (KeyError, IndexError, TypeError, ValueError):
+            raise VendorError("예상하지 못한 응답 형식", billed=True) from None
+    raise AssertionError("unreachable")

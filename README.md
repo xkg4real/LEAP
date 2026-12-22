@@ -119,4 +119,4 @@ Preview, AI Lab과 디버그 빌드에는 시험용 키를 사용합니다. GitH
 
 ## 설계 기록
 
-[초기 설계](docs/architecture.md) · [구조도](docs/architecture-ascii.txt) · [수집 시험 개발 당시의 코딩 안내서](docs/coding-guide.md) · [Codex 프로젝트 스킬](.agents/skills/README.md)
+[2026년 12월 검토와 다음 개발 계획](docs/review-2026-12-22.md) · [초기 설계](docs/architecture.md) · [구조도](docs/architecture-ascii.txt) · [수집 시험 개발 당시의 코딩 안내서](docs/coding-guide.md) · [Codex 프로젝트 스킬](.agents/skills/README.md)

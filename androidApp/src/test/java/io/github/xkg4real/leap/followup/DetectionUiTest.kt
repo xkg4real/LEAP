@@ -106,6 +106,18 @@ class DetectionUiTest {
         rule.onNodeWithText("정기결제 후보").assertDoesNotExist()
     }
 
+    @Test fun aSmallRiseIsARecurringCandidateWithTheDifference() {
+        tap("결제 자동 감지")
+        await(hasText("감지 설정") and hasClickAction())
+        DetectionStore.update(context) { it.copy(enabled = true, sources = setOf(source)) }
+        val latest = ZonedDateTime.now().minusMinutes(1)
+        assertTrue(PaymentIntake.accept(context, receipt(latest.minusDays(30), "13,500")))
+        assertTrue(PaymentIntake.accept(context, receipt(latest, "13,900")))
+        await(hasText("정기결제 후보"))
+        rule.onNodeWithText("직전 13,500원보다 400원 많아요.", substring = true).assertExists()
+        rule.onNodeWithText("가격 인상 의심").assertDoesNotExist()
+    }
+
     @Test fun aLateApprovalKeepsTheOriginalResultUntilTheUserChecksAgain() {
         tap("결제 자동 감지")
         val checked = ZonedDateTime.now().minusMinutes(10)

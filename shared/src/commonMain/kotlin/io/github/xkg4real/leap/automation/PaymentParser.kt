@@ -80,7 +80,8 @@ object PaymentParser {
 
     private fun statusWords(text: String): String {
         val name = shopLabel.findAll(text).take(2).toList().singleOrNull()?.let { fieldAfter(text, it) }
-        if (name.isNullOrEmpty()) return text.compact()
+        // 저장할 수 있는 상호일 때만 예외를 둔다. "스타벅스승인대기"는 상태 문구로 본다.
+        if (name == null || safeName(name) == null) return text.compact()
         val plain = usualInNames.fold(name) { value, term -> value.replace(term, " ") }
         return text.replaceFirst(name, plain).compact()
     }

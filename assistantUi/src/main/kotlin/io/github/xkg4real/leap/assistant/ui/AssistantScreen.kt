@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -61,7 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Each turn owns its draft selection, even if the same question is repeated.
-private class Turn(val question: String, val reply: Reply, val snapshot: Any)
+private class Turn(val question: String, val reply: Reply, val snapshot: Any, val previous: Topic?)
 
 private fun AssistantLink.label() = when (this) {
     is AssistantLink.Guide -> "해지 방법 보기"
@@ -69,6 +70,7 @@ private fun AssistantLink.label() = when (this) {
     AssistantLink.Services -> "서비스 선택하기"
     AssistantLink.Records -> "내 기록 보기"
     AssistantLink.Monthly -> "정기지출 보기"
+    is AssistantLink.CheckSchedule -> "점검 일정 열기"
     AssistantLink.BankPlans -> "입출금 일정 보기"
     AssistantLink.Subscriptions -> "구독 보기"
     AssistantLink.Fixed -> "고정비 보기"
@@ -102,7 +104,12 @@ fun AssistantScreen(
     initialScope: String = "",
     goalContext: Pair<String, String>? = null,
     onGoal: () -> Unit = {},
+    goalActionLabel: String = "목표 설정",
+    onSavePlan: (() -> Unit)? = null,
+    session: AssistantSession? = null,
+    openPlan: Boolean = false,
 ) {
+    val conversation = session ?: remember { AssistantSession() }
     var selected by remember(initialScope) { mutableStateOf(initialScope) }
     val context = remember(selected, records, samples, signals, access, hiddenSignals, bankPlans, goalContext) {
         AssistantContext(AssistantScope.from(selected), records, samples, signals, access, hiddenSignals, bankPlans, goalContext)
@@ -116,7 +123,9 @@ fun AssistantScreen(
     var generation by remember { mutableIntStateOf(0) }
     // A new receipt must not erase a question in progress. Each send captures the
     // latest engine. Clearing, changing modes or replacing the ledger resets the chat.
-    key(selected, context.records, today, context.samples, demo, context.plans, context.goal, generation) {
+    key(conversation, selected, context.records, today, context.samples, demo, context.plans, context.goal, generation) {
+        var topic by remember { mutableStateOf(conversation.current(selected, today, demo)) }
+        var editing by remember { mutableStateOf<Turn?>(null) }
         var input by remember { mutableStateOf("") }
         var pending by remember { mutableStateOf(false) }
         var blocked by remember { mutableStateOf(false) }
@@ -125,32 +134,47 @@ fun AssistantScreen(
         val focus = LocalFocusManager.current
         val inputFocus = remember { FocusRequester() }
         val scroll = rememberScrollState()
-        fun send(raw: String) {
+        fun ask(raw: String, previous: Topic?) {
             val question = raw.trim()
             if (question.isEmpty() || pending || raw.length > IntentModel.MAX_LENGTH) return
             input = ""
             focus.clearFocus()
             // Keep sensitive text out of Turn, the edit button and the background task.
             blocked = PrivateInput.mayContainSecret(question)
-            if (blocked) return
+            editing = null
+            if (blocked) {
+                topic = null
+                conversation.clear()
+                return
+            }
             pending = true
             scope.launch {
                 try {
-                    val answer = withContext(Dispatchers.Default) { engine.answer(question) }
+                    val result = withContext(Dispatchers.Default) { engine.respond(question, previous) }
+                    topic = result.topic
+                    conversation.rememberTopic(selected, today, demo, result.topic)
                     if (history.size >= 20) history.removeAt(0)
-                    history.add(Turn(question, answer, snapshot))
+                    history.add(Turn(question, result.reply, snapshot, previous))
                 } finally {
                     pending = false
                 }
             }
         }
+        fun send(raw: String) = ask(raw, if (editing != null) editing?.previous else topic)
+        LaunchedEffect(openPlan) {
+            if (openPlan && initialScope.isEmpty() && context.scope == AssistantScope.ALL && !conversation.openedPlan) {
+                conversation.openedPlan = true
+                ask(PLAN_QUESTION, null)
+            }
+        }
         val last = history.lastOrNull()
         val charged = context.records.any { it.outcome == Outcome.CHARGED }
         var latestHeight by remember { mutableIntStateOf(0) }
-        // Keep the question and answer heading visible even for long drafts or large type.
-        LaunchedEffect(last, scroll.maxValue, latestHeight) {
+        // Include the scroll container's bottom padding and leave breathing room above the question.
+        val turnPadding = with(LocalDensity.current) { 18.dp.roundToPx() }
+        LaunchedEffect(last, scroll.maxValue, latestHeight, turnPadding) {
             if (last != null && scroll.maxValue != Int.MAX_VALUE) {
-                val overflow = (latestHeight - scroll.viewportSize).coerceAtLeast(0)
+                val overflow = (latestHeight + turnPadding - scroll.viewportSize).coerceAtLeast(0)
                 scroll.scrollTo((scroll.maxValue - overflow).coerceAtLeast(0))
             }
         }
@@ -162,8 +186,8 @@ fun AssistantScreen(
                 }
                 Text("LEAP AI", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold, color = colors.onSurface, textAlign = TextAlign.Center)
-                if (history.isNotEmpty() || pending || input.isNotEmpty() || blocked) {
-                    TextButton(onClick = { generation++ }, modifier = Modifier.semantics {
+                if (history.isNotEmpty() || topic != null || pending || input.isNotEmpty() || blocked) {
+                    TextButton(onClick = { conversation.clear(); generation++ }, modifier = Modifier.semantics {
                         contentDescription = "대화 지우기"
                     }) { Text("지우기") }
                 } else Spacer(Modifier.width(48.dp))
@@ -172,7 +196,7 @@ fun AssistantScreen(
                 Text(context.label, Modifier.align(Alignment.CenterHorizontally),
                     style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
             } else {
-                FilledTonalButton(onClick = { selected = "" },
+                FilledTonalButton(onClick = { conversation.clear(); selected = "" },
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 20.dp)
                         .heightIn(min = 48.dp).semantics { contentDescription = "${context.label} 해제하고 전체 재정 보기" },
                     colors = ButtonDefaults.filledTonalButtonColors(
@@ -207,7 +231,7 @@ fun AssistantScreen(
                     }
                 }
                 if (history.isEmpty()) Welcome(context, spending, charged, demo, context.signals.isNotEmpty(),
-                    bankQuestions.isNotEmpty(), comparePay, ::send)
+                    bankQuestions.isNotEmpty(), comparePay, topic, ::send)
                 history.forEachIndexed { index, turn ->
                     key(turn) {
                         val latest = index == history.lastIndex
@@ -218,6 +242,7 @@ fun AssistantScreen(
                                 if (input.isEmpty() && !pending) {
                                     TextButton(onClick = {
                                         blocked = false
+                                        editing = turn
                                         input = turn.question
                                         inputFocus.requestFocus()
                                     }, modifier = Modifier.semantics { contentDescription = "질문 수정하기" }) {
@@ -231,13 +256,13 @@ fun AssistantScreen(
                             }
                             if (turn.reply.usesDetection && turn.snapshot !== snapshot) {
                                 Text("감지 내역이나 접근 상태가 변경됐어요.", color = colors.onSurfaceVariant)
-                                TextButton(onClick = { send(turn.question) }, enabled = !pending && input.isEmpty()) {
+                                TextButton(onClick = { ask(turn.question, turn.previous) }, enabled = !pending && input.isEmpty()) {
                                     Text("다시 물어보기")
                                 }
                             } else {
-                                Answer(turn.reply, latest, onOpen, onGoal)
+                                Answer(turn.reply, latest, onOpen, onGoal, goalActionLabel, onSavePlan)
                                 if (latest && !pending && turn.reply.draft == null && input.isEmpty() && context.scope != AssistantScope.UNAVAILABLE) {
-                                    Related(turn, spending, charged, demo, bankQuestions, context.prompts, ::send)
+                                    Related(turn, spending, charged, demo, bankQuestions, context.prompts, topic, ::send)
                                 }
                             }
                         }
@@ -257,7 +282,11 @@ fun AssistantScreen(
                 modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodySmall, color = colors.error)
             CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-                Composer(input, { blocked = false; input = it }, !pending && !tooLong, inputFocus) { send(input) }
+                Composer(input, {
+                    blocked = false
+                    if (it.isEmpty()) editing = null
+                    input = it
+                }, !pending && !tooLong, inputFocus) { send(input) }
             }
         }
     }
@@ -332,10 +361,19 @@ private fun fixedQuestion(demo: Boolean) = if (demo) "고정비가 왜 늘었어
 private fun Welcome(
     context: AssistantContext,
     spending: Boolean, charged: Boolean, demo: Boolean, hasSignals: Boolean,
-    hasBankPlans: Boolean, comparePay: Boolean, send: (String) -> Unit,
+    hasBankPlans: Boolean, comparePay: Boolean, topic: Topic?, send: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val prompts = if (context.scope != AssistantScope.ALL) {
+    val prompts = if (topic != null) {
+        topic.suggestions.mapIndexed { index, question ->
+            val mark = when (index) {
+                0 -> Mark.Chart
+                1 -> Mark.Calendar
+                else -> Mark.Guide
+            }
+            mark to question
+        }
+    } else if (context.scope != AssistantScope.ALL) {
         context.prompts.mapIndexed { index, question -> (if (index == 0) Mark.Chart else Mark.Calendar) to question }
     } else buildList {
         if (charged) add(Mark.Message to "재결제 문의 문구 써줘")
@@ -355,6 +393,7 @@ private fun Welcome(
     Column(Modifier.semantics(mergeDescendants = true) { heading() },
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text(when {
+            topic != null -> "${topic.label},"
             context.scope == AssistantScope.SAVINGS -> "적금 납입 일정 ${context.plans.size}건,"
             context.scope == AssistantScope.ASSET -> "CMA 이체 일정 ${context.plans.size}건,"
             context.scope == AssistantScope.BANK -> "이번 달 수입·이체 일정,"
@@ -369,7 +408,7 @@ private fun Welcome(
         if (prompts.isNotEmpty()) Text("무엇이 궁금하세요?", fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center, color = colors.onSurface, style = MaterialTheme.typography.headlineMedium)
     }
-    if (prompts.isNotEmpty()) Suggestions("추천 질문") {
+    if (prompts.isNotEmpty()) Suggestions(if (topic == null) "추천 질문" else "이어서 묻기") {
         val shape = RoundedCornerShape(24.dp)
         Column(Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .86f))
             .border(1.dp, colors.outlineVariant.copy(alpha = .8f), shape)) {
@@ -387,18 +426,19 @@ private fun Welcome(
             }
         }
     }
-    Text("화면을 나가면 대화가 사라져요.\n계좌번호나 카드번호는 입력하지 마세요.",
+    Text("대화 내용은 저장하지 않아요. 상세 화면에서 돌아오면 주제만 이어져요.\n계좌번호나 카드번호는 입력하지 마세요.",
         textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 }
 
 @Composable
 private fun Related(
     turn: Turn, spending: Boolean, charged: Boolean, demo: Boolean,
-    bankQuestions: List<String>, scopedQuestions: List<String>, send: (String) -> Unit,
+    bankQuestions: List<String>, scopedQuestions: List<String>, topic: Topic?, send: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val review = if (charged) "재결제 문의 문구 써줘" else "해지 방법 알려줘"
     val suggestions = when {
+        topic != null -> topic.suggestions.toList()
         scopedQuestions.isNotEmpty() -> scopedQuestions
         turn.reply.link == AssistantLink.BankPlans && bankQuestions.isNotEmpty() ->
             bankQuestions + listOf(BANK_QUESTION, "이번 달 정기지출 얼마야?")
@@ -416,7 +456,7 @@ private fun Related(
             listOf(review, "오늘 확인할 구독은?", "다음 결제는 언제야?")
         else -> listOf("이번 달 정기지출 얼마야?", "오늘 확인할 구독은?", "구독료는 얼마야?")
     }
-    Suggestions("관련 질문") {
+    Suggestions(topic?.let { "${it.label} 이어서 묻기" } ?: "관련 질문") {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             suggestions.filterNot { it == turn.question }.take(2).forEach { prompt ->
                 TextButton(onClick = { send(prompt) },
@@ -447,7 +487,10 @@ private fun Suggestions(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Answer(reply: Reply, latest: Boolean, onOpen: (AssistantLink) -> Unit, onGoal: () -> Unit) {
+private fun Answer(
+    reply: Reply, latest: Boolean, onOpen: (AssistantLink) -> Unit,
+    onGoal: () -> Unit, goalActionLabel: String, onSavePlan: (() -> Unit)?,
+) {
     val colors = MaterialTheme.colorScheme
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, tween(180)) }
@@ -459,7 +502,7 @@ private fun Answer(reply: Reply, latest: Boolean, onOpen: (AssistantLink) -> Uni
         Text(reply.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold, color = colors.onSurface)
         if (reply.plan != null) {
-            PlanCard(reply.plan, reply.detail, { onOpen(AssistantLink.Monthly) }, onGoal)
+            PlanCard(reply.plan, reply.detail, goalActionLabel, onGoal, onSavePlan)
             return@Column
         }
         Text(reply.detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
@@ -480,29 +523,52 @@ private fun Answer(reply: Reply, latest: Boolean, onOpen: (AssistantLink) -> Uni
 }
 
 @Composable
-private fun PlanCard(plan: MonthlyPlan, limits: String, onDetail: () -> Unit, onGoal: () -> Unit) {
+private fun PlanCard(
+    plan: MonthlyPlan, limits: String, goalLabel: String, onGoal: () -> Unit, onSavePlan: (() -> Unit)?,
+) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
+    var expanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(colors.surface.copy(alpha = .86f), shape)
         .border(1.dp, colors.outlineVariant, shape).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for ((label, amount) in listOf("월급" to plan.salary, "정기지출" to plan.expenses,
-            "적금 납입" to plan.savings, "CMA 이체" to plan.cma)) {
-            FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, Modifier.padding(end = 8.dp), color = colors.onSurfaceVariant)
-                Text(amount?.let(::won) ?: "미등록", fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+        if (plan.savings != null || plan.cma != null) {
+            Text("적금·CMA에 배정한 금액", color = colors.onSurfaceVariant)
+            Text(won((plan.savings ?: 0L) + (plan.cma ?: 0L)), style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold, color = colors.primary)
+            HorizontalDivider(color = colors.outlineVariant)
+        }
+        val short = plan.unallocated < 0
+        Text(if (short) "월급을 초과한 금액" else "생활비를 빼기 전 남는 금액", color = colors.onSurfaceVariant)
+        Text(won(kotlin.math.abs(plan.unallocated)), style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold, color = if (short) colors.error else colors.onSurface)
+        Text(limits, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val actionPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+            Button(onClick = onGoal, contentPadding = actionPadding,
+                modifier = Modifier.heightIn(min = 48.dp)) { Text(goalLabel) }
+            FilledTonalButton(onClick = { expanded = !expanded }, contentPadding = actionPadding,
+                modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if (expanded) "계산 근거 접기" else "계산 근거 보기")
             }
         }
-        HorizontalDivider(color = colors.outlineVariant)
-        val short = plan.unallocated < 0
-        Text(if (short) "월급을 초과한 금액" else "배분되지 않은 금액", color = colors.onSurfaceVariant)
-        Text(won(kotlin.math.abs(plan.unallocated)), style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold, color = if (short) colors.error else colors.primary)
-        Text(limits, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(onClick = onDetail, modifier = Modifier.heightIn(min = 48.dp)) { Text("상세 내역") }
-            Button(onClick = onGoal, modifier = Modifier.heightIn(min = 48.dp)) { Text("목표 설정") }
+        if (expanded) {
+            for ((label, amount) in listOf("월급" to plan.salary, "정기지출" to plan.expenses,
+                "적금 납입" to plan.savings, "CMA 이체" to plan.cma)) {
+                FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(label, Modifier.padding(end = 8.dp), color = colors.onSurfaceVariant)
+                    val value = when {
+                        amount == null -> "미등록"
+                        label == "월급" -> won(amount)
+                        else -> "− ${won(amount)}"
+                    }
+                    Text(value, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                }
+            }
+        }
+        if (onSavePlan != null) {
+            TextButton(onClick = onSavePlan, modifier = Modifier.heightIn(min = 48.dp)) { Text("공간에 계산 저장") }
         }
     }
 }

@@ -35,7 +35,7 @@ internal val BankKind.title get() = when (this) {
     BankKind.WITHDRAWAL -> "기타 출금"
 }
 
-private val BankKind.icon get() = when (this) {
+internal val BankKind.icon get() = when (this) {
     BankKind.SALARY, BankKind.DEPOSIT -> "income"
     BankKind.SAVINGS -> "savings"
     else -> "bank"

@@ -389,6 +389,7 @@ private fun Scenarios(c: Concept) {
                 Scenario.NORMAL -> "이번 달 지출과 다음 결제일을 살펴봐요."
                 Scenario.CHARGED -> "해지 후 결제된 건의 문의 초안을 확인해요."
                 Scenario.DISCOVERY -> "새로 찾은 구독을 추적할지 정해요."
+                Scenario.TRIP -> "월급에서 남는 돈을 계산하고 여행 목표에 다음 점검을 예약해 봐요."
                 Scenario.BANK -> "은행 알림에서 월급, 적금 납입과 CMA 이체 일정을 찾아 등록해 봐요."
                 Scenario.DETECTION -> "예시 알림으로 정기결제, 인상, 중복, 재청구와 AI 절약 제안을 살펴봐요."
             }
@@ -419,7 +420,7 @@ private fun Preferences(c: Concept) {
     Gap(16)
     val requestPermission = rememberNotificationRequest(c)
     ToggleRow("결제일 알림", if (c.state.demo) "확인할 결제 내역을 알림 목록에 표시해요."
-        else "알림을 켠 정기지출과 입출금 일정, 해지 확인일에 알려드려요.", c.state.reminders) {
+        else "알림을 켠 점검 일정과 정기지출, 입출금, 해지 확인일에 알려드려요.", c.state.reminders) {
         c.vm.setReminders(it)
         if (it) requestPermission()
     }
@@ -501,7 +502,7 @@ private fun Privacy(c: Concept) {
     if (!c.state.demo) {
         Section("저장한 내역은 이 기기에서만 사용해요")
         Gap(8)
-        Note("직접 입력한 정기지출과 입출금 일정, 목표와 해지 기록은 암호화해 저장해요. 계좌를 연결하거나 실제 결제를 조회하지 않아요.")
+        Note("직접 입력한 정기지출과 입출금 일정, 목표와 해지 기록, 점검, 공간과 보관한 계획은 암호화해 저장해요. 계좌를 연결하거나 실제 결제를 조회하지 않아요.")
         Gap(20)
         if (!synthetic) {
             Section("결제 자동 감지는 직접 켤 수 있어요")
@@ -512,7 +513,7 @@ private fun Privacy(c: Concept) {
         }
         Section("AI 대화는 저장하지 않아요")
         Gap(8)
-        Note("기기에 등록한 일정과 알림을 앱이 직접 계산해요. 문의 초안은 정해진 두 문안 중에서 선택해요. 복사한 초안은 클립보드에 남거나 다른 기기에 동기화될 수 있어요.")
+        Note("기기에서 질문의 주제를 이어서 해석해요. 직접 보관한 계산 요약과 기준일은 공간에서 지울 수 있어요. 문의 초안은 정해진 두 문안 중에서 선택해요. 복사한 초안은 클립보드에 남거나 다른 기기에 동기화될 수 있어요.")
         Gap(20)
         Section("기록 삭제")
         Gap(8)

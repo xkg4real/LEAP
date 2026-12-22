@@ -6,6 +6,8 @@ import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.concept.CheckTask
+import io.github.xkg4real.leap.concept.CustomSpace
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
@@ -27,13 +29,21 @@ internal data class Ledger(
     val expenses: List<Expense>,
     val bankPlans: List<BankPlan> = emptyList(),
     val goals: List<Goal> = emptyList(),
+    val tasks: List<CheckTask> = emptyList(),
+    val spaces: List<CustomSpace> = emptyList(),
+    val ideaPauses: Map<String, Long> = emptyMap(),
 ) {
     init {
         require(records.distinctBy { it.id }.size == records.size)
         require(expenses.distinctBy { it.id }.size == expenses.size)
         require(expenses.size <= 8 && expenses.all { it.amount in 1..100_000_000 && it.day in 1..31 })
-        require(goals.distinctBy { it.id }.size == goals.size)
+        val goalIds = goals.map { it.id }.toSet()
+        require(goalIds.size == goals.size)
+        require(tasks.distinctBy { it.id }.size == tasks.size)
+        require(tasks.all { it.goalId == null || it.goalId in goalIds })
+        require(spaces.distinctBy { it.id }.size == spaces.size)
         val byId = bankPlans.associateBy { it.id }
+        require(spaces.all { goalIds.containsAll(it.goalIds) && byId.keys.containsAll(it.planIds) })
         for (goal in goals) {
             require(goal.planIds.all { byId[it]?.let(goal.kind::accepts) == true })
         }
@@ -88,8 +98,8 @@ internal object FollowUpStore {
         val cipher = Cipher.getInstance(ALGORITHM)
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes, 0, IV_BYTES))
         val raw = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString()
-        // 이전 원장은 읽을 때 다시 쓰지 않는다. v3에서 입출금 일정, v4에서 목표를 추가했다.
-        val data = if (raw.startsWith("[")) null else JSONObject(raw).also { require(it.getInt("version") in 2..4) }
+        // 이전 원장은 읽을 때 다시 쓰지 않는다. v3에서 입출금 일정, v4에서 목표, v5에서 점검·공간·제안 보류를 추가했다.
+        val data = if (raw.startsWith("[")) null else JSONObject(raw).also { require(it.getInt("version") in 2..5) }
         val entries = data?.getJSONArray("records") ?: JSONArray(raw)
         val costs = data?.getJSONArray("expenses") ?: JSONArray()
         val plans = if (data != null && data.getInt("version") >= 3) data.getJSONArray("bankPlans") else JSONArray()
@@ -127,7 +137,7 @@ internal object FollowUpStore {
             )
         }
         val goals = if (data != null && data.getInt("version") >= 4) data.getJSONArray("goals") else JSONArray()
-        return Ledger(records, expenses, bankPlans, List(goals.length()) { index ->
+        val base = Ledger(records, expenses, bankPlans, List(goals.length()) { index ->
             val entry = goals.getJSONObject(index)
             val links = entry.getJSONArray("planIds")
             val ids = List(links.length()) { links.getString(it) }.toSet()
@@ -140,6 +150,7 @@ internal object FollowUpStore {
                 planIds = ids, history = months.keys().asSequence().associate { YearMonth.parse(it) to months.getLong(it) },
             )
         })
+        return if (data?.getInt("version") == 5) data.readPlanning(base) else base
     }
 
     @Synchronized
@@ -198,6 +209,9 @@ internal object FollowUpStore {
                 .put("planIds", JSONArray(goal.planIds)).put("history", history))
         }
         val payload = when {
+            ledger.tasks.isNotEmpty() || ledger.spaces.isNotEmpty() || ledger.ideaPauses.isNotEmpty() ->
+                JSONObject().put("version", 5).put("records", entries).put("expenses", costs)
+                    .put("bankPlans", plans).put("goals", goals).putPlanning(ledger).toString()
             ledger.goals.isNotEmpty() -> JSONObject().put("version", 4).put("records", entries)
                 .put("expenses", costs).put("bankPlans", plans).put("goals", goals).toString()
             ledger.bankPlans.isNotEmpty() -> JSONObject().put("version", 3).put("records", entries)

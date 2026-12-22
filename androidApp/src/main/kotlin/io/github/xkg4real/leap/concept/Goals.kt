@@ -28,14 +28,28 @@ private fun YearMonth.label() = "${year}년 ${monthValue}월"
 @Composable
 internal fun Goals(c: Concept) {
     val s = c.state
+    val focused = c.route.page == Page.GOAL_REVIEW
+    if (focused && s.goals.none { it.id == c.route.id }) {
+        Note("이 목표는 삭제됐어요.")
+        Secondary("돌아가기") { c.back() }
+        return
+    }
     Gap(8)
-    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (!focused) Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Title("나의 목표", Modifier.weight(1f))
         TextAction("목표 만들기") { c.open(Page.GOAL_FORM) }
     }
     Gap(12)
     if (s.demo) {
         Note("예시 내역으로 체험해요. 내 기록에는 저장되지 않아요.", Modifier.padding(horizontal = 8.dp))
+        Gap(12)
+    }
+    if (!focused && c.route.id.isEmpty()) {
+        val pending = s.tasks.count { !it.done }
+        Panel(top = 6, bottom = 6) {
+            LineItem("점검 일정", if (pending == 0) "다시 확인할 날짜를 정해요." else "예정 ${pending}건",
+                "관리", "calendar", true) { c.open(Page.TASKS) }
+        }
         Gap(12)
     }
     val reviews = s.records.filter { it.stage(s.today) == Stage.DUE || it.stage(s.today) == Stage.CHARGED }
@@ -66,7 +80,7 @@ internal fun Goals(c: Concept) {
             Secondary("첫 목표 설정") { c.open(Page.GOAL_FORM) }
         }
     }
-    for (goal in s.goals.sortedByDescending { it.id == c.route.id }) key(goal.id) {
+    for (goal in s.goals.filter { !focused || it.id == c.route.id }.sortedByDescending { it.id == c.route.id }) key(goal.id) {
         val progress = s.goalProgress(goal)
         var details by remember(c.route.id) { mutableStateOf(goal.id == c.route.id) }
         Panel {
@@ -82,6 +96,11 @@ internal fun Goals(c: Concept) {
             GoalBar(goal, progress)
             Gap(10)
             Note(progress.status)
+            if (focused && !goal.kind.cap) {
+                val counted = goal.history[s.currentMonth] ?: 0L
+                Gap(8)
+                Note("이번 달 확인액 ${bankWon(counted)}이 반영돼 있어요. 점검을 예약해도 금액은 그대로예요.")
+            }
             if (!goal.kind.cap && goal.planIds.isEmpty()) {
                 LineItem("연결된 일정이 없어요", "일정을 추가한 뒤 목표 수정에서 연결하세요.", icon = "savings") {
                     c.open(Page.BANK_FORM, if (goal.kind == GoalKind.CMA) "new:CMA" else "new:SAVINGS")
@@ -95,6 +114,8 @@ internal fun Goals(c: Concept) {
                 }
             }
             if (details) {
+                Rule()
+                GoalActions(c, goal)
                 Rule()
                 if (goal.kind.cap) {
                     val count = goal.kind == GoalKind.SUBSCRIPTION_CAP
@@ -125,7 +146,7 @@ internal fun Goals(c: Concept) {
 }
 
 @Composable
-private fun GoalBar(goal: Goal, progress: GoalProgress) {
+internal fun GoalBar(goal: Goal, progress: GoalProgress) {
     val percent = progress.percent(goal)
     val ratio by animateFloatAsState(
         (progress.value.toFloat() / goal.target).coerceIn(0f, 1f), tween(260), label = "goalProgress",
@@ -151,25 +172,43 @@ internal fun GoalsPreview(c: Concept) {
 }
 
 @Composable
-internal fun CustomSpaces(c: Concept) {
-    Panel {
-        Section("맞춤 공간")
-        for (goal in c.state.goals) {
-            LineItem(goal.title, goal.kind.label, icon = "folder") { c.open(Page.GOALS, goal.id) }
+internal fun GoalPicker(c: Concept) {
+    Title("어떤 목표를 확인할까요?")
+    Gap(12)
+    Note("같은 일정이 여러 목표에 연결될 수 있어요. 각 목표의 확인액은 서로 더하지 않아요.")
+    Gap(16)
+    for (goal in c.state.planGoals) {
+        Panel(onClick = { c.open(Page.GOAL_REVIEW, goal.id) }) {
+            LineItem(goal.title, goal.kind.label, icon = "goal") { c.open(Page.GOAL_REVIEW, goal.id) }
             GoalBar(goal, c.state.goalProgress(goal))
-            Gap(12)
         }
-        if (c.state.goals.isEmpty()) {
-            Gap(8)
-            Note("목표를 만들면 연결된 일정과 진행 상황을 여기서도 볼 수 있어요.")
+        Gap(12)
+    }
+    TextAction("다른 목표 만들기") { c.open(Page.GOAL_FORM, PLAN_DRAFT) }
+}
+
+@Composable
+private fun GoalActions(c: Concept, goal: Goal) {
+    val state = c.state
+    val task = state.nextCheck(goal)
+    if (task == null) {
+        LineItem("다음 점검 예약", "확인할 날짜를 직접 정해요.", icon = "calendar", accent = true) {
+            c.openGoalCheck(goal)
         }
-        TextAction("새로운 공간 만들기") { c.open(Page.GOAL_FORM) }
+    } else {
+        LineItem("다음 점검", date(task.nextDue(state.today)), "일정 보기", "calendar", true) {
+            c.openGoalCheck(goal)
+        }
+    }
+    if (!goal.kind.cap && state.planSnapshot() != null) {
+        TextAction("전체 자금 계획 보관") { c.open(Page.SAVE_PLAN, "goal:" + goal.id) }
     }
 }
 
 @Composable
 internal fun GoalForm(c: Concept) {
-    val id = c.route.id
+    val fromPlan = c.route.id == PLAN_DRAFT
+    val id = if (fromPlan) "" else c.route.id
     val s = c.state
     val existing = s.goals.find { it.id == id }
     Gap(16)
@@ -190,7 +229,11 @@ internal fun GoalForm(c: Concept) {
     var duration by remember(existing, month) {
         mutableStateOf(existing?.let { (ChronoUnit.MONTHS.between(month, it.deadline) + 1).coerceAtLeast(0).toString() } ?: "12")
     }
-    var selected by remember(existing) { mutableStateOf(existing?.planIds.orEmpty()) }
+    var selected by remember(existing) {
+        val initial = if (fromPlan) s.bankPlans.filter(GoalKind.COMBINED::accepts).map { it.id }.toSet()
+            else existing?.planIds.orEmpty()
+        mutableStateOf(initial)
+    }
     var deleting by remember(existing) { mutableStateOf(false) }
     val count = kind == GoalKind.SUBSCRIPTION_CAP
     val amount = input.toLongOrNull()?.takeIf { it in 1L..(if (count) 99L else 999_999_999_999L) }
@@ -199,6 +242,10 @@ internal fun GoalForm(c: Concept) {
     val hasSecret = PrivateInput.mayContainSecret(title)
     Title(if (existing == null) "목표 만들기" else "목표 수정")
     Gap(12)
+    if (fromPlan) {
+        Note("자금 계획의 적금과 CMA 일정을 미리 선택했어요. 생활비를 빼기 전 금액은 목표로 잡지 않아요.")
+        Gap(10)
+    }
     if (existing == null) {
         Column(Modifier.selectableGroup()) {
             for (option in GoalKind.entries) {
@@ -267,9 +314,10 @@ internal fun GoalForm(c: Concept) {
         Primary(if (existing == null) "목표 저장" else "수정 저장",
             enabled = !saving && title.isNotBlank() && !hasSecret && amount != null && deadline != null) {
             focus.clearFocus()
-            c.vm.saveGoal(Goal(existing?.id ?: UUID.randomUUID().toString(), title.trim(), kind,
+            val goalId = existing?.id ?: UUID.randomUUID().toString()
+            c.vm.saveGoal(Goal(goalId, title.trim(), kind,
                 amount ?: return@Primary, start, deadline ?: return@Primary, selected)) { undo ->
-                c.back()
+                if (fromPlan) c.replace(Page.GOAL_REVIEW, goalId) else c.back()
                 c.feedback(if (existing == null) "목표를 만들었어요." else "목표를 수정했어요.", undo)
             }
         }

@@ -23,6 +23,7 @@ sealed interface AssistantLink {
     data object Services : AssistantLink
     data object Monthly : AssistantLink
     data object BankPlans : AssistantLink
+    data class CheckSchedule(val forGoal: Boolean) : AssistantLink
     data object Fixed : AssistantLink
     data object Subscriptions : AssistantLink
     sealed interface Detection : AssistantLink
@@ -106,9 +107,10 @@ internal class Assistant(
     private val access: DetectionAccess = DetectionAccess.READY,
     private val hiddenSignals: List<Signal> = emptyList(),
     private val bankPlans: List<BankPlan> = emptyList(),
-    private val scope: AssistantScope = AssistantScope.ALL,
+    internal val scope: AssistantScope = AssistantScope.ALL,
     private val goal: Pair<String, String>? = null,
 ) {
+    internal val hasGoal get() = goal != null
     private val now = LocalDate.ofEpochDay(today)
     private val noAmounts = Reply("결제 금액은 기록하지 않아요",
         "이 앱에는 직접 기록한 해지 신청일과 확인 예정일만 있어요. ‘오늘 확인할 구독은?’이라고 물어보세요.",

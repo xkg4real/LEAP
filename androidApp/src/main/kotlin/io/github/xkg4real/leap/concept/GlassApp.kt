@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import io.github.xkg4real.leap.assistant.AssistantLink
+import io.github.xkg4real.leap.assistant.AssistantSession
 import io.github.xkg4real.leap.assistant.SampleCharge
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
 import io.github.xkg4real.leap.followup.BillingChannel
@@ -48,7 +49,9 @@ internal interface SyntheticDemo {
 internal enum class Page(val label: String, val icon: String = "") {
     HOME("오늘", "home"), SPACES("공간", "subs"), ASSISTANT("LEAP AI", "chat"),
     GOALS("목표", "goal"), MORE("내 정보", "more"),
-    SPACE_DETAIL("공간 상세"), GOAL_FORM("목표 설정"),
+    SPACE_DETAIL("공간 상세"), GOAL_FORM("목표 설정"), GOAL_REVIEW("목표 검토"), GOAL_PICKER("검토할 목표"),
+    TASKS("점검 일정"), TASK_FORM("점검 설정"),
+    CUSTOM_SPACE("맞춤 공간"), SPACE_FORM("공간 설정"), SAVE_PLAN("자금 계획 보관"),
     SUBS("구독"), FIXED("고정비"), BANK("입출금"), PERKS("혜택"),
     BANK_FORM("입출금 일정"), BANK_SETTINGS("입출금 감지 설정"),
     MONEY("정기지출"), CANDIDATE("새로 발견한 결제"), SERVICES("해지 안내"),
@@ -70,6 +73,7 @@ internal data class Route(
 ) {
     // Kept only while this route is reachable in the navigation ViewModel.
     val draft by lazy { FormDraft() }
+    val assistantSession by lazy { AssistantSession() }
     val key get() = "${page.name}-${visit}"
 }
 
@@ -107,7 +111,8 @@ internal class Navigation : ViewModel() {
             it.id == recordId && it.remind && state.reminders && it.stage(state.today) == Stage.DUE
         }
         // Keep an unfinished form reachable with Back when a notification interrupts it.
-        val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE, Page.BANK_FORM, Page.GOAL_FORM)
+        val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE, Page.BANK_FORM,
+            Page.GOAL_FORM, Page.SPACE_FORM, Page.SAVE_PLAN, Page.TASK_FORM)
         if (!keepForm) focusSubscription("records")
         if (item != null) push(Page.REVIEW, item.id, null)
         else if (keepForm) push(Page.ACTIVITY, "", null)
@@ -144,6 +149,12 @@ internal class Concept(
     val state get() = vm.state
     fun open(page: Page, id: String = "", channel: BillingChannel? = null) {
         if (nav.current == route) nav.push(page, id, channel)
+    }
+    fun replace(page: Page, id: String = "") {
+        if (nav.current == route) {
+            nav.pop()
+            nav.push(page, id, null)
+        }
     }
     fun back() { if (nav.current == route) nav.pop() }
     fun saved(id: String) = nav.saved(id)
@@ -343,7 +354,10 @@ private fun PageBody(c: Concept, active: Boolean) {
             while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
         }
     }
-    val grouped = route.page.tab != null || route.page in setOf(Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS)
+    val grouped = route.page.tab != null || route.page in setOf(
+        Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
+        Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN,
+    )
     val background = if (LocalGlass.current) Modifier.glassBackground(grouped)
         else Modifier.background(if (grouped) backdrop else paper)
     if (route.page == Page.ASSISTANT) {
@@ -352,9 +366,13 @@ private fun PageBody(c: Concept, active: Boolean) {
             onTryDemo = if (LocalContext.current.applicationContext is SyntheticDemo) {
                 { c.open(Page.AI_DEMO) }
             } else null,
-            initialScope = route.id,
+            initialScope = route.id.takeUnless { it == OPEN_PLAN }.orEmpty(),
+            openPlan = route.id == OPEN_PLAN,
+            session = route.assistantSession,
             goalContext = if (route.id.startsWith("goal:")) state.goalContext(route.id.removePrefix("goal:")) else null,
-            onGoal = { c.open(Page.GOAL_FORM) },
+            onGoal = c::openPlanGoal,
+            goalActionLabel = state.planGoalLabel(),
+            onSavePlan = { c.open(Page.SAVE_PLAN) },
             records = state.records,
             today = state.today,
             onBack = c::back,
@@ -368,6 +386,11 @@ private fun PageBody(c: Concept, active: Boolean) {
                     AssistantLink.Fixed -> c.open(Page.FIXED)
                     AssistantLink.BankPlans -> c.open(Page.BANK)
                     AssistantLink.Monthly -> c.open(Page.MONEY)
+                    is AssistantLink.CheckSchedule -> {
+                        if (link.forGoal) {
+                            state.goals.find { route.id == "goal:${it.id}" }?.let(c::openGoalCheck)
+                        } else c.open(Page.TASK_FORM)
+                    }
                     AssistantLink.Insights, AssistantLink.RestoreDetection -> c.open(Page.INSIGHTS)
                     is AssistantLink.SignalDetail -> c.open(Page.INSIGHTS, link.signalId)
                     AssistantLink.DetectionSettings -> c.open(Page.DETECTION_SETTINGS)
@@ -413,7 +436,18 @@ private fun PageBody(c: Concept, active: Boolean) {
                     Page.HOME -> Home(c)
                     Page.SPACES -> Spaces(c)
                     Page.SPACE_DETAIL -> SpaceDetail(c)
-                    Page.GOALS -> Goals(c)
+                    Page.GOALS, Page.GOAL_REVIEW -> Goals(c)
+                    Page.GOAL_PICKER -> GoalPicker(c)
+                    Page.TASKS -> Tasks(c)
+                    Page.CUSTOM_SPACE -> CustomSpaceDetail(c)
+                    Page.TASK_FORM, Page.SPACE_FORM, Page.SAVE_PLAN ->
+                        CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                            when (route.page) {
+                                Page.TASK_FORM -> TaskForm(c)
+                                Page.SPACE_FORM -> SpaceForm(c)
+                                else -> SavePlan(c)
+                            }
+                        }
                     Page.GOAL_FORM -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) { GoalForm(c) }
                     Page.EXPENSE, Page.DETECTED_EXPENSE -> ExpenseEntry(c)
                     Page.DETECTION_SETTINGS, Page.BANK_SETTINGS -> DetectionSettings(c)

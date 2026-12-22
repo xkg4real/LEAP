@@ -86,7 +86,7 @@ internal object PaymentIntake {
             }
             // A single app can report both. A recognized bill or subscription
             // takes precedence over a generic withdrawal from the same event.
-            val payment = if (cards) PaymentParser.parse(raw, id, day) else null
+            val payment = if (cards) PaymentParser.parse(raw, id, day, snapshot.includeShops)?.copy(source = paymentSources.getValue(source)) else null
             val updated = if (payment != null) {
                 snapshot.copy(payments = snapshot.payments + payment)
             } else {

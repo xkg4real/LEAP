@@ -1,6 +1,8 @@
 package io.github.xkg4real.leap.lab
 
 import android.app.Application
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -54,6 +56,10 @@ private fun localAnswer(topic: DemoTopic) = when (topic) {
 }
 
 private val DemoFailure.message get() = when (this) {
+    DemoFailure.BILLING -> "Mistral 결제 상태 또는 API 잔액을 확인하세요."
+    DemoFailure.AUTH -> "Mistral 인증 실패 · 시험 키 또는 모델 접근 권한을 확인하세요."
+    DemoFailure.MODEL -> "Mistral이 요청을 거절했어요. 모델 지원 여부를 확인하세요."
+    DemoFailure.NETWORK -> "Mistral 연결 실패 · 네트워크와 서버 상태를 확인하세요."
     DemoFailure.PAIRING -> "PC에 표시된 연결 코드를 다시 확인해 주세요."
     DemoFailure.LIMIT -> "요청이 많아요. 잠시 후 다시 시도해 주세요."
     DemoFailure.INVALID -> "서버 답변을 확인할 수 없어 기기에서 다시 계산했어요."
@@ -65,17 +71,24 @@ private data class Exchange(
     val body: String = "",
     val source: DemoSource? = null,
     val failure: DemoFailure? = null,
+    val mobile: Boolean = false,
 )
 
+private enum class Mode { LOCAL, MOBILE, PC }
+
 @Composable
-internal fun Trial(client: DemoClient) {
+internal fun Trial(client: DemoClient, mobile: MobileMistral = remember { MobileMistral() }) {
     // A reset or a mode change disposes the entire session, including the coroutine and pairing.
-    var online by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(Mode.LOCAL) }
+    val online = mode == Mode.PC
+    val direct = mode == Mode.MOBILE
     var session by remember { mutableIntStateOf(0) }
-    key(online, session) {
+    key(mode, session) {
         val scope = rememberCoroutineScope()
         val focus = LocalFocusManager.current
         val scroll = rememberScrollState()
+        var model by remember { mutableStateOf(MobileModel.FLASH) }
+        var testKey by remember { mutableStateOf("") }
         var pairing by remember { mutableStateOf("") }
         var job by remember { mutableStateOf<Job?>(null) }
         val messages = remember { mutableStateListOf<Exchange>() }
@@ -83,9 +96,25 @@ internal fun Trial(client: DemoClient) {
         val busy = streaming != null
         val lifecycle = LocalLifecycleOwner.current.lifecycle
 
+        val ready = when (mode) {
+            Mode.MOBILE -> validTestKey(testKey)
+            Mode.PC -> pairing.length == 8
+            Mode.LOCAL -> true
+        }
+        if (direct) {
+            val window = LocalActivity.current?.window
+            DisposableEffect(window) {
+                val flag = WindowManager.LayoutParams.FLAG_SECURE
+                val restore = window != null && window.attributes.flags and flag == 0
+                if (restore) window.addFlags(flag)
+                onDispose { if (restore) window.clearFlags(flag) }
+            }
+        }
+
         fun clear() {
             job?.cancel()
             pairing = ""
+            testKey = ""
             streaming = null
             messages.clear()
             session++
@@ -95,7 +124,7 @@ internal fun Trial(client: DemoClient) {
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_STOP) {
                     clear()
-                    online = false
+                    mode = Mode.LOCAL
                 }
             }
             lifecycle.addObserver(observer)
@@ -104,18 +133,23 @@ internal fun Trial(client: DemoClient) {
 
         fun ask(topic: DemoTopic) {
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
-                busy || streaming != null || (online && pairing.length != 8)) return
+                busy || streaming != null || !ready) return
             focus.clearFocus()
             if (messages.size >= 12) messages.removeAt(0)
-            if (!online) {
+            if (mode == Mode.LOCAL) {
                 messages.add(Exchange(topic, localAnswer(topic)))
                 return
             }
-            var reply = Exchange(topic)
+            val token = testKey
+            testKey = ""
+            var reply = Exchange(topic, mobile = direct)
             streaming = reply
             job = scope.launch {
                 try {
-                    client.stream(pairing, topic, onStart = {
+                    if (direct) {
+                        val tip = mobile.select(token, model, topic)
+                        reply = reply.copy(source = model.source, body = localAnswer(topic) + "\n\n" + tip)
+                    } else client.stream(pairing, topic, onStart = {
                         reply = reply.copy(source = it)
                         streaming = reply
                     }, onDelta = {
@@ -126,7 +160,7 @@ internal fun Trial(client: DemoClient) {
                 } catch (e: DemoException) {
                     // Never retain a partial result or retry a potentially billable request.
                     if (e.reason == DemoFailure.PAIRING) pairing = ""
-                    messages.add(Exchange(topic, localAnswer(topic), failure = e.reason))
+                    messages.add(Exchange(topic, localAnswer(topic), failure = e.reason, mobile = direct))
                 } finally {
                     streaming = null
                 }
@@ -144,7 +178,7 @@ internal fun Trial(client: DemoClient) {
                 Symbol("shield", 18, mint)
                 Gap(6)
                 Note("가상 내역만 사용해요", Modifier.weight(1f), mint)
-                if (messages.isNotEmpty() || busy || pairing.isNotEmpty()) {
+                if (messages.isNotEmpty() || busy || pairing.isNotEmpty() || testKey.isNotEmpty()) {
                     TextAction("초기화") { clear() }
                 } else Gap(48)
             }
@@ -153,9 +187,35 @@ internal fun Trial(client: DemoClient) {
                 if (messages.isEmpty() && !busy) {
                     ScenarioCard()
                 }
-                Panel(top = 4, bottom = if (online) 14 else 4) {
-                    ToggleRow("PC 서버로 질문하기", if (online) "이번 질문만 PC로 보내요" else "지금은 기기에서 계산해요",
-                        online) { clear(); online = it }
+                Panel(top = 4, bottom = if (online || direct) 14 else 4) {
+                    if (!online) ToggleRow("Mistral 직접 시험", "휴대폰·태블릿에서 HTTPS로 연결 · PC 불필요", direct) {
+                        clear()
+                        mode = if (it) Mode.MOBILE else Mode.LOCAL
+                    }
+                    if (!direct) ToggleRow("PC 서버로 질문하기", if (online) "개발자용 USB 연결" else "지금은 기기에서 계산해요",
+                        online) { clear(); mode = if (it) Mode.PC else Mode.LOCAL }
+                    if (direct) {
+                        Note("질문 하나를 누르면 시험 키로 Mistral에 고정된 주제와 선택지만 전송해요. API 비용이 발생할 수 있어요. 금액은 기기에서 계산해요.")
+                        MobileModel.entries.forEach { item ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = item == model, enabled = !busy, onClick = { model = item },
+                                    modifier = Modifier.semantics { contentDescription = item.label })
+                                Text(item.label, color = ink)
+                            }
+                        }
+                        OutlinedTextField(
+                            value = testKey, onValueChange = { if (it.length <= 256) testKey = it.trim() },
+                            modifier = Modifier.fillMaxWidth().testTag("mobile-key"),
+                            label = { Text("본인 시험용 API 키 · 1회") },
+                            enabled = !busy, singleLine = true, shape = RoundedCornerShape(16.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                            visualTransformation = PasswordVisualTransformation(),
+                        )
+                        Gap(8)
+                        Note("운영 키는 입력하지 마세요. 앱은 키를 저장하지 않고 요청할 때 입력란을 비워요.")
+                        if (testKey.isNotEmpty() && !ready) Note("시험 키 형식을 확인하세요.", color = danger)
+                    }
                     if (online) {
                         OutlinedTextField(
                             value = pairing,
@@ -182,7 +242,7 @@ internal fun Trial(client: DemoClient) {
                     Panel(top = 8, bottom = 8) {
                         DemoTopic.entries.forEachIndexed { index, topic ->
                             if (index > 0) Rule()
-                            TextButton(onClick = { ask(topic) }, enabled = !online || pairing.length == 8,
+                            TextButton(onClick = { ask(topic) }, enabled = ready,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 53.dp).testTag("ask-${topic.name}")) {
                                 Text(topic.question, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                                 Gap(8)
@@ -217,7 +277,12 @@ private fun ExchangeCard(turn: Exchange, pending: Boolean) {
             .background(sky, RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp), color = blue, style = MaterialTheme.typography.bodyMedium)
         Panel(top = 14, bottom = 16) {
-            val source = turn.source?.label ?: if (pending) "서버에 연결하는 중…" else "기기에서 계산한 예시"
+            val source = when {
+                pending -> "응답 확인 중…"
+                turn.source == null -> "기기에서 계산한 예시"
+                turn.mobile -> "Mistral 직접 응답 확인 · " + turn.source.label
+                else -> turn.source.label
+            }
             Note(source, color = mint)
             turn.failure?.let {
                 Gap(6)

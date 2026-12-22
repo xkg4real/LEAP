@@ -62,6 +62,23 @@ class DemoUiTest {
         rule.onNodeWithTag("demo-code").assertDoesNotExist()
     }
 
+    @Test fun mobileModeNeedsNoPcAndDropsTestKeyWhenBackgrounded() {
+        tap("LEAP AI")
+        await("기기 내 질문 분류·계산 정상")
+        tap("AI 모델 체험")
+        tap("Mistral 직접 시험")
+        rule.onNodeWithTag("demo-code").assertDoesNotExist()
+        rule.onNodeWithTag("ask-BUDGET").assertIsNotEnabled()
+        rule.onNodeWithTag("mobile-key").performScrollTo().performTextReplacement("local-synthetic-token")
+        rule.onNodeWithTag("ask-BUDGET").assertIsEnabled()
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        await("지금은 기기에서 계산해요")
+        rule.onNodeWithTag("mobile-key").assertDoesNotExist()
+        tap("Mistral 직접 시험")
+        rule.onNodeWithTag("ask-BUDGET").assertIsNotEnabled()
+    }
+
     @Test fun backgroundClearsPairingAndRestoresLocalMode() {
         tap("내 정보")
         tap("AI 모델 체험")

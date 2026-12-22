@@ -404,6 +404,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             modifier = background.then(touch),
             demo = state.demo,
             bankPlans = state.bankPlans,
+            receipts = c.vm.journal.payments,
             signals = c.vm.signals,
             access = detectionAccess(c),
             hiddenSignals = c.vm.hiddenSignals,

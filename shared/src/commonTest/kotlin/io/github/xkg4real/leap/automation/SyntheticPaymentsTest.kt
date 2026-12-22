@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.automation
 
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
+import io.github.xkg4real.leap.followup.subscriptionServices
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -9,10 +10,8 @@ import kotlin.test.assertTrue
 /** End-to-end synthetic matrix. No live messages, identifiers or issuer-specific format assumptions. */
 class SyntheticPaymentsTest {
     @Test fun eachMerchantAcrossEverySupportedMonthlyInterval() {
-        val merchants = mapOf(
-            "ChatGPT" to "chatgpt", "Claude" to "claude", "YouTube Premium" to "youtube",
-            "넷플릭스" to "netflix", "Spotify" to "spotify", "전기요금" to "power",
-            "통신비" to "mobile", "보험료" to "insurance",
+        val merchants = subscriptionServices.associate { it.name to it.id } + mapOf(
+            "전기요금" to "power", "통신비" to "mobile", "보험료" to "insurance",
         )
         val today = 20_000L
         for ((name, id) in merchants) for (gap in 27..34) {

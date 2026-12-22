@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import io.github.xkg4real.leap.assistant.*
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
 import io.github.xkg4real.leap.followup.FollowUp
@@ -108,15 +109,19 @@ fun AssistantScreen(
     onSavePlan: (() -> Unit)? = null,
     session: AssistantSession? = null,
     openPlan: Boolean = false,
+    receipts: List<Payment> = emptyList(),
 ) {
     val conversation = session ?: remember { AssistantSession() }
     var selected by remember(initialScope) { mutableStateOf(initialScope) }
-    val context = remember(selected, records, samples, signals, access, hiddenSignals, bankPlans, goalContext) {
-        AssistantContext(AssistantScope.from(selected), records, samples, signals, access, hiddenSignals, bankPlans, goalContext)
+    val context = remember(selected, records, samples, signals, access, hiddenSignals, bankPlans, goalContext, receipts) {
+        AssistantContext(AssistantScope.from(selected), records, samples, signals, access, hiddenSignals, bankPlans, goalContext, receipts)
+    }
+    val localCheck by produceState<Boolean?>(null) {
+        value = withContext(Dispatchers.Default) { localAssistantCheck() }
     }
     val colors = MaterialTheme.colorScheme
     val spending = context.samples != null
-    val snapshot = remember(context.signals, context.access, context.hiddenSignals) { Any() }
+    val snapshot = remember(context.signals, context.access, context.hiddenSignals, context.receipts) { Any() }
     val bankQuestions = remember(context.plans) { bankPrompts(context.plans) }
     val comparePay = !context.samples.isNullOrEmpty() && context.plans.any { it.kind == BankKind.SALARY }
     val engine = remember(context, today, demo) { context.engine(today, demo) }
@@ -219,6 +224,17 @@ fun AssistantScreen(
                         style = MaterialTheme.typography.labelLarge.copy(
                             lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
                         ), textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
+                }
+                if (history.isEmpty()) {
+                    Text(when (localCheck) {
+                        null -> "기기 내 질문 처리 점검 중…"
+                        true -> "기기 내 질문 분류·계산 정상 · 외부 모델 미사용"
+                        false -> "기기 내 질문 처리 점검 실패 · 금액을 직접 확인하세요"
+                    }, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+                        color = if (localCheck == false) colors.error else colors.onSurfaceVariant)
+                    if (context.receipts.isNotEmpty()) {
+                        TextButton(onClick = { send("최근 어디서 결제했어?") }) { Text("최근 어디서 결제했어?") }
+                    }
                 }
                 if (context.scope == AssistantScope.ALL && onTryDemo != null && history.isEmpty() && !pending && input.isEmpty()) {
                     FilledTonalButton(onClick = onTryDemo, shape = RoundedCornerShape(16.dp),

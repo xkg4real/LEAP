@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.assistant.QuestionIntent.*
+import io.github.xkg4real.leap.followup.subscriptionServices
 import kotlin.math.ln
 import kotlin.math.sqrt
 
@@ -63,8 +64,10 @@ object IntentModel {
         "켜줘", "꺼줘", "켜주세요", "꺼주세요", "활성화해", "중지해", "차단해주", "허용해줘",
     )
 
+    fun compactQuery(raw: String) = raw.lowercase().replace("+", "플러스").filter { it.isLetterOrDigit() }
+
     private fun normalize(raw: String): String {
-        val compact = raw.lowercase().filter { it.isLetterOrDigit() }
+        val compact = compactQuery(raw)
         val stem = endings.firstOrNull { compact.endsWith(it) && compact.length >= it.length + 2 }
             ?.let { compact.removeSuffix(it) } ?: compact
         // 서비스와 질문 주제를 분리한다. 예컨대 ‘넷플릭스’만 입력하면 의도를 추측하지 않는다.
@@ -75,16 +78,12 @@ object IntentModel {
         "알려주세요", "알려줄래", "알려줘", "보여주세요", "보여줄래", "보여줘", "궁금해요", "궁금해",
         "하고싶어요", "하고싶어", "도와줘",
     )
-    val serviceAliases = mapOf(
-        "chatgpt" to listOf("chatgpt", "챗gpt", "챗지피티"),
-        "claude" to listOf("claude", "클로드"),
-        "netflix" to listOf("넷플릭스", "netflix"),
-        "youtube" to listOf("youtube", "유튜브"),
-        "spotify" to listOf("spotify", "스포티파이"),
-    )
+    val serviceAliases = subscriptionServices.associate { service ->
+        service.id to service.aliases.map { alias -> compactQuery(alias) }.distinct()
+    }
     private val services = serviceAliases.values.flatten().flatMap {
         listOf(it + "프리미엄", it + "premium", it)
-    }
+    }.sortedByDescending { it.length }
 
     // 음절 2~3개 단위의 이진 TF. 같은 표현을 반복해도 그 단어의 가중치가 커지지 않는다.
     private fun features(text: String): Set<String> = buildSet {

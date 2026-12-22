@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.assistant
 
+import io.github.xkg4real.leap.automation.Payment
+import io.github.xkg4real.leap.automation.PaymentChannel
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
@@ -201,6 +203,24 @@ class AssistantTest {
         assertFalse(empty.answer("안녕").detail.contains("예시"))
     }
 
+    @Test fun deviceSelfCheckAndReceiptQueriesAreLocalAndScoped() {
+        assertTrue(localAssistantCheck())
+        val receipts = listOf(
+            Payment("a", "tving", 9900, today, 102, channel = PaymentChannel.PLAY),
+            Payment("b", "netflix", 13000, today - 30, 101, cancelled = true),
+        )
+        val engine = Assistant(emptyList(), today, emptyList(), demo = false, receipts = receipts)
+        val reply = engine.respond("최근 어디서 결제했어?", null).reply
+        assertEquals(AssistantLink.Insights, reply.link)
+        assertTrue(reply.detail.contains("티빙 · 9,900원 승인 · Google Play"))
+        assertTrue(reply.detail.contains("넷플릭스 · 13,000원 취소"))
+        assertFalse(engine.answer("이번 달 결제 내역").detail.contains("넷플릭스"))
+        assertFalse(engine.answer("티빙 결제 경로 알려줘").detail.contains("넷플릭스"))
+        assertFalse(engine.answer("모르는상점 결제처 알려줘").detail.contains("9,900"))
+        val bank = Assistant(emptyList(), today, null, scope = AssistantScope.BANK, receipts = receipts)
+        assertFalse(bank.answer("최근 어디서 결제했어?").detail.contains("9,900"))
+    }
+
     @Test fun onlySupportedScopesCanReturnAmounts() {
         val charges = listOf(
             SampleCharge("netflix", "넷플릭스", 13_500, 23, false, 13_500),
@@ -212,7 +232,7 @@ class AssistantTest {
         assertEquals("12월 구독료 예정 13,500원", live.answer("넷플릭스 구독료 얼마야?").title)
         assertTrue(live.answer("유튜브 구독료 얼마야?").title.contains("등록한 YouTube Premium 일정이 없어요"))
         for (question in listOf(
-            "티빙 구독료 얼마야?", "넷플릭스랑 티빙 구독료 얼마야?", "Disney+ 구독료 얼마야?", "구독료 얼마야 쿠팡",
+            "가상상점 구독료 얼마야?", "넷플릭스랑 티빙 구독료 얼마야?", "Disney Store 구독료 얼마야?", "구독료 얼마야 쿠팡",
             "지난달 정기지출 합계", "다음 달 정기지출 얼마야?", "오늘 구독료 얼마야?", "11월 구독료 얼마야?",
             "지난달 재청구 문의 문구", "이번 달과 지난달 정기지출 합계", "통신비랑 전기요금 얼마야?",
         )) {
@@ -221,7 +241,10 @@ class AssistantTest {
             assertNull(question, result.draft)
             assertFalse(question, (result.title + result.detail).any { it.isDigit() })
         }
-        assertTrue(live.answer("티빙 구독료 얼마야?").title.contains("대상"))
+        assertTrue(live.answer("가상상점 구독료 얼마야?").title.contains("대상"))
+        assertTrue(live.answer("티빙 구독료 얼마야?").title.contains("등록한 티빙 일정이 없어요"))
+        val more = Assistant(emptyList(), today, charges + SampleCharge("disney", "디즈니+", 9900, 2, false, 9900), demo = false)
+        assertEquals("12월 구독료 예정 9,900원", more.answer("Disney+ 구독료 얼마야?").title)
         assertTrue(live.answer("지난달 정기지출 합계").title.contains("기간"))
         assertTrue(live.answer("다음 달 정기지출 얼마야?").title.contains("기간"))
         val missing = Assistant(emptyList(), today, samples.filterNot { it.id == "insurance" })

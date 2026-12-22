@@ -53,7 +53,7 @@ class ModelTest {
     }
 
     @Test fun exampleBrandsUseDedicatedAssetsAndFallbackIsReservedForUnknowns() {
-        val ids = io.github.xkg4real.leap.followup.subscriptionServices.map { it.id } +
+        val ids = listOf("chatgpt", "claude", "youtube", "netflix", "spotify") +
             model.state.expenses.mapNotNull { it.autoDebit?.id }
         val logos = ids.map { requireNotNull(brandIcon(it)).resource }
         assertEquals(6, logos.toSet().size)

@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
 import io.github.xkg4real.leap.followup.FollowUp
@@ -109,6 +110,7 @@ internal class Assistant(
     private val bankPlans: List<BankPlan> = emptyList(),
     internal val scope: AssistantScope = AssistantScope.ALL,
     private val goal: Pair<String, String>? = null,
+    private val receipts: List<Payment> = emptyList(),
 ) {
     internal val hasGoal get() = goal != null
     private val now = LocalDate.ofEpochDay(today)
@@ -120,8 +122,11 @@ internal class Assistant(
         if (question.length > IntentModel.MAX_LENGTH) return Reply("질문이 너무 길어요", "질문을 짧게 적어 주세요.")
         if (PrivateInput.mayContainSecret(question)) return Reply("민감한 정보는 입력하지 마세요",
             "계좌번호, 카드번호, 인증번호 없이 다시 물어보세요.")
-        val text = question.lowercase().filter { it.isLetterOrDigit() }
+        val text = IntentModel.compactQuery(question)
         scope.scopedReply(text, now, bankPlans, goal)?.let { return it }
+        if (scope == AssistantScope.ALL || scope == AssistantScope.EXPENSE) {
+            receiptReply(text, receipts, access, now)?.let { return it }
+        }
         if (samples != null) planReply(text, samples, bankPlans)?.let { return it }
         if (scope == AssistantScope.ALL) bankReply(text, now, bankPlans)?.let { return it }
         val intent = IntentModel.predict(question)

@@ -36,7 +36,8 @@ internal data class Ledger(
     init {
         require(records.distinctBy { it.id }.size == records.size)
         require(expenses.distinctBy { it.id }.size == expenses.size)
-        require(expenses.size <= 8 && expenses.all { it.amount in 1..100_000_000 && it.day in 1..31 })
+        require(expenses.size <= subscriptionServices.size + 3 && expenses.all { it.amount in 1..100_000_000 && it.day in 1..31 })
+        require(expenses.sumOf { it.amount.toLong() } <= Int.MAX_VALUE)
         val goalIds = goals.map { it.id }.toSet()
         require(goalIds.size == goals.size)
         require(tasks.distinctBy { it.id }.size == tasks.size)

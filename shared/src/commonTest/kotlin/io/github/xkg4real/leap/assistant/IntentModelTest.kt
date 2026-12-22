@@ -51,9 +51,10 @@ class IntentModelTest {
 
     @Test fun unrecognizedMerchantsNeverCountAsAnUnscopedQuestion() {
         for (question in listOf(
-            "티빙 구독료 얼마야?", "쿠팡 중복 결제 있어?", "유튜브와 왓챠 구독료", "이번 달 디즈니플러스 구독료",
-            "중복 결제 있어? 쿠팡", "재결제 문의 문구 웨이브", "Apple TV+ 정기결제 감지", "티 빙구독료",
+            "가상상점 구독료 얼마야?", "쿠팡 중복 결제 있어?", "유튜브와 가상상점 구독료", "이번 달 디즈니 구독료",
+            "중복 결제 있어? 쿠팡", "재결제 문의 문구 가상상점", "Apple TV+ 정기결제 감지", "가 상상점구독료",
         )) assertFalse(IntentModel.supportsScope(question), question)
+        expect(SUBSCRIPTIONS, "티빙 구독료 얼마야?", "이번 달 Disney+ 구독료", "웨이브 구독료 얼마야?")
         expect(TOTAL, "전체 합계")
     }
 

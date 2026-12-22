@@ -24,6 +24,7 @@ internal data class DetectionState(
     val dismissed: Set<String> = emptySet(),
     val bankApps: Set<String> = emptySet(),
     val bankEvents: List<BankEvent> = emptyList(),
+    val includeShops: Boolean = false,
 )
 
 /** 수기 원장과 키·파일을 분리한다. 감지를 초기화해도 수기 기록은 유지된다. */
@@ -168,7 +169,10 @@ internal object DetectionStore {
                     .put("amount", item.amount)
                     .put("day", item.day)
                     .put("at", item.atMillis)
-                    .put("cancelled", item.cancelled),
+                    .put("cancelled", item.cancelled)
+                    .put("channel", item.channel?.name)
+                    .put("source", item.source)
+                    .put("shop", item.shop),
             )
         }
         val bankEvents = JSONArray()
@@ -183,7 +187,8 @@ internal object DetectionStore {
                     .put("incoming", event.incoming),
             )
         }
-        return JSONObject().put("version", 2)
+        return JSONObject().put("version", 3)
+            .put("includeShops", state.includeShops)
             .put("enabled", state.enabled)
             .put("sources", JSONArray(state.sources))
             .put("payments", payments)
@@ -194,7 +199,7 @@ internal object DetectionStore {
 
     private fun decode(data: JSONObject): DetectionState {
         val version = data.getInt("version")
-        require(version == 1 || version == 2)
+        require(version in 1..3)
         fun strings(name: String): Set<String> {
             val values = data.getJSONArray(name)
             return buildSet { for (index in 0 until values.length()) add(values.getString(index)) }
@@ -202,9 +207,10 @@ internal object DetectionStore {
         val payments = data.getJSONArray("payments")
         // A v1 payment selection never grants access to account activity,
         // even if the same package supports both kinds of notifications.
-        val bankEvents = if (version == 2) data.getJSONArray("bankEvents") else JSONArray()
+        val bankEvents = if (version >= 2) data.getJSONArray("bankEvents") else JSONArray()
         return DetectionState(
             enabled = data.getBoolean("enabled"),
+            includeShops = version >= 3 && data.getBoolean("includeShops"),
             sources = strings("sources"),
             payments = List(payments.length()) { index ->
                 val entry = payments.getJSONObject(index)
@@ -215,10 +221,13 @@ internal object DetectionStore {
                     day = entry.getLong("day"),
                     atMillis = entry.getLong("at"),
                     cancelled = entry.getBoolean("cancelled"),
+                    channel = entry.optString("channel").takeIf { it.isNotEmpty() }?.let(PaymentChannel::valueOf),
+                    source = entry.optString("source").takeIf { it in paymentSources.values },
+                    shop = entry.optString("shop").takeIf { it.isNotBlank() },
                 )
             },
             dismissed = strings("dismissed"),
-            bankApps = if (version == 2) strings("bankApps") else emptySet(),
+            bankApps = if (version >= 2) strings("bankApps") else emptySet(),
             bankEvents = List(bankEvents.length()) { index ->
                 val entry = bankEvents.getJSONObject(index)
                 BankEvent(

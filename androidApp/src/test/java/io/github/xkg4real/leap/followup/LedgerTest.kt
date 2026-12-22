@@ -37,6 +37,16 @@ class LedgerTest {
         Expense("netflix", "넷플릭스", 12_300, 31),
     )
 
+    @Test fun everySubscriptionAndBillCanCoexistAfterReopening() {
+        val all = subscriptionServices.map { Expense(it.id, it.name, 100_000_000, 31) } +
+            listOf("insurance", "mobile", "power").map { Expense(it, it, 100_000_000, 31, fixed = true) }
+        val ledger = Ledger(emptyList(), all)
+        FollowUpStore.write(context, ledger)
+        val loaded = FollowUpStore.read(context)
+        assertEquals(ledger, loaded)
+        assertEquals(2_100_000_000, loaded.expenses.sumOf { it.amount })
+    }
+
     @Before fun setUp() = TestKeys.register()
     @After fun tearDown() = TestKeys.unregister()
 

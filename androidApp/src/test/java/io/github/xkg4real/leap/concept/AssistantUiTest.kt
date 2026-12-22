@@ -115,6 +115,14 @@ class AssistantUiTest {
         rule.onNodeWithText("넷플릭스").assertIsDisplayed()
     }
 
+    @Test fun aGoalQuestionWithoutASelectedGoalOpensTheGoalTab() {
+        openAssistant()
+        ask("목표 금액을 달성하려면 매월 얼마를 저축해야 해?")
+        awaitReply("어떤 목표인지 먼저 골라 주세요")
+        tap("목표 보기")
+        rule.onNode(bottomTab("목표")).assertIsSelected()
+    }
+
     @Test fun oversizedQuestionsAreNotSilentlyTruncatedOrSent() {
         openAssistant()
         rule.onNodeWithTag("assistant-input").performTextInput("가".repeat(201))

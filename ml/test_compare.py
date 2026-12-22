@@ -1,0 +1,283 @@
+"""Check scoring, request shapes and spending limits with fake responses. No network or real key."""
+import io
+import json
+import tempfile
+import unittest
+import urllib.error
+from collections import Counter
+from contextlib import redirect_stderr, redirect_stdout
+from email.message import Message
+from pathlib import Path
+
+if __package__:
+    from . import compare as c, vendors as v
+else:
+    import compare as c
+    import vendors as v
+
+ROUTE = {"intent": "INQUIRY", "service": "none", "period": "none"}
+SECRET = "secret-test-key"
+
+
+def reply(key, text, tokens=(1000, 20)):
+    """A minimal successful body in each vendor's own format, with a reasoning part where one can appear."""
+    i, o = tokens
+    return {
+        "luna": {"status": "completed", "usage": {"input_tokens": i, "output_tokens": o}, "output": [
+            {"type": "reasoning", "summary": []},
+            {"type": "message", "content": [{"type": "output_text", "text": text}]}]},
+        "haiku": {"stop_reason": "end_turn", "usage": {"input_tokens": i, "output_tokens": o}, "content": [
+            {"type": "thinking", "thinking": ""}, {"type": "text", "text": text}]},
+        "gemini": {"candidates": [{"finishReason": "STOP", "content": {"parts": [
+            {"text": "생각", "thought": True}, {"text": text}]}}],
+            "usageMetadata": {"promptTokenCount": i, "candidatesTokenCount": o - 5, "thoughtsTokenCount": 5}},
+        "small": {"choices": [{"finish_reason": "stop", "message": {"content": text}}],
+                  "usage": {"prompt_tokens": i, "completion_tokens": o}},
+    }[key]
+
+
+def http_error(code, retry_after=None):
+    headers = Message()
+    if retry_after:
+        headers["Retry-After"] = retry_after
+    return urllib.error.HTTPError("https://example.invalid", code, "error", headers, io.BytesIO(SECRET.encode()))
+
+
+def ask(key, send, sleep=lambda s: None):
+    return v.ask(v.MODELS[key], SECRET, "system", "질문", c.SCHEMA, send=send, sleep=sleep)
+
+
+class VendorTest(unittest.TestCase):
+    def test_each_vendor_receives_only_the_prompt_question_and_schema(self):
+        for key, model in v.MODELS.items():
+            seen = []
+
+            def send(url, headers, body):
+                seen.append((url, headers, json.loads(body)))
+                return json.dumps(reply(key, json.dumps(ROUTE))).encode()
+
+            answer, seconds = ask(key, send)
+            self.assertEqual((answer.tokens_in, answer.tokens_out), (1000, 20), key)
+            self.assertEqual(c.parse(answer.text), tuple(ROUTE.values()))
+            self.assertGreaterEqual(seconds, 0)
+            (url, headers, body), = seen
+            self.assertTrue(url.startswith("https://"))
+            self.assertNotIn(SECRET, url)
+            self.assertEqual(sum(SECRET in h for h in headers.values()), 1)
+            text = json.dumps(body, ensure_ascii=False)
+            self.assertNotIn(SECRET, text)
+            self.assertEqual(text.count("질문"), 1)
+            self.assertIn(json.dumps(c.SCHEMA, ensure_ascii=False), text)
+
+    def test_storage_is_off_and_reasoning_is_lowest_where_the_api_allows_it(self):
+        bodies = {key: m.body("s", "q", c.SCHEMA) for key, m in v.MODELS.items()}
+        self.assertIs(bodies["luna"]["store"], False)
+        self.assertIs(bodies["gemini"]["store"], False)
+        self.assertEqual(bodies["luna"]["reasoning"], {"effort": "none"})
+        self.assertEqual(bodies["haiku"]["thinking"], {"type": "disabled"})
+        self.assertEqual(bodies["gemini"]["generationConfig"]["thinkingConfig"], {"thinkingLevel": "MINIMAL"})
+        self.assertEqual(bodies["small"]["reasoning_effort"], "none")
+
+    def test_unfinished_or_unexpected_responses_are_errors_not_answers(self):
+        unfinished = {"luna": ("status", "incomplete"), "haiku": ("stop_reason", "refusal")}
+        for key, (field, value) in unfinished.items():
+            with self.assertRaises(v.VendorError) as caught:
+                ask(key, lambda *a: json.dumps(reply(key, "{}") | {field: value}).encode())
+            self.assertTrue(caught.exception.billed)
+        for key in v.MODELS:
+            for body in (b"{}", b"[]", b"not json"):
+                with self.assertRaises(v.VendorError):
+                    ask(key, lambda *a: body)
+
+    def test_errors_never_repeat_the_response_body_or_key(self):
+        for code in (400, 401, 403, 404, 418, 422, 500):
+            def send(*a):
+                raise http_error(code)
+            with self.assertRaises(v.VendorError) as caught:
+                ask("haiku", send)
+            self.assertNotIn(SECRET, str(caught.exception))
+            self.assertEqual(caught.exception.fatal, code in (400, 401, 403, 404, 422), code)
+
+    def test_only_temporary_errors_are_retried_and_waits_are_bounded(self):
+        waits, calls = [], []
+
+        def send(*a):
+            calls.append(1)
+            if len(calls) < 3:
+                raise http_error(429, "900" if len(calls) == 1 else None)
+            return json.dumps(reply("small", json.dumps(ROUTE))).encode()
+
+        ask("small", send, waits.append)
+        self.assertEqual(waits, [30, 6])
+        for error, billed in ((TimeoutError(), True), (urllib.error.URLError(TimeoutError()), True),
+                              (urllib.error.URLError("dns"), False)):
+            calls.clear()
+
+            def fail(*a):
+                calls.append(1)
+                raise error
+            with self.assertRaises(v.VendorError) as caught:
+                ask("small", fail)
+            self.assertEqual((len(calls), caught.exception.billed), (1, billed))
+
+    def test_redirects_are_not_followed(self):
+        self.assertIsNone(v._NoRedirect().redirect_request(None, None, 302, "", {}, "https://other.invalid"))
+
+
+class ScoreTest(unittest.TestCase):
+    def test_question_file_is_complete_and_balanced(self):
+        cases = c.load()
+        self.assertEqual(Counter(x.split for x in cases), {"dev": 40, "test": 120})
+        for split in ("dev", "test"):
+            part = [x for x in cases if x.split == split]
+            self.assertTrue(set(c.INTENTS) - {"HELP"} <= {x.route[0] for x in part})
+            self.assertGreaterEqual(sum(c.declines(x.route) for x in part), len(part) // 4)
+        self.assertFalse(any(sum(ch.isdigit() for ch in x.question) > 3 for x in cases), "번호처럼 보이는 값")
+
+    def test_verdicts_follow_what_the_user_sees(self):
+        total, none = ("TOTAL", "none", "none"), ("UNSUPPORTED", "none", "none")
+        unknown_shop = ("CANCEL", "other", "none")
+        self.assertEqual(c.judge(total, total), c.CORRECT)
+        self.assertEqual(c.judge(total, none), c.SILENT)
+        self.assertEqual(c.judge(total, None), c.SILENT)
+        self.assertEqual(c.judge(total, ("PAID", "none", "none")), c.WRONG)
+        self.assertEqual(c.judge(total, ("TOTAL", "none", "today")), c.WRONG)
+        self.assertEqual(c.judge(unknown_shop, none), c.CORRECT)
+        self.assertEqual(c.judge(none, ("PAID", "none", "other")), c.CORRECT)
+        self.assertEqual(c.judge(unknown_shop, ("CANCEL", "none", "none")), c.WRONG)
+        self.assertEqual(c.judge(none, None), c.SILENT, "오류를 올바른 거절로 세지 않는다")
+        self.assertEqual(c.judge(("FIXED", "power", "none"), ("TOTAL", "power", "none")), c.CORRECT)
+        self.assertEqual(c.judge(("FIXED", "none", "none"), total), c.WRONG)
+        month = ("TOTAL", "none", "this_month")
+        self.assertEqual(c.judge(month, total), c.CORRECT, "일정은 항상 이번 달 기준이다")
+        self.assertEqual(c.judge(("INQUIRY", "none", "this_month"), ("INQUIRY", "none", "none")), c.WRONG)
+        self.assertEqual(c.judge(("REVIEW", "none", "today"), ("REVIEW", "none", "none")), c.WRONG)
+
+    def test_only_the_exact_schema_is_accepted(self):
+        good = json.dumps(ROUTE)
+        self.assertEqual(c.parse(good), ("INQUIRY", "none", "none"))
+        for bad in ("", "null", "[]", good + "x", json.dumps(ROUTE | {"amount": 1}), json.dumps({"intent": "TOTAL"}),
+                    json.dumps(ROUTE | {"service": "hulu"}), json.dumps(ROUTE | {"period": None}),
+                    '{"intent":"TOTAL","intent":"PAID","service":"none","period":"none"}'):
+            with self.assertRaises((ValueError, TypeError), msg=bad):
+                c.parse(bad)
+
+    def test_combined_result_keeps_device_answers_and_asks_for_the_rest(self):
+        one, two = c.load()[:2]
+        device = [c.Row(one, one.route), c.Row(two, ("UNSUPPORTED", "none", "none"))]
+        model = [c.Row(one, ("PAID", "none", "none")), c.Row(two, two.route)]
+        self.assertEqual([r.verdict for r in c.combine(device, model)], [c.CORRECT, c.CORRECT])
+
+    def test_always_declining_is_not_helpful(self):
+        cases = [x for x in c.load() if x.split == "test"]
+        score = c.Score.of("거절만", [c.Row(x, ("UNSUPPORTED", "none", "none")) for x in cases])
+        self.assertEqual((score.counts[c.CORRECT], score.helped, score.helpable), (36, 0, 84))
+        self.assertEqual(score.counts[c.WRONG], 0)
+
+    def test_intervals_and_percentiles(self):
+        low, high = c.interval(120, 120)
+        self.assertTrue(.96 < low < .98 and high == 1)
+        self.assertEqual(c.interval(0, 0), (0.0, 1.0))
+        self.assertEqual(c.percentile([3, 1, 2], .95), 3)
+        self.assertEqual(c.percentile(list(range(1, 101)), .95), 95)
+
+
+class RunTest(unittest.TestCase):
+    model = v.MODELS["luna"]
+
+    def answer(self, *a):
+        return v.Answer(json.dumps(ROUTE), 1000, 20), .1
+
+    def test_spending_cannot_pass_the_cap(self):
+        cases = c.load()[:20]
+        cap = c.ceiling(self.model, cases[0].question) * 2.5
+        budget, calls = c.Budget(cap), []
+
+        def costly(*a):
+            calls.append(1)
+            raise v.VendorError("시간 초과", billed=True)
+
+        rows = c.run(self.model, "k", cases, budget, costly)
+        self.assertEqual(len(calls), 2)
+        self.assertLessEqual(budget.used, cap)
+        self.assertEqual(rows[-1].error, "비용 상한 도달")
+        free = c.Budget(1)
+        c.run(self.model, "k", cases, free, self.answer)
+        self.assertAlmostEqual(free.used, 20 * self.model.cost(1000, 20))
+
+    def test_ceiling_exceeds_the_largest_possible_answer(self):
+        question = max((x.question for x in c.load()), key=len)
+        letters = len(c.PROMPT + question) + len(json.dumps(c.SCHEMA))
+        self.assertGreater(c.ceiling(self.model, question), self.model.cost(letters, v.MAX_OUTPUT))
+
+    def test_a_bad_key_stops_after_one_request(self):
+        calls = []
+
+        def denied(*a):
+            calls.append(1)
+            raise v.VendorError("HTTP 401: API 키 확인", fatal=True)
+
+        budget = c.Budget(1)
+        rows = c.run(self.model, "k", c.load()[:5], budget, denied)
+        self.assertEqual((len(calls), budget.used, len(rows)), (1, 0, 5))
+
+    def command(self, *argv, environ=None, ask=None, baseline=Path("missing")):
+        def forbidden(*a):
+            raise AssertionError("네트워크 호출 금지")
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(out), redirect_stderr(out):
+            code = c.main(argv, ask=ask or forbidden, environ=environ or {}, results_dir=Path(folder), baseline=baseline)
+            files = {p.name: p.read_text(encoding="utf-8") for p in Path(folder).rglob("*") if p.is_file()}
+        return code, out.getvalue(), files
+
+    def test_default_run_and_missing_keys_send_nothing(self):
+        code, out, files = self.command(environ={"OPENAI_API_KEY": SECRET})
+        self.assertEqual((code, files), (0, {}))
+        self.assertIn("아직 호출하지 않았습니다", out)
+        self.assertNotIn(SECRET, out)
+        self.assertEqual(self.command("--live", environ={"OPENAI_API_KEY": " "})[0], 2)
+
+    def test_invalid_options_are_rejected(self):
+        for argv in (["--models", "nope"], ["--max-usd", "0"], ["--max-usd", "nan"], ["--limit", "0"], ["--live", "--mock"]):
+            with self.assertRaises(SystemExit, msg=argv):
+                self.command(*argv)
+
+    def test_live_run_uses_only_configured_vendors_and_saves_no_key(self):
+        used = set()
+
+        def fake(model, key, system, question, schema):
+            used.add(model.key)
+            self.assertEqual(key, SECRET)
+            return self.answer()
+
+        cases = [x for x in c.load() if x.split == "dev"]
+        with tempfile.TemporaryDirectory() as folder:
+            baseline = Path(folder) / "baseline.tsv"
+            baseline.write_text("".join(f"{x.id}\t{x.question}\tUNSUPPORTED\tnone\tnone\n" for x in cases), encoding="utf-8")
+            code, out, files = self.command("--live", environ={"OPENAI_API_KEY": SECRET, "GEMINI_API_KEY": SECRET},
+                                            ask=fake, baseline=baseline)
+        self.assertEqual((code, used), (0, {"luna", "gemini"}))
+        self.assertEqual(set(files), {"report.md", "responses.jsonl", "alone.svg", "together.svg"})
+        self.assertNotIn(SECRET, out + "".join(files.values()))
+        self.assertNotIn("모의 결과", files["report.md"])
+        self.assertIn("제품에 넣었을 때", files["report.md"])
+        self.assertEqual(len(files["responses.jsonl"].splitlines()), 80)
+
+    def test_mock_report_is_labelled(self):
+        code, _, files = self.command("--mock", "--limit", "5")
+        self.assertEqual(code, 0)
+        self.assertIn("모의 결과입니다", files["report.md"])
+        shown = files["report.md"] + files["alone.svg"]
+        self.assertFalse([m.name for m in v.MODELS.values() if m.name in shown], "가짜 수치에 실제 제품명을 쓰지 않는다")
+        self.assertIn("함께 쓴 결과는 계산하지 않았습니다", files["report.md"])
+
+    def test_a_stale_baseline_is_ignored(self):
+        cases = c.load()[:1]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "baseline.tsv"
+            path.write_text(f"{cases[0].id}\t예전 질문\tTOTAL\tnone\tnone\n", encoding="utf-8")
+            self.assertIsNone(c.read_baseline(cases, path))
+
+
+if __name__ == "__main__":
+    unittest.main()

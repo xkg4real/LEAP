@@ -1,0 +1,415 @@
+package io.github.xkg4real.leap.followup
+
+import android.Manifest
+import android.app.Application
+import android.app.DatePickerDialog
+import android.content.DialogInterface
+import android.content.Intent
+import android.util.AtomicFile
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.concept.bottomTab
+import io.github.xkg4real.leap.concept.tapTab
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+import java.io.File
+import java.time.LocalDate
+import java.time.YearMonth
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class FollowUpUiTest {
+    // The Compose rule launches the activity before @Before. Install the test provider first,
+    // and scope the encrypted file to the same lifetime as its key in the Robolectric sandbox.
+    @get:Rule(order = 0)
+    val storage = object : ExternalResource() {
+        private fun clearTestFile() {
+            val context = RuntimeEnvironment.getApplication()
+            AtomicFile(File(context.noBackupFilesDir, "follow-ups.v1")).delete()
+        }
+
+        override fun before() {
+            clearTestFile()
+            TestKeys.register()
+        }
+
+        override fun after() {
+            try { clearTestFile() } finally { TestKeys.unregister() }
+        }
+    }
+
+    @get:Rule(order = 1)
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    @Before fun waitForEmptyHome() {
+        await("정기지출 추가")
+        rule.onNodeWithText("ChatGPT").assertExists()
+        rule.onNodeWithContentDescription("96,000원").assertDoesNotExist()
+        rule.onNodeWithText("새로 발견한 정기결제").assertDoesNotExist()
+        rule.onNodeWithText("12.20 · 예시").assertDoesNotExist()
+    }
+
+    private fun tap(label: String) {
+        val node = rule.onNode(hasText(label) and hasClickAction())
+        if (!node.isDisplayed()) node.performScrollTo()
+        node.assertIsEnabled().performClick()
+        rule.waitForIdle()
+    }
+
+    private fun back() {
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        rule.waitForIdle()
+    }
+
+    private fun selectDate(date: LocalDate) {
+        rule.runOnIdle {
+            val dialog = ShadowDialog.getLatestDialog() as DatePickerDialog
+            dialog.updateDate(date.year, date.monthValue - 1, date.dayOfMonth)
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        }
+        rule.waitForIdle()
+    }
+
+    private fun await(label: String) {
+        rule.waitUntil(6_000) {
+            rule.onAllNodesWithText(label, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.waitForIdle()
+    }
+
+    private fun ledger() = FollowUpStore.read(RuntimeEnvironment.getApplication())
+
+    private fun saveDueToday(remind: Boolean = false) {
+        tap("ChatGPT")
+        tap("Google Play")
+        tap("해지 신청 기록하기")
+        tap("다음 결제 예정일")
+        selectDate(LocalDate.now())
+        if (remind) tap("결제일 알림")
+        tap("기록 저장")
+        await("명세서 확인 필요")
+    }
+
+    private fun ask(question: String) {
+        rule.onNodeWithTag("assistant-input").performTextInput(question)
+        rule.onNodeWithContentDescription("보내기").performClick()
+    }
+
+    @Test
+    @Config(application = Application::class)
+    fun assistantOpensCancellationGuideWithoutCreatingARecord() {
+        tap("AI에게 묻기")
+        rule.onNodeWithText("내 기록 · 기기에서만 처리").assertExists()
+        tap("이번 달 정기지출 얼마야?")
+        await("등록한 정기지출이 없어요")
+        rule.onNodeWithText("96,000원", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("대화 지우기").performClick()
+        rule.onNodeWithText("등록한 정기지출이 없어요").assertDoesNotExist()
+
+        ask("넷플릭스 해지 방법 알려줘")
+        await("해지 방법 보기")
+        tap("해지 방법 보기")
+        rule.onNodeWithText("넷플릭스 영수증", substring = true).assertExists()
+        tap("잘 모르겠어요")
+        rule.onNodeWithText("결제처 찾기").assertExists()
+        rule.onNodeWithText("해지 신청 기록하기").assertDoesNotExist()
+        assertTrue(ledger().records.isEmpty())
+    }
+
+    @Test fun assistantUsesSavedRecordAndReturnsToOriginatingTab() {
+        saveDueToday()
+        tap("결제 내역이 있어요")
+        await("문의 초안")
+        back()
+        rule.tapTab("공간")
+        tap("구독")
+        tap("해지 진행")
+        tap("AI에게 묻기")
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNode(bottomTab("공간")).assertIsSelected()
+        rule.onNodeWithText("해지 진행").assertIsSelected()
+
+        tap("AI에게 묻기")
+        ask("재결제 문의 문구 써줘")
+        await("ChatGPT 문의 초안")
+        rule.onNodeWithText("ChatGPT 구독 해지를 신청했습니다", substring = true).assertExists()
+        tap("기록 확인하기")
+        rule.onNodeWithText("추가 결제 확인").assertExists()
+        rule.onNodeWithText("문의 초안").assertExists()
+        assertEquals(Outcome.CHARGED, ledger().records.single().outcome)
+    }
+
+    @Test fun savedRecordLoadsAfterFreshLaunchAndReminderOpensPendingRecords() {
+        saveDueToday()
+        val saved = ledger().records.single()
+        assertEquals("chatgpt", saved.serviceId)
+        assertEquals(BillingChannel.GOOGLE_PLAY, saved.channel)
+        // A configuration change retains the ViewModel. Close the activity to force a disk read.
+        rule.activityRule.scenario.close()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            await("오늘 확인할 구독이")
+            rule.onNodeWithText("ChatGPT").assertExists()
+            rule.onNodeWithText("넷플릭스").assertDoesNotExist()
+            scenario.onActivity { activity ->
+                val intent = Intent(activity, MainActivity::class.java).setAction(Reminders.SHOW_FOLLOW_UPS)
+                InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(activity, intent)
+            }
+            await("해지 진행")
+            rule.onNode(bottomTab("공간")).assertIsSelected()
+            rule.onNodeWithText("해지 진행").assertIsSelected()
+            tap("ChatGPT")
+            rule.onNodeWithText("명세서 확인 필요").assertExists()
+            rule.onNodeWithText("Google Play").assertExists()
+            assertEquals(saved, ledger().records.single())
+        }
+    }
+
+    private fun enterDemo() {
+        rule.tapTab("내 정보")
+        tap("체험 시나리오")
+        tap("선택한 상황 체험하기")
+        tap("다시 시작")
+        await("새로 발견한 정기결제")
+    }
+
+    private fun openNotification(action: String, recordId: String? = null) {
+        rule.runOnIdle {
+            val activity = rule.activity
+            val intent = Intent(activity, MainActivity::class.java).setAction(action)
+            if (recordId != null) intent.putExtra(Reminders.EXTRA_RECORD_ID, recordId)
+            InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(activity, intent)
+        }
+    }
+
+    @Test fun demoEditsNeverChangeRealRecordsAndRealAiDoesNotSeeExamples() {
+        saveDueToday()
+        val file = File(RuntimeEnvironment.getApplication().noBackupFilesDir, "follow-ups.v1")
+        val before = file.readBytes()
+        back()
+        enterDemo()
+        tap("Spotify Premium")
+        tap("추적하기")
+        rule.tapTab("내 정보")
+        tap("내 기록으로 돌아가기")
+        await("오늘 확인할 구독이")
+        rule.onNodeWithText("새로 발견한 정기결제").assertDoesNotExist()
+        rule.onNodeWithText("넷플릭스").assertDoesNotExist()
+        assertArrayEquals(before, file.readBytes())
+        tap("AI에게 묻기")
+        tap("이번 달 정기지출 얼마야?")
+        await("등록한 정기지출이 없어요")
+        ask("오늘 확인할 구독은?")
+        await("명세서를 확인할 구독 1건")
+        tap("기록 확인하기")
+        await("명세서 확인 필요")
+    }
+
+    @Test fun singleFollowUpNotificationExitsDemoAndOpensStoredReview() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        saveDueToday(remind = true)
+        val saved = ledger().records.single()
+        assertTrue(saved.remind)
+        back()
+        enterDemo()
+        openNotification(Reminders.SHOW_FOLLOW_UPS, saved.id)
+        await("명세서 확인 필요")
+        rule.onNodeWithText("ChatGPT").assertExists()
+        rule.onNodeWithText("예시").assertDoesNotExist()
+        assertEquals(saved, ledger().records.single())
+    }
+
+    @Test fun searchAliasAndSaveNewService() {
+        tap("정기지출 추가")
+        tap("항목 선택")
+        rule.onNodeWithTag("service-search").performTextInput("tving")
+        tap("티빙")
+        rule.onNodeWithTag("expenseAmount").performTextInput("9900")
+        rule.onNodeWithTag("expenseDay").performTextInput("21")
+        tap("지출 저장")
+        await("이번 달 정기지출")
+        assertEquals("tving", ledger().expenses.single().id)
+    }
+
+    @Test fun expenseNotificationOpensTodaysActualSchedule() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        tap("정기지출 추가")
+        tap("항목 선택")
+        tap("전기요금")
+        rule.onNodeWithTag("expenseAmount").performTextInput("54000")
+        rule.onNodeWithTag("expenseDay").performTextInput(LocalDate.now().dayOfMonth.toString())
+        tap("매월 결제일 알림")
+        tap("지출 저장")
+        await("이번 달 정기지출")
+        assertTrue(ledger().expenses.single().remind)
+        openNotification(Reminders.SHOW_ACTIVITY)
+        await("오늘의 정기지출")
+        tap("전기요금")
+        rule.onNodeWithText("매월 결제일 알림").assertIsOn()
+        tap("매월 결제일 알림")
+        tap("수정 저장")
+        await("오늘의 정기지출")
+        assertTrue(!ledger().expenses.single().remind)
+    }
+
+    @Test fun manualCancellationReviewAndDeletion() {
+        val today = LocalDate.now()
+        tap("ChatGPT")
+        tap("잘 모르겠어요")
+        rule.onNodeWithText("해지 신청 기록하기").assertDoesNotExist()
+        tap("결제처 다시 선택")
+        tap("Google Play")
+        tap("해지 신청 기록하기")
+        rule.onNodeWithText("기록 저장").assertIsNotEnabled()
+        tap("해지 신청일")
+        selectDate(today.plusDays(1))
+        rule.onNodeWithText("신청일은 오늘까지 선택할 수 있어요.").assertExists()
+        tap("해지 신청일")
+        selectDate(today.minusDays(5))
+        tap("다음 결제 예정일")
+        selectDate(today.minusDays(2))
+        tap("기록 저장")
+        await("명세서 확인 필요")
+        tap("결제 내역이 있어요")
+        await("문의 초안")
+        tap("문의가 해결됐어요")
+        await("문의 해결")
+        tap("확인 전으로 되돌리기")
+        await("명세서 확인 필요")
+        tap("결제 내역이 없어요")
+        await("확인 시점까지 청구 없음")
+        assertTrue(ledger().records.single().checkedAtMillis != null)
+        tap("추가 결제가 있었어요")
+        await("문의 초안")
+        tap("확인 전으로 되돌리기")
+        await("명세서 확인 필요")
+        assertEquals(null, ledger().records.single().checkedAtMillis)
+        tap("날짜 및 알림 수정")
+        tap("다음 결제 예정일")
+        selectDate(today.plusDays(7))
+        tap("수정 저장")
+        await("확인 예정")
+        rule.onNodeWithText("결제 내역이 없어요").assertDoesNotExist()
+        assertEquals(today.plusDays(7).toEpochDay(), ledger().records.single().dueDay)
+        tap("기록 삭제")
+        tap("취소")
+        rule.onNodeWithText("확인 예정").assertExists()
+        tap("기록 삭제")
+        tap("삭제")
+        await("구독 해지 안내")
+        assertTrue(ledger().records.isEmpty())
+        rule.tapTab("공간")
+        tap("구독")
+        tap("해지 진행")
+        rule.onNodeWithText("지금 확인할 해지 기록이 없어요.").assertExists()
+        rule.onNodeWithText("ChatGPT").assertDoesNotExist()
+    }
+
+    @Test fun noChargeKeepsMatchingScheduleUnlessExplicitlyExcludedAndCanRestoreIt() {
+        saveDueToday()
+        back()
+        tap("정기지출 추가")
+        tap("항목 선택")
+        tap("ChatGPT")
+        rule.onNodeWithTag("expenseAmount").performTextInput("20000")
+        rule.onNodeWithTag("expenseDay").performTextInput("31")
+        tap("지출 저장")
+        await("이번 달 정기지출")
+        val original = ledger().expenses.single()
+        rule.tapTab("공간")
+        tap("구독")
+        tap("해지 진행")
+        tap("ChatGPT")
+        tap("결제 내역이 없어요")
+        await("다음 달부터 제외")
+        assertEquals(original, ledger().expenses.single())
+        tap("유지")
+        assertEquals(original, ledger().expenses.single())
+        tap("다시 선택")
+        tap("다음 달부터 제외")
+        await("일정 다시 포함")
+        assertEquals(original.copy(excludedFrom = YearMonth.now().plusMonths(1)), ledger().expenses.single())
+        tap("일정 다시 포함")
+        await("다음 달부터 제외")
+        assertEquals(original, ledger().expenses.single())
+        assertEquals(Outcome.NO_CHARGE, ledger().records.single().outcome)
+    }
+
+    @Test fun manualExpenseIsValidatedIncludedInAiAndEditableFromSubscriptions() {
+        tap("정기지출 추가")
+        tap("항목 선택")
+        tap("ChatGPT")
+        rule.onNodeWithTag("expenseAmount").performTextInput("12345")
+        val day = rule.onNodeWithTag("expenseDay")
+        day.performTextInput("32")
+        rule.onNodeWithText("지출 저장").assertIsNotEnabled()
+        day.performTextReplacement("15")
+        tap("지출 저장")
+        await("이번 달 정기지출")
+        val expense = ledger().expenses.single()
+        assertEquals("chatgpt", expense.id)
+        assertEquals(12_345, expense.amount)
+        assertEquals(15, expense.day)
+        tap("AI에게 묻기")
+        ask("이번 달 정기지출 얼마야?")
+        await("정기지출 예정 12,345원")
+        back()
+
+        rule.tapTab("공간")
+        tap("구독")
+        tap("이용 중")
+        tap("ChatGPT")
+        rule.onNodeWithTag("expenseAmount").performTextReplacement("23456")
+        tap("수정 저장")
+        await("이번 달 구독료")
+        rule.onNodeWithText("23,456원").assertExists()
+        assertEquals(23_456, ledger().expenses.single().amount)
+        tap("ChatGPT")
+        tap("지출 삭제")
+        tap("삭제")
+        await("등록한 구독료가 없어요.")
+        rule.onNodeWithText("ChatGPT").assertDoesNotExist()
+        assertTrue(ledger().expenses.isEmpty())
+        tap("AI에게 묻기")
+        ask("이번 달 정기지출 얼마야?")
+        await("등록한 정기지출이 없어요")
+    }
+
+    @Test
+    @Config(qualifiers = "ko-rKR-w320dp-h640dp-xhdpi")
+    fun debugApplicationOffersCollectionOnlyInMyInfo() {
+        rule.onNode(bottomTab("LEAP AI")).assertIsDisplayed()
+        rule.onNodeWithText("수집 시험").assertDoesNotExist()
+        rule.onNodeWithContentDescription("알림").performClick()
+        await("결제 알림")
+        back()
+        rule.tapTab("내 정보")
+        tap("수집 시험")
+        rule.onNodeWithText("LEAP 수집 시험").assertExists()
+    }
+
+    @Test
+    @Config(application = Application::class)
+    fun standardApplicationHasNoCollection() {
+        rule.onNodeWithText("수집 시험").assertDoesNotExist()
+        rule.tapTab("내 정보")
+        rule.onNode(bottomTab("내 정보")).assertIsSelected()
+        rule.onNodeWithText("수집 시험").assertDoesNotExist()
+    }
+}

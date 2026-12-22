@@ -45,3 +45,6 @@ ml/checkpoints/
 *.litertlm
 *.tflite
 *.gguf
+
+# Optional local Android platform tools used by server/run_usb.py
+/platform-tools/

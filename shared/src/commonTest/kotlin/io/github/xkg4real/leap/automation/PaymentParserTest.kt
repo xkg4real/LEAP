@@ -1,0 +1,174 @@
+package io.github.xkg4real.leap.automation
+
+import io.github.xkg4real.leap.collect.Platform
+import io.github.xkg4real.leap.collect.RawNotification
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** 실제 알림이나 개인 정보가 없는 합성 문구만 사용한다. */
+class PaymentParserTest {
+    private val raw = RawNotification(
+        platform = Platform.ANDROID,
+        sourceApp = "example.card",
+        postedAtEpochMillis = 86_000_000L,
+        key = "synthetic-key",
+    )
+
+    private fun parse(text: String) = PaymentParser.parse(raw.copy(text = text), "digest", 1L)
+
+    @Test fun everyCatalogItemSupportsRecurringDetectionAndAliasResolution() {
+        val catalog = io.github.xkg4real.leap.followup.subscriptionServices
+        val payments = catalog.flatMap { service ->
+            for (name in service.aliases + service.name) {
+                assertEquals(service.id, parse("$name 9,900원 승인")?.merchantId, name)
+            }
+            val item = requireNotNull(parse("Google Play *" + service.name + " 9,900원 승인"))
+            assertEquals(PaymentChannel.PLAY, item.channel)
+            listOf(item.copy(id = service.id, day = 1), item.copy(id = service.id + "-2",
+                day = 31, atMillis = item.atMillis + 30 * 86_400_000L))
+        }
+        val signals = PaymentDetector.detect(payments, emptyList(), 31)
+        assertEquals(catalog.map { it.id }.toSet(), signals.map { it.merchantId }.toSet())
+        assertEquals(setOf(SignalKind.RECURRING), signals.map { it.kind }.toSet())
+    }
+
+    @Test fun merchantAndGatewayDoNotBecomeASubscription() {
+        fun shop(text: String) = PaymentParser.parse(raw.copy(text = text), "test", 1, includeShops = true)
+        reject("쿠팡 9,900원 승인", "APPLE.COM/BILL 3,300원 승인", "네이버페이 9,900원 승인")
+        val receipt = requireNotNull(shop("쿠팡 9,900원 승인"))
+        assertEquals("쿠팡", receipt.displayMerchant)
+        assertEquals("쿠팡", shop("가맹점: 쿠팡 9,900원 승인")?.displayMerchant)
+        assertNull(shop("가맹점: 쿠팡\n가맹점: 연두커피 9,900원 승인"))
+        assertEquals("shop", receipt.merchantId)
+        val again = receipt.copy(id = "again", day = 31, atMillis = 3_000_000_000L)
+        assertEquals(emptyList(), PaymentDetector.detect(listOf(receipt, again), emptyList(), 31))
+        assertEquals("가맹점 미확인", shop("APPLE.COM/BILL 3,300원 승인")?.displayMerchant)
+        assertEquals(PaymentChannel.APPLE, shop("APPLE.COM/BILL 3,300원 승인")?.channel)
+        assertEquals("티빙", shop("네이버페이 *TVING 9,900원 승인")?.displayMerchant)
+        assertNull(shop("가맹점: 홍길동님 900원 승인"))
+        assertNull(shop("가맹점: 010-1234-5678 900원 승인"))
+        assertNull(shop("티빙 넷플릭스 900원 승인"))
+        assertNull(shop("쿠팡 900원 승인 거절"))
+        assertNull(shop("카카오페이 900원 출금완료"))
+    }
+
+    private fun reject(vararg examples: String) {
+        examples.forEach { assertNull(parse(it), it) }
+    }
+
+    @Test
+    fun normalizesOnlyTheSelectedFieldsAndPreservesLocalDay() {
+        val text = "넷플릭스 13,500원 승인"
+        val expected = Payment("digest", "netflix", 13_500, 1L, 86_000_000L)
+        assertEquals(expected, parse("$text 1건"))
+        assertEquals(expected, parse("$text\n잔액 120,000원"))
+        val expanded = raw.copy(title = "카드 승인", text = text,
+            bigText = "$text\n누적 이용금액 150,000원\n잔액: 120,000원")
+        assertEquals(expected, PaymentParser.parse(expanded, "digest", 1L))
+    }
+
+    @Test
+    fun acceptsClearKoreanReceiptsForSupportedServices() {
+        val examples = listOf(
+            Triple("ChatGPT 승인 29,000원", "chatgpt", 29_000),
+            Triple("[해외승인] KRW 29,000 OPENAI *CHATGPT", "chatgpt", 29_000),
+            Triple("Claude Pro 결제 완료 ￦9,000", "claude", 9_000),
+            Triple("14,900 원 승인 GOOGLE*YouTube Premium", "youtube", 14_900),
+            Triple("NETFLIX₩13,500 승인", "netflix", 13_500),
+            Triple("netflix.com 13500원 결제되었습니다", "netflix", 13_500),
+            Triple("일시불 10,900원 Spotify 승인", "spotify", 10_900),
+            Triple("전기요금 자동이체 완료 35,000원", "power", 35_000),
+            Triple("승인 전기요금 35,000원", "power", 35_000),
+            Triple("통신비 승인 ₩24,000원", "mobile", 24_000),
+            Triple("보험료 15,000원 납부 완료", "insurance", 15_000),
+        )
+        for ((text, merchant, amount) in examples) {
+            assertEquals(Payment("digest", merchant, amount, 1L, 86_000_000L), parse(text), text)
+        }
+    }
+
+    @Test
+    fun reversalNeverBecomesAnotherApproval() {
+        for (text in listOf(
+            "승인취소 넷플릭스 13,500원", "넷플릭스 13,500원 승인 취소",
+            "넷플릭스 취소 승인 13500원", "결제 취소 완료\n넷플릭스 KRW 13,500",
+            "넷플릭스 13,500원 환불 완료",
+        )) {
+            assertEquals(Payment("digest", "netflix", 13_500, 1L, 86_000_000L, cancelled = true), parse(text), text)
+        }
+        reject("넷플릭스 13,500원 구독 취소", "넷플릭스 13,500원 승인 취소 요청",
+            "넷플릭스 승인 취소 13,500원 재승인", "넷플릭스 승인 13,500원 취소 가능")
+    }
+
+    @Test
+    fun negativeAndIncompleteMessagesCannotCreateOrReverseAnApproval() {
+        val receipt = "넷플릭스 13,500원"
+        assertEquals(false, parse("$receipt 승인")?.cancelled)
+        assertEquals(true, parse("$receipt 승인 취소")?.cancelled)
+        for (action in listOf("승인", "승인 취소", "취소 승인", "결제 취소")) {
+            for (failure in listOf("안 됨", "안됨", "안 돼요", "안 됐습니다", "안 됩니다", "되지 않음",
+                "되지 못했습니다", "거절", "실패", "미완료", "미처리", "처리 중", "보류")) {
+                reject("$receipt $action $failure")
+            }
+        }
+        reject("$receipt 승인취소 실패", "$receipt 승인: 안-됨", "$receipt 승인 후 취소 안 됨")
+        assertNull(PaymentParser.parse(raw.copy(title = "$receipt 승인 취소", bigText = "안 됨"), "id", 1))
+    }
+
+    @Test
+    fun ignoresNonReceiptsAndAmbiguousChanges() {
+        val receipt = "넷플릭스 13,500원 승인"
+        for (extra in listOf(
+            "인증 번호", "OTP", "본인 확인", "승인 요청", "거절", "결제 실패", "잔액 부족",
+            "미승인", "보류", "예정", "승인되지 않았습니다", "할인 혜택", "광고", "무료 체험",
+            "부분취소", "일부 환불", "무이자 할부", "3개월", "USD 10", "수수료 100원",
+        )) reject("$receipt\n$extra")
+        reject("넷플릭스 13,500원", "넷플릭스 다음 달 결제 13,500원", "넷플릭스 13,500원 승인번호",
+            "넷플릭스 100원 가승인", "넷플릭스 1원 임시승인",
+            "광고성 승인 시 넷플릭스 13,500원", "넷플릭스 13,500원 출금 예정")
+    }
+
+    @Test
+    fun ambiguousOrMalformedAmountsAreNotGuessed() {
+        reject(
+            "넷플릭스 승인 잔액 120,000원", "넷플릭스 승인 누적 120,000원",
+            "넷플릭스 승인 120,000원(잔액)", "넷플릭스 승인 총 이용금액 120,000원",
+            "넷플릭스 승인 13,500원 12,000원", "넷플릭스 승인 13,500원 13,500원",
+            "넷플릭스 13,500원 승인 잔액 120,000원 30,000원",
+            "넷플릭스 승인 0원", "넷플릭스 승인 -13,500원", "넷플릭스 승인 1.5원",
+            "넷플릭스 승인 1,35원", "넷플릭스 승인 1,,350원", "넷플릭스 승인 ₩1만원",
+            "넷플릭스 승인 100,000,001원", "넷플릭스 승인 3,000,000,000원",
+        )
+    }
+
+    @Test
+    fun acceptsCompletedBillsAndRejectsMixedAmountsOrNonReceipts() {
+        val bill = Payment("digest", "power", 35_000, 1L, 86_000_000L)
+        assertEquals(bill, parse("전기요금 35,000\u00a0 원 납부되었습니다"))
+        assertEquals(bill, parse("전기요금 KRW   35,000 출금됐어요\n사용 가능 금액 123,456원"))
+        reject(
+            "넷플릭스 승인 1만3,500원", "넷플릭스 승인 1만 3,500원",
+            "넷플릭스 1.5원 승인 13,500원", "넷플릭스 13,500원 승인 5만원",
+            "넷플릭스 13,500원 승인 외 1건", "넷플릭스 13,500원 승인 외 2건", "넷플릭스 승인 사용가능금액 20,000원",
+            "넷플릭스 승인 예약 13,500원", "넷플릭스 승인취소 접수 13,500원",
+            "넷플릭스 승인 13,500원 보안 코드 321654", "넷플릭스 승인 13,500원 €9",
+        )
+    }
+
+    @Test
+    fun rejectsUnsupportedAmbiguousAndNonPaymentNotifications() {
+        reject("기타상점 13,500원 승인", "OpenAI 승인 29,000원", "ChatGPT API 승인 29,000원",
+            "ClaudeShop 9,000원 승인", "MYNETFLIX 13,500원 승인", "넷플릭스 Spotify 승인 13,500원",
+            "MYNETFLIX NETFLIX Spotify 13,500원 승인")
+        val receipt = raw.copy(title = "승인", text = "스포티파이 10,900원")
+        assertEquals("spotify", PaymentParser.parse(receipt, "digest", 1L)?.merchantId)
+        assertNull(PaymentParser.parse(receipt.copy(sourceApp = ""), "digest", 1L))
+        assertNull(PaymentParser.parse(receipt.copy(postedAtEpochMillis = -1), "digest", 1L))
+        assertNull(PaymentParser.parse(receipt.copy(isGroupSummary = true), "digest", 1L))
+        assertNull(PaymentParser.parse(receipt.copy(isOngoing = true), "digest", 1L))
+        assertNull(PaymentParser.parse(receipt.copy(bigText = "가".repeat(4097)), "digest", 1L))
+        assertNull(PaymentParser.parse(receipt, "", 1L))
+        assertNull(PaymentParser.parse(raw, "digest", 1L))
+    }
+}

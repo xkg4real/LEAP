@@ -7,14 +7,16 @@ import io.github.xkg4real.leap.extract.AmountExtractor
 private val horizontalSpace = Regex("[ \t\u00A0\u202F]+")
 private val multipleTransactions = Regex("(?:외 *1|[2-9]|[0-9]{2}) *건")
 internal val nonReceiptTerms = listOf(
-    "인증", "OTP", "비밀번호", "본인확인", "로그인", "보안코드", "일회용번호", "확인코드",
+    "인증", "비밀번호", "본인확인", "로그인", "보안코드", "일회용번호", "확인코드",
     "거절", "거부", "실패", "불가", "불능", "오류", "차단", "부족", "미납", "미완료", "미처리", "미확정",
     "보류", "접수", "대기", "요청", "신청", "예약", "예정", "예상", "예고", "진행중", "처리중", "필요", "해주세요",
     "안됨", "안되", "안된", "안될", "안됩", "안돼", "안됐", "안함", "안했", "안한",
     "지않", "지못", "못함", "못했", "아님", "아닙",
     "광고", "이벤트", "프로모션", "혜택", "캐시백", "쿠폰", "무료", "원권", "수수료",
-    "외화", "환전", "USD", "EUR", "JPY", "CNY", "GBP",
+    "외화", "환전",
 )
+// 영문 약어는 낱말로만 찾는다. HOTPLACE의 OTP나 EUROPE의 EUR 때문에 거래를 버리지 않는다.
+private val nonReceiptWords = Regex("(?<![A-Z])(?:OTP|USD|EUR|JPY|CNY|GBP)(?![A-Z])")
 
 /** 카드·은행 파서에 똑같이 적용한다. 공백을 정리하되 줄이 다른 숫자와 통화는 합치지 않는다. */
 internal fun RawNotification.transactionText(id: String): String? {
@@ -22,7 +24,8 @@ internal fun RawNotification.transactionText(id: String): String? {
     // 일부만 읽으면 끝에 있는 실패 사유나 두 번째 거래를 놓칠 수 있다.
     if (listOf(title, text, bigText, subText).any { it != null && it.length > 4096 }) return null
     val text = searchableText().uppercase().replace(horizontalSpace, " ")
-    if (text.any { it in "\$€¥￥£" } || multipleTransactions.containsMatchIn(text)) return null
+    if (text.any { it in "\$€¥￥£" } || multipleTransactions.containsMatchIn(text) ||
+        nonReceiptWords.containsMatchIn(text)) return null
     return text
 }
 

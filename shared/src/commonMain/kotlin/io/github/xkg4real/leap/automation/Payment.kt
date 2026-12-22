@@ -31,7 +31,10 @@ enum class PaymentChannel(val label: String, vararg val aliases: String) {
 
 enum class SignalKind { RECHARGE, DUPLICATE, INCREASE, RECURRING }
 
-/** One hypothesis for review. Amounts are in KRW. A signal cannot change a manual record. */
+/**
+ * One hypothesis for review. Amounts are in KRW. A signal cannot change a manual record.
+ * A recurring signal keeps [previousAmount] when a rise is too small, or too usual for the bill, to suggest a new price.
+ */
 data class Signal(
     val kind: SignalKind,
     val payment: Payment,

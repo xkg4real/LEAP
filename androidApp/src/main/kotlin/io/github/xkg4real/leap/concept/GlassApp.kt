@@ -385,6 +385,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                     AssistantLink.Records -> c.showSubscriptions(records = true)
                     AssistantLink.Fixed -> c.open(Page.FIXED)
                     AssistantLink.BankPlans -> c.open(Page.BANK)
+                    AssistantLink.Goals -> c.open(Page.GOALS)
                     AssistantLink.Monthly -> c.open(Page.MONEY)
                     is AssistantLink.CheckSchedule -> {
                         if (link.forGoal) {

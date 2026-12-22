@@ -261,7 +261,11 @@ private fun SignalCard(c: Concept, signal: Signal) {
                     "${receivedAt(payment.atMillis)} · ${won(payment.amount)}\n" +
                     "${won(payment.amount - prior)} 늘었어요. 요금제나 할인 기간이 바뀌었는지 확인해 보세요."
             }
-            SignalKind.RECURRING -> "한 달 간격으로 ${signal.count}회 승인 알림이 왔어요. 매달 나가는 돈인지 확인해 보세요."
+            SignalKind.RECURRING -> {
+                val prior = signal.previousAmount
+                "한 달 간격으로 ${signal.count}회 승인 알림이 왔어요. 매달 나가는 돈인지 확인해 보세요." +
+                    if (prior != null && payment.amount > prior) "\n직전 ${won(prior)}보다 ${won(payment.amount - prior)} 많아요." else ""
+            }
         }
         Note(detail)
         Gap(14)

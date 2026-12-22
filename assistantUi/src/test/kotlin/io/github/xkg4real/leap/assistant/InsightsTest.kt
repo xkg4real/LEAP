@@ -46,6 +46,14 @@ class InsightsTest {
         assertTrue(savingsAdvice(emptyList(), emptyList()).contains("등록"))
     }
 
+    @Test fun aSmallRiseStaysARecurringCandidateAndStillShowsTheDifference() {
+        val signal = recurring.copy(previousAmount = 14_500)
+        val engine = Assistant(emptyList(), today, charges, demo = false, signals = listOf(signal))
+        val reply = engine.answer("유튜브 정기결제 감지 내역 보여줘")
+        assertTrue(reply.detail.contains("알림 3회 · 직전보다 400원 많아요"))
+        assertFalse(engine.answer("가격 인상된 구독 있어?").title.contains("1건"))
+    }
+
     @Test fun savingsUsesTheSamePriorityWithinTheRequestedScope() {
         val general = assistant.answer("지출을 줄이려면?")
         assertEquals(AssistantLink.SignalDetail(recharge.id, "ChatGPT", SignalKind.RECHARGE), general.link)

@@ -53,6 +53,48 @@ class PaymentParserTest {
         assertNull(shop("카카오페이 900원 출금완료"))
     }
 
+    private fun shop(text: String) = PaymentParser.parse(raw.copy(text = text), "test", 1, includeShops = true)
+
+    @Test fun shopNamesMayContainWordsAndDigitsUsedElsewhereForStatus() {
+        for ((name, expected) in listOf(
+            "GS25 역삼점" to "GS25 역삼점", "7일레븐" to "7일레븐", "할인마트" to "할인마트", "이상한나라" to "이상한나라",
+            "신청사우나" to "신청사우나", "대기만성" to "대기만성", "(주)새봄유통" to "새봄유통",
+        )) assertEquals(expected, shop("가맹점: $name 4,500원 승인")?.displayMerchant, name)
+        // 이름 밖의 상태나 이름에 섞인 실패, 긴 번호는 그대로 거부한다.
+        for (text in listOf(
+            "가맹점: 대기만성 4,500원 승인 대기", "가맹점: 신청사우나 4,500원 승인 신청", "가맹점: 스타벅스 거절 4,500원 승인",
+            "가맹점: 스타벅스 4,500원 승인 거절", "가맹점: 주문20261222 4,500원 승인", "가맹점: 1234 4,500원 승인",
+        )) assertNull(shop(text), text)
+    }
+
+    @Test fun cardLayoutNamesTheShopOnlyRightAfterItsTimestamp() {
+        fun message(name: String, status: String = "승인") =
+            "카드1234$status 홍*동님 4,500원 일시불 12/22 10:11 $name 누적1,234,567원"
+        assertEquals("새봄카페 강남점", shop(message("새봄카페 강남점"))?.displayMerchant)
+        assertEquals(true, shop(message("새봄카페", "승인취소"))?.cancelled)
+        assertEquals("티빙", shop(message("티빙"))?.displayMerchant)
+        assertNull(parse(message("새봄카페")), "일반 결제처 기록을 켜지 않으면 저장하지 않는다")
+        assertNull(shop(message("승인거절")))
+        assertNull(shop(message("홍길동")))
+        assertNull(shop("12/22 10:11 새봄카페 12/22 10:12 연두서점 4,500원 승인"))
+    }
+
+    @Test fun branchSuffixesDoNotMergeDifferentBrands() {
+        assertEquals("스타벅스", shop("스타벅스강남점 4,500원 승인")?.displayMerchant)
+        assertEquals("GS25", shop("GS25역삼2호점 4,500원 승인")?.displayMerchant)
+        assertEquals("쿠팡이츠", shop("쿠팡이츠 14,500원 승인")?.displayMerchant)
+        assertEquals("이마트24", shop("이마트24 4,500원 승인")?.displayMerchant)
+        assertNull(shop("스타벅스 이마트 4,500원 승인"))
+    }
+
+    @Test fun currencyAndSecurityAbbreviationsMatchWholeWords() {
+        assertEquals("insurance", parse("HYUNDAI CAPITAL 보험료 15,000원 승인")?.merchantId)
+        assertEquals("spotify", parse("HOTPLACE Spotify 10,900원 승인")?.merchantId)
+        assertEquals("netflix", parse("EUROPE Netflix 13,500원 승인")?.merchantId)
+        reject("넷플릭스 13,500원 승인 USD10", "넷플릭스 13,500원 승인 EUR 9", "OTP123456 넷플릭스 13,500원 승인",
+            "ChatGPT API 13,500원 승인", "넷플릭스 13,500원 승인 (JPY)")
+    }
+
     private fun reject(vararg examples: String) {
         examples.forEach { assertNull(parse(it), it) }
     }

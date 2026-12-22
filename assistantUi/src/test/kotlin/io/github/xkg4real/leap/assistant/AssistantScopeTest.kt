@@ -72,6 +72,17 @@ class AssistantScopeTest {
         assertNull(context("goal:abc", "PIN 5445" to "금액").goal)
     }
 
+    @Test fun monthlyGoalTargetComesOnlyFromTheSelectedGoal() {
+        val question = "목표 금액을 달성하려면 매월 얼마를 저축해야 해?"
+        assertEquals(Reply(goal.first, goal.second), context("goal:abc").engine(20_000, false).answer(question))
+        // 전체 범위에서는 목표를 대신 고르거나 금액을 지어내지 않는다.
+        val all = context("").engine(20_000, false).answer(question)
+        assertEquals(AssistantLink.Goals, all.link)
+        assertFalse((all.title + all.detail).any { it.isDigit() })
+        assertNull(context("savings").engine(20_000, false).answer(question).link)
+        assertEquals(Topic.Goal, context("goal:abc").engine(20_000, false).respond(question, null).topic)
+    }
+
     @Test fun allocationsUseConfirmedSchedulesOnceAndExcludeOtherTransfersAndGoalProgress() {
         val answer = context("").engine(20_000, false).answer(PLAN_QUESTION)
         assertEquals(AssistantLink.Monthly, answer.link)

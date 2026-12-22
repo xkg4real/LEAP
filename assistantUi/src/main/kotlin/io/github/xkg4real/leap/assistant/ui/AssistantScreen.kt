@@ -73,6 +73,7 @@ private fun AssistantLink.label() = when (this) {
     AssistantLink.Monthly -> "정기지출 보기"
     is AssistantLink.CheckSchedule -> "점검 일정 열기"
     AssistantLink.BankPlans -> "입출금 일정 보기"
+    AssistantLink.Goals -> "목표 보기"
     AssistantLink.Subscriptions -> "구독 보기"
     AssistantLink.Fixed -> "고정비 보기"
     AssistantLink.Insights -> "감지 내역 보기"

@@ -18,8 +18,12 @@ object PaymentParser {
         "이상", "미만", "정기결제취소",
         "할인", "적립", "특가",
         "부분", "일부", "할부", "분할", "개월", "재승인", "취소가능", "취소방법", "구독취소",
-        "해지", "청구서", "명세서", "API",
+        "해지", "청구서", "명세서",
     )
+    // CAPITAL의 API처럼 상호에 들어간 글자는 API 사용료로 보지 않는다.
+    private val apiUsage = Regex("(?<![A-Z])API(?![A-Z])")
+    // "가맹점: 할인마트"처럼 라벨이 붙은 상호에서만 봐준다. 거절, 실패, 취소는 어디에 있어도 건너뛴다.
+    private val usualInNames = listOf("이상", "할인", "특가", "이벤트", "신청", "대기", "부분", "일부")
 
     private val cardApprovals = listOf(
         "승인", "결제완료", "결제되었습니다", "결제됐습니다", "결제됐어요",
@@ -38,29 +42,53 @@ object PaymentParser {
     // Only retain a bounded, explicitly labelled field. Never copy the rest of the notification.
     private val shopLabel = Regex("""(?:^|[\s|,])(?:가맹점명?|상호명?|사용처|이용처) *[:：] *""")
     private val endField = Regex("""[\n\r|,;/]| +(?:승인|취소|일시불|결제|잔액|누적|금액|[0-9₩￦]|KRW)""")
-    private val safeShop = Regex("""[가-힣A-Z][가-힣A-Z &().-]{2,28}[가-힣A-Z)]""")
+    private val safeShop = Regex("""[가-힣A-Z0-9][가-힣A-Z0-9 &().-]{2,28}[가-힣A-Z0-9)]""")
     private val privateField = Regex("계좌|송금|입금|출금|이체|예금주|고객|님|전화|연락처|카드번호|잔액|결제|승인|취소")
-    private val knownShops = listOf("스타벅스", "배달의민족", "쿠팡", "올리브영", "이마트", "다이소", "마켓컬리", "무신사")
+    private val knownShops = listOf(
+        "스타벅스", "배달의민족", "쿠팡", "쿠팡이츠", "요기요", "올리브영", "이마트", "이마트24", "다이소", "마켓컬리", "무신사",
+        "GS25", "CU", "세븐일레븐", "홈플러스", "롯데마트", "코스트코", "이디야커피", "메가MGC커피", "컴포즈커피", "투썸플레이스",
+        "파리바게뜨", "뚜레쥬르", "맥도날드", "버거킹", "롯데리아", "카카오T",
+    )
+    private val branch = Regex("[가-힣A-Z0-9]{0,11}점(?![가-힣A-Z0-9])")
+    // 카드 승인 문자의 "12/22 10:11 새봄카페 누적..." 배열. 날짜와 시각 바로 뒤의 한 칸만 읽는다.
+    private val afterTime = Regex("""(?<![0-9])[0-9]{1,2}/[0-9]{1,2} +[0-9]{1,2}:[0-9]{2} +""")
+
+    private fun fieldAfter(text: String, match: MatchResult): String {
+        val rest = text.substring(match.range.last + 1)
+        return rest.substring(0, endField.find(rest)?.range?.first ?: rest.length)
+            .replace("(주)", " ").replace("㈜", " ").trim()
+    }
+
+    private fun safeName(name: String): String? {
+        if (name in knownShops) return name
+        return name.takeIf {
+            // GS25나 1호점은 받되 전화번호, 카드번호, 주문번호처럼 숫자가 긴 값은 남기지 않는다.
+            safeShop.matches(it) && it.count(Char::isDigit) <= 3 && it.any { c -> c.isLetter() } &&
+                !privateField.containsMatchIn(it) &&
+                PaymentChannel.entries.none { channel -> channel.aliases.any { alias -> mentions(it, alias) } }
+        }
+    }
 
     private fun shopName(text: String): String? {
-        val fields = shopLabel.findAll(text).take(2).toList()
-        if (fields.size > 1) return null
-        val field = fields.singleOrNull()
-        if (field != null) {
-            val rest = text.substring(field.range.last + 1)
-            val name = rest.substring(0, endField.find(rest)?.range?.first ?: rest.length).trim()
-            if (name in knownShops) return name
-            return name.takeIf {
-                safeShop.matches(it) && !privateField.containsMatchIn(it) &&
-                    PaymentChannel.entries.none { channel -> channel.aliases.any { alias -> mentions(it, alias) } }
-            }
-        }
-        return knownShops.singleOrNull { mentions(text, it) }
+        val labelled = shopLabel.findAll(text).take(2).toList()
+        if (labelled.size > 1) return null
+        labelled.singleOrNull()?.let { return safeName(fieldAfter(text, it)) }
+        knownShops.filter { mentions(text, it, branches = true) }.let { if (it.isNotEmpty()) return it.singleOrNull() }
+        val times = afterTime.findAll(text).take(2).toList()
+        return times.singleOrNull()?.let { safeName(fieldAfter(text, it)) }
+    }
+
+    private fun statusWords(text: String): String {
+        val name = shopLabel.findAll(text).take(2).toList().singleOrNull()?.let { fieldAfter(text, it) }
+        if (name.isNullOrEmpty()) return text.compact()
+        val plain = usualInNames.fold(name) { value, term -> value.replace(term, " ") }
+        return text.replaceFirst(name, plain).compact()
     }
 
     fun parse(raw: RawNotification, id: String, day: Long, includeShops: Boolean = false): Payment? {
         val text = raw.transactionText(id) ?: return null
-        val words = text.compact()
+        if (apiUsage.containsMatchIn(text)) return null
+        val words = statusWords(text)
         if (excluded.any { it in words }) return null
         val cancelled = isReversal(words) ?: return null
         val matches = merchants.filterValues { names -> names.any { name -> mentions(text, name) } }
@@ -97,13 +125,15 @@ object PaymentParser {
         }
     }
 
-    private fun mentions(text: String, name: String): Boolean {
+    private fun mentions(text: String, name: String, branches: Boolean = false): Boolean {
         var start = text.indexOf(name)
         while (start >= 0) {
             val end = start + name.length
             val left = text.getOrNull(start - 1)?.isLetterOrDigit() != true
             val right = text.getOrNull(end)?.isLetterOrDigit() != true ||
-                text.startsWith("승인", end) || text.startsWith("결제", end)
+                text.startsWith("승인", end) || text.startsWith("결제", end) ||
+                // "스타벅스강남점"은 지점이지만 "쿠팡이츠"는 다른 상호다.
+                branches && branch.matchesAt(text, end)
             if (left && right) return true
             start = text.indexOf(name, end)
         }

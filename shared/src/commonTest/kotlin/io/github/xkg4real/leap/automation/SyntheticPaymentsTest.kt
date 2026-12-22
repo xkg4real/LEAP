@@ -30,7 +30,8 @@ class SyntheticPaymentsTest {
             val reversal = receipt(today, 30, 13_000, "승인 취소")
             fun detect(vararg events: Payment) = PaymentDetector.detect(events.toList(), emptyList(), today)
             val raised = detect(current, mirror, last, current).single()
-            assertEquals(SignalKind.INCREASE, raised.kind)
+            // 사용량 요금은 금액이 늘어도 인상으로 부르지 않는다. 차이는 그대로 남긴다.
+            assertEquals(if (id == "power") SignalKind.RECURRING else SignalKind.INCREASE, raised.kind)
             assertEquals(1_000, raised.payment.amount - requireNotNull(raised.previousAmount))
             assertEquals(SignalKind.RECURRING, detect(last, receipt(today, 10, 12_000)).single().kind)
             assertEquals(SignalKind.DUPLICATE, detect(current, mirror, second).single().kind)

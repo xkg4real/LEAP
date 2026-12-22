@@ -117,7 +117,7 @@ private fun resolve(text: String, previous: Topic?): String? {
 private fun Assistant.subject(resolved: String, reply: Reply): Topic? {
     if (scope == AssistantScope.GOAL) {
         if (!hasGoal) return null
-        return Topic.Goal.takeIf { goalProgress.matches(resolved) || resolved == "목표는어떻게계산해" }
+        return Topic.Goal.takeIf { goalProgress.matches(resolved) || goalPace.matches(resolved) || resolved == "목표는어떻게계산해" }
     }
     val link = reply.link ?: return null
     if (reply.plan != null) return Topic.Allocation

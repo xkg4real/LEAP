@@ -71,6 +71,21 @@ class IntentModelTest {
             "정기지출을 대신 결제해줘", "월정액 환불해줘", "보험료 내줘")
     }
 
+    // 제품이 바로 답해야 할 질문이다. 비슷한 어순의 해지 기록이나 재청구와 섞이면 안 된다.
+    @Test fun coreQuestionsAreNotConfusedWithNeighbouringTopics() {
+        expect(TOTAL, "이번 달에 얼마가 자동으로 빠져나가?")
+        expect(INSIGHTS, "어떤 구독이 가격을 인상했어?", "가격 올린 구독 있어?", "넷플릭스 요금 올랐어?")
+        expect(INQUIRY, "해지했는데 다시 청구된 서비스가 있어?", "해지한 구독이 또 청구됐어?", "취소한 구독이 또 결제됐어?")
+        expect(SAVINGS, "이번 달에는 무엇을 줄이는 것이 효과적이야?", "이번 달에 뭘 줄이면 좋을까?")
+        expect(UPCOMING, "넷플릭스 언제 결제돼?", "보험료 언제 결제돼?")
+        expect(CANCEL, "티빙 해지하는 방법 알려줘")
+        expect(REVIEW, "해지 기록 보여줘")
+        for (question in listOf("택시 요금 올랐어?", "비행기 예약 취소했는데 또 결제됐어")) {
+            assertFalse(IntentModel.supportsScope(question), question)
+        }
+        expect(UNKNOWN, "삼성전자 주가 올랐어?", "해지했는데 또 결제된 거 환불해줘")
+    }
+
     @Test fun inputLengthIsBoundedAndTrainingDoesNotUseHistory() {
         val question = "이번 달 정기지출 얼마야?"
         expect(TOTAL, question.padEnd(200))

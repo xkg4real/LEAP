@@ -24,6 +24,7 @@ sealed interface AssistantLink {
     data object Services : AssistantLink
     data object Monthly : AssistantLink
     data object BankPlans : AssistantLink
+    data object Goals : AssistantLink
     data class CheckSchedule(val forGoal: Boolean) : AssistantLink
     data object Fixed : AssistantLink
     data object Subscriptions : AssistantLink
@@ -124,6 +125,9 @@ internal class Assistant(
             "계좌번호, 카드번호, 인증번호 없이 다시 물어보세요.")
         val text = IntentModel.compactQuery(question)
         scope.scopedReply(text, now, bankPlans, goal)?.let { return it }
+        if (scope == AssistantScope.ALL && goalPace.matches(text)) return Reply("어떤 목표인지 먼저 골라 주세요",
+            "목표를 열고 ‘AI에게 묻기’를 누르면 남은 금액과 기한으로 월 목표액을 계산해요. 목표가 없다면 금액과 기한부터 정해 주세요.",
+            AssistantLink.Goals)
         if (scope == AssistantScope.ALL || scope == AssistantScope.EXPENSE) {
             receiptReply(text, receipts, access, now)?.let { return it }
         }

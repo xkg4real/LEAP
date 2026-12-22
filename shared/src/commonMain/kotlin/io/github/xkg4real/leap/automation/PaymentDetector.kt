@@ -9,7 +9,10 @@ import kotlin.math.abs
 object PaymentDetector {
     private const val MIRROR_MS = 2 * 60_000L
     private const val DAY_MS = 24 * 60 * 60_000L
+    private const val SMALL_CHANGE_PERCENT = 5L
     private val merchants = subscriptionServices.map { it.id }.toSet() + setOf("mobile", "power", "insurance")
+    // 전기요금은 사용량에 따라 달마다 달라진다. 늘어난 금액을 요금 인상으로 부르지 않는다.
+    private val metered = setOf("power")
     private val chronological = compareBy<Payment>(Payment::atMillis, Payment::cancelled, Payment::id)
 
     fun detect(payments: List<Payment>, records: List<FollowUp>, today: Long): List<Signal> {
@@ -92,8 +95,14 @@ object PaymentDetector {
         if (count < 2) return null
         val latest = charges.last()
         val previous = charges[charges.lastIndex - 1]
-        return if (latest.amount > previous.amount) {
-            Signal(SignalKind.INCREASE, latest, previous.amount, count, earlierMillis = previous.atMillis)
-        } else Signal(SignalKind.RECURRING, latest, count = count)
+        if (latest.amount <= previous.amount) return Signal(SignalKind.RECURRING, latest, count = count)
+        if (latest.merchantId !in metered && raised(previous.amount, latest.amount)) {
+            return Signal(SignalKind.INCREASE, latest, previous.amount, count, earlierMillis = previous.atMillis)
+        }
+        // 차이를 숨기지 않는다. 정기결제 후보에 직전 금액을 함께 남긴다.
+        return Signal(SignalKind.RECURRING, latest, previous.amount, count, earlierMillis = previous.atMillis)
     }
+
+    // 원화로 환산한 해외 결제는 요금이 그대로여도 환율에 따라 조금씩 달라진다.
+    private fun raised(before: Int, after: Int) = (after - before) * 100L > before * SMALL_CHANGE_PERCENT
 }

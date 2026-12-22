@@ -32,6 +32,27 @@ class PlanAnswersTest {
         assertNull(answer.draft)
     }
 
+    @Test fun fixedCostQuestionKeepsSubscriptionsSeparate() {
+        val answer = assistant().answer("월급에서 고정비 빼면 얼마 남아?")
+        assertEquals("고정비를 빼면 2,971,000원 남아요", answer.title)
+        assertTrue(answer.detail.contains("구독료 13,500원까지 빼면 2,957,500원"))
+        assertEquals(assistant().answer(PAY_QUESTION), assistant().answer("월급에서 정기지출을 제외하면 얼마가 남아?"))
+        assertEquals(AssistantLink.Fixed, assistant(charges = listOf(netflix)).answer("월급에서 고정비 빼면 얼마 남아?").link)
+        assertEquals(AssistantLink.BankPlans, assistant(plans = emptyList()).answer("월급에서 고정비 빼면 얼마 남아?").link)
+        assertNull(assistant().answer("월급에서 커피값 빼면 얼마 남아?").link)
+    }
+
+    @Test fun unusedSubscriptionsAreNeverClaimedWithoutUsageData() {
+        for (question in listOf("사용하지 않는 구독이 있어?", "안 쓰는 구독 있어?", "요즘 안 보는 구독 뭐야?")) {
+            val answer = assistant().answer(question)
+            assertEquals(question, "실제 이용 여부는 알 수 없어요", answer.title)
+            assertTrue(answer.detail.contains("넷플릭스 · 월 13,500원"))
+            assertFalse(answer.detail.contains("통신비"))
+        }
+        assertEquals("등록한 구독이 없어요", assistant(charges = listOf(mobile)).answer("안 쓰는 구독 있어?").title)
+        assertNull(assistant().answer("안 쓰는 구독 해지해줘").link)
+    }
+
     @Test fun missingSchedulesAreNotZeroAndNegativeGapsAreExplicit() {
         val noPay = assistant(plans = emptyList()).answer(PAY_QUESTION)
         assertEquals(AssistantLink.BankPlans, noPay.link)

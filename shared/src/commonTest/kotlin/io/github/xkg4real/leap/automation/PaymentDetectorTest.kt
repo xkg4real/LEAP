@@ -34,6 +34,21 @@ class PaymentDetectorTest {
     }
 
     @Test
+    fun usageAndExchangeRatesAreNotReportedAsPriceIncreases() {
+        fun rise(merchant: String, before: Int, after: Int) =
+            detect(pay("a", 0, before, merchant), pay("b", 30, after, merchant)).single()
+        assertEquals(SignalKind.RECURRING, rise("power", 41_000, 82_000).kind)
+        assertEquals(SignalKind.RECURRING, rise("chatgpt", 29_980, 30_410).kind)
+        // 정확히 5%까지는 정기결제로 보고, 넘으면 인상 후보로 올린다.
+        assertEquals(SignalKind.RECURRING, rise("netflix", 10_000, 10_500).kind)
+        assertEquals(SignalKind.INCREASE, rise("netflix", 10_000, 10_501).kind)
+        assertEquals(SignalKind.INCREASE, rise("mobile", 50_000, 60_000).kind)
+        val small = rise("chatgpt", 29_980, 30_410)
+        assertEquals(29_980, small.previousAmount)
+        assertEquals(SignalKind.INCREASE, rise("insurance", 90_000_000, 100_000_000).kind)
+    }
+
+    @Test
     fun onlyConsecutiveMonthlyIntervalsQualify() {
         val first = pay("a", 0)
         for (gap in listOf(26, 27, 34, 35)) {

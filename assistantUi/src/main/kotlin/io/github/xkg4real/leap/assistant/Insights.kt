@@ -53,7 +53,8 @@ private fun Signal.evidence(): String {
     val detail = when {
         kind == SignalKind.INCREASE && previous != null -> "${won(previous)} → $amount"
         kind == SignalKind.DUPLICATE -> "$amount · 같은 금액의 알림이 반복됐어요"
-        kind == SignalKind.RECURRING && count > 1 -> "$amount · 알림 ${count}회"
+        kind == SignalKind.RECURRING && count > 1 -> "$amount · 알림 ${count}회" +
+            if (previous != null && payment.amount > previous) " · 직전보다 ${won(payment.amount - previous)} 많아요" else ""
         else -> amount
     }
     return "${date(payment.day)} · ${merchantName(merchantId)} · $detail"

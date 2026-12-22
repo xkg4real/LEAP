@@ -63,6 +63,11 @@ internal class AssistantContext(
 }
 
 internal val goalProgress = Regex("(이|내)?목표(의)?(진행상황|달성률|현황|진척도)[을를은는]?(알려줘|보여줘|알려주세요|보여주세요)?")
+// 목표액과 기한은 목표 화면의 계산만 사용한다. 여러 목표가 있을 때 하나를 임의로 고르지 않는다.
+internal val goalPace = Regex(
+    "(이|내)?목표(금액|액)?[을를]?(달성|이루|채우|모으|맞추)(하려면|려면|기위해|기위해서|하기위해|하기위해서)" +
+        "((매월|매달|한달에|월)?얼마(나|를|씩)?|(매월|매달|한달에|월)얼마(나|를|씩)?)(저축|모아야|저금|넣어야)(해야|해)?(해|돼|하나요|되나요|할까|될까)?"
+)
 private val otherTopics = Regex("은행|수입|월급|급여|입출금|적금|예금|이체|입금|출금|cma|저축|자금계획|목표|잔액")
 
 /** Restricted contexts never fall through to a general query based on textual similarity. */
@@ -76,7 +81,7 @@ internal fun AssistantScope.scopedReply(
             bankReply(text, today, plans, this)?.let { return it }
         AssistantScope.GOAL -> when {
             goal == null -> return Reply("목표를 찾을 수 없어요", "목표 목록에서 다시 선택해 주세요.")
-            goalProgress.matches(text) -> return Reply(goal.first, goal.second)
+            goalProgress.matches(text) || goalPace.matches(text) -> return Reply(goal.first, goal.second)
             text == "목표는어떻게계산해" -> return Reply("목표 종류에 따라 기준이 달라요",
                 "저축은 연결한 일정에서 직접 확인한 금액을, 지출과 구독 상한은 이번 달 등록한 금액이나 개수를 비교해요.")
         }

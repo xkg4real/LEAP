@@ -1,10 +1,11 @@
 """Four vendor APIs behind one shape: a synthetic question in, a routing object out.
 
 Request fields were checked against each vendor's SDK or public API description in December 2026.
-Every model runs at its lowest documented reasoning setting. Error bodies are never read, because
-some vendors echo part of the key in them.
+Every model runs at its lowest documented reasoning setting. Only a short machine-readable code is
+taken from an error body, never its message, because some vendors echo part of the key in it.
 """
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -180,6 +181,16 @@ _HINTS = {400: "API 키, 모델 이름 또는 요청 형식 확인", 401: "키�
           403: "키 권한 또는 모델 접근 확인", 404: "모델 이름 확인", 422: "요청 형식 확인", 429: "호출 한도 또는 API 크레딧 부족"}
 
 
+def error_code(error: urllib.error.HTTPError) -> str:
+    """Letters and underscores only, so a key, a number or a sentence can never pass."""
+    try:
+        detail = json.loads(error.read(16 * 1024))["error"]
+        found = [detail.get(name) for name in ("code", "type", "status")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ""
+    return next((c for c in found if isinstance(c, str) and re.fullmatch(r"[A-Za-z_]{3,48}", c)), "")
+
+
 def ask(model: Model, key: str, system: str, question: str, schema: dict, *,
         send=https, sleep=time.sleep) -> tuple[Answer, float]:
     """Return the answer and the seconds taken by the successful attempt."""
@@ -192,14 +203,16 @@ def ask(model: Model, key: str, system: str, question: str, schema: dict, *,
             seconds = time.perf_counter() - started
             return model.read(data), seconds
         except urllib.error.HTTPError as error:
+            detail = error_code(error)
             error.close()
+            detail = f" [{detail}]" if detail else ""
             if error.code in RETRY and attempt < 2:
                 wait = error.headers.get("Retry-After", "") if error.headers else ""
                 sleep(min(int(wait), 30) if wait.isdigit() else 2 * 3 ** attempt)
                 continue
             if error.code in _HINTS:
-                raise VendorError(f"HTTP {error.code}: {_HINTS[error.code]}", fatal=True) from None
-            raise VendorError(f"HTTP {error.code}") from None
+                raise VendorError(f"HTTP {error.code}: {_HINTS[error.code]}{detail}", fatal=True) from None
+            raise VendorError(f"HTTP {error.code}{detail}") from None
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             # The vendor may have finished and billed a request that timed out here. Do not repeat it.
             timed_out = isinstance(error, TimeoutError) or isinstance(getattr(error, "reason", None), TimeoutError)

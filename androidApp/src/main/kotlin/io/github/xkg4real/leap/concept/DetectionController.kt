@@ -172,6 +172,25 @@ internal fun detectedSignals(state: ConceptUiState, journal: DetectionState): Li
         }
     }
 
+/** Readable counts cover the same month and app, so the two numbers can be compared with a statement. */
+internal data class MissSummary(val reasons: List<Pair<MissReason, Int>>, val apps: List<AppReading>) {
+    val total get() = reasons.sumOf { it.second }
+}
+internal data class AppReading(val name: String, val read: Int, val missed: Int)
+
+internal fun DetectionState.missSummary(today: Long): MissSummary? {
+    val month = monthOf(today)
+    val current = misses.filter { it.month == month && it.source in paymentSources }.ifEmpty { return null }
+    val read = payments.filter { monthOf(it.day) == month }.groupingBy { it.source }.eachCount()
+    return MissSummary(
+        MissReason.entries.map { reason -> reason to current.filter { it.reason == reason }.sumOf { it.count } }
+            .filter { it.second > 0 }.sortedByDescending { it.second },
+        current.groupBy { paymentSources.getValue(it.source) }.map { (name, items) ->
+            AppReading(name, read[name] ?: 0, items.sumOf { it.count })
+        }.sortedByDescending { it.missed },
+    )
+}
+
 // The walkthrough runs the same parser and detector, entirely in memory.
 internal fun detectionExample(today: Long): DetectionState {
     val notifications = listOf(

@@ -86,6 +86,26 @@ class DetectionStoreTest {
         assertEquals(DetectionState(), DetectionStore.read(context))
     }
 
+    private fun write(json: String) {
+        val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, keys.getKey("leap.detection.v1", null))
+        file.writeBytes(cipher.iv + cipher.doFinal(json.encodeToByteArray()))
+    }
+
+    @Test fun missCountsAreOptionalAndAnUnknownReasonDoesNotLockTheJournal() {
+        val counted = sample.copy(misses = listOf(Miss("2026-12", "example.card", MissReason.FOREIGN, 2)))
+        DetectionStore.update(context) { counted }
+        assertEquals(counted, DetectionStore.read(context))
+        assertFalse(file.readBytes().decodeToString().contains("FOREIGN"))
+        val body = """"enabled":true,"includeShops":false,"sources":["a"],"payments":[],"dismissed":[],"bankApps":[],"bankEvents":[]"""
+        write("""{"version":3,$body}""")
+        assertEquals(emptyList<Miss>(), DetectionStore.read(context).misses)
+        write("""{"version":3,$body,"misses":[{"month":"2026-12","source":"a","reason":"LATER","count":1},
+            {"month":"2026-12","source":"a","reason":"AMOUNT","count":3}]}""")
+        assertEquals(listOf(Miss("2026-12", "a", MissReason.AMOUNT, 3)), DetectionStore.read(context).misses)
+    }
+
     @Test fun listenerAndScreenCannotOverwriteEachOthersChanges() {
         val app = context
         val start = DetectionStore.changes.value

@@ -96,6 +96,61 @@ class PaymentParserTest {
             "ChatGPT API 13,500원 승인", "넷플릭스 13,500원 승인 (JPY)")
     }
 
+    private fun missed(text: String, shops: Boolean = false) = PaymentParser.missed(raw.copy(text = text), shops)
+
+    @Test fun completedPaymentsThatCannotBeReadHaveAReason() {
+        for ((text, reason) in listOf(
+            "ChatGPT USD 20.00 해외승인" to MissReason.FOREIGN,
+            "[해외승인] OPENAI *CHATGPT \$22.00" to MissReason.FOREIGN,
+            "넷플릭스 13,500원 승인 외 1건" to MissReason.SEVERAL,
+            "보험료 300,000원 승인 3개월" to MissReason.INSTALLMENT,
+            "넷플릭스 13,500원 부분취소" to MissReason.INSTALLMENT,
+            "넷플릭스 13,500원 승인\n포인트 적립 135P" to MissReason.BENEFIT,
+            "신한카드 취소 티빙 9,900원" to MissReason.STATUS,
+            "넷플릭스 13,500원 승인번호 123456" to MissReason.STATUS,
+            "넷플릭스 승인 1만 3,500원" to MissReason.AMOUNT,
+            "넷플릭스 승인 13,500원 12,000원" to MissReason.AMOUNT,
+            "넷플릭스 Spotify 승인 13,500원" to MissReason.SHOP,
+        )) {
+            assertNull(parse(text), text)
+            assertEquals(reason, missed(text), text)
+        }
+    }
+
+    @Test fun messagesThatAreNotCompletedPaymentsAreNeverCountedAsMissed() {
+        for (text in listOf(
+            "넷플릭스 13,500원 승인 거절", "넷플릭스 13,500원 결제 실패", "넷플릭스 13,500원 승인 요청", "넷플릭스 13,500원 결제 예정",
+            "넷플릭스 13,500원 승인 인증번호 123456", "OTP 123456 넷플릭스 USD 10 승인", "(광고) 넷플릭스 결제완료 고객 5,000원 쿠폰",
+            "넷플릭스 신규 콘텐츠 안내", "넷플릭스 할인 이벤트 5,000원", "넷플릭스 승인 안내", "ChatGPT API USD 20 승인",
+            "넷플릭스 5만원 이상 승인 시 적립", "이번 달 명세서 넷플릭스 13,500원 승인 내역", "",
+        )) assertNull(missed(text, shops = true), text)
+        val receipt = raw.copy(text = "ChatGPT USD 20 승인")
+        assertNull(PaymentParser.missed(receipt.copy(isGroupSummary = true)))
+        assertNull(PaymentParser.missed(receipt.copy(bigText = "가".repeat(4097))))
+    }
+
+    @Test fun unknownShopsAreMissedOnlyWhenTheUserAskedToRecordThem() {
+        for ((text, reason) in listOf(
+            "AMAZON USD 35.00 승인" to MissReason.FOREIGN, "새봄카페\n4,500원 승인" to MissReason.SHOP,
+            "카드취소 새봄카페 4,500원" to MissReason.STATUS,
+        )) {
+            assertNull(missed(text), text)
+            assertEquals(reason, missed(text, shops = true), text)
+        }
+        assertNull(missed("홍길동 500,000원 출금완료", shops = true), "계좌 출금은 결제로 세지 않는다")
+    }
+
+    @Test fun aReadableReceiptIsNeverAlsoMissed() {
+        val names = listOf("넷플릭스", "전기요금", "새봄카페", "가맹점: 할인마트", "스타벅스강남점")
+        val money = listOf("13,500원", "₩13,500", "1만원", "USD 10", "13,500원 잔액 20,000원", "")
+        val states = listOf("승인", "승인취소", "취소", "결제완료", "출금완료", "승인 외 2건", "승인 적립 10P", "승인 3개월", "거절", "예정")
+        for (name in names) for (value in money) for (state in states) for (shops in listOf(false, true)) {
+            val text = "$name $value $state"
+            val receipt = raw.copy(text = text)
+            if (PaymentParser.parse(receipt, "id", 1, shops) != null) assertNull(PaymentParser.missed(receipt, shops), text)
+        }
+    }
+
     private fun reject(vararg examples: String) {
         examples.forEach { assertNull(parse(it), it) }
     }

@@ -25,7 +25,11 @@ internal data class DetectionState(
     val bankApps: Set<String> = emptySet(),
     val bankEvents: List<BankEvent> = emptyList(),
     val includeShops: Boolean = false,
+    val misses: List<Miss> = emptyList(),
 )
+
+/** How many payment messages from one app could not be read in one month. Nothing about any single message. */
+internal data class Miss(val month: String, val source: String, val reason: MissReason, val count: Int)
 
 /** 수기 원장과 키·파일을 분리한다. 감지를 초기화해도 수기 기록은 유지된다. */
 internal object DetectionStore {
@@ -187,7 +191,14 @@ internal object DetectionStore {
                     .put("incoming", event.incoming),
             )
         }
+        val misses = JSONArray()
+        for (miss in state.misses) {
+            misses.put(JSONObject().put("month", miss.month).put("source", miss.source)
+                .put("reason", miss.reason.name).put("count", miss.count))
+        }
+        // An optional field keeps version 3 readable by the previous release, which ignores it.
         return JSONObject().put("version", 3)
+            .put("misses", misses)
             .put("includeShops", state.includeShops)
             .put("enabled", state.enabled)
             .put("sources", JSONArray(state.sources))
@@ -205,6 +216,7 @@ internal object DetectionStore {
             return buildSet { for (index in 0 until values.length()) add(values.getString(index)) }
         }
         val payments = data.getJSONArray("payments")
+        val misses = data.optJSONArray("misses") ?: JSONArray()
         // A v1 payment selection never grants access to account activity,
         // even if the same package supports both kinds of notifications.
         val bankEvents = if (version >= 2) data.getJSONArray("bankEvents") else JSONArray()
@@ -227,6 +239,12 @@ internal object DetectionStore {
                 )
             },
             dismissed = strings("dismissed"),
+            // Counts are only a hint. Skip a reason added by a newer release instead of locking the journal.
+            misses = (0 until misses.length()).mapNotNull { index ->
+                val entry = misses.getJSONObject(index)
+                val reason = MissReason.entries.find { it.name == entry.getString("reason") } ?: return@mapNotNull null
+                Miss(entry.getString("month"), entry.getString("source"), reason, entry.getInt("count"))
+            },
             bankApps = if (version >= 2) strings("bankApps") else emptySet(),
             bankEvents = List(bankEvents.length()) { index ->
                 val entry = bankEvents.getJSONObject(index)

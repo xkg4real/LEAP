@@ -5,6 +5,8 @@ import io.github.xkg4real.leap.followup.subscriptionServices
 
 /** 사용자가 고른 출처의 알림 한 건을 읽는다. 원문과 알림 키는 결과에 포함하지 않는다. */
 object PaymentParser {
+    private const val MAX_PAYMENT = 100_000_000L
+
     // 회사 이름만으로 구독과 API 사용료, 통신비와 단말 구매 등을 구별할 수 없다.
     private val merchants = subscriptionServices.associate { it.id to it.aliases } + mapOf(
         "power" to listOf("전기요금", "전기 요금", "전기료"),
@@ -101,7 +103,7 @@ object PaymentParser {
             if (shop == null && channel == null) return null
             if (!cancelled && cardApprovals.none { it in words }) return null
         }
-        val first = text.transactionAmount(100_000_000L, summaries) ?: return null
+        val first = text.transactionAmount(MAX_PAYMENT, summaries) ?: return null
         val prefix = text.substring(0, first.start).trimEnd()
         // A trailing "+" belongs to some product names. Preserve the signed-amount guard.
         if (prefix.isNotEmpty() && prefix.last() in "-+.,−") {
@@ -123,6 +125,42 @@ object PaymentParser {
             approved && reversal == null -> false
             !approved && reversal != null -> true
             else -> null
+        }
+    }
+
+    private val benefits = listOf("할인", "적립", "특가", "이벤트", "프로모션", "혜택", "캐시백", "쿠폰", "무료", "원권")
+    private val partial = listOf("부분", "일부", "할부", "분할", "개월")
+    private val unclearStatus = listOf("승인번호", "승인코드", "재승인")
+    // 광고, 인증, 거절, 예정처럼 끝난 결제가 아닌 알림이다. 놓친 결제로 세지 않는다.
+    private val notCompleted = excluded - (benefits + partial + unclearStatus + "외화").toSet()
+    private val moneyLike = Regex("[0-9] ?(?:원|만|천)|(?:₩|￦|KRW) ?[0-9]")
+
+    /**
+     * [parse]가 읽지 못한 알림이 끝난 결제로 보이면 그 이유, 아니면 null.
+     * 일반 결제처 기록을 끈 사용자의 모르는 상점은 놓친 것이 아니라 기록하지 않기로 한 것이다.
+     */
+    fun missed(raw: RawNotification, includeShops: Boolean = false): MissReason? {
+        if (parse(raw, "check", 0L, includeShops) != null) return null
+        val text = raw.completeText() ?: return null
+        if (apiUsage.containsMatchIn(text) || text.hasOneTimeCode()) return null
+        val words = statusWords(text)
+        if (notCompleted.any { it in words }) return null
+        val reversed = "취소" in words || "환불" in words
+        val known = merchants.count { (_, names) -> names.any { mentions(text, it) } }
+        // 상점을 모를 때는 카드 승인만 센다. 계좌 출금은 결제가 아닐 수 있다.
+        if (known == 0 && (!includeShops || !reversed && cardApprovals.none { it in words })) return null
+        if (!reversed && approvals.none { it in words }) return null
+        val foreign = "외화" in words || text.isForeign()
+        if (if (foreign) text.none(Char::isDigit) else !moneyLike.containsMatchIn(text)) return null
+        return when {
+            foreign -> MissReason.FOREIGN
+            text.hasSeveralTransactions() -> MissReason.SEVERAL
+            partial.any { it in words } -> MissReason.INSTALLMENT
+            benefits.any { it in words } -> MissReason.BENEFIT
+            unclearStatus.any { it in words } || isReversal(words) == null -> MissReason.STATUS
+            text.transactionAmount(MAX_PAYMENT, summaries) != null &&
+                (known > 1 || known == 0 && shopName(text) == null) -> MissReason.SHOP
+            else -> MissReason.AMOUNT
         }
     }
 

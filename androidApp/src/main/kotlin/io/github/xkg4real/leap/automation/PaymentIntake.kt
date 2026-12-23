@@ -9,6 +9,8 @@ import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import java.security.MessageDigest
 import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 
 // Explicit package IDs, never a match on the user-visible app name or a substring.
@@ -39,7 +41,9 @@ internal fun DetectionState.retained(today: Long): DetectionState {
             cardStart++
         } else bankStart++
     }
-    val current = copy(payments = cards.drop(cardStart), bankEvents = bank.drop(bankStart))
+    val oldest = YearMonth.from(LocalDate.ofEpochDay(today)).minusMonths(2).toString()
+    val current = copy(payments = cards.drop(cardStart), bankEvents = bank.drop(bankStart),
+        misses = misses.filter { it.month >= oldest })
     if (dismissed.isEmpty()) return current
     val cardIds = current.payments.mapTo(mutableSetOf()) { it.id }
     val bankIds = current.bankEvents.mapTo(mutableSetOf()) { "bank:" + it.id }
@@ -48,8 +52,26 @@ internal fun DetectionState.retained(today: Long): DetectionState {
     })
 }
 
+internal fun monthOf(day: Long): String = YearMonth.from(LocalDate.ofEpochDay(day)).toString()
+
+private fun DetectionState.missed(month: String, source: String, reason: MissReason): DetectionState {
+    val same = misses.find { it.month == month && it.source == source && it.reason == reason }
+        ?: return copy(misses = misses + Miss(month, source, reason, 1))
+    return copy(misses = misses - same + same.copy(count = (same.count + 1).coerceAtMost(9_999)))
+}
+
 internal object PaymentIntake {
     private val selectedApp = AppRule(CollectMode.ALL)
+
+    // Guarded by the DetectionStore lock. A repost must not count twice, but the hash of an
+    // unread message is kept only in memory.
+    private val counted = LinkedHashSet<String>()
+
+    private fun countOnce(id: String): Boolean {
+        if (!counted.add(id)) return false
+        if (counted.size > 64) counted.remove(counted.first())
+        return true
+    }
 
     fun accept(context: Context, raw: RawNotification): Boolean =
         accept(context, raw.sourceApp) { raw }
@@ -90,9 +112,13 @@ internal object PaymentIntake {
             val updated = if (payment != null) {
                 snapshot.copy(payments = snapshot.payments + payment)
             } else {
-                if (!bank) return@update snapshot
-                val event = BankParser.parse(raw, id, day) ?: return@update snapshot
-                snapshot.copy(bankEvents = snapshot.bankEvents + event)
+                val event = if (bank) BankParser.parse(raw, id, day) else null
+                if (event != null) snapshot.copy(bankEvents = snapshot.bankEvents + event)
+                else {
+                    val reason = if (cards) PaymentParser.missed(raw, snapshot.includeShops) else null
+                    if (reason == null || !countOnce(id)) return@update snapshot
+                    snapshot.missed(monthOf(day), source, reason)
+                }
             }
             val next = updated.retained(today)
             if (DetectionStore.pauseRequested) return@update snapshot

@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.followup
 
 import android.Manifest
+import io.github.xkg4real.leap.automation.Currency
 import android.app.Application
 import android.app.DatePickerDialog
 import android.content.DialogInterface
@@ -245,6 +246,59 @@ class FollowUpUiTest {
         tap("지출 저장")
         await("이번 달 정기지출")
         assertEquals("tving", ledger().expenses.single().id)
+    }
+
+    private fun type(tag: String, text: String) = rule.onNodeWithTag(tag).performScrollTo().performTextInput(text)
+
+    @Test fun anUnlistedSubscriptionInDollarsIsKeptApartFromTheWonTotal() {
+        tap("정기지출 추가")
+        tap("항목 선택")
+        rule.onNodeWithTag("service-search").performTextInput("노션")
+        tap("‘노션’ 직접 입력")
+        rule.onNodeWithTag("expenseName").assertTextContains("노션")
+        tap("통화")
+        tap("미국 달러")
+        type("expenseAmount", "10.5")
+        type("expenseDay", "21")
+        rule.onNodeWithText("매월 21일 · USD 10.50").assertExists()
+        tap("지출 저장")
+        await("이번 달 정기지출")
+        val saved = ledger().expenses.single()
+        assertEquals(Triple("노션", 1_050L, Currency.USD), Triple(saved.title, saved.amount, saved.currency))
+        assertTrue(saved.custom && !saved.fixed)
+        rule.onNodeWithContentDescription("0원").assertExists()
+        rule.onNodeWithText("+ USD 10.50").assertExists()
+        rule.onNodeWithText("외화는 환산하지 않고 따로 합산해요.").assertExists()
+    }
+
+    @Test fun aSecondAccountNeedsItsOwnNameAndBothCanBeEdited() {
+        fun add(amount: String, label: String?) {
+            tap("정기지출 추가")
+            tap("항목 선택")
+            rule.onNodeWithTag("service-search").performTextInput("netflix")
+            tap("넷플릭스")
+            type("expenseAmount", amount)
+            type("expenseDay", LocalDate.now().dayOfMonth.toString())
+            if (label != null) {
+                rule.onNodeWithText("이미 등록한 서비스예요. 구분할 이름을 붙여 주세요.").assertExists()
+                rule.onNode(hasText("지출 저장") and hasClickAction()).assertIsNotEnabled()
+                type("expenseLabel", label)
+            } else rule.onNodeWithTag("expenseLabel").assertDoesNotExist()
+            tap("지출 저장")
+            await("이번 달 정기지출")
+        }
+        add("13500", null)
+        add("17000", "부모님")
+        val saved = ledger().expenses
+        assertEquals(setOf("넷플릭스", "넷플릭스 · 부모님"), saved.map { it.title }.toSet())
+        assertEquals(1, saved.count { it.id == "netflix" })
+        assertTrue(saved.all { it.service == "netflix" })
+        rule.onNodeWithContentDescription("30,500원").assertExists()
+        tap("넷플릭스 · 부모님")
+        rule.onNodeWithTag("expenseAmount").performScrollTo().performTextReplacement("18000")
+        tap("수정 저장")
+        await("이번 달 정기지출")
+        assertEquals(setOf(13_500L, 18_000L), ledger().expenses.map { it.amount }.toSet())
     }
 
     @Test fun expenseNotificationOpensTodaysActualSchedule() {

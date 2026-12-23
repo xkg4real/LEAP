@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.followup.CollectionLab
 import java.time.LocalDate
 import kotlin.math.abs
@@ -41,7 +42,7 @@ internal fun SecondaryScreen(c: Concept) {
     Gap(24)
 }
 
-private fun changeText(amount: Int, previous: Int): String = when {
+private fun changeText(amount: Long, previous: Long): String = when {
     amount == previous -> "지난달과 같아요"
     amount > previous -> "지난달보다 ${won(amount - previous)} 늘었어요"
     else -> "지난달보다 ${won(previous - amount)} 줄었어요"
@@ -59,6 +60,7 @@ private fun FixedCosts(c: Concept) {
                 Note("통신비, 전기요금, 보험료를 등록하면 매월 결제 일정을 볼 수 있어요.")
             } else {
                 HeroAmount(c.state.bills)
+                ForeignTotal(bills.foreign())
                 Gap(12)
                 Note("직접 등록한 일정이에요. 실제 납부 여부는 명세서에서 확인하세요.")
                 Gap(16)
@@ -69,13 +71,13 @@ private fun FixedCosts(c: Concept) {
                         bill.day == today.dayOfMonth -> "오늘"
                         else -> "예정"
                     }
-                    LineItem(bill.name, "${bill.day}일 · $day", won(bill.amount), bill.id) {
+                    LineItem(bill.title, "${bill.day}일 · $day", bill.price, bill.service) {
                         c.open(Page.EXPENSE, bill.id)
                     }
                 }
                 Rule()
-                val rest = bills.filter { it.day >= today.dayOfMonth }.sumOf { it.amount }
-                LineItem("오늘부터 남은 금액", value = won(rest), accent = true)
+                val rest = bills.filter { it.day >= today.dayOfMonth }.sums()
+                LineItem("오늘부터 남은 금액", value = rest.text(), accent = true)
             }
         }
         Gap(16)
@@ -106,12 +108,12 @@ private fun FixedCosts(c: Concept) {
         for (bill in bills) {
             val difference = bill.amount - bill.previous
             val change = when {
-                difference == 0 -> "변동 없음"
+                difference == 0L -> "변동 없음"
                 difference > 0 -> "${won(difference)} 증가"
                 else -> "${won(abs(difference))} 감소"
             }
             val status = if (bill.day <= today.dayOfMonth) "납부 완료" else "납부 예정"
-            LineItem(bill.name, "${bill.day}일 $status · $change", won(bill.amount), bill.id) {
+            LineItem(bill.title, "${bill.day}일 $status · $change", bill.price, bill.service) {
                 c.open(Page.BILL, bill.id)
             }
         }
@@ -123,7 +125,7 @@ private fun FixedCosts(c: Concept) {
 }
 
 @Composable
-private fun changeColor(delta: Int) = when {
+private fun changeColor(delta: Long) = when {
     delta > 0 -> danger
     delta < 0 -> mint
     else -> muted
@@ -140,9 +142,9 @@ private fun BillDetails(c: Concept) {
     }
     val today = LocalDate.ofEpochDay(c.state.today)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Mark(item.id)
+        Mark(item.service)
         Gap(12)
-        Title(item.name)
+        Title(item.title)
     }
     Gap(12)
     HeroAmount(item.amount)
@@ -172,7 +174,7 @@ private fun BillDetails(c: Concept) {
 
 /** 두 막대는 같은 기준을 쓴다. 색상을 구분하기 어려워도 월과 금액을 함께 읽을 수 있다. */
 @Composable
-private fun MonthBars(today: LocalDate, current: Int, previous: Int) {
+private fun MonthBars(today: LocalDate, current: Long, previous: Long) {
     val scale = maxOf(current, previous, 1).toFloat()
     val shape = RoundedCornerShape(8.dp)
     listOf(today.minusMonths(1) to previous, today to current).forEachIndexed { index, (month, amount) ->
@@ -185,7 +187,7 @@ private fun MonthBars(today: LocalDate, current: Int, previous: Int) {
             Gap(6)
             Box(Modifier.fillMaxWidth().height(8.dp).background(wash, shape)) {
                 Box(
-                    Modifier.fillMaxWidth(amount / scale).fillMaxHeight()
+                    Modifier.fillMaxWidth(amount.toFloat() / scale).fillMaxHeight()
                         .background(if (index == 0) muted else blue, shape),
                 )
             }

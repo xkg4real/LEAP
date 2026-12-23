@@ -1,9 +1,12 @@
 package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
+import io.github.xkg4real.leap.automation.sumByCurrency
+import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.InquiryDraft
 import io.github.xkg4real.leap.followup.Outcome
@@ -47,15 +50,27 @@ enum class DetectionAccess(internal val stopped: String? = null) {
     }
 }
 
-/** A monthly schedule. Only demo data includes payment outcomes and previous amounts. */
+/** [SampleCharge.service] of a charge the user named. It has no cancellation guide or aliases. */
+const val CUSTOM_SERVICE = "custom"
+
+/**
+ * A monthly schedule. Only demo data includes payment outcomes and previous amounts.
+ * One service can have several charges, one per account, told apart by [label].
+ */
 data class SampleCharge(
     val id: String,
     val name: String,
-    val amount: Int,
+    val amount: Long,
     val day: Int,
     val fixed: Boolean,
-    val previous: Int,
-)
+    val previous: Long,
+    val service: String = id,
+    val label: String = "",
+    val currency: Currency = Currency.KRW,
+) {
+    val title get() = if (label.isEmpty()) name else "$name · $label"
+    internal val price get() = currency.format(amount)
+}
 
 internal data class Reply(
     val title: String,
@@ -69,8 +84,11 @@ internal data class Reply(
 }
 
 internal fun won(value: Number) = NumberFormat.getIntegerInstance(Locale.KOREA).format(value) + "원"
-private fun List<SampleCharge>.total() = won(sumOf { it.amount.toLong() })
-private fun List<SampleCharge>.lines() = joinToString("\n") { "${it.day}일  ${it.name} · ${won(it.amount)}" }
+// Never add or convert different currencies. The app has no exchange rate.
+internal fun List<SampleCharge>.sums() = sumByCurrency({ it.currency }, { it.amount })
+private fun List<SampleCharge>.total() = sums().text()
+private fun List<SampleCharge>.lines() = joinToString("\n") { "${it.day}일  ${it.title} · ${it.price}" }
+internal fun List<SampleCharge>.bySize() = sortedWith(compareBy<SampleCharge> { it.currency }.thenByDescending { it.amount })
 private val dayFormat = DateTimeFormatter.ofPattern("yyyy년 M월 d일", Locale.KOREAN)
 internal fun date(day: Long) = LocalDate.ofEpochDay(day).format(dayFormat)
 private val aliases = IntentModel.serviceAliases
@@ -114,6 +132,7 @@ internal class Assistant(
     private val receipts: List<Payment> = emptyList(),
 ) {
     internal val hasGoal get() = goal != null
+    internal val names = OwnNames(samples.orEmpty())
     private val now = LocalDate.ofEpochDay(today)
     private val noAmounts = Reply("결제 금액은 기록하지 않아요",
         "이 앱에는 직접 기록한 해지 신청일과 확인 예정일만 있어요. ‘오늘 확인할 구독은?’이라고 물어보세요.",
@@ -133,10 +152,11 @@ internal class Assistant(
         }
         if (samples != null) planReply(text, samples, bankPlans)?.let { return it }
         if (scope == AssistantScope.ALL) bankReply(text, now, bankPlans)?.let { return it }
-        val intent = IntentModel.predict(question)
+        val own = names.mentioned(text)
+        val intent = IntentModel.predict(question, names.spoken)
         val matches = aliases.filterValues { names -> names.any { it in text } }.keys
         val bills = fixedBills.filterKeys { it in text }
-        if (matches.size + bills.size > 1) return Reply("항목을 하나씩 알려주세요", "서비스 한 곳씩 확인해야 결제처와 날짜를 정확하게 안내할 수 있어요.")
+        if (matches.size + bills.size + own.names.size > 1) return Reply("항목을 하나씩 알려주세요", "서비스 한 곳씩 확인해야 결제처와 날짜를 정확하게 안내할 수 있어요.")
         val id = matches.singleOrNull()
         val service = subscriptionServices.find { it.id == id }
         if (!demo && samples != null) {
@@ -160,8 +180,14 @@ internal class Assistant(
             return Reply("그 기간은 조회할 수 없어요", "정기지출은 이번 달 기준이에요. 감지 내역은 오늘, 이번 달 또는 지난달로 물어보세요.")
         }
         if (intent != QuestionIntent.UNKNOWN && intent != QuestionIntent.HELP) {
-            if (!IntentModel.supportsScope(question)) return Reply("조회할 대상을 확인하지 못했어요",
+            if (!IntentModel.supportsScope(question, names.spoken)) return Reply("조회할 대상을 확인하지 못했어요",
                 "지원하는 서비스 이름이나 고정비 항목을 확인해 주세요. 전체 금액은 ‘이번 달 정기지출 합계’로 물어보세요.")
+            if (own.names.isNotEmpty() && intent == QuestionIntent.CANCEL) return Reply("결제처에서 해지 방법을 확인해 주세요",
+                "직접 추가한 항목은 해지 안내가 없어요. 영수증에 적힌 결제처에 문의해 주세요.", AssistantLink.Subscriptions)
+            if (own.names.isNotEmpty() && (detection || intent in listOf(QuestionIntent.INQUIRY, QuestionIntent.REVIEW))) {
+                return Reply("직접 추가한 항목은 감지하지 않아요",
+                    "등록한 금액과 날짜만 알려드려요. 실제 청구 내역은 명세서에서 확인해 주세요.", AssistantLink.Monthly)
+            }
             if (duplicate && recharge) return Reply("어떤 결제인지 알려주세요", "중복 결제와 해지 후 재청구를 나눠서 물어보세요.")
             if (intent == QuestionIntent.INQUIRY && draft && !duplicate && !recharge) {
                 return Reply("어떤 문의를 준비할까요?", "‘중복 결제 확인’ 또는 ‘해지 후 재청구 문의 문구’로 물어보세요.")
@@ -213,7 +239,7 @@ internal class Assistant(
             QuestionIntent.UPCOMING -> {
                 val waiting = selected.filter { it.outcome == Outcome.WAITING }
                 val reviewOnly = !demo && waiting.isNotEmpty() && "고정비" !in text &&
-                    fixedBills.keys.none { it in text } && samples.orEmpty().none { id == null || it.id == id }
+                    fixedBills.keys.none { it in text } && samples.orEmpty().none { id == null || it.service == id }
                 if (samples == null || reviewOnly) reviews(waiting.sortedBy { it.dueDay }, "확인 일정")
                 else spending(intent, id, text)
             }
@@ -263,11 +289,11 @@ internal class Assistant(
         val bill = fixedBills.entries.singleOrNull { it.key in text }
         val items = charges.filter {
             when {
-                bill != null -> it.fixed && (it.name == bill.key || it.id == bill.value)
-                id != null -> !it.fixed && it.id == id
+                bill != null -> it.fixed && (it.name == bill.key || it.service == bill.value)
+                id != null -> !it.fixed && it.service == id
                 else -> true
             }
-        }
+        }.let(names.mentioned(text)::select)
         if (id != null && items.isEmpty()) {
             if (intent == QuestionIntent.SAVINGS) access.settingsPrompt()?.let { return it }
             val name = subscriptionServices.first { it.id == id }.name
@@ -307,7 +333,7 @@ internal class Assistant(
                     listOf(delta, reason).filter { it.isNotEmpty() }.joinToString("\n"), AssistantLink.Fixed)
             }
             QuestionIntent.SAVINGS -> Reply("사용 빈도가 낮은 구독부터 살펴보세요",
-                subscriptions.sortedByDescending { it.amount }.lines().ifEmpty { "추적 중인 구독이 없어요." },
+                subscriptions.bySize().lines().ifEmpty { "추적 중인 구독이 없어요." },
                 AssistantLink.Subscriptions)
             else -> error("지출 질문만 처리해요")
         }
@@ -321,7 +347,7 @@ internal class Assistant(
         val link = if (fixed) AssistantLink.Fixed else AssistantLink.Subscriptions
         val selected = items.filter { item ->
             when {
-                bills.isNotEmpty() -> item.fixed && (item.id in bills.values || item.name in bills)
+                bills.isNotEmpty() -> item.fixed && (item.service in bills.values || item.name in bills)
                 intent == QuestionIntent.SUBSCRIPTIONS -> !item.fixed
                 intent == QuestionIntent.FIXED -> item.fixed
                 subscriptions && !fixed -> !item.fixed
@@ -348,12 +374,12 @@ internal class Assistant(
                 Reply("이번 달에 남은 결제 일정이 없어요", "등록한 결제 예정일이 모두 지났어요. 실제 출금 여부는 명세서에서 확인해 주세요.", AssistantLink.Monthly)
             } else Reply("$month 남은 결제 예정 ${upcoming.total()}", "오늘부터 말일까지\n${upcoming.lines()}", AssistantLink.Monthly)
             QuestionIntent.SUBSCRIPTIONS -> Reply("$month 구독료 예정 ${selected.total()}", selected.lines(), AssistantLink.Subscriptions)
-            QuestionIntent.FIXED -> Reply("$month ${bills.keys.singleOrNull() ?: "고정비"} 예정 ${selected.total()}",
+            QuestionIntent.FIXED -> Reply("$month ${bills.keys.singleOrNull() ?: names.mentioned(text).names.singleOrNull() ?: "고정비"} 예정 ${selected.total()}",
                 selected.lines() + "\n지난달 청구 내역이 없어 변동 금액은 알 수 없어요.", AssistantLink.Fixed)
             QuestionIntent.SAVINGS -> {
                 val warning = access.stopped?.let { "$it. 직접 등록한 일정만 비교했어요.\n" }.orEmpty()
                 Reply("예정 금액이 큰 항목부터 살펴보세요",
-                    warning + savingsAdvice(emptyList(), selected) + "\n" + selected.sortedByDescending { it.amount }.lines(),
+                    warning + savingsAdvice(emptyList(), selected) + "\n" + selected.bySize().lines(),
                     if (selected.all { it.fixed }) AssistantLink.Fixed
                     else if (selected.none { it.fixed }) AssistantLink.Subscriptions else AssistantLink.Monthly,
                     usesDetection = true)

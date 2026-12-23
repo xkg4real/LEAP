@@ -22,21 +22,21 @@ fun savingsAdvice(signals: List<Signal>, charges: List<SampleCharge>): String {
     val signal = signals.filter { it.usable() }.minWithOrNull(firstToReview)
     if (signal != null) {
         val name = merchantName(signal.merchantId)
-        val amount = won(signal.payment.amount)
+        val amount = signal.payment.price
         return when (signal.kind) {
             SignalKind.RECHARGE -> "해지 신청 뒤 $name $amount 알림이 왔어요. 명세서에서 이용 기간을 확인해 보세요."
             SignalKind.DUPLICATE -> "$name $amount 알림이 반복됐어요. 명세서에 두 번 청구됐는지 확인해 보세요."
             SignalKind.INCREASE -> {
                 val old = signal.previousAmount
                 val comparison = if (old != null && old in 1 until signal.payment.amount)
-                    "이전 알림보다 ${won(signal.payment.amount - old)} 높아요." else "이전 청구액과 비교해 보세요."
+                    "이전 알림보다 ${signal.payment.currency.format(signal.payment.amount - old)} 높아요." else "이전 청구액과 비교해 보세요."
                 "$name $amount 알림이 왔어요. $comparison 요금제와 할인 종료일을 확인해 보세요."
             }
             SignalKind.RECURRING -> "$name $amount 정기결제 후보예요. 다음 결제 전에 이용 빈도와 요금제를 비교해 보세요."
         }
     }
-    val largest = charges.maxByOrNull { it.amount } ?: return "정기지출을 등록하면 금액이 큰 항목부터 살펴볼 수 있어요."
-    return "${largest.name} 월 ${won(largest.amount)} 예정이에요. " +
+    val largest = charges.bySize().firstOrNull() ?: return "정기지출을 등록하면 금액이 큰 항목부터 살펴볼 수 있어요."
+    return "${largest.title} 월 ${largest.price} 예정이에요. " +
         if (largest.fixed) "계약 조건과 할인 혜택을 확인해 보세요." else "최근 이용 빈도에 맞는 요금제인지 확인해 보세요."
 }
 
@@ -48,13 +48,13 @@ private fun SignalKind.label() = when (this) {
 }
 
 private fun Signal.evidence(): String {
-    val amount = won(payment.amount)
+    val amount = payment.price
     val previous = previousAmount
     val detail = when {
-        kind == SignalKind.INCREASE && previous != null -> "${won(previous)} → $amount"
+        kind == SignalKind.INCREASE && previous != null -> "${payment.currency.format(previous)} → $amount"
         kind == SignalKind.DUPLICATE -> "$amount · 같은 금액의 알림이 반복됐어요"
         kind == SignalKind.RECURRING && count > 1 -> "$amount · 알림 ${count}회" +
-            if (previous != null && payment.amount > previous) " · 직전보다 ${won(payment.amount - previous)} 많아요" else ""
+            if (previous != null && payment.amount > previous) " · 직전보다 ${payment.currency.format(payment.amount - previous)} 많아요" else ""
         else -> amount
     }
     return "${date(payment.day)} · ${merchantName(merchantId)} · $detail"
@@ -123,12 +123,13 @@ internal fun insightReply(
     val first = matches.first()
     if (savings) {
         val amount = first.payment.amount
+        val currency = first.payment.currency
         val prior = first.previousAmount
         val projection = when {
             first.kind == SignalKind.INCREASE && prior != null && prior in 1 until amount ->
-                "\n같은 차이가 12개월 이어지면 비용이 ${won((amount - prior) * 12L)} 더 들어요."
+                "\n같은 차이가 12개월 이어지면 비용이 ${currency.format((amount - prior) * 12)} 더 들어요."
             first.kind == SignalKind.RECURRING ->
-                "\n매달 같은 금액을 내면 1년에 ${won(amount * 12L)}이에요."
+                "\n매달 같은 금액을 내면 1년에 ${currency.format(amount * 12)}이에요."
             else -> ""
         }
         return Reply("절약을 위해 먼저 확인할 항목",

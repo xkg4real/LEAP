@@ -163,14 +163,8 @@ internal class DetectionController(
 }
 
 internal fun detectedSignals(state: ConceptUiState, journal: DetectionState): List<Signal> =
-    PaymentDetector.detect(journal.payments, state.records, state.today).filter { signal ->
-        signal.id !in journal.dismissed && when (signal.kind) {
-            SignalKind.RECURRING, SignalKind.INCREASE -> state.activeExpenses.none {
-                it.id == signal.merchantId && it.amount == signal.payment.amount
-            }
-            else -> true
-        }
-    }
+    PaymentDetector.detect(journal.payments, state.records, state.today, state.contracts)
+        .filter { it.id !in journal.dismissed }
 
 /** Readable counts cover the same month and app, so the two numbers can be compared with a statement. */
 internal data class MissSummary(val reasons: List<Pair<MissReason, Int>>, val apps: List<AppReading>) {

@@ -1,12 +1,18 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.assistant.PrivateInput
+import io.github.xkg4real.leap.assistant.SampleCharge
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import io.github.xkg4real.leap.automation.DetectionState
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.BankEvent
+import io.github.xkg4real.leap.automation.Contract
+import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Signal
+import io.github.xkg4real.leap.automation.sumByCurrency
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.app.Application
@@ -41,19 +47,48 @@ internal enum class Bank(val id: String, val label: String) {
     HANA("hana", "하나은행"),
 }
 
+internal const val MAX_PRICE = 100_000_000L
+internal const val MAX_EXPENSES = 200
+
+/**
+ * One recurring charge. A service used by two accounts is two charges with the same [service].
+ * The first charge of a catalog service keeps the catalog ID, as every release before 0.9 saved it.
+ */
 internal data class Expense(
     val id: String,
     val name: String,
-    val amount: Int,
+    val amount: Long, // smallest unit of [currency]
     val day: Int,
     val fixed: Boolean = false,
-    val previous: Int = amount,
+    val previous: Long = amount,
     val autoDebit: Bank? = null,
     val remind: Boolean = false,
     val excludedFrom: YearMonth? = null,
+    val service: String = id,
+    val label: String = "",
+    val currency: Currency = Currency.KRW,
 ) {
+    init {
+        if (custom) require(validName(name, 24))
+        if (label.isNotEmpty()) require(validName(label, 12))
+    }
+
+    val custom get() = service == CUSTOM_SERVICE
+    val title get() = if (label.isEmpty()) name else "$name · $label"
+    val price get() = currency.format(amount)
     fun activeIn(month: YearMonth) = excludedFrom == null || month < excludedFrom
+    fun charge() = SampleCharge(id, name, amount, day, fixed, previous, service, label, currency)
+
+    companion object {
+        fun validName(text: String, limit: Int) = text.isNotBlank() && text == text.trim() && text.length <= limit &&
+            text.none { it.isISOControl() } && !PrivateInput.mayContainSecret(text)
+    }
 }
+
+/** Won only. The app has no exchange rate, so foreign charges are always shown next to this sum. */
+internal fun List<Expense>.wonTotal(): Long = filter { it.currency == Currency.KRW }.sumOf { it.amount }
+internal fun List<Expense>.foreign() = filter { it.currency != Currency.KRW }.sumByCurrency({ it.currency }, { it.amount })
+internal fun List<Expense>.sums() = sumByCurrency({ it.currency }, { it.amount })
 
 internal data class ConceptUiState(
     val scenario: Scenario = Scenario.DISCOVERY,
@@ -79,12 +114,13 @@ internal data class ConceptUiState(
     // 원장에는 제외한 일정과 원래 알림 선택도 남긴다. 해지 기록만으로 일정을 바꾸지 않는다.
     val currentMonth = YearMonth.from(date)
     val activeExpenses = expenses.filter { it.activeIn(currentMonth) }
-    val total = activeExpenses.sumOf { it.amount }
+    val total = activeExpenses.wonTotal()
+    val foreign = activeExpenses.foreign()
     val dayOfMonth = date.dayOfMonth
     val month = date.monthValue
     // Store a 31st unchanged even in February. A date passing does not confirm a payment.
     val thisMonth = activeExpenses.map { it.copy(day = it.day.coerceAtMost(date.lengthOfMonth())) }
-    val paid = thisMonth.filter { it.day < dayOfMonth || demo && it.day == dayOfMonth }.sumOf { it.amount }
+    val paid = thisMonth.filter { it.day < dayOfMonth || demo && it.day == dayOfMonth }.wonTotal()
     val bankToday = bankPlans.filter { it.day.coerceAtMost(date.lengthOfMonth()) == date.dayOfMonth &&
         it.checkedMonth != currentMonth.toString() }
     val hasReminder = reminders && (
@@ -94,8 +130,12 @@ internal data class ConceptUiState(
             !demo && thisMonth.any { it.remind && it.day == dayOfMonth }
         )
     val planned = total - paid
-    val bills = activeExpenses.filter { it.fixed }.sumOf { it.amount }
+    val bills = activeExpenses.filter { it.fixed }.wonTotal()
     val subscriptions = total - bills
+
+    val contracts = expenses.filterNot { it.custom }.map {
+        Contract(it.id, it.service, it.amount, it.day, it.currency, it.activeIn(currentMonth))
+    }
 }
 
 /** 같은 시안은 어느 날 열어도 동일하게 재현한다. 실제 단말의 결제·설정 정보는 읽지 않는다. */
@@ -410,14 +450,23 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     fun saveExpense(expense: Expense, done: () -> Unit) {
         if (state.demo && state.scenario != Scenario.DETECTION) return
-        val costs = state.expenses.filterNot { it.id == expense.id } + expense
-        commit(state.copy(expenses = costs.sortedBy { it.day }), "${expense.name} 정기지출 저장", done)
+        val others = state.expenses.filterNot { it.id == expense.id }
+        // Two rows with the same name cannot be told apart in a total, a reminder or an answer.
+        if (others.any { it.title == expense.title }) {
+            error = "같은 이름의 정기지출이 있어요. 구분할 이름을 붙여 주세요."
+            return
+        }
+        if (others.size >= MAX_EXPENSES) {
+            error = "정기지출은 ${MAX_EXPENSES}건까지 등록할 수 있어요."
+            return
+        }
+        commit(state.copy(expenses = (others + expense).sortedBy { it.day }), "${expense.title} 정기지출 저장", done)
     }
 
     fun deleteExpense(id: String, done: () -> Unit) {
         if (state.demo) return
         val item = state.expenses.find { it.id == id } ?: return
-        commit(state.copy(expenses = state.expenses - item), "${item.name} 정기지출 삭제", done)
+        commit(state.copy(expenses = state.expenses - item), "${item.title} 정기지출 삭제", done)
     }
 
     fun track() {
@@ -454,10 +503,12 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     fun save(record: FollowUp, done: () -> Unit = {}): Boolean {
         if (saving || loading || loadFailed) return false
         val current = state.records
-        if (current.any {
+        // Cancelling two accounts of one service on the same day needs two records.
+        val accounts = state.expenses.count { it.service == record.serviceId }.coerceAtLeast(1)
+        if (current.count {
                 it.id != record.id && it.serviceId == record.serviceId && it.channel == record.channel &&
                     it.requestedDay == record.requestedDay && it.dueDay == record.dueDay
-            }) return false
+            } >= accounts) return false
         val previous = current.find { it.id == record.id }
         val next = if (previous == null) listOf(record) + current else current.map { if (it.id == record.id) record else it }
         val action = when (record.outcome) {

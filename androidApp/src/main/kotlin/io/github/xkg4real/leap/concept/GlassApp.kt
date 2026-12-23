@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.AssistantSession
-import io.github.xkg4real.leap.assistant.SampleCharge
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.Stage
@@ -410,7 +409,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             access = detectionAccess(c),
             hiddenSignals = c.vm.hiddenSignals,
             samples = remember(state.thisMonth) {
-                state.thisMonth.map { SampleCharge(it.id, it.name, it.amount, it.day, it.fixed, it.previous) }
+                state.thisMonth.map { it.charge() }
             },
         )
         return

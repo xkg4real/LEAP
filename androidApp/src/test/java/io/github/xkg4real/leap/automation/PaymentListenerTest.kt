@@ -90,7 +90,7 @@ class PaymentListenerTest {
             val saved = DetectionStore.read(context)
             assertEquals(listOf(BankKind.SALARY, BankKind.SAVINGS), saved.bankEvents.map { it.kind })
             val all = saved.payments
-            assertEquals(listOf(13_500, 17_000), all.map { it.amount })
+            assertEquals(listOf(13_500L, 17_000L), all.map { it.amount })
             assertEquals(SignalKind.INCREASE, PaymentDetector.detect(all, emptyList(), all.last().day).single().kind)
             grant(false)
         } finally {

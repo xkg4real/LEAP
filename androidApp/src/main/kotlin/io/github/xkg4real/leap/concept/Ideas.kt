@@ -45,12 +45,12 @@ internal fun ConceptUiState.ideas(
     for (signal in signals) {
         if (signal.reviewId != null) continue
         val payment = signal.payment
-        val amount = won(payment.amount)
+        val amount = payment.price
         val name = merchantName(signal.merchantId)
         val (reason, action) = when (signal.kind) {
             SignalKind.RECHARGE -> "해지 신청 뒤 $amount 승인 알림" to "내역 확인"
             SignalKind.DUPLICATE -> "24시간 안에 $amount 승인 알림 2건" to "중복 확인"
-            SignalKind.INCREASE -> "직전 승인보다 ${won(payment.amount - requireNotNull(signal.previousAmount))} 늘었어요" to "비교하기"
+            SignalKind.INCREASE -> "직전 승인보다 ${payment.currency.format(payment.amount - requireNotNull(signal.previousAmount))} 늘었어요" to "비교하기"
             SignalKind.RECURRING -> "약 한 달 간격으로 승인 알림 ${signal.count}건 · 최근 $amount" to "검토하기"
         }
         val priority = if (signal.kind == SignalKind.RECURRING) Priority.REVIEW else Priority.BILLING
@@ -111,8 +111,8 @@ internal fun ConceptUiState.ideas(
     }
     if (demo && signals.isEmpty()) {
         activeExpenses.filter { it.amount > it.previous }.maxByOrNull { it.amount - it.previous }?.let {
-            add(Idea(Priority.REVIEW, "${it.name} 변동", "지난달보다 ${won(it.amount - it.previous)} 늘었어요",
-                "비교하기", it.id, if (it.fixed) Page.BILL else Page.SUB, it.id))
+            add(Idea(Priority.REVIEW, "${it.title} 변동", "지난달보다 ${won(it.amount - it.previous)} 늘었어요",
+                "비교하기", it.service, if (it.fixed) Page.BILL else Page.SUB, it.id))
         }
     }
 }.filter { includePaused || (ideaPauses[it.key] ?: Long.MIN_VALUE) <= today }.sortedBy { it.priority }

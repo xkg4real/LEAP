@@ -42,6 +42,7 @@ class Model:
     headers: Callable[[str], dict]
     body: Callable[[str, str, dict], dict]
     read: Callable[[dict], Answer]
+    prefix: str = ""  # Empty when the vendor documents no stable prefix.
 
     def cost(self, tokens_in: int, tokens_out: int) -> float:
         return (tokens_in * self.price_in + tokens_out * self.price_out) / 1e6
@@ -130,15 +131,34 @@ def _mistral_read(data):
 # List prices for the global endpoints in December 2026. Recheck them before a paid run.
 MODELS = {m.key: m for m in (
     Model("luna", "GPT-6 Luna", "OPENAI_API_KEY", 0.10, 0.50,
-          "https://api.openai.com/v1/responses", _bearer, _openai_body, _openai_read),
+          "https://api.openai.com/v1/responses", _bearer, _openai_body, _openai_read, "sk-"),
     Model("haiku", "Claude Haiku 5.5", "ANTHROPIC_API_KEY", 0.10, 0.50,
-          "https://api.anthropic.com/v1/messages", _claude_headers, _claude_body, _claude_read),
+          "https://api.anthropic.com/v1/messages", _claude_headers, _claude_body, _claude_read, "sk-ant-"),
     Model("gemini", "Gemini 3.5 Flash-Lite", "GEMINI_API_KEY", 0.30, 2.50,
           "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
           lambda key: {"x-goog-api-key": key}, _gemini_body, _gemini_read),
     Model("small", "Mistral Small 4", "MISTRAL_API_KEY", 0.15, 0.60,
           "https://api.mistral.ai/v1/chat/completions", _bearer, _mistral_body, _mistral_read),
 )}
+
+
+def key_problem(model: Model, key: str) -> str:
+    """Name a likely paste mistake without showing any part of the key."""
+    if not all("!" <= c <= "~" for c in key):
+        return "공백이나 보이지 않는 문자가 섞여 있음"
+    if key[0] in "\"'" or key[-1] in "\"'":
+        return "따옴표까지 들어감"
+    if key.startswith("$env:") or "Read-Host" in key:
+        return "키 대신 명령어가 들어감"
+    if len(key) % 2 == 0 and key[:len(key) // 2] == key[len(key) // 2:]:
+        return "키를 두 번 붙여넣음"
+    if len(key) < 20:
+        return "너무 짧음"
+    if "admin" in key[:16]:
+        return "관리자용 키임. 일반 API 키가 필요함"
+    if not key.startswith(model.prefix) or (model.prefix == "sk-" and key.startswith("sk-ant-")):
+        return f"{model.prefix}로 시작하는 {model.name} 키가 아님"
+    return ""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -156,8 +176,8 @@ def https(url: str, headers: dict, body: bytes) -> bytes:
 
 
 # Google answers 400, not 401, to an invalid key.
-_HINTS = {400: "API 키, 모델 이름 또는 요청 형식", 401: "API 키", 402: "결제 상태", 403: "키 권한 또는 모델 접근",
-          404: "모델 이름", 422: "요청 형식"}
+_HINTS = {400: "API 키, 모델 이름 또는 요청 형식 확인", 401: "키가 잘못됐거나 폐기됨", 402: "API 크레딧이 없음. 콘솔에서 충전",
+          403: "키 권한 또는 모델 접근 확인", 404: "모델 이름 확인", 422: "요청 형식 확인", 429: "호출 한도 또는 API 크레딧 부족"}
 
 
 def ask(model: Model, key: str, system: str, question: str, schema: dict, *,
@@ -178,7 +198,7 @@ def ask(model: Model, key: str, system: str, question: str, schema: dict, *,
                 sleep(min(int(wait), 30) if wait.isdigit() else 2 * 3 ** attempt)
                 continue
             if error.code in _HINTS:
-                raise VendorError(f"HTTP {error.code}: {_HINTS[error.code]} 확인", fatal=True) from None
+                raise VendorError(f"HTTP {error.code}: {_HINTS[error.code]}", fatal=True) from None
             raise VendorError(f"HTTP {error.code}") from None
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             # The vendor may have finished and billed a request that timed out here. Do not repeat it.

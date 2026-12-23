@@ -336,12 +336,17 @@ def titles(results, mock: bool) -> dict[str, str]:
     return {key: f"모의 모델 {n}" if mock else vendors.MODELS[key].name for n, key in enumerate(results, 1)}
 
 
+def answered(rows) -> bool:
+    return any(r.seconds is not None for r in rows)
+
+
 def show(route) -> str:
     return "없음" if route is None else " / ".join(route)
 
 
 def report(results: dict, device, split: str, mock: bool, spent: float, when: datetime) -> tuple[str, dict[str, str]]:
     models, names = vendors.MODELS, titles(results, mock)
+    everything, results = results, {key: rows for key, rows in results.items() if answered(rows)}
     scores = [Score.of(names[key], rows, models[key]) for key, rows in results.items()]
     order = lambda s: (s.counts[WRONG], -s.counts[CORRECT], s.each or 0)
     alone = sorted(scores, key=order)
@@ -373,9 +378,11 @@ def report(results: dict, device, split: str, mock: bool, spent: float, when: da
         lines += [f"| {name} | {r.case.question} | {show(r.case.route)} | {show(r.route)} |" for name, r in wrong]
     else:
         lines.append("없습니다.")
-    problems = Counter((names[key], r.error) for key, rows in results.items() for r in rows if r.error)
+    # A vendor that never answered is a setup problem, not a score of zero.
+    problems = Counter((names[key], r.error) for key, rows in everything.items() for r in rows if r.error)
+    absent = [names[key] for key in everything if key not in results]
     if problems:
-        lines += ["", "## 오류", "", *[f"- {name}: {reason} {count}건" for (name, reason), count in problems.items()]]
+        lines += ["", "## 오류", "", *([f"응답이 없어 비교에서 뺀 모델: {', '.join(absent)}", ""] if absent else []), *[f"- {name}: {reason} {count}건" for (name, reason), count in problems.items()]]
     lines += ["", "## 읽는 법", "",
               "- **틀린 답이 적은 모델**을 먼저 고르세요. 답하지 않은 질문은 앱이 지원하는 질문을 안내하지만, 틀린 답은 사용자가 알아채기 어렵습니다.",
               "- **전체 정답**에는 답하지 말아야 할 질문을 올바르게 거절한 것도 들어갑니다. 얼마나 도움이 되는지는 **답해야 할 질문** 열로 보세요.",
@@ -421,16 +428,18 @@ def main(argv=None, *, ask=vendors.ask, environ=os.environ, results_dir: Path = 
     ready = []
     for name in chosen:
         model = vendors.MODELS[name]
-        present = bool(environ.get(model.env, "").strip())
+        key = environ.get(model.env, "").strip()
+        problem = vendors.key_problem(model, key) if key else ""
+        state = f"확인 필요 ({problem})" if problem else f"있음 ({len(key)}자)" if key else "없음"
         most = sum(ceiling(model, c.question) for c in cases)
-        print(f"  {model.name}: 최대 {usd(most)} · {model.env} {'있음' if present else '없음'}")
-        if present or args.mock:
+        print(f"  {model.name}: 최대 {usd(most)} · {model.env} {state}")
+        if args.mock or key and not problem:
             ready.append(model)
     if not (args.live or args.mock):
         print("아직 호출하지 않았습니다. 실제 비교는 --live, 형식 확인은 --mock을 붙이세요.")
         return 0
     if not ready:
-        print("설정된 API 키가 없습니다.")
+        print("쓸 수 있는 API 키가 없습니다. 위 표시를 확인하고 키를 다시 설정하세요.")
         return 2
 
     budget = Budget(math.inf if args.mock else args.max_usd)
@@ -439,16 +448,24 @@ def main(argv=None, *, ask=vendors.ask, environ=os.environ, results_dir: Path = 
         # One request at a time per vendor keeps the latency figures comparable.
         jobs = {m.key: pool.submit(run, m, environ.get(m.env, "").strip(), cases, budget, call) for m in ready}
         results = {key: job.result() for key, job in jobs.items()}
+    for key, rows in results.items():
+        if not answered(rows):
+            print(f"  {titles(results, args.mock)[key]}: 응답 없음 · {rows[0].error}")
+    if not any(map(answered, results.values())):
+        print("비교하지 못했습니다. 모델의 성적이 아니라 연결 문제이므로 보고서를 만들지 않았습니다.")
+        return 1
     now = datetime.now()
     text, images = report(results, read_baseline(cases, baseline), args.split, args.mock,
                           0.0 if args.mock else budget.used, now)
     folder = results_dir / f"{now:%Y%m%d-%H%M%S}-{args.split}{'-mock' if args.mock else ''}"
     save(folder, results, text, images)
     for key, rows in results.items():
+        if not answered(rows):
+            continue
         count = Counter(r.verdict for r in rows)
         print(f"  {titles(results, args.mock)[key]}: " + ", ".join(f"{k} {count[k]}" for k in COLORS))
     print(f"보고서: {folder / 'report.md'}")
-    return 0 if any(r.seconds is not None for rows in results.values() for r in rows) else 1
+    return 0
 
 
 if __name__ == "__main__":

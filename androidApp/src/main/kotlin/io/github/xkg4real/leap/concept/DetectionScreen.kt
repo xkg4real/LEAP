@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.DetectionAccess
-import io.github.xkg4real.leap.assistant.SampleCharge
 import io.github.xkg4real.leap.assistant.savingsAdvice
 import io.github.xkg4real.leap.automation.*
 import io.github.xkg4real.leap.followup.subscriptionServices
@@ -157,7 +156,7 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
                     Panel(top = 0, bottom = 0) {
                         val label = if (item.cancelled) "취소" else "승인"
                         LineItem(item.displayMerchant, "${receivedAt(item.atMillis)} · $label",
-                            value = won(item.amount), icon = item.merchantId, valueColor = if (item.cancelled) muted else ink)
+                            value = item.price, icon = item.merchantId, valueColor = if (item.cancelled) muted else ink)
                         ReceiptOrigin(item)
                     }
                 }
@@ -220,9 +219,7 @@ private fun DetectionHeader(c: Concept, access: DetectionAccess) {
                 Gap(10)
                 Note("감지한 알림만 확인해요. 알림이 없어도 실제 결제가 있을 수 있어요.")
                 if (c.state.activeExpenses.isNotEmpty()) LineItem("AI 절약 제안",
-                    savingsAdvice(emptyList(), c.state.thisMonth.map {
-                        SampleCharge(it.id, it.name, it.amount, it.day, it.fixed, it.previous)
-                    }), icon = "chat") { c.open(Page.ASSISTANT) }
+                    savingsAdvice(emptyList(), c.state.thisMonth.map { it.charge() }), icon = "chat") { c.open(Page.ASSISTANT) }
             }
         }
         if (!demo && missed) {
@@ -268,13 +265,14 @@ private fun SignalCard(c: Concept, signal: Signal) {
         SignalKind.INCREASE -> "가격 인상 의심"
         SignalKind.RECURRING -> "정기결제 후보"
     }
-    val tracked = c.state.expenses.find { it.id == payment.merchantId }
+    val tracked = c.state.expenses.find { it.id == signal.contractId }
+    val others = c.state.expenses.any { it.service == payment.merchantId }
     Panel(top = 10, bottom = 14) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Note(tag, Modifier.weight(1f), color = if (kind == SignalKind.RECURRING) mint else blue)
             TextAction("숨기기", accessibilityLabel = "${merchantName(payment.merchantId)} $tag 숨기기") { c.vm.dismiss(signal) }
         }
-        LineItem(merchantName(payment.merchantId), date(payment.day), won(payment.amount), icon = payment.merchantId)
+        LineItem(merchantName(payment.merchantId), date(payment.day), payment.price, icon = payment.merchantId)
         ReceiptOrigin(payment)
         val detail = when (kind) {
             SignalKind.RECHARGE -> {
@@ -285,14 +283,14 @@ private fun SignalCard(c: Concept, signal: Signal) {
             SignalKind.DUPLICATE -> "24시간 안에 같은 금액의 승인 알림이 두 번 왔어요. 명세서에서 실제 청구 횟수를 확인하세요."
             SignalKind.INCREASE -> {
                 val prior = requireNotNull(signal.previousAmount)
-                "${receivedAt(requireNotNull(signal.earlierMillis))} · ${won(prior)}\n" +
-                    "${receivedAt(payment.atMillis)} · ${won(payment.amount)}\n" +
-                    "${won(payment.amount - prior)} 늘었어요. 요금제나 할인 기간이 바뀌었는지 확인해 보세요."
+                "${receivedAt(requireNotNull(signal.earlierMillis))} · ${payment.currency.format(prior)}\n" +
+                    "${receivedAt(payment.atMillis)} · ${payment.price}\n" +
+                    "${payment.currency.format(payment.amount - prior)} 늘었어요. 요금제나 할인 기간이 바뀌었는지 확인해 보세요."
             }
             SignalKind.RECURRING -> {
                 val prior = signal.previousAmount
                 "한 달 간격으로 ${signal.count}회 승인 알림이 왔어요. 매달 나가는 돈인지 확인해 보세요." +
-                    if (prior != null && payment.amount > prior) "\n직전 ${won(prior)}보다 ${won(payment.amount - prior)} 많아요." else ""
+                    if (prior != null && payment.amount > prior) "\n직전 ${payment.currency.format(prior)}보다 ${payment.currency.format(payment.amount - prior)} 많아요." else ""
             }
         }
         Note(detail)
@@ -305,12 +303,12 @@ private fun SignalCard(c: Concept, signal: Signal) {
                 var compare by rememberSaveable(signal.id) { mutableStateOf(false) }
                 if (compare) {
                     for (time in listOfNotNull(signal.earlierMillis, payment.atMillis)) {
-                        LineItem(receivedAt(time), "알림 수신", won(payment.amount), icon = "history")
+                        LineItem(receivedAt(time), "알림 수신", payment.price, icon = "history")
                     }
                 }
                 Secondary(if (compare) "접기" else "승인 시각 비교") { compare = !compare }
             }
-            else -> Secondary(if (tracked == null) "정기지출 등록" else "등록 금액 검토") {
+            else -> Secondary(if (tracked != null) "등록 금액 검토" else if (others) "다른 계정으로 등록" else "정기지출 등록") {
                 c.open(Page.DETECTED_EXPENSE, signal.id)
             }
         }
@@ -413,7 +411,7 @@ internal fun DetectionSettings(c: Concept) {
             Section("수집 범위와 보관 기간")
             Gap(8)
             if (bank) Note("입출금 종류, 방향, 금액, 수신 시각과 출처 앱을 저장해요. 실제 이체를 실행하지 않아요.")
-            else Note("구독 ${subscriptionServices.size}종과 고정비 3종의 원화 승인·취소 알림에서 서비스, 금액, 시각, 결제 경로와 알림 앱을 기록해요. 일반 결제처 기록은 별도로 켤 수 있어요.")
+            else Note("구독 ${subscriptionServices.size}종과 고정비 3종의 승인·취소 알림에서 서비스, 금액, 시각, 결제 경로와 알림 앱을 기록해요. 달러 같은 외화는 환산하지 않고 알림에 적힌 금액 그대로 기록해요. 일반 결제처 기록은 별도로 켤 수 있어요.")
             Gap(8)
             Note("결제와 입출금 내역은 기기에 암호화해 합쳐서 최대 90일·500건 보관해요. 앱 실행과 알림 수신 때 정리해요. 원문은 저장하거나 전송하지 않아요.")
             Gap(8)

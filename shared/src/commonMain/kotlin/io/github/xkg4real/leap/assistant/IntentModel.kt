@@ -20,9 +20,10 @@ object IntentModel {
 
     private val classifier by lazy { Index(examples()) }
 
-    fun predict(question: String): QuestionIntent {
+    /** [names]는 사용자가 직접 붙인 항목 이름이다. 서비스 이름처럼 걷어내고 질문 주제만 본다. */
+    fun predict(question: String, names: List<String> = emptyList()): QuestionIntent {
         if (question.length > MAX_LENGTH || question.isBlank()) return UNKNOWN
-        val text = normalize(question)
+        val text = normalize(question, names)
         if (text.length < 2 || unsupported.any { it in text }) return UNKNOWN
         val nearest = classifier.nearest(text)
         // 어순에 따라 음절 유사도가 뒤집히는 두 경우만 낱말 조합으로 바로잡는다. 조회 대상은 supportsScope에서 따로 확인한다.
@@ -39,9 +40,9 @@ object IntentModel {
 
     // A similar sentence is enough to suggest a topic, never to infer "all merchants".
     // Require every part of a financial question to be understood, even without spaces.
-    fun supportsScope(question: String): Boolean {
+    fun supportsScope(question: String, names: List<String> = emptyList()): Boolean {
         if (question.length > MAX_LENGTH) return false
-        val text = normalize(question)
+        val text = normalize(question, names)
         val covered = BooleanArray(text.length + 1)
         covered[0] = true
         for (start in text.indices) {
@@ -76,12 +77,13 @@ object IntentModel {
 
     fun compactQuery(raw: String) = raw.lowercase().replace("+", "플러스").filter { it.isLetterOrDigit() }
 
-    private fun normalize(raw: String): String {
+    private fun normalize(raw: String, names: List<String> = emptyList()): String {
         val compact = compactQuery(raw)
         val stem = endings.firstOrNull { compact.endsWith(it) && compact.length >= it.length + 2 }
             ?.let { compact.removeSuffix(it) } ?: compact
         // 서비스와 질문 주제를 분리한다. 예컨대 ‘넷플릭스’만 입력하면 의도를 추측하지 않는다.
-        return services.fold(stem) { text, name -> text.replace(name, "") }
+        val known = if (names.isEmpty()) services else names.map(::compactQuery).sortedByDescending { it.length } + services
+        return known.fold(stem) { text, name -> text.replace(name, "") }
     }
 
     private val endings = listOf(

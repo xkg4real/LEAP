@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.followup.*
 
 private fun ConceptUiState.past(item: Expense) = if (demo) item.day <= dayOfMonth else item.day < dayOfMonth
@@ -51,11 +52,11 @@ private fun QuickServices(c: Concept) {
 private fun FirstHome(c: Concept) {
     Panel(bottom = 20) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Title("구독 ${subscriptionServices.size}종과 고정비 3종을\n관리해요", Modifier.weight(1f))
+            Title("구독과 고정비를\n한곳에서 관리해요", Modifier.weight(1f))
             if (roomy) CalendarMark(c.state.dayOfMonth)
         }
         Gap(12)
-        Note("항목마다 월 금액과 결제일을 한 건씩 기록할 수 있어요.")
+        Note("목록에 없는 구독이나 같은 서비스의 다른 계정, 달러로 내는 구독도 등록할 수 있어요.")
         Gap(20)
         AddExpense(c)
     }
@@ -115,7 +116,7 @@ internal fun Home(c: Concept) {
                     if (signal == null) ReviewRow(c, record)
                     else {
                         val after = if (record.outcome == Outcome.NO_CHARGE) "확인 뒤" else "해지 신청 뒤"
-                        LineItem(record.service.name, "$after ${won(signal.payment.amount)} 승인 알림",
+                        LineItem(record.service.name, "$after ${signal.payment.price} 승인 알림",
                             "대조하기", record.serviceId, accent = true) { c.open(Page.INSIGHTS, signal.id) }
                     }
                 }
@@ -246,7 +247,7 @@ private fun ExpenseRow(c: Concept, item: Expense, dayMarker: (@Composable () -> 
             else -> "예정"
         })
     }.joinToString(" · ")
-    LineItem(item.name, caption, won(item.amount), item.autoDebit?.id ?: item.id, leading = dayMarker) { c.openExpense(item) }
+    LineItem(item.title, caption, item.price, item.autoDebit?.id ?: item.service, leading = dayMarker) { c.openExpense(item) }
 }
 
 @Composable
@@ -288,6 +289,7 @@ private fun SpendSummary(c: Concept, link: Boolean) {
         }
         Gap(4)
         HeroAmount(state.total)
+        ForeignTotal(state.foreign)
         Gap(16)
         val paid = chartBlue
         val planned = chartMint
@@ -306,7 +308,7 @@ private fun SpendSummary(c: Concept, link: Boolean) {
 }
 
 @Composable
-private fun SplitBar(parts: List<Pair<Int, Color>>) {
+private fun SplitBar(parts: List<Pair<Long, Color>>) {
     Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(wash),
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         parts.forEach { (amount, color) ->
@@ -317,7 +319,7 @@ private fun SplitBar(parts: List<Pair<Int, Color>>) {
 }
 
 @Composable
-private fun Legend(color: Color, label: String, amount: Int) {
+private fun Legend(color: Color, label: String, amount: Long) {
     FlowRow(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.align(Alignment.CenterVertically)) {
             Spacer(Modifier.size(9.dp).background(color, CircleShape))
@@ -330,7 +332,7 @@ private fun Legend(color: Color, label: String, amount: Int) {
 }
 
 @Composable
-private fun Breakdown(label: String, amount: Int) {
+private fun Breakdown(label: String, amount: Long) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.bodyLarge, color = ink, modifier = Modifier.padding(end = 12.dp))
         Text(won(amount), style = MaterialTheme.typography.titleMedium, color = ink)
@@ -375,7 +377,7 @@ private fun CategoryShare(state: ConceptUiState) {
 }
 
 @Composable
-private fun CategoryValue(label: String, color: Color, amount: Int) {
+private fun CategoryValue(label: String, color: Color, amount: Long) {
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(11.dp).background(color, RoundedCornerShape(4.dp)))
@@ -405,7 +407,8 @@ internal fun Monthly(c: Concept) {
         CategoryShare(state)
         Gap(10)
         Note(if (state.demo) "추적 중인 구독과 고정비만 합산했어요. 확인 전인 후보와 수기 해지 기록은 빠져 있어요."
-            else "구독료와 고정비를 합산했어요. 항목을 누르면 금액이나 결제일을 수정할 수 있어요.")
+            else "구독료와 고정비를 합산했어요. 항목을 누르면 금액이나 결제일을 수정할 수 있어요." +
+                if (state.foreign.isEmpty()) "" else " 외화는 이 비율에서 빠져 있어요.")
     }
     if (state.upcoming.isNotEmpty()) {
         Gap(12)
@@ -507,8 +510,8 @@ internal fun Subscriptions(c: Concept) {
     }
     val complete = state.records - reviewing.toSet()
     // Animate the addition once. Restoring a filter or returning from a detail is not another debit.
-    var added by rememberSaveable { mutableIntStateOf(active.find { it.id == c.route.id }?.amount ?: 0) }
-    LaunchedEffect(Unit) { added = 0 }
+    var added by rememberSaveable { mutableLongStateOf(active.find { it.id == c.route.id && it.currency == Currency.KRW }?.amount ?: 0L) }
+    LaunchedEffect(Unit) { added = 0L }
     var filter by rememberSaveable { mutableStateOf(
         when {
             c.route.id == "records" -> if (reviewing.isEmpty() && complete.isNotEmpty()) Filter.COMPLETE else Filter.REVIEWING
@@ -553,6 +556,7 @@ internal fun Subscriptions(c: Concept) {
                         Note("이번 달 구독료")
                         Gap(4)
                         HeroAmount(state.subscriptions, initial = state.subscriptions - added)
+                        ForeignTotal(active.foreign())
                         Gap(14)
                         Rule()
                         Gap(8)

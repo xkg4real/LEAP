@@ -176,7 +176,8 @@ internal object DetectionStore {
                     .put("cancelled", item.cancelled)
                     .put("channel", item.channel?.name)
                     .put("source", item.source)
-                    .put("shop", item.shop),
+                    .put("shop", item.shop)
+                    .put("currency", item.currency.name.takeIf { item.currency != Currency.KRW }),
             )
         }
         val bankEvents = JSONArray()
@@ -197,7 +198,8 @@ internal object DetectionStore {
                 .put("reason", miss.reason.name).put("count", miss.count))
         }
         // An optional field keeps version 3 readable by the previous release, which ignores it.
-        return JSONObject().put("version", 3)
+        // Version 4 marks a foreign amount. An older reader must stop instead of reading cents as won.
+        return JSONObject().put("version", if (state.payments.any { it.currency != Currency.KRW }) 4 else 3)
             .put("misses", misses)
             .put("includeShops", state.includeShops)
             .put("enabled", state.enabled)
@@ -210,7 +212,7 @@ internal object DetectionStore {
 
     private fun decode(data: JSONObject): DetectionState {
         val version = data.getInt("version")
-        require(version in 1..3)
+        require(version in 1..4)
         fun strings(name: String): Set<String> {
             val values = data.getJSONArray(name)
             return buildSet { for (index in 0 until values.length()) add(values.getString(index)) }
@@ -229,13 +231,14 @@ internal object DetectionStore {
                 Payment(
                     id = entry.getString("id"),
                     merchantId = entry.getString("merchant"),
-                    amount = entry.getInt("amount"),
+                    amount = entry.getLong("amount"),
                     day = entry.getLong("day"),
                     atMillis = entry.getLong("at"),
                     cancelled = entry.getBoolean("cancelled"),
                     channel = entry.optString("channel").takeIf { it.isNotEmpty() }?.let(PaymentChannel::valueOf),
                     source = entry.optString("source").takeIf { it in paymentSources.values },
                     shop = entry.optString("shop").takeIf { it.isNotBlank() },
+                    currency = if (entry.has("currency")) Currency.valueOf(entry.getString("currency")) else Currency.KRW,
                 )
             },
             dismissed = strings("dismissed"),

@@ -6,12 +6,14 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.DetectionState
 import io.github.xkg4real.leap.automation.DetectionStore
 import io.github.xkg4real.leap.automation.PaymentIntake
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import io.github.xkg4real.leap.concept.ConceptModel
+import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.bottomTab
 import io.github.xkg4real.leap.concept.tapTab
 import org.junit.Assert.assertEquals
@@ -82,15 +84,20 @@ class DetectionUiTest {
 
     // Use the real intake while the feed is on screen, without granting system notification access.
     private fun receivePriceIncrease() {
+        receive()
+        await(hasText("정기지출 등록") and hasClickAction())
+        assertEquals(2, DetectionStore.read(context).payments.size)
+        assertTrue(FollowUpStore.read(context).expenses.isEmpty())
+    }
+
+    private fun receive() {
         tap("결제 자동 감지")
         await(hasText("감지 설정") and hasClickAction())
         DetectionStore.update(context) { it.copy(enabled = true, sources = setOf(source)) }
         val latest = ZonedDateTime.now().minusMinutes(1)
         assertTrue(PaymentIntake.accept(context, receipt(latest.minusDays(30), "13,500")))
         assertTrue(PaymentIntake.accept(context, receipt(latest, "15,000")))
-        await(hasText("정기지출 등록") and hasClickAction())
-        assertEquals(2, DetectionStore.read(context).payments.size)
-        assertTrue(FollowUpStore.read(context).expenses.isEmpty())
+        rule.waitForIdle()
     }
 
     @Test fun aSingleReceiptShowsTheStoreChannelAndReportingAppWithoutRecurrence() {
@@ -122,10 +129,10 @@ class DetectionUiTest {
         tap("결제 자동 감지")
         await(hasText("감지 설정") and hasClickAction())
         DetectionStore.update(context) { it.copy(enabled = true, sources = setOf(source)) }
-        val raw = receipt(ZonedDateTime.now().minusMinutes(1), "0").copy(text = "ChatGPT USD 20 승인")
+        val raw = receipt(ZonedDateTime.now().minusMinutes(1), "0").copy(text = "ChatGPT USD 20 승인 28,900원")
         assertFalse(PaymentIntake.accept(context, raw))
         await(hasText("이번 달 읽지 못한 결제 알림 1건"))
-        rule.onNode(hasText("외화 결제") and hasText("1건")).assertExists()
+        rule.onNode(hasText("외화 금액이 불분명") and hasText("1건")).assertExists()
         rule.onNodeWithText("못 읽음 1건").assertDoesNotExist()
         findInFeed("앱별로 보기")
         tap("앱별로 보기")
@@ -291,6 +298,44 @@ class DetectionUiTest {
         tap("모든 감지 내역 보기")
         await(hasText("숨긴 항목 다시 보기"))
         assertTrue(FollowUpStore.read(context).expenses.isEmpty())
+    }
+
+    @Test fun aDollarSubscriptionIsRegisteredInDollars() {
+        tap("결제 자동 감지")
+        await(hasText("감지 설정") and hasClickAction())
+        DetectionStore.update(context) { it.copy(enabled = true, sources = setOf(source)) }
+        val latest = ZonedDateTime.now().minusMinutes(1)
+        for (at in listOf(latest.minusDays(30), latest)) {
+            assertTrue(PaymentIntake.accept(context, receipt(at, "0").copy(text = "[해외승인] OPENAI *CHATGPT USD 20.00")))
+        }
+        await(hasText("정기지출 등록") and hasClickAction())
+        tap("정기지출 등록")
+        rule.onNodeWithTag("expenseAmount").assertTextContains("20.00")
+        tap("지출 저장")
+        await(hasText("감지 설정") and hasClickAction())
+        val saved = FollowUpStore.read(context).expenses.single()
+        assertEquals("chatgpt" to Currency.USD, saved.id to saved.currency)
+        assertEquals(2_000L, saved.amount)
+        rule.onNodeWithText("정기결제 후보").assertDoesNotExist()
+    }
+
+    @Test fun aDetectedChargeCanUpdateTheRegisteredAccountOrBecomeAnotherOne() {
+        FollowUpStore.write(context, Ledger(emptyList(), listOf(Expense("netflix", "넷플릭스", 9_500, 3))))
+        rule.runOnIdle { ViewModelProvider(rule.activity)[ConceptModel::class.java].load() }
+        await(hasText("이번 달 정기지출"))
+        receive()
+        tap("등록 금액 검토")
+        rule.onNodeWithText("금액과 결제일을 수정해요").assertExists()
+        tap("다른 계정의 결제예요")
+        rule.onNodeWithText("매달 나가는 돈을 기록해요").assertExists()
+        rule.onNodeWithTag("expenseAmount").assertTextContains("15000")
+        rule.onNode(hasText("지출 저장") and hasClickAction()).assertIsNotEnabled()
+        rule.onNodeWithTag("expenseLabel").performScrollTo().performTextInput("부모님")
+        tap("지출 저장")
+        await(hasText("감지 설정") and hasClickAction())
+        assertEquals(setOf("넷플릭스" to 9_500L, "넷플릭스 · 부모님" to 15_000L),
+            FollowUpStore.read(context).expenses.map { it.title to it.amount }.toSet())
+        rule.onNodeWithText("가격 인상 의심").assertDoesNotExist()
     }
 
     @Test fun onlyConfirmedExpenseCountsAndClearingDetectionKeepsIt() {

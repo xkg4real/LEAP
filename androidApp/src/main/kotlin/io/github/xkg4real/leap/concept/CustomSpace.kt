@@ -1,7 +1,6 @@
 package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.assistant.PrivateInput
-import io.github.xkg4real.leap.assistant.SampleCharge
 import io.github.xkg4real.leap.assistant.monthlyPlan
 import java.time.LocalDate
 import java.time.YearMonth
@@ -50,7 +49,6 @@ internal data class PlanSnapshot(
 }
 
 internal fun ConceptUiState.planSnapshot(): PlanSnapshot? {
-    val charges = thisMonth.map { SampleCharge(it.id, it.name, it.amount, it.day, it.fixed, it.previous) }
-    val plan = monthlyPlan(charges, bankPlans) ?: return null
+    val plan = monthlyPlan(thisMonth.map { it.charge() }, bankPlans) ?: return null
     return PlanSnapshot(today, plan.salary, plan.expenses, plan.savings, plan.cma)
 }

@@ -332,7 +332,7 @@ internal fun ReviewScreen(c: Concept) {
             if (lateApproval != null) {
                 Section("확인 후 승인 알림이 왔어요")
                 Gap(10)
-                Note("${reviewTime(lateApproval.atMillis)} · ${won(lateApproval.amount)}")
+                Note("${reviewTime(lateApproval.atMillis)} · ${lateApproval.price}")
                 Note("기존 기록은 그대로예요. 명세서에서 결제처와 이용 기간을 다시 확인해 주세요.")
                 Gap(18)
                 Primary("다시 확인해도 청구가 없어요") { update(Outcome.NO_CHARGE) }
@@ -397,14 +397,19 @@ internal fun ReviewScreen(c: Concept) {
 @Composable
 private fun RecurringChoice(c: Concept, record: FollowUp) {
     if (c.state.demo && c.state.scenario != Scenario.DETECTION) return
-    val item = c.state.expenses.find { !it.fixed && it.id == record.serviceId } ?: return
+    // Only the user knows which account was cancelled. Offer each registered one separately.
+    c.state.expenses.filter { !it.fixed && it.service == record.serviceId }.forEach { key(it.id) { ExpenseChoice(c, record, it) } }
+}
+
+@Composable
+private fun ExpenseChoice(c: Concept, record: FollowUp, item: Expense) {
     val excluded = item.excludedFrom
-    var kept by rememberSaveable(record.id, excluded) { mutableStateOf(false) }
+    var kept by rememberSaveable(record.id, item.id, excluded) { mutableStateOf(false) }
     Gap(16)
     Panel {
-        Section("${item.name} 정기지출")
+        Section("${item.title} 정기지출")
         Gap(6)
-        Note("매월 ${item.day}일 · ${won(item.amount)}")
+        Note("매월 ${item.day}일 · ${item.price}")
         Gap(10)
         when {
             excluded != null -> {
@@ -424,7 +429,7 @@ private fun RecurringChoice(c: Concept, record: FollowUp) {
                 Gap(12)
                 Secondary("다음 달부터 제외", enabled = !c.vm.saving) {
                     c.vm.saveExpense(item.copy(excludedFrom = c.state.currentMonth.plusMonths(1))) {
-                        c.feedback("다음 달부터 ${item.name} 일정을 제외해요.")
+                        c.feedback("다음 달부터 ${item.title} 일정을 제외해요.")
                     }
                 }
                 TextAction("유지") { if (!c.vm.saving) kept = true }

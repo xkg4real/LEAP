@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
 import java.time.LocalDate
 import java.time.YearMonth
@@ -25,12 +26,19 @@ internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?) 
     val deleting = mutableStateOf(false)
 }
 
-internal class ExpenseDraft(id: String, item: Expense?, payment: Payment?) {
-    val selectedId = mutableStateOf(id)
-    val amount = mutableStateOf((payment?.amount ?: item?.amount)?.toString().orEmpty())
+internal class ExpenseDraft(service: String, item: Expense?, payment: Payment?) {
+    val service = mutableStateOf(item?.service ?: service)
+    val name = mutableStateOf(item?.name.orEmpty())
+    val fixed = mutableStateOf(item?.fixed ?: false)
+    val label = mutableStateOf(item?.label.orEmpty())
+    val currency = mutableStateOf(payment?.currency ?: item?.currency ?: Currency.KRW)
+    val amount = mutableStateOf(payment?.let { it.currency.plain(it.amount) } ?: item?.let { it.currency.plain(it.amount) } ?: "")
     val day = mutableStateOf((item?.day ?: payment?.let { LocalDate.ofEpochDay(it.day).dayOfMonth })?.toString().orEmpty())
     val resumeFrom = mutableStateOf<YearMonth?>(null)
     val remind = mutableStateOf(item?.remind ?: false)
+    // Set when a detected charge belongs to another account of a registered service.
+    val separate = mutableStateOf(false)
     val choosing = mutableStateOf(false)
+    val choosingCurrency = mutableStateOf(false)
     val deleting = mutableStateOf(false)
 }

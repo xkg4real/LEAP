@@ -47,7 +47,7 @@ private val whenDue = Regex("((다음)?(결제일|결제|납입일|날짜|일정
 private val how = Regex("왜|왜그래|계산(식|근거|방법)[은는을]?(알려줘|보여줘)?|어떻게계산(해|했어|했지|했나요|한거야|된거야)")
 private val checkRequest = Regex("(다음)?(목표)?점검(일정)?(을)?(예약|추가)(해줘|해줄래|해주세요)?")
 private val annual = Regex("(1년|일년|연간|12개월)(이면|에|은|는|동안)?(얼마(야|지|예요|인가요)?)?")
-private val namedCharge = Regex("(이번달)?(구독료|요금|결제금액)?[은는이가]?얼마(야|지|죠|인가요|예요)?")
+internal val namedCharge = Regex("(이번달)?(구독료|요금|결제금액)?[은는이가]?얼마(야|지|죠|인가요|예요)?")
 
 // An omitted subject may stand for one catalog item, but never for every service or account.
 // Match the entire follow-up before substituting a fixed, read-only question. In particular,
@@ -154,7 +154,8 @@ internal fun Assistant.respond(question: String, previous: Topic?): Conversation
                 AssistantLink.CheckSchedule(forGoal = false)), null)
         }
     }
-    val resolved = resolve(text, previous) ?: question
+    val resolved = resolve(text, previous) ?: names.charge(text)?.let { "${it.name} ${if (it.fixed) "고정비" else "구독료"} 얼마야?" }
+        ?: question
     val reply = answer(resolved)
     val next = subject(IntentModel.compactQuery(resolved), reply)
     val plan = reply.plan

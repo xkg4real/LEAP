@@ -6,11 +6,14 @@ import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.CustomSpace
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
+import io.github.xkg4real.leap.concept.MAX_EXPENSES
+import io.github.xkg4real.leap.concept.MAX_PRICE
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -36,8 +39,7 @@ internal data class Ledger(
     init {
         require(records.distinctBy { it.id }.size == records.size)
         require(expenses.distinctBy { it.id }.size == expenses.size)
-        require(expenses.size <= subscriptionServices.size + 3 && expenses.all { it.amount in 1..100_000_000 && it.day in 1..31 })
-        require(expenses.sumOf { it.amount.toLong() } <= Int.MAX_VALUE)
+        require(expenses.size <= MAX_EXPENSES && expenses.all { it.amount in 1..MAX_PRICE && it.day in 1..31 })
         val goalIds = goals.map { it.id }.toSet()
         require(goalIds.size == goals.size)
         require(tasks.distinctBy { it.id }.size == tasks.size)
@@ -100,7 +102,8 @@ internal object FollowUpStore {
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes, 0, IV_BYTES))
         val raw = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString()
         // 이전 원장은 읽을 때 다시 쓰지 않는다. v3에서 입출금 일정, v4에서 목표, v5에서 점검·공간·제안 보류를 추가했다.
-        val data = if (raw.startsWith("[")) null else JSONObject(raw).also { require(it.getInt("version") in 2..5) }
+        // v6은 v5에 계정별 구독, 직접 추가한 항목, 외화를 더한 형식이다. 이 가운데 하나라도 있을 때만 v6으로 쓴다.
+        val data = if (raw.startsWith("[")) null else JSONObject(raw).also { require(it.getInt("version") in 2..6) }
         val entries = data?.getJSONArray("records") ?: JSONArray(raw)
         val costs = data?.getJSONArray("expenses") ?: JSONArray()
         val plans = if (data != null && data.getInt("version") >= 3) data.getJSONArray("bankPlans") else JSONArray()
@@ -119,9 +122,13 @@ internal object FollowUpStore {
         }
         val expenses = List(costs.length()) { index ->
             val entry = costs.getJSONObject(index)
-            Expense(entry.getString("id"), entry.getString("name"), entry.getInt("amount"),
+            val id = entry.getString("id")
+            Expense(id, entry.getString("name"), entry.getLong("amount"),
                 entry.getInt("day"), entry.getBoolean("fixed"), remind = entry.optBoolean("remind", false),
-                excludedFrom = if (entry.has("excludedFrom")) YearMonth.parse(entry.getString("excludedFrom")) else null)
+                excludedFrom = if (entry.has("excludedFrom")) YearMonth.parse(entry.getString("excludedFrom")) else null,
+                service = if (entry.has("service")) entry.getString("service") else id,
+                label = if (entry.has("label")) entry.getString("label") else "",
+                currency = if (entry.has("currency")) Currency.valueOf(entry.getString("currency")) else Currency.KRW)
         }
         val records = List(entries.length()) { index ->
             val entry = entries.getJSONObject(index)
@@ -151,7 +158,7 @@ internal object FollowUpStore {
                 planIds = ids, history = months.keys().asSequence().associate { YearMonth.parse(it) to months.getLong(it) },
             )
         })
-        return if (data?.getInt("version") == 5) data.readPlanning(base) else base
+        return if (data != null && data.getInt("version") >= 5) data.readPlanning(base) else base
     }
 
     @Synchronized
@@ -191,7 +198,10 @@ internal object FollowUpStore {
         for (item in ledger.expenses) {
             costs.put(JSONObject().put("id", item.id).put("name", item.name).put("amount", item.amount)
                 .put("day", item.day).put("fixed", item.fixed).put("remind", item.remind)
-                .put("excludedFrom", item.excludedFrom?.toString()))
+                .put("excludedFrom", item.excludedFrom?.toString())
+                .put("service", item.service.takeIf { it != item.id })
+                .put("label", item.label.ifEmpty { null })
+                .put("currency", item.currency.name.takeIf { item.currency != Currency.KRW }))
         }
         val plans = JSONArray()
         for (plan in ledger.bankPlans) {
@@ -209,7 +219,10 @@ internal object FollowUpStore {
                 .put("target", goal.target).put("start", goal.start.toString()).put("deadline", goal.deadline.toString())
                 .put("planIds", JSONArray(goal.planIds)).put("history", history))
         }
+        val extended = ledger.expenses.any { it.service != it.id || it.label.isNotEmpty() || it.currency != Currency.KRW }
         val payload = when {
+            extended -> JSONObject().put("version", 6).put("records", entries).put("expenses", costs)
+                .put("bankPlans", plans).put("goals", goals).putPlanning(ledger).toString()
             ledger.tasks.isNotEmpty() || ledger.spaces.isNotEmpty() || ledger.ideaPauses.isNotEmpty() ->
                 JSONObject().put("version", 5).put("records", entries).put("expenses", costs)
                     .put("bankPlans", plans).put("goals", goals).putPlanning(ledger).toString()

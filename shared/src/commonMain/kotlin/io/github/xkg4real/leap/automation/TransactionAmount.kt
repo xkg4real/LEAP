@@ -16,7 +16,10 @@ internal val nonReceiptTerms = listOf(
     "외화", "환전",
 )
 // 영문 약어는 낱말로만 찾는다. HOTPLACE의 OTP나 EUROPE의 EUR 때문에 거래를 버리지 않는다.
-private val foreignCode = Regex("(?<![A-Z])(?:USD|EUR|JPY|CNY|GBP)(?![A-Z])")
+private const val CODES = "USD|EUR|JPY|CNY|GBP"
+// "3엔진"이나 "10유로파크"는 금액이 아니다.
+private const val UNITS = "(?:달러|유로|엔|위안|파운드)(?:(?![가-힣])|(?=승인|결제|취소))"
+private val foreignCode = Regex("(?<![A-Z])(?:$CODES)(?![A-Z])|[0-9] ?$UNITS")
 private val oneTimeCode = Regex("(?<![A-Z])OTP(?![A-Z])")
 
 internal fun String.isForeign() = any { it in "\$€¥￥£" } || foreignCode.containsMatchIn(this)
@@ -35,6 +38,44 @@ internal fun RawNotification.completeText(): String? {
     // 일부만 읽으면 끝에 있는 실패 사유나 두 번째 거래를 놓칠 수 있다.
     if (listOf(title, text, bigText, subText).any { it != null && it.length > 4096 }) return null
     return searchableText().uppercase().replace(horizontalSpace, " ")
+}
+
+private const val NUMBER = "([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:[.]([0-9]{2}))?(?![0-9]|[.,][0-9])"
+private val foreignMoney = Regex(
+    "(?<![A-Z0-9])($CODES) ?$NUMBER|(?<![0-9A-Z.,])$NUMBER ?((?:$CODES)(?![A-Z])|$UNITS)"
+)
+private val words = mapOf("달러" to Currency.USD, "유로" to Currency.EUR, "엔" to Currency.JPY,
+    "위안" to Currency.CNY, "파운드" to Currency.GBP)
+
+internal data class ForeignAmount(val start: Int, val currency: Currency, val amount: Long)
+
+/** 뜻이 하나뿐인 기호만 통화 코드로 바꾼다. ¥는 엔과 위안에 함께 쓰이고 HK$나 A$는 미국 달러가 아니다. */
+internal fun String.withCurrencyCodes(): String = replace(Regex("(?<![A-Z])US[$]"), "USD ")
+    .replace(Regex("(?<![A-Z])USD ?[$]"), "USD ").replace(Regex("(?<![A-Z])[$]"), "USD ")
+    .replace("€", "EUR ").replace("£", "GBP ").replace(horizontalSpace, " ")
+
+/** 외화 거래액 한 건만 허용한다. 함께 적힌 원화는 누적액이나 잔액이라고 표시된 경우만 지나친다. */
+internal fun String.foreignAmount(max: Long, summaries: List<String>): ForeignAmount? {
+    if (any { it in "¥￥$" }) return null
+    val match = foreignMoney.findAll(this).take(2).toList().singleOrNull() ?: return null
+    val (code, whole, cents, wholeAfter, centsAfter, unit) = match.destructured
+    val currency = Currency.entries.find { it.name == code || it.name == unit } ?: words.getValue(unit)
+    val fraction = cents + centsAfter
+    if (fraction.length > currency.digits) return null
+    val amount = ((whole + wholeAfter).replace(",", "") + fraction.padEnd(currency.digits, '0')).toLongOrNull()
+    if (amount == null || amount !in 1..max) return null
+    if (summaries.any { it in substring(0, match.range.first).compact() }) return null
+    // 다른 통화 코드가 남아 있으면 어느 금액이 청구액인지 알 수 없다.
+    val rest = replaceRange(match.range, " | ")
+    if (rest.isForeign()) return null
+    var end = 0
+    for (candidate in AmountExtractor.candidates(rest)) {
+        val gap = rest.substring(end, candidate.start)
+        if (partialAmount.containsMatchIn(gap) || summaries.none { gap.compact().endsWith(it) }) return null
+        end = candidate.end
+    }
+    if (partialAmount.containsMatchIn(rest.substring(end))) return null
+    return ForeignAmount(match.range.first, currency, amount)
 }
 
 internal fun String.compact() = filter { it.isLetterOrDigit() }

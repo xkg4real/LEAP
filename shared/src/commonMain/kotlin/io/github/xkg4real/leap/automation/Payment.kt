@@ -6,16 +6,31 @@ import io.github.xkg4real.leap.followup.subscriptionServices
 data class Payment(
     val id: String,
     val merchantId: String,
-    val amount: Int,
+    val amount: Long, // smallest unit of [currency]
     val day: Long, // local epoch day at notification time
     val atMillis: Long,
     val cancelled: Boolean = false,
     val channel: PaymentChannel? = null,
     val source: String? = null,
     val shop: String? = null,
+    val currency: Currency = Currency.KRW,
 ) {
     val displayMerchant: String get() = shop ?: merchantName(merchantId)
+    val price: String get() = currency.format(amount)
 }
+
+/**
+ * 사용자가 직접 등록한 결제. 같은 서비스를 두 계정으로 쓰면 둘로 넘긴다.
+ * 제외한 일정은 [active]가 false다. 이미 등록했다는 근거로는 쓰지 않는다.
+ */
+data class Contract(
+    val id: String,
+    val merchantId: String,
+    val amount: Long,
+    val day: Int,
+    val currency: Currency = Currency.KRW,
+    val active: Boolean = true,
+)
 
 enum class PaymentChannel(val label: String, vararg val aliases: String) {
     PLAY("Google Play", "GOOGLE PLAY", "GOOGLEPLAY", "구글 플레이", "구글플레이"),
@@ -34,7 +49,7 @@ enum class PaymentChannel(val label: String, vararg val aliases: String) {
  * never the merchant, the amount or any part of the message.
  */
 enum class MissReason(val label: String) {
-    FOREIGN("외화 결제"),
+    FOREIGN("외화 금액이 불분명"),
     SEVERAL("여러 건을 묶은 알림"),
     INSTALLMENT("할부나 부분 결제"),
     BENEFIT("할인·적립 문구가 섞인 알림"),
@@ -46,16 +61,17 @@ enum class MissReason(val label: String) {
 enum class SignalKind { RECHARGE, DUPLICATE, INCREASE, RECURRING }
 
 /**
- * One hypothesis for review. Amounts are in KRW. A signal cannot change a manual record.
- * A recurring signal keeps [previousAmount] when a rise is too small, or too usual for the bill, to suggest a new price.
+ * One hypothesis for review. Amounts are in the currency of [payment]. A signal cannot change a manual record.
+ * A recurring signal keeps [previousAmount] when a rise is too small, or too usual for the bill, to suggest a new price. [contractId] is the registered charge it most likely belongs to.
  */
 data class Signal(
     val kind: SignalKind,
     val payment: Payment,
-    val previousAmount: Int? = null,
+    val previousAmount: Long? = null,
     val count: Int = 1,
     val reviewId: String? = null,
     val earlierMillis: Long? = null,
+    val contractId: String? = null,
 ) {
     val id get() = "${kind.name}:${payment.id}:${reviewId.orEmpty()}"
     val merchantId get() = payment.merchantId

@@ -12,11 +12,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.automation.Currency
 import java.time.LocalDate
 
 /** Each step is a scheduled debit. There is no interpolated spending between payment days. */
 @Composable
-internal fun BillTrend(today: LocalDate, bills: List<Expense>) {
+internal fun BillTrend(today: LocalDate, charges: List<Expense>) {
+    // 외화 고정비는 원화 추이에 섞지 않는다.
+    val bills = charges.filter { it.currency == Currency.KRW }
     val previous = bills.sumOf { it.previous }
     val paid = bills.filter { it.day <= today.dayOfMonth }.sumOf { it.amount }
     val total = bills.sumOf { it.amount }
@@ -34,8 +37,8 @@ internal fun BillTrend(today: LocalDate, bills: List<Expense>) {
             .padding(horizontal = 3.dp, vertical = 10.dp)) {
             val days = today.lengthOfMonth()
             fun x(d: Int) = size.width * (d - 1) / (days - 1)
-            fun y(value: Int) = size.height * (1f - value.toFloat() / scale)
-            fun steps(first: Int, last: Int, initial: Int, prior: Boolean = false) = Path().apply {
+            fun y(value: Long) = size.height * (1f - value.toFloat() / scale)
+            fun steps(first: Int, last: Int, initial: Long, prior: Boolean = false) = Path().apply {
                 var amount = initial
                 moveTo(x(if (first == 1) 1 else first - 1), y(amount))
                 for (bill in bills) {
@@ -47,10 +50,10 @@ internal fun BillTrend(today: LocalDate, bills: List<Expense>) {
                 lineTo(x(last), y(amount))
             }
             val point = Offset(x(day), y(paid))
-            val actual = steps(1, day, 0)
+            val actual = steps(1, day, 0L)
             drawLine(guide, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
             drawLine(guide, Offset(point.x, 0f), Offset(point.x, size.height), 1.dp.toPx())
-            drawPath(steps(1, days, 0, prior = true), priorColor.copy(alpha = .65f),
+            drawPath(steps(1, days, 0L, prior = true), priorColor.copy(alpha = .65f),
                 style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
             drawPath(Path().apply {
                 addPath(actual)
@@ -79,7 +82,7 @@ internal fun BillTrend(today: LocalDate, bills: List<Expense>) {
 }
 
 @Composable
-private fun TrendLabel(title: String, value: Int, color: Color) {
+private fun TrendLabel(title: String, value: Long, color: Color) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Note(title, color = color)
         Text(won(value), color = color, style = MaterialTheme.typography.labelMedium)

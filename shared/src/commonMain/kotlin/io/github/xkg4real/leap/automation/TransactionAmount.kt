@@ -1,0 +1,69 @@
+package io.github.xkg4real.leap.automation
+
+import io.github.xkg4real.leap.collect.RawNotification
+import io.github.xkg4real.leap.extract.AmountCandidate
+import io.github.xkg4real.leap.extract.AmountExtractor
+
+private val horizontalSpace = Regex("[ \t\u00A0\u202F]+")
+private val multipleTransactions = Regex("(?:외 *1|[2-9]|[0-9]{2}) *건")
+internal val nonReceiptTerms = listOf(
+    "인증", "비밀번호", "본인확인", "로그인", "보안코드", "일회용번호", "확인코드",
+    "거절", "거부", "실패", "불가", "불능", "오류", "차단", "부족", "미납", "미완료", "미처리", "미확정",
+    "보류", "접수", "대기", "요청", "신청", "예약", "예정", "예상", "예고", "진행중", "처리중", "필요", "해주세요",
+    "안됨", "안되", "안된", "안될", "안됩", "안돼", "안됐", "안함", "안했", "안한",
+    "지않", "지못", "못함", "못했", "아님", "아닙",
+    "광고", "이벤트", "프로모션", "혜택", "캐시백", "쿠폰", "무료", "원권", "수수료",
+    "외화", "환전",
+)
+// 영문 약어는 낱말로만 찾는다. HOTPLACE의 OTP나 EUROPE의 EUR 때문에 거래를 버리지 않는다.
+private val foreignCode = Regex("(?<![A-Z])(?:USD|EUR|JPY|CNY|GBP)(?![A-Z])")
+private val oneTimeCode = Regex("(?<![A-Z])OTP(?![A-Z])")
+
+internal fun String.isForeign() = any { it in "\$€¥￥£" } || foreignCode.containsMatchIn(this)
+internal fun String.hasSeveralTransactions() = multipleTransactions.containsMatchIn(this)
+internal fun String.hasOneTimeCode() = oneTimeCode.containsMatchIn(this)
+
+/** 카드·은행 파서에 똑같이 적용한다. 공백을 정리하되 줄이 다른 숫자와 통화는 합치지 않는다. */
+internal fun RawNotification.transactionText(id: String): String? {
+    if (id.isBlank()) return null
+    return completeText()?.takeUnless { it.isForeign() || it.hasSeveralTransactions() || it.hasOneTimeCode() }
+}
+
+/** 한 알림의 글 전체. 일부만 읽게 되는 알림과 묶음 알림은 null. */
+internal fun RawNotification.completeText(): String? {
+    if (isGroupSummary || isOngoing || sourceApp.isBlank() || postedAtEpochMillis < 0) return null
+    // 일부만 읽으면 끝에 있는 실패 사유나 두 번째 거래를 놓칠 수 있다.
+    if (listOf(title, text, bigText, subText).any { it != null && it.length > 4096 }) return null
+    return searchableText().uppercase().replace(horizontalSpace, " ")
+}
+
+internal fun String.compact() = filter { it.isLetterOrDigit() }
+
+// 후보로 읽히지 않은 금액 표현도 검사한다. "1만 3,500원"을 3,500원으로 저장하면 안 된다.
+private val partialAmount = Regex("[₩￦]|KRW|[0-9] *[원십백천만억조]")
+
+/** 첫 거래액 한 건과 뒤에 명확히 표시된 잔액·누적액만 허용한다. */
+internal fun String.transactionAmount(maxWon: Long, summaries: List<String>): AmountCandidate? {
+    val amounts = AmountExtractor.candidates(this)
+    val first = amounts.firstOrNull() ?: return null
+    if (first.amountWon !in 1L..maxWon) return null
+    // 마스킹한 계좌·카드 번호의 뒷자리가 금액으로 쓰이지 않도록 한다.
+    val previous = getOrNull(first.start - 1)
+    if (previous != null && previous in "*●•X" && this[first.start].isDigit()) return null
+    var end = 0
+    for (candidate in amounts) {
+        val gap = substring(end, candidate.start)
+        if (partialAmount.containsMatchIn(gap)) return null
+        val label = gap.compact()
+        if (end == 0) {
+            if (summaries.any { it in label }) return null
+        } else if (summaries.none { label.endsWith(it) }) return null
+        end = candidate.end
+        val next = if (this[end - 1] != '원' && getOrNull(end) == ' ') end + 1 else end
+        if (next < length && this[next] in "십백천만억조") return null
+    }
+    val tail = substring(end)
+    if (partialAmount.containsMatchIn(tail)) return null
+    val suffix = tail.compact()
+    return first.takeUnless { summaries.any { it in suffix } }
+}

@@ -26,8 +26,21 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: 공용 코어 시험 (JVM)
-        run: ./gradlew :shared:jvmTest
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 합성 데이터 전용 게이트웨이 시험
+        run: |
+          python -m pip install -r server/requirements.txt
+          python -m unittest discover -s server -v
+      - name: 한국 금융 합성 데이터 분리와 재현성 검사
+        run: |
+          python -m unittest discover -s ml -v
+          python ml/generate.py
+          python ml/generate.py --check
+
+      - name: 공용 코어와 안드로이드 모의 시험
+        run: ./gradlew :shared:jvmTest :assistantUi:testDebugUnitTest :androidApp:testDebugUnitTest
 
       # 빌드마다 같은 키로 서명해야 시험 기기에 덮어 설치되고 기록이 남습니다.
       - name: 시험용 서명 키 준비
@@ -42,31 +55,109 @@ jobs:
             echo "::warning::시험용 서명 키가 없어 이 러너의 기본 디버그 키로 서명합니다. 이 APK는 다른 빌드 위에 덮어 설치되지 않습니다."
           fi
 
-      - name: 안드로이드 디버그 빌드
-        run: ./gradlew :androidApp:assembleDebug
+      - name: 안드로이드 디버그·체험판 빌드
+        run: ./gradlew :androidApp:assembleDebug :androidApp:assemblePreview :androidApp:lintPreview :assistantUi:lintDebug
 
-      # 수집한 알림을 밖으로 보낼 길이 없다는 것을 빌드마다 확인합니다.
-      - name: 앱에 인터넷 권한이 없는지 확인
+      - name: AI Lab 빌드 및 USB 경로 모의 시험
+        run: |
+          export LEAP_TEST_PYTHON="$(command -v python)"
+          ./gradlew :androidApp:testLabUnitTest --tests 'io.github.xkg4real.leap.lab.*' :androidApp:assembleLab :androidApp:lintLab
+
+      - name: 네트워크·문자 권한, 자동 감지 서비스와 원문 수집 코드 분리 검사
         run: |
           set -euo pipefail
           # 보관하는 APK와 검사하는 APK가 같아야 하므로, 보관 대상 전부를 검사합니다.
-          mapfile -t apks < <(find androidApp/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | sort)
-          if [ "${#apks[@]}" -eq 0 ]; then
-            echo "::error::디버그 APK를 찾지 못했습니다."
+          shopt -s nullglob
+          debug=(androidApp/build/outputs/apk/debug/*.apk)
+          preview=(androidApp/build/outputs/apk/preview/*.apk)
+          if [ "${#debug[@]}" -eq 0 ] || [ "${#preview[@]}" -eq 0 ]; then
+            echo "::error::디버그 또는 체험판 APK를 찾지 못했습니다."
             exit 1
           fi
           build_tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)
-          for apk in "${apks[@]}"; do
+          for apk in "${debug[@]}" "${preview[@]}"; do
             echo "검사: $apk"
             # 도구가 실패하면 여기서 단계가 실패합니다.
             permissions=$("${build_tools}aapt2" dump permissions "$apk")
             echo "$permissions"
             # 이름이 정확히 같은 권한만 찾습니다 (부분 일치 아님).
-            if echo "$permissions" | grep -Eq "(^|[^A-Za-z0-9_.])android\.permission\.INTERNET([^A-Za-z0-9_.]|$)"; then
-              echo "::error::앱에 인터넷 권한이 들어 있습니다: $apk"
+            if grep -Eq "(^|[^A-Za-z0-9_.])android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)([^A-Za-z0-9_.]|$)" <<< "$permissions"; then
+              echo "::error::앱에 네트워크 관련 권한이 들어 있습니다: $apk"
+              exit 1
+            fi
+            manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
+            if grep -Fq 'com.google.android.apps.aicore' <<< "$manifest"; then
+              echo "::error::앱에 AICore 연결이 남아 있습니다: $apk"
+              exit 1
+            fi
+            if grep -Fq 'com.google.android.datatransport.runtime.backends.TransportBackendDiscovery' <<< "$manifest"; then
+              echo "::error::앱에 데이터 전송 서비스가 등록되어 있습니다: $apk"
               exit 1
             fi
           done
+          # 인터넷 연결과 금융 알림 접근 서비스를 함께 허용하는 APK가 없어야 합니다.
+          lab=(androidApp/build/outputs/apk/lab/*.apk)
+          test "${#lab[@]}" -gt 0
+          for apk in "${lab[@]}"; do
+            permissions=$("${build_tools}aapt2" dump permissions "$apk")
+            manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
+            grep -Fq "name='android.permission.INTERNET'" <<< "$permissions"
+            grep -Fq "package: io.github.xkg4real.leap.lab" <<< "$permissions"
+            grep -Fq 'android:networkSecurityConfig' <<< "$manifest"
+            if grep -Eq 'BIND_NOTIFICATION_LISTENER_SERVICE|NotificationListenerService|PaymentListener|android[.]permission[.](READ_SMS|WRITE_SMS|RECEIVE_SMS|SEND_SMS|RECEIVE_MMS|RECEIVE_WAP_PUSH)' <<< "$manifest"; then
+              echo "::error::AI Lab에 금융 알림 또는 문자 접근이 포함됐습니다."
+              exit 1
+            fi
+          done
+          # 사용자용 앱에는 자동 감지 리스너만 허용하며 문자 권한과 수집 시험 도구를 허용하지 않습니다.
+          for apk in "${preview[@]}"; do
+            permissions=$("${build_tools}aapt2" dump permissions "$apk")
+            if grep -Eq '(^|[^A-Za-z0-9_.])android[.]permission[.](READ_SMS|WRITE_SMS|RECEIVE_SMS|SEND_SMS|RECEIVE_MMS|RECEIVE_WAP_PUSH)([^A-Za-z0-9_.]|$)' <<< "$permissions"; then
+              echo "::error::체험판에 문자 관련 권한이 들어 있습니다: $apk"
+              exit 1
+            fi
+            manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
+            python3 - "$apk" 3<<< "$manifest" <<'PYTHON'
+          import os, re, sys
+          manifest = os.fdopen(3).read()
+          listeners = []
+          for match in re.finditer(r'^( *)E: service\b.*?(?=^\1E:|^ {0,4}E:|\Z)', manifest, re.M | re.S):
+              service = match[0]
+              if 'android.service.notification.NotificationListenerService' in service or 'BIND_NOTIFICATION_LISTENER_SERVICE' in service:
+                  listeners.append(service)
+          if (len(listeners) != 1 or
+              'io.github.xkg4real.leap.automation.PaymentListener"' not in listeners[0] or
+              'android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"' not in listeners[0] or
+              'android.service.notification.NotificationListenerService"' not in listeners[0] or
+              not re.search(r'android:exported.*?=(?:false|(?:\(type 0x12\))?0x0)\b', listeners[0])):
+              sys.exit(f"::error::결제 자동 감지 서비스 선언과 접근 보호를 확인하세요. {sys.argv[1]}")
+          PYTHON
+          done
+
+          # 매니페스트에서만 숨기고 APK에 수집·내보내기 구현이 남는 경우도 잡는다.
+          python3 - "${preview[@]}" <<'PYTHON'
+          import re
+          import sys
+          import zipfile
+
+          markers = (
+              b"Lio/github/xkg4real/leap/collect/NotificationCollectorService;",
+              b"Lio/github/xkg4real/leap/collect/CollectStore;",
+              b"leap-records.jsonl",
+              b"Lcom/google/mlkit/genai/",
+              b"Lio/github/xkg4real/leap/lab/DemoClient;",
+              b"127.0.0.1:8787",
+          )
+          for apk in sys.argv[1:]:
+              with zipfile.ZipFile(apk) as archive:
+                  dex = [name for name in archive.namelist() if re.fullmatch(r"classes[0-9]*[.]dex", name)]
+                  if not dex:
+                      sys.exit(f"::error::실행 코드를 찾지 못했습니다: {apk}")
+                  for name in dex:
+                      code = archive.read(name)
+                      if any(marker in code for marker in markers):
+                          sys.exit(f"::error::체험판에 수집 시험, AI Lab 또는 ML Kit 생성 모델 코드가 포함됐습니다: {apk} {name}")
+          PYTHON
 
       - name: 서명 키 파일 지우기
         if: always()
@@ -77,6 +168,22 @@ jobs:
         with:
           name: leap-debug-apk
           path: androidApp/build/outputs/apk/debug/*.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: 통합 체험판 APK 보관
+        uses: actions/upload-artifact@v7
+        with:
+          name: leap-preview-apk
+          path: androidApp/build/outputs/apk/preview/*.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: 합성 데이터 전용 AI Lab APK 보관
+        uses: actions/upload-artifact@v7
+        with:
+          name: leap-ai-lab-apk
+          path: androidApp/build/outputs/apk/lab/*.apk
           retention-days: 14
           if-no-files-found: error
 

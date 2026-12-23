@@ -1,0 +1,36 @@
+package io.github.xkg4real.leap.concept
+
+import androidx.compose.runtime.mutableStateOf
+import io.github.xkg4real.leap.automation.BankEvent
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.automation.Payment
+import java.time.LocalDate
+import java.time.YearMonth
+
+// Each navigation entry owns its draft. Keep only editable values, never a receipt, activity or Bundle.
+internal class FormDraft {
+    var bank: BankDraft? = null
+    var expense: ExpenseDraft? = null
+}
+
+internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?) {
+    val planId = plan?.id
+    val kind = mutableStateOf(plan?.kind ?: event?.kind ?: preset ?: BankKind.SALARY)
+    val label = mutableStateOf(plan?.label.orEmpty())
+    val amount = mutableStateOf((plan?.amount ?: event?.amount)?.toString().orEmpty())
+    val day = mutableStateOf((plan?.day ?: event?.let { LocalDate.ofEpochDay(it.day).dayOfMonth })?.toString().orEmpty())
+    val checkedMonth = mutableStateOf(plan?.checkedMonth)
+    val remind = mutableStateOf(plan?.remind ?: false)
+    val deleting = mutableStateOf(false)
+}
+
+internal class ExpenseDraft(id: String, item: Expense?, payment: Payment?) {
+    val selectedId = mutableStateOf(id)
+    val amount = mutableStateOf((payment?.amount ?: item?.amount)?.toString().orEmpty())
+    val day = mutableStateOf((item?.day ?: payment?.let { LocalDate.ofEpochDay(it.day).dayOfMonth })?.toString().orEmpty())
+    val resumeFrom = mutableStateOf<YearMonth?>(null)
+    val remind = mutableStateOf(item?.remind ?: false)
+    val choosing = mutableStateOf(false)
+    val deleting = mutableStateOf(false)
+}

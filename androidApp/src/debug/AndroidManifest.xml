@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:name=".CollectorApplication">
+        <!--
+            알림 접근 서비스. 시스템만 연결할 수 있고, 사용자가 설정에서 허용해야 동작합니다.
+            exported 값은 Android 공식 문서의 선언 예시를 따릅니다.
+        -->
+        <service
+            android:name=".collect.NotificationCollectorService"
+            android:exported="false"
+            android:label="@string/collector_service_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

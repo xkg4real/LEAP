@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.collect
 
 import android.content.Context
+import androidx.core.content.edit
 import io.github.xkg4real.leap.extract.AmountExtractor
 import org.json.JSONException
 import org.json.JSONObject
@@ -61,9 +62,9 @@ class CollectStore private constructor(context: Context) {
         CollectMode.fromCode(prefs.getString(KEY_MODE + packageName, null))
 
     fun setMode(packageName: String, mode: CollectMode?) {
-        val editor = prefs.edit()
-        if (mode == null) editor.remove(KEY_MODE + packageName) else editor.putString(KEY_MODE + packageName, mode.code)
-        editor.apply()
+        prefs.edit {
+            if (mode == null) remove(KEY_MODE + packageName) else putString(KEY_MODE + packageName, mode.code)
+        }
         notifyChanged()
     }
 
@@ -77,13 +78,13 @@ class CollectStore private constructor(context: Context) {
         SenderMatch.parseList(prefs.getString(KEY_SENDERS + packageName, null) ?: "")
 
     fun setSenders(packageName: String, senders: Set<String>) {
-        val editor = prefs.edit()
-        if (senders.isEmpty()) {
-            editor.remove(KEY_SENDERS + packageName)
-        } else {
-            editor.putString(KEY_SENDERS + packageName, senders.joinToString("\n"))
+        prefs.edit {
+            if (senders.isEmpty()) {
+                remove(KEY_SENDERS + packageName)
+            } else {
+                putString(KEY_SENDERS + packageName, senders.joinToString("\n"))
+            }
         }
-        editor.apply()
         notifyChanged()
     }
 
@@ -97,7 +98,7 @@ class CollectStore private constructor(context: Context) {
 
     fun setLabel(packageName: String, label: String) {
         if (prefs.getString(KEY_LABEL + packageName, null) == label) return
-        prefs.edit().putString(KEY_LABEL + packageName, label).apply()
+        prefs.edit { putString(KEY_LABEL + packageName, label) }
         notifyChanged()
     }
 
@@ -224,7 +225,7 @@ class CollectStore private constructor(context: Context) {
         }.toMap()
 
     private fun increment(key: String) {
-        prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
+        prefs.edit { putInt(key, prefs.getInt(key, 0) + 1) }
         notifyChanged()
     }
 

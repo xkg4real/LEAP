@@ -11,6 +11,7 @@ import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.Contract
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.sumByCurrency
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ internal enum class Bank(val id: String, val label: String) {
 
 internal const val MAX_PRICE = 100_000_000L
 internal const val MAX_EXPENSES = 200
+internal const val MAX_NAME = 30
 
 /**
  * One recurring charge. A service used by two accounts is two charges with the same [service].
@@ -67,9 +69,12 @@ internal data class Expense(
     val service: String = id,
     val label: String = "",
     val currency: Currency = Currency.KRW,
+    /** The shop name read from a notification. The user may have given the item another [name]. */
+    val merchant: String = "",
 ) {
     init {
-        if (custom) require(validName(name, 24))
+        if (custom) require(validName(name, MAX_NAME))
+        require(merchant.isEmpty() || custom)
         if (label.isNotEmpty()) require(validName(label, 12))
     }
 
@@ -77,7 +82,7 @@ internal data class Expense(
     val title get() = if (label.isEmpty()) name else "$name · $label"
     val price get() = currency.format(amount)
     fun activeIn(month: YearMonth) = excludedFrom == null || month < excludedFrom
-    fun charge() = SampleCharge(id, name, amount, day, fixed, previous, service, label, currency)
+    fun charge() = SampleCharge(id, name, amount, day, fixed, previous, service, label, currency, merchant)
 
     companion object {
         fun validName(text: String, limit: Int) = text.isNotBlank() && text == text.trim() && text.length <= limit &&
@@ -133,8 +138,9 @@ internal data class ConceptUiState(
     val bills = activeExpenses.filter { it.fixed }.wonTotal()
     val subscriptions = total - bills
 
-    val contracts = expenses.filterNot { it.custom }.map {
-        Contract(it.id, it.service, it.amount, it.day, it.currency, it.activeIn(currentMonth))
+    val contracts = expenses.map {
+        Contract(it.id, if (it.custom) SHOP else it.service, it.amount, it.day, it.currency, it.activeIn(currentMonth),
+            if (it.custom) it.merchant.ifEmpty { it.name } else null)
     }
 }
 

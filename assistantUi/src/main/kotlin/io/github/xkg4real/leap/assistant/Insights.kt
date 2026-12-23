@@ -2,7 +2,7 @@ package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
-import io.github.xkg4real.leap.automation.merchantName
+import io.github.xkg4real.leap.automation.sameShop
 import java.time.LocalDate
 
 // Review possible billing errors before comparing plans. Never add overlapping signals as savings.
@@ -21,7 +21,7 @@ private fun Signal.matchesKind(requested: SignalKind?) =
 fun savingsAdvice(signals: List<Signal>, charges: List<SampleCharge>): String {
     val signal = signals.filter { it.usable() }.minWithOrNull(firstToReview)
     if (signal != null) {
-        val name = merchantName(signal.merchantId)
+        val name = signal.name
         val amount = signal.payment.price
         return when (signal.kind) {
             SignalKind.RECHARGE -> "해지 신청 뒤 $name $amount 알림이 왔어요. 명세서에서 이용 기간을 확인해 보세요."
@@ -57,10 +57,10 @@ private fun Signal.evidence(): String {
             if (previous != null && payment.amount > previous) " · 직전보다 ${payment.currency.format(payment.amount - previous)} 많아요" else ""
         else -> amount
     }
-    return "${date(payment.day)} · ${merchantName(merchantId)} · $detail"
+    return "${date(payment.day)} · $name · $detail"
 }
 
-private fun Signal.link() = AssistantLink.SignalDetail(id, merchantName(merchantId), kind)
+private fun Signal.link() = AssistantLink.SignalDetail(id, name, kind)
 
 // The local classifier rejects unsupported actions before we ever select a notification.
 internal fun insightReply(
@@ -72,6 +72,7 @@ internal fun insightReply(
     hiddenSignals: List<Signal>,
     access: DetectionAccess,
     period: QueryPeriod,
+    shops: List<String> = emptyList(),
 ): Reply? {
     when (access) {
         DetectionAccess.FAILED -> return Reply("감지 기록을 열지 못했어요",
@@ -106,7 +107,7 @@ internal fun insightReply(
     fun matchesScope(signal: Signal): Boolean {
         val id = signal.merchantId
         return signal.usable() && signal.payment.day in days && signal.matchesKind(kind) &&
-            (serviceId == null || serviceId == id) && (billIds.isEmpty() || id in billIds) &&
+            (serviceId == null || serviceId == id) && (shops.isEmpty() || shops.any { sameShop(it, signal.payment.shop) }) && (billIds.isEmpty() || id in billIds) &&
             (!fixedOnly || id in fixedBills.values) && (!subscriptionsOnly || id !in fixedBills.values)
     }
     val matches = signals.filter(::matchesScope).distinctBy { it.id }.sortedWith(firstToReview)

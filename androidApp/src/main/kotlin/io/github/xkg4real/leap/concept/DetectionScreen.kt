@@ -135,6 +135,14 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
         items(signals, key = { "signal-${it.id}" }) { signal ->
             Column { Gap(12); SignalCard(c, signal) }
         }
+        if (payments.isNotEmpty()) item(key = "compare") {
+            Column {
+                Gap(12)
+                Panel(top = 4, bottom = 4) {
+                    LineItem("지난달과 비교", "같은 기간의 결제를 분류별로 보기", icon = "calendar") { c.open(Page.COMPARE) }
+                }
+            }
+        }
         if (missed != null) item(key = "missed") { Column { Gap(12); MissedPanel(missed) } }
         if (c.state.demo || payments.isEmpty()) item(key = "example") {
             Column {
@@ -270,9 +278,9 @@ private fun SignalCard(c: Concept, signal: Signal) {
     Panel(top = 10, bottom = 14) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Note(tag, Modifier.weight(1f), color = if (kind == SignalKind.RECURRING) mint else blue)
-            TextAction("숨기기", accessibilityLabel = "${merchantName(payment.merchantId)} $tag 숨기기") { c.vm.dismiss(signal) }
+            TextAction("숨기기", accessibilityLabel = "${signal.name} $tag 숨기기") { c.vm.dismiss(signal) }
         }
-        LineItem(merchantName(payment.merchantId), date(payment.day), payment.price, icon = payment.merchantId)
+        LineItem(signal.name, date(payment.day), payment.price, icon = payment.merchantId)
         ReceiptOrigin(payment)
         val detail = when (kind) {
             SignalKind.RECHARGE -> {
@@ -289,7 +297,8 @@ private fun SignalCard(c: Concept, signal: Signal) {
             }
             SignalKind.RECURRING -> {
                 val prior = signal.previousAmount
-                "한 달 간격으로 ${signal.count}회 승인 알림이 왔어요. 매달 나가는 돈인지 확인해 보세요." +
+                (if (payment.merchantId == SHOP && tracked == null) "매달 비슷한 날짜에 같은 금액이 ${signal.count}회 결제됐어요. 우연히 반복된 구매일 수도 있으니 정기결제인지 확인해 보세요."
+                    else "한 달 간격으로 ${signal.count}회 승인 알림이 왔어요. 매달 나가는 돈인지 확인해 보세요.") +
                     if (prior != null && payment.amount > prior) "\n직전 ${payment.currency.format(prior)}보다 ${payment.currency.format(payment.amount - prior)} 많아요." else ""
             }
         }
@@ -399,7 +408,7 @@ internal fun DetectionSettings(c: Concept) {
                 ToggleRow(label, null, source in data.sources) { control.select(source, it) }
             }
             Rule()
-            ToggleRow("일반 결제처도 기록", "알림에 명시된 가맹점명이나 알려진 상점, 결제 경로를 기기에 저장해요. 구독으로 등록하지 않아요.",
+            ToggleRow("일반 결제처도 기록", "알림에 명시된 가맹점명이나 알려진 상점, 결제 경로를 기기에 저장해요. 매달 비슷한 날짜에 같은 금액이 세 번 결제되면 정기결제 후보로 보여 드려요.",
                 data.includeShops) { control.includeShops(it) }
             Rule()
             LineItem("은행 입출금 알림", "별도 선택 · ${data.bankApps.size}개", icon = "bank") {

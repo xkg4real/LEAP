@@ -5,7 +5,9 @@ import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.automation.Payment
+import io.github.xkg4real.leap.automation.SHOP
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -27,8 +29,10 @@ internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?) 
 }
 
 internal class ExpenseDraft(service: String, item: Expense?, payment: Payment?) {
-    val service = mutableStateOf(item?.service ?: service)
-    val name = mutableStateOf(item?.name.orEmpty())
+    val service = mutableStateOf(item?.service ?: if (service == SHOP) CUSTOM_SERVICE else service)
+    // Keep the shop name even if the user renames the item. Later charges are matched by it.
+    val merchant = item?.merchant ?: payment?.shop.orEmpty()
+    val name = mutableStateOf(item?.name ?: payment?.shop.orEmpty())
     val fixed = mutableStateOf(item?.fixed ?: false)
     val label = mutableStateOf(item?.label.orEmpty())
     val currency = mutableStateOf(payment?.currency ?: item?.currency ?: Currency.KRW)

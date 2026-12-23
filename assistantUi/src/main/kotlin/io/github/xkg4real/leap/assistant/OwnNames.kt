@@ -19,7 +19,7 @@ internal class OwnNames(private val charges: List<SampleCharge>) {
     val items: List<String> = custom.map { it.first }.distinct().sortedByDescending { it.length }
     val spoken: List<String> = (custom + labels).map { it.first }.distinct()
 
-    class Mention(val names: List<String>, private val chosen: Set<String>, private val labelled: Set<String>) {
+    class Mention(val names: List<String>, val merchants: List<String>, private val chosen: Set<String>, private val labelled: Set<String>) {
         fun select(items: List<SampleCharge>): List<SampleCharge> {
             val named = if (names.isEmpty()) items else items.filter { it.id in chosen }
             val matching = named.filter { it.id in labelled }
@@ -31,7 +31,7 @@ internal class OwnNames(private val charges: List<SampleCharge>) {
         var rest = text
         val found = items.filter { key -> (key in rest).also { if (it) rest = rest.replace(key, " ") } }
         val chosen = custom.filter { it.first in found }.map { it.second }
-        return Mention(chosen.map { it.name }.distinct(), chosen.map { it.id }.toSet(),
+        return Mention(chosen.map { it.name }.distinct(), chosen.map { it.merchant.ifEmpty { it.name } }, chosen.map { it.id }.toSet(),
             labels.filter { it.first in rest }.map { it.second.id }.toSet())
     }
 

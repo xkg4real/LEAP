@@ -28,6 +28,7 @@ sealed interface AssistantLink {
     data object Monthly : AssistantLink
     data object BankPlans : AssistantLink
     data object Goals : AssistantLink
+    data object Compare : AssistantLink
     data class CheckSchedule(val forGoal: Boolean) : AssistantLink
     data object Fixed : AssistantLink
     data object Subscriptions : AssistantLink
@@ -67,6 +68,8 @@ data class SampleCharge(
     val service: String = id,
     val label: String = "",
     val currency: Currency = Currency.KRW,
+    /** The shop name in payment notifications when it differs from [name]. Only for [CUSTOM_SERVICE]. */
+    val merchant: String = "",
 ) {
     val title get() = if (label.isEmpty()) name else "$name · $label"
     internal val price get() = currency.format(amount)
@@ -149,6 +152,10 @@ internal class Assistant(
             AssistantLink.Goals)
         if (scope == AssistantScope.ALL || scope == AssistantScope.EXPENSE) {
             receiptReply(text, receipts, access, now)?.let { return it }
+            // The walkthrough without notifications still compares the previous amounts in its sample.
+            if (samples != null && !(demo && receipts.isEmpty())) {
+                compareReply(text, receipts, samples, names, access, now)?.let { return it }
+            }
         }
         if (samples != null) planReply(text, samples, bankPlans)?.let { return it }
         if (scope == AssistantScope.ALL) bankReply(text, now, bankPlans)?.let { return it }
@@ -184,9 +191,9 @@ internal class Assistant(
                 "지원하는 서비스 이름이나 고정비 항목을 확인해 주세요. 전체 금액은 ‘이번 달 정기지출 합계’로 물어보세요.")
             if (own.names.isNotEmpty() && intent == QuestionIntent.CANCEL) return Reply("결제처에서 해지 방법을 확인해 주세요",
                 "직접 추가한 항목은 해지 안내가 없어요. 영수증에 적힌 결제처에 문의해 주세요.", AssistantLink.Subscriptions)
-            if (own.names.isNotEmpty() && (detection || intent in listOf(QuestionIntent.INQUIRY, QuestionIntent.REVIEW))) {
-                return Reply("직접 추가한 항목은 감지하지 않아요",
-                    "등록한 금액과 날짜만 알려드려요. 실제 청구 내역은 명세서에서 확인해 주세요.", AssistantLink.Monthly)
+            if (own.names.isNotEmpty() && !detection && intent in listOf(QuestionIntent.INQUIRY, QuestionIntent.REVIEW)) {
+                return Reply("직접 추가한 항목은 해지 기록이 없어요",
+                    "등록한 금액과 날짜, 저장한 결제 알림만 알려드려요. 실제 청구 내역은 명세서에서 확인해 주세요.", AssistantLink.Monthly)
             }
             if (duplicate && recharge) return Reply("어떤 결제인지 알려주세요", "중복 결제와 해지 후 재청구를 나눠서 물어보세요.")
             if (intent == QuestionIntent.INQUIRY && draft && !duplicate && !recharge) {
@@ -199,7 +206,7 @@ internal class Assistant(
         val selected = records.filter { id == null || it.serviceId == id }.forReview(today)
         val hasDetection = signals.isNotEmpty() || hiddenSignals.isNotEmpty() || (!demo && samples != null)
         if (hasDetection && (detection || intent == QuestionIntent.SAVINGS)) {
-            insightReply(intent, text, id, now, signals, hiddenSignals, access, period)?.let { return it }
+            insightReply(intent, text, id, now, signals, hiddenSignals, access, period, own.merchants)?.let { return it }
         }
         return when (intent) {
             QuestionIntent.HELP -> Reply("기록한 일정에 관해 물어보세요", when {

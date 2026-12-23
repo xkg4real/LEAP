@@ -12,6 +12,7 @@ object PaymentDetector {
     private const val SMALL_CHANGE_PERCENT = 5L
     private const val MAX_ACCOUNTS = 3
     private const val NEAR_DAYS = 5
+    private const val SAME_DAY = 3
     private val merchants = subscriptionServices.map { it.id }.toSet() + setOf("mobile", "power", "insurance")
     // 전기요금은 사용량에 따라 달마다 달라진다. 늘어난 금액을 요금 인상으로 부르지 않는다.
     private val metered = setOf("power")
@@ -22,12 +23,13 @@ object PaymentDetector {
     fun detect(
         payments: List<Payment>, records: List<FollowUp>, today: Long, contracts: List<Contract> = emptyList(),
     ): List<Signal> {
-        val groups = payments.filter {
-            it.merchantId in merchants && it.id.isNotBlank() && it.amount in 1..100_000_000 &&
-                it.day in today - 89..today && it.atMillis >= 0
+        val (known, shops) = payments.filter {
+            (it.merchantId in merchants || it.merchantId == SHOP && it.shop != null) && it.id.isNotBlank() &&
+                it.amount in 1..100_000_000 && it.day in today - 89..today && it.atMillis >= 0
         }.sortedWith(chronological)
             .distinctBy { it.id to it.cancelled }
-            .groupBy { it.merchantId to it.currency }
+            .partition { it.merchantId != SHOP }
+        val groups = known.groupBy { it.merchantId to it.currency }
 
         val signals = groups.flatMap { (key, receipts) ->
             val (merchant, currency) = key
@@ -44,8 +46,70 @@ object PaymentDetector {
             (listOfNotNull(recharge(recent, reviews, registered), duplicate(charges, registered, today)) +
                 unregistered(cycles, registered)).distinctBy { it.payment.id }
         }
-        return signals.sortedWith(compareBy<Signal> { it.kind }.thenByDescending { it.payment.atMillis }.thenBy { it.id })
+        val found = signals + withoutMirrors(shops).groupBy { shopKey(it.shop.orEmpty()) to it.currency }
+            .flatMap { (_, receipts) -> atShop(receipts, contracts, today) }
+        return found.sortedWith(compareBy<Signal> { it.kind }.thenByDescending { it.payment.atMillis }.thenBy { it.id })
     }
+
+    /**
+     * 목록에 없는 결제처. 등록한 항목이면 구독과 똑같이 살핀다. 등록하지 않았다면 상점에서 두 번 사는 일이 흔하므로
+     * 같은 금액이 한 달 간격으로 세 번 이상 이어지고 그 상점의 다른 결제가 없을 때만 정기 후보로 본다.
+     */
+    private fun atShop(receipts: List<Payment>, contracts: List<Contract>, today: Long): List<Signal> {
+        val charges = outstanding(receipts)
+        val latest = charges.lastOrNull() ?: return emptyList()
+        if (receipts.any { !it.cancelled && it.day - latest.day >= 27 }) return emptyList()
+        val registered = contracts.filter {
+            it.merchantId == SHOP && it.currency == latest.currency && sameShop(it.shop.orEmpty(), latest.shop)
+        }
+        if (registered.isEmpty()) {
+            val steady = charges.size >= 3 && charges.all { it.amount == latest.amount } &&
+                charges.zipWithNext().all { (before, after) -> monthApart(before, after) } &&
+                // 자동 결제는 휴일에 밀려도 날짜가 거의 같다. 우연히 비슷한 간격으로 들른 상점을 줄인다.
+                charges.all { a -> charges.all { b -> dayGap(dayOfMonth(a.day), dayOfMonth(b.day)) <= SAME_DAY } }
+            return if (steady) listOfNotNull(monthly(charges, today)) else emptyList()
+        }
+        return (listOfNotNull(duplicate(charges, registered, today)) +
+            unregistered(streams(charges, registered.size).mapNotNull { monthly(it, today) }, registered)).distinctBy { it.payment.id }
+    }
+
+    // 카드 앱과 지갑 앱이 같은 결제를 따로 알리면 상점 이름이 다를 수 있다. 2분 안에 다른 앱이 보낸 같은 금액은 한 건으로 본다.
+    private fun withoutMirrors(receipts: List<Payment>): List<Payment> {
+        fun detail(item: Payment) = if (item.merchantId != SHOP) 2 else if (item.shop != null) 1 else 0
+        val kept = mutableListOf<Payment>()
+        for (item in receipts.sortedWith(chronological)) {
+            val index = kept.indexOfLast {
+                it.amount == item.amount && it.currency == item.currency && it.cancelled == item.cancelled &&
+                    it.source != null && item.source != null && it.source != item.source && item.atMillis - it.atMillis <= MIRROR_MS
+            }
+            if (index < 0) kept += item
+            else if (detail(item) > detail(kept[index])) kept[index] = item
+        }
+        return kept
+    }
+
+    /** 합계를 낼 결제. 여러 앱이 함께 알린 결제는 한 번만 세고, 취소는 원래 승인에서 뺀다. */
+    fun settled(payments: List<Payment>): List<Payment> {
+        fun key(item: Payment) = Triple(item.merchantId, item.shop?.let(::shopKey), item.currency)
+        val charges = mutableListOf<Payment>()
+        val lastSeen = mutableMapOf<Pair<Any, Long>, Payment>()
+        for (item in withoutMirrors(payments.distinctBy { it.id to it.cancelled })) {
+            val prior = lastSeen.put(key(item) to item.amount, item)
+            if (prior != null && prior.cancelled == item.cancelled && item.atMillis - prior.atMillis <= MIRROR_MS) continue
+            if (!item.cancelled) {
+                charges += item
+                continue
+            }
+            fun last(match: (Payment) -> Boolean) = charges.indexOfLast { it.amount == item.amount && it.currency == item.currency && match(it) }
+            val exact = last { key(it) == key(item) }
+            // 취소 알림에 상점 이름이 없으면 금액이 같은 마지막 결제를 취소한 것으로 본다.
+            val index = if (exact >= 0) exact else last { it.isUnnamed() || item.isUnnamed() }
+            if (index >= 0) charges.removeAt(index)
+        }
+        return charges
+    }
+
+    private fun Payment.isUnnamed() = merchantId == SHOP && shop == null
 
     private fun outstanding(receipts: List<Payment>): List<Payment> {
         val lastSeen = mutableMapOf<Long, Payment>()
@@ -112,7 +176,7 @@ object PaymentDetector {
      * 계정을 둘 이상 등록했을 때만 판단한다.
      */
     private fun streams(charges: List<Payment>, registered: Int): List<List<Payment>> {
-        if (charges.size < 2 || gap(charges[charges.lastIndex - 1], charges.last()) in CYCLE) return listOf(charges)
+        if (charges.size < 2 || monthApart(charges[charges.lastIndex - 1], charges.last())) return listOf(charges)
         val left = charges.toMutableList()
         val found = mutableListOf<List<Payment>>()
         fun take(sameAmount: Boolean) {
@@ -120,7 +184,7 @@ object PaymentDetector {
                 if (head !in left) continue
                 val stream = mutableListOf(head)
                 while (true) {
-                    val next = left.filter { gap(it, stream.first()) in CYCLE && it !in stream &&
+                    val next = left.filter { monthApart(it, stream.first()) && it !in stream &&
                         (!sameAmount || it.amount == head.amount) }
                     if (next.isEmpty() || !sameAmount && next.size > 1) break
                     stream.add(0, next.minBy { abs(gap(it, stream.first()) - 30) })
@@ -137,6 +201,11 @@ object PaymentDetector {
     }
 
     private fun gap(before: Payment, after: Payment) = after.day - before.day
+
+    // 2월 결제가 휴일로 밀리면 3월 결제까지 25~26일이다. 날짜가 거의 같을 때만 한 달로 본다.
+    private fun monthApart(before: Payment, after: Payment) = gap(before, after).let {
+        it in CYCLE || it in 25L..26L && dayGap(dayOfMonth(before.day), dayOfMonth(after.day)) <= SAME_DAY
+    }
 
     /** 정기 후보를 등록한 결제와 하나씩 짝짓는다. 금액까지 같으면 이미 관리하는 결제이므로 권하지 않는다. */
     private fun unregistered(cycles: List<Signal>, registered: List<Contract>): List<Signal> {
@@ -181,7 +250,7 @@ object PaymentDetector {
         if (charges.size < 2 || charges.last().day < today - 33) return null
         // 최신 승인부터 연속한 간격만 센다. 월말과 2월은 날짜 숫자가 달라질 수 있다.
         var first = charges.lastIndex
-        while (first > 0 && gap(charges[first - 1], charges[first]) in CYCLE) first--
+        while (first > 0 && monthApart(charges[first - 1], charges[first])) first--
         val count = charges.size - first
         if (count < 2) return null
         val latest = charges.last()

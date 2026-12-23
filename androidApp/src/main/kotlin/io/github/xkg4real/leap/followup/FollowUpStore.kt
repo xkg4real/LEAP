@@ -128,7 +128,8 @@ internal object FollowUpStore {
                 excludedFrom = if (entry.has("excludedFrom")) YearMonth.parse(entry.getString("excludedFrom")) else null,
                 service = if (entry.has("service")) entry.getString("service") else id,
                 label = if (entry.has("label")) entry.getString("label") else "",
-                currency = if (entry.has("currency")) Currency.valueOf(entry.getString("currency")) else Currency.KRW)
+                currency = if (entry.has("currency")) Currency.valueOf(entry.getString("currency")) else Currency.KRW,
+                merchant = if (entry.has("merchant")) entry.getString("merchant") else "")
         }
         val records = List(entries.length()) { index ->
             val entry = entries.getJSONObject(index)
@@ -200,7 +201,7 @@ internal object FollowUpStore {
                 .put("day", item.day).put("fixed", item.fixed).put("remind", item.remind)
                 .put("excludedFrom", item.excludedFrom?.toString())
                 .put("service", item.service.takeIf { it != item.id })
-                .put("label", item.label.ifEmpty { null })
+                .put("label", item.label.ifEmpty { null }).put("merchant", item.merchant.ifEmpty { null })
                 .put("currency", item.currency.name.takeIf { item.currency != Currency.KRW }))
         }
         val plans = JSONArray()

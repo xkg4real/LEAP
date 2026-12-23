@@ -143,6 +143,9 @@ class PaymentDetectorTest {
             val signals = detect(first, pay("b", gap), today = gap)
             assertEquals(gap in 27..34, signals.isNotEmpty(), "gap = $gap")
         }
+        // 2월 12일(설 연휴로 밀림)과 3월 10일은 26일 간격이지만 같은 날짜의 결제다. 1월 5일과 31일은 아니다.
+        assertEquals(1, detect(pay("feb", 12), pay("mar", 38), today = 38).size)
+        assertTrue(detect(pay("jan5", -26), first, today = 0).isEmpty())
         assertTrue(detect(first, pay("intervening", 15), pay("b", 30, 20_000)).isEmpty())
         assertTrue(detect(first, pay("b", 28), pay("c", 30)).isEmpty())
     }

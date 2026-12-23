@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
-import io.github.xkg4real.leap.automation.merchantName
 import java.util.UUID
 
 internal enum class Priority { BILLING, DUE, LIMIT, REVIEW, PLAN }
@@ -46,7 +45,7 @@ internal fun ConceptUiState.ideas(
         if (signal.reviewId != null) continue
         val payment = signal.payment
         val amount = payment.price
-        val name = merchantName(signal.merchantId)
+        val name = signal.name
         val (reason, action) = when (signal.kind) {
             SignalKind.RECHARGE -> "해지 신청 뒤 $amount 승인 알림" to "내역 확인"
             SignalKind.DUPLICATE -> "24시간 안에 $amount 승인 알림 2건" to "중복 확인"

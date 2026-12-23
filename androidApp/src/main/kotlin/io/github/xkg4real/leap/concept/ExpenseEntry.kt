@@ -80,7 +80,7 @@ internal fun ExpenseEntry(c: Concept) {
     val fullTitle = if (tag.isEmpty()) title else "$title · $tag"
     val nameProblem = when {
         !custom || name.isEmpty() -> null
-        !Expense.validName(title, 24) -> "24자 이내로 입력해 주세요. 계좌나 카드번호는 적지 마세요."
+        !Expense.validName(title, MAX_NAME) -> "${MAX_NAME}자 이내로 입력해 주세요. 계좌나 카드번호는 적지 마세요."
         others.any { it.title == fullTitle } -> "같은 이름의 정기지출이 있어요."
         else -> null
     }
@@ -210,6 +210,7 @@ internal fun ExpenseEntry(c: Concept) {
             val expense = Expense(
                 id, title, amount, day, fixed = if (custom) fixed else choice?.fixed ?: fixed, remind = remind,
                 excludedFrom = if (resume) null else excluded, service = service, label = tag, currency = currency,
+                merchant = if (custom) draft.merchant else "",
             )
             c.vm.saveExpense(expense) {
                 c.back()

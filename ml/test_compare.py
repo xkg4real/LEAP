@@ -16,7 +16,7 @@ else:
     import vendors as v
 
 ROUTE = {"intent": "INQUIRY", "service": "none", "period": "none"}
-SECRET = "secret-test-key"
+SECRET = "sk-test-0123456789abcdefghij"
 
 
 def reply(key, text, tokens=(1000, 20)):
@@ -119,6 +119,28 @@ class VendorTest(unittest.TestCase):
             with self.assertRaises(v.VendorError) as caught:
                 ask("small", fail)
             self.assertEqual((len(calls), caught.exception.billed), (1, billed))
+
+    def test_an_exhausted_limit_stops_the_vendor_instead_of_retrying_every_question(self):
+        def send(*a):
+            raise http_error(429)
+        with self.assertRaises(v.VendorError) as caught:
+            ask("luna", send)
+        self.assertTrue(caught.exception.fatal)
+
+    def test_paste_mistakes_are_named_without_showing_the_key(self):
+        luna, haiku, gemini = (v.MODELS[k] for k in ("luna", "haiku", "gemini"))
+        claude = "sk-ant-api03-0123456789abcdefghij"
+        for model, key in ((luna, SECRET), (haiku, claude), (gemini, "AQ.0123456789abcdefghij")):
+            self.assertEqual(v.key_problem(model, key), "", model.name)
+        for model, key, reason in (
+            (luna, "\x16", "보이지 않는"), (luna, SECRET + " x", "공백"), (luna, f'"{SECRET}"', "따옴표"),
+            (luna, SECRET * 2, "두 번"), (luna, "sk-short", "짧음"), (luna, claude, "GPT-6 Luna 키가 아님"),
+            (haiku, SECRET, "Claude Haiku 5.5 키가 아님"), (haiku, claude.replace("api03", "admin01"), "관리자용"),
+            (gemini, "$env:GEMINI_API_KEY=Read-Host", "명령어"),
+        ):
+            problem = v.key_problem(model, key)
+            self.assertIn(reason, problem)
+            self.assertNotIn("0123456789", problem)
 
     def test_redirects_are_not_followed(self):
         self.assertIsNone(v._NoRedirect().redirect_request(None, None, 302, "", {}, "https://other.invalid"))
@@ -262,6 +284,32 @@ class RunTest(unittest.TestCase):
         self.assertNotIn("모의 결과", files["report.md"])
         self.assertIn("제품에 넣었을 때", files["report.md"])
         self.assertEqual(len(files["responses.jsonl"].splitlines()), 80)
+
+    def test_a_run_without_answers_is_not_reported_as_a_score(self):
+        def denied(*a):
+            raise v.VendorError("HTTP 401: 키가 잘못됐거나 폐기됨", fatal=True)
+        code, out, files = self.command("--live", environ={"OPENAI_API_KEY": SECRET}, ask=denied)
+        self.assertEqual((code, files), (1, {}))
+        self.assertIn("GPT-6 Luna: 응답 없음 · HTTP 401", out)
+        self.assertIn("보고서를 만들지 않았습니다", out)
+
+    def test_a_vendor_without_answers_is_left_out_of_the_ranking(self):
+        def mixed(model, *a):
+            if model.key == "gemini":
+                raise v.VendorError("HTTP 402: API 크레딧이 없음", fatal=True)
+            return self.answer()
+        code, _, files = self.command("--live", environ={"OPENAI_API_KEY": SECRET, "GEMINI_API_KEY": SECRET}, ask=mixed)
+        report = files["report.md"]
+        self.assertEqual(code, 0)
+        self.assertNotIn("| Gemini", report)
+        self.assertNotIn("Gemini", files["alone.svg"])
+        self.assertIn("비교에서 뺀 모델: Gemini 3.5 Flash-Lite", report)
+
+    def test_a_malformed_key_is_never_sent(self):
+        code, out, _ = self.command("--live", environ={"ANTHROPIC_API_KEY": SECRET})
+        self.assertEqual(code, 2)
+        self.assertIn("확인 필요", out)
+        self.assertNotIn(SECRET, out)
 
     def test_mock_report_is_labelled(self):
         code, _, files = self.command("--mock", "--limit", "5")

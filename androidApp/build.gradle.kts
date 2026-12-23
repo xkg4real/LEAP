@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.xkg4real.leap"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.0.1"
+        versionCode = 12
+        versionName = "0.8.3"
     }
 
     signingConfigs {
@@ -36,6 +36,27 @@ android {
         }
     }
 
+    // 수집 시험 앱의 기록을 보호하기 위해 별도 식별자로 설치한다.
+    buildTypes {
+        // Only this separately installed variant contains the Mistral HTTPS and USB demo transports.
+        create("lab") {
+            applicationIdSuffix = ".lab"
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            matchingFallbacks += "release"
+        }
+        create("preview") {
+            applicationIdSuffix = ".preview"
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            matchingFallbacks += "release"
+        }
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     buildFeatures {
         compose = true
     }
@@ -46,15 +67,28 @@ android {
     }
 }
 
+// Lab is signed for installation without enabling debugging on the device.
+androidComponents {
+    beforeVariants(selector().withBuildType("lab")) { variant ->
+        variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
+    }
+}
+
 tasks.withType<KotlinJvmCompile>().configureEach {
     compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
 }
 
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":assistantUi"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.junit)
+    testImplementation(libs.androidx.compose.test)
 }

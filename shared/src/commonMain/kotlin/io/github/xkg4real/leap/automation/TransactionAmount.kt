@@ -16,17 +16,25 @@ internal val nonReceiptTerms = listOf(
     "외화", "환전",
 )
 // 영문 약어는 낱말로만 찾는다. HOTPLACE의 OTP나 EUROPE의 EUR 때문에 거래를 버리지 않는다.
-private val nonReceiptWords = Regex("(?<![A-Z])(?:OTP|USD|EUR|JPY|CNY|GBP)(?![A-Z])")
+private val foreignCode = Regex("(?<![A-Z])(?:USD|EUR|JPY|CNY|GBP)(?![A-Z])")
+private val oneTimeCode = Regex("(?<![A-Z])OTP(?![A-Z])")
+
+internal fun String.isForeign() = any { it in "\$€¥￥£" } || foreignCode.containsMatchIn(this)
+internal fun String.hasSeveralTransactions() = multipleTransactions.containsMatchIn(this)
+internal fun String.hasOneTimeCode() = oneTimeCode.containsMatchIn(this)
 
 /** 카드·은행 파서에 똑같이 적용한다. 공백을 정리하되 줄이 다른 숫자와 통화는 합치지 않는다. */
 internal fun RawNotification.transactionText(id: String): String? {
-    if (isGroupSummary || isOngoing || sourceApp.isBlank() || id.isBlank() || postedAtEpochMillis < 0) return null
+    if (id.isBlank()) return null
+    return completeText()?.takeUnless { it.isForeign() || it.hasSeveralTransactions() || it.hasOneTimeCode() }
+}
+
+/** 한 알림의 글 전체. 일부만 읽게 되는 알림과 묶음 알림은 null. */
+internal fun RawNotification.completeText(): String? {
+    if (isGroupSummary || isOngoing || sourceApp.isBlank() || postedAtEpochMillis < 0) return null
     // 일부만 읽으면 끝에 있는 실패 사유나 두 번째 거래를 놓칠 수 있다.
     if (listOf(title, text, bigText, subText).any { it != null && it.length > 4096 }) return null
-    val text = searchableText().uppercase().replace(horizontalSpace, " ")
-    if (text.any { it in "\$€¥￥£" } || multipleTransactions.containsMatchIn(text) ||
-        nonReceiptWords.containsMatchIn(text)) return null
-    return text
+    return searchableText().uppercase().replace(horizontalSpace, " ")
 }
 
 internal fun String.compact() = filter { it.isLetterOrDigit() }

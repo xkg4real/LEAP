@@ -4,13 +4,18 @@ import android.app.Application
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.DetectionStore
+import io.github.xkg4real.leap.automation.Miss
+import io.github.xkg4real.leap.automation.MissReason
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.PaymentDetector
 import io.github.xkg4real.leap.automation.PaymentIntake
 import io.github.xkg4real.leap.automation.SignalKind
+import io.github.xkg4real.leap.automation.monthOf
 import io.github.xkg4real.leap.automation.retained
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
+import io.github.xkg4real.leap.concept.AppReading
+import io.github.xkg4real.leap.concept.missSummary
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -149,6 +154,49 @@ class PaymentIntakeTest {
         assertFalse(File(context.noBackupFilesDir, "detection.v1").readBytes().decodeToString().contains("연두커피"))
         DetectionStore.update(context) { it.copy(includeShops = false) }
         assertFalse(PaymentIntake.accept(context, raw.copy(key = "second")))
+    }
+
+    @Test fun unreadPaymentsAreCountedOncePerMessageWithoutKeepingAnyContent() {
+        val raw = receipt().copy(text = "ChatGPT USD 23.45 해외승인")
+        assertFalse(PaymentIntake.accept(context, raw))
+        val revision = DetectionStore.changes.value
+        assertFalse("같은 알림이 다시 오면 세지 않는다", PaymentIntake.accept(context, raw))
+        assertEquals(revision, DetectionStore.changes.value)
+        assertFalse(PaymentIntake.accept(context, raw.copy(key = "second")))
+        assertFalse(PaymentIntake.accept(context, raw.copy(key = "third", text = "넷플릭스 승인 1만 3,500원")))
+        val state = DetectionStore.read(context)
+        val month = monthOf(today)
+        assertEquals(setOf(Miss(month, source, MissReason.FOREIGN, 2), Miss(month, source, MissReason.AMOUNT, 1)), state.misses.toSet())
+        assertTrue(state.payments.isEmpty())
+        val stored = state.toString() + File(context.noBackupFilesDir, "detection.v1").readBytes().decodeToString()
+        for (text in listOf("23.45", "ChatGPT", "chatgpt", "넷플릭스", "3,500", "synthetic-notification-key")) {
+            assertFalse(text, stored.contains(text))
+        }
+        assertTrue(PaymentIntake.accept(context, receipt()))
+        val summary = requireNotNull(DetectionStore.read(context).missSummary(today))
+        assertEquals(3, summary.total)
+        assertEquals(listOf(MissReason.FOREIGN to 2, MissReason.AMOUNT to 1), summary.reasons)
+        assertEquals(listOf(AppReading("KB Pay", read = 1, missed = 3)), summary.apps)
+        DetectionStore.clear(context)
+        assertTrue(DetectionStore.read(context).misses.isEmpty())
+    }
+
+    @Test fun onlySelectedCardAppsAndTheLastThreeMonthsAreCounted() {
+        val foreign = receipt().copy(text = "ChatGPT USD 20 승인")
+        DetectionStore.update(context) { it.copy(sources = emptySet(), bankApps = setOf(bank, shared)) }
+        assertFalse(PaymentIntake.accept(context, foreign.copy(sourceApp = bank)))
+        assertFalse(PaymentIntake.accept(context, foreign.copy(sourceApp = shared)))
+        DetectionStore.update(context) { it.copy(sources = setOf(shared)) }
+        // One message read as a bank transfer is not an unread card payment.
+        assertTrue(PaymentIntake.accept(context, foreign.copy(sourceApp = shared, key = "transfer", text = "자동이체 500,000원")))
+        assertFalse(PaymentIntake.accept(context, foreign.copy(sourceApp = shared, key = "shop", text = "새봄카페 USD 5 승인")))
+        assertTrue(DetectionStore.read(context).misses.isEmpty())
+
+        val months = (0L..3L).map { monthOf(now.toLocalDate().withDayOfMonth(1).minusMonths(it).toEpochDay()) }
+        val kept = DetectionStore.read(context).copy(misses = months.map { Miss(it, shared, MissReason.SHOP, 1) }).retained(today)
+        assertEquals(months.take(3), kept.misses.map { it.month })
+        assertEquals("지난달 건수는 이번 달에 섞지 않는다", 1, kept.missSummary(today)?.total)
+        assertNull(kept.copy(misses = kept.misses.drop(1)).missSummary(today))
     }
 
     @Test fun replayKeepsOnlyOneNormalizedPaymentAndNoPlaintext() {

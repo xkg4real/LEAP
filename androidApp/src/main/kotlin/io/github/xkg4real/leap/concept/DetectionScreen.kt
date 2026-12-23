@@ -106,6 +106,7 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
     val readable = access != DetectionAccess.FAILED && access != DetectionAccess.LOADING
     val target = c.route.id
     val payments = remember(journal.payments) { journal.payments.sortedByDescending { it.atMillis } }
+    val missed = remember(journal, c.state.today) { if (c.state.demo) null else journal.missSummary(c.state.today) }
     LazyColumn(modifier.testTag("detection-feed"), contentPadding = PaddingValues(top = 6.dp, bottom = 18.dp)) {
         item(key = "summary") {
             Column {
@@ -135,6 +136,7 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
         items(signals, key = { "signal-${it.id}" }) { signal ->
             Column { Gap(12); SignalCard(c, signal) }
         }
+        if (missed != null) item(key = "missed") { Column { Gap(12); MissedPanel(missed) } }
         if (c.state.demo || payments.isEmpty()) item(key = "example") {
             Column {
                 Gap(16)
@@ -227,6 +229,32 @@ private fun DetectionHeader(c: Concept, access: DetectionAccess) {
             Gap(8)
             Note("일부 알림을 처리하지 못했어요. 명세서도 함께 확인해 주세요.", color = danger)
         }
+    }
+}
+
+@Composable
+private fun MissedPanel(summary: MissSummary) {
+    var byApp by rememberSaveable { mutableStateOf(false) }
+    Panel(bottom = 8) {
+        Section("이번 달 읽지 못한 결제 알림 ${summary.total}건")
+        Gap(8)
+        for ((reason, count) in summary.reasons) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).semantics(mergeDescendants = true) {}) {
+                Note(reason.label, Modifier.weight(1f), color = ink)
+                Gap(12)
+                Note("${count}건", color = ink)
+            }
+        }
+        Gap(8)
+        Note("확인할 결제를 찾을 때 빠진 알림이에요. 명세서도 함께 확인해 주세요. 알림 내용은 남기지 않고 앱과 이유별 건수만 기록해요.")
+        if (byApp) {
+            Gap(8)
+            for (app in summary.apps) {
+                Rule()
+                LineItem(app.name, "읽은 결제 ${app.read}건", value = "못 읽음 ${app.missed}건")
+            }
+        }
+        TextAction(if (byApp) "접기" else "앱별로 보기") { byApp = !byApp }
     }
 }
 
@@ -389,6 +417,10 @@ internal fun DetectionSettings(c: Concept) {
             Gap(8)
             Note("결제와 입출금 내역은 기기에 암호화해 합쳐서 최대 90일·500건 보관해요. 앱 실행과 알림 수신 때 정리해요. 원문은 저장하거나 전송하지 않아요.")
             Gap(8)
+            if (!bank) {
+                Note("결제로 보이지만 읽지 못한 알림은 앱과 이유별 건수만 최근 석 달 동안 보관해요.")
+                Gap(8)
+            }
             Note("Android 알림 접근은 여러 앱에 적용돼요. 감지를 꺼도 기존 기록은 남아요.")
             if (!data.enabled && !bank) {
                 Gap(12)

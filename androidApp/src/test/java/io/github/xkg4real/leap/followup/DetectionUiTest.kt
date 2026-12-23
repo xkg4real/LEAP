@@ -118,6 +118,24 @@ class DetectionUiTest {
         rule.onNodeWithText("가격 인상 의심").assertDoesNotExist()
     }
 
+    @Test fun unreadPaymentsAreShownAsCountsEvenBeforeAnyPaymentIsRead() {
+        tap("결제 자동 감지")
+        await(hasText("감지 설정") and hasClickAction())
+        DetectionStore.update(context) { it.copy(enabled = true, sources = setOf(source)) }
+        val raw = receipt(ZonedDateTime.now().minusMinutes(1), "0").copy(text = "ChatGPT USD 20 승인")
+        assertFalse(PaymentIntake.accept(context, raw))
+        await(hasText("이번 달 읽지 못한 결제 알림 1건"))
+        rule.onNode(hasText("외화 결제") and hasText("1건")).assertExists()
+        rule.onNodeWithText("못 읽음 1건").assertDoesNotExist()
+        findInFeed("앱별로 보기")
+        tap("앱별로 보기")
+        rule.onNodeWithText("못 읽음 1건").assertExists()
+        rule.onNodeWithText("읽은 결제 0건").assertExists()
+        findInFeed("접기")
+        tap("접기")
+        rule.onNodeWithText("못 읽음 1건").assertDoesNotExist()
+    }
+
     @Test fun aLateApprovalKeepsTheOriginalResultUntilTheUserChecksAgain() {
         tap("결제 자동 감지")
         val checked = ZonedDateTime.now().minusMinutes(10)

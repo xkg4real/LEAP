@@ -29,6 +29,20 @@ enum class PaymentChannel(val label: String, vararg val aliases: String) {
     TOSS_PG("토스페이먼츠", "토스페이먼츠", "TOSS PAYMENTS"),
 }
 
+/**
+ * Why a completed payment could not be read. Only counts per app, month and reason are kept,
+ * never the merchant, the amount or any part of the message.
+ */
+enum class MissReason(val label: String) {
+    FOREIGN("외화 결제"),
+    SEVERAL("여러 건을 묶은 알림"),
+    INSTALLMENT("할부나 부분 결제"),
+    BENEFIT("할인·적립 문구가 섞인 알림"),
+    STATUS("승인·취소가 불분명"),
+    AMOUNT("금액이 불분명"),
+    SHOP("결제처가 불분명"),
+}
+
 enum class SignalKind { RECHARGE, DUPLICATE, INCREASE, RECURRING }
 
 /**

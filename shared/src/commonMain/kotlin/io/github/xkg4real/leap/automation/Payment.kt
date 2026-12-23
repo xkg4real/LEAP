@@ -30,7 +30,25 @@ data class Contract(
     val day: Int,
     val currency: Currency = Currency.KRW,
     val active: Boolean = true,
+    /** 목록에 없는 결제처. 이때 [merchantId]는 [SHOP]이다. */
+    val shop: String? = null,
 )
+
+const val SHOP = "shop"
+
+/** 띄어쓰기와 기호, 회사 표시가 달라도 같은 상점으로 본다. */
+internal fun shopKey(name: String): String =
+    name.uppercase().replace("(주)", "").replace("㈜", "").replace("주식회사", "").filter { it.isLetterOrDigit() }
+
+private val branchName = Regex("[가-힣A-Z0-9]{0,11}점")
+
+/** "한빛헬스장"과 "한빛헬스장 강남점"은 같고 "한빛헬스장PT"는 다르다. */
+fun sameShop(name: String, other: String?): Boolean {
+    if (other == null) return false
+    val (short, long) = listOf(shopKey(name), shopKey(other)).sortedBy { it.length }
+    if (short.isEmpty()) return false
+    return short == long || short.length >= 3 && long.startsWith(short) && branchName.matches(long.removePrefix(short))
+}
 
 enum class PaymentChannel(val label: String, vararg val aliases: String) {
     PLAY("Google Play", "GOOGLE PLAY", "GOOGLEPLAY", "구글 플레이", "구글플레이"),
@@ -75,10 +93,11 @@ data class Signal(
 ) {
     val id get() = "${kind.name}:${payment.id}:${reviewId.orEmpty()}"
     val merchantId get() = payment.merchantId
+    val name get() = payment.displayMerchant
 }
 
 fun merchantName(id: String): String = when (id) {
-    "shop" -> "가맹점 미확인"
+    SHOP -> "가맹점 미확인"
     "mobile" -> "통신비"
     "power" -> "전기요금"
     "insurance" -> "보험료"

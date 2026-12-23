@@ -49,7 +49,8 @@ internal class AssistantContext(
     val label = goal?.first?.let { "목표 · $it" } ?: scope.label
     val prompts = when (scope) {
         AssistantScope.ALL -> emptyList()
-        AssistantScope.EXPENSE -> listOf("이번 달 정기지출 얼마야?", "다음 결제는 언제야?", YEAR_QUESTION, "지출을 줄이려면?")
+        AssistantScope.EXPENSE -> listOf("이번 달 정기지출 얼마야?", "다음 결제는 언제야?", YEAR_QUESTION, "지출을 줄이려면?") +
+            if (receipts.isEmpty()) emptyList() else listOf(COMPARE_QUESTION, TOP_QUESTION)
         AssistantScope.BANK -> (listOf("이번 달 수입·이체 일정 알려줘") + bankPrompts(plans) +
             listOf("이번 달 월급 얼마야?", "정기이체 일정 알려줘")).distinct()
         AssistantScope.SAVINGS -> listOf("이번 달 적금 납입액은 얼마야?", "적금 납입일 알려줘")

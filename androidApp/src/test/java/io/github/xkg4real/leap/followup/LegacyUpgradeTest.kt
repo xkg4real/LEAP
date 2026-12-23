@@ -104,7 +104,7 @@ class LegacyUpgradeTest {
         val before = ledger(5)
         val added = listOf(
             Expense("netflix-2", "넷플릭스", 17_000, 20, service = "netflix", label = "부모님"),
-            Expense("custom-1", "한빛헬스장", 55_000, 25, service = CUSTOM_SERVICE, remind = true),
+            Expense("custom-1", "헬스장", 55_000, 25, service = CUSTOM_SERVICE, remind = true, merchant = "한빛헬스장 강남점"),
             Expense("custom-2", "월세", 700_000, 28, fixed = true, service = CUSTOM_SERVICE),
             Expense("chatgpt-2", "ChatGPT", 2_000, 27, service = "chatgpt", label = "업무용", currency = Currency.USD),
         )
@@ -159,10 +159,11 @@ class LegacyUpgradeTest {
     }
 
     @Test fun invalidNamesAndDuplicateIdsNeverReachTheFile() {
-        for (bad in listOf("", " 헬스장", "가".repeat(25), "카드 1234567", "줄\n바꿈")) {
+        for (bad in listOf("", " 헬스장", "가".repeat(MAX_NAME + 1), "카드 1234567", "줄\n바꿈")) {
             assertThrows(bad, IllegalArgumentException::class.java) { Expense("c", bad, 1_000, 1, service = CUSTOM_SERVICE) }
         }
         assertThrows(IllegalArgumentException::class.java) { Expense("n", "넷플릭스", 1_000, 1, label = "가".repeat(13)) }
+        assertThrows(IllegalArgumentException::class.java) { Expense("netflix", "넷플릭스", 1_000, 1, merchant = "새봄마트") }
         val gym = Expense("c", "헬스장", 1_000, 1, service = CUSTOM_SERVICE)
         assertThrows(IllegalArgumentException::class.java) { Ledger(emptyList(), listOf(gym, gym.copy(name = "수영장"))) }
         assertThrows(IllegalArgumentException::class.java) { Ledger(emptyList(), listOf(gym.copy(amount = MAX_PRICE + 1))) }

@@ -419,6 +419,12 @@ internal fun Monthly(c: Concept) {
         Gap(12)
         Schedule(c, if (state.demo) "결제한 내역" else "지난 결제 일정", paid)
     }
+    if (c.vm.journal.payments.isNotEmpty()) {
+        Gap(12)
+        Panel(top = 4, bottom = 4) {
+            LineItem("지난달과 비교", "결제 알림으로 확인한 금액", icon = "calendar") { c.open(Page.COMPARE) }
+        }
+    }
     if (!state.demo) {
         Gap(16)
         AddExpense(c)

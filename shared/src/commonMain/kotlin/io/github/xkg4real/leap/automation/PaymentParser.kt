@@ -113,7 +113,7 @@ object PaymentParser {
                 matches.values.flatten().any { it.endsWith('+') && prefix.endsWith(it) }
             if (!namedPlus) return null
         }
-        return Payment(id, merchant ?: "shop", first.amount, day, raw.postedAtEpochMillis,
+        return Payment(id, merchant ?: SHOP, first.amount, day, raw.postedAtEpochMillis,
             cancelled, channel, shop = shop, currency = first.currency)
     }
 

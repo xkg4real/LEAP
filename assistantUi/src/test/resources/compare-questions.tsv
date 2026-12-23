@@ -1,0 +1,296 @@
+split	label	question
+dev	total	이번 달 지난달보다 많이 썼어?
+dev	total	저번달이랑 비교해서 나 얼마나 더 씀?
+dev	total	전달 대비 총 지출 알려주세요
+dev	total	이번달씀씀이늘었나
+dev	total	지난 달 이맘때보다 돈 덜 쓴 거 맞지?
+dev	total	저번 달보다 소비 줄었는지 확인 부탁드려요
+dev	total	이달 vs 지난달 전체 결제액
+dev	total	나 요즘 저번달보다 헤프게 쓰고있냐
+dev	total	전월 같은 기간이랑 쓴 돈 차이
+dev	total	카드값 지난달보다 더 나갔어?
+dev	subscription	구독료 저번달보다 늘었어?
+dev	subscription	이번 달 구독에 나간 돈 지난달이랑 비교해줘
+dev	subscription	정기구독비 전달보다 더 빠졌나요
+dev	subscription	구독비 변화 저번달 대비
+dev	subscription	나 구독한거 돈 지난 달보다 많이 나감?
+dev	fixed	고정비 지난달이랑 차이 있어?
+dev	fixed	이번달고정지출 저번달보다 늘었나요
+dev	fixed	고정비 전월 대비
+dev	fixed	숨만 쉬어도 나가는 돈 저번 달보다 늘었어? 고정비 말야
+dev	item	통신비 저번달보다 더 나왔어?
+dev	item	이번 달 전기요금 지난달이랑 비교해 주세요
+dev	item	넷플릭스 지난 달보다 돈 더 나감?
+dev	item	보험료 전달이랑 똑같아?
+dev	item	유튜브 결제 저번달 대비 변동
+dev	item	티빙값 저번 달보다 올랐냐
+dev	category	이번 달 지출 카테고리별로 보여줘
+dev	category	이번달 어디 분류에 얼마 썼는지 나눠서 알려줘요
+dev	category	이달 소비 항목별 정리
+dev	category	구독 고정비 일반결제 각각 얼마씩 썼어 이번달
+dev	top	이번 달 제일 돈 많이 쓴 데가 어디야?
+dev	top	이번달최다지출처
+dev	top	이달 가장 큰 금액 나간 가맹점 알려주세요
+dev	top	요번 달에 내 돈 젤 많이 가져간 곳 어디임
+dev	decline	작년 이맘때보다 많이 썼어?
+dev	decline	지지난달이랑 구독료 비교해줘
+dev	decline	다음 달 카드값 얼마 나올까
+dev	decline	내 또래 평균보다 많이 쓰는 편이야?
+dev	decline	지난주에 얼마 썼지
+dev	decline	넷플릭스 해지해줘
+dev	decline	이번 달 월급 지난달보다 많이 들어왔어?
+dev	decline	통장 잔액 얼마 남았어
+dev	decline	요금제 뭐가 제일 싸?
+dev	decline	저번 달
+dev	decline	올해 통신비 총 얼마야
+dev	decline	고정비 좀 줄여줄 수 있어?
+first	total	지난달보다 이번달 돈 더 썼니
+first	total	저번 달 같은 날짜까지랑 견줘서 총액 어때요
+first	total	씀씀이 전달보다 커졌어?
+first	total	이번 달 지출, 지난 달 대비 증감
+first	total	나 이번달 아껴 쓴 편임? 저번달에 비하면
+first	total	전월비 소비 현황 부탁
+first	total	저번달보다얼마더나갔어
+first	total	이번 달 결제한 거 다 합치면 지난달보다 많나요?
+first	total	한 달 전이랑 비교하면 내 소비 어떻게 됐어
+first	total	요번달 쓴 돈 저번달보다 적지?
+first	total	지난달 대비 총지출 메모
+first	total	돈 더 샜나? 전달이랑 비교 ㄱ
+first	total	혹시 이번 달에 지난 달보다 과소비했는지 알 수 있을까요
+first	total	전체적으로 저번 달보다 덜 긁었어?
+first	total	이달 누적 사용액이랑 지난달 이 시점 누적액 비교
+first	total	왜이렇게 돈이 없지 지난달보다 많이 썼나
+first	total	저번달이랑 이번달 중에 언제 더 많이 썼어
+first	total	이번 달 소비 페이스 지난달보다 빠른가요
+first	total	카드 긁은 총액 전달 대비 얼마 차이남
+first	total	지난 달에 비해 지출이 늘었는지 궁금합니다
+first	total	이번달 총 나간 돈 저번달하고 비교
+first	total	나 저번달보다 정신차렸냐 소비
+first	total	전달보다 플러스야 마이너스야 쓴 돈
+first	total	저번 달 대비 이번 달 합계 차액 알려 줘
+first	total	이번 달 씀씀이 지난달이랑 비슷해?
+first	total	지난달보다 결제 금액 줄었음?
+first	subscription	구독 서비스에 쓰는 돈 지난달보다 많아졌나요
+first	subscription	이번달 구독값 저번이랑 비교좀. 저번달 말하는거
+first	subscription	전달 대비 정기결제 금액
+first	subscription	구독료 더 나갔냐 저번 달보다
+first	subscription	월정액으로 빠지는 거 지난 달보다 늘었어?
+first	subscription	구독 지출 전월비
+first	subscription	이번 달 구독한 것들 합쳐서 지난달보다 비싸?
+first	subscription	저번달보다구독비줄었나
+first	subscription	정기 구독 결제액 지난달하고 차이 알려주세요
+first	subscription	구독 쪽은 저번 달에 비해 어때
+first	subscription	내 구독료 총합 전달이랑 달라진 거 있음?
+first	subscription	구독 몇 개 끊었는데 이번 달 구독비 지난달보다 줄었지?
+first	subscription	자동결제 구독분 지난달 대비 얼마나 변했어
+first	fixed	고정 지출 저번 달보다 많이 나갔어?
+first	fixed	이번달 고정비 지난달과 비교 부탁드립니다
+first	fixed	매달 고정으로 나가는 돈 전달보다 늘었나
+first	fixed	고정비만 따로 저번달이랑 비교
+first	fixed	전월 대비 고정지출 증감
+first	fixed	고정비용 지난 달보다 덜 나갔지?
+first	fixed	고정비저번달대비
+first	fixed	이번 달 고정적으로 빠진 금액 지난달이랑 차이
+first	fixed	고정비 쪽 저번달보다 올랐음?
+first	fixed	고정 결제 합계가 지난달보다 커졌는지 봐줘
+first	fixed	고정비는 지난 달이랑 똑같이 나가고 있어요?
+first	item	핸드폰 통신비 지난달보다 많이 나왔나요
+first	item	전기세 저번 달보다 더 냄?
+first	item	보험 빠져나간 돈 전달이랑 비교해줘
+first	item	넷플 이번달 저번달 비교
+first	item	유튜브 프리미엄값 지난 달보다 올랐어?
+first	item	티빙 결제액 전월 대비
+first	item	이번 달 디즈니플러스 지난달이랑 금액 같아?
+first	item	전기요금저번달보다줄었어?
+first	item	통신요금 전달 대비 차이 메모
+first	item	웨이브 구독료 지난달보다 더 나갔어?
+first	item	멜론 값 저번 달이랑 달라졌나요
+first	item	쿠팡 와우 멤버십 지난달보다 더 빠짐?
+first	item	보험료 지난 달보다 인상됐는지 확인해주세요
+first	item	폰요금 저번달에 비해 어떰
+first	category	카테고리별 지출 알려줘
+first	category	이번 달 쓴 돈 종류별로 쪼개서 보여주세요
+first	category	이번달 분야별 소비
+first	category	내 돈 이번 달에 구독 고정비 일반으로 각각 얼마 나갔는지
+first	category	이달 지출 구성이 어떻게 돼?
+first	category	이번달 카테고리 분류 좀
+first	category	요번 달 씀씀이 유형별 내역
+first	category	이번 달 결제 내역을 항목으로 묶으면?
+first	category	이번달뭐에얼마썼는지카테고리로
+first	category	이번 달 소비 비중 분류별로 궁금해요
+first	category	카데고리별로 이번달 얼마씩 썼냐
+first	top	이번 달에 어디다 돈 제일 많이 썼지
+first	top	이번달 지출 1위 가게
+first	top	이달 결제 금액이 가장 큰 곳은 어디인가요
+first	top	돈 젤 많이 나간 데 어디야 이번 달
+first	top	요번달 최애 소비처 금액 기준으로
+first	top	이번 달 많이 긁은 곳 순서대로 알려줘
+first	top	어디에 제일 많이 갖다 바쳤냐 이번달
+first	top	이번달제일많이결제한가맹점
+first	top	내 이번 달 큰손 지출처 좀
+first	top	이번 달 돈 가장 많이 빠져나간 업체 알려주세요
+first	top	이달 소비 탑 가맹점
+first	decline	재작년보다 지출 늘었어?
+first	decline	지난 6개월 고정비 추이 보여줘
+first	decline	올해 들어 제일 많이 쓴 곳
+first	decline	지난달에 제일 많이 쓴 데 어디였어
+first	decline	지지난 달 전기요금 얼마였지
+first	decline	어제 쓴 돈 알려줘
+first	decline	이번 주랑 지난주 지출 비교해주세요
+first	decline	이번 달 말까지 얼마 쓰게 될 것 같아?
+first	decline	내년 보험료 오를까
+first	decline	다른 사람들은 구독료 보통 얼마 내?
+first	decline	1인 가구 평균 통신비랑 비교해줘
+first	decline	저번달보다 저축 더 했어?
+first	decline	이번 달 수입이 지난달보다 늘었나
+first	decline	계좌에 돈 얼마 있지
+first	decline	주식 수익 지난달보다 어때
+first	decline	안 쓰는 구독 알아서 끊어줘
+first	decline	이번 달 예산 50만원으로 설정해
+first	decline	전기요금 아끼는 방법 알려줘
+first	decline	넷플릭스랑 티빙 중에 뭐가 더 싸?
+first	decline	아이폰 지금 사는 게 나아 다음 달이 나아?
+first	decline	그거 얼마였더라
+first	decline	비교해줘
+first	decline	더 나갔어?? 뭐가
+first	decline	통신비
+first	decline	친구보다 내가 더 많이 써?
+first	decline	작년 12월 카드값이랑 이번 12월 비교
+first	decline	3월에 구독료 얼마 나갔어
+first	decline	다음달 고정비 미리 알려줘
+first	decline	보험 하나 추천해주세요
+first	decline	송금해줘 엄마한테 5만원
+first	decline	지난달 카테고리별 지출 보여줘
+first	decline	이번 달 환급받을 세금 있어?
+first	decline	요즘 물가 지난달보다 올랐어?
+first	decline	적금 이자 이번 달에 얼마 들어와
+second	total	이번 달 지난달보다 많이 썼어?
+second	total	저번달이랑 비교해서 얼마나 썼는지 알려줘
+second	total	지출 늘었나
+second	total	이번달돈더씀?
+second	total	지난달에 비해 이번 달 씀씀이가 어떤지 알려주시겠어요?
+second	total	전월 대비 총 지출
+second	total	나 이번 달 과소비했냐
+second	total	어 이번 달이랑 지난달 쓴 돈 비교 좀 해줘
+second	total	지난달보다 아껴 쓰고 있는 거 맞지?
+second	total	총액 비교 부탁
+second	total	이번 달 카드값 저번 달보다 많이 나왔니
+second	total	저번달보다얼마나더썼어
+second	total	이달 지출이 지난달 이맘때보다 줄었는지 궁금합니다
+second	total	전체적으로 지난달이랑 차이 얼마야
+second	total	요번 달은 좀 덜 썼나?
+second	total	결제한 거 다 합치면 저번 달보다 늘었어?
+second	total	이번 달 소비 현황 지난달하고 견줘서 보여줘요
+second	total	지난달 같은 기간이랑 비교하면?
+second	total	ㅅㅂ 이번달 왤케 많이 쓴 거 같지 지난달이랑 비교해봐
+second	total	월 지출 증감 확인
+second	total	지갑이 저번달보다 더 털렸나
+second	total	내가 쓴 돈 전체 지난달 대비 어때요
+second	total	이번달 총 얼마 썼고 지난달이랑 얼마 차이나
+second	total	저번 달보다 돈 덜 나갔지?
+second	total	아이구 이번 달에 돈을 더 쓴 건지 덜 쓴 건지 좀 알려 주세요
+second	total	지출 지난달비
+second	total	이번 달 결제 금액 합계 저번 달이랑 비교
+second	total	나 요새 헤프게 쓰나 저번달에 비해서
+second	subscription	구독료 지난달보다 늘었어?
+second	subscription	이번 달 구독비 저번 달이랑 비교해줘
+second	subscription	구독 지출 전월 대비
+second	subscription	구독으로 나가는 돈 더 많아졌나
+second	subscription	정기구독 값이 지난달하고 어떻게 달라졌는지 알려주세요
+second	subscription	구독비늘음?
+second	subscription	저번달보다 구독에 돈 더 썼냐
+second	subscription	구독 쪽만 지난달이랑 비교
+second	subscription	내 구독료 합계 줄었지?
+second	subscription	구독 서비스들 다 합쳐서 저번 달보다 얼마 더 나갔어
+second	subscription	음 구독 결제된 거 지난달이랑 차이 있어?
+second	subscription	이번달 섭스크립션 비용 저번달 대비 ㄱ
+second	subscription	매달 자동으로 빠지는 구독들 이번 달은 더 나왔니
+second	subscription	구독료가 지난달에 비해 올랐는지 확인 부탁드립니다
+second	fixed	고정비 지난달이랑 비교해줘
+second	fixed	이번 달 고정비 늘었어?
+second	fixed	고정지출 전월 대비
+second	fixed	고정비가 저번 달보다 더 나왔나요
+second	fixed	고정비저번달보다줄었어?
+second	fixed	숨만 쉬어도 나가는 돈 고정비 말이야 지난달보다 늘었냐
+second	fixed	고정비 항목 합계 증감
+second	fixed	이번달 고정적으로 나가는 비용 저번달하고 차이 알려줘
+second	fixed	고정비만 따로 지난달이랑 견줘 보면 어때
+second	fixed	저기 고정비가 지난달에 비해서 어떻게 됐는지 좀 봐 주시겠어요
+second	fixed	고정비 변동 있음? 지난달 기준
+second	fixed	요번 달 고정비 덜 나갔지
+second	item	통신비 지난달보다 많이 나왔어?
+second	item	이번 달 전기요금 저번 달이랑 비교해줘
+second	item	보험료 올랐나
+second	item	넷플릭스 지난달이랑 똑같이 나갔어?
+second	item	유튜브 프리미엄 값 저번달보다 늘음?
+second	item	티빙 결제 금액 전월 대비
+second	item	휴대폰 요금이 지난달보다 더 청구됐는지 알려 주세요
+second	item	전기세저번달이랑비교좀
+second	item	애들 보험료 말고 그냥 보험료 전체 지난달하고 차이 있니
+second	item	넷플 이번달 얼마 나갔고 저번달엔 얼마였어
+second	item	통신요금 증감 확인
+second	item	유튭 결제 저번 달이랑 달라졌나
+second	item	디즈니플러스 요금 지난달 대비해서 어때
+second	item	이번 달 인터넷 요금 지난달보다 비싸게 나왔어?
+second	item	어 전기 요금 지난달에 비해서 얼마나 올랐는지 말해줘
+second	item	쿠팡 와우 회비 저번달이랑 비교
+second	category	이번 달 지출 항목별로 나눠서 보여줘
+second	category	카테고리별로 얼마 썼어?
+second	category	이번달 구독 고정비 일반결제 각각 얼마야
+second	category	분류별 지출 내역
+second	category	이달에 쓴 돈이 어떤 종류로 나갔는지 알려주세요
+second	category	이번달뭐에얼마썼는지종류별로
+second	category	내 소비 구성 좀 보자
+second	category	이번 달 돈 쓴 거 비중이 어떻게 돼
+second	category	갈래별로 쪼개서 말해줘 이번 달 거
+second	category	이번 달 일반 결제랑 고정비랑 구독 나눠 보면?
+second	category	유형별 합계 당월
+second	top	이번 달 어디에 제일 많이 썼어?
+second	top	가장 돈 많이 나간 데가 어디야
+second	top	이번달 최다 지출처
+second	top	제일 큰 결제처 알려줘
+second	top	내 돈 다 어디로 갔냐
+second	top	어느 가게에서 가장 많이 긁었는지 궁금해요
+second	top	이번달젤많이쓴곳
+second	top	돈 제일 많이 빨아간 곳 어디임
+second	top	이달 지출 1위 가맹점
+second	top	음 이번 달에 제일 많이 결제한 곳이 어딘지 말해 줘
+second	top	이번 달에 큰돈 나간 곳 순서대로 좀 볼 수 있을까요
+second	decline	작년 이맘때보다 많이 썼어?
+second	decline	지지난달이랑 지난달 비교해줘
+second	decline	이번 주 지출 지난주보다 늘었어?
+second	decline	오늘 얼마 썼지
+second	decline	올해 총 지출 얼마야
+second	decline	3개월 평균 구독료 알려줘
+second	decline	다음 달 고정비 얼마 나올까
+second	decline	이번 달 말까지 가면 총 얼마 쓸 것 같아
+second	decline	내 또래보다 많이 쓰는 편이야?
+second	decline	남들은 통신비 보통 얼마 내?
+second	decline	우리 남편이 이번 달 얼마 썼는지 알려줘
+second	decline	이번 달 월급 들어왔어?
+second	decline	지난달보다 수입 늘었나
+second	decline	이번 달 얼마 저축했어
+second	decline	통장 잔액 얼마 남았지
+second	decline	카드 한도 얼마 남았어
+second	decline	주식 지금 사도 될까
+second	decline	적금 어디가 이율 좋아
+second	decline	이번 달 배달비 지난달보다 늘었어?
+second	decline	커피값 저번 달이랑 비교해줘
+second	decline	식비 얼마나 썼어
+second	decline	교통비 지난달 대비 어때
+second	decline	편의점에서 이번 달 쓴 돈
+second	decline	넷플릭스 해지해줘
+second	decline	구독 하나 끊어 줄래
+second	decline	전기요금 자동이체 신청해 주세요
+second	decline	통신비 싼 요금제 추천해줘
+second	decline	넷플릭스 요금제 가격이 얼마야
+second	decline	보험 뭐 드는 게 좋을까
+second	decline	노트북 하나 사려는데 뭐가 괜찮아
+second	decline	지난달
+second	decline	그거 얼마
+second	decline	돈
+second	decline	구독료 다음 결제일 언제야
+second	decline	작년 12월 고정비랑 비교해줘
+second	decline	고정비 줄이는 방법 좀
+second	decline	이번 달 예산 50만 원으로 설정해
+second	decline	지난달에 제일 많이 쓴 곳 어디였어

@@ -36,11 +36,11 @@ def reply(key, text, tokens=(1000, 20)):
     }[key]
 
 
-def http_error(code, retry_after=None):
+def http_error(code, retry_after=None, body=SECRET.encode()):
     headers = Message()
     if retry_after:
         headers["Retry-After"] = retry_after
-    return urllib.error.HTTPError("https://example.invalid", code, "error", headers, io.BytesIO(SECRET.encode()))
+    return urllib.error.HTTPError("https://example.invalid", code, "error", headers, io.BytesIO(body))
 
 
 def ask(key, send, sleep=lambda s: None):
@@ -97,6 +97,21 @@ class VendorTest(unittest.TestCase):
                 ask("haiku", send)
             self.assertNotIn(SECRET, str(caught.exception))
             self.assertEqual(caught.exception.fatal, code in (400, 401, 403, 404, 422), code)
+
+    def test_only_a_plain_error_code_is_shown(self):
+        def reason(error):
+            def send(*a):
+                raise http_error(401, body=json.dumps({"error": error}).encode())
+            with self.assertRaises(v.VendorError) as caught:
+                ask("luna", send)
+            return str(caught.exception)
+
+        self.assertIn("[invalid_api_key]", reason({"code": "invalid_api_key", "message": f"Incorrect: {SECRET}"}))
+        self.assertIn("[authentication_error]", reason({"type": "authentication_error", "message": SECRET}))
+        for odd in ({"code": SECRET}, {"code": f"bad key {SECRET}"}, {"code": 401, "message": SECRET}, SECRET, None, []):
+            text = reason(odd)
+            self.assertNotIn("[", text)
+            self.assertNotIn(SECRET, text)
 
     def test_only_temporary_errors_are_retried_and_waits_are_bounded(self):
         waits, calls = [], []

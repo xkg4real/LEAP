@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="228" font-family="Pretendard, Malgun Gothic, Apple SD Gothic Neo, sans-serif" font-size="13">
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="16" y="28" font-size="17" fill="#191919">합성 질문 120개를 기기와 외부 모델이 함께 해석한 결과</text>
+<rect x="250" y="46" width="12" height="12" fill="#257de0"/><text x="268" y="57" fill="#191919">맞음</text>
+<rect x="380" y="46" width="12" height="12" fill="#b9bfc6"/><text x="398" y="57" fill="#191919">답하지 않음</text>
+<rect x="510" y="46" width="12" height="12" fill="#ec4647"/><text x="528" y="57" fill="#191919">틀린 답</text>
+<text x="238" y="100" text-anchor="end" fill="#191919">기기 + GPT-6 Luna</text>
+<rect x="250.0" y="84" width="548.7" height="22" fill="#257de0"/>
+<text x="524.3" y="100" text-anchor="middle" fill="#fff">118</text>
+<rect x="800.7" y="84" width="7.3" height="22" fill="#b9bfc6"/>
+<text x="238" y="144" text-anchor="end" fill="#191919">기기 + Claude Haiku 5.5</text>
+<rect x="250.0" y="128" width="544.0" height="22" fill="#257de0"/>
+<text x="522.0" y="144" text-anchor="middle" fill="#fff">117</text>
+<rect x="796.0" y="128" width="2.7" height="22" fill="#b9bfc6"/>
+<rect x="800.7" y="128" width="7.3" height="22" fill="#ec4647"/>
+<text x="238" y="188" text-anchor="end" fill="#191919">기기 내 분류 (현재)</text>
+<rect x="250.0" y="172" width="198.7" height="22" fill="#257de0"/>
+<text x="349.3" y="188" text-anchor="middle" fill="#fff">43</text>
+<rect x="450.7" y="172" width="357.3" height="22" fill="#b9bfc6"/>
+<text x="629.3" y="188" text-anchor="middle" fill="#191919">77</text>
+</svg>

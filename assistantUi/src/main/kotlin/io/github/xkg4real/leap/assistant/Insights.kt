@@ -6,7 +6,7 @@ import io.github.xkg4real.leap.automation.sameShop
 import java.time.LocalDate
 
 // Review possible billing errors before comparing plans. Never add overlapping signals as savings.
-private val priority = listOf(SignalKind.RECHARGE, SignalKind.DUPLICATE, SignalKind.INCREASE, SignalKind.RECURRING)
+private val priority = listOf(SignalKind.RECHARGE, SignalKind.DUPLICATE, SignalKind.SEPARATE, SignalKind.INCREASE, SignalKind.RECURRING)
 private val firstToReview = compareBy<Signal> { priority.indexOf(it.kind) }
     .thenByDescending { it.payment.atMillis }.thenByDescending { it.payment.amount }
 
@@ -26,23 +26,25 @@ fun savingsAdvice(signals: List<Signal>, charges: List<SampleCharge>): String {
         return when (signal.kind) {
             SignalKind.RECHARGE -> "해지 신청 뒤 $name $amount 알림이 왔어요. 명세서에서 이용 기간을 확인해 보세요."
             SignalKind.DUPLICATE -> "$name $amount 알림이 반복됐어요. 명세서에 두 번 청구됐는지 확인해 보세요."
+            SignalKind.SEPARATE -> "다른 요금에 포함된 $name ${amount}이 따로 결제됐어요. 제휴가 끝났거나 두 번 내고 있는지 확인해 보세요."
             SignalKind.INCREASE -> {
                 val old = signal.previousAmount
                 val comparison = if (old != null && old in 1 until signal.payment.amount)
-                    "이전 알림보다 ${signal.payment.currency.format(signal.payment.amount - old)} 높아요." else "이전 청구액과 비교해 보세요."
+                    "${if (signal.earlierMillis == null) "등록한 금액" else "이전 알림"}보다 ${signal.payment.currency.format(signal.payment.amount - old)} 높아요." else "이전 청구액과 비교해 보세요."
                 "$name $amount 알림이 왔어요. $comparison 요금제와 할인 종료일을 확인해 보세요."
             }
             SignalKind.RECURRING -> "$name $amount 정기결제 후보예요. 다음 결제 전에 이용 빈도와 요금제를 비교해 보세요."
         }
     }
-    val largest = charges.bySize().firstOrNull() ?: return "정기지출을 등록하면 금액이 큰 항목부터 살펴볼 수 있어요."
-    return "${largest.title} 월 ${largest.price} 예정이에요. " +
+    val largest = charges.filterNot { it.included }.bySize().firstOrNull() ?: return "정기지출을 등록하면 금액이 큰 항목부터 살펴볼 수 있어요."
+    return "${largest.title} ${largest.rate} 예정이에요. " +
         if (largest.fixed) "계약 조건과 할인 혜택을 확인해 보세요." else "최근 이용 빈도에 맞는 요금제인지 확인해 보세요."
 }
 
 private fun SignalKind.label() = when (this) {
     SignalKind.RECHARGE -> "해지 후 재청구 의심"
     SignalKind.DUPLICATE -> "중복 결제 의심"
+    SignalKind.SEPARATE -> "따로 결제 의심"
     SignalKind.INCREASE -> "가격 인상 의심"
     SignalKind.RECURRING -> "정기결제 후보"
 }
@@ -53,6 +55,7 @@ private fun Signal.evidence(): String {
     val detail = when {
         kind == SignalKind.INCREASE && previous != null -> "${payment.currency.format(previous)} → $amount"
         kind == SignalKind.DUPLICATE -> "$amount · 같은 금액의 알림이 반복됐어요"
+        kind == SignalKind.SEPARATE -> "$amount · 다른 요금에 포함된 구독이에요"
         kind == SignalKind.RECURRING && count > 1 -> "$amount · 알림 ${count}회" +
             if (previous != null && payment.amount > previous) " · 직전보다 ${payment.currency.format(payment.amount - previous)} 많아요" else ""
         else -> amount

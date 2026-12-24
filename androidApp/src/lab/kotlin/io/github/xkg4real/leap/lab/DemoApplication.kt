@@ -1,8 +1,9 @@
 package io.github.xkg4real.leap.lab
 
+import android.app.Activity
 import android.app.Application
-import android.view.WindowManager
-import androidx.activity.compose.LocalActivity
+import android.os.Bundle
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -25,14 +26,39 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.xkg4real.leap.concept.*
+import io.github.xkg4real.leap.outside.LoggedRouter
+import io.github.xkg4real.leap.outside.OutsideAi
+import io.github.xkg4real.leap.outside.SentLog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal class DemoApplication : Application(), SyntheticDemo {
-    @Composable override fun DemoScreen() {
+internal class DemoApplication : Application(), SyntheticDemo, OutsideAi {
+    private val spec by lazy { LabSpec(assets.open("lab.json").bufferedReader().use { it.readText() }) }
+    private val real by lazy { VendorClient(spec) }
+    /** Tests replace the network and nothing else. It is looked up for every request, so none can slip past. */
+    var fake: VendorClient? = null
+    val ai by lazy { LabAi({ fake ?: real }, spec.questions, SystemClock::elapsedRealtime) { LoggedRouter(it, sent) } }
+    override val sent by lazy { SentLog(this) }
+    override val router get() = ai.router
+
+    override fun onCreate() {
+        super.onCreate()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) = ai.onReturn()
+            override fun onActivityStopped(activity: Activity) = ai.onLeave()
+            override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+    }
+
+    @Composable override fun DemoScreen(onAsk: () -> Unit) {
         // Exclude even the text field's internal editor state from navigation and Activity bundles.
         CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-            Trial(remember { DemoClient() })
+            var old by remember { mutableStateOf(false) }
+            if (old) Trial(remember { DemoClient() }) else RouteTrial(ai, spec.models, onAsk) { old = true }
         }
     }
 }
@@ -101,15 +127,7 @@ internal fun Trial(client: DemoClient, mobile: MobileMistral = remember { Mobile
             Mode.PC -> pairing.length == 8
             Mode.LOCAL -> true
         }
-        if (direct) {
-            val window = LocalActivity.current?.window
-            DisposableEffect(window) {
-                val flag = WindowManager.LayoutParams.FLAG_SECURE
-                val restore = window != null && window.attributes.flags and flag == 0
-                if (restore) window.addFlags(flag)
-                onDispose { if (restore) window.clearFlags(flag) }
-            }
-        }
+        if (direct) SecureWindow()
 
         fun clear() {
             job?.cancel()

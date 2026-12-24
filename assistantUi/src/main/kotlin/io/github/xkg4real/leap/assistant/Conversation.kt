@@ -34,6 +34,7 @@ internal sealed class Topic(val label: String, vararg val suggestions: String) {
     data object Goal : Topic("목표", "다음 점검 예약해 줘", "어떻게 계산했어?", "얼마 남았어?")
     data object Expenses : Topic("정기지출", "그중 구독료는?", "고정비는 얼마야?")
     data object Fees : Topic("구독료", "1년이면 얼마야?", "이번 달 구독료 얼마야?")
+    data object Assets : Topic("자산", ASSET_CHANGE_QUESTION, MATURITY_QUESTION, ASSET_QUESTION)
     data class Service(val id: String) : Topic(
         subscriptionServices.first { it.id == id }.name, "해지하면 얼마나 아껴?", "결제일은 언제야?", "해지 방법은?",
     )
@@ -46,6 +47,7 @@ private val amount = Regex("(월|매달|한달|이번달)?((금액|비용|요금
 private val whenDue = Regex("((다음)?(결제일|결제|납입일|날짜|일정)[은는이]?)?(언제(야|지|예요|인가요)?|며칠(이야|이지)?)")
 private val how = Regex("왜|왜그래|계산(식|근거|방법)[은는을]?(알려줘|보여줘)?|어떻게계산(해|했어|했지|했나요|한거야|된거야)")
 private val checkRequest = Regex("(다음)?(목표)?점검(일정)?(을)?(예약|추가)(해줘|해줄래|해주세요)?")
+private val assetChange = Regex("(지난달보다|지난달대비)?(얼마나)?(늘었어|줄었어|변했어)")
 private val annual = Regex("(1년|일년|연간|12개월)(이면|에|은|는|동안)?(얼마(야|지|예요|인가요)?)?")
 internal val namedCharge = Regex("(이번달)?(구독료|요금|결제금액)?[은는이가]?얼마(야|지|죠|인가요|예요)?")
 
@@ -91,6 +93,13 @@ private fun resolve(text: String, previous: Topic?): String? {
             amount.matches(rest) -> "이번 달 구독료 얼마야?"
             else -> null
         }
+        Topic.Assets -> when {
+            assetChange.matches(rest) -> ASSET_CHANGE_QUESTION
+            rest in setOf("만기는", "만기일은") -> MATURITY_QUESTION
+            rest in setOf("대출은", "예금은", "투자는", "적금은", "cma는", "현금은") -> "${rest.dropLast(1)} 잔액 얼마야?"
+            amount.matches(rest) || rest in setOf("전부얼마야", "다합치면", "다합치면얼마야", "대출빼면") -> ASSET_QUESTION
+            else -> null
+        }
         is Topic.Bank -> when {
             amount.matches(rest) || whenDue.matches(rest) || rest in setOf("납입일은", "일정은", "금액은") -> previous.kind.prompt
             else -> null
@@ -124,6 +133,7 @@ private fun Assistant.subject(resolved: String, reply: Reply): Topic? {
     }
     val link = reply.link ?: return null
     if (reply.plan != null) return Topic.Allocation
+    if (link == AssistantLink.Assets) return Topic.Assets
     if (link == AssistantLink.BankPlans) {
         return BankTopic.entries.firstOrNull { it.matches(resolved) }?.let { Topic.Bank(it) }
     }

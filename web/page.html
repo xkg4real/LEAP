@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="LEAP 앱이 이용자의 정보를 다루는 방법">
+@@ROBOTS@@
+<title>@@NAME@@</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='18 18 72 72'%3E%3Crect x='18' y='18' width='72' height='72' rx='16' fill='%23176B59'/%3E%3Cpath fill='%23fff' d='M31,72L48,36L58,36L41,72ZM48,72L65,36L75,36L58,72ZM65,72L70,61L80,61L75,72Z'/%3E%3C/svg%3E">
+<style>
+/* 앱의 화이트 글래스와 다크 색을 그대로 쓴다 (Design.kt). 외부 글꼴이나 스크립트를 부르지 않는다. */
+:root { --back: #eef4fa; --paper: #fff; --ink: #12243b; --soft: #465872; --line: #d4e1ee; --link: #1055bf; --warn: #ae2f44; --brand: #176b59; }
+@media (prefers-color-scheme: dark) {
+  :root { --back: #101114; --paper: #1c1d21; --ink: #f4f5f7; --soft: #a7acb8; --line: #33363c; --link: #75aeff; --warn: #ff7886; }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 24px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--back); color: var(--ink); font: 400 17px/1.75 Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+a { color: var(--link); text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible, .table:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: 4px; }
+.skip { position: absolute; left: 16px; top: -80px; background: var(--paper); padding: 12px 16px; border-radius: 8px; }
+.skip:focus { top: 16px; }
+.page { max-width: 1120px; margin: 0 auto; padding: 40px 24px 96px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+.brand svg { width: 32px; height: 32px; }
+h1 { margin: 56px 0 0; font-size: clamp(34px, 6vw, 56px); line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
+h2 { margin: 0 0 16px; font-size: 24px; line-height: 1.4; font-weight: 700; letter-spacing: -.01em; }
+h2 span { color: var(--soft); font-weight: 500; }
+p, ul, ol { margin: 0 0 16px; }
+ul, ol { padding-left: 22px; }
+li { margin-bottom: 8px; }
+li::marker { color: var(--soft); }
+strong { font-weight: 650; }
+.lead { max-width: 720px; margin-top: 24px; font-size: 18px; }
+.notice { max-width: 720px; margin: 24px 0 0; color: var(--warn); font-weight: 600; }
+.columns { margin-top: 56px; }
+main section { padding: 36px 0 20px; border-top: 1px solid var(--line); }
+nav ol { list-style: none; margin: 0; padding: 0; counter-reset: n; }
+nav li { margin: 0; counter-increment: n; }
+nav a { display: flex; gap: 8px; padding: 6px 0; color: var(--soft); text-decoration: none; font-size: 15px; line-height: 1.5; }
+nav a::before { content: counter(n) "."; min-width: 22px; }
+nav a:hover { color: var(--ink); text-decoration: underline; }
+summary { cursor: pointer; font-weight: 650; padding: 12px 0; }
+.table { margin: 0 0 20px; overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.65; }
+th, td { padding: 14px 16px; text-align: left; vertical-align: top; border-top: 1px solid var(--line); }
+thead th { border-top: 0; color: var(--soft); font-weight: 600; white-space: nowrap; }
+tbody th { font-weight: 650; min-width: 150px; }
+@media (min-width: 1000px) {
+  .columns { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 64px; align-items: start; }
+  nav { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; }
+  nav a { min-height: 0; }
+}
+/* 휴대폰에서는 네 칸짜리 표를 읽을 수 없으므로 앱의 방침 화면처럼 풀어 쓴다. */
+@media (max-width: 720px) {
+  body { font-size: 16px; }
+  .page { padding: 24px 20px 72px; }
+  h1 { margin-top: 40px; }
+  .columns { margin-top: 32px; }
+  nav a { padding: 10px 0; }
+  .table { overflow: visible; background: none; border: 0; border-radius: 0; }
+  table, tbody, tr, tbody th, td { display: block; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  tr { padding: 16px; margin-bottom: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+  tbody th, td { padding: 0; border: 0; }
+  tbody th { font-size: 16px; }
+  td { margin-top: 8px; }
+  td:empty { display: none; }
+  td[data-name]::before { content: attr(data-name); display: block; color: var(--soft); font-size: 13px; font-weight: 600; }
+}
+@media print {
+  body { background: #fff; color: #000; font-size: 11pt; }
+  nav, .skip { display: none; }
+  .columns { display: block; }
+  .table { overflow: visible; }
+  tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">본문으로 가기</a>
+<div class="page">
+<header>
+<div class="brand"><svg viewBox="18 18 72 72" aria-hidden="true"><rect x="18" y="18" width="72" height="72" rx="16" fill="#176b59"/><path fill="#fff" d="M31,72 L48,36 L58,36 L41,72 Z M48,72 L65,36 L75,36 L58,72 Z M65,72 L70,61 L80,61 L75,72 Z"/></svg>LEAP</div>
+<h1>@@HEADING@@</h1>
+@@NOTICE@@
+<div class="lead">@@LEAD@@</div>
+</header>
+<div class="columns">
+<nav aria-label="목차"><details open><summary>목차</summary><ol>@@LINKS@@</ol></details></nav>
+<main id="content">@@BODY@@</main>
+</div>
+</div>
+</body>
+</html>

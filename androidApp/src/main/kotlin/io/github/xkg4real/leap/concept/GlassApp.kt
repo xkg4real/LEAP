@@ -24,7 +24,9 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.xkg4real.leap.followup.CollectionLab
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,8 +35,10 @@ import androidx.lifecycle.ViewModel
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.AssistantSession
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
+import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.Stage
+import io.github.xkg4real.leap.outside.OutsideAi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -42,8 +46,11 @@ internal val LocalResumeCount = staticCompositionLocalOf { 0 }
 
 // Only the lab Application implements this. Never pass a ledger, message or Context to the demo.
 internal interface SyntheticDemo {
-    @Composable fun DemoScreen()
+    /** [onAsk] opens the LEAP AI conversation with the built-in examples. */
+    @Composable fun DemoScreen(onAsk: () -> Unit)
 }
+
+private val PAGE_WIDTH = 600.dp
 
 internal enum class Page(val label: String, val icon: String = "") {
     HOME("오늘", "home"), SPACES("공간", "subs"), ASSISTANT("LEAP AI", "chat"),
@@ -52,13 +59,14 @@ internal enum class Page(val label: String, val icon: String = "") {
     TASKS("점검 일정"), TASK_FORM("점검 설정"),
     CUSTOM_SPACE("맞춤 공간"), SPACE_FORM("공간 설정"), SAVE_PLAN("자금 계획 보관"),
     SUBS("구독"), FIXED("고정비"), BANK("입출금"), PERKS("혜택"),
-    BANK_FORM("입출금 일정"), BANK_SETTINGS("입출금 감지 설정"),
+    BANK_FORM("입출금 일정"), ASSET_FORM("자산 금액"), BANK_SETTINGS("입출금 감지 설정"),
     MONEY("정기지출"), CANDIDATE("새로 발견한 결제"), SERVICES("해지 안내"),
     GUIDE("해지 방법"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
     PERKS_INFO("혜택"), BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
-    COMPARE("지난달과 비교"), INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
+    COMPARE("지난달과 비교"), RECEIPTS("결제 내역 찾기"), RECEIPT("결제 상세"), INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
-    CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"),
+    DATA("데이터 관리"), BACKUP("백업 만들기"), RESTORE("백업에서 되살리기"),
+    CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"), LICENSES("오픈소스 라이선스"), SENT(SENT_TITLE),
     EXPENSE("정기지출"), LAB("수집 시험"), AI_DEMO("AI 모델 체험"), ACTIVITY("알림"), SUB("구독 상세");
 
     val isTab get() = icon.isNotEmpty()
@@ -111,7 +119,7 @@ internal class Navigation : ViewModel() {
             it.id == recordId && it.remind && state.reminders && it.stage(state.today) == Stage.DUE
         }
         // Keep an unfinished form reachable with Back when a notification interrupts it.
-        val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE, Page.BANK_FORM,
+        val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE, Page.BANK_FORM, Page.ASSET_FORM,
             Page.GOAL_FORM, Page.SPACE_FORM, Page.SAVE_PLAN, Page.TASK_FORM)
         if (!keepForm) focusSubscription("records")
         if (item != null) push(Page.REVIEW, item.id, null)
@@ -168,7 +176,14 @@ internal class Concept(
         if (scenario == Scenario.BANK) nav.select(Page.BANK)
         if (scenario == Scenario.DETECTION) nav.push(Page.INSIGHTS, "", null)
     }
+    /** 저장한 기록 대신 예시 내역을 펼치고 대화를 새로 연다. */
+    fun askExample() {
+        vm.reset(Scenario.DETECTION)
+        nav.restart()
+        nav.select(Page.ASSISTANT)
+    }
     fun resumeLive() { nav.restart(); vm.load() }
+    fun restore(backup: Backup) = vm.restore(backup) { nav.restart() }
     fun feedback(message: String, undo: (() -> Unit)? = null) = notify(message, undo)
 }
 
@@ -194,14 +209,8 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     if (model.loading || model.loadFailed) {
         Box(Modifier.fillMaxSize().background(backdrop).safeDrawingPadding().padding(24.dp),
             contentAlignment = Alignment.Center) {
-            if (model.loading) CircularProgressIndicator()
-            else Column(Modifier.verticalScroll(rememberScrollState())) {
-                Title("기록을 열 수 없어요")
-                Gap(12)
-                Note("파일을 그대로 보존했어요. 기기 잠금과 저장 공간을 확인한 뒤 다시 시도하세요.")
-                Gap(20)
-                Primary("다시 시도") { model.load() }
-            }
+            if (model.loading || model.saving) CircularProgressIndicator()
+            else Column(Modifier.widthIn(max = 600.dp).imePadding().verticalScroll(rememberScrollState())) { LoadFailure(model) }
         }
         return
     }
@@ -231,7 +240,7 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     }
     Surface(Modifier.fillMaxSize(), color = backdrop) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+            Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     CompositionLocalProvider(LocalSnackbar provides snackbar) {
                         key(nav.epoch) { Screens(model, nav, notify) }
@@ -239,7 +248,7 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
                 }
                 nav.current.page.tab?.let { TabBar(nav, it) }
             }
-            if (model.saving || model.detection.busy) {
+            if (model.saving || model.detection.busy || model.backup.busy) {
                 BackHandler { }
                 Box(Modifier.matchParentSize().pointerInput(Unit) {
                     awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
@@ -355,10 +364,11 @@ private fun PageBody(c: Concept, active: Boolean) {
         }
     }
     val grouped = route.page.tab != null || route.page in setOf(
-        Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.COMPARE, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
+        Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
         Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN,
     )
-    val background = if (LocalGlass.current) Modifier.glassBackground(grouped)
+    val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width > PAGE_WIDTH.roundToPx() }
+    val background = if (LocalGlass.current) Modifier.glassBackground(grouped, wide)
         else Modifier.background(if (grouped) backdrop else paper)
     if (route.page == Page.ASSISTANT) {
         val state = c.state
@@ -386,6 +396,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                     AssistantLink.Fixed -> c.open(Page.FIXED)
                     AssistantLink.BankPlans -> c.open(Page.BANK)
                     AssistantLink.Goals -> c.open(Page.GOALS)
+                    AssistantLink.Assets -> c.open(Page.SPACE_DETAIL, Space.ASSET.key)
                     AssistantLink.Compare -> c.open(Page.COMPARE)
                     AssistantLink.Monthly -> c.open(Page.MONEY)
                     is AssistantLink.CheckSchedule -> {
@@ -406,13 +417,13 @@ private fun PageBody(c: Concept, active: Boolean) {
             modifier = background.then(touch),
             demo = state.demo,
             bankPlans = state.bankPlans,
-            receipts = c.vm.journal.payments,
+            receipts = c.vm.payments,
             signals = c.vm.signals,
             access = detectionAccess(c),
             hiddenSignals = c.vm.hiddenSignals,
-            samples = remember(state.thisMonth) {
-                state.thisMonth.map { it.charge() }
-            },
+            samples = state.charges,
+            assets = state.balances,
+            router = (LocalContext.current.applicationContext as? OutsideAi)?.router,
         )
         return
     }
@@ -420,7 +431,7 @@ private fun PageBody(c: Concept, active: Boolean) {
         AppBar(c)
         if (route.page == Page.AI_DEMO) {
             val demo = LocalContext.current.applicationContext as? SyntheticDemo
-            if (active) demo?.DemoScreen()
+            if (active) demo?.DemoScreen(c::askExample)
             return@Column
         }
         if (route.page == Page.LAB) {
@@ -432,6 +443,8 @@ private fun PageBody(c: Concept, active: Boolean) {
             BankScreen(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
         } else if (route.page == Page.INSIGHTS) {
             DetectionFeed(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
+        } else if (route.page == Page.RECEIPTS) {
+            ReceiptSearch(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
         } else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
             .padding(horizontal = if (grouped) 12.dp else 24.dp)) {
             CompositionLocalProvider(LocalAction provides slot) {
@@ -443,6 +456,9 @@ private fun PageBody(c: Concept, active: Boolean) {
                     Page.GOAL_PICKER -> GoalPicker(c)
                     Page.TASKS -> Tasks(c)
                     Page.CUSTOM_SPACE -> CustomSpaceDetail(c)
+                    Page.DATA -> DataScreen(c)
+                    Page.BACKUP -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) { BackupForm(c) }
+                    Page.RESTORE -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) { RestoreScreen(c) }
                     Page.TASK_FORM, Page.SPACE_FORM, Page.SAVE_PLAN ->
                         CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
                             when (route.page) {
@@ -456,9 +472,11 @@ private fun PageBody(c: Concept, active: Boolean) {
                     Page.DETECTION_SETTINGS, Page.BANK_SETTINGS -> DetectionSettings(c)
                     Page.CONSENT -> ConsentScreen(c)
                     Page.BANK_FORM -> BankForm(c)
+                    Page.ASSET_FORM -> AssetForm(c)
                     Page.SUBS -> Subscriptions(c)
                     Page.MONEY -> Monthly(c)
                     Page.COMPARE -> Compare(c)
+                    Page.RECEIPT -> ReceiptDetail(c)
                     Page.ACTIVITY -> ActivityFeed(c)
                     Page.CANDIDATE -> Candidate(c)
                     Page.SUB -> SubscriptionDetail(c)

@@ -73,7 +73,7 @@ internal fun BankForm(c: Concept) {
         Panel(top = 14, bottom = 14) {
             Section("알림과 일정 대조")
             Gap(6)
-            Note("${bankSources[item.source] ?: "금융 앱"} · ${date(item.day)} $direction ${bankWon(item.amount)}", color = blue)
+            Note("${bankSources[item.source] ?: "금융 앱"} · ${date(item.day, c.state.today)} $direction ${bankWon(item.amount)}", color = blue)
             Note("저장한 일정 · 매월 ${existing.day}일 ${bankWon(existing.amount)}")
             Gap(6)
             Note("이번 달 거래가 맞을 때만 확인 완료를 켜세요. 금액을 바꾸면 매월 예정액이 달라져요.")

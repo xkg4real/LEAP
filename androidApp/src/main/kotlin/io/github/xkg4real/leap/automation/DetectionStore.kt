@@ -164,7 +164,7 @@ internal object DetectionStore {
     }
 
     // 알림 객체, 원문, 발신자, 알림 키는 저장하지 않는다.
-    private fun encode(state: DetectionState): JSONObject {
+    fun encode(state: DetectionState): JSONObject {
         val payments = JSONArray()
         for (item in state.payments) {
             payments.put(
@@ -177,7 +177,8 @@ internal object DetectionStore {
                     .put("channel", item.channel?.name)
                     .put("source", item.source)
                     .put("shop", item.shop)
-                    .put("currency", item.currency.name.takeIf { item.currency != Currency.KRW }),
+                    .put("currency", item.currency.name.takeIf { item.currency != Currency.KRW })
+                    .put("partial", true.takeIf { item.partial }),
             )
         }
         val bankEvents = JSONArray()
@@ -199,7 +200,9 @@ internal object DetectionStore {
         }
         // An optional field keeps version 3 readable by the previous release, which ignores it.
         // Version 4 marks a foreign amount. An older reader must stop instead of reading cents as won.
-        return JSONObject().put("version", if (state.payments.any { it.currency != Currency.KRW }) 4 else 3)
+        // Version 5 marks a partial refund or a payment route added later. An older reader would drop the whole charge or fail on the name.
+        val version = if (state.payments.any { it.partial || (it.channel?.ordinal ?: 0) > PaymentChannel.TOSS_PG.ordinal }) 5 else if (state.payments.any { it.currency != Currency.KRW }) 4 else 3
+        return JSONObject().put("version", version)
             .put("misses", misses)
             .put("includeShops", state.includeShops)
             .put("enabled", state.enabled)
@@ -210,9 +213,9 @@ internal object DetectionStore {
             .put("bankEvents", bankEvents)
     }
 
-    private fun decode(data: JSONObject): DetectionState {
+    fun decode(data: JSONObject): DetectionState {
         val version = data.getInt("version")
-        require(version in 1..4)
+        require(version in 1..5)
         fun strings(name: String): Set<String> {
             val values = data.getJSONArray(name)
             return buildSet { for (index in 0 until values.length()) add(values.getString(index)) }
@@ -239,6 +242,7 @@ internal object DetectionStore {
                     source = entry.optString("source").takeIf { it in paymentSources.values },
                     shop = entry.optString("shop").takeIf { it.isNotBlank() },
                     currency = if (entry.has("currency")) Currency.valueOf(entry.getString("currency")) else Currency.KRW,
+                    partial = entry.has("partial") && entry.getBoolean("partial"),
                 )
             },
             dismissed = strings("dismissed"),

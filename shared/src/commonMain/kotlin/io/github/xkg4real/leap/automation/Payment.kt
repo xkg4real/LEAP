@@ -14,7 +14,10 @@ data class Payment(
     val source: String? = null,
     val shop: String? = null,
     val currency: Currency = Currency.KRW,
+    /** 결제의 일부만 돌려받은 취소. 원래 결제는 줄어든 금액으로 남는다. */
+    val partial: Boolean = false,
 ) {
+    init { require(!partial || cancelled) }
     val displayMerchant: String get() = shop ?: merchantName(merchantId)
     val price: String get() = currency.format(amount)
 }
@@ -32,12 +35,30 @@ data class Contract(
     val active: Boolean = true,
     /** 목록에 없는 결제처. 이때 [merchantId]는 [SHOP]이다. */
     val shop: String? = null,
-)
+    /** 몇 달에 한 번 결제하는지. */
+    val every: Int = 1,
+    /** 사용자가 이 결제로 연결한 다른 상점 이름. */
+    val aliases: Set<String> = emptySet(),
+) {
+    /** 통신 요금처럼 다른 결제에 포함돼 따로 내지 않는 구독. */
+    val included get() = amount == 0L
+}
+
+/** 사용자가 연결한 상점 이름을 등록한 결제의 이름으로 바꾼다. 감지, 합계와 답변이 모두 이 결과를 쓴다. */
+fun List<Payment>.resolved(contracts: List<Contract>): List<Payment> {
+    val linked = contracts.filter { it.aliases.isNotEmpty() }
+    if (linked.isEmpty()) return this
+    return map { payment ->
+        if (payment.merchantId != SHOP || payment.shop == null) return@map payment
+        val owner = linked.firstOrNull { contract -> contract.aliases.any { sameShop(it, payment.shop) } } ?: return@map payment
+        payment.copy(merchantId = owner.merchantId, shop = owner.shop)
+    }
+}
 
 const val SHOP = "shop"
 
 /** 띄어쓰기와 기호, 회사 표시가 달라도 같은 상점으로 본다. */
-internal fun shopKey(name: String): String =
+fun shopKey(name: String): String =
     name.uppercase().replace("(주)", "").replace("㈜", "").replace("주식회사", "").filter { it.isLetterOrDigit() }
 
 private val branchName = Regex("[가-힣A-Z0-9]{0,11}점")
@@ -50,16 +71,24 @@ fun sameShop(name: String, other: String?): Boolean {
     return short == long || short.length >= 3 && long.startsWith(short) && branchName.matches(long.removePrefix(short))
 }
 
+/** 지점 이름을 뺀 상호. 여러 지점에서 쓴 돈을 한곳으로 묶을 때 쓴다. */
+fun shopBrand(name: String): String = MerchantName.brandOf(name)
+
 enum class PaymentChannel(val label: String, vararg val aliases: String) {
-    PLAY("Google Play", "GOOGLE PLAY", "GOOGLEPLAY", "구글 플레이", "구글플레이"),
-    APPLE("Apple 결제", "APPLE.COM/BILL", "ITUNES.COM/BILL", "APP STORE", "앱스토어"),
-    NAVER("네이버페이", "네이버페이", "NAVER PAY", "NAVERPAY", "N PAY"),
-    KAKAO("카카오페이", "카카오페이", "KAKAOPAY", "KAKAO PAY"),
-    TOSS("토스페이", "토스페이", "TOSSPAY", "TOSS PAY"),
+    PLAY("Google Play", "GOOGLE PLAY", "GOOGLEPLAY", "구글 플레이", "구글플레이", "GOOGLE*PLAY"),
+    APPLE("Apple 결제", "APPLE.COM/BILL", "ITUNES.COM/BILL", "APP STORE", "앱스토어", "APPLE 결제"),
+    NAVER("네이버페이", "네이버페이", "NAVER PAY", "NAVERPAY", "N PAY", "NPAY", "NPAY 머니", "N PAY 머니", "네이버파이낸셜", "네이버페이머니", "네이버페이 포인트", "네이버페이포인트"),
+    KAKAO("카카오페이", "카카오페이", "KAKAOPAY", "KAKAO PAY", "카카오페이머니"),
+    TOSS("토스페이", "토스페이", "TOSSPAY", "TOSS PAY", "비바리퍼블리카", "토스페이머니"),
     SAMSUNG("삼성페이", "삼성페이", "SAMSUNG PAY"),
-    INICIS("KG이니시스", "KG이니시스", "KG INICIS", "이니시스"),
-    KCP("NHN KCP", "NHN KCP", "KCP"),
+    INICIS("KG이니시스", "KG이니시스", "KG INICIS", "이니시스", "케이지이니시스"),
+    KCP("NHN KCP", "NHN KCP", "KCP", "엔에이치엔케이씨피", "한국사이버결제"),
     TOSS_PG("토스페이먼츠", "토스페이먼츠", "TOSS PAYMENTS"),
+    NICE("나이스페이먼츠", "나이스페이먼츠", "NICE페이먼츠", "나이스페이", "NICEPAY"),
+    PAYCO("페이코", "페이코", "PAYCO"),
+    COUPANG("쿠팡페이", "쿠팡페이"),
+    DANAL("다날", "다날"),
+    MOBILIANS("KG모빌리언스", "KG모빌리언스", "모빌리언스"),
 }
 
 /**
@@ -76,10 +105,13 @@ enum class MissReason(val label: String) {
     SHOP("결제처가 불분명"),
 }
 
-enum class SignalKind { RECHARGE, DUPLICATE, INCREASE, RECURRING }
+enum class SignalKind { RECHARGE, DUPLICATE, SEPARATE, INCREASE, RECURRING }
 
 /**
  * One hypothesis for review. Amounts are in the currency of [payment]. A signal cannot change a manual record.
+ * An increase without [earlierMillis] compares a yearly or quarterly charge with the registered amount, because
+ * the earlier notification is no longer kept. [SignalKind.SEPARATE] is a charge for a subscription registered as
+ * included in another bill.
  * A recurring signal keeps [previousAmount] when a rise is too small, or too usual for the bill, to suggest a new price. [contractId] is the registered charge it most likely belongs to.
  */
 data class Signal(

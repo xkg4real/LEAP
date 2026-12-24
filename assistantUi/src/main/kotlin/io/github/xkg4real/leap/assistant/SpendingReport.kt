@@ -4,6 +4,7 @@ import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.PaymentDetector
 import io.github.xkg4real.leap.automation.sameShop
+import io.github.xkg4real.leap.automation.shopBrand
 import io.github.xkg4real.leap.automation.sumByCurrency
 import java.time.LocalDate
 import kotlin.math.abs
@@ -21,7 +22,7 @@ class SpendPeriod internal constructor(val from: LocalDate, val to: LocalDate, p
     val label: String get() = "${from.monthValue}월 ${from.dayOfMonth}" + if (from == to) "일" else "~${to.dayOfMonth}일"
 
     /** 많이 쓴 곳부터. 외화는 원화와 견줄 수 없으므로 뒤에 둔다. */
-    fun places(): List<SpendPlace> = items.groupBy { (_, payment) -> payment.displayMerchant to payment.currency }
+    fun places(): List<SpendPlace> = items.groupBy { (_, payment) -> shopBrand(payment.displayMerchant) to payment.currency }
         .map { (key, group) -> SpendPlace(key.first, group.first().first, key.second, group.sumOf { it.second.amount }, group.size,
             group.first().second.merchantId) }
         .sortedWith(compareBy<SpendPlace> { it.currency }.thenByDescending { it.amount }.thenBy { it.name })
@@ -36,7 +37,7 @@ class SpendPlace(val name: String, val kind: SpendKind, val currency: Currency, 
 class SpendingReport(payments: List<Payment>, charges: List<SampleCharge>, today: LocalDate) {
     private val start = today.withDayOfMonth(1)
     private val before = start.minusMonths(1)
-    private val settled = PaymentDetector.settled(payments).map { kind(it, charges) to it }
+    private val settled = PaymentDetector.settled(payments).map { spendKind(it, charges) to it }
     private fun period(from: LocalDate, to: LocalDate) =
         SpendPeriod(from, to, settled.filter { it.second.day in from.toEpochDay()..to.toEpochDay() })
 
@@ -48,15 +49,14 @@ class SpendingReport(payments: List<Payment>, charges: List<SampleCharge>, today
     val since: LocalDate? = payments.minOfOrNull { it.day }?.let(LocalDate::ofEpochDay)
     val partial get() = since != null && since.isAfter(before) && !since.isAfter(previous.to)
     val comparable get() = previous.count > 0
+}
 
-    private companion object {
-        fun kind(payment: Payment, charges: List<SampleCharge>): SpendKind = when (payment.merchantId) {
-            in fixedBills.values -> SpendKind.FIXED
-            "shop" -> charges.firstOrNull { it.service == CUSTOM_SERVICE && sameShop(it.merchant.ifEmpty { it.name }, payment.shop) }
-                ?.let { if (it.fixed) SpendKind.FIXED else SpendKind.SUBSCRIPTION } ?: SpendKind.SHOP
-            else -> SpendKind.SUBSCRIPTION
-        }
-    }
+/** 직접 등록한 결제처는 등록한 분류를 따른다. 나머지 상점은 일반 결제다. */
+fun spendKind(payment: Payment, charges: List<SampleCharge>): SpendKind = when (payment.merchantId) {
+    in fixedBills.values -> SpendKind.FIXED
+    "shop" -> charges.firstOrNull { it.service == CUSTOM_SERVICE && sameShop(it.merchant.ifEmpty { it.name }, payment.shop) }
+        ?.let { if (it.fixed) SpendKind.FIXED else SpendKind.SUBSCRIPTION } ?: SpendKind.SHOP
+    else -> SpendKind.SUBSCRIPTION
 }
 
 /** "12,300원 늘었어요". 통화마다 따로 적는다. */

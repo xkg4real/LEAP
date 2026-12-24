@@ -1,6 +1,43 @@
-# LEAP 0.9.4
+# LEAP 0.9.6
 
 월급, 적금, CMA, 정기이체와 구독료·고정비를 관리하고 해지 후 재청구를 확인하는 안드로이드 앱입니다. 원하면 선택한 금융 앱의 새 결제 알림에서 중복 결제나 금액 인상 등 확인할 항목을 찾습니다.
+
+## 0.9.6에서 달라진 점
+
+- **연간, 분기 결제와 무료 체험** 결제 주기와 체험 종료일을 적으면 돈이 나가는 달에만 합계에 넣고, 체험이 끝나기 전에 알려 줍니다. 다른 요금에 포함된 구독도 따로 표시합니다.
+- **결제처 읽기** `가맹점:` 같은 표시가 없는 카드 알림에서도 상점 이름을 찾습니다. 일부 취소와 할부도 읽습니다. 지어낸 문구로 한 독립 평가에서 결제 170건 중 140건을 기록했고, 그중 틀린 이름은 10건이었습니다. [규칙과 성적](docs/detection.md#결제처를-읽는-방법과-정확도)
+- **결제 내역 찾기** 상점, 금액, 기간으로 찾고, 알림에 다르게 찍힌 이름을 등록한 항목에 연결합니다.
+- **자산 현황** 예금, 적금, CMA, 투자, 대출을 직접 적어 월별 순자산과 만기를 봅니다. [사용법](docs/spaces.md)
+- **데이터 관리** 비밀번호로 잠근 백업 파일을 만들어 다른 휴대폰에서 되살리고, 모든 기록을 한 번에 지웁니다. [백업과 되살리기](docs/follow-up.md#백업과-되살리기)
+- **앱 정보** 버전과 오픈소스 라이선스를 볼 수 있습니다.
+
+스토어에 올릴 준비도 했습니다. [출시용 빌드](docs/release.md), [처리방침 페이지](web/README.md), [스토어 문구와 이미지](docs/store-listing.md), [최종 실기기 점검표](docs/device-test.md)를 만들었습니다. **아직 스토어에 올리거나 실제 기기에서 확인하지 않았습니다.**
+
+같은 서명의 APK를 덮어 설치하면 기록이 유지됩니다. 새 종류의 기록을 저장한 뒤에는 이전 버전에서 열 수 없습니다.
+
+<p>
+  <img src="docs/screens-096/compare.png" alt="이번 달과 지난달 같은 기간의 분류별 비교" width="31%">
+  <img src="docs/screens-096/assets.png" alt="순자산과 예금, 적금, CMA의 비율" width="31%">
+  <img src="docs/screens-096/data.png" alt="저장한 기록의 수와 백업 메뉴" width="31%">
+</p>
+
+모의 환경에서 지어낸 이름과 금액으로 찍은 화면입니다.
+
+## 0.9.5에서 달라진 점
+
+LEAP 체험판의 기능은 0.9.4와 같습니다. 이번에는 실제 AI를 시험할 수 있게 하고 1.0 개발을 마쳤습니다.
+
+- **AI Lab에서 실제 AI 시험** 본인의 OpenAI 또는 Anthropic 키만 있으면 휴대폰에서 바로 시험합니다. LEAP이 모르는 문장을 AI가 해석하고 금액은 휴대폰이 예시 내역으로 계산합니다. 가상 질문 197개로 정확도와 비용도 잴 수 있습니다. [시험 방법](server/README.md)
+- **보낸 문장 확인** 외부 AI에 보낸 문장을 휴대폰에 암호화해 기록하고, 앱에서 보고 지웁니다. 기록하지 못하면 보내지 않습니다. AI Lab과 1.0에만 있습니다.
+- **1.0 앱과 서버** 인터넷 권한이 있는 별도 앱, 정상 앱 확인, 서버 배포 파일과 1.0 처리방침 초안을 만들었습니다. [남은 출시 조건](docs/ai-gate.md#출시-조건)을 갖출 때까지 배포하지 않습니다.
+
+<p>
+  <img src="docs/screens-095/connect.png" alt="AI 회사를 고르고 본인 API 키를 넣는 화면" width="31%">
+  <img src="docs/screens-095/offer.png" alt="보낼 문장을 보여 주고 직접 눌러야 보내는 카드" width="31%">
+  <img src="docs/screens-095/answer.png" alt="외부 AI가 해석한 질문에 휴대폰이 11월 넷플릭스 13,500원이라고 답한 화면" width="31%">
+</p>
+
+예시 데이터와 가짜 AI 응답으로 찍은 화면입니다.
 
 ## 0.9.4에서 달라진 점
 
@@ -92,7 +129,7 @@ Android 15 모의 환경에서 합성 데이터로 확인한 화면입니다. [�
 
 **LEAP AI**의 질문 분류와 계산은 두 앱 모두 기기에서 처리합니다. 휴대폰이나 태블릿 하나로 동작하고 대화 시작 화면에서 합성 질문을 이용한 자체 점검 결과를 확인할 수 있습니다.
 
-AI Lab의 **LEAP AI → AI 모델 체험 → Mistral 직접 시험**에서 본인의 일회성 시험 키로 가상 사례를 시험할 수 있습니다. 고정 주제 3개에 대한 안내 선택만 시험하며 실제 기록과 대화는 전송하지 않습니다. [키와 비용 안내](server/README.md)를 먼저 확인하세요. PC와 USB는 별도의 개발 서버 시험에만 필요합니다.
+AI Lab의 **내 정보 → AI 모델 체험**에서 본인의 시험용 키로 실제 AI를 시험할 수 있습니다. 직접 누른 문장과 가상 질문만 보내며 금액과 기록은 보내지 않습니다. [키와 비용 안내](server/README.md)를 먼저 확인하세요. PC와 USB는 별도의 개발 서버 시험에만 필요합니다.
 
 ## 시작하기
 
@@ -103,7 +140,7 @@ AI Lab의 **LEAP AI → AI 모델 체험 → Mistral 직접 시험**에서 본�
 - **LEAP AI** 탭이나 **내 정보**에서 [AI에게 묻기](docs/assistant.md)를 열고 “이번 달 정기지출 얼마야?” 또는 “지출을 줄이려면?”이라고 물어보세요. 답변에서 관련 화면으로 이동해 직접 확인할 수 있습니다.
 - 알림 접근을 허용하기 전에 둘러보려면 **내 정보 → [체험 시나리오](docs/concept.md) → 결제 감지 체험 → 선택한 상황 체험하기 → 다시 시작**을 누릅니다. 예시를 바꿔도 내 기록은 유지됩니다. **내 정보 → 내 기록으로 돌아가기**로 복귀합니다.
 
-**0.8.1에서 업데이트할 때** 같은 서명의 APK를 덮어 설치하면 기존 원장과 알림 설정이 유지됩니다. 새 점검이나 공간을 저장한 뒤에는 이전 버전에서 원장을 읽을 수 없습니다. 앱을 삭제하면 기록도 지워집니다.
+**0.8.1에서 업데이트할 때** 같은 서명의 APK를 덮어 설치하면 기존 원장과 알림 설정이 유지됩니다. 새 점검이나 공간을 저장한 뒤에는 이전 버전에서 원장을 읽을 수 없습니다. 앱을 삭제하면 기록도 지워지므로 먼저 **내 정보 → 데이터 관리**에서 백업 파일을 만드세요.
 
 **0.7.0에서 업데이트할 때** 기존 기록과 알림 설정을 유지합니다. [기기 내 처리](docs/ai-routing.md)에는 별도 생성 모델이 필요 없습니다. 월급 일정과 정기지출을 등록한 뒤 “월급에서 정기지출 빼면 얼마 남아?”라고 물어보세요. 계좌번호나 인증번호로 보이는 입력은 대화에 추가하지 않습니다.
 
@@ -125,14 +162,16 @@ Preview와 Debug에는 인터넷 권한이 없습니다. 사용자가 공식 링
 
 | 폴더 | 역할 |
 |---|---|
-| `backend/`, `aiGate/` | 1.0에서 쓸 [질문 해석 서버와 네트워크 모듈](docs/ai-gate.md). 지금 배포하는 앱에는 포함하지 않음 |
+| `backend/`, `aiGate/`, `androidApp/src/online/` | 1.0에서 쓸 [질문 해석 서버, 네트워크 모듈과 인터넷 앱 빌드](docs/ai-gate.md). 지금 배포하는 앱에는 포함하지 않음 |
+| [`deploy/`](deploy/README.md) | 서버 이미지, HTTPS 프록시와 배포 절차. 아직 실행하지 않음 |
 | `androidApp/src/main/` | 오늘·공간·LEAP AI·목표·내 정보 화면, 암호화 저장소, 결제 자동 감지, 일정 알림, 체험 시나리오, [서체와 로고](docs/brand-services.md) |
 | `androidApp/src/debug/` | 개발자용 알림 수집 시험 |
 | `assistantUi/` | 대화 화면, 지출과 감지 내역 안내, 선택적 문의 문장 다듬기 |
 | `shared/` | Kotlin Multiplatform 공용 코어. 질문 분류, 해지 확인, 결제·입출금 알림 해석과 검토 후보 선별 |
-| `androidApp/src/lab/` | AI Lab 전용 화면과 스트리밍 클라이언트 |
+| `androidApp/src/lab/` | AI Lab 전용 화면. 본인 키로 실제 AI를 시험하는 클라이언트 |
 | `server/` | 로컬 FastAPI 서버, 합성 데이터와 교체 가능한 안내 선택기 |
 | [`ml/`](ml/README.md) | 0.9.0용 한국 금융 합성 데이터 생성기와 검증 도구. 학습용 3,400건, 검증용 544건, 평가용 1,020건. 외부 모델 4종의 [질문 해석 비교 도구](ml/README.md#외부-모델-비교) 포함 |
+| [`web/`](web/README.md) | 공개용 처리방침 페이지와 스토어 이미지 생성기 |
 | `iosApp/` | 향후 아이폰 앱을 위한 문서 |
 
 ## 빌드와 시험
@@ -142,7 +181,10 @@ JDK 17 이상과 Android SDK 37이 필요합니다. 윈도우에서는 `./gradle
 ```sh
 ./gradlew :androidApp:assemblePreview :androidApp:assembleLab
 ./gradlew :shared:jvmTest :assistantUi:testDebugUnitTest :androidApp:testDebugUnitTest
+./gradlew :androidApp:testLabUnitTest --tests 'io.github.xkg4real.leap.lab.*'
+./gradlew :androidApp:testOnlineUnitTest --tests 'io.github.xkg4real.leap.online.*'
 python3 -m unittest discover -s ml -v
+python3 -m unittest discover -s web -v
 python3 ml/generate.py
 python3 ml/generate.py --check
 ```
@@ -155,7 +197,7 @@ python3 ml/generate.py --check
 
 - 공용 코어의 JVM 시험은 합성 알림으로 결제·입출금 감지 규칙을 검사합니다. 해지 확인 상태, 공식 링크 범위와 한국어 질문 분류도 검사합니다.
 - 안드로이드 시험은 Robolectric으로 파일 복구·저장·알림(API 26, 35)과 Compose 화면 흐름(API 35)을 확인합니다. Android Keystore를 시험용 메모리 구현으로 대체합니다. 이 의존성은 시험에만 사용합니다.
-- 실제 금융 앱의 알림 형식과 감지 정확도는 검증하지 않았습니다. 실제 기기에서 알림 접근과 절전 중 동작, 키 보관, 외부 링크, 백업 제외도 확인해야 합니다.
+- 실제 금융 앱의 알림 형식과 감지 정확도는 검증하지 않았습니다. 실제 기기에서 알림 접근과 절전 중 동작, 키 보관, 외부 링크, 백업 제외도 확인해야 합니다. 개발을 마친 뒤 [점검표](docs/device-test.md)로 한 번에 확인합니다.
 
 ## 도구 버전
 
@@ -168,15 +210,18 @@ python3 ml/generate.py --check
 | minSdk | 26 | 알림 채널이 API 26부터 있음. 가칭이며 조정할 수 있음 |
 | Compose BOM | 2026.09.00 | 공식 문서에 실린 안정 버전 |
 | activity-compose | 1.13.0 | 안정 버전 |
+| Play Integrity | 1.7.0 | 1.0 준비용 `online` 빌드에만 포함. 정상 앱 확인 |
 | Robolectric | 4.18.1 | 기기 없이 API 26과 35 동작을 비교하기 위한 JVM 시험 환경 |
 | JUnit / AndroidX Test JUnit | 4.13.2 / 1.3.0 | Robolectric과 Compose 화면 시험을 같이 실행하는 테스트 러너. Compose 시험 라이브러리는 기존 BOM 사용 |
 
 근거: [Kotlin Multiplatform 호환성 표](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html), [Android Gradle Plugin 9.4 릴리스 노트](https://developer.android.com/build/releases/agp-9-4-0-release-notes), [KMP용 안드로이드 라이브러리 플러그인](https://developer.android.com/kotlin/multiplatform/plugin)
 
-## 시험용 서명 키
+## 서명 키
+
+스토어용 앱의 업로드 키는 저장소와 CI에 두지 않습니다. [올리는 방법](docs/release.md)
 
 Preview, AI Lab과 디버그 빌드에는 시험용 키를 사용합니다. GitHub Actions는 저장소 비밀 값 `LEAP_DEBUG_KEYSTORE_BASE64`가 있으면 해당 키를 사용하고, 없으면 러너의 기본 키를 사용합니다. 서명이 다르면 기존 앱을 삭제하지 말고 기존 키로 서명한 APK를 사용하세요. 키 파일은 저장소에 올리지 않습니다.
 
 ## 설계 기록
 
-[2026년 12월 검토와 다음 개발 계획](docs/review-2026-12-22.md) · [개인정보 처리방침 초안](docs/privacy-policy.md) · [외부 AI 준비](docs/ai-gate.md) · [초기 설계](docs/architecture.md) · [구조도](docs/architecture-ascii.txt) · [수집 시험 개발 당시의 코딩 안내서](docs/coding-guide.md) · [Codex 프로젝트 스킬](.agents/skills/README.md)
+[2026년 12월 검토와 다음 개발 계획](docs/review-2026-12-22.md) · [개인정보 처리방침 초안](docs/privacy-policy.md) · [1.0 처리방침 초안](docs/privacy-policy-1.0.md) · [외부 AI 준비](docs/ai-gate.md) · [스토어 등록 자료](docs/store-listing.md) · [최종 실기기 점검표](docs/device-test.md) · [서버 배포](deploy/README.md) · [초기 설계](docs/architecture.md) · [구조도](docs/architecture-ascii.txt) · [수집 시험 개발 당시의 코딩 안내서](docs/coding-guide.md) · [Codex 프로젝트 스킬](.agents/skills/README.md)

@@ -216,11 +216,11 @@ internal fun CustomSpaceDetail(c: Concept) {
             Section("목표 점검")
             for (task in tasks) {
                 val due = task.nextDue(s.today)
-                LineItem(task.title, date(due) + if (task.monthly) " · 매월" else " · 한 번",
+                LineItem(task.title, date(due, c.state.today) + if (task.monthly) " · 매월" else " · 한 번",
                     if (due <= s.today) "확인" else "예정", "calendar", true) { c.open(Page.TASKS, task.id) }
             }
             if (recent != null) {
-                LineItem(recent.title, "${date(recent.completedDays.first())} · 최근 점검 완료", icon = "check") {
+                LineItem(recent.title, "${date(recent.completedDays.first(), c.state.today)} · 최근 점검 완료", icon = "check") {
                     c.open(Page.TASK_FORM, recent.id)
                 }
             }

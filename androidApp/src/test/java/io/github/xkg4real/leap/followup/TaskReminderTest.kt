@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
+import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.concept.CheckTask
+import io.github.xkg4real.leap.concept.Holding
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -16,6 +18,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
@@ -87,6 +90,37 @@ class TaskReminderTest {
         val remaining = shadowOf(manager.activeNotifications.single().notification.contentIntent)
         assertEquals(Reminders.SHOW_FOLLOW_UPS, remaining.savedIntent.action)
         assertEquals(record.id, remaining.savedIntent.getStringExtra(Reminders.EXTRA_RECORD_ID))
+    }
+
+    @Test fun maturityIsAnnouncedAWeekBeforeAndOnTheDayOnly() {
+        val end = LocalDate.of(2027, 2, 20)
+        val deposit = Holding("fake-deposit", AssetKind.DEPOSIT, "비밀 예금", mapOf(YearMonth.of(2027, 1) to 7_000_000L), jan.toEpochDay(),
+            end.toEpochDay(), remind = true)
+        val only = Ledger(emptyList(), emptyList(), holdings = listOf(deposit))
+        val early = end.minusDays(7)
+        saveAndRefresh(only, jan.nine())
+        assertEquals(early.nine(), alarms.scheduledAlarms.single().triggerAtMs)
+        assertTrue(manager.activeNotifications.isEmpty())
+        assertTrue(Reminders.refresh(context, early.nine()))
+        val notice = manager.activeNotifications.single().notification
+        assertFalse(notice.extras.toString().contains("비밀 예금"))
+        assertEquals(end.nine(), alarms.scheduledAlarms.single().triggerAtMs)
+        manager.cancelAll()
+        // A dismissed early notice does not come back before the day itself.
+        assertTrue(Reminders.refresh(context, end.minusDays(3).nine()))
+        assertTrue(manager.activeNotifications.isEmpty())
+        assertTrue(Reminders.refresh(context, end.nine() - 1))
+        assertTrue(Reminders.refresh(context, end.nine()))
+        assertEquals(1, manager.activeNotifications.size)
+        manager.cancelAll()
+        assertTrue(Reminders.refresh(context, end.plusDays(1).nine()))
+        assertTrue(manager.activeNotifications.isEmpty())
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+        // A closed account or a switched-off reminder schedules nothing.
+        saveAndRefresh(only.copy(holdings = listOf(deposit.record(0, jan.toEpochDay()))), jan.nine())
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+        saveAndRefresh(only.copy(holdings = listOf(deposit.copy(remind = false))), early.nine())
+        assertTrue(alarms.scheduledAlarms.isEmpty() && manager.activeNotifications.isEmpty())
     }
 
     @Test fun recurrenceSurvivesMonthEndDismissalAndGlobalOptOut() {

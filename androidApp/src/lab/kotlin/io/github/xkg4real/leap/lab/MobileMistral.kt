@@ -2,17 +2,13 @@ package io.github.xkg4real.leap.lab
 
 import android.util.JsonReader
 import android.util.JsonToken
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.StringReader
 import java.net.CookieHandler
@@ -25,7 +21,6 @@ internal enum class MobileModel(val label: String, val id: String, val effort: S
 }
 
 private const val TOOL = "select_demo_tip"
-private const val MAX_BYTES = 64 * 1024
 
 // Keep the same closed set as server/fixture.py. Neither a ledger nor a question string can enter the request.
 private class Menu(val instruction: String, val tips: Map<String, String>)
@@ -71,58 +66,21 @@ internal class MobileMistral(
                 val menu = menu(topic)
                 val body = menu.request(model)
                 try {
-                    val connection = connect(URL("https://api.mistral.ai/v1/chat/completions"))
-                    val closer = launch(start = CoroutineStart.UNDISPATCHED) {
-                        try { awaitCancellation() } finally { connection.disconnect() }
+                    val reply = connect(URL("https://api.mistral.ai/v1/chat/completions"))
+                        .postJson(mapOf("Authorization" to "Bearer $key"), body, 40_000)
+                    when (reply.status) {
+                        200 -> Unit
+                        401, 403 -> throw DemoException(DemoFailure.AUTH)
+                        402 -> throw DemoException(DemoFailure.BILLING)
+                        429 -> throw DemoException(DemoFailure.LIMIT)
+                        400, 404, 422 -> throw DemoException(DemoFailure.MODEL)
+                        else -> throw DemoException(DemoFailure.NETWORK)
                     }
                     try {
-                        connection.apply {
-                            instanceFollowRedirects = false
-                            useCaches = false
-                            connectTimeout = 8_000
-                            readTimeout = 40_000
-                            requestMethod = "POST"
-                            doOutput = true
-                            setFixedLengthStreamingMode(body.size)
-                            setRequestProperty("Content-Type", "application/json")
-                            setRequestProperty("Accept", "application/json")
-                            setRequestProperty("Accept-Encoding", "identity")
-                            setRequestProperty("Cache-Control", "no-store")
-                            setRequestProperty("Authorization", "Bearer $key")
-                        }
+                        requireNotNull(menu.tips[readTip(requireNotNull(reply.body), model)])
+                    } catch (_: Exception) {
                         currentCoroutineContext().ensureActive()
-                        connection.outputStream.use { it.write(body) }
-                        when (connection.responseCode) {
-                            200 -> Unit
-                            401, 403 -> throw DemoException(DemoFailure.AUTH)
-                            402 -> throw DemoException(DemoFailure.BILLING)
-                            429 -> throw DemoException(DemoFailure.LIMIT)
-                            400, 404, 422 -> throw DemoException(DemoFailure.MODEL)
-                            else -> throw DemoException(DemoFailure.NETWORK)
-                        }
-                        if (!connection.contentType?.substringBefore(';')?.trim().equals("application/json", true) ||
-                            connection.contentEncoding?.equals("identity", true) == false
-                        ) throw DemoException(DemoFailure.INVALID)
-                        val bytes = ByteArrayOutputStream()
-                        connection.inputStream.use { stream ->
-                            val buffer = ByteArray(4096)
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val n = stream.read(buffer)
-                                if (n == -1) break
-                                if (bytes.size() + n > MAX_BYTES) throw DemoException(DemoFailure.INVALID)
-                                bytes.write(buffer, 0, n)
-                            }
-                        }
-                        try {
-                            val tip = readTip(bytes.toByteArray().decodeToString(throwOnInvalidSequence = true), model)
-                            requireNotNull(menu.tips[tip])
-                        } catch (_: Exception) {
-                            currentCoroutineContext().ensureActive()
-                            throw DemoException(DemoFailure.INVALID)
-                        }
-                    } finally {
-                        closer.cancel()
+                        throw DemoException(DemoFailure.INVALID)
                     }
                 } catch (_: IOException) {
                     currentCoroutineContext().ensureActive()
@@ -133,19 +91,6 @@ internal class MobileMistral(
             }
         } ?: throw DemoException(DemoFailure.NETWORK)
     }
-}
-
-// Require each field exactly once and a single tool call. Discard all free-form model text.
-private fun JsonReader.fields(vararg required: String, read: JsonReader.(String) -> Unit) {
-    val names = mutableSetOf<String>()
-    beginObject()
-    while (hasNext()) {
-        val name = nextName()
-        require(names.add(name))
-        read(name)
-    }
-    endObject()
-    require(names.containsAll(required.toList()))
 }
 
 private fun JsonReader.single(read: JsonReader.() -> Unit) {

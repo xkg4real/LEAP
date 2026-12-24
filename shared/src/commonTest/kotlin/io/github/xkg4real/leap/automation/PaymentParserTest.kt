@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** 실제 알림이나 개인 정보가 없는 합성 문구만 사용한다. */
 class PaymentParserTest {
@@ -81,9 +82,186 @@ class PaymentParserTest {
         assertNull(shop("12/22 10:11 새봄카페 12/22 10:12 연두서점 4,500원 승인"))
     }
 
+    @Test fun theOnlyUnexplainedPartOfACardMessageIsTheShop() {
+        for ((text, name) in listOf(
+            "KB국민카드1234승인\n홍*아님\n4,500원 일시불\n12/22 10:11\n(주)새봄카페 강남점\n누적1,234,567원" to "새봄카페 강남점",
+            "하나(1*2*)승인 홍*동님 4,500원 일시불 새봄카페 강남점 12/22 10:11 누적1,234,567원" to "새봄카페 강남점",
+            "새봄카페 강남점\n4,500원 승인\n홍*동\n롯데카드 1*2*\n일시불 12/22 10:11\n누적액 1,234,567원" to "새봄카페 강남점",
+            "4,500원 결제\n써브웨이 상암점\n체크카드(1234)" to "써브웨이 상암점",
+            "새봄카페 강남점에서 4,500원 결제했어요\n잔액 10,000원" to "새봄카페 강남점",
+            "토스페이먼츠_새봄화원 4,500원 승인" to "새봄화원", "네이버페이(새봄화원) 4,500원 승인" to "새봄화원",
+            "KG이니시스-새봄화원 4,500원 승인" to "새봄화원",
+            "결제가 승인되었습니다.\n결제처 새봄화원\n결제금액 4,500원\n포인트 적립 45P" to "새봄화원",
+        )) {
+            val payment = assertNotNull(shop(text), text)
+            assertEquals(Triple(name, 4_500L, false), Triple(payment.shop, payment.amount, payment.cancelled), text)
+        }
+    }
+
+    @Test fun cardProductsAppNamesAndSeparatorsDoNotHideTheShop() {
+        fun titled(title: String, text: String) =
+            PaymentParser.parse(raw.copy(title = title, text = text), "test", 1, includeShops = true)
+        for ((title, text) in listOf(
+            "15880000" to "[Web발신]\n신한카드 정상승인\n4,500원/일시불/새봄공방/12월22일 10:11",
+            "Samsung Wallet" to "삼성카드 ****1234\n새봄공방\n4,500원 결제 승인",
+            "KB Pay" to "KB국민 톡톡(1*2*)\n새봄공방 4,500원 · 일시불 · 12.22 10:11",
+            "현대카드" to "새봄공방 | 4,500원 승인 | 현대카드 X | 12-22 10:11",
+            "카드 승인 4,500원" to "NH올바른카드\n새봄공방\n12/22(화) 오전 10시 11분",
+            "전북은행" to "■ 이용금액: 4,500원\n■ 이용가맹점: 새봄공방\n■ 이용일시: 2026-12-22 10:11\n체크카드",
+            "토스뱅크" to "새봄공방에서 KB국민카드로 4,500원을 결제하셨습니다. (12/22 화 10:11)",
+            "하나카드" to "하나카드(1*2*)홍*동님 12/22 10:11 새봄공방 일시불/4,500원/누적33,700원",
+        )) {
+            val payment = assertNotNull(titled(title, text), text)
+            assertEquals("새봄공방" to 4_500L, payment.shop to payment.amount, text)
+        }
+        // 카드 상품만 남으면 상점이라고 하지 않는다.
+        for (text in listOf("현대카드 ZERO 승인 4,500원 12/22 10:11", "신한 미스터라이프 4,500원 승인", "현대카드 제로 에디션 승인 4,500원")) {
+            assertNull(shop(text), text)
+        }
+    }
+
+    @Test fun aTradeNameMayContainStatusWordsButAStatusIsNeverATradeName() {
+        for (name in listOf("승인이네분식", "취소없는여행사", "할부지감자탕", "한도초과포차", "인증샷사진관", "실패없는돈카츠", "예정에없던카페", "쿠폰마트 상계점")) {
+            val payment = assertNotNull(shop("카드1234승인\n$name\n4,500원 일시불\n12/22 10:11"), name)
+            assertEquals(Triple(name, 4_500L, false), Triple(payment.shop, payment.amount, payment.cancelled), name)
+            assertNull(shop("카드1234승인거절\n$name\n4,500원 일시불\n12/22 10:11"), name)
+            assertEquals(true, shop("카드1234승인취소\n$name\n4,500원 일시불\n12/22 10:11")?.cancelled, name)
+        }
+        for (text in listOf("결제실패 새봄분식 4,500원 승인", "한도초과 새봄분식 4,500원 승인", "취소 새봄분식 4,500원 승인")) assertNull(shop(text), text)
+    }
+
+    @Test fun aCardLineWithoutTheWordApprovedNeedsATimeAndNothingUnsettled() {
+        assertEquals(4_500L, shop("새봄공방\n4,500원\n체크카드 사용\n12/22 10:11")?.amount)
+        for (text in listOf(
+            "새봄공방\n4,500원\n체크카드 사용", "이번 달 카드 이용금액 4,500원\n12/22 10:11", "12/22 10:11 새봄공방 4,500원 카드로 결제하시겠습니까",
+            "카드 결제예정 새봄공방 4,500원 12/22 10:11", "12/22 10:11까지 카드로 새봄공방 4,500원 결제하면 할인", "새봄공방 4,500원 카드 결제 시도 12/22 10:11",
+            "정기결제 안내\n새봄공방 4,500원\n카드\n12/22 10:11", "카드 M포인트 4,500원 사용 12/22 10:11", "12/22 10:11 카드로 새봄공방 4,500원 송금",
+        )) assertNull(shop(text), text)
+    }
+
+    @Test fun aRefundLabelIsNotMistakenForAnApproval() {
+        for (text in listOf("새봄공방 승인취소 금액 4,500원", "새봄공방\n승인취소\n취소금액 4,500원", "체크카드 취소입금 4,500원\n새봄공방\n12/22 10:11", "신한카드 취소\n4,500원 일시불\n새봄공방")) {
+            val payment = assertNotNull(shop(text), text)
+            assertEquals(Triple("새봄공방", 4_500L, true), Triple(payment.shop, payment.amount, payment.cancelled), text)
+        }
+    }
+
+    @Test fun anInstalmentPurchaseIsRecordedOnceWithItsFullAmountButNeverAsABill() {
+        for (text in listOf("카드1234승인\n새봄공방\n126,000원 3개월\n12/22 10:11", "새봄공방 126,000원 무이자 6개월 승인", "가맹점명 : 새봄공방\n결제금액 : 126,000원\n할부 : 3개월\n카드 승인")) {
+            assertEquals("새봄공방" to 126_000L, shop(text)?.let { it.shop to it.amount }, text)
+        }
+        assertNull(shop("보험료 300,000원 승인 3개월"))
+        for (text in listOf("새봄공방 3개월 무료 126,000원 승인", "새봄공방 126,000원 3개월 할부 전환 신청 승인")) assertNull(shop(text), text)
+    }
+
+    @Test fun bankMessagesWithoutAUnitAreWonOnlyNextToABalance() {
+        val message = "[KB]12/22 10:11\n123401**567\n새봄공방\n체크카드출금\n6,500\n잔액318,204"
+        assertEquals("새봄공방" to 6_500L, shop(message)?.let { it.shop to it.amount })
+        assertNull(shop(message.replace("\n잔액318,204", "")))
+        assertNull(shop(message.replace("6,500", "USD 6,500")))
+    }
+
+    @Test fun aClockTimeIsNeverAnAmountAndTheWonEquivalentIsIgnored() {
+        for (text in listOf(
+            "신한카드 해외승인 홍*동(1234) 12/08 03:12 USD 45.20 MAPLE STREET DINER", "해외승인 USD 45.20 (약 58,900원)\nMAPLE STREET DINER\n12/08 22:41\n누적 1,020,300원",
+            "MAPLE STREET DINER\n승인금액 USD 45.20\n원화환산 58,900원\n카드 12/08", "US$45.20 결제 | MAPLE STREET DINER | 체크카드\n달러 잔액 US$81.60",
+        )) {
+            val payment = assertNotNull(shop(text), text)
+            assertEquals(Triple("MAPLE STREET DINER", Currency.USD, 4_520L), Triple(payment.shop, payment.currency, payment.amount), text)
+        }
+    }
+
+    /** 결제처럼 보이지만 끝난 결제가 아니거나, 남은 글이 상점이 아닌 문구. */
+    @Test fun messagesThatOnlyLookLikePaymentsAreNotRecorded() {
+        for (text in listOf(
+            "[신한카드] 12/25 결제예정금액 340,000원 (12/20 09:00 기준)", "12월 이용대금 340,000원이 12/25 출금됩니다. 12/20 10:00", "이번 달 이용금액 340,000원 / 12/20 09:00 기준",
+            "12/20 10:30 새봄카페 1만원 이상 결제 시 3,000원 캐시백", "하나카드 12/24 18:00 하나카드 결제 새봄카페 32,000원 잔액부족", "우리카드 12/24 18:00 새봄카페 32,000원 결제 시도가 있었어요",
+            "롯데카드 해외 12/24 18:00 카드 사용이 감지됐어요 본인이 아니면 신고 32,000원", "홍길동님이 32,000원을 보냈어요 12/24 18:00", "주문이 접수됐어요 12/24 18:00 새봄김밥 32,000원",
+            "로켓배송 상품이 12/24 18:00 도착해요 32,000원 카드 결제", "장바구니 상품 32,000원 결제하고 무료배송 받으세요 12/24 18:00", "삼성카드 12/24 18:00 이용한도 3,000,000원으로 상향",
+            "신한카드 할부 전환 32,000원 12/24 18:00 이용", "KB국민카드 12/24 18:00 자동납부 등록 도시가스 32,000원", "현대카드 M포인트 32,000원 사용 12/24 18:00", "체크카드 결제 취소 요청\n새봄횟집\n32,000원\n12/24 18:00",
+            "12/24 18:00 카드 사용내역\n본인 32,000원\n가족 12,000원", "삼성카드 승인 32,000원 12/24 18:00 가족", "삼성카드 승인 32,000원 12/24 18:00 온라인쇼핑", "삼성카드 승인 32,000원 12/24 18:00 할부이자",
+            "삼성카드 승인 32,000원 12/24 18:00 본인확인필요", "동네이웃에게 32,000원 결제", "하나카드 원더카드 승인 32,000원 12/24 18:00", "카드의정석 승인 32,000원 12/24 18:00", "32,000원 승인 전월실적 300,000원 달성",
+            "32,000원 승인 실적 포함 12/24 18:00", "친구가 32,000원 정산 요청했어요 12/24 18:00 카드", "통신비 55,000원 청구 12/24 18:00 신한카드 결제", "12월 통신요금 55,000원 카드 결제일 12/24", "전기요금 55,000원 12/24 18:00 카드 이용 안내",
+            "신한카드 12/24 18:00 새봄횟집 32,000원 결제 오류", "신한카드 12/24 18:00 새봄횟집 32,000원 결제하시겠습니까", "신한카드 12/24 18:00 새봄횟집 32,000원 결제할까요?", "서울 강남구 테헤란로 32,000원 승인 12/24 18:00",
+        )) assertNull(shop(text), text)
+    }
+
+    @Test fun aBankWithdrawalIsAPaymentOnlyWhenItWentToAShopBranch() {
+        fun bank(to: String) = "농협 출금6,200원\n12/22 08:52 352-****-1234-**\n$to 잔액421,730원"
+        assertEquals("새봄제과 인계점" to 6_200L, shop(bank("새봄제과 인계점"))?.let { it.shop to it.amount })
+        for (to in listOf("홍길동", "새봄슈퍼", "행복부동산", "새봄적금")) assertNull(shop(bank(to)), to)
+        assertNull(shop("농협 출금예정 6,200원\n12/22 08:52\n새봄제과 인계점 잔액421,730원"))
+    }
+
+    @Test fun accountNamesAndCardNetworksDoNotHideTheBranch() {
+        for (text in listOf(
+            "체크카드 결제 6,300원\n다이소 사당역점\n입출금통장(4471) 잔액 231,450원", "[신한체크승인] 홍*동(1*2*) 12/22 12:08 (금액)6,300원 다이소 사당역점",
+            "신한카드승인 홍*동(5*1*) 12/22 13:02 (일시불)6,300원 다이소 사당역점 누적1,024,700원", "다이소 사당역점\n₩6,300 · 현대카드 Visa ••3308",
+            "다이소 사당역점에서 6,300원을 결제했어요\n캐시백 100원을 받았어요",
+        )) assertEquals("다이소 사당역점" to 6_300L, shop(text)?.let { it.shop to it.amount }, text)
+    }
+
+    @Test fun aDeliveryAppRecordsTheRestaurantAndAnOrderTotalIsOnePayment() {
+        assertEquals("새봄치킨 길음점" to 25_000L, shop("배달의민족\n결제 완료!\n가게: 새봄치킨 길음점\n결제금액: 25,000원")?.let { it.shop to it.amount })
+        assertEquals("새봄치킨 화곡점" to 24_900L, shop("[쿠팡이츠] 결제가 완료되었습니다.\n새봄치킨 화곡점\n총 결제금액 24,900원")?.let { it.shop to it.amount })
+        assertNull(shop("[쿠팡이츠] 이번 달 결제가 완료되었습니다.\n새봄치킨 화곡점\n총 결제금액 224,900원"))
+        // 가게 이름이 아니라 "가게 사정"이다.
+        assertEquals("새봄족발", shop("가게 사정으로 주문이 취소되어 21,500원이 전액 환불되었습니다.\n가게명: 새봄족발")?.shop)
+    }
+
+    @Test fun longTextsAreReadInReasonableTime() {
+        for (part in listOf("가 ", "결제 ", "신한 ", "12/", "1,", "(", "국민카드 A", "님 ", "가나다라 마바사 ")) {
+            val started = kotlin.time.TimeSource.Monotonic.markNow()
+            shop("새봄공방 4,500원 승인\n" + part.repeat(4_000 / part.length))
+            assertTrue(started.elapsedNow().inWholeMilliseconds < 2_000, part)
+        }
+    }
+
+    @Test fun peopleNumbersAndUnexplainedTextNeverBecomeAShopName() {
+        for (text in listOf(
+            "카드1234승인\n홍길동\n4,500원 일시불\n12/22 10:11", "카드1234승인\n홍길동님\n4,500원 일시불\n12/22 10:11\n이*희",
+            "카드1234승인\n홍*동님\n4,500원 일시불\n12/22 10:11\n010-1234-5678", "카드1234승인\n4,500원\n남궁길동",
+            "카드1234승인\n4,500원 일시불\n12/22 10:11\n주문번호20261222001", "카드1234승인\n4,500원\n예금주: 홍길동",
+            "카드1234승인\n4,500원\n상품명: 겨울 이불", "구매해 주셔서 감사합니다.\n4,500원 승인", "판매자 홍길동 님\n4,500원 승인",
+            "하나(1*2*)승인 홍*동님 4,500원 일시불 12/22 10:11 누적96,700원", "새봄카페\n연두서점\n4,500원 승인",
+        )) {
+            assertNull(shop(text), text)
+            // 결제 경로가 있으면 금액은 남기되 이름은 비운다.
+            assertNull(shop("네이버페이\n$text")?.shop, text)
+        }
+        assertEquals(PaymentChannel.INICIS, shop("4,500원 승인\n(주)케이지이니시스")?.channel)
+        assertNull(shop("4,500원 승인\n(주)케이지이니시스")?.shop)
+        assertNull(shop("4,500원 승인\nAPPLE.COM/BILL")?.shop)
+    }
+
+    @Test fun aShopThatOnlyStartsLikeASubscriptionIsNotThatSubscription() {
+        assertEquals("멜론 빙수 강남점", shop("카드1234승인 4,500원 일시불 12/22 10:11 멜론 빙수 강남점")?.shop)
+        assertNull(parse("카드1234승인 4,500원 일시불 12/22 10:11 멜론 빙수 강남점")?.shop)
+        assertEquals("melon", shop("카드1234승인 4,500원 일시불 12/22 10:11 멜론 정기결제")?.merchantId)
+    }
+
+    @Test fun refundsReadTheReturnedAmountAndNeverTheOriginalOne() {
+        for ((text, amount, partial) in listOf(
+            Triple("카드1234취소 홍*동\n-4,500원 일시불\n12/22 10:11 새봄카페", 4_500L, false),
+            Triple("새봄카페 4,500원 결제가 취소됐어요", 4_500L, false),
+            Triple("결제취소 완료\n가맹점: 새봄카페\n취소금액: 4,500원", 4_500L, false),
+            Triple("카드1234 부분취소\n4,500원\n새봄카페\n원승인금액 14,500원", 4_500L, true),
+            Triple("부분취소 완료\n가맹점: 새봄카페\n취소금액: 4,500원\n주문금액: 14,500원", 4_500L, true),
+            Triple("새봄카페 원거래 14,500원 부분취소 4,500원", 4_500L, true),
+        )) {
+            val refund = assertNotNull(shop(text), text)
+            assertEquals(Triple("새봄카페", amount, true), Triple(refund.shop, refund.amount, refund.cancelled), text)
+            assertEquals(partial, refund.partial, text)
+        }
+        assertNull(shop("새봄카페 -4,500원 승인"))
+    }
+
     @Test fun branchSuffixesDoNotMergeDifferentBrands() {
-        assertEquals("스타벅스", shop("스타벅스강남점 4,500원 승인")?.displayMerchant)
-        assertEquals("GS25", shop("GS25역삼2호점 4,500원 승인")?.displayMerchant)
+        // 지점까지 남기되 합계에서는 한 상호로 묶는다.
+        assertEquals("스타벅스강남점", shop("스타벅스강남점 4,500원 승인")?.displayMerchant)
+        assertEquals("GS25역삼2호점", shop("GS25역삼2호점 4,500원 승인")?.displayMerchant)
+        for ((name, brand) in listOf("스타벅스 강남R점" to "스타벅스", "GS25역삼2호점" to "GS25", "이마트24 수유점" to "이마트24",
+            "쿠팡이츠" to "쿠팡이츠", "새봄카페 강남점" to "새봄카페 강남점")) assertEquals(brand, shopBrand(name), name)
         assertEquals("쿠팡이츠", shop("쿠팡이츠 14,500원 승인")?.displayMerchant)
         assertEquals("이마트24", shop("이마트24 4,500원 승인")?.displayMerchant)
         assertNull(shop("스타벅스 이마트 4,500원 승인"))
@@ -133,8 +311,8 @@ class PaymentParserTest {
             "ChatGPT USD 20.00 EUR 18.00 해외승인" to MissReason.FOREIGN,
             "넷플릭스 13,500원 승인 외 1건" to MissReason.SEVERAL,
             "보험료 300,000원 승인 3개월" to MissReason.INSTALLMENT,
-            "넷플릭스 13,500원 부분취소" to MissReason.INSTALLMENT,
-            "넷플릭스 13,500원 승인\n포인트 적립 135P" to MissReason.BENEFIT,
+            "넷플릭스 원거래 내역 확인 부분취소 3,500원" to MissReason.INSTALLMENT,
+            "넷플릭스 13,500원 승인 1,000원 할인" to MissReason.BENEFIT,
             "신한카드 취소 티빙 9,900원" to MissReason.STATUS,
             "넷플릭스 13,500원 승인번호 123456" to MissReason.STATUS,
             "넷플릭스 승인 1만 3,500원" to MissReason.AMOUNT,
@@ -144,6 +322,17 @@ class PaymentParserTest {
             assertNull(parse(text), text)
             assertEquals(reason, missed(text), text)
         }
+    }
+
+    @Test fun aPartialRefundKeepsOnlyTheReturnedAmount() {
+        for (text in listOf("넷플릭스 3,500원 부분취소", "넷플릭스 부분 취소 3,500원", "넷플릭스 일부취소 완료 3,500원\n누적 100,000원",
+            "넷플릭스 부분승인취소 3,500원", "넷플릭스 일부 환불 완료 3,500원")) {
+            val refund = assertNotNull(parse(text), text)
+            assertEquals(Triple(3_500L, true, true), Triple(refund.amount, refund.cancelled, refund.partial), text)
+        }
+        assertEquals(false, parse("넷플릭스 13,500원 승인 취소")?.partial)
+        reject("넷플릭스 3,500원 부분취소 실패", "넷플릭스 3,500원 부분취소 예정", "넷플릭스 3,500원 부분취소 가능", "넷플릭스 3,500원 일부 환불",
+            "넷플릭스 3,500원 부분취소 승인취소", "넷플릭스 13,500원 부분취소 3,500원")
     }
 
     @Test fun messagesThatAreNotCompletedPaymentsAreNeverCountedAsMissed() {
@@ -160,7 +349,7 @@ class PaymentParserTest {
 
     @Test fun unknownShopsAreMissedOnlyWhenTheUserAskedToRecordThem() {
         for ((text, reason) in listOf(
-            "AMAZON USD 35.00 승인" to MissReason.SHOP, "새봄카페\n4,500원 승인" to MissReason.SHOP,
+            "새봄카페\n연두서점\n4,500원 승인" to MissReason.SHOP, "홍길동\n4,500원 승인" to MissReason.SHOP,
             "카드취소 새봄카페 4,500원" to MissReason.STATUS,
         )) {
             assertNull(missed(text), text)

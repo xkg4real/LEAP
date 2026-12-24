@@ -1,0 +1,201 @@
+id	group	title	text	expect	name	amount	currency	status	note
+f-cards-01	cards	1544-0000	[Web발신]\n신한카드(3817)승인 김*영 4,500원(일시불)10/02 08:41 메가엠지씨커피 서울대입구역점 누적412,300원	shop	메가엠지씨커피 서울대입구역점	4500	KRW	approved	신한 신용 문자
+f-cards-02	cards	1544-0000	[Web발신]\n신한카드(3817)승인 김*영 38,260원(일시불)10/05 19:22 롯데마트 서울역점 누적481,060원	shop	롯데마트 서울역점	38260	KRW	approved	신한 신용 문자, 마트
+f-cards-03	cards	15440000	[Web발신]\n신한카드(5204)승인 정*민 264,000원(3개월)11/14 16:37 무신사스탠다드 강남점 누적1,148,900원	shop	무신사스탠다드 강남점	264000	KRW	approved	신한 할부
+f-cards-04	cards	신한카드	[Web발신]\n신한카드(5204)승인 정*민 8,500원(일시불)11/17 12:19 김밥천국 봉천점 누적1,157,400원	shop	김밥천국 봉천점	8500	KRW	approved	신한 신용 문자, 분식
+f-cards-05	cards	1544-0000	[Web발신]\n신한카드승인 박*희(5*1*) 09/28 13:02 (일시불)15,800원 본죽&비빔밥 상도점 누적1,024,700원	shop	본죽&비빔밥 상도점	15800	KRW	approved	신한 문자 다른 순서
+f-cards-06	cards	1544-0000	[Web발신]\n신한카드승인 박*희(5*1*) 10/09 09:47 (일시불)62,000원 SK에너지 관악주유소 누적1,310,250원	shop	SK에너지 관악주유소	62000	KRW	approved	신한 문자, 주유소
+f-cards-07	cards	1544-0000	[Web발신]\n[신한체크승인] 이*준(1*2*) 10/11 12:08 (금액)9,000원 한솥도시락 신촌점	shop	한솥도시락 신촌점	9000	KRW	approved	신한 체크 문자
+f-cards-08	cards	1544-0000	[Web발신]\n[신한체크승인] 이*준(1*2*) 10/11 21:30 (금액)3,200원 GS25 신촌명물점	shop	GS25 신촌명물점	3200	KRW	approved	신한 체크, 편의점
+f-cards-09	cards	신한 SOL페이	신한카드(6402)승인\n최*우님 23,400원 일시불\n올리브영 홍대입구역점\n11/03 18:55\n누적 356,700원	shop	올리브영 홍대입구역점	23400	KRW	approved	신한 앱 알림
+f-cards-10	cards	신한 SOL페이	신한카드(6402)승인\n최*우님 14,000원 일시불\nCGV 신촌아트레온점\n11/08 14:20\n누적 402,100원	shop	CGV 신촌아트레온점	14000	KRW	approved	신한 앱 알림, 영화관
+f-cards-11	cards	신한 SOL페이	신한카드(6402)승인\n최*우님 6,100원 일시불\n바른이비인후과의원\n12/01 10:06\n누적 88,300원	shop	바른이비인후과의원	6100	KRW	approved	신한 앱 알림, 병원
+f-cards-12	cards	1588-0000	[Web발신]\n삼성7731승인 오*진\n12,900원 일시불\n10/03 12:44 맥도날드 수유DT점\n누적583,410원	shop	맥도날드 수유DT점	12900	KRW	approved	삼성 신용 문자
+f-cards-13	cards	1588-0000	[Web발신]\n삼성7731승인 오*진\n54,300원 일시불\n10/06 20:11 (주)이마트 미아점\n누적637,710원	shop	이마트 미아점	54300	KRW	approved	삼성 문자, 회사 표시 제거
+f-cards-14	cards	15880000	[Web발신]\n삼성2098승인 한*서\n890,000원 06개월\n11/21 15:02 삼성스토어 노원\n누적1,702,300원	shop	삼성스토어 노원	890000	KRW	approved	삼성 할부, 전자제품
+f-cards-15	cards	삼성카드	[Web발신]\n삼성2098승인 한*서\n5,000원 일시불\n11/24 08:12 스타벅스 노원역점\n누적1,707,300원	shop	스타벅스 노원역점	5000	KRW	approved	삼성 문자, 카페
+f-cards-16	cards	1588-0000	[Web발신]\n삼성체크4410승인 윤*아\n7,800원\n10/19 13:31 서브웨이 대학로점	shop	서브웨이 대학로점	7800	KRW	approved	삼성 체크
+f-cards-17	cards	1588-0000	[Web발신]\n삼성체크4410승인 윤*아\n1,500원\n10/20 07:58 세븐일레븐 혜화역점	shop	세븐일레븐 혜화역점	1500	KRW	approved	삼성 체크, 편의점
+f-cards-18	cards	삼성카드	삼성1560승인 18,700원 일시불\n파리바게뜨 공릉점\n11/05 18:40\n누적 214,500원	shop	파리바게뜨 공릉점	18700	KRW	approved	삼성 앱 알림
+f-cards-19	cards	삼성카드	삼성1560승인 71,000원 일시불\n현대오일뱅크 태릉셀프점\n11/09 11:25\n누적 285,500원	shop	현대오일뱅크 태릉셀프점	71000	KRW	approved	삼성 앱 알림, 주유소
+f-cards-20	cards	삼성카드	삼성1560승인 11,240원 일시불\n카카오모빌리티\n12/04 23:51\n누적 97,840원	shop	카카오모빌리티	11240	KRW	approved	삼성 앱 알림, 택시
+f-cards-21	cards	1588-0000	[Web발신]\nKB국민카드3*7*승인\n서*연님\n6,800원 일시불\n10/07 08:33\n투썸플레이스 목동점\n누적326,900원	shop	투썸플레이스 목동점	6800	KRW	approved	국민 신용 문자
+f-cards-22	cards	1588-0000	[Web발신]\nKB국민카드3*7*승인\n서*연님\n43,900원 일시불\n10/10 18:26\n홈플러스 목동점\n누적370,800원	shop	홈플러스 목동점	43900	KRW	approved	국민 신용 문자, 마트
+f-cards-23	cards	15880000	[Web발신]\nKB국민카드8*2*승인\n조*현님\n420,000원 03개월\n11/12 14:48\n나이키 롯데월드몰점\n누적1,290,400원	shop	나이키 롯데월드몰점	420000	KRW	approved	국민 할부
+f-cards-24	cards	KB국민카드	[Web발신]\nKB국민카드8*2*승인\n조*현님\n4,300원 일시불\n11/15 10:15\n종로온누리약국\n누적1,294,700원	shop	종로온누리약국	4300	KRW	approved	국민 신용 문자, 약국
+f-cards-25	cards	1588-0000	[Web발신]\nKB국민체크(6*5*)\n임*은님\n10/13 12:27\n10,000원\n역전우동0410 가산점 사용	shop	역전우동0410 가산점	10000	KRW	approved	국민 체크, 숫자 든 상호
+f-cards-26	cards	1588-0000	[Web발신]\nKB국민체크(6*5*)\n임*은님\n10/14 09:02\n2,000원\n컴포즈커피 가산디지털점 사용	shop	컴포즈커피 가산디지털점	2000	KRW	approved	국민 체크, 카페
+f-cards-27	cards	1599-0000	[Web발신]\n[KB]10/22 19:14\n624502**118\n이마트24 화곡역점\n체크카드출금\n5,600\n잔액184,220	shop	이마트24 화곡역점	5600	KRW	approved	국민은행 체크 출금
+f-cards-28	cards	1599-0000	[Web발신]\n[KB]10/25 13:09\n624502**118\n홍콩반점0410화곡점\n체크카드출금\n13,500\n잔액170,720	shop	홍콩반점0410화곡점	13500	KRW	approved	국민은행 체크 출금
+f-cards-29	cards	KB스타알림	11/02 11:41\n624502**118\n다이소 까치산역점\n체크카드출금\n7,000\n잔액 93,150	shop	다이소 까치산역점	7000	KRW	approved	국민은행 앱 알림
+f-cards-30	cards	KB Pay	KB국민카드5*9*승인\n강*훈님\n29,800원 일시불\n11/19 19:37\nBHC치킨 등촌점\n누적 512,300원	shop	BHC치킨 등촌점	29800	KRW	approved	국민페이 앱 알림
+f-cards-31	cards	KB Pay	KB국민카드5*9*승인\n강*훈님\n16,000원 일시불\n12/06 15:20\n블루클럽 등촌역점\n누적 74,600원	shop	블루클럽 등촌역점	16000	KRW	approved	국민페이 앱 알림, 미용
+f-cards-32	cards	1577-0000	[Web발신]\n현대카드 M 승인\n신*호\n31,500원 일시불\n10/08 19:51\n새마을식당 판교점\n누적640,200원	shop	새마을식당 판교점	31500	KRW	approved	현대 신용 문자
+f-cards-33	cards	1577-0000	[Web발신]\n현대카드 ZERO 승인\n배*경\n5,900원 일시불\n10/16 14:03\n빽다방 정자역점\n누적208,350원	shop	빽다방 정자역점	5900	KRW	approved	현대 제로 문자
+f-cards-34	cards	15770000	[Web발신]\n네이버 현대카드 승인\n문*지\n47,200원 일시불\n11/06 20:32\n트레이더스 구성점\n누적733,900원	shop	트레이더스 구성점	47200	KRW	approved	네이버 이름이 붙은 현대카드
+f-cards-35	cards	현대카드	[Web발신]\n현대카드 X 승인\n신*호\n1,320,000원 12개월\n11/28 17:15\n한샘디자인파크 분당점\n누적2,411,800원	shop	한샘디자인파크 분당점	1320000	KRW	approved	현대 할부, 가구
+f-cards-36	cards	현대카드	권*수님, 현대카드 M 승인\n12,000원 일시불, 10/30 12:36\n육쌈냉면 서현점\n누적 451,700원	shop	육쌈냉면 서현점	12000	KRW	approved	현대 앱 알림
+f-cards-37	cards	현대카드	권*수님, 현대카드 M 승인\n3,300원 일시불, 11/11 22:48\nCU 서현중앙점\n누적 520,900원	shop	CU 서현중앙점	3300	KRW	approved	현대 앱 알림, 편의점
+f-cards-38	cards	현대카드	권*수님, 현대카드 M 승인\n88,000원 일시불, 12/12 13:22\n유니클로 AK분당점\n누적 302,400원	shop	유니클로 AK분당점	88000	KRW	approved	현대 앱 알림, 의류
+f-cards-39	cards	1588-0000	[Web발신]\n롯데리아 창동점\n9,400원 승인\n노*정 롯데1*6*\n일시불, 10/04 13:17\n누적275,600원	shop	롯데리아 창동점	9400	KRW	approved	롯데 문자, 가맹점 먼저
+f-cards-40	cards	1588-0000	[Web발신]\n롯데백화점 노원점\n136,000원 승인\n노*정 롯데1*6*\n일시불, 10/18 16:44\n누적411,600원	shop	롯데백화점 노원점	136000	KRW	approved	롯데 문자, 백화점
+f-cards-41	cards	15880000	[Web발신]\n하이마트 창동점\n759,000원 승인\n노*정 롯데1*6*\n5개월, 11/22 14:29\n누적1,328,000원	shop	하이마트 창동점	759000	KRW	approved	롯데 할부
+f-cards-42	cards	롯데카드	[Web발신]\n(주)코리아세븐 도봉본점\n4,700원 승인\n황*민 롯데7*3*\n일시불, 12/02 21:05\n누적63,900원	shop	코리아세븐 도봉본점	4700	KRW	approved	롯데 문자, 회사 표시 제거
+f-cards-43	cards	디지로카	롯데카드 7*3* 승인\n22,000원 일시불\n준오헤어 쌍문점\n12/05 11:30\n누적 85,900원	shop	준오헤어 쌍문점	22000	KRW	approved	롯데 앱 알림, 미용실
+f-cards-44	cards	디지로카	롯데카드 7*3* 승인\n6,500원 일시불\n폴바셋 방학점\n12/07 15:42\n누적 92,400원	shop	폴바셋 방학점	6500	KRW	approved	롯데 앱 알림, 카페
+f-cards-45	cards	1800-0000	[Web발신]\n하나카드(2*8*)승인 송*라님 19,000원 일시불 10/12 18:58 원할머니보쌈 신당점 누적390,100원	shop	원할머니보쌈 신당점	19000	KRW	approved	하나 문자
+f-cards-46	cards	1800-0000	[Web발신]\n하나카드(2*8*)승인 송*라님 33,450원 일시불 10/27 20:07 GS더프레시 신당점 누적423,550원	shop	GS더프레시 신당점	33450	KRW	approved	하나 문자, 슈퍼
+f-cards-47	cards	18000000	[Web발신]\n하나카드(2*8*)승인 송*라님 210,000원 3개월 11/20 17:33 미소치과의원 누적705,200원	shop	미소치과의원	210000	KRW	approved	하나 할부, 치과
+f-cards-48	cards	하나Pay	[체크승인] 7,500원\n전*석님 하나(9*4*)\n10/29 12:50\n명동할머니국수 을지로점	shop	명동할머니국수 을지로점	7500	KRW	approved	하나 체크 앱 알림
+f-cards-49	cards	하나Pay	[체크승인] 2,800원\n전*석님 하나(9*4*)\n10/31 08:17\n매머드익스프레스 을지로3가점	shop	매머드익스프레스 을지로3가점	2800	KRW	approved	하나 체크 앱 알림, 카페
+f-cards-50	cards	1588-0000	[Web발신]\n우리카드(4026)승인\n안*규님\n25,000원 일시불\n10/15 19:46\n신전떡볶이 상암점\n누적178,300원	shop	신전떡볶이 상암점	25000	KRW	approved	우리 문자
+f-cards-51	cards	1588-0000	[Web발신]\n우리카드(4026)승인\n안*규님\n58,000원 일시불\n10/24 10:35\nGS칼텍스 성산주유소\n누적236,300원	shop	GS칼텍스 성산주유소	58000	KRW	approved	우리 문자, 주유소
+f-cards-52	cards	15880000	[Web발신]\n우리카드(4026)승인\n안*규님\n330,000원 2개월\n11/25 13:58\n으뜸안경 상암점\n누적601,700원	shop	으뜸안경 상암점	330000	KRW	approved	우리 할부, 안경
+f-cards-53	cards	1588-0000	[Web발신]\n우리체크(1173)승인\n유*빈님\n4,100원\n11/01 17:24\n배스킨라빈스 망원역점\n잔액312,480원	shop	배스킨라빈스 망원역점	4100	KRW	approved	우리 체크, 잔액 있음
+f-cards-54	cards	우리WON카드	우리카드(8850)승인\n15,300원 일시불\n알라딘중고서점 합정점\n11/16 15:49\n누적 142,000원	shop	알라딘중고서점 합정점	15300	KRW	approved	우리 앱 알림, 서점
+f-cards-55	cards	1644-0000	[Web발신]\nNH카드3*5*승인\n남*우\n27,600원 일시불\n10/17 11:12\n농협하나로마트 수원점\n총누적244,100원	shop	농협하나로마트 수원점	27600	KRW	approved	농협 문자, 마트
+f-cards-56	cards	1644-0000	[Web발신]\nNH카드3*5*승인\n남*우\n8,000원 일시불\n10/23 12:21\n인계칼국수\n총누적252,100원	shop	인계칼국수	8000	KRW	approved	농협 문자, 식당
+f-cards-57	cards	16440000	[Web발신]\nNH카드3*5*승인\n남*우\n35,000원 일시불\n11/07 18:33\n팔달튼튼소아청소년과의원\n총누적310,500원	shop	팔달튼튼소아청소년과의원	35000	KRW	approved	농협 문자, 병원
+f-cards-58	cards	1588-0000	[Web발신]\n농협 출금6,200원\n10/26 08:52 352-****-6174-**\n뚜레쥬르 인계점 잔액421,730원	shop	뚜레쥬르 인계점	6200	KRW	approved	농협은행 출금 문자
+f-cards-59	cards	NH스마트알림	농협 출금11,000원\n11/13 12:40 352-****-6174-**\n수원역국밥 잔액288,910원	shop	수원역국밥	11000	KRW	approved	농협은행 앱 알림
+f-cards-60	cards	1588-0000	[Web발신]\nBC카드(5*2*)승인\n허*윤님\n13,800원 일시불\n10/21 19:28\n둘둘치킨 답십리점\n누적157,200원	shop	둘둘치킨 답십리점	13800	KRW	approved	비씨 문자
+f-cards-61	cards	페이북	BC카드(5*2*)승인\n허*윤님 21,900원 일시불\n11/10 16:05\n영풍문고 종각종로본점\n누적 230,400원	shop	영풍문고 종각종로본점	21900	KRW	approved	비씨 앱 알림, 서점
+f-cards-62	cards	1577-0000	[Web발신]\n[신한은행] 10/28 12:33\n110-***-12****\n체크카드출금 8,900\n잔액 531,200\n버거킹 구로디지털점	shop	버거킹 구로디지털점	8900	KRW	approved	신한은행 체크 출금
+f-cards-63	cards	신한 SOL뱅크	11/04 18:09\n110-***-12****\n체크카드출금 17,500\n잔액 402,700\n구로정육식당	shop	구로정육식당	17500	KRW	approved	신한은행 앱 알림
+f-cards-64	cards	1599-0000	[Web발신]\n하나,10/20,19:03\n157******20107\n체크출금12,300원\n한신포차 금천점\n잔액88,640원	shop	한신포차 금천점	12300	KRW	approved	하나은행 체크 출금
+f-cards-65	cards	1566-0000	[Web발신]\n[기업은행] 11/18 13:14\n체크카드출금 9,500원\n잔액 146,050원\n청년다방 독산점\n087******01012\n기업	shop	청년다방 독산점	9500	KRW	approved	기업은행 체크 출금
+f-cards-66	cards	우리WON뱅킹	[우리] 11/23 20:16\n*902118\n체크카드출금 6,000원\n봉구스밥버거 신도림점\n잔액 57,900원	shop	봉구스밥버거 신도림점	6000	KRW	approved	우리은행 앱 알림
+f-cards-67	cards	카카오뱅크	체크카드 결제 6,300원\n이디야커피 사당역점\n입출금통장(4471) 잔액 231,450원	shop	이디야커피 사당역점	6300	KRW	approved	카뱅 앱 알림
+f-cards-68	cards	카카오뱅크	체크카드 결제 14,500원\n유가네닭갈비 사당점\n입출금통장(4471) 잔액 216,950원	shop	유가네닭갈비 사당점	14500	KRW	approved	카뱅 앱 알림, 식당
+f-cards-69	cards	출금 1,800원	GS25 방배카페골목점\n모임통장(8820) | 체크카드\n잔액 502,300원	shop	GS25 방배카페골목점	1800	KRW	approved	제목에 금액
+f-cards-70	cards	출금 39,000원	교촌치킨 방배1호점\n모임통장(8820) | 체크카드\n잔액 463,300원	shop	교촌치킨 방배1호점	39000	KRW	approved	제목에 금액
+f-cards-71	cards	7,400원 결제	맘스터치 성신여대점\n토스뱅크 체크카드 · 잔액 65,210원	shop	맘스터치 성신여대점	7400	KRW	approved	토스뱅크, 제목에 금액
+f-cards-72	cards	2,500원 결제	CU 돈암성신점\n토스뱅크 체크카드 · 잔액 62,710원	shop	CU 돈암성신점	2500	KRW	approved	토스뱅크, 편의점
+f-cards-73	cards	토스뱅크	설빙 성신여대점에서 13,900원을 결제했어요\n토스뱅크 통장 잔액 48,810원	shop	설빙 성신여대점	13900	KRW	approved	토스뱅크 문장형
+f-cards-74	cards	토스뱅크	다이소 성신여대입구점에서 5,000원을 결제했어요\n캐시백 100원을 받았어요	shop	다이소 성신여대입구점	5000	KRW	approved	토스뱅크, 캐시백 금액 함께
+f-cards-75	cards	케이뱅크	[체크카드] 11,500원 결제\n노브랜드버거 구월점\n12/03 12:45\n잔액 320,040원	shop	노브랜드버거 구월점	11500	KRW	approved	케뱅 앱 알림
+f-pg-01	pg	네이버페이	결제가 완료되었습니다.\n바삭한김집\n23,800원	shop	바삭한김집	23800	KRW	approved	네이버페이 스토어 결제
+f-pg-02	pg	네이버페이	[네이버페이] 주문하신 상품의 결제가 완료되었습니다.\n- 판매자: 포근이불가게\n- 상품: 순면 차렵이불 Q\n- 결제금액: 59,900원	shop	포근이불가게	59900	KRW	approved	네이버페이 판매자 표시
+f-pg-03	pg	네이버페이	현장결제 완료\n메가MGC커피 상봉역점\n3,900원 결제 · 19원 적립	shop	메가MGC커피 상봉역점	3900	KRW	approved	네이버페이 현장결제, 적립 함께
+f-pg-04	pg	1544-0000	[Web발신]\n신한카드승인 김*영(3*1*) 11/02 21:16 (일시불)32,500원 네이버페이 누적644,800원	channel		32500	KRW	approved	카드 문자, 네이버페이만
+f-pg-05	pg	네이버페이	[네이버페이] 결제 완료 안내\n김*영님, 18,900원 결제가 완료되었습니다.\n결제수단: 신한카드	channel		18900	KRW	approved	사람 이름만, 상점 없음
+f-pg-06	pg	카카오페이	결제 완료\n파리크라상 광화문점에서 12,400원을 결제했어요.	shop	파리크라상 광화문점	12400	KRW	approved	카카오페이 매장 결제
+f-pg-07	pg	카카오페이	[카카오페이] 결제완료 안내\n■ 가맹점: 예스24\n■ 결제금액: 27,000원\n■ 결제수단: 카카오페이머니	shop	예스24	27000	KRW	approved	카카오페이 온라인 가맹점
+f-pg-08	pg	카카오톡	카카오페이\n결제가 완료되었습니다.\n- 상점명: 지그재그\n- 결제금액: 41,300원\n- 결제일시: 2026.11.08 23:12	shop	지그재그	41300	KRW	approved	카카오페이 알림톡
+f-pg-09	pg	1588-0000	[Web발신]\n삼성카드(7731)승인 오*진 16,800원 일시불 10/29 22:03 카카오페이 누적801,300원	channel		16800	KRW	approved	카드 문자, 카카오페이만
+f-pg-10	pg	카카오페이	[카카오페이] 결제완료 안내\n오*진님\n결제금액 9,900원\n결제수단 삼성카드	channel		9900	KRW	approved	사람 이름만, 상점 없음
+f-pg-11	pg	토스	토스페이 결제 완료\n에이블리 · 35,700원	shop	에이블리	35700	KRW	approved	토스페이 온라인
+f-pg-12	pg	토스페이	메가박스 코엑스점에서 28,000원을 결제했어요	shop	메가박스 코엑스점	28000	KRW	approved	토스페이 문장형
+f-pg-13	pg	1577-0000	[Web발신]\n[현대카드 ZERO]-승인\n배*경님\n22,000원(일시불)\n토스페이\n누적:350,250원	channel		22000	KRW	approved	카드 문자, 토스페이만
+f-pg-14	pg	1588-0000	[Web발신]\n[KG이니시스]\n교보문고\n신용카드 결제 19,800원\n정상 승인되었습니다.	shop	교보문고	19800	KRW	approved	이니시스 문자, 상점 있음
+f-pg-15	pg	1588-0000	[Web발신]\nKB국민카드3*7*승인 서*연님 45,000원 일시불 11/16 10:44 KG이니시스 누적520,100원	channel		45000	KRW	approved	카드 문자, 이니시스만
+f-pg-16	pg	1588-0000	[Web발신]\n우리카드(4026)승인\n안*규님\n5,500원 일시불\n11/30 22:39\nGoogle Play\n누적607,200원	channel		5500	KRW	approved	카드 문자, 구글플레이만
+f-pg-17	pg	쿠팡	결제완료\n주문하신 [탐사수 2L 12개 외 2건] 결제가 완료되었습니다.\n결제금액 26,430원	shop	쿠팡	26430	KRW	approved	쿠팡 주문
+f-pg-18	pg	쿠팡	주문이 완료되었어요\n크리넥스 3겹 화장지 30롤\n총 결제금액 21,900원\n내일(수) 도착 보장	shop	쿠팡	21900	KRW	approved	쿠팡 주문, 도착 안내 함께
+f-pg-19	pg	KB국민카드	[KB국민카드] 승인내역 안내\n강*훈님\n- 카드: KB국민카드5*9*\n- 금액: 34,170원 일시불\n- 가맹점: 쿠팡(주)\n- 일시: 11/27 23:41	shop	쿠팡	34170	KRW	approved	카드 문자, 쿠팡
+f-pg-20	pg	쿠팡이츠	[쿠팡이츠] 결제가 완료되었습니다.\n굽네치킨 화곡점\n총 결제금액 24,900원	shop	굽네치킨 화곡점	24900	KRW	approved	쿠팡이츠 가게
+f-pg-21	pg	배달의민족	결제 완료! 가게에서 주문을 확인하고 있어요.\n가게: 처갓집양념치킨 길음점\n결제금액: 25,000원	shop	처갓집양념치킨 길음점	25000	KRW	approved	배민 가게 이름
+f-pg-22	pg	배달의민족	[배달의민족] 주문이 접수되었습니다.\n가게명: 미소야돈까스 정릉점\n주문내역: 로스까스 외 1개\n결제금액: 21,500원 (결제완료)\n예상시간: 40분	shop	미소야돈까스 정릉점	21500	KRW	approved	배민 주문접수, 결제완료
+f-pg-23	pg	1588-0000	[Web발신]\n삼성카드(2098)승인 한*서 19,400원 일시불 12/09 19:02 (주)우아한형제들 누적240,800원	shop	우아한형제들	19400	KRW	approved	카드 문자, 배민 회사명
+f-pg-24	pg	요기요	[요기요] 주문 및 결제가 완료되었습니다.\n음식점: 엽기떡볶이 면목점\n결제금액: 18,000원	shop	엽기떡볶이 면목점	18000	KRW	approved	요기요 음식점
+f-pg-25	pg	삼성월렛	결제 완료\n하나카드 ****9241\n스타벅스 을지로입구역점\n9,600원	shop	스타벅스 을지로입구역점	9600	KRW	approved	삼성월렛
+f-pg-26	pg	Samsung Wallet	KB국민카드 ****5190\n4,200원 결제\n세븐일레븐 등촌중앙점	shop	세븐일레븐 등촌중앙점	4200	KRW	approved	삼성월렛, 편의점
+f-pg-27	pg	이케아 광명점	₩67,900 · 현대카드 Visa ••3308	shop	이케아 광명점	67900	KRW	approved	구글 월렛, 제목이 상점
+f-pg-28	pg	애플 가로수길	Mastercard ••7152(으)로 ₩29,000 결제	shop	애플 가로수길	29000	KRW	approved	구글 월렛, 제목이 상점
+f-pg-29	pg	무신사	[무신사] 결제가 완료되었습니다.\n주문번호 2026111500000\n결제금액 78,300원	shop	무신사	78300	KRW	approved	무신사 주문
+f-pg-30	pg	오늘의집	[오늘의집] 주문이 완료되었습니다.\n상품명: 원목 협탁\n결제금액: 45,900원	shop	오늘의집	45900	KRW	approved	오늘의집 주문
+f-shopname-01	shopname	1544-0000	[Web발신]\n신한카드승인 김*영(3*1*) 11/20 21:33 (일시불)6,700원 씨유(CU) 낙성대역점 누적701,500원	shop	씨유(CU) 낙성대역점	6700	KRW	approved	괄호와 영문
+f-shopname-02	shopname	1544-0000	[Web발신]\n[신한체크승인] 정*민(5*0*) 11/22 19:18 (금액)24,000원 1988포차 신림점	shop	1988포차 신림점	24000	KRW	approved	숫자로 시작
+f-shopname-03	shopname	신한 SOL페이	신한카드(6402)승인\n최*우님 59,000원 일시불\nABC마트 GS동대문점\n12/05 16:11\n누적 147,300원	shop	ABC마트 GS동대문점	59000	KRW	approved	영문 섞인 지점
+f-shopname-04	shopname	1544-0000	[Web발신]\n[신한체크승인] 이*준(1*2*) 11/06 15:27 (금액)5,500원 COFFEE NAP	shop	COFFEE NAP	5500	KRW	approved	영문 상호
+f-shopname-05	shopname	1588-0000	[Web발신]\n삼성카드(7731)승인 오*진 42,000원 일시불 11/13 18:49 H&M 잠실롯데월드몰점 누적901,300원	shop	H&M 잠실롯데월드몰점	42000	KRW	approved	기호 든 영문
+f-shopname-06	shopname	삼성카드	[삼성카드] 카드 승인 안내\n한*서님, 삼성카드(2098)\n이용금액 17,000원 일시불\n이용처 7번가피자 상계점\n이용일시 12/03 12:39	shop	7번가피자 상계점	17000	KRW	approved	숫자로 시작
+f-shopname-07	shopname	삼성카드	삼성1560승인 9,800원 일시불\n365메디약국\n12/06 19:30\n누적 107,640원	shop	365메디약국	9800	KRW	approved	숫자로 시작, 약국
+f-shopname-08	shopname	1588-0000	[Web발신]\nKB국민카드3*7*승인 서*연님 13,000원 일시불 11/21 12:16 육회바른연어(목동) 누적533,100원	shop	육회바른연어(목동)	13000	KRW	approved	괄호 안 지점
+f-shopname-09	shopname	KB국민카드	[KB국민카드] 승인내역 안내\n조*현님\n- 카드: KB국민카드8*2*\n- 금액: 52,000원 일시불\n- 가맹점: ㈜놀부부대찌개 종로점\n- 일시: 11/29 20:55	shop	놀부부대찌개 종로점	52000	KRW	approved	회사 기호 제거
+f-shopname-10	shopname	1599-0000	[Web발신]\n[KB]11/08 18:22\n624502**118\n우리동네정육점\n체크카드출금\n21,300\n잔액71,850	shop	우리동네정육점	21300	KRW	approved	은행 이름과 겹치는 상호
+f-shopname-11	shopname	KB Pay	KB국민카드5*9*승인\n강*훈님\n3,000원 일시불\n12/08 13:06\n빈스 2호점\n누적 77,600원	shop	빈스 2호점	3000	KRW	approved	짧은 상호와 호점
+f-shopname-12	shopname	1577-0000	[Web발신]\n[현대카드 M]-승인\n신*호님\n18,500원(일시불)\n포36거리 분당점\n누적:672,000원	shop	포36거리 분당점	18500	KRW	approved	숫자가 가운데 든 상호
+f-shopname-13	shopname	현대카드	권*수님, 현대카드 M 승인\n26,000원 일시불, 11/30 18:05\n스시로 분당서현역점\n누적 214,400원	shop	스시로 분당서현역점	26000	KRW	approved	지점명이 긴 상호
+f-shopname-14	shopname	1588-0000	[Web발신]\n롯데카드7*3*승인 황*민님 5,200원 일시불 12/10 10:28 국민약국 누적97,600원	shop	국민약국	5200	KRW	approved	카드사와 겹치는 상호
+f-shopname-15	shopname	1800-0000	[Web발신]\n하나(2*8*)승인\n송*라님\n11,000원 일시불\n12/01 12:07\n카페 온:도\n누적11,000원	shop	카페 온:도	11000	KRW	approved	쌍점 든 상호
+f-shopname-16	shopname	1588-0000	[Web발신]\n우리(4026)승인 안*규님 7,200원 일시불 12/02 08:49 PARIS BAGUETTE 상암DMC점 누적7,200원	shop	PARIS BAGUETTE 상암DMC점	7200	KRW	approved	영문 상호 한글 지점
+f-shopname-17	shopname	1644-0000	[Web발신]\nNH카드3*5*승인\n남*우\n48,600원 일시불\n11/14 17:41\n주식회사 수원청과\n총누적359,100원	shop	수원청과	48600	KRW	approved	주식회사 제거
+f-shopname-18	shopname	카카오뱅크	체크카드 결제 4,000원\nGS25 S방배역점\n입출금통장(4471) 잔액 98,300원	shop	GS25 S방배역점	4000	KRW	approved	영문 섞인 지점
+f-shopname-19	shopname	8,000원 결제	24시 콩나물국밥\n토스뱅크 체크카드 · 잔액 40,810원	shop	24시 콩나물국밥	8000	KRW	approved	시각처럼 보이는 상호
+f-shopname-20	shopname	1588-0000	[Web발신]\nBC카드(5*2*)승인\n허*윤님\n33,000원 일시불\n11/26 19:44\nKCP-텐바이텐\n누적263,400원	shop	텐바이텐	33000	KRW	approved	결제대행 접두 제거
+f-service-01	service	1544-0000	[Web발신]\n신한카드 해외승인 김*영(3817) 11/04 03:12 USD 22.00 OPENAI *CHATGPT SUBSCR	service	ChatGPT	2200	USD	approved	챗지피티 해외승인
+f-service-02	service	현대카드	권*수님, 현대카드 M 해외승인\nUSD 22.00, 11/12 09:20\nCLAUDE.AI SUBSCRIPTION	service	Claude	2200	USD	approved	클로드 해외승인
+f-service-03	service	1588-0000	[Web발신]\nKB국민카드3*7*승인 서*연님 14,900원 일시불 10/19 06:40 Google*YouTube Premium 누적401,700원	service	YouTube Premium	14900	KRW	approved	유튜브 카드 문자
+f-service-04	service	1588-0000	[Web발신]\n삼성카드(7731)승인 오*진 13,500원 일시불 10/15 04:55 넷플릭스서비시스코리아 누적715,200원	service	넷플릭스	13500	KRW	approved	넷플릭스 법인명
+f-service-05	service	1577-0000	[Web발신]\n[현대카드 ZERO]-승인\n배*경님\n11,990원(일시불)\nSPOTIFY\n누적:362,240원	service	Spotify Premium	11990	KRW	approved	스포티파이 카드 문자
+f-service-06	service	1588-0000	[Web발신]\n우리(4026)승인 안*규님 9,900원 일시불 11/09 05:18 디즈니플러스 누적256,200원	service	디즈니+	9900	KRW	approved	디즈니 카드 문자
+f-service-07	service	신한카드	[신한카드] 승인 안내\n정*민님(5*0*)\n승인금액: 13,500원(일시불)\n가맹점: (주)티빙\n승인일시: 11/25 08:04	service	티빙	13500	KRW	approved	티빙 카드 문자
+f-service-08	service	1800-0000	[Web발신]\n하나(2*8*)승인\n송*라님\n10,900원 일시불\n11/03 09:11\n콘텐츠웨이브(주)\n누적434,450원	service	웨이브	10900	KRW	approved	웨이브 법인명
+f-service-09	service	카카오페이	[카카오페이] 정기결제 완료 안내\n■ 가맹점: 왓챠\n■ 결제금액: 7,900원	service	왓챠	7900	KRW	approved	왓챠 정기결제
+f-service-10	service	쿠팡	와우 멤버십 월회비 7,890원이 결제되었습니다.\n다음 결제일: 2026.12.14	service	쿠팡 와우	7890	KRW	approved	쿠팡 와우 월회비
+f-service-11	service	네이버페이	[네이버플러스 멤버십] 정기결제가 완료되었습니다.\n결제금액 4,900원\n이용기간 2026.11.18~2026.12.17	service	네이버플러스 멤버십	4900	KRW	approved	네이버 멤버십
+f-service-12	service	1588-0000	[Web발신]\n롯데카드1*6*승인 노*정님 7,900원 일시불 11/05 02:27 멜론 정기결제 누적577,300원	service	멜론	7900	KRW	approved	멜론 카드 문자
+f-service-13	service	Apple	Apple에서 발행한 영수증\niCloud+ 200GB(월 단위)\n₩4,400 결제 완료	service	iCloud+	4400	KRW	approved	애플 영수증
+f-service-14	service	KB국민카드	[KB국민카드] 승인내역 안내\n조*현님\n- 카드: KB국민카드8*2*\n- 금액: 2,400원 일시불\n- 가맹점: Google*Google One\n- 일시: 11/18 03:36	service	Google One	2400	KRW	approved	구글원 카드 문자
+f-service-15	service	삼성카드	[삼성카드] 카드 승인 안내\n윤*아님, 삼성카드(1560)\n이용금액 12,500원 일시불\n이용처 MICROSOFT*MICROSOFT 365\n이용일시 11/22 01:09	service	Microsoft 365	12500	KRW	approved	엠에스 구독
+f-service-16	service	밀리의서재	[밀리의서재] 정기구독 결제가 완료되었습니다.\n결제금액: 11,900원\n이용기간: 11/20~12/19	service	밀리의 서재	11900	KRW	approved	밀리 앱 알림
+f-service-17	service	신한카드	[신한카드] 승인 안내\n최*우님(6*0*)\n승인금액: 43,210원(일시불)\n가맹점: 한국전력공사 전기요금\n승인일시: 11/25 09:00	service	전기요금	43210	KRW	approved	한전 카드 자동납부
+f-service-18	service	삼성카드	[삼성카드] 카드 승인 안내\n한*서님, 삼성카드(2098)\n이용금액 69,000원 일시불\n이용처 SKT통신요금 자동납부\n이용일시 10/26 07:22	service	통신비	69000	KRW	approved	에스케이티 요금
+f-service-19	service	카카오뱅크	자동이체 출금 38,500원\nLGU+ 통신요금\n입출금통장(4471) 잔액 156,200원	service	통신비	38500	KRW	approved	유플러스 자동이체
+f-service-20	service	NH농협카드	[NH농협카드] 남*우님 3*5* 87,430원 일시불 승인\n현대해상 보험료\n11/25 08:30	service	보험료	87430	KRW	approved	보험료 카드 자동납부
+f-refund-01	refund	1544-0000	[Web발신]\n신한카드(5204)승인취소 정*민 264,000원(3개월)11/16 14:10 무신사스탠다드 강남점 누적893,400원	shop	무신사스탠다드 강남점	264000	KRW	cancelled	신한 할부 취소
+f-refund-02	refund	1588-0000	[Web발신]\n삼성7731승인취소 오*진\n12,900원 일시불\n10/03 12:47 맥도날드 수유DT점\n누적570,510원	shop	맥도날드 수유DT점	12900	KRW	cancelled	삼성 취소
+f-refund-03	refund	1588-0000	[Web발신]\nKB국민카드3*7*승인취소\n서*연님\n35,000원 일시불\n10/12 17:03\n자라 타임스퀘어점\n누적335,800원	shop	자라 타임스퀘어점	35000	KRW	cancelled	국민 취소
+f-refund-04	refund	1577-0000	[Web발신]\n현대카드 M 취소\n신*호\n49,900원 일시불\n10/20 15:38\n스파오 판교점\n누적610,300원	shop	스파오 판교점	49900	KRW	cancelled	현대 취소
+f-refund-05	refund	1588-0000	[Web발신]\n롯데백화점 노원점\n136,000원 취소\n노*정 롯데1*6*\n일시불, 10/19 11:02\n누적275,600원	shop	롯데백화점 노원점	136000	KRW	cancelled	롯데 취소
+f-refund-06	refund	1644-0000	[Web발신]\nNH카드3*5*승인취소\n남*우\n8,000원 일시불\n10/23 12:24\n인계칼국수\n총누적244,100원	shop	인계칼국수	8000	KRW	cancelled	농협 취소
+f-refund-07	refund	카카오뱅크	체크카드 결제취소 14,500원\n유가네닭갈비 사당점\n입출금통장(4471) 잔액 231,450원	shop	유가네닭갈비 사당점	14500	KRW	cancelled	카뱅 결제취소
+f-refund-08	refund	토스뱅크	다이소 성신여대입구점 결제가 취소되어 5,000원을 돌려받았어요\n토스뱅크 통장 잔액 53,810원	shop	다이소 성신여대입구점	5000	KRW	cancelled	토스뱅크 취소
+f-refund-09	refund	쿠팡	환불완료\n반품하신 상품의 환불이 완료되었습니다.\n환불금액 21,900원\n카드사에 따라 3~7일 소요될 수 있습니다.	shop	쿠팡	21900	KRW	cancelled	쿠팡 환불
+f-refund-10	refund	네이버페이	결제가 취소되었습니다.\n바삭한김집\n취소금액 23,800원	shop	바삭한김집	23800	KRW	cancelled	네이버페이 취소
+f-refund-11	refund	1544-0000	[Web발신]\n신한카드(3817)승인취소 김*영 14,900원(일시불)11/09 10:32 라프텔 누적612,300원	service	라프텔	14900	KRW	cancelled	구독 취소 환급
+f-refund-12	refund	1544-0000	[Web발신]\n신한카드(5204)부분취소 정*민 12,000원(일시불)12/02 13:26 이마트 신림점 누적96,200원	shop	이마트 신림점	12000	KRW	partial	신한 부분취소
+f-refund-13	refund	1588-0000	[Web발신]\nKB국민카드8*2*부분취소\n조*현님\n18,900원 일시불\n12/04 11:48\n교보문고 광화문점\n누적204,100원	shop	교보문고 광화문점	18900	KRW	partial	국민 부분취소
+f-refund-14	refund	11번가	[11번가] 부분취소가 완료되었습니다.\n취소상품: 주방세제 리필 1개\n환불금액: 6,900원	shop	11번가	6900	KRW	partial	쇼핑몰 부분취소
+f-refund-15	refund	무신사	[무신사] 주문하신 상품 중 일부가 취소되었습니다.\n부분취소 금액 29,900원\n결제하신 수단으로 환불됩니다.	shop	무신사	29900	KRW	partial	쇼핑몰 부분취소
+f-foreign-01	foreign	1544-0000	[Web발신]\n신한카드 해외승인 박*희(5*1*) 10/14 02:51 USD 38.97 AMAZON.COM	shop	AMAZON.COM	3897	USD	approved	아마존 직구
+f-foreign-02	foreign	1588-0000	[Web발신]\n삼성7731해외승인 오*진\nUSD 15.24\n10/22 23:18 ALIEXPRESS	shop	ALIEXPRESS	1524	USD	approved	알리 직구
+f-foreign-03	foreign	1588-0000	[Web발신]\nKB국민카드5*9*해외승인\n강*훈님\n64.50 USD\n11/03 06:29\nIHERB	shop	IHERB	6450	USD	approved	아이허브 직구
+f-foreign-04	foreign	현대카드	신*호님, 현대카드 M 해외승인\nEUR 27.80, 10/25 20:14\nBOULANGERIE LOUISE PARIS	shop	BOULANGERIE LOUISE PARIS	2780	EUR	approved	유럽 여행 빵집
+f-foreign-05	foreign	트래블로그	체크카드 결제 완료\nFAMILYMART SHINJUKU\nJPY 1,284	shop	FAMILYMART SHINJUKU	1284	JPY	approved	일본 편의점
+f-foreign-06	foreign	트래블로그	체크카드 결제 완료\nDON QUIJOTE UMEDA\nJPY 8,630	shop	DON QUIJOTE UMEDA	8630	JPY	approved	일본 잡화점
+f-foreign-07	foreign	토스뱅크	ICHIRAN HAKATA에서 1,180엔을 결제했어요\n외화통장 잔액 12,420엔	shop	ICHIRAN HAKATA	1180	JPY	approved	엔 표기
+f-foreign-08	foreign	1588-0000	[Web발신]\n우리카드(4026)해외승인\n안*규님\nGBP 12.45\n11/08 21:36\nPRET A MANGER LONDON	shop	PRET A MANGER LONDON	1245	GBP	approved	영국 샌드위치
+f-foreign-09	foreign	신한 SOL페이	신한카드(6402)해외승인\n최*우님 EUR 54.00\nMUSEU PICASSO BARCELONA\n11/19 18:40	shop	MUSEU PICASSO BARCELONA	5400	EUR	approved	스페인 박물관
+f-foreign-10	foreign	1588-0000	[Web발신]\nPAYPAL *STEAM GAMES\nUSD 19.99 해외승인\n노*정 롯데1*6*\n11/28 01:47	shop	STEAM GAMES	1999	USD	approved	페이팔 접두 제거
+f-negative-01	negative	1544-0000	[Web발신]\n신한카드(3817)승인거절 김*영 185,000원 11/28 15:21 한도초과 하이마트 관악점	none					한도 초과 거절
+f-negative-02	negative	1588-0000	[Web발신]\n삼성2098승인거절 한*서\n12,000원 일시불\n12/11 12:33 본도시락 노원점\n사유: 유효기간 오류	none					유효기간 거절
+f-negative-03	negative	카카오뱅크	체크카드 결제 실패\n잔액이 부족하여 결제되지 않았어요.\n이디야커피 사당역점 6,300원	none					잔액 부족
+f-negative-04	negative	토스뱅크	잔액이 부족해서 결제하지 못했어요\n쿠팡 24,900원 · 통장 잔액 3,120원	none					잔액 부족
+f-negative-05	negative	KB Pay	KB국민카드5*9* 승인거절\n해외사용 차단 설정으로 USD 49.00 결제가 거절되었습니다.	none					해외 차단 거절
+f-negative-06	negative	1588-0000	[Web발신]\n[삼성카드] 오*진님 11월 결제예정금액은 801,300원입니다.\n결제일 11/13, 신한은행 계좌에서 출금될 예정입니다.	none					카드 대금 예정
+f-negative-07	negative	넷플릭스	다음 결제일은 12월 15일입니다.\n월 요금 13,500원이 등록된 카드로 청구될 예정입니다.	none					구독 결제 예정
+f-negative-08	negative	카카오뱅크	내일 자동이체 예정이에요\nLGU+ 통신요금 38,500원\n잔액을 미리 확인해 주세요.	none					자동이체 예정
+f-negative-09	negative	현대카드	신*호님의 12월 이용대금명세서가 도착했습니다.\n청구금액 1,204,300원\n결제일 12/12	none					명세서 총액
+f-negative-10	negative	1588-0000	[Web발신]\n[KB국민카드] 서*연님 11월 명세서 안내\n이번 달 결제하실 금액 520,100원\n결제일 11/14\n자세한 내용은 KB Pay에서 확인하세요.	none					명세서 총액
+f-negative-11	negative	신한 SOL페이	최*우님, 11월 1일~11월 15일 이용금액은 402,100원이에요.\n지난달 같은 기간보다 35,000원 적게 썼어요.	none					이용금액 요약
+f-negative-12	negative	1588-0000	[Web발신]\n[KG이니시스] 인증번호 [482913]를 입력해 주세요. 결제금액 19,800원. 타인에게 절대 알려주지 마세요.	none					결제 인증번호
+f-negative-13	negative	1544-0000	[Web발신]\n[신한카드] 본인확인 인증번호는 [730518]입니다. 타인 노출 금지	none					본인확인 인증번호
+f-negative-14	negative	카카오톡	[카카오페이] 인증번호 295064를 화면에 입력해 주세요. (유효시간 3분)	none					인증번호
+f-negative-15	negative	쿠팡	(광고) 오늘만 이 가격!\n삼다수 2L 12개 9,900원\n지금 바로 확인해 보세요	none					쇼핑 광고
+f-negative-16	negative	1588-0000	[Web발신]\n(광고)[롯데카드] 노*정님, 11월 한 달 롯데마트 5만원 이상 결제 시 5,000원 할인!\n무료수신거부 080-000-0000	none					카드 할인 광고
+f-negative-17	negative	배달의민족	(광고) 저녁 메뉴 고민 끝! BBQ 4,000원 할인 쿠폰이 도착했어요	none					배달 쿠폰 광고
+f-negative-18	negative	1577-0000	[Web발신]\n(광고)[현대카드] 12월 무이자할부 안내\n5만원 이상 결제 시 2~3개월 무이자\n무료거부 080-000-0000	none					무이자 광고
+f-negative-19	negative	네이버페이	이번 달에 사라지는 포인트 1,250원이 있어요.\n11월 30일까지 사용해 주세요.	none					포인트 소멸
+f-negative-20	negative	1588-0000	[Web발신]\n[해피포인트] 12/31 소멸 예정 포인트 3,480P 안내드립니다.	none					포인트 소멸
+f-negative-21	negative	토스	이*준님에게 30,000원을 보냈어요\n토스뱅크 통장 → 신한은행 110-***-12****	none					개인 송금
+f-negative-22	negative	카카오페이	박*희님에게 25,000원을 송금했습니다.\n받는 분이 아직 받지 않았어요.	none					개인 송금
+f-negative-23	negative	1599-0000	[Web발신]\n[KB]11/20 21:08\n624502**118\n조*현\n스마트폰출금\n50,000\n잔액21,850	none					개인에게 이체
+f-negative-24	negative	1577-0000	[Web발신]\n[신한은행] 11/25 09:01\n110-***-12****\n입금 2,870,000\n잔액 3,102,400\n급여	none					급여 입금
+f-negative-25	negative	카카오뱅크	입금 45,000원\n윤*아 → 입출금통장(4471)\n잔액 201,200원	none					입금
+f-negative-26	negative	CJ대한통운	[CJ대한통운] 고객님의 상품이 오늘 14~16시에 배송될 예정입니다.\n상품명: 순면 차렵이불\n보내는 분: 포근이불가게	none					배송 안내
+f-negative-27	negative	쿠팡	배송완료\n고객님이 주문하신 상품이 문 앞에 배송되었습니다.	none					배송 완료
+f-negative-28	negative	1588-0000	[Web발신]\n[우리카드] 안*규님의 카드 이용한도가 5,000,000원에서 7,000,000원으로 변경되었습니다.	none					한도 변경
+f-negative-29	negative	카카오페이	오*진님이 정산을 요청했어요.\n요청 금액 17,500원\n지금 보내기	none					정산 요청
+f-negative-30	negative	G마켓	[G마켓] 무통장입금 주문이 접수되었습니다.\n입금하실 금액 32,800원\n입금계좌 농협 790-****-****-**\n11/30 23:59까지 입금해 주세요.	none					입금 요청

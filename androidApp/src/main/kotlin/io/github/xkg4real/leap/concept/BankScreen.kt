@@ -154,7 +154,7 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                         LineItem(plan.label, "${day}일 · ${plan.kind.title} · $status", bankWon(plan.amount), icon = plan.kind.icon,
                             valueColor = if (done) mint else ink)
                         if (!done && hint != null) {
-                            Note("${date(hint.event.day)}에 비슷한 알림이 왔어요. 거래를 확인해 주세요.",
+                            Note("${date(hint.event.day, c.state.today)}에 비슷한 알림이 왔어요. 거래를 확인해 주세요.",
                                 Modifier.padding(bottom = 12.dp), color = blue)
                         }
                     }
@@ -225,7 +225,7 @@ private fun BankReceipt(c: Concept, row: BankRow) {
     val time = clock.format(Instant.ofEpochMilli(event.atMillis).atZone(ZoneId.systemDefault()))
     Panel(top = 6, bottom = 14) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Note("${date(event.day)} $time · ${bankSources[event.source] ?: "금융 앱"}", Modifier.weight(1f))
+            Note("${date(event.day, c.state.today)} $time · ${bankSources[event.source] ?: "금융 앱"}", Modifier.weight(1f))
             TextAction("숨기기", accessibilityLabel = "$kind $direction ${bankWon(event.amount)} 알림 숨기기") {
                 c.vm.hideBank(event)
             }
@@ -252,7 +252,7 @@ private fun BankReceipt(c: Concept, row: BankRow) {
         }
         row.previous?.let {
             Gap(10)
-            Note("매월 반복 추정 · ${date(it.day)}에도 ${bankWon(it.amount)}", color = mint)
+            Note("매월 반복 추정 · ${date(it.day, c.state.today)}에도 ${bankWon(it.amount)}", color = mint)
         }
         row.opposite?.let {
             Gap(8)

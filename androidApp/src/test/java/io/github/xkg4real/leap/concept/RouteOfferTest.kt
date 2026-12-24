@@ -28,8 +28,13 @@ import java.time.LocalDate
 class RouteOfferTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private class FakeRouter(vararg answers: RouteResult) : QuestionRouter {
+    private class FakeRouter(vararg answers: RouteResult, override val trial: Boolean = false) : QuestionRouter {
         override val provider = "OpenAI"
+        override val terms = listOf("받는 곳" to "OpenAI(미국)")
+        var prepared = 0
+        override var needsConsent = false
+        override fun agree() { needsConsent = false }
+        override suspend fun prepare() { prepared++ }
         val sent = mutableListOf<String>()
         val answers = ArrayDeque(answers.toList())
         var gate: CompletableDeferred<Unit>? = null
@@ -72,6 +77,26 @@ class RouteOfferTest {
         rule.onNodeWithText("기기에서만 처리", substring = true).assertDoesNotExist()
     }
 
+    @Test fun theFirstSendingShowsEveryTermAndAsksForConsent() {
+        val router = FakeRouter(RouteResult.Unavailable, netflix).apply { needsConsent = true }
+        show(router)
+        ask(unclear)
+        await("동의하고 보내기")
+        rule.onNodeWithText("OpenAI(미국)").assertExists()
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        rule.onNodeWithText("자세한 내용 접기").assertDoesNotExist()
+        assertTrue(router.needsConsent && router.sent.isEmpty() && router.prepared == 0)
+        rule.onNodeWithText("동의하고 보내기").performScrollTo().performClick()
+        await("지금은 확인하지 못했어요")
+        assertEquals(listOf(unclear), router.sent)
+        assertEquals(false, router.needsConsent)
+        // 동의는 한 번만 받지만 문장은 계속 한 번씩 허락받는다.
+        rule.onNodeWithText("OpenAI(미국)").assertDoesNotExist()
+        send()
+        await("13,500원")
+        assertEquals(2, router.sent.size)
+    }
+
     @Test fun theSentenceLeavesOnlyAfterItIsShownAndSentByHand() {
         val router = FakeRouter(netflix)
         show(router)
@@ -107,6 +132,28 @@ class RouteOfferTest {
         await("민감한 정보")
         rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
         assertTrue(router.sent.isEmpty())
+    }
+
+    @Test fun aTrialRouterWorksOnlyWithTheExamplesAndExplainsItself() {
+        val router = FakeRouter(RouteResult.Failed("키가 맞지 않아요."), netflix, trial = true)
+        show(router)
+        ask(unclear)
+        await("조회할 대상을 확인하지 못했어요")
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        assertEquals(0, router.prepared)
+        show(router, demo = true)
+        ask(unclear)
+        await("본인 API 키로 OpenAI에 바로 보내요.")
+        assertEquals(1, router.prepared)
+        rule.onNodeWithText("OpenAI(미국)").assertDoesNotExist()
+        rule.onNodeWithText("받는 곳과 보관 기간 보기").performScrollTo().performClick()
+        rule.onNodeWithText("OpenAI(미국)").assertExists()
+        send()
+        await("키가 맞지 않아요.")
+        rule.onNodeWithText("예시 내역 · 보낸 문장만 외부에서 해석").assertExists()
+        send()
+        await("11월 넷플릭스 13,500원")
+        assertEquals(listOf(unclear, unclear), router.sent)
     }
 
     @Test fun aFailureKeepsTheAnswerAndTheUserDecidesWhetherToSendAgain() {

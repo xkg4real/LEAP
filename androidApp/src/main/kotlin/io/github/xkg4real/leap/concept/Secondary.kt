@@ -37,6 +37,7 @@ internal fun SecondaryScreen(c: Concept) {
         Page.SOURCES -> Sources(c)
         Page.LOG -> ActivityLog(c)
         Page.PRIVACY -> Privacy(c)
+        Page.POLICY -> PolicyScreen()
         else -> error("지원하지 않는 화면")
     }
     Gap(24)
@@ -520,6 +521,11 @@ private fun Privacy(c: Concept) {
         Section("기록 삭제")
         Gap(8)
         Note("기록을 열어 개별 삭제할 수 있어요. 앱을 삭제하면 저장한 기록을 복원할 수 없어요.")
+        // AI Lab에는 다른 방침이 필요하다. 이 문서는 인터넷 권한이 없는 앱만 다룬다.
+        if (!synthetic) {
+            Gap(20)
+            LineItem("개인정보 처리방침", icon = "shield") { c.open(Page.POLICY) }
+        }
         return
     }
     Section("예시 데이터로 체험해요")

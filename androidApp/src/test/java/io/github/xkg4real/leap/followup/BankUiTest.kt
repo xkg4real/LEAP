@@ -243,6 +243,9 @@ class BankUiTest {
         await(bank and isOn())
         assertFalse(journal().enabled)
         tap("자동 감지")
+        await(hasText("입출금 알림을\n읽어도 될까요?"))
+        assertFalse(journal().enabled)
+        tap("동의하고 계속")
         // The journal is committed before the UI refreshes and removes its busy overlay.
         // Wait for the visible consent state before trying to turn the bank off again.
         await(hasText("감지 요청 취소"))

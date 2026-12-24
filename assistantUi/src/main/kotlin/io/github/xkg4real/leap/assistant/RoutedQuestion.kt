@@ -1,0 +1,63 @@
+package io.github.xkg4real.leap.assistant
+
+import io.github.xkg4real.leap.followup.subscriptionServices
+
+/**
+ * 기기가 이해하지 못한 문장을 정해진 코드로 바꿔 주는 바깥 통로. 넘길 수 있는 것은 문장 하나뿐이다.
+ * 배포하는 앱은 아직 이 통로를 연결하지 않으며, 연결하지 않으면 화면에도 나타나지 않는다.
+ */
+interface QuestionRouter {
+    /** 문장을 받는 회사의 이름. 보내기 전에 화면에 표시한다. */
+    val provider: String
+    suspend fun route(question: String): RouteResult
+}
+
+sealed interface RouteResult {
+    data class Found(val intent: String, val service: String, val period: String) : RouteResult
+    data object Limit : RouteResult
+    data object Unavailable : RouteResult
+}
+
+private val names = subscriptionServices.associate { it.id to it.name } + fixedBills.entries.associate { (name, id) -> id to name }
+
+/**
+ * 받은 코드를 기기가 이미 이해하는 질문으로 바꾼다. 답은 평소와 같은 경로에서 계산하므로 바깥에서 온 값이 금액이 되는 길이 없다.
+ * 모르는 코드이거나 앱이 답하지 않는 조합이면 null이다. 가까운 다른 질문으로 바꾸지 않는다.
+ */
+internal fun routedQuestion(route: RouteResult.Found): String? {
+    val (intent, service, period) = route
+    val name = if (service == "none") null else names[service] ?: return null
+    val month = when (period) {
+        "none", "this_month" -> false
+        "last_month" -> true
+        else -> return if (intent == "REVIEW" && name == null && period == "today") "오늘 확인할 구독은?" else null
+    }
+    return when (intent) {
+        "TOTAL", "SUBSCRIPTIONS", "FIXED" -> when {
+            name != null -> if (month) "지난달 $name 얼마였지?" else "$name 요금 얼마야?"
+            intent == "TOTAL" -> if (month) "지난달 정기지출 얼마였지?" else "이번 달 정기지출 얼마야?"
+            intent == "SUBSCRIPTIONS" -> if (month) "지난달 구독료 얼마였지?" else "구독료 얼마야?"
+            else -> if (month) "지난달 고정비 얼마였지?" else "고정비 얼마야?"
+        }
+        "PAID" -> when {
+            month -> if (name != null) "지난달 $name 얼마였지?" else "지난달 얼마 썼어?"
+            else -> if (name != null) "$name 결제됐어?" else "이번 달 지출 분류별로 보여줘"
+        }
+        "COMPARE_TOTAL" -> if (name != null) "$name 지난달이랑 비교해줘" else COMPARE_QUESTION
+        "COMPARE_SUBSCRIPTIONS" -> if (name == null) "구독료 지난달이랑 비교해줘" else null
+        "COMPARE_FIXED" -> if (name == null) "고정비 지난달이랑 비교해줘" else null
+        "INSIGHTS" -> if (name == null) "${if (month) "지난달 " else ""}감지 내역 보여줘" else null
+        else -> if (month) null else when (intent) {
+            "UPCOMING" -> if (name != null) "$name 결제일 언제야?" else "다음 결제는 언제야?"
+            "REVIEW" -> if (name == null) "해지 기록 보여줘" else null
+            "CANCEL" -> if (name == null) "구독 해지 방법 알려줘" else if (service in fixedBills.values) null else "$name 해지 방법 알려줘"
+            // 중복 결제, 재청구와 문의 문구를 구별할 수 없는 코드다. 앱이 무엇인지 되묻는다.
+            "INQUIRY" -> if (name == null) "문의 문구 써줘" else null
+            "SAVINGS" -> if (name != null) "$name 줄이는 방법" else "지출을 줄이려면?"
+            "BREAKDOWN" -> if (name == null) "이번 달 지출 분류별로 보여줘" else null
+            "TOP_PLACES" -> if (name == null) TOP_QUESTION else null
+            "HELP" -> if (name == null) "무엇을 할 수 있어?" else null
+            else -> null
+        }
+    }
+}

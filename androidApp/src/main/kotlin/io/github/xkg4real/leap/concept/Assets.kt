@@ -141,7 +141,8 @@ private fun Composition(items: List<Holding>) {
         }
         Gap(8)
         for ((kind, amount) in parts) {
-            val share = amount * 1000 / total
+            // 반올림한다. 다른 자산이 남아 있으면 100%라고 쓰지 않는다.
+            val share = ((amount * 1000 + total / 2) / total).coerceAtMost(if (amount < total) 999 else 1000)
             FlowRow(Modifier.fillMaxWidth().padding(vertical = 7.dp).semantics(mergeDescendants = true) {},
                 horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {

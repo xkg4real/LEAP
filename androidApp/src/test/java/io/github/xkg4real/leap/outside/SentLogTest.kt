@@ -81,6 +81,21 @@ class SentLogTest {
         assertEquals(answers.map { it.second } + SentResult.UNKNOWN + SentResult.UNKNOWN, log.read(System.currentTimeMillis()).map { it.result })
     }
 
+    @Test fun recordingDoesNotHideThatConsentIsStillNeeded() {
+        val inner = object : QuestionRouter {
+            override val provider = "OpenAI"
+            override val terms = listOf("받는 곳" to "OpenAI")
+            override var needsConsent = true
+            override fun agree() { needsConsent = false }
+            override suspend fun route(question: String) = RouteResult.Limit
+        }
+        val logged = LoggedRouter(inner, log)
+        assertTrue(logged.needsConsent)
+        assertEquals(inner.terms, logged.terms)
+        logged.agree()
+        assertFalse(inner.needsConsent || logged.needsConsent)
+    }
+
     @Test fun nothingIsSentWhenItCannotBeRecordedAndErasingFixesIt() = runBlocking {
         file.writeText("읽을 수 없는 파일")
         val fake = Fake { RouteResult.Limit }

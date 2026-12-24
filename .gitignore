@@ -15,6 +15,9 @@ xcuserdata/
 DerivedData/
 *.xcuserstate
 
+# 만든 방침 페이지
+web/public/
+
 # Python (ml/)
 __pycache__/
 *.pyc

@@ -603,13 +603,15 @@ private fun Answer(
     }
 }
 
-/** 보낼 문장을 그대로 보여 주고 한 번씩 허락받는다. 계속 허용하는 선택은 두지 않는다. */
+/** 보낼 문장을 그대로 보여 주고 한 번씩 허락받는다. 계속 허용하는 선택은 두지 않는다. 처음에는 받는 곳과 조건에 먼저 동의를 받는다. */
 @Composable
 private fun RouteOffer(question: String, router: QuestionRouter, problem: RouteResult?, onSend: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
-    var details by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { router.prepare() }
+    var first by remember { mutableStateOf(router.needsConsent) }
+    var details by remember { mutableStateOf(first) }
+    // 동의하기 전에는 정상 앱 확인도 시작하지 않는다.
+    LaunchedEffect(Unit) { if (!first) router.prepare() }
     Column(Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .84f))
         .border(1.dp, colors.outlineVariant, shape).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("외부 AI에게 뜻을 물어볼까요?", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
@@ -629,10 +631,17 @@ private fun RouteOffer(question: String, router: QuestionRouter, problem: RouteR
                 else -> "지금은 확인하지 못했어요. 인터넷 연결을 확인하고 다시 보내 주세요."
             },
             Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = colors.error)
-        if (problem != RouteResult.Limit) FilledTonalButton(onClick = onSend, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text("이 문장 보내기")
+        if (problem != RouteResult.Limit) FilledTonalButton(onClick = {
+            if (first) {
+                router.agree()
+                first = false
+                details = false
+            }
+            onSend()
+        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(if (first) "동의하고 보내기" else "이 문장 보내기")
         }
-        if (router.terms.isNotEmpty()) TextButton(onClick = { details = !details }, modifier = Modifier.heightIn(min = 48.dp)) {
+        if (router.terms.isNotEmpty() && !first) TextButton(onClick = { details = !details }, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(if (details) "자세한 내용 접기" else "받는 곳과 보관 기간 보기")
         }
     }

@@ -65,6 +65,9 @@ jobs:
           echo '{}' > deploy/google.json
           LEAP_DOMAIN=example.com docker compose -f deploy/compose.yaml config -q
           rm deploy/server.env deploy/google.json
+      # 공개하지 않는다. 방침의 모든 문장이 페이지에 있는지, 빈칸이 있으면 공개용으로 만들지 않는지 확인한다.
+      - name: 개인정보 처리방침 페이지 시험
+        run: python -m unittest discover -s web -v
       - name: 한국 금융 합성 데이터 분리와 재현성 검사
         run: |
           python -m unittest discover -s ml -v

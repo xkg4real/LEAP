@@ -32,6 +32,8 @@ class RouteOfferTest {
         override val provider = "OpenAI"
         override val terms = listOf("받는 곳" to "OpenAI(미국)")
         var prepared = 0
+        override var needsConsent = false
+        override fun agree() { needsConsent = false }
         override suspend fun prepare() { prepared++ }
         val sent = mutableListOf<String>()
         val answers = ArrayDeque(answers.toList())
@@ -73,6 +75,26 @@ class RouteOfferTest {
     private fun assertLabelTellsTheSentenceLeft() {
         rule.onNodeWithText("내 기록 · 보낸 문장만 외부에서 해석").assertExists()
         rule.onNodeWithText("기기에서만 처리", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun theFirstSendingShowsEveryTermAndAsksForConsent() {
+        val router = FakeRouter(RouteResult.Unavailable, netflix).apply { needsConsent = true }
+        show(router)
+        ask(unclear)
+        await("동의하고 보내기")
+        rule.onNodeWithText("OpenAI(미국)").assertExists()
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        rule.onNodeWithText("자세한 내용 접기").assertDoesNotExist()
+        assertTrue(router.needsConsent && router.sent.isEmpty() && router.prepared == 0)
+        rule.onNodeWithText("동의하고 보내기").performScrollTo().performClick()
+        await("지금은 확인하지 못했어요")
+        assertEquals(listOf(unclear), router.sent)
+        assertEquals(false, router.needsConsent)
+        // 동의는 한 번만 받지만 문장은 계속 한 번씩 허락받는다.
+        rule.onNodeWithText("OpenAI(미국)").assertDoesNotExist()
+        send()
+        await("13,500원")
+        assertEquals(2, router.sent.size)
     }
 
     @Test fun theSentenceLeavesOnlyAfterItIsShownAndSentByHand() {

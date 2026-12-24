@@ -20,8 +20,15 @@ internal class OnlineApplication : Application(), OutsideAi {
         if (BuildConfig.LEAP_SERVER.isEmpty()) return@lazy null
         val play = PlayAttest(this, BuildConfig.LEAP_CLOUD_PROJECT)
         val gate = AiGate(BuildConfig.LEAP_SERVER, { installId(this) }, play::token)
-        LoggedRouter(GateRouter(BuildConfig.LEAP_PROVIDER, CoroutineScope(SupervisorJob() + Dispatchers.IO), play::prepare, gate::route), sent)
+        LoggedRouter(GateRouter(BuildConfig.LEAP_PROVIDER, CoroutineScope(SupervisorJob() + Dispatchers.IO), play::prepare, gate::route, agreement(this)), sent)
     }
+}
+
+/** 저장하지 못하면 다음에 다시 묻는다. */
+@SuppressLint("UseKtx")
+internal fun agreement(context: Context): Agreement {
+    val saved = context.getSharedPreferences("outside", Context.MODE_PRIVATE)
+    return Agreement({ saved.getString("agreed", null) }, { saved.edit().putString("agreed", it).commit() })
 }
 
 /** 처음 보낼 때 만드는 무작위 번호. 기기나 계정에서 얻지 않으며 앱을 지우면 사라진다. */

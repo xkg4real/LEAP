@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import io.github.xkg4real.leap.BuildConfig
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.followup.CollectionLab
 import io.github.xkg4real.leap.outside.OutsideAi
@@ -39,6 +40,7 @@ internal fun SecondaryScreen(c: Concept) {
         Page.LOG -> ActivityLog(c)
         Page.PRIVACY -> Privacy(c)
         Page.POLICY -> PolicyScreen()
+        Page.LICENSES -> LicenseScreen(c)
         Page.SENT -> SentScreen(c)
         else -> error("지원하지 않는 화면")
     }
@@ -362,6 +364,14 @@ private fun More(c: Concept) {
                 Choice(mode.label, c.state.mode == mode) { c.vm.setMode(mode) }
             }
         }
+    }
+    Gap(12)
+    Panel {
+        Section("앱 정보")
+        Gap(6)
+        LineItem("오픈소스 라이선스") { c.open(Page.LICENSES) }
+        // 문의할 때 알려 줄 수 있어야 한다.
+        LineItem("버전", value = BuildConfig.VERSION_NAME)
     }
 }
 

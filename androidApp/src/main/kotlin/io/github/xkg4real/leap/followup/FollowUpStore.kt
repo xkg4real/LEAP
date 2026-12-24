@@ -64,7 +64,7 @@ internal data class Ledger(
     }
 }
 
-/** 소규모 수기 기록 전용. 수집 시험 파일이나 내보내기 경로와 공유하지 않는다. */
+/** 소규모 수기 기록 전용. 수집 시험 파일과 공유하지 않는다. 밖으로 나가는 길은 사용자가 비밀번호로 잠가 만드는 [BackupFile]뿐이다. */
 internal object FollowUpStore {
     private const val ALIAS = "leap.followup.v1"
     private const val PROVIDER = "AndroidKeyStore"
@@ -104,7 +104,11 @@ internal object FollowUpStore {
         }
         val cipher = Cipher.getInstance(ALGORITHM)
         cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes, 0, IV_BYTES))
-        val raw = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString()
+        return decode(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString())
+    }
+
+    /** 파일과 백업이 함께 쓰는 형식. */
+    fun decode(raw: String): Ledger {
         // 이전 원장은 읽을 때 다시 쓰지 않는다. v3에서 입출금 일정, v4에서 목표, v5에서 점검·공간·제안 보류를 추가했다.
         // v6은 v5에 계정별 구독, 직접 추가한 항목, 외화를 더한 형식이다. 이 가운데 하나라도 있을 때만 v6으로 쓴다.
         // v7은 v6에 결제 주기, 무료 체험, 다른 요금에 포함된 구독, 연결한 상점 이름, 자산 금액을 더한 형식이다. 쓸 때만 v7이 된다.
@@ -185,8 +189,20 @@ internal object FollowUpStore {
         return true
     }
 
+    /** 사용자가 백업 내용을 확인한 뒤에만 부른다. 지금 파일을 열 수 없을 때만 파일과 키를 새로 만든다. */
     @Synchronized
-    fun write(context: Context, ledger: Ledger) {
+    fun replace(context: Context, ledger: Ledger) {
+        if (runCatching { read(context) }.isFailure) {
+            val file = file(context)
+            file.delete()
+            check(!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists())
+            KeyStore.getInstance(PROVIDER).apply { load(null) }.deleteEntry(ALIAS)
+        }
+        write(context, ledger)
+        check(read(context) == ledger)
+    }
+
+    fun encode(ledger: Ledger): String {
         val entries = JSONArray()
         for (record in ledger.records) {
             entries.put(
@@ -201,10 +217,6 @@ internal object FollowUpStore {
                     .put("checkedAt", record.checkedAtMillis),
             )
         }
-        val file = file(context)
-        val cipher = Cipher.getInstance(ALGORITHM)
-        cipher.init(Cipher.ENCRYPT_MODE, key(!file.baseFile.exists()))
-        check(cipher.iv.size == IV_BYTES)
         val costs = JSONArray()
         for (item in ledger.expenses) {
             costs.put(JSONObject().put("id", item.id).put("name", item.name).put("amount", item.amount)
@@ -235,7 +247,7 @@ internal object FollowUpStore {
         val extended = ledger.expenses.any { it.service != it.id || it.label.isNotEmpty() || it.currency != Currency.KRW }
         val scheduled = ledger.expenses.any { it.every != 1 || it.first != null || it.included || it.aliases.isNotEmpty() } ||
             ledger.holdings.isNotEmpty()
-        val payload = when {
+        return when {
             scheduled || extended -> JSONObject().put("version", if (scheduled) 7 else 6).put("records", entries).put("expenses", costs)
                 .put("bankPlans", plans).put("goals", goals).putPlanning(ledger).toString()
             ledger.tasks.isNotEmpty() || ledger.spaces.isNotEmpty() || ledger.ideaPauses.isNotEmpty() ->
@@ -249,7 +261,15 @@ internal object FollowUpStore {
                 .put("records", entries).put("expenses", costs).toString()
             else -> entries.toString()
         }
-        val encrypted = cipher.iv + cipher.doFinal(payload.encodeToByteArray())
+    }
+
+    @Synchronized
+    fun write(context: Context, ledger: Ledger) {
+        val file = file(context)
+        val cipher = Cipher.getInstance(ALGORITHM)
+        cipher.init(Cipher.ENCRYPT_MODE, key(!file.baseFile.exists()))
+        check(cipher.iv.size == IV_BYTES)
+        val encrypted = cipher.iv + cipher.doFinal(encode(ledger).encodeToByteArray())
         val output = file.startWrite()
         try {
             output.write(encrypted)

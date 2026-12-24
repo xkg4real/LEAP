@@ -33,6 +33,7 @@ import androidx.lifecycle.ViewModel
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.AssistantSession
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
+import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.Stage
 import io.github.xkg4real.leap.outside.OutsideAi
@@ -60,6 +61,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     PERKS_INFO("혜택"), BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
     COMPARE("지난달과 비교"), RECEIPTS("결제 내역 찾기"), RECEIPT("결제 상세"), INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
+    DATA("데이터 관리"), BACKUP("백업 만들기"), RESTORE("백업에서 되살리기"),
     CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"), SENT(SENT_TITLE),
     EXPENSE("정기지출"), LAB("수집 시험"), AI_DEMO("AI 모델 체험"), ACTIVITY("알림"), SUB("구독 상세");
 
@@ -177,6 +179,7 @@ internal class Concept(
         nav.select(Page.ASSISTANT)
     }
     fun resumeLive() { nav.restart(); vm.load() }
+    fun restore(backup: Backup) = vm.restore(backup) { nav.restart() }
     fun feedback(message: String, undo: (() -> Unit)? = null) = notify(message, undo)
 }
 
@@ -202,14 +205,8 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     if (model.loading || model.loadFailed) {
         Box(Modifier.fillMaxSize().background(backdrop).safeDrawingPadding().padding(24.dp),
             contentAlignment = Alignment.Center) {
-            if (model.loading) CircularProgressIndicator()
-            else Column(Modifier.verticalScroll(rememberScrollState())) {
-                Title("기록을 열 수 없어요")
-                Gap(12)
-                Note("파일을 그대로 보존했어요. 기기 잠금과 저장 공간을 확인한 뒤 다시 시도하세요.")
-                Gap(20)
-                Primary("다시 시도") { model.load() }
-            }
+            if (model.loading || model.saving) CircularProgressIndicator()
+            else Column(Modifier.widthIn(max = 600.dp).imePadding().verticalScroll(rememberScrollState())) { LoadFailure(model) }
         }
         return
     }
@@ -247,7 +244,7 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
                 }
                 nav.current.page.tab?.let { TabBar(nav, it) }
             }
-            if (model.saving || model.detection.busy) {
+            if (model.saving || model.detection.busy || model.backup.busy) {
                 BackHandler { }
                 Box(Modifier.matchParentSize().pointerInput(Unit) {
                     awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
@@ -454,6 +451,9 @@ private fun PageBody(c: Concept, active: Boolean) {
                     Page.GOAL_PICKER -> GoalPicker(c)
                     Page.TASKS -> Tasks(c)
                     Page.CUSTOM_SPACE -> CustomSpaceDetail(c)
+                    Page.DATA -> DataScreen(c)
+                    Page.BACKUP -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) { BackupForm(c) }
+                    Page.RESTORE -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) { RestoreScreen(c) }
                     Page.TASK_FORM, Page.SPACE_FORM, Page.SAVE_PLAN ->
                         CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
                             when (route.page) {

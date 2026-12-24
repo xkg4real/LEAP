@@ -22,11 +22,16 @@ import androidx.compose.runtime.setValue
 import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.xkg4real.leap.automation.DetectionStore
+import io.github.xkg4real.leap.automation.Payment
+import io.github.xkg4real.leap.automation.retained
+import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.Reminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.xkg4real.leap.followup.BillingChannel
@@ -304,6 +309,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     private var syncVersion = 0
 
     val detection = DetectionController(app, app?.let { viewModelScope })
+    val backup = BackupController(app, app?.let { viewModelScope })
     val journal get() = if (state.demo) state.exampleDetection else detection.data
     /** Receipts with linked shop names replaced by the registered item. Totals, suggestions and answers all use this. */
     val payments by derivedStateOf { journal.payments.resolved(state.contracts) }
@@ -371,6 +377,36 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                 loading = false
             }
             syncReminders()
+        }
+    }
+
+    /** 확인을 받은 백업으로 직접 적은 기록을 바꾼다. 감지 내역은 지금 있는 것과 합치고 감지 설정은 건드리지 않는다. */
+    fun restore(chosen: Backup, done: () -> Unit) {
+        val context = app ?: return
+        if (state.demo || loading || saving) return
+        saving = true
+        viewModelScope.launch {
+            val replaced = withContext(NonCancellable + Dispatchers.IO) { runCatching { FollowUpStore.replace(context, chosen.ledger) }.isSuccess }
+            val found = chosen.detected
+            val merged = !replaced || found == null || withContext(NonCancellable + Dispatchers.IO) {
+                runCatching {
+                    DetectionStore.update(context) {
+                        it.copy(payments = (it.payments + found.payments).distinctBy(Payment::id), bankEvents = (it.bankEvents + found.bankEvents).distinctBy(BankEvent::id),
+                            dismissed = it.dismissed + found.dismissed).retained(LocalDate.now().toEpochDay())
+                    }
+                }.isSuccess
+            }
+            saving = false
+            error = when {
+                !replaced -> "백업을 되살리지 못했어요. 기기 잠금과 저장 공간을 확인한 뒤 다시 시도해 주세요. 백업 파일은 그대로 있어요."
+                !merged -> "직접 적은 기록은 되살렸지만 감지한 결제 내역은 합치지 못했어요. 감지 설정을 확인한 뒤 다시 시도해 주세요."
+                else -> "백업에서 되살렸어요. 결제 자동 감지와 알림은 이 휴대폰에서 직접 켜야 해요."
+            }
+            if (replaced) {
+                backup.reset()
+                done()
+            }
+            load()
         }
     }
 

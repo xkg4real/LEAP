@@ -164,7 +164,7 @@ internal object DetectionStore {
     }
 
     // 알림 객체, 원문, 발신자, 알림 키는 저장하지 않는다.
-    private fun encode(state: DetectionState): JSONObject {
+    fun encode(state: DetectionState): JSONObject {
         val payments = JSONArray()
         for (item in state.payments) {
             payments.put(
@@ -213,7 +213,7 @@ internal object DetectionStore {
             .put("bankEvents", bankEvents)
     }
 
-    private fun decode(data: JSONObject): DetectionState {
+    fun decode(data: JSONObject): DetectionState {
         val version = data.getInt("version")
         require(version in 1..5)
         fun strings(name: String): Set<String> {

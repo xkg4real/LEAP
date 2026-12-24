@@ -93,6 +93,7 @@ private fun AssistantLink.label() = when (this) {
     is AssistantLink.SignalDetail -> when (kind) {
         SignalKind.RECHARGE -> "$name 재청구 확인하기"
         SignalKind.DUPLICATE -> "$name 중복 결제 확인하기"
+        SignalKind.SEPARATE -> "$name 따로 결제 확인하기"
         SignalKind.INCREASE -> "$name 가격 인상 확인하기"
         SignalKind.RECURRING -> "$name 정기결제 확인하기"
     }

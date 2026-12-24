@@ -23,8 +23,8 @@ private fun CheckTask.whenLabel(today: Long): String {
     val day = nextDue(today)
     val whenDue = when {
         day == today -> "오늘"
-        day < today -> "${date(day)} · 미확인"
-        else -> date(day)
+        day < today -> "${date(day, today)} · 미확인"
+        else -> date(day, today)
     }
     return "$whenDue · " + if (monthly) "매월 ${anchorDay}일" else "한 번"
 }
@@ -90,7 +90,7 @@ internal fun Tasks(c: Concept) {
         Gap(8)
         Panel(top = 8) {
             for ((day, task) in if (expanded) history else history.take(5)) {
-                LineItem(task.title, "${date(day)} · 검토 완료", icon = "check") {
+                LineItem(task.title, "${date(day, c.state.today)} · 검토 완료", icon = "check") {
                     c.open(Page.TASK_FORM, task.id)
                 }
             }
@@ -134,7 +134,7 @@ private fun PendingTask(c: Concept, task: CheckTask, source: Idea?) {
     Gap(12)
     if (confirming) {
         val checked = task.complete(s.today)
-        val next = if (task.monthly) " 다음 점검일은 ${date(checked.dueDay)}이에요." else ""
+        val next = if (task.monthly) " 다음 점검일은 ${date(checked.dueDay, c.state.today)}이에요." else ""
         AlertDialog(onDismissRequest = { confirming = false },
             title = { Text("‘${task.title}’ 검토를 마쳤나요?") },
             text = { Text("점검 기록만 남겨요. 납입 확인과 목표 달성률은 바뀌지 않아요.$next") },
@@ -190,7 +190,7 @@ internal fun TaskForm(c: Concept) {
         Title(requireNotNull(existing).title)
         Gap(10)
         Note("검토 완료 · 납입액과 목표 달성률은 바뀌지 않았어요.")
-        for (day in history) LineItem(date(day), "검토 완료", icon = "check")
+        for (day in history) LineItem(date(day, c.state.today), "검토 완료", icon = "check")
         if (goal != null) LineItem(goal.title, "연결한 목표 보기", icon = "goal") { c.open(Page.GOALS, goal.id) }
     } else {
         Title(if (existing == null) "점검 추가" else "점검 수정")
@@ -238,7 +238,7 @@ internal fun TaskForm(c: Concept) {
                 val storePlan = canSavePlan && savePlan
                 c.vm.saveTask(task, savePlan = storePlan) {
                     c.back()
-                    c.feedback(if (storePlan) "점검 일정을 저장하고 계획을 보관했어요." else "${date(due)} 점검을 저장했어요.")
+                    c.feedback(if (storePlan) "점검 일정을 저장하고 계획을 보관했어요." else "${date(due, c.state.today)} 점검을 저장했어요.")
                 }
             }
         }

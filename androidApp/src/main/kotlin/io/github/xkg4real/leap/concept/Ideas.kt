@@ -49,11 +49,16 @@ internal fun ConceptUiState.ideas(
         val (reason, action) = when (signal.kind) {
             SignalKind.RECHARGE -> "해지 신청 뒤 $amount 승인 알림" to "내역 확인"
             SignalKind.DUPLICATE -> "24시간 안에 $amount 승인 알림 2건" to "중복 확인"
-            SignalKind.INCREASE -> "직전 승인보다 ${payment.currency.format(payment.amount - requireNotNull(signal.previousAmount))} 늘었어요" to "비교하기"
+            SignalKind.SEPARATE -> "다른 요금에 포함된 구독인데 $amount 결제됐어요" to "확인하기"
+            SignalKind.INCREASE -> (if (signal.earlierMillis == null) "등록한 금액보다" else "직전 승인보다") + " ${payment.currency.format(payment.amount - requireNotNull(signal.previousAmount))} 늘었어요" to "비교하기"
             SignalKind.RECURRING -> "약 한 달 간격으로 승인 알림 ${signal.count}건 · 최근 $amount" to "검토하기"
         }
         val priority = if (signal.kind == SignalKind.RECURRING) Priority.REVIEW else Priority.BILLING
         add(Idea(priority, "$name 결제", reason, action, signal.merchantId, Page.INSIGHTS, signal.id))
+    }
+    if (!demo) for ((item, day) in renewals) {
+        val reason = if (item.inTrial(today)) "무료 체험이 끝나고 ${date(day, today)}에 ${item.price} 결제돼요" else "${date(day, today)}에 ${item.price} 갱신 예정이에요"
+        add(Idea(Priority.DUE, item.title, reason, "일정 확인", item.service, Page.EXPENSE, item.id))
     }
     val month = currentMonth.toString()
     bankPlans.sortedBy { it.on(currentMonth) }.forEach { plan ->
@@ -73,7 +78,7 @@ internal fun ConceptUiState.ideas(
         val match = salary.similar
         // A due plan already has an action. A receipt alone never marks a salary as paid.
         if (match == null || match.on(currentMonth) > dayOfMonth) {
-            add(Idea(Priority.REVIEW, "급여로 추정되는 입금", "${date(salary.event.day)} · ${bankWon(salary.event.amount)} 알림",
+            add(Idea(Priority.REVIEW, "급여로 추정되는 입금", "${date(salary.event.day, today)} · ${bankWon(salary.event.amount)} 알림",
                 "일정 대조", "income", Page.BANK_FORM, (if (match == null) "event:" else "match:") + salary.event.id))
         }
     }

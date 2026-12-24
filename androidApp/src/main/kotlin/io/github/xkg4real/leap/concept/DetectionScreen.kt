@@ -228,7 +228,7 @@ private fun DetectionHeader(c: Concept, access: DetectionAccess) {
                 Gap(10)
                 Note("감지한 알림만 확인해요. 알림이 없어도 실제 결제가 있을 수 있어요.")
                 if (c.state.activeExpenses.isNotEmpty()) LineItem("AI 절약 제안",
-                    savingsAdvice(emptyList(), c.state.thisMonth.map { it.charge() }), icon = "chat") { c.open(Page.ASSISTANT) }
+                    savingsAdvice(emptyList(), c.state.charges), icon = "chat") { c.open(Page.ASSISTANT) }
             }
         }
         if (!demo && missed) {
@@ -271,6 +271,7 @@ private fun SignalCard(c: Concept, signal: Signal) {
     val tag = when (kind) {
         SignalKind.RECHARGE -> "해지 후 재청구 의심"
         SignalKind.DUPLICATE -> "중복 결제 의심"
+        SignalKind.SEPARATE -> "따로 결제 의심"
         SignalKind.INCREASE -> "가격 인상 의심"
         SignalKind.RECURRING -> "정기결제 후보"
     }
@@ -281,18 +282,19 @@ private fun SignalCard(c: Concept, signal: Signal) {
             Note(tag, Modifier.weight(1f), color = if (kind == SignalKind.RECURRING) mint else blue)
             TextAction("숨기기", accessibilityLabel = "${signal.name} $tag 숨기기") { c.vm.dismiss(signal) }
         }
-        LineItem(signal.name, date(payment.day), payment.price, icon = payment.merchantId)
+        LineItem(signal.name, date(payment.day, c.state.today), payment.price, icon = payment.merchantId)
         ReceiptOrigin(payment)
         val detail = when (kind) {
             SignalKind.RECHARGE -> {
                 val record = c.state.records.first { it.id == signal.reviewId }
-                "${date(record.requestedDay)} 해지 신청 · ${date(record.dueDay)} 결제 예정\n" +
+                "${date(record.requestedDay, c.state.today)} 해지 신청 · ${date(record.dueDay, c.state.today)} 결제 예정\n" +
                     "${receivedAt(payment.atMillis)} 승인 알림을 받았어요. 명세서의 이용 기간을 대조해 주세요."
             }
             SignalKind.DUPLICATE -> "24시간 안에 같은 금액의 승인 알림이 두 번 왔어요. 명세서에서 실제 청구 횟수를 확인하세요."
+            SignalKind.SEPARATE -> "다른 요금에 포함된 구독으로 등록했는데 따로 결제됐어요. 제휴가 끝났거나 같은 구독을 두 번 내고 있을 수 있어요."
             SignalKind.INCREASE -> {
                 val prior = requireNotNull(signal.previousAmount)
-                "${receivedAt(requireNotNull(signal.earlierMillis))} · ${payment.currency.format(prior)}\n" +
+                (signal.earlierMillis?.let(::receivedAt) ?: "등록한 금액") + " · ${payment.currency.format(prior)}\n" +
                     "${receivedAt(payment.atMillis)} · ${payment.price}\n" +
                     "${payment.currency.format(payment.amount - prior)} 늘었어요. 요금제나 할인 기간이 바뀌었는지 확인해 보세요."
             }

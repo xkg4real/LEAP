@@ -93,7 +93,7 @@ object Reminders {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val month = YearMonth.from(today)
         val pending = if (active) items.filter { it.remind && it.checkedDay == null } else emptyList()
-        val recurring = if (active) expenses.filter { it.remind && it.activeIn(month) } else emptyList()
+        val recurring = if (active) expenses.filter { it.remind && it.nextCharge(today) != null } else emptyList()
         val plans = if (active) bankPlans.filter { it.remind } else emptyList()
         val checks = if (active) tasks.filter { it.remind && !it.done } else emptyList()
         val hasReminders = pending.isNotEmpty() || recurring.isNotEmpty() || plans.isNotEmpty() || checks.isNotEmpty()
@@ -142,7 +142,23 @@ object Reminders {
             if (following != null) next = minOf(next, following.scheduledDate().atNine())
         }
         for (item in recurring) {
-            scheduleMonthly("expense:${item.id}", item.day, true, nextMonth.takeIf { item.activeIn(it) })
+            val charge = item.nextCharge(today) ?: continue
+            // 오늘 결제일이면 다음 회차까지 함께 예약한다.
+            for (date in listOfNotNull(charge, item.nextCharge(charge.plusDays(1)))) {
+                val trigger = date.atNine()
+                if (trigger > now) next = minOf(next, trigger)
+                else if (date == today) {
+                    due.add(deliveryKey("expense:${item.id}:${date.toEpochDay()}"))
+                    hasDueMonthly = true
+                }
+                // 해지할 수 있을 때 알려 준다. 휴대폰이 꺼져 있었다면 결제일 전까지 한 번 알린다.
+                val warning = item.warnsOn(date) ?: continue
+                if (warning.atNine() > now) next = minOf(next, warning.atNine())
+                else if (today < date) {
+                    due.add(deliveryKey("expense:${item.id}:before:${date.toEpochDay()}"))
+                    hasDueMonthly = true
+                }
+            }
         }
         for (plan in plans) {
             // 기기 시각을 이전 달로 돌려도 이미 확인한 달은 건너뛴다.

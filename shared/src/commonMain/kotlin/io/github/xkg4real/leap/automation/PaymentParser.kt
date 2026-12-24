@@ -35,6 +35,9 @@ object PaymentParser {
         "출금완료", "출금되었습니다", "출금됐어요",
     )
     private val reversals = listOf("승인취소", "취소승인", "결제취소", "환불완료")
+    // "부분취소 5,000원"은 원래 결제를 지우지 않고 돌려받은 금액만 뺀다.
+    private val partialReversal = Regex("(?:부분|일부)(?:금액)?(?:승인|결제)?(?:취소(?:승인|완료|처리)?|환불(?:완료|되었|됐))")
+    private val originalAmount = Regex("원거래|원승인|최초|당초|취소전|변경전")
     private val summaries = listOf(
         "잔액", "잔고", "누적", "누계", "합계", "총액", "한도", "남은금액", "이용가능금액",
         "이용가능액", "사용가능금액", "사용가능액", "결제가능금액", "출금가능금액", "남은돈",
@@ -92,7 +95,11 @@ object PaymentParser {
         if (id.isBlank()) return null
         val text = raw.completeText()?.withCurrencyCodes() ?: return null
         if (text.hasSeveralTransactions() || text.hasOneTimeCode() || apiUsage.containsMatchIn(text)) return null
-        val words = statusWords(text)
+        val spoken = statusWords(text)
+        val partial = partialReversal.containsMatchIn(spoken)
+        // 원래 결제액이 먼저 적힌 알림에서는 어느 금액을 돌려받았는지 알 수 없다.
+        if (partial && originalAmount.containsMatchIn(spoken)) return null
+        val words = if (partial) partialReversal.replaceFirst(spoken, "결제취소") else spoken
         val foreign = text.isForeign()
         if (excluded.any { it in words && !(foreign && it == "외화") }) return null
         val cancelled = isReversal(words) ?: return null
@@ -114,7 +121,7 @@ object PaymentParser {
             if (!namedPlus) return null
         }
         return Payment(id, merchant ?: SHOP, first.amount, day, raw.postedAtEpochMillis,
-            cancelled, channel, shop = shop, currency = first.currency)
+            cancelled, channel, shop = shop, currency = first.currency, partial = partial)
     }
 
     private fun String.payment(foreign: Boolean): ForeignAmount? = if (foreign) foreignAmount(MAX_PAYMENT, summaries)

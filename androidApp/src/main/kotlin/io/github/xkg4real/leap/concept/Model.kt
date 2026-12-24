@@ -34,6 +34,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 
 internal enum class Scenario(val label: String) {
     FIRST("처음 사용"), NORMAL("일반 사용"), CHARGED("재결제 발생"), DISCOVERY("자동 탐지 후보"),
@@ -51,9 +52,14 @@ internal enum class Bank(val id: String, val label: String) {
 internal const val MAX_PRICE = 100_000_000L
 internal const val MAX_EXPENSES = 200
 internal const val MAX_NAME = 30
+internal const val MAX_ALIASES = 10
+/** 몇 달에 한 번 내는지. 모두 12의 약수라 1년 금액이 원 단위로 떨어진다. */
+internal val CYCLES = listOf(1, 2, 3, 6, 12)
+internal fun cycleName(every: Int) = when (every) { 1 -> "매월"; 12 -> "매년"; else -> "${every}개월마다" }
 
 /**
  * One recurring charge. A service used by two accounts is two charges with the same [service].
+ * An amount of zero is a subscription [included] in another bill, such as a phone plan.
  * The first charge of a catalog service keeps the catalog ID, as every release before 0.9 saved it.
  */
 internal data class Expense(
@@ -71,8 +77,21 @@ internal data class Expense(
     val currency: Currency = Currency.KRW,
     /** The shop name read from a notification. The user may have given the item another [name]. */
     val merchant: String = "",
+    /** Months between two charges. */
+    val every: Int = 1,
+    /** Epoch day of a known charge. Nothing is counted before it. A plain monthly charge has none. */
+    val first: Long? = null,
+    /** The user is on a free trial until [first]. */
+    val trial: Boolean = false,
+    /** Other shop names the user linked to this charge. */
+    val aliases: Set<String> = emptySet(),
 ) {
     init {
+        require(every in CYCLES)
+        // The day may be earlier than the first charge only while a short month is shown.
+        if (first == null) require(every == 1 && !trial) else require(day <= LocalDate.ofEpochDay(first).dayOfMonth)
+        if (amount == 0L) require(first == null && !remind)
+        require(aliases.size <= MAX_ALIASES && aliases.all { it.isNotBlank() && it.length <= 60 })
         if (custom) require(validName(name, MAX_NAME))
         require(merchant.isEmpty() || custom)
         if (label.isNotEmpty()) require(validName(label, 12))
@@ -82,7 +101,46 @@ internal data class Expense(
     val title get() = if (label.isEmpty()) name else "$name · $label"
     val price get() = currency.format(amount)
     fun activeIn(month: YearMonth) = excludedFrom == null || month < excludedFrom
-    fun charge() = SampleCharge(id, name, amount, day, fixed, previous, service, label, currency, merchant)
+    val included get() = amount == 0L
+    fun inTrial(today: Long) = trial && first != null && today < first
+
+    private fun monthsFrom(month: YearMonth) =
+        if (first == null) 0L else ChronoUnit.MONTHS.between(YearMonth.from(LocalDate.ofEpochDay(first)), month)
+    fun billedIn(month: YearMonth) = !included && activeIn(month) && monthsFrom(month).let { it >= 0 && it % every == 0L }
+
+    /** The first charge on or after [from]. None for an included or excluded item. */
+    fun nextCharge(from: LocalDate): LocalDate? {
+        if (included) return null
+        var month = YearMonth.from(from)
+        val passed = monthsFrom(month)
+        if (passed < 0) month = month.minusMonths(passed)
+        else if (passed % every != 0L) month = month.plusMonths(every - passed % every)
+        fun on(month: YearMonth) = month.atDay(minOf(day, month.lengthOfMonth()))
+        if (on(month) < from) month = month.plusMonths(every.toLong())
+        return on(month).takeIf { activeIn(month) }
+    }
+
+    /** Days of warning before a charge the user may want to stop: the end of a trial, or a half-year or longer. */
+    private fun leadDays(charge: LocalDate) = when {
+        trial && charge.toEpochDay() == first -> 2L
+        every >= 6 -> 7L
+        else -> 0L
+    }
+    /** The day an early reminder is sent for [charge], if it has one. */
+    fun warnsOn(charge: LocalDate): LocalDate? = leadDays(charge).takeIf { it > 0 }?.let(charge::minusDays)
+
+    /** "매월 5일", "매년 3월 5일", "3개월마다 5일" */
+    val cycle get() = when {
+        included -> "다른 요금에 포함"
+        every == 12 && first != null -> "매년 ${LocalDate.ofEpochDay(first).monthValue}월 ${day}일"
+        else -> "${cycleName(every)} ${day}일"
+    }
+
+    fun charge(today: LocalDate): SampleCharge {
+        val month = YearMonth.from(today)
+        return SampleCharge(id, name, amount, day.coerceAtMost(month.lengthOfMonth()), fixed, previous, service, label, currency, merchant,
+            every, billedIn(month), nextCharge(today)?.toEpochDay(), inTrial(today.toEpochDay()))
+    }
 
     companion object {
         fun validName(text: String, limit: Int) = text.isNotBlank() && text == text.trim() && text.length <= limit &&
@@ -94,6 +152,9 @@ internal data class Expense(
 internal fun List<Expense>.wonTotal(): Long = filter { it.currency == Currency.KRW }.sumOf { it.amount }
 internal fun List<Expense>.foreign() = filter { it.currency != Currency.KRW }.sumByCurrency({ it.currency }, { it.amount })
 internal fun List<Expense>.sums() = sumByCurrency({ it.currency }, { it.amount })
+/** What the charges cost in an average month, including yearly ones and trials that will turn into charges. */
+internal fun List<Expense>.monthlyAverage() =
+    sumByCurrency({ it.currency }, { it.amount * (12 / it.every) }).mapValues { (it.value + 6) / 12 }
 
 internal data class ConceptUiState(
     val scenario: Scenario = Scenario.DISCOVERY,
@@ -119,12 +180,21 @@ internal data class ConceptUiState(
     // 원장에는 제외한 일정과 원래 알림 선택도 남긴다. 해지 기록만으로 일정을 바꾸지 않는다.
     val currentMonth = YearMonth.from(date)
     val activeExpenses = expenses.filter { it.activeIn(currentMonth) }
-    val total = activeExpenses.wonTotal()
-    val foreign = activeExpenses.foreign()
     val dayOfMonth = date.dayOfMonth
     val month = date.monthValue
     // Store a 31st unchanged even in February. A date passing does not confirm a payment.
-    val thisMonth = activeExpenses.map { it.copy(day = it.day.coerceAtMost(date.lengthOfMonth())) }
+    val thisMonth = activeExpenses.filter { it.billedIn(currentMonth) }.map { it.copy(day = it.day.coerceAtMost(date.lengthOfMonth())) }
+    /** 몇 달에 한 번 내거나 무료 체험 중이거나 다른 요금에 포함돼 이번 달 합계에 없는 항목. */
+    val notThisMonth = activeExpenses.filterNot { it.billedIn(currentMonth) }
+    val total = thisMonth.wonTotal()
+    val foreign = thisMonth.foreign()
+    val charges = activeExpenses.map { it.charge(date) }
+    /** 오늘 미리 알릴 결제. 무료 체험이 끝나거나 여섯 달 넘게 쓴 구독이 갱신되기 전이다. */
+    val renewals: List<Pair<Expense, Long>> = activeExpenses.mapNotNull { item ->
+        val charge = item.nextCharge(date) ?: return@mapNotNull null
+        val warns = item.warnsOn(charge) ?: return@mapNotNull null
+        (item to charge.toEpochDay()).takeIf { date >= warns && date < charge }
+    }.sortedBy { it.second }
     val paid = thisMonth.filter { it.day < dayOfMonth || demo && it.day == dayOfMonth }.wonTotal()
     val bankToday = bankPlans.filter { it.day.coerceAtMost(date.lengthOfMonth()) == date.dayOfMonth &&
         it.checkedMonth != currentMonth.toString() }
@@ -132,15 +202,15 @@ internal data class ConceptUiState(
         tasks.any { !it.done && it.remind && it.nextDue(today) <= today } ||
         bankToday.any { it.remind } ||
         records.any { it.remind && it.stage(today) == Stage.DUE } ||
-            !demo && thisMonth.any { it.remind && it.day == dayOfMonth }
+            !demo && (thisMonth.any { it.remind && it.day == dayOfMonth } || renewals.any { it.first.remind })
         )
     val planned = total - paid
-    val bills = activeExpenses.filter { it.fixed }.wonTotal()
+    val bills = thisMonth.filter { it.fixed }.wonTotal()
     val subscriptions = total - bills
 
     val contracts = expenses.map {
         Contract(it.id, if (it.custom) SHOP else it.service, it.amount, it.day, it.currency, it.activeIn(currentMonth),
-            if (it.custom) it.merchant.ifEmpty { it.name } else null)
+            if (it.custom) it.merchant.ifEmpty { it.name } else null, it.every, it.aliases)
     }
 }
 

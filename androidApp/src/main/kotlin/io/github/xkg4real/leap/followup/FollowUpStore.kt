@@ -39,7 +39,7 @@ internal data class Ledger(
     init {
         require(records.distinctBy { it.id }.size == records.size)
         require(expenses.distinctBy { it.id }.size == expenses.size)
-        require(expenses.size <= MAX_EXPENSES && expenses.all { it.amount in 1..MAX_PRICE && it.day in 1..31 })
+        require(expenses.size <= MAX_EXPENSES && expenses.all { it.amount in 0..MAX_PRICE && it.day in 1..31 })
         val goalIds = goals.map { it.id }.toSet()
         require(goalIds.size == goals.size)
         require(tasks.distinctBy { it.id }.size == tasks.size)
@@ -103,7 +103,8 @@ internal object FollowUpStore {
         val raw = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString()
         // 이전 원장은 읽을 때 다시 쓰지 않는다. v3에서 입출금 일정, v4에서 목표, v5에서 점검·공간·제안 보류를 추가했다.
         // v6은 v5에 계정별 구독, 직접 추가한 항목, 외화를 더한 형식이다. 이 가운데 하나라도 있을 때만 v6으로 쓴다.
-        val data = if (raw.startsWith("[")) null else JSONObject(raw).also { require(it.getInt("version") in 2..6) }
+        // v7은 v6에 결제 주기, 무료 체험, 다른 요금에 포함된 구독, 연결한 상점 이름을 더한 형식이다. 쓸 때만 v7이 된다.
+        val data = if (raw.startsWith("[")) null else JSONObject(raw).also { require(it.getInt("version") in 2..7) }
         val entries = data?.getJSONArray("records") ?: JSONArray(raw)
         val costs = data?.getJSONArray("expenses") ?: JSONArray()
         val plans = if (data != null && data.getInt("version") >= 3) data.getJSONArray("bankPlans") else JSONArray()
@@ -129,7 +130,12 @@ internal object FollowUpStore {
                 service = if (entry.has("service")) entry.getString("service") else id,
                 label = if (entry.has("label")) entry.getString("label") else "",
                 currency = if (entry.has("currency")) Currency.valueOf(entry.getString("currency")) else Currency.KRW,
-                merchant = if (entry.has("merchant")) entry.getString("merchant") else "")
+                merchant = if (entry.has("merchant")) entry.getString("merchant") else "",
+                every = if (entry.has("every")) entry.getInt("every") else 1,
+                first = if (entry.has("first")) entry.getLong("first") else null,
+                trial = entry.has("trial") && entry.getBoolean("trial"),
+                aliases = if (entry.has("aliases")) entry.getJSONArray("aliases").let { names -> List(names.length()) { names.getString(it) }.toSet() }
+                    else emptySet())
         }
         val records = List(entries.length()) { index ->
             val entry = entries.getJSONObject(index)
@@ -202,7 +208,9 @@ internal object FollowUpStore {
                 .put("excludedFrom", item.excludedFrom?.toString())
                 .put("service", item.service.takeIf { it != item.id })
                 .put("label", item.label.ifEmpty { null }).put("merchant", item.merchant.ifEmpty { null })
-                .put("currency", item.currency.name.takeIf { item.currency != Currency.KRW }))
+                .put("currency", item.currency.name.takeIf { item.currency != Currency.KRW })
+                .put("every", item.every.takeIf { it != 1 }).put("first", item.first).put("trial", true.takeIf { item.trial })
+                .put("aliases", item.aliases.takeIf { it.isNotEmpty() }?.let(::JSONArray)))
         }
         val plans = JSONArray()
         for (plan in ledger.bankPlans) {
@@ -221,8 +229,9 @@ internal object FollowUpStore {
                 .put("planIds", JSONArray(goal.planIds)).put("history", history))
         }
         val extended = ledger.expenses.any { it.service != it.id || it.label.isNotEmpty() || it.currency != Currency.KRW }
+        val scheduled = ledger.expenses.any { it.every != 1 || it.first != null || it.included || it.aliases.isNotEmpty() }
         val payload = when {
-            extended -> JSONObject().put("version", 6).put("records", entries).put("expenses", costs)
+            scheduled || extended -> JSONObject().put("version", if (scheduled) 7 else 6).put("records", entries).put("expenses", costs)
                 .put("bankPlans", plans).put("goals", goals).putPlanning(ledger).toString()
             ledger.tasks.isNotEmpty() || ledger.spaces.isNotEmpty() || ledger.ideaPauses.isNotEmpty() ->
                 JSONObject().put("version", 5).put("records", entries).put("expenses", costs)

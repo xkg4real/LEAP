@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.assistant
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.followup.subscriptionServices
 import java.math.BigDecimal
@@ -67,6 +68,14 @@ private val unusedQuestion = Regex(
     "(요즘|최근|이번달)?(내가)?(잘)?((사용|이용)하지않는|안(쓰는|보는|듣는)|쓰지않는|사용안하는|이용안하는)" +
         "구독(서비스)?[은는이가도]?(있어|있나요|있을까|뭐야|뭐가있어)?(알려줘|찾아줘|보여줘)?"
 )
+private val trialQuestion = Regex(
+    "(내|지금|이번달)?무료(체험|이용)(중인(구독|거|것|서비스)|기간|구독)?[은는이가도을를]?" +
+        "(있어|있나요|뭐야|뭐있어|뭐가있어|언제끝나(요)?|언제까지(야|예요)?|끝나는날(언제야|이언제야)?|종료일(언제야|이언제야)?)?(알려줘|보여줘|알려주세요)?"
+)
+private val longCycleQuestion = Regex(
+    "(내|다음)?(연간|1년|일년|분기|반기)(에한번|마다|단위)?(결제|구독|갱신)(하는|되는)?(구독|거|것|일|날|날짜)?[은는이가도]?" +
+        "(있어|있나요|뭐야|뭐있어|뭐가있어|언제야|언제예요|언제지)?(알려줘|보여줘|알려주세요)?"
+)
 private val yearQuestion = Regex(
     "(내)?((구독료|구독비)(는|가)?(1년|일년|연간|12개월)(이면|에|동안)?|연간(구독료|구독비)(는|가)?)" +
         "(합계|얼마|얼마야|얼마지|얼마인가요)?(알려줘|알려주세요|보여줘)?"
@@ -95,16 +104,37 @@ private fun usageReply(charges: List<SampleCharge>): Reply {
     val fees = charges.filterNot { it.fixed }.distinctBy { it.id }.bySize()
     if (fees.isEmpty()) return Reply("등록한 구독이 없어요",
         "구독을 등록하면 금액이 큰 순서로 이용 여부를 점검할 수 있어요.", AssistantLink.Subscriptions)
-    val lines = fees.take(5).joinToString("\n") { "${it.title} · 월 ${it.price}" }
+    val lines = fees.take(5).joinToString("\n") { "${it.title} · ${if (it.included) "다른 요금에 포함" else it.rate}" }
     val more = if (fees.size > 5) "\n외 ${fees.size - 5}건" else ""
     return Reply("실제 이용 여부는 알 수 없어요",
         "앱 사용 기록은 읽지 않아요. 금액이 큰 구독부터 최근 한 달 동안 썼는지 확인해 보세요.\n$lines$more", AssistantLink.Subscriptions)
+}
+
+private fun trialReply(charges: List<SampleCharge>): Reply {
+    val trials = charges.filter { it.trial && it.next != null }.sortedBy { it.next }
+    val first = trials.firstOrNull() ?: return Reply("등록한 무료 체험이 없어요",
+        "정기지출 추가에서 ‘무료 체험 중’을 켜고 첫 결제일을 적으면 결제되기 전에 알려드려요.", AssistantLink.Subscriptions)
+    return Reply("${first.title} 무료 체험은 ${date(first.next!!)}에 결제로 바뀌어요",
+        trials.joinToString("\n") { "${it.title} · ${date(it.next!!)}부터 ${it.rate}" } +
+            "\n계속 쓰지 않을 구독은 그 전에 결제처에서 해지하세요. 해지 마감 시각은 결제처마다 달라요.", AssistantLink.Subscriptions)
+}
+
+private fun longCycleReply(charges: List<SampleCharge>): Reply {
+    val items = charges.filter { it.every > 1 && it.next != null }.sortedBy { it.next }
+    if (items.isEmpty()) return Reply("매월이 아닌 결제가 없어요",
+        "정기지출의 결제 주기에서 분기나 연간 결제를 고르면 결제되는 달에만 합계에 넣어요.", AssistantLink.Subscriptions)
+    val more = if (items.size > 5) "\n외 ${items.size - 5}건" else ""
+    return Reply("다음은 ${date(items.first().next!!)} ${items.first().title} ${items.first().price}이에요",
+        items.take(5).joinToString("\n") { "${date(it.next!!)} · ${it.title} · ${it.rate}" } + more +
+            "\n직접 등록한 일정 기준이에요. 갱신을 원하지 않으면 결제일 전에 결제처에서 확인하세요.", AssistantLink.Subscriptions)
 }
 
 // A full match is required for each calculation. Never derive a scope from a fuzzy topic match.
 internal fun planReply(text: String, charges: List<SampleCharge>, plans: List<BankPlan>): Reply? {
     if (allocationQuestion.matches(text)) return allocationReply(charges, plans)
     if (unusedQuestion.matches(text)) return usageReply(charges)
+    if (trialQuestion.matches(text)) return trialReply(charges)
+    if (longCycleQuestion.matches(text)) return longCycleReply(charges)
     val fixedOnly = fixedPayQuestion.matches(text)
     if (fixedOnly || payQuestion.matches(text)) {
         val pay = plans.filter { it.kind == BankKind.SALARY }.sumOf { it.amount }
@@ -130,12 +160,20 @@ internal fun planReply(text: String, charges: List<SampleCharge>, plans: List<Ba
 
     val named = charges.named(text) { yearQuestion.matches(it) }
     if (yearQuestion.matches(text) || named != null) {
-        val fees = (named?.charges ?: charges.filterNot { it.fixed }).sums()
+        val items = (named?.charges ?: charges.filterNot { it.fixed }).filterNot { it.included }
+        val fees = items.sums()
         val prefix = named?.let { "${it.name} " }.orEmpty()
         if (fees.isEmpty()) return Reply("등록한 ${prefix}구독료가 없어요",
             "구독료를 등록하면 1년 비용을 계산할 수 있어요.", AssistantLink.Subscriptions)
-        return Reply("${prefix}구독료가 같다면 1년에 ${fees.mapValues { it.value * 12 }.text()}이에요",
-            "이번 달 구독료 ${fees.text()} × 12개월\n고정비와 미등록 결제 알림은 제외했어요. 실제 연간 결제액과 다를 수 있어요.",
+        val basis = if (items.all { it.every == 1 && it.billed }) "이번 달 구독료 ${fees.text()} × 12개월"
+            else items.groupBy { it.every }.toSortedMap().map { (every, group) ->
+                (if (every == 1) "매달 내는 구독료" else if (every == 12) "매년 내는 구독료" else "${every}개월마다 내는 구독료") +
+                    " ${group.sums().text()} × ${12 / every}번"
+            }.joinToString("\n")
+        val trials = items.count { it.trial }
+        return Reply("${prefix}구독료가 같다면 1년에 ${items.yearly().text()}이에요",
+            "$basis\n" + (if (trials > 0) "무료 체험이 끝난 뒤 내게 될 ${trials}건도 넣었어요.\n" else "") +
+                "고정비와 미등록 결제 알림은 제외했어요. 실제 연간 결제액과 다를 수 있어요.",
             AssistantLink.Subscriptions)
     }
 
@@ -145,12 +183,18 @@ internal fun planReply(text: String, charges: List<SampleCharge>, plans: List<Ba
     } ?: return null
     if (target.charges.isEmpty()) return Reply("${target.name} 구독료를 확인해 주세요",
         "구독에 매월 결제 금액을 등록하면 비용 차이를 계산해요.", AssistantLink.Subscriptions)
-    val fee = target.charges.sums()
-    val several = target.charges.size > 1
-    return Reply(if (several) "${target.name} ${target.charges.size}건을 모두 해지하면 월 ${fee.text()} 줄어요"
-        else "${target.name} 해지 시 월 ${fee.text()} 줄어요",
-        (if (several) target.charges.joinToString("\n", postfix = "\n") { "${it.title} · 월 ${it.price}" } else "") +
-            "등록한 요금이 그대로 유지되고 12번의 결제를 모두 피하면 ${fee.mapValues { it.value * 12 }.text()} 차이예요.\n" +
+    val paid = target.charges.filterNot { it.included }
+    if (paid.isEmpty()) return Reply("${target.name} 요금은 따로 내지 않아요",
+        "다른 요금에 포함된 구독으로 등록했어요. 이 구독만 해지해도 줄어드는 금액은 없어요. 포함된 요금제를 바꿀 때 함께 확인해 보세요.",
+        AssistantLink.Subscriptions)
+    val fee = paid.sums()
+    val several = paid.size > 1
+    val monthly = paid.all { it.every == 1 }
+    val saved = if (monthly) "월 ${fee.text()}" else "1년에 ${paid.yearly().text()}"
+    return Reply(if (several) "${target.name} ${paid.size}건을 모두 해지하면 $saved 줄어요" else "${target.name} 해지 시 $saved 줄어요",
+        (if (several || !monthly) paid.joinToString("\n", postfix = "\n") { "${it.title} · ${it.rate}" } else "") +
+            (if (monthly) "등록한 요금이 그대로 유지되고 12번의 결제를 모두 피하면 ${paid.yearly().text()} 차이예요.\n"
+            else "등록한 요금이 그대로 유지될 때 1년 동안 내지 않을 금액이에요. 이미 낸 기간의 남은 요금은 반영하지 않았어요.\n") +
             "환불과 위약금은 반영하지 않았어요. 해지를 신청하거나 일정을 바꾸지 않았어요.",
         target.serviceId?.let { AssistantLink.Guide(it) } ?: AssistantLink.Subscriptions)
 }
@@ -171,9 +215,11 @@ private fun List<SampleCharge>.named(text: String, asks: (String) -> Boolean): N
     return mine.firstOrNull()?.let { Named(it.name, null, mine) }
 }
 
+private fun List<SampleCharge>.yearly() = sumByCurrency({ it.currency }, { it.yearly })
+
 // Only won amounts enter arithmetic with a salary. State what was left out instead of converting it.
-private fun List<SampleCharge>.monthly() = filter { it.currency == Currency.KRW }.sumOf { it.amount }
+private fun List<SampleCharge>.monthly() = filter { it.billed && it.currency == Currency.KRW }.sumOf { it.amount }
 internal fun List<SampleCharge>.foreignNote(): String {
-    val foreign = filter { it.currency != Currency.KRW }.sums()
+    val foreign = filter { it.billed && it.currency != Currency.KRW }.sums()
     return if (foreign.isEmpty()) "" else "\n외화 ${foreign.text()}는 환산하지 않아 계산에서 뺐어요."
 }

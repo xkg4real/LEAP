@@ -409,7 +409,7 @@ private fun ExpenseChoice(c: Concept, record: FollowUp, item: Expense) {
     Panel {
         Section("${item.title} 정기지출")
         Gap(6)
-        Note("매월 ${item.day}일 · ${item.price}")
+        Note(if (item.included) item.cycle else "${item.cycle} · ${item.price}")
         Gap(10)
         when {
             excluded != null -> {
@@ -421,11 +421,11 @@ private fun ExpenseChoice(c: Concept, record: FollowUp, item: Expense) {
                 }
             }
             kept -> {
-                Note("매월 일정과 알림 설정을 유지해요.")
+                Note("일정과 알림 설정을 유지해요.")
                 TextAction("다시 선택") { kept = false }
             }
             else -> {
-                Note("제외하면 다음 달부터 LEAP의 합계와 매월 알림에서 빠져요. 이번 달 일정과 실제 구독은 그대로예요.")
+                Note("제외하면 다음 달부터 LEAP의 합계와 결제일 알림에서 빠져요. 이번 달 일정과 실제 구독은 그대로예요.")
                 Gap(12)
                 Secondary("다음 달부터 제외", enabled = !c.vm.saving) {
                     c.vm.saveExpense(item.copy(excludedFrom = c.state.currentMonth.plusMonths(1))) {

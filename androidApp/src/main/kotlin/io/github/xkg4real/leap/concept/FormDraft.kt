@@ -28,7 +28,7 @@ internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?) 
     val deleting = mutableStateOf(false)
 }
 
-internal class ExpenseDraft(service: String, item: Expense?, payment: Payment?) {
+internal class ExpenseDraft(service: String, item: Expense?, payment: Payment?, today: Long) {
     val service = mutableStateOf(item?.service ?: if (service == SHOP) CUSTOM_SERVICE else service)
     // Keep the shop name even if the user renames the item. Later charges are matched by it.
     val merchant = item?.merchant ?: payment?.shop.orEmpty()
@@ -38,6 +38,15 @@ internal class ExpenseDraft(service: String, item: Expense?, payment: Payment?) 
     val currency = mutableStateOf(payment?.currency ?: item?.currency ?: Currency.KRW)
     val amount = mutableStateOf(payment?.let { it.currency.plain(it.amount) } ?: item?.let { it.currency.plain(it.amount) } ?: "")
     val day = mutableStateOf((item?.day ?: payment?.let { LocalDate.ofEpochDay(it.day).dayOfMonth })?.toString().orEmpty())
+    val every = mutableStateOf(item?.every ?: 1)
+    // A charge for an included subscription means it is paid separately now.
+    val included = mutableStateOf(item?.included == true && payment == null)
+    val trial = mutableStateOf(item?.inTrial(today) ?: false)
+    /** The date shown for [Expense.first]. Saving it unchanged keeps the original day, such as the 31st. */
+    val shown = item?.first?.let { item.nextCharge(LocalDate.ofEpochDay(today))?.toEpochDay() ?: it }
+    val next = mutableStateOf(shown ?: payment?.day)
+    val aliases = mutableStateOf(item?.aliases.orEmpty())
+    val choosingCycle = mutableStateOf(false)
     val resumeFrom = mutableStateOf<YearMonth?>(null)
     val remind = mutableStateOf(item?.remind ?: false)
     // Set when a detected charge belongs to another account of a registered service.

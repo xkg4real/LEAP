@@ -27,7 +27,7 @@ internal fun Compare(c: Concept) {
     val today = LocalDate.ofEpochDay(c.state.today)
     val journal = c.vm.journal
     val report = remember(journal.payments, c.state.expenses, today) {
-        SpendingReport(journal.payments, c.state.expenses.map { it.charge() }, today)
+        SpendingReport(journal.payments, c.state.expenses.map { it.charge(today) }, today)
     }
     val now = report.current
     val same = report.same
@@ -67,7 +67,7 @@ internal fun Compare(c: Concept) {
         if (report.comparable) Note("${report.previous.from.monthValue}월 한 달 전체는 ${report.previous.sums.text()}이에요.")
         if (report.partial) {
             Gap(6)
-            Note("저장된 알림은 ${date(report.since!!.toEpochDay())}부터 있어요. 그 전 결제는 빠져 있을 수 있어요.", color = amber)
+            Note("저장된 알림은 ${date(report.since!!.toEpochDay(), c.state.today)}부터 있어요. 그 전 결제는 빠져 있을 수 있어요.", color = amber)
         }
     }
     Gap(12)

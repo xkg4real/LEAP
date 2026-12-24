@@ -133,7 +133,7 @@ class PaymentParserTest {
             "ChatGPT USD 20.00 EUR 18.00 해외승인" to MissReason.FOREIGN,
             "넷플릭스 13,500원 승인 외 1건" to MissReason.SEVERAL,
             "보험료 300,000원 승인 3개월" to MissReason.INSTALLMENT,
-            "넷플릭스 13,500원 부분취소" to MissReason.INSTALLMENT,
+            "넷플릭스 원거래 13,500원 부분취소 3,500원" to MissReason.INSTALLMENT,
             "넷플릭스 13,500원 승인\n포인트 적립 135P" to MissReason.BENEFIT,
             "신한카드 취소 티빙 9,900원" to MissReason.STATUS,
             "넷플릭스 13,500원 승인번호 123456" to MissReason.STATUS,
@@ -144,6 +144,17 @@ class PaymentParserTest {
             assertNull(parse(text), text)
             assertEquals(reason, missed(text), text)
         }
+    }
+
+    @Test fun aPartialRefundKeepsOnlyTheReturnedAmount() {
+        for (text in listOf("넷플릭스 3,500원 부분취소", "넷플릭스 부분 취소 3,500원", "넷플릭스 일부취소 완료 3,500원\n누적 100,000원",
+            "넷플릭스 부분승인취소 3,500원", "넷플릭스 일부 환불 완료 3,500원")) {
+            val refund = assertNotNull(parse(text), text)
+            assertEquals(Triple(3_500L, true, true), Triple(refund.amount, refund.cancelled, refund.partial), text)
+        }
+        assertEquals(false, parse("넷플릭스 13,500원 승인 취소")?.partial)
+        reject("넷플릭스 3,500원 부분취소 실패", "넷플릭스 3,500원 부분취소 예정", "넷플릭스 3,500원 부분취소 가능", "넷플릭스 3,500원 일부 환불",
+            "넷플릭스 3,500원 부분취소 승인취소", "넷플릭스 13,500원 부분취소 3,500원")
     }
 
     @Test fun messagesThatAreNotCompletedPaymentsAreNeverCountedAsMissed() {

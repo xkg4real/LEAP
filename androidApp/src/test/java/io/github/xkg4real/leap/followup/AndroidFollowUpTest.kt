@@ -224,6 +224,42 @@ class AndroidFollowUpTest {
         assertTrue(notifications.activeNotifications.isEmpty())
     }
 
+    @Test fun trialsAndYearlyChargesAreAnnouncedBeforeTheyAreCharged() {
+        val charge = LocalDate.of(2027, 3, 5)
+        fun check(item: Expense, lead: Long) {
+            notifications.cancelAll()
+            FollowUpStore.write(context, Ledger(emptyList(), listOf(item)))
+            val warning = charge.minusDays(lead)
+            assertTrue(Reminders.refresh(context, warning.minusDays(3).localNine()))
+            assertEquals(warning.localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+            assertTrue(notifications.activeNotifications.isEmpty())
+            assertTrue(Reminders.refresh(context, warning.localNine()))
+            assertEquals(1, notifications.activeNotifications.size)
+            assertEquals(charge.localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+            // 지운 알림은 결제일까지 다시 띄우지 않는다.
+            notifications.cancelAll()
+            assertTrue(Reminders.refresh(context, warning.plusDays(1).localNine()))
+            assertTrue(notifications.activeNotifications.isEmpty())
+            assertTrue(Reminders.refresh(context, charge.localNine()))
+            assertEquals(1, notifications.activeNotifications.size)
+        }
+        val trial = Expense("spotify", "Spotify Premium", 10_900, 5, remind = true, first = charge.toEpochDay(), trial = true)
+        check(trial, 2)
+        assertEquals("체험이 끝나면 매월 결제일에만 알린다", LocalDate.of(2027, 4, 5).localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+        val yearly = trial.copy(id = "tving", service = "tving", trial = false, every = 12, first = charge.minusYears(1).toEpochDay())
+        check(yearly, 7)
+        assertEquals(LocalDate.of(2028, 2, 27).localNine(), alarms.scheduledAlarms.single().triggerAtMs)
+
+        // 휴대폰이 꺼져 있던 동안 알릴 날이 지났으면 결제일 전에 한 번 알린다.
+        notifications.cancelAll()
+        FollowUpStore.write(context, Ledger(emptyList(), listOf(yearly.copy(id = "late"))))
+        assertTrue(Reminders.refresh(context, charge.minusDays(3).localNine()))
+        assertEquals(1, notifications.activeNotifications.size)
+        FollowUpStore.write(context, Ledger(emptyList(), listOf(yearly.copy(excludedFrom = YearMonth.of(2027, 3)))))
+        assertTrue(Reminders.refresh(context, charge.minusDays(3).localNine()))
+        assertTrue(alarms.scheduledAlarms.isEmpty() && notifications.activeNotifications.isEmpty())
+    }
+
     @Test fun day31ClampsForFebruaryAndReturnsToMarch31UntilOptOut() {
         val february = LocalDate.of(2028, 2, 29)
         val bill = Expense("chatgpt", "ChatGPT", 20_000, 31, remind = true)

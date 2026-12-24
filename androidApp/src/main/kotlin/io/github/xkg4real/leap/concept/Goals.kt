@@ -196,7 +196,7 @@ private fun GoalActions(c: Concept, goal: Goal) {
             c.openGoalCheck(goal)
         }
     } else {
-        LineItem("다음 점검", date(task.nextDue(state.today)), "일정 보기", "calendar", true) {
+        LineItem("다음 점검", date(task.nextDue(state.today), state.today), "일정 보기", "calendar", true) {
             c.openGoalCheck(goal)
         }
     }

@@ -204,6 +204,27 @@ class LedgerTest {
         assertEquals(33_300, state(next.plusYears(1), saved).total)
     }
 
+    @Test fun cyclesTrialsIncludedItemsAndLinkedShopsSurviveReopening() {
+        val first = LocalDate.of(2026, 3, 31).toEpochDay()
+        val new = listOf(
+            Expense("tving", "티빙", 95_000, 31, every = 12, first = first, remind = true),
+            Expense("spotify", "Spotify Premium", 10_900, 31, first = first, trial = true),
+            Expense("wavve", "웨이브", 0, 1),
+            Expense("claude", "Claude", 9_000, 25, aliases = setOf("ANTHROPIC KR", "클로드 정기")),
+        )
+        // 새 항목을 하나씩만 써도 v7으로 남고, 지우면 이전 형식으로 돌아간다.
+        for (item in new) {
+            val ledger = Ledger(listOf(record), expenses + item)
+            FollowUpStore.write(context, ledger)
+            assertEquals(ledger, FollowUpStore.read(context))
+        }
+        val all = Ledger(listOf(record), expenses + new)
+        FollowUpStore.write(context, all)
+        assertEquals(all, FollowUpStore.read(context))
+        FollowUpStore.write(context, all.copy(expenses = expenses))
+        assertEquals(Ledger(listOf(record), expenses), FollowUpStore.read(context))
+    }
+
     @Test fun corruptLedgerIsNotTreatedAsEmptyOrReplacedOnRead() {
         FollowUpStore.write(context, Ledger(listOf(record), expenses))
         val original = file.readBytes()

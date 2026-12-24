@@ -14,7 +14,10 @@ data class Payment(
     val source: String? = null,
     val shop: String? = null,
     val currency: Currency = Currency.KRW,
+    /** 결제의 일부만 돌려받은 취소. 원래 결제는 줄어든 금액으로 남는다. */
+    val partial: Boolean = false,
 ) {
+    init { require(!partial || cancelled) }
     val displayMerchant: String get() = shop ?: merchantName(merchantId)
     val price: String get() = currency.format(amount)
 }
@@ -32,7 +35,25 @@ data class Contract(
     val active: Boolean = true,
     /** 목록에 없는 결제처. 이때 [merchantId]는 [SHOP]이다. */
     val shop: String? = null,
-)
+    /** 몇 달에 한 번 결제하는지. */
+    val every: Int = 1,
+    /** 사용자가 이 결제로 연결한 다른 상점 이름. */
+    val aliases: Set<String> = emptySet(),
+) {
+    /** 통신 요금처럼 다른 결제에 포함돼 따로 내지 않는 구독. */
+    val included get() = amount == 0L
+}
+
+/** 사용자가 연결한 상점 이름을 등록한 결제의 이름으로 바꾼다. 감지, 합계와 답변이 모두 이 결과를 쓴다. */
+fun List<Payment>.resolved(contracts: List<Contract>): List<Payment> {
+    val linked = contracts.filter { it.aliases.isNotEmpty() }
+    if (linked.isEmpty()) return this
+    return map { payment ->
+        if (payment.merchantId != SHOP || payment.shop == null) return@map payment
+        val owner = linked.firstOrNull { contract -> contract.aliases.any { sameShop(it, payment.shop) } } ?: return@map payment
+        payment.copy(merchantId = owner.merchantId, shop = owner.shop)
+    }
+}
 
 const val SHOP = "shop"
 
@@ -76,10 +97,13 @@ enum class MissReason(val label: String) {
     SHOP("결제처가 불분명"),
 }
 
-enum class SignalKind { RECHARGE, DUPLICATE, INCREASE, RECURRING }
+enum class SignalKind { RECHARGE, DUPLICATE, SEPARATE, INCREASE, RECURRING }
 
 /**
  * One hypothesis for review. Amounts are in the currency of [payment]. A signal cannot change a manual record.
+ * An increase without [earlierMillis] compares a yearly or quarterly charge with the registered amount, because
+ * the earlier notification is no longer kept. [SignalKind.SEPARATE] is a charge for a subscription registered as
+ * included in another bill.
  * A recurring signal keeps [previousAmount] when a rise is too small, or too usual for the bill, to suggest a new price. [contractId] is the registered charge it most likely belongs to.
  */
 data class Signal(

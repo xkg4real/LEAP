@@ -33,7 +33,8 @@ object PaymentDetector {
 
         val signals = groups.flatMap { (key, receipts) ->
             val (merchant, currency) = key
-            val registered = contracts.filter { it.merchantId == merchant && it.currency == currency }
+            val known = contracts.filter { it.merchantId == merchant }
+            val registered = known.filter { it.currency == currency && !it.included }
             val charges = outstanding(receipts)
             val latest = charges.lastOrNull() ?: return@flatMap emptyList()
             val recent = charges.filter { it.day >= today - 13 }
@@ -43,7 +44,8 @@ object PaymentDetector {
             val cycles = if (laterCycle) emptyList() else streams(charges, registered.size)
                 .filter { stream -> receipts.none { !it.cancelled && it.amount == stream.last().amount && it.day - stream.last().day >= 27 } }
                 .mapNotNull { monthly(it, today) }
-            (listOfNotNull(recharge(recent, reviews, registered), duplicate(charges, registered, today)) +
+            (listOfNotNull(recharge(recent, reviews, registered), duplicate(charges, registered, today),
+                separate(latest, known, today), raisedLongCycle(latest, registered, today)) +
                 unregistered(cycles, registered)).distinctBy { it.payment.id }
         }
         val found = signals + withoutMirrors(shops).groupBy { shopKey(it.shop.orEmpty()) to it.currency }
@@ -59,9 +61,9 @@ object PaymentDetector {
         val charges = outstanding(receipts)
         val latest = charges.lastOrNull() ?: return emptyList()
         if (receipts.any { !it.cancelled && it.day - latest.day >= 27 }) return emptyList()
-        val registered = contracts.filter {
-            it.merchantId == SHOP && it.currency == latest.currency && sameShop(it.shop.orEmpty(), latest.shop)
-        }
+        val known = contracts.filter { it.merchantId == SHOP && sameShop(it.shop.orEmpty(), latest.shop) }
+        val registered = known.filter { it.currency == latest.currency && !it.included }
+        separate(latest, known, today)?.let { return listOf(it) }
         if (registered.isEmpty()) {
             val steady = charges.size >= 3 && charges.all { it.amount == latest.amount } &&
                 charges.zipWithNext().all { (before, after) -> monthApart(before, after) } &&
@@ -69,7 +71,7 @@ object PaymentDetector {
                 charges.all { a -> charges.all { b -> dayGap(dayOfMonth(a.day), dayOfMonth(b.day)) <= SAME_DAY } }
             return if (steady) listOfNotNull(monthly(charges, today)) else emptyList()
         }
-        return (listOfNotNull(duplicate(charges, registered, today)) +
+        return (listOfNotNull(duplicate(charges, registered, today), raisedLongCycle(latest, registered, today)) +
             unregistered(streams(charges, registered.size).mapNotNull { monthly(it, today) }, registered)).distinctBy { it.payment.id }
     }
 
@@ -100,6 +102,12 @@ object PaymentDetector {
                 charges += item
                 continue
             }
+            if (item.partial) {
+                // 돌려받은 만큼만 뺀다. 어느 결제에서 돌려받았는지 모르면 합계를 바꾸지 않는다.
+                val part = charges.indexOfLast { key(it) == key(item) && it.amount > item.amount }
+                if (part >= 0) charges[part] = charges[part].let { it.copy(amount = it.amount - item.amount) }
+                continue
+            }
             fun last(match: (Payment) -> Boolean) = charges.indexOfLast { it.amount == item.amount && it.currency == item.currency && match(it) }
             val exact = last { key(it) == key(item) }
             // 취소 알림에 상점 이름이 없으면 금액이 같은 마지막 결제를 취소한 것으로 본다.
@@ -111,7 +119,9 @@ object PaymentDetector {
 
     private fun Payment.isUnnamed() = merchantId == SHOP && shop == null
 
-    private fun outstanding(receipts: List<Payment>): List<Payment> {
+    private fun outstanding(all: List<Payment>): List<Payment> {
+        // 일부를 돌려받아도 그 회차의 결제는 있었다.
+        val receipts = all.filterNot { it.partial }
         val lastSeen = mutableMapOf<Long, Payment>()
         val charges = mutableListOf<Payment>()
         for (item in receipts) {
@@ -168,6 +178,23 @@ object PaymentDetector {
             }
         }
         return signal
+    }
+
+    /** 다른 요금에 포함된 구독만 등록했는데 따로 결제됐다. 제휴가 끝났거나 같은 구독을 두 번 내고 있을 수 있다. */
+    private fun separate(latest: Payment, known: List<Contract>, today: Long): Signal? {
+        val active = known.filter { it.active }
+        val included = active.firstOrNull { it.included } ?: return null
+        if (active.any { !it.included } || latest.day < today - 33) return null
+        return Signal(SignalKind.SEPARATE, latest, contractId = included.id)
+    }
+
+    /** 몇 달에 한 번 내는 결제는 직전 알림이 남아 있지 않다. 등록한 금액보다 올랐는지 비교한다. */
+    private fun raisedLongCycle(latest: Payment, registered: List<Contract>, today: Long): Signal? {
+        val contract = registered.singleOrNull { it.active } ?: return null
+        if (contract.every == 1 || latest.day < today - 33 || latest.merchantId in metered || !near(contract, latest)) return null
+        // 한도가 다른 상품이나 추가 구매를 요금 인상으로 부르지 않는다.
+        if (!raised(contract.amount, latest.amount, latest.currency) || latest.amount > contract.amount * 2) return null
+        return Signal(SignalKind.INCREASE, latest, contract.amount, contractId = contract.id)
     }
 
     /**

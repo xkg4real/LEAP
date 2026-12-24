@@ -55,12 +55,14 @@ private fun changeText(amount: Long, previous: Long): String = when {
 private fun FixedCosts(c: Concept) {
     val today = LocalDate.ofEpochDay(c.state.today)
     val bills = c.state.thisMonth.filter { it.fixed }.sortedBy { it.day }
+    val others = c.state.notThisMonth.filter { it.fixed }
     if (!c.state.demo) {
         Panel(bottom = 20) {
             Section("${today.monthValue}월 고정비")
             Gap(8)
             if (bills.isEmpty()) {
-                Note("통신비, 전기요금, 보험료를 등록하면 매월 결제 일정을 볼 수 있어요.")
+                Note(if (others.isEmpty()) "통신비, 전기요금, 보험료를 등록하면 매월 결제 일정을 볼 수 있어요."
+                    else "이번 달에 나가는 고정비가 없어요.")
             } else {
                 HeroAmount(c.state.bills)
                 ForeignTotal(bills.foreign())
@@ -81,6 +83,14 @@ private fun FixedCosts(c: Concept) {
                 Rule()
                 val rest = bills.filter { it.day >= today.dayOfMonth }.sums()
                 LineItem("오늘부터 남은 금액", value = rest.text(), accent = true)
+                AverageNote(bills + others)
+            }
+            if (others.isNotEmpty()) {
+                Gap(12)
+                Rule()
+                Gap(12)
+                Note("이번 달에 나가지 않는 고정비")
+                others.forEach { OtherRow(c, it) }
             }
         }
         Gap(16)
@@ -256,7 +266,7 @@ private fun BenefitDetails(c: Concept) {
     Title(PERK)
     Gap(12)
     if (applied) {
-        LineItem("모의 신청 완료", "${date(c.state.today)} 신청 · 결과 대기 중", icon = "check")
+        LineItem("모의 신청 완료", "${date(c.state.today, c.state.today)} 신청 · 결과 대기 중", icon = "check")
         Note("체험이 끝났어요. 실제로 제출한 서류나 신청 내역은 없어요.")
     } else {
         Note("교통비 지원을 신청하려면 아래 서류가 필요해요. 준비했다고 가정하고 하나씩 체크해 보세요.")

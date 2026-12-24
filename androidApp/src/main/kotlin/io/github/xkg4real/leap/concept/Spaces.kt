@@ -155,7 +155,7 @@ internal fun Space.metric(state: ConceptUiState): Pair<String, String> {
     val plans = plans(state)
     val checked = plans.filter { it.checkedMonth == state.currentMonth.toString() }
     return when (this) {
-        Space.EXPENSE -> state.activeExpenses.sums().text() to "월 일정 ${state.activeExpenses.size}건"
+        Space.EXPENSE -> state.thisMonth.sums().text() to "이번 달 일정 ${state.thisMonth.size}건"
         Space.BANK -> bankWon(plans.filter { it.income() }.sumOf { it.amount }) to
             "입금 예정액 · 전체 ${plans.size}건"
         Space.SAVINGS -> bankWon(checked.sumOf { it.amount }) to "납입 확인 ${checked.size}/${plans.size}건"
@@ -206,8 +206,8 @@ internal fun SpaceDetail(c: Concept) {
     Gap(12)
     Panel(top = 8, bottom = 8) {
         if (space == Space.EXPENSE) {
-            LineItem("구독", value = state.activeExpenses.filterNot { it.fixed }.sums().text(), icon = "subs") { c.open(Page.SUBS) }
-            LineItem("고정비", value = state.activeExpenses.filter { it.fixed }.sums().text(), icon = "fixed") { c.open(Page.FIXED) }
+            LineItem("구독", value = state.thisMonth.filterNot { it.fixed }.sums().text(), icon = "subs") { c.open(Page.SUBS) }
+            LineItem("고정비", value = state.thisMonth.filter { it.fixed }.sums().text(), icon = "fixed") { c.open(Page.FIXED) }
             LineItem("이번 달 정기지출", icon = "calendar") { c.open(Page.MONEY) }
         } else {
             plans.sortedBy { it.on(state.currentMonth) }.forEach { plan ->

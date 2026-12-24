@@ -127,7 +127,7 @@ class LegacyUpgradeTest {
     @Test fun unreadableNewFilesAreLeftUntouched() {
         ledger(5)
         for (json in listOf(
-            JSONObject(legacy("ledger-v5.json")).put("version", 7).toString(),
+            JSONObject(legacy("ledger-v5.json")).put("version", 8).toString(),
             legacy("ledger-v5.json").replaceFirst("\"fixed\":false", "\"fixed\":false,\"currency\":\"XYZ\""),
         )) {
             install(ledgerFile, "leap.followup.v1", json)

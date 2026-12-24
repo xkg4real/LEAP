@@ -418,9 +418,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             signals = c.vm.signals,
             access = detectionAccess(c),
             hiddenSignals = c.vm.hiddenSignals,
-            samples = remember(state.thisMonth) {
-                state.thisMonth.map { it.charge() }
-            },
+            samples = state.charges,
             router = (LocalContext.current.applicationContext as? OutsideAi)?.router,
         )
         return

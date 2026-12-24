@@ -28,7 +28,7 @@ object PaymentParser {
     private val usualInNames = listOf("이상", "할인", "특가", "이벤트", "신청", "대기", "부분", "일부", "불가")
 
     private val cardApprovals = listOf(
-        "승인", "결제완료", "결제됨", "결제되었습니다", "결제됐습니다", "결제됐어요", "결제했어요", "결제했습니다", "결제가완료", "결제를완료", "체크카드출금",
+        "승인", "결제완료", "결제됨", "결제되었습니다", "결제됐습니다", "결제됐어요", "결제했어요", "결제했습니다", "결제가완료", "결제를완료", "체크카드출금", "체크출금",
     )
     private val approvals = cardApprovals + listOf(
         "납부완료", "납부되었습니다", "납부됐어요", "자동이체완료", "자동이체되었습니다",
@@ -55,13 +55,18 @@ object PaymentParser {
     private val orderAmount = Regex("주문 ?금액 ?[:：]? ?$MONEY")
     // "포인트 적립 135P"는 결제가 끝났다는 안내이지 조건이 아니다.
     private val earned = Regex("(?:(?<![^\\n])| ?[·/|,] )[^\\n·/|,]{0,10}(?:적립|캐시백)(?: ?예정)?(?: ?포인트)? ?[:：|]? ?[0-9][0-9,]{0,9} ?(?:P|원|포인트|점)(?: ?받았어요)?(?=\\n|$| ?[·/|])" +
-        "|(?:포인트|적립금|캐시백|POINT) ?[0-9][0-9,]{0,9} ?(?:P|원|점)? ?(?:적립|지급|받았어요)(?: ?예정)?[.]?|\\([^()\\n]{0,20}(?:포인트|POINT|적립)[^()\\n]{0,20}\\)")
+        "|(?:포인트|적립금|캐시백|POINT) ?[0-9][0-9,]{0,9} ?(?:P|원|점)?(?:을|를)? ?(?:적립|지급|받았어요)(?: ?예정)?[.]?|\\([^()\\n]{0,20}(?:포인트|POINT|적립)[^()\\n]{0,20}\\)" +
+        "| ?[·/|] ?[0-9][0-9,]{0,9} ?(?:P|원|포인트) ?적립(?=\\n|$| ?[·/|])")
     private val lumpSum = Regex("할부 ?[:：]? ?일시불")
     // 할부로 산 물건도 끝난 결제다. 승인된 전체 금액을 한 번만 적는다.
-    private val instalment = Regex("(?:무이자 ?)?(?:할부 ?[:：]? ?)?(?<![0-9])(?:[2-9]|[1-3][0-9]) ?개월(?: ?(?:무이자 ?)?할부)?(?= ?(?:승인|결제|[\\n|/,·()]|$|[0-9]))")
+    private val instalment = Regex("(?:무이자 ?)?(?:할부 ?[:：]? ?)?(?<![0-9])(?:0?[2-9]|[1-3][0-9]) ?개월(?: ?(?:무이자 ?)?할부)?(?= ?(?:승인|결제|[\\n|/,·()]|$|[0-9]))")
     // "승인취소 금액"의 취소는 상태이고 "취소금액"의 취소는 항목 이름이다.
-    private val refundLabel = Regex("(?<!승인|결제|부분|일부|전체|전액)(?:취소|환불)(금액|일시|일자|시각|가맹점|수단)|환불(?=[0-9])")
+    private val refundLabel = Regex("(?<!승인|결제|부분|일부|전체|전액)(?:취소|환불)(금액|일시|일자|시각|가맹점|수단|상품)|환불(?=[0-9])")
     private val cancelledCard = Regex("((?:\\([0-9*]{3,9}\\)|[0-9][0-9*]{3}|카드(?= ?취소(?: ?입금|\\n|$)))) ?취소(?: ?입금)?(?![가-힣])")
+    // "현대카드 M 취소", "136,000원 취소"처럼 취소로 끝난 줄.
+    private val cancelledLine = Regex("(?<=^|\\n)([^\\n]{0,24}(?:$ISSUER ?(?:카드|체크)|$MONEY)[^\\n가-힣]{0,12}) 취소(?=\\n|$)")
+    // 은행 앱은 체크카드 결제도 출금이라고만 적는다. 받는 쪽이 아는 상점이나 지점일 때만 결제로 읽는다.
+    private val withdrawn = Regex("출금 ?$MONEY")
     // 인증번호가 아닌 거래 번호와 거래 시각. 승인이라는 말이 따로 있어야 끝난 결제로 본다.
     private val receiptNumber = Regex("승인 ?번호 ?[:：]? ?[0-9]{8}(?![0-9])")
     private val approvedAt = Regex("승인 ?(?:시각|시간)(?= ?[:：]? ?[0-9])")
@@ -77,7 +82,7 @@ object PaymentParser {
     private fun prepare(raw: RawNotification): String? {
         val text = raw.completeText()?.withCurrencyCodes() ?: return null
         val own = approvedAt.replace(receiptNumber.replace(appliedBenefit.replace(lumpSum.replace(text, "일시불"), " "), " "), "승인일시")
-        val plain = earned.replace(otherAmount.replace(own, " "), "").replace(cancelledCard, "$1 승인취소")
+        val plain = earned.replace(otherAmount.replace(own, " "), "").replace(cancelledCard, "$1 승인취소").replace(cancelledLine, "$1 승인취소")
         return if ("취소" in plain || "환불" in plain) orderAmount.replace(plain, " ") else plain
     }
 
@@ -133,10 +138,11 @@ object PaymentParser {
         val channel = PaymentChannel.entries.singleOrNull { route -> route.aliases.any { MerchantName.mentions(text, it, routes = true) } }
         if (merchant == null) {
             if (shop == null && channel == null) return null
-            if (!cancelled && !isPaid(text, words)) return null
+            val atShop = shop != null && MerchantName.isPlace(shop) && withdrawn.containsMatchIn(text)
+            if (!cancelled && !isPaid(text, words) && !atShop) return null
         }
         val priced = withoutTradeName(text)
-        val first = priced.payment(foreign) ?: return null
+        val first = priced.payment(foreign) ?: priced.takeIf { "결제완료" in words || "결제가완료" in words }?.let(::orderTotal) ?: return null
         val prefix = priced.substring(0, first.start).trimEnd()
         // A trailing "+" belongs to some product names. Preserve the signed-amount guard.
         // 잔액에서 빠진 금액을 "-29,000원"으로 적는 앱이 있다. "승인 -4,500원"은 취소일 수 있어 읽지 않는다.
@@ -151,6 +157,11 @@ object PaymentParser {
         return Payment(id, merchant ?: SHOP, first.amount, day, raw.postedAtEpochMillis,
             cancelled, channel, shop = shop.takeIf { merchant == null }, currency = first.currency, partial = partial)
     }
+
+    /** 주문 한 건의 "총 결제금액"은 이번에 낸 돈이다. 기간을 말하는 합계는 읽지 않는다. */
+    private fun orderTotal(text: String): ForeignAmount? = text.takeUnless { period.containsMatchIn(it) }
+        ?.transactionAmount(MAX_PAYMENT, summaries - "총결제금액")?.let { ForeignAmount(it.start, Currency.KRW, it.amountWon) }
+    private val period = Regex("이번 ?달|지난 ?달|[0-9]월|월간|누적|합계|기간|까지")
 
     private fun String.payment(foreign: Boolean): ForeignAmount? = if (foreign) foreignAmount(MAX_PAYMENT, summaries)
         else transactionAmount(MAX_PAYMENT, summaries)?.let { ForeignAmount(it.start, Currency.KRW, it.amountWon) }

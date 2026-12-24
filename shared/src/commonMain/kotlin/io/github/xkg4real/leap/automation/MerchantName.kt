@@ -1,7 +1,7 @@
 package io.github.xkg4real.leap.automation
 
 private const val WON = "[-−]?(?:(?:[₩￦]|KRW) ?[0-9][0-9,]{0,19}(?: ?원)?|[0-9][0-9,]{0,19} ?원(?=[^가-힣]|$|이|을|를|은|에|의|정|중|일시불|승인|결제|취소|환불|잔액|누적|출금|입금|사용|이용|할부|적립))"
-private const val FOREIGN = "[-−]?(?:(?:USD|EUR|JPY|CNY|GBP) ?[0-9][0-9.,]{0,19}[0-9]|(?:USD|EUR|JPY|CNY|GBP) ?[0-9]|(?<![0-9:/.,])[0-9][0-9.,]{0,19} ?(?:(?:USD|EUR|JPY|CNY|GBP)(?![A-Z])|(?:달러|유로|엔|위안|파운드)(?![가-힣])))"
+private const val FOREIGN = "[-−]?(?:(?:USD|EUR|JPY|CNY|GBP) ?[0-9][0-9.,]{0,19}[0-9]|(?:USD|EUR|JPY|CNY|GBP) ?[0-9]|(?<![0-9:/.,])[0-9][0-9.,]{0,19} ?(?:(?:USD|EUR|JPY|CNY|GBP)(?![A-Z])|(?:달러|유로|엔|위안|파운드)(?:(?![가-힣])|(?=(?:을|를|이|가)(?![가-힣])))))"
 internal const val MONEY = "(?:$WON|$FOREIGN)"
 
 /** 카드 문자에 가려서 적힌 이용자 이름. "정*아님"의 "아님"이 거래 실패 문구로 읽히지 않게 먼저 지운다. */
@@ -57,11 +57,15 @@ internal object MerchantName {
         // "NH올바른카드", "KB국민 톡톡(1907)", "하나카드 1Q DAILY+(9*9*)"처럼 상품 이름이 카드 번호 앞에 온다.
         "$LEFT$ISSUER(?:카드|은행|뱅크)? ?[가-힣A-Z0-9 +:&.]{1,18}? ?(?:\\([0-9*]{3,9}\\)|(?<=[ 가-힣A-Z])[0-9][*][0-9][*])" to CARD,
         "(?<![^$EDGE])[^$EDGE]{0,12}(?:체크카드|신용카드) ?\\([0-9*]{3,5}\\)" to CARD,
-        "(?<![^$EDGE])(?:$APP|$ISSUER)(?= (?:$STATUS)| ?[$EDGE]| ?$)" to CARD,
-        "$LEFT$ISSUER ?(?:[가-힣]{0,3} ?체크카드|신용카드|카드|CARD|은행|뱅크|뱅킹|BANK|체크)(?![가-힣A-Z0-9])" to CARD,
+        "(?<![^$EDGE])(?:$APP|$ISSUER)(?= (?:$STATUS)| ?[,$EDGE]| ?$)" to CARD,
+        // 알림 제목으로 오는 은행 앱 이름. "KB스타알림", "NH스마트알림"
+        "(?<![^$EDGE])$ISSUER ?[가-힣A-Z]{0,6}(?:알림|알리미|뱅킹)(?= ?[$EDGE]| ?$)" to CARD,
+        "$LEFT$ISSUER ?(?:[가-힣]{0,3} ?체크카드|신용카드|카드|CARD|은행|뱅크|뱅킹|BANK|체크)(?:(?![가-힣A-Z0-9])|(?=승인|취소|결제|사용))" to CARD,
+        "$LEFT(?:VISA|MASTERCARD|MASTER|AMEX|JCB|UNIONPAY)?(?: ?[•·]{2,4} ?[0-9]{4})(?:\\(으\\)로)?" to CARD,
+        "$LEFT(?:VISA|MASTERCARD|AMEX|UNIONPAY)(?![가-힣A-Z0-9])" to CARD,
         // "현대카드MX"처럼 상품 이름이 카드 이름에 붙는다.
         "$LEFT$ISSUER(?:카드|체크|뱅크)[A-Z][A-Z0-9]{0,8}(?![가-힣A-Z0-9])" to CARD,
-        "$LEFT[가-힣A-Z]{1,8}체크(?:카드)?(?![가-힣A-Z0-9]|(?=승인|취소))" to CARD,
+        "$LEFT[가-힣A-Z]{1,8}체크(?:카드)?(?:(?![가-힣A-Z0-9])|(?=승인|취소))" to CARD,
         "$LEFT[0-9*-]{2,}[*][0-9*-]*" to KNOWN,
         maskedPerson.pattern + "(?: ?\\([0-9*]{3,9}\\))?" to KNOWN,
         "$LEFT[가-힣]{2,4} ?님(?:의|께서|께|이)?(?![가-힣])" to KNOWN,
@@ -79,6 +83,8 @@ internal object MerchantName {
         // "토스머니로 결제했어요", "외화통장에서 결제", "카카오페이머니로 환불되었습니다"
         "$LEFT[가-힣A-Z]{0,8} ?(?:카드|머니|페이|포인트|계좌|통장)(?:으로|로|에서) ?(?:$VERB|결제|사용|환불)(?![가-힣])" to STATE,
         "$LEFT[가-힣A-Z]{0,8}(?:카드|머니|페이)로(?![가-힣A-Z0-9])" to KNOWN,
+        "$LEFT[가-힣]{0,8}(?:통장|계좌)(?: ?\\([0-9*]{3,9}\\))?(?![가-힣A-Z0-9])" to KNOWN,
+        "$LEFT(?:승인|결제|구매|주문)(?:이|가)? ?취소되어" to STATE,
         "$LEFT(?:$VERB|돌려 ?(?:받았|드렸)(?:어요|습니다)[.!~]*)" to STATE,
         "$LEFT(?:$STATUS ?){1,12}(?![가-힣A-Z])" to STATE,
     ).map { (pattern, mark) -> Regex(pattern) to mark }
@@ -86,7 +92,7 @@ internal object MerchantName {
     // 항목 이름이 두 개인 "가맹점명/금액: 새봄카페/4,500원"도 있다.
     private const val SHOP_LABEL = "(?:(?:이용|승인|취소|사용|결제) ?)?(?:가맹점명?|상점명?|상호명?|가게명|업체명|매장명|교환처|사용처|이용처|결제처|구매처|판매처|판매자명?|(?:판매자 ?)?스토어)"
     private val shopLabel = Regex(
-        "(?:^|[\\s|,])$SHOP_LABEL(?:/[가-힣]{2,4})? *[:：] *|\\[$SHOP_LABEL\\] *|(?:^|\\n)$SHOP_LABEL(?: *[|] *| +)"
+        "(?:^|[\\s|,])(?:$SHOP_LABEL|가게|음식점)(?:/[가-힣]{2,4})? *[:：] *|\\[$SHOP_LABEL\\] *|(?:^|\\n)$SHOP_LABEL(?: *[|] *| +)"
     )
     // 은행 문자의 "내용", "적요"는 상점일 때도 사람일 때도 있어 이름의 앞부분으로만 지운다.
     private val leadingLabel = Regex("^(?:$SHOP_LABEL|적요|내용|거래처) ?[:：]? ?(?=[^ ])")
@@ -118,7 +124,7 @@ internal object MerchantName {
     private const val SURNAMES = "김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용"
     private val person = Regex("[$SURNAMES][가-힣]{1,2}|(?:남궁|황보|제갈|선우|독고|사공|서문)[가-힣]{1,2}")
     // "1988포차"의 연도나 "5,000냥한식뷔페"의 숫자는 전화번호나 카드번호가 아니다.
-    private val number = Regex("^(?:(?:19|20)[0-9]{2}|[0-9]{3,4}(?=커피|원[가-힣])|[0-9]{1,3},[0-9]{3})(?=[가-힣])(?!원(?:$|[^가-힣]))")
+    private val number = Regex("^(?:(?:19|20)[0-9]{2}|[0-9]{3,4}(?=커피|원[가-힣])|[0-9]{1,3},[0-9]{3})(?=[가-힣])(?!원(?:$|[^가-힣]))|(?<=[가-힣]{3})[0-9]{4}(?= ?[가-힣]{1,8}점$)")
     // 결제 대행사와 앱 마켓이 상점 이름 앞에 붙이는 표시.
     private val gateway = Regex("^(?:GOOGLE|PAYPAL|세틀뱅크|헥토파이낸셜|페이레터|갤럭시아머니트리|스마트로|KICC|KSNET) ?[*_-] ?")
     private val corporation = Regex("\\(주\\)|㈜|주식회사|\\(유\\)|유한(?:책임)?회사")
@@ -130,6 +136,9 @@ internal object MerchantName {
         name.split(' ').all { word -> !statusField.containsMatchIn(word) || trade.containsMatchIn(word) && statusField.replace(word, "").length >= 2 }
 
     fun hasTrade(name: String): Boolean = trade.containsMatchIn(name)
+
+    /** 사람에게 보낸 돈이 아니라고 볼 수 있는 이름. 아는 상점이거나 "교촌치킨 방배1호점"처럼 지점이다. */
+    fun isPlace(name: String): Boolean = name.endsWith("점") && ' ' in name || knownShops.any { mentions(name, it, branches = true) }
 
     /** 상태나 금액으로 잘못 읽힐 글자가 든 상호. "승인이네분식", "100원야채가게" */
     fun isMisleading(name: String): Boolean = isTradeName(name) || trade.containsMatchIn(name) && pricedName.containsMatchIn(name)
@@ -218,12 +227,14 @@ internal object MerchantName {
                 !trade.containsMatchIn(part.text) && brand(part.text) == null && PaymentChannel.entries.none { route -> route.aliases.any(part.text::startsWith) }
         }
         // 제목이 "CGV"이고 본문이 "CGV 왕십리"면 자세한 쪽을 쓴다.
-        val names = shops.map { it.text }.let { names -> names.filter { part -> names.none { it != part && shopKey(it).startsWith(shopKey(part)) } } }.distinctBy(::shopKey)
+        // 배달 앱 이름과 음식점이 함께 있으면 음식점이 상점이다.
+        val names = shops.map { it.text }.let { names -> names.filterNot { it in delivery }.ifEmpty { names } }.let { names -> names.filter { part -> names.none { it != part && shopKey(it).startsWith(shopKey(part)) } } }.distinctBy(::shopKey)
         if (names.size < 2 || !cardStatement.containsMatchIn(text)) return names
         // 카드사 문구에서 "새봄카페 4,500원 승인"과 영문 상품 이름만 남았다면 금액 앞의 한글이 상점이다.
         val beside = shops.filter { it.beforeAmount }.map { it.text }.distinct().singleOrNull()
         return if (beside != null && !latin.matches(beside) && names.all { it == beside || latin.matches(it) }) listOf(beside) else names
     }
+    private val delivery = setOf("배달의민족", "쿠팡이츠", "요기요")
     private val cardStatement = Regex("일시불|누적")
 
     /** "12/22 10:11 새봄카페 누적..." 배열. 날짜와 시각이 한 번만 나올 때 바로 뒤의 한 칸만 읽는다. */

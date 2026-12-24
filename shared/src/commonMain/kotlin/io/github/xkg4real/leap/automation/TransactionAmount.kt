@@ -5,6 +5,7 @@ import io.github.xkg4real.leap.extract.AmountCandidate
 import io.github.xkg4real.leap.extract.AmountExtractor
 
 private val horizontalSpace = Regex("[ \t\u00A0\u202F]+")
+private val timeBeforeWon = Regex("(?<=[0-9]:[0-9]{2}) (?=원[가-힣])")
 private val multipleTransactions = Regex("(?:외 *1|[2-9]|[0-9]{2}) *건")
 internal val nonReceiptTerms = listOf(
     "인증", "비밀번호", "본인확인", "로그인", "보안코드", "일회용번호", "확인코드",
@@ -18,12 +19,15 @@ internal val nonReceiptTerms = listOf(
 // 영문 약어는 낱말로만 찾는다. HOTPLACE의 OTP나 EUROPE의 EUR 때문에 거래를 버리지 않는다.
 private const val CODES = "USD|EUR|JPY|CNY|GBP"
 // "3엔진"이나 "10유로파크"는 금액이 아니다.
-private const val UNITS = "(?:달러|유로|엔|위안|파운드)(?:(?![가-힣])|(?=승인|결제|취소))"
+private const val UNITS = "(?:달러|유로|엔|위안|파운드)(?:(?![가-힣])|(?=승인|결제|취소|(?:을|를|이|가)(?![가-힣])))"
 private val foreignCode = Regex("(?<![A-Z])(?:$CODES)(?![A-Z])|[0-9] ?$UNITS")
 private val oneTimeCode = Regex("(?<![A-Z])OTP(?![A-Z])")
 
 internal fun String.isForeign() = any { it in "\$€¥￥£" } || foreignCode.containsMatchIn(this)
-internal fun String.hasSeveralTransactions() = multipleTransactions.containsMatchIn(this)
+// "생수 12개 외 2건"은 한 번에 결제한 주문의 상품 수다.
+private val orderedItems = Regex("(?:개|병|팩|봉|권|벌|세트|롤|입) ?외 ?[0-9]{1,2} ?건")
+internal fun String.hasSeveralTransactions() =
+    multipleTransactions.containsMatchIn(if ("주문" in this) orderedItems.replace(this, " ") else this)
 internal fun String.hasOneTimeCode() = oneTimeCode.containsMatchIn(this)
 
 /** 카드·은행 파서에 똑같이 적용한다. 공백을 정리하되 줄이 다른 숫자와 통화는 합치지 않는다. */
@@ -37,7 +41,8 @@ internal fun RawNotification.completeText(): String? {
     if (isGroupSummary || isOngoing || sourceApp.isBlank() || postedAtEpochMillis < 0) return null
     // 일부만 읽으면 끝에 있는 실패 사유나 두 번째 거래를 놓칠 수 있다.
     if (listOf(title, text, bigText, subText).any { it != null && it.length > 4096 }) return null
-    return searchableText().uppercase().replace(horizontalSpace, " ").withWonUnits()
+    // "18:58 원할머니보쌈"의 58과 원은 금액이 아니다.
+    return searchableText().uppercase().replace(horizontalSpace, " ").replace(timeBeforeWon, " | ").withWonUnits()
 }
 
 private const val PLAIN = "[0-9]{1,3}(?:,[0-9]{3})*(?![0-9,.])"
@@ -64,7 +69,7 @@ private val conversion = Regex("\\((?:약 ?|환산 ?)?[0-9][0-9,]{0,14} ?원(?: 
 internal fun String.withCurrencyCodes(): String = replace(Regex("달러 ?\\((?:US[$]|USD|[$])\\)"), "달러 ")
     // 엔화라고 적혀 있으면 ¥의 뜻이 하나뿐이다. 결제하고 남은 외화 잔액은 거래액이 아니다.
     .let { if ("엔화" in it || "일본" in it || "JPY" in it) it.replace(Regex("[¥￥] ?(?=[0-9])"), "JPY ") else it }
-    .replace(Regex("남은 ?(?:엔화|외화|달러|유로)? ?(?:잔액)? ?[:：]? ?(?:[$€£]|US[$]|USD|EUR|JPY|GBP|CNY) ?[0-9][0-9,.]*|(?:USD|EUR|JPY|GBP|CNY|달러|유로|엔화|파운드|외화) ?잔액 ?[:：]? ?(?:[$€£¥￥]|US[$]|USD|EUR|JPY|GBP|CNY)? ?[0-9][0-9,.]*"), " ")
+    .replace(Regex("남은 ?(?:엔화|외화|달러|유로)? ?(?:잔액)? ?[:：]? ?(?:[$€£]|US[$]|USD|EUR|JPY|GBP|CNY) ?[0-9][0-9,.]*|(?:USD|EUR|JPY|GBP|CNY|달러|유로|엔화|파운드|외화) ?(?:통장 ?|계좌 ?)?잔액 ?[:：]? ?(?:[$€£¥￥]|US[$]|USD|EUR|JPY|GBP|CNY)? ?[0-9][0-9,.]*(?: ?(?:달러|유로|엔|위안|파운드))?"), " ")
     // "(약 178,900원)", "≒ 30,580원", "(9,120원 출금)"은 외화 거래를 원화로 바꾼 참고 금액이다.
     .let { if (it.isForeign()) conversion.replace(it, " ") else it }
     .replace(Regex("(?<![0-9A-Z.,])([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+) ?KRW(?![A-Z0-9])"), "$1원")

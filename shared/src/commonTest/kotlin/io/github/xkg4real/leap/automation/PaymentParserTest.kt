@@ -186,6 +186,29 @@ class PaymentParserTest {
         )) assertNull(shop(text), text)
     }
 
+    @Test fun aBankWithdrawalIsAPaymentOnlyWhenItWentToAShopBranch() {
+        fun bank(to: String) = "농협 출금6,200원\n12/22 08:52 352-****-1234-**\n$to 잔액421,730원"
+        assertEquals("새봄제과 인계점" to 6_200L, shop(bank("새봄제과 인계점"))?.let { it.shop to it.amount })
+        for (to in listOf("홍길동", "새봄슈퍼", "행복부동산", "새봄적금")) assertNull(shop(bank(to)), to)
+        assertNull(shop("농협 출금예정 6,200원\n12/22 08:52\n새봄제과 인계점 잔액421,730원"))
+    }
+
+    @Test fun accountNamesAndCardNetworksDoNotHideTheBranch() {
+        for (text in listOf(
+            "체크카드 결제 6,300원\n다이소 사당역점\n입출금통장(4471) 잔액 231,450원", "[신한체크승인] 홍*동(1*2*) 12/22 12:08 (금액)6,300원 다이소 사당역점",
+            "신한카드승인 홍*동(5*1*) 12/22 13:02 (일시불)6,300원 다이소 사당역점 누적1,024,700원", "다이소 사당역점\n₩6,300 · 현대카드 Visa ••3308",
+            "다이소 사당역점에서 6,300원을 결제했어요\n캐시백 100원을 받았어요",
+        )) assertEquals("다이소 사당역점" to 6_300L, shop(text)?.let { it.shop to it.amount }, text)
+    }
+
+    @Test fun aDeliveryAppRecordsTheRestaurantAndAnOrderTotalIsOnePayment() {
+        assertEquals("새봄치킨 길음점" to 25_000L, shop("배달의민족\n결제 완료!\n가게: 새봄치킨 길음점\n결제금액: 25,000원")?.let { it.shop to it.amount })
+        assertEquals("새봄치킨 화곡점" to 24_900L, shop("[쿠팡이츠] 결제가 완료되었습니다.\n새봄치킨 화곡점\n총 결제금액 24,900원")?.let { it.shop to it.amount })
+        assertNull(shop("[쿠팡이츠] 이번 달 결제가 완료되었습니다.\n새봄치킨 화곡점\n총 결제금액 224,900원"))
+        // 가게 이름이 아니라 "가게 사정"이다.
+        assertEquals("새봄족발", shop("가게 사정으로 주문이 취소되어 21,500원이 전액 환불되었습니다.\n가게명: 새봄족발")?.shop)
+    }
+
     @Test fun longTextsAreReadInReasonableTime() {
         for (part in listOf("가 ", "결제 ", "신한 ", "12/", "1,", "(", "국민카드 A", "님 ", "가나다라 마바사 ")) {
             val started = kotlin.time.TimeSource.Monotonic.markNow()

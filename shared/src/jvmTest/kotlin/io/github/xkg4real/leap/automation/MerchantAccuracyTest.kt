@@ -82,4 +82,5 @@ class MerchantAccuracyTest {
     @Test fun secondSet() = measure("merchants-097")
     /** Written the same way after the parser was reworked on the second set. */
     @Test fun thirdSet() = measure("merchants-098")
+    @Test fun fourthSet() = measure("merchants-099")
 }

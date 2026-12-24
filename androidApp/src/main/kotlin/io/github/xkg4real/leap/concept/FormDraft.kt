@@ -15,6 +15,7 @@ import java.time.YearMonth
 internal class FormDraft {
     var bank: BankDraft? = null
     var expense: ExpenseDraft? = null
+    val receipts = mutableStateOf(ReceiptFilter())
 }
 
 internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?) {

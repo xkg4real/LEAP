@@ -13,6 +13,8 @@ import io.github.xkg4real.leap.automation.Contract
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.automation.Signal
+import io.github.xkg4real.leap.automation.resolved
+import io.github.xkg4real.leap.automation.sameShop
 import io.github.xkg4real.leap.automation.sumByCurrency
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -284,6 +286,8 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     val detection = DetectionController(app, app?.let { viewModelScope })
     val journal get() = if (state.demo) state.exampleDetection else detection.data
+    /** Receipts with linked shop names replaced by the registered item. Totals, suggestions and answers all use this. */
+    val payments by derivedStateOf { journal.payments.resolved(state.contracts) }
     val signals by derivedStateOf {
         if (!state.demo && (detection.failed || detection.stopping || detection.loading)) emptyList()
         else detectedSignals(state, journal)
@@ -537,6 +541,21 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             return
         }
         commit(state.copy(expenses = (others + expense).sortedBy { it.day }), "${expense.title} 정기지출 저장", done)
+    }
+
+    /** Later charges under [shop] belong to this item. A shop name is linked to one item only. */
+    fun linkShop(id: String, shop: String, done: () -> Unit) {
+        if (state.demo && state.scenario != Scenario.DETECTION) return
+        val item = state.expenses.find { it.id == id } ?: return
+        if (item.aliases.size >= MAX_ALIASES) {
+            error = "항목 하나에 결제처를 ${MAX_ALIASES}곳까지 연결할 수 있어요. 수정 화면에서 쓰지 않는 연결을 해제해 주세요."
+            return
+        }
+        val expenses = state.expenses.map {
+            val others = it.aliases.filterNot { alias -> sameShop(alias, shop) }.toSet()
+            it.copy(aliases = if (it.id == id) others + shop else others)
+        }
+        commit(state.copy(expenses = expenses), "${item.title} 결제처 연결", done)
     }
 
     fun deleteExpense(id: String, done: () -> Unit) {

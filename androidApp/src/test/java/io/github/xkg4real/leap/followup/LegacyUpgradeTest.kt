@@ -156,6 +156,10 @@ class LegacyUpgradeTest {
         DetectionStore.update(context) { it.copy(payments = it.payments + dollars) }
         assertEquals(4, JSONObject(plain(journalFile, "leap.detection.v1")).getInt("version"))
         assertEquals(journal.copy(payments = journal.payments + dollars), DetectionStore.read(context))
+        val refund = journal.payments[1].copy(id = "refund", amount = 1_000, cancelled = true, partial = true)
+        DetectionStore.update(context) { it.copy(payments = journal.payments + refund) }
+        assertEquals(5, JSONObject(plain(journalFile, "leap.detection.v1")).getInt("version"))
+        assertEquals(journal.payments + refund, DetectionStore.read(context).payments)
     }
 
     @Test fun invalidNamesAndDuplicateIdsNeverReachTheFile() {

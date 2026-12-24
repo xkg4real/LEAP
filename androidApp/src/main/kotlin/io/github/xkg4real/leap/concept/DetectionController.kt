@@ -163,7 +163,7 @@ internal class DetectionController(
 }
 
 internal fun detectedSignals(state: ConceptUiState, journal: DetectionState): List<Signal> =
-    PaymentDetector.detect(journal.payments, state.records, state.today, state.contracts)
+    PaymentDetector.detect(journal.payments.resolved(state.contracts), state.records, state.today, state.contracts)
         .filter { it.id !in journal.dismissed }
 
 /** Readable counts cover the same month and app, so the two numbers can be compared with a statement. */

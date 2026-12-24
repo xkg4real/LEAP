@@ -84,7 +84,7 @@ internal fun DetectionHome(c: Concept, linkedIds: Set<String> = emptySet()) {
 }
 
 private val receiptTime = DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREA)
-private fun receivedAt(millis: Long): String =
+internal fun receivedAt(millis: Long): String =
     receiptTime.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
 @Composable
@@ -105,7 +105,7 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
     val access = detectionAccess(c)
     val readable = access != DetectionAccess.FAILED && access != DetectionAccess.LOADING
     val target = c.route.id
-    val payments = remember(journal.payments) { journal.payments.sortedByDescending { it.atMillis } }
+    val payments = remember(c.vm.payments) { c.vm.payments.sortedByDescending { it.atMillis } }
     val missed = remember(journal, c.state.today) { if (c.state.demo) null else journal.missSummary(c.state.today) }
     LazyColumn(modifier.testTag("detection-feed"), contentPadding = PaddingValues(top = 6.dp, bottom = 18.dp)) {
         item(key = "summary") {
@@ -141,6 +141,8 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
                 Gap(12)
                 Panel(top = 4, bottom = 4) {
                     LineItem("지난달과 비교", "같은 기간의 결제를 분류별로 보기", icon = "calendar") { c.open(Page.COMPARE) }
+                    Rule()
+                    LineItem("결제 내역 찾기", "이름, 앱, 기간, 금액으로 찾기", icon = "receipt") { c.open(Page.RECEIPTS) }
                 }
             }
         }
@@ -163,9 +165,10 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
             items(payments, key = { "receipt-${it.id}" }) { item ->
                 Box(Modifier.testTag("receipt-${item.id}").padding(bottom = 4.dp)) {
                     Panel(top = 0, bottom = 0) {
-                        val label = if (item.cancelled) "취소" else "승인"
-                        LineItem(item.displayMerchant, "${receivedAt(item.atMillis)} · $label",
-                            value = item.price, icon = item.merchantId, valueColor = if (item.cancelled) muted else ink)
+                        LineItem(item.displayMerchant, "${receivedAt(item.atMillis)} · ${item.status}",
+                            value = item.price, icon = item.merchantId, valueColor = if (item.cancelled) muted else ink) {
+                            c.open(Page.RECEIPT, item.id)
+                        }
                         ReceiptOrigin(item)
                     }
                 }
@@ -323,6 +326,12 @@ private fun SignalCard(c: Concept, signal: Signal) {
             else -> Secondary(if (tracked != null) "등록 금액 검토" else if (others) "다른 계정으로 등록" else "정기지출 등록") {
                 c.open(Page.DETECTED_EXPENSE, signal.id)
             }
+        }
+        val shop = payment.shop.takeIf { kind == SignalKind.RECURRING && tracked == null && payment.merchantId == SHOP }
+        if (shop != null && c.state.activeExpenses.isNotEmpty()) {
+            var linking by remember(signal.id) { mutableStateOf(false) }
+            TextAction("이미 등록한 항목이에요") { linking = true }
+            if (linking) LinkSheet(c, shop) { linking = false }
         }
     }
 }

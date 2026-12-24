@@ -40,14 +40,16 @@ private val expenseOptions = subscriptionServices.map { ExpenseOption(it.id, it.
 
 @Composable
 internal fun ExpenseEntry(c: Concept) {
-    val suggested = c.route.page == Page.DETECTED_EXPENSE
-    val signal = if (suggested) c.vm.signals.find { it.id == c.route.id } else null
-    val linked = c.state.expenses.find { it.id == if (suggested) signal?.contractId else c.route.id }
+    val detected = c.route.page == Page.DETECTED_EXPENSE
+    val signal = if (detected) c.vm.signals.find { it.id == c.route.id } else null
+    val linked = c.state.expenses.find { it.id == if (detected) signal?.contractId else c.route.id }
+    val payment = signal?.payment ?: c.vm.payments.find { RECEIPT_ROUTE + it.id == c.route.id }
+    val suggested = detected || payment != null
     val requestPermission = rememberNotificationRequest(c)
     val saving = c.vm.saving
     val focus = LocalFocusManager.current
     Gap(20)
-    if (signal == null && c.route.id.isNotEmpty() && linked == null) {
+    if (payment == null && c.route.id.isNotEmpty() && linked == null) {
         Title("등록된 지출을 찾을 수 없어요")
         Gap()
         Secondary("돌아가기", onClick = c::back)
@@ -55,7 +57,7 @@ internal fun ExpenseEntry(c: Concept) {
     }
 
     val draft = c.route.draft.expense
-        ?: ExpenseDraft(signal?.merchantId.orEmpty(), linked, signal?.payment, c.state.today).also { c.route.draft.expense = it }
+        ?: ExpenseDraft(payment?.merchantId.orEmpty(), linked, payment, c.state.today).also { c.route.draft.expense = it }
     val separate = draft.separate.value
     val existing = linked.takeUnless { separate }
     val excluded = existing?.excludedFrom
@@ -128,7 +130,7 @@ internal fun ExpenseEntry(c: Concept) {
     Panel(top = 4, bottom = 4) {
         val category = if (service.isEmpty()) "구독 또는 고정비"
             else if (custom) "직접 입력" else if (choice?.fixed ?: fixed) "고정비" else "구독"
-        if (existing != null || suggested) LineItem(title, category, icon = service)
+        if (existing != null || suggested) LineItem(title.ifEmpty { "직접 입력" }, category, icon = service)
         else LineItem(if (custom) "직접 입력" else choice?.name ?: "항목 선택",
             if (custom) "목록에 없는 항목" else category, icon = service.ifEmpty { "receipt" }) {
             if (!saving) {
@@ -141,7 +143,7 @@ internal fun ExpenseEntry(c: Concept) {
         TextAction(if (separate) "등록한 ${linked.title} 금액을 수정할게요" else "다른 계정의 결제예요") {
             if (!saving) {
                 focus.clearFocus()
-                c.route.draft.expense = ExpenseDraft(linked.service, linked.takeIf { separate }, signal?.payment, c.state.today).also {
+                c.route.draft.expense = ExpenseDraft(linked.service, linked.takeIf { separate }, payment, c.state.today).also {
                     it.separate.value = !separate
                     // Read by this composition only. Replacing the draft must redraw the form.
                     draft.separate.value = !separate

@@ -177,7 +177,8 @@ internal object DetectionStore {
                     .put("channel", item.channel?.name)
                     .put("source", item.source)
                     .put("shop", item.shop)
-                    .put("currency", item.currency.name.takeIf { item.currency != Currency.KRW }),
+                    .put("currency", item.currency.name.takeIf { item.currency != Currency.KRW })
+                    .put("partial", true.takeIf { item.partial }),
             )
         }
         val bankEvents = JSONArray()
@@ -199,7 +200,9 @@ internal object DetectionStore {
         }
         // An optional field keeps version 3 readable by the previous release, which ignores it.
         // Version 4 marks a foreign amount. An older reader must stop instead of reading cents as won.
-        return JSONObject().put("version", if (state.payments.any { it.currency != Currency.KRW }) 4 else 3)
+        // Version 5 marks a partial refund. An older reader would drop the whole charge.
+        val version = if (state.payments.any { it.partial }) 5 else if (state.payments.any { it.currency != Currency.KRW }) 4 else 3
+        return JSONObject().put("version", version)
             .put("misses", misses)
             .put("includeShops", state.includeShops)
             .put("enabled", state.enabled)
@@ -212,7 +215,7 @@ internal object DetectionStore {
 
     private fun decode(data: JSONObject): DetectionState {
         val version = data.getInt("version")
-        require(version in 1..4)
+        require(version in 1..5)
         fun strings(name: String): Set<String> {
             val values = data.getJSONArray(name)
             return buildSet { for (index in 0 until values.length()) add(values.getString(index)) }
@@ -239,6 +242,7 @@ internal object DetectionStore {
                     source = entry.optString("source").takeIf { it in paymentSources.values },
                     shop = entry.optString("shop").takeIf { it.isNotBlank() },
                     currency = if (entry.has("currency")) Currency.valueOf(entry.getString("currency")) else Currency.KRW,
+                    partial = entry.has("partial") && entry.getBoolean("partial"),
                 )
             },
             dismissed = strings("dismissed"),

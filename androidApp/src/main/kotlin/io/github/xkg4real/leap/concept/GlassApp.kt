@@ -58,7 +58,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     MONEY("정기지출"), CANDIDATE("새로 발견한 결제"), SERVICES("해지 안내"),
     GUIDE("해지 방법"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
     PERKS_INFO("혜택"), BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
-    COMPARE("지난달과 비교"), INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
+    COMPARE("지난달과 비교"), RECEIPTS("결제 내역 찾기"), RECEIPT("결제 상세"), INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
     CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"), SENT(SENT_TITLE),
     EXPENSE("정기지출"), LAB("수집 시험"), AI_DEMO("AI 모델 체험"), ACTIVITY("알림"), SUB("구독 상세");
@@ -363,7 +363,7 @@ private fun PageBody(c: Concept, active: Boolean) {
         }
     }
     val grouped = route.page.tab != null || route.page in setOf(
-        Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.COMPARE, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
+        Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
         Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN,
     )
     val background = if (LocalGlass.current) Modifier.glassBackground(grouped)
@@ -414,7 +414,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             modifier = background.then(touch),
             demo = state.demo,
             bankPlans = state.bankPlans,
-            receipts = c.vm.journal.payments,
+            receipts = c.vm.payments,
             signals = c.vm.signals,
             access = detectionAccess(c),
             hiddenSignals = c.vm.hiddenSignals,
@@ -439,6 +439,8 @@ private fun PageBody(c: Concept, active: Boolean) {
             BankScreen(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
         } else if (route.page == Page.INSIGHTS) {
             DetectionFeed(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
+        } else if (route.page == Page.RECEIPTS) {
+            ReceiptSearch(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
         } else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
             .padding(horizontal = if (grouped) 12.dp else 24.dp)) {
             CompositionLocalProvider(LocalAction provides slot) {
@@ -466,6 +468,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                     Page.SUBS -> Subscriptions(c)
                     Page.MONEY -> Monthly(c)
                     Page.COMPARE -> Compare(c)
+                    Page.RECEIPT -> ReceiptDetail(c)
                     Page.ACTIVITY -> ActivityFeed(c)
                     Page.CANDIDATE -> Candidate(c)
                     Page.SUB -> SubscriptionDetail(c)

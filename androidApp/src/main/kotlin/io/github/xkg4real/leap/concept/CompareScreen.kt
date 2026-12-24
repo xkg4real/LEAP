@@ -25,9 +25,9 @@ import java.time.LocalDate
 @Composable
 internal fun Compare(c: Concept) {
     val today = LocalDate.ofEpochDay(c.state.today)
-    val journal = c.vm.journal
-    val report = remember(journal.payments, c.state.expenses, today) {
-        SpendingReport(journal.payments, c.state.expenses.map { it.charge(today) }, today)
+    val payments = c.vm.payments
+    val report = remember(payments, c.state.expenses, today) {
+        SpendingReport(payments, c.state.expenses.map { it.charge(today) }, today)
     }
     val now = report.current
     val same = report.same
@@ -35,7 +35,7 @@ internal fun Compare(c: Concept) {
     val access = detectionAccess(c)
     if (access == DetectionAccess.LOADING) return
     if (access == DetectionAccess.FAILED) {
-        // An unreadable journal is not an empty one.
+        // An unreadable c.vm.journal is not an empty one.
         Panel(bottom = 20) {
             Section("감지 기록을 확인하지 못했어요")
             Gap(8)
@@ -79,7 +79,7 @@ internal fun Compare(c: Concept) {
             Gap(14)
             Key(lastMonth, "지난달 같은 기간")
         }
-        val kinds = SpendKind.entries.filter { it != SpendKind.SHOP || journal.includeShops || now.of(it).count + same.of(it).count > 0 }
+        val kinds = SpendKind.entries.filter { it != SpendKind.SHOP || c.vm.journal.includeShops || now.of(it).count + same.of(it).count > 0 }
         for (kind in kinds) {
             Gap(18)
             KindBars(kind, now.of(kind), same.of(kind), report.comparable, maxOf(now.won, same.won))
@@ -99,7 +99,7 @@ internal fun Compare(c: Concept) {
         }
     }
     Gap(14)
-    val missed = journal.missSummary(c.state.today)?.total ?: 0
+    val missed = c.vm.journal.missSummary(c.state.today)?.total ?: 0
     Note("저장한 결제 알림에서 취소를 빼고 더했어요. 알림이 오지 않은 결제${if (missed > 0) "와 읽지 못한 ${missed}건" else ""}은 들어 있지 않아요. 실제 청구액은 명세서에서 확인해 주세요.",
         Modifier.padding(horizontal = 12.dp))
     Gap(24)

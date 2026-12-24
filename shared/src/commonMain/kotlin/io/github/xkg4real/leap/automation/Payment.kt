@@ -58,7 +58,7 @@ fun List<Payment>.resolved(contracts: List<Contract>): List<Payment> {
 const val SHOP = "shop"
 
 /** 띄어쓰기와 기호, 회사 표시가 달라도 같은 상점으로 본다. */
-internal fun shopKey(name: String): String =
+fun shopKey(name: String): String =
     name.uppercase().replace("(주)", "").replace("㈜", "").replace("주식회사", "").filter { it.isLetterOrDigit() }
 
 private val branchName = Regex("[가-힣A-Z0-9]{0,11}점")

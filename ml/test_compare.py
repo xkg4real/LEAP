@@ -164,12 +164,19 @@ class VendorTest(unittest.TestCase):
 class ScoreTest(unittest.TestCase):
     def test_question_file_is_complete_and_balanced(self):
         cases = c.load()
-        self.assertEqual(Counter(x.split for x in cases), {"dev": 40, "test": 120})
-        for split in ("dev", "test"):
+        self.assertEqual(Counter(x.split for x in cases), {"dev": 40, "test": 120, "test2": 120})
+        for split in c.SPLITS:
             part = [x for x in cases if x.split == split]
             self.assertTrue(set(c.INTENTS) - {"HELP"} <= {x.route[0] for x in part})
             self.assertGreaterEqual(sum(c.declines(x.route) for x in part), len(part) // 4)
         self.assertFalse(any(sum(ch.isdigit() for ch in x.question) > 3 for x in cases), "번호처럼 보이는 값")
+
+    def test_payment_channels_alone_are_not_services(self):
+        channels = ("구글 플레이", "구글 결제", "애플로", "애플에서", "앱스토어", "네이버페이", "카카오페이", "삼성페이")
+        services = Counter(x.route[1] for x in c.load()
+                           if x.split == "test2" and x.route[0] != "UNSUPPORTED" and any(name in x.question for name in channels))
+        self.assertEqual(services, {"none": 7, "tving": 1, "youtube": 1, "disney": 1, "other": 2})
+        self.assertIn("결제 경로만 말하면 service는 none", c.PROMPT)
 
     def test_verdicts_follow_what_the_user_sees(self):
         total, none = ("TOTAL", "none", "none"), ("UNSUPPORTED", "none", "none")
@@ -206,10 +213,11 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual([r.verdict for r in c.combine(device, model)], [c.CORRECT, c.CORRECT])
 
     def test_always_declining_is_not_helpful(self):
-        cases = [x for x in c.load() if x.split == "test"]
-        score = c.Score.of("거절만", [c.Row(x, ("UNSUPPORTED", "none", "none")) for x in cases])
-        self.assertEqual((score.counts[c.CORRECT], score.helped, score.helpable), (36, 0, 84))
-        self.assertEqual(score.counts[c.WRONG], 0)
+        for split in ("test", "test2"):
+            cases = [x for x in c.load() if x.split == split]
+            score = c.Score.of("거절만", [c.Row(x, ("UNSUPPORTED", "none", "none")) for x in cases])
+            self.assertEqual((score.counts[c.CORRECT], score.helped, score.helpable), (36, 0, 84), split)
+            self.assertEqual(score.counts[c.WRONG], 0)
 
     def test_intervals_and_percentiles(self):
         low, high = c.interval(120, 120)

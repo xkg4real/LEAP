@@ -39,7 +39,7 @@ class RoutingBaselineTest {
     private fun declines(route: List<String>) = route[0] == "UNSUPPORTED" || "other" in route.drop(1)
 
     @Test fun deviceNeverAnswersAQuestionItShouldDecline() {
-        assertEquals(mapOf("dev" to 40, "test" to 120), cases.groupingBy { it.split }.eachCount())
+        assertEquals(mapOf("dev" to 40, "test" to 120, "test2" to 120), cases.groupingBy { it.split }.eachCount())
         val routes = cases.associateWith { route(it.question) }
         File("build/routing-baseline.tsv").apply { parentFile.mkdirs() }.writeText(
             routes.entries.joinToString("") { (case, route) ->

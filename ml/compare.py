@@ -25,6 +25,12 @@ else:
 ROOT = Path(__file__).resolve().parent
 QUESTIONS = ROOT / "questions.tsv"
 RESULTS = ROOT / "results"
+# A split whose results have been read is no longer a fair test. Record that here and add a new split.
+SPLITS = {
+    "dev": "점검용",
+    "test": "2026-12-23에 결과를 본 질문",
+    "test2": "최종 비교용",
+}
 BASELINE = ROOT.parent / "assistantUi" / "build" / "routing-baseline.tsv"  # Written by RoutingBaselineTest.
 
 INTENTS = {
@@ -79,6 +85,7 @@ period
 - 해지, 환불, 결제, 송금, 일정 변경을 대신 해 달라는 요청은 UNSUPPORTED입니다. 방법을 묻는 질문은 해당 주제로 분류합니다.
 - 투자, 대출, 금융상품 추천, 계좌 잔액, 카드번호, 인증번호, 정기지출이 아닌 소비 내역은 UNSUPPORTED입니다.
 - 질문에 적힌 서비스와 기간만 고릅니다. 매달이나 한 달에는 기간이 아닙니다.
+- 구글 플레이, 애플, 네이버페이 같은 결제 경로는 서비스가 아닙니다. 서비스 이름 없이 결제 경로만 말하면 service는 none입니다.
 - 확실하지 않으면 UNSUPPORTED를 고릅니다. 틀린 답보다 답하지 않는 편이 낫습니다."""
 
 
@@ -97,7 +104,7 @@ def load(path: Path = QUESTIONS) -> list[Case]:
     cases = []
     for line in lines:
         key, split, intent, service, period, question = line.split("\t")
-        if split not in ("dev", "test") or not valid({"intent": intent, "service": service, "period": period}):
+        if split not in SPLITS or not valid({"intent": intent, "service": service, "period": period}):
             raise ValueError(f"잘못된 정답: {key}")
         cases.append(Case(key, split, (intent, service, period), question))
     if len({c.id for c in cases}) != len(cases) or len({c.question for c in cases}) != len(cases):
@@ -355,7 +362,7 @@ def report(results: dict, device, split: str, mock: bool, spent: float, when: da
     lines = [f"# 질문 해석 비교 · {split}", ""]
     if mock:
         lines += ["> **모의 결과입니다.** 실제 모델을 호출하지 않았고 숫자는 도구 점검용입니다.", ""]
-    lines += [f"{when:%Y-%m-%d %H:%M} · 합성 질문 {len(next(iter(results.values())))}개" + ("" if mock else f" · 사용액 최대 {usd(spent)}"), "",
+    lines += [f"{when:%Y-%m-%d %H:%M} · 합성 질문 {len(next(iter(results.values())))}개 ({SPLITS[split]})" + ("" if mock else f" · 사용액 최대 {usd(spent)}"), "",
               "![모델별 결과](alone.svg)", "", *table(alone), ""]
     images = {"alone.svg": chart(alone, "모델이 모든 질문을 해석했을 때")}
     if device:
@@ -413,7 +420,7 @@ def main(argv=None, *, ask=vendors.ask, environ=os.environ, results_dir: Path = 
     mode.add_argument("--live", action="store_true", help="실제 API 호출 (비용 발생)")
     mode.add_argument("--mock", action="store_true", help="호출 없이 보고서 형식만 확인")
     parser.add_argument("--models", default=",".join(vendors.MODELS), help="쉼표로 구분 (기본: 전체)")
-    parser.add_argument("--split", choices=("dev", "test"), default="dev", help="dev는 점검용 40개, test는 최종 비교용 120개")
+    parser.add_argument("--split", choices=SPLITS, default="dev", help=" / ".join(f"{k}: {v}" for k, v in SPLITS.items()))
     parser.add_argument("--limit", type=int, help="앞에서부터 일부만 실행")
     parser.add_argument("--max-usd", type=float, default=1.0, help="모든 모델을 합친 비용 상한 (기본 1달러)")
     args = parser.parse_args(argv)
@@ -424,7 +431,7 @@ def main(argv=None, *, ask=vendors.ask, environ=os.environ, results_dir: Path = 
         parser.error("비용 상한과 개수는 0보다 커야 합니다.")
     cases = [c for c in load() if c.split == args.split][:args.limit]
 
-    print(f"합성 질문 {len(cases)}개 ({args.split})")
+    print(f"합성 질문 {len(cases)}개 ({args.split}: {SPLITS[args.split]})")
     ready = []
     for name in chosen:
         model = vendors.MODELS[name]

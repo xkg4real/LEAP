@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.xkg4real.leap"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 15
-        versionName = "0.9.2"
+        versionCode = 16
+        versionName = "0.9.3"
     }
 
     signingConfigs {
@@ -64,6 +64,25 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+// 처리방침은 docs의 원문 하나만 관리한다. 앱에는 빌드할 때 복사해 넣는다.
+abstract class CopyPolicy : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val policy: RegularFileProperty
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+
+    @TaskAction fun copy() {
+        policy.get().asFile.copyTo(assets.file("privacy-policy.md").get().asFile, overwrite = true)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val copy = tasks.register<CopyPolicy>("copy${variant.name.replaceFirstChar(Char::uppercase)}Policy") {
+            policy.set(rootProject.layout.projectDirectory.file("docs/privacy-policy.md"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyPolicy::assets)
     }
 }
 

@@ -58,6 +58,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     PERKS_INFO("혜택"), BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
     COMPARE("지난달과 비교"), INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
+    CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"),
     EXPENSE("정기지출"), LAB("수집 시험"), AI_DEMO("AI 모델 체험"), ACTIVITY("알림"), SUB("구독 상세");
 
     val isTab get() = icon.isNotEmpty()
@@ -453,6 +454,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                     Page.GOAL_FORM -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) { GoalForm(c) }
                     Page.EXPENSE, Page.DETECTED_EXPENSE -> ExpenseEntry(c)
                     Page.DETECTION_SETTINGS, Page.BANK_SETTINGS -> DetectionSettings(c)
+                    Page.CONSENT -> ConsentScreen(c)
                     Page.BANK_FORM -> BankForm(c)
                     Page.SUBS -> Subscriptions(c)
                     Page.MONEY -> Monthly(c)

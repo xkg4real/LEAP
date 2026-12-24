@@ -1,0 +1,115 @@
+package io.github.xkg4real.leap.concept
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import io.github.xkg4real.leap.automation.DetectionState
+import io.github.xkg4real.leap.automation.bankSources
+import io.github.xkg4real.leap.automation.paymentSources
+
+// 동의한 뒤 실행할 조작. 빈 값은 감지를 켜는 경우다. 화면이 다시 만들어져도 남도록 경로의 id로 넘긴다.
+private const val SHOPS = "shops"
+private const val CARD = "card:"
+private const val BANK = "bank:"
+
+/**
+ * 알림을 읽기 시작하거나 새로운 종류의 정보를 더 읽게 하는 조작은 모두 동의 화면을 거친다.
+ * 범위를 줄이거나, 감지가 꺼져 있거나, 이미 동의한 종류에 앱만 더하는 조작은 바로 적용한다.
+ */
+internal fun Concept.startDetection() = open(Page.CONSENT)
+
+internal fun Concept.selectPaymentApp(source: String, value: Boolean) {
+    val control = vm.detection
+    if (value && control.data.enabled && control.data.sources.isEmpty()) open(Page.CONSENT, CARD + source)
+    else control.select(source, value)
+}
+
+internal fun Concept.selectBankApp(source: String, value: Boolean) {
+    val control = vm.detection
+    if (value && control.data.enabled && control.data.bankApps.isEmpty()) open(Page.CONSENT, BANK + source)
+    else control.selectBank(source, value)
+}
+
+internal fun Concept.recordShops(value: Boolean) {
+    val control = vm.detection
+    if (value && control.data.enabled && control.data.sources.isNotEmpty()) open(Page.CONSENT, SHOPS)
+    else control.includeShops(value)
+}
+
+private fun DetectionState.after(request: String): DetectionState = when {
+    request == SHOPS -> copy(includeShops = true)
+    request.startsWith(CARD) -> copy(sources = sources + request.removePrefix(CARD))
+    request.startsWith(BANK) -> copy(bankApps = bankApps + request.removePrefix(BANK))
+    else -> this
+}
+
+@Composable
+private fun Fact(title: String, text: String) {
+    Gap(20)
+    Text(title, Modifier.semantics { heading() }, color = ink, style = MaterialTheme.typography.titleMedium)
+    Gap(4)
+    Text(text, Modifier.fillMaxWidth(), color = ink, style = MaterialTheme.typography.bodyMedium)
+}
+
+/** 권한을 요청하기 직전에 읽을 정보와 목적을 알리고 직접 동의를 받는다. 뒤로 가면 아무것도 바뀌지 않는다. */
+@Composable
+internal fun ConsentScreen(c: Concept) {
+    val context = LocalContext.current
+    val control = c.vm.detection
+    val request = c.route.id
+    // 동의하면 실제로 읽게 될 범위 전체를 보여 준다. 전에 골라 둔 앱과 가맹점 기록도 빠뜨리지 않는다.
+    val next = control.data.after(request)
+    val cards = next.sources.isNotEmpty()
+    val bank = next.bankApps.isNotEmpty()
+    val shops = cards && next.includeShops
+    val needsAccess = request.isEmpty() && !hasAccess()
+    Gap(24)
+    Title(when {
+        request == SHOPS -> "가맹점명도\n저장할까요?"
+        cards && bank && request.isEmpty() -> "결제와 입출금 알림을\n읽어도 될까요?"
+        request.startsWith(BANK) || !cards -> "입출금 알림을\n읽어도 될까요?"
+        else -> "결제 알림을\n읽어도 될까요?"
+    })
+    Gap(14)
+    val purpose = when {
+        cards && bank -> "정기결제와 중복 결제를 찾고 입출금 일정을 확인하기 위해"
+        bank -> "급여, 적금과 이체 일정을 확인하기 위해"
+        else -> "정기결제, 가격 인상과 중복 결제를 찾기 위해"
+    }
+    Text("LEAP은 $purpose, 선택한 금융 앱의 새 알림에서 아래 정보를 읽어 이 휴대폰에 저장해요. " +
+        "LEAP을 닫아 두어도 새 알림이 올 때마다 읽어요.", color = ink, style = MaterialTheme.typography.bodyLarge)
+    Gap(4)
+    if (cards) Fact("결제 알림 · ${next.sources.mapNotNull(paymentSources::get).joinToString(", ")}",
+        "서비스 이름, 금액, 시각, 승인 또는 취소 여부, 결제 경로와 알림을 보낸 앱을 저장해요." +
+            if (shops) " 목록에 없는 결제처의 가맹점명도 저장해요. 병원처럼 생활을 짐작하게 하는 이름이 들어갈 수 있어요." else "")
+    if (bank) Fact("입출금 알림 · ${next.bankApps.mapNotNull(bankSources::get).joinToString(", ")}",
+        "입출금 종류와 방향, 금액, 시각과 알림을 보낸 앱을 저장해요.")
+    Fact("휴대폰 밖으로 보내지 않아요",
+        "이 앱에는 인터넷 권한이 없어요. 알림 원문, 카드번호와 계좌번호는 저장하지 않아요. 읽은 정보는 암호화해 최대 90일, 500건까지 보관해요.")
+    Fact("동의하지 않아도 괜찮아요",
+        "정기지출 등록과 일정 관리는 그대로 쓸 수 있어요. 동의한 뒤에도 감지 설정에서 끄거나 저장한 내역을 지울 수 있어요.")
+    if (needsAccess) Fact("다음 화면에서 허용해 주세요",
+        "Android 설정이 열리면 ‘LEAP 결제 자동 감지’를 허용해 주세요. 다른 앱의 알림도 전달될 수 있지만, 선택하지 않은 앱의 알림은 내용을 읽지 않고 버려요.")
+    Gap(12)
+    TextAction("개인정보 처리방침 보기") { c.open(Page.POLICY) }
+    Gap(12)
+    FixedAction {
+        Primary("동의하고 계속", enabled = (cards || bank) && !control.busy && !control.loading && !control.failed) {
+            when {
+                request == SHOPS -> control.includeShops(true)
+                request.startsWith(CARD) -> control.select(request.removePrefix(CARD), true)
+                request.startsWith(BANK) -> control.selectBank(request.removePrefix(BANK), true)
+                else -> control.enable(true)
+            }
+            c.back()
+            if (needsAccess) openAccessSettings(context, c)
+        }
+        Gap(8)
+        Secondary("동의하지 않기") { c.back() }
+    }
+}

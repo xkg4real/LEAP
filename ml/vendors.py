@@ -143,16 +143,24 @@ MODELS = {m.key: m for m in (
 )}
 
 
+def clean_key(raw: str) -> str:
+    """Undo paste accidents that have only one possible reading: repeats, quotes, spaces, control characters."""
+    parts = ["".join(c for c in part if c.isprintable() and c != "\ufeff").strip("\"'") for part in raw.split()]
+    parts = [part for part in parts if part]
+    # The same key on two lines, or twice in a row, is still one key. Different values are left for key_problem.
+    key = parts[0] if len(set(parts)) == 1 else " ".join(parts)
+    for size in range(20, len(key) // 2 + 1):
+        if len(key) % size == 0 and key == key[:size] * (len(key) // size):
+            return key[:size]
+    return key
+
+
 def key_problem(model: Model, key: str) -> str:
-    """Name a likely paste mistake without showing any part of the key."""
+    """Name a mistake that clean_key cannot undo, without showing any part of the key."""
     if not all("!" <= c <= "~" for c in key):
         return "공백이나 보이지 않는 문자가 섞여 있음"
-    if key[0] in "\"'" or key[-1] in "\"'":
-        return "따옴표까지 들어감"
     if key.startswith("$env:") or "Read-Host" in key:
         return "키 대신 명령어가 들어감"
-    if len(key) % 2 == 0 and key[:len(key) // 2] == key[len(key) // 2:]:
-        return "키를 두 번 붙여넣음"
     if len(key) < 20:
         return "너무 짧음"
     if "admin" in key[:16]:

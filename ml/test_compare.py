@@ -148,14 +148,23 @@ class VendorTest(unittest.TestCase):
         for model, key in ((luna, SECRET), (haiku, claude), (gemini, "AQ.0123456789abcdefghij")):
             self.assertEqual(v.key_problem(model, key), "", model.name)
         for model, key, reason in (
-            (luna, "\x16", "보이지 않는"), (luna, SECRET + " x", "공백"), (luna, f'"{SECRET}"', "따옴표"),
-            (luna, SECRET * 2, "두 번"), (luna, "sk-short", "짧음"), (luna, claude, "GPT-6 Luna 키가 아님"),
+            (luna, "\x16", "보이지 않는"), (luna, SECRET + " x", "공백"), (luna, "sk-short", "짧음"), (luna, claude, "GPT-6 Luna 키가 아님"),
             (haiku, SECRET, "Claude Haiku 5.5 키가 아님"), (haiku, claude.replace("api03", "admin01"), "관리자용"),
             (gemini, "$env:GEMINI_API_KEY=Read-Host", "명령어"),
         ):
             problem = v.key_problem(model, key)
             self.assertIn(reason, problem)
             self.assertNotIn("0123456789", problem)
+
+    def test_paste_accidents_are_undone_instead_of_reported(self):
+        claude = "sk-ant-api03-0123456789abcdefghij-AA"
+        for raw in (claude, claude * 2, claude * 3, f"{claude}\r\n{claude}", f"{claude} {claude}", f'"{claude}"', f"'{claude}'\n",
+                    f"\x16{claude}", f"\ufeff{claude}", f'"{claude}""{claude}"'.replace('""', '" "')):
+            self.assertEqual(v.clean_key(raw), claude, repr(raw))
+            self.assertEqual(v.key_problem(v.MODELS["haiku"], v.clean_key(raw)), "")
+        self.assertEqual(v.clean_key("  \x16 "), "")
+        # Two different values cannot be told apart, so nothing is guessed or sent.
+        self.assertIn("공백", v.key_problem(v.MODELS["haiku"], v.clean_key(claude + " " + SECRET)))
 
     def test_redirects_are_not_followed(self):
         self.assertIsNone(v._NoRedirect().redirect_request(None, None, 302, "", {}, "https://other.invalid"))
@@ -353,6 +362,17 @@ class RunTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("확인 필요", out)
         self.assertNotIn(SECRET, out)
+
+    def test_a_key_pasted_twice_is_used_once(self):
+        claude, seen = "sk-ant-api03-0123456789abcdefghij-AA", set()
+
+        def fake(model, key, *a):
+            seen.add(key)
+            return self.answer()
+        code, out, _ = self.command("--live", "--limit", "2", environ={"ANTHROPIC_API_KEY": claude * 2}, ask=fake)
+        self.assertEqual((code, seen), (0, {claude}))
+        self.assertIn("정리함", out)
+        self.assertNotIn(claude, out)
 
     def test_mock_report_is_labelled(self):
         code, _, files = self.command("--mock", "--limit", "5")

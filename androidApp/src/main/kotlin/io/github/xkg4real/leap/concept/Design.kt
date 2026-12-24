@@ -28,6 +28,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.followup.Stage
 import kotlinx.coroutines.flow.first
 import java.text.NumberFormat
@@ -144,7 +146,7 @@ internal val chartMint: Color @Composable get() =
 internal val chartOrange: Color @Composable get() =
     if (paper == gray.surface) Color(0xFFAC5905) else Color(0xFFF1A039)
 
-internal fun won(amount: Int) = NumberFormat.getIntegerInstance(Locale.KOREA).format(amount) + "원"
+internal fun won(amount: Long) = NumberFormat.getIntegerInstance(Locale.KOREA).format(amount) + "원"
 private val koreanDate = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREA)
 internal fun date(day: Long): String = LocalDate.ofEpochDay(day).let {
     if (it.year == 2026) it.format(koreanDate) else "${it.year}년 ${it.format(koreanDate)}"
@@ -309,10 +311,19 @@ internal fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onCha
     }
 }
 
+/** 원화 합계 바로 아래에 둔다. 환율을 조회하지 않으므로 더하지 않았다는 사실을 함께 알린다. */
+@Composable
+internal fun ForeignTotal(foreign: Map<Currency, Long>, explain: Boolean = true) {
+    if (foreign.isEmpty()) return
+    Gap(4)
+    Text("+ ${foreign.text()}", color = ink, style = type.titleLarge)
+    if (explain) Note("외화는 환산하지 않고 따로 합산해요.")
+}
+
 /** 자릿수는 오른쪽에서부터 고정한다. 값이 달라진 숫자만 짧게 굴린다. */
 @Composable
-internal fun HeroAmount(amount: Int, initial: Int = amount) {
-    var displayed by remember { mutableIntStateOf(initial) }
+internal fun HeroAmount(amount: Long, initial: Long = amount, currency: Currency = Currency.KRW) {
+    var displayed by remember { mutableLongStateOf(initial) }
     val page = LocalMotion.current?.visibility?.transition
     LaunchedEffect(amount) {
         if (displayed != amount && page != null) {
@@ -320,7 +331,7 @@ internal fun HeroAmount(amount: Int, initial: Int = amount) {
         }
         displayed = amount
     }
-    val label = won(displayed)
+    val label = currency.format(displayed)
     if (compact) {
         Text(label, style = type.headlineMedium, color = ink)
         return

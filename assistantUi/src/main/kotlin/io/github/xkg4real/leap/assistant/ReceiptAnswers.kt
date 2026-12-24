@@ -41,7 +41,7 @@ internal fun receiptReply(text: String, payments: List<Payment>, access: Detecti
     val lines = recent.joinToString("\n") {
         val kind = if (it.cancelled) "취소" else "승인"
         val channel = it.channel?.label ?: "경로 미확인"
-        date(it.day) + " · " + it.displayMerchant + " · " + won(it.amount) + " $kind · $channel"
+        date(it.day) + " · " + it.displayMerchant + " · " + it.price + " $kind · $channel"
     }
     val title = if (matching.size > recent.size) "결제 알림 " + matching.size + "건 중 최근 5건"
         else "최근 결제 알림 " + recent.size + "건"

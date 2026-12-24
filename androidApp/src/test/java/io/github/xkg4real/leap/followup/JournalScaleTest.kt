@@ -49,7 +49,7 @@ class JournalScaleTest {
         DetectionStore.update(RuntimeEnvironment.getApplication()) { state ->
             state.copy(payments = List(500) { i ->
                 val at = start.plusMinutes(i.toLong())
-                Payment("$i", "netflix", 10_000 + i, at.toLocalDate().toEpochDay(), at.toInstant().toEpochMilli())
+                Payment("$i", "netflix", 10_000L + i, at.toLocalDate().toEpochDay(), at.toInstant().toEpochMilli())
             })
         }
         val open = hasText("결제 자동 감지") and hasClickAction()

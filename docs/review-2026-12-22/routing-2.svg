@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="272" font-family="Pretendard, Malgun Gothic, Apple SD Gothic Neo, sans-serif" font-size="13">
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="16" y="28" font-size="17" fill="#191919">기기가 답하지 못한 질문만 모델에 보냈을 때</text>
+<rect x="250" y="46" width="12" height="12" fill="#257de0"/><text x="268" y="57" fill="#191919">맞음</text>
+<rect x="380" y="46" width="12" height="12" fill="#b9bfc6"/><text x="398" y="57" fill="#191919">답하지 않음</text>
+<rect x="510" y="46" width="12" height="12" fill="#ec4647"/><text x="528" y="57" fill="#191919">틀린 답</text>
+<text x="238" y="100" text-anchor="end" fill="#191919">기기 + Claude Haiku 5.5</text>
+<rect x="250.0" y="84" width="546.6" height="22" fill="#257de0"/>
+<text x="523.3" y="100" text-anchor="middle" fill="#fff">193</text>
+<rect x="798.6" y="84" width="9.4" height="22" fill="#ec4647"/>
+<text x="238" y="144" text-anchor="end" fill="#191919">기기 + GPT-6 Luna</text>
+<rect x="250.0" y="128" width="540.9" height="22" fill="#257de0"/>
+<text x="520.5" y="144" text-anchor="middle" fill="#fff">191</text>
+<rect x="792.9" y="128" width="1.0" height="22" fill="#b9bfc6"/>
+<rect x="795.8" y="128" width="12.2" height="22" fill="#ec4647"/>
+<text x="238" y="188" text-anchor="end" fill="#191919">기기 + Gemini 3.5 Flash-Lite</text>
+<rect x="250.0" y="172" width="535.3" height="22" fill="#257de0"/>
+<text x="517.6" y="188" text-anchor="middle" fill="#fff">189</text>
+<rect x="787.3" y="172" width="1.0" height="22" fill="#b9bfc6"/>
+<rect x="790.1" y="172" width="17.9" height="22" fill="#ec4647"/>
+<text x="799.1" y="188" text-anchor="middle" fill="#fff">7</text>
+<text x="238" y="232" text-anchor="end" fill="#191919">기기 내 분류 (현재)</text>
+<rect x="250.0" y="216" width="259.5" height="22" fill="#257de0"/>
+<text x="379.8" y="232" text-anchor="middle" fill="#fff">92</text>
+<rect x="511.5" y="216" width="287.9" height="22" fill="#b9bfc6"/>
+<text x="655.5" y="232" text-anchor="middle" fill="#191919">102</text>
+<rect x="801.5" y="216" width="6.5" height="22" fill="#ec4647"/>
+</svg>

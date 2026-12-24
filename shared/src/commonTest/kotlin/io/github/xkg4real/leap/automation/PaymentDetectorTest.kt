@@ -12,14 +12,102 @@ class PaymentDetectorTest {
     private val request = FollowUp("review", "chatgpt", BillingChannel.WEB, january31 + 15, january31 + 30, true)
 
     private fun pay(
-        id: String, day: Int, amount: Int = 12_000, merchant: String = "chatgpt", minute: Int = 0,
+        id: String, day: Int, amount: Long = 12_000, merchant: String = "chatgpt", minute: Int = 0,
     ): Payment {
         val date = january31 + day
         return Payment(id, merchant, amount, date, date * 86_400_000L + minute * 60_000L)
     }
 
-    private fun detect(vararg items: Payment, today: Int = 30, records: List<FollowUp> = emptyList()) =
-        PaymentDetector.detect(items.toList(), records, january31 + today)
+    private fun detect(vararg items: Payment, today: Int = 30, records: List<FollowUp> = emptyList(),
+        contracts: List<Contract> = emptyList()) =
+        PaymentDetector.detect(items.toList(), records, january31 + today, contracts)
+
+    // january31 + 5 is February 5th, + 33 is March 5th.
+    private fun account(id: String, amount: Long = 17_000, day: Int = 5, active: Boolean = true) =
+        Contract(id, "netflix", amount, day, active = active)
+    private fun netflix(id: String, day: Int, amount: Long = 17_000, minute: Int = 0) = pay(id, day, amount, "netflix", minute)
+
+    @Test
+    fun twoAccountsOnDifferentDaysEachFormTheirOwnSeries() {
+        val a = listOf(netflix("a1", 5), netflix("a2", 33), netflix("a3", 64))
+        val b = listOf(netflix("b1", 20), netflix("b2", 48), netflix("b3", 79))
+        val found = detect(*(a + b).toTypedArray(), today = 80)
+        assertEquals(setOf("a3" to 3, "b3" to 3), found.map { it.payment.id to it.count }.toSet())
+        assertTrue(found.all { it.kind == SignalKind.RECURRING && it.contractId == null })
+        // 한 계정만 등록하면 그 계정은 숨기고 나머지를 새 구독으로 권한다.
+        val left = detect(*(a + b).toTypedArray(), today = 80, contracts = listOf(account("mine")))
+        assertEquals("b3" to null, left.single().let { it.payment.id to it.contractId })
+        assertTrue(detect(*(a + b).toTypedArray(), today = 80,
+            contracts = listOf(account("mine"), account("parents", day = 20))).isEmpty())
+    }
+
+    @Test
+    fun aNewAccountOrFrequentTopUpsAreNotGuessedAsMonthlyWithoutRegistration() {
+        val mine = arrayOf(netflix("a1", 5), netflix("a2", 33))
+        assertTrue(detect(*mine, netflix("b1", 45), today = 45).isEmpty())
+        val weekly = (0..12).map { netflix("w$it", it * 7, 5_000) }.toTypedArray()
+        assertTrue(detect(*weekly, today = 84).isEmpty())
+    }
+
+    @Test
+    fun registeredAccountsExplainSameDayChargesButNotAThirdOne() {
+        val pair = arrayOf(netflix("a", 33), netflix("b", 33, minute = 30))
+        assertEquals(SignalKind.DUPLICATE, detect(*pair, today = 33).single().kind)
+        assertEquals(SignalKind.DUPLICATE, detect(*pair, today = 33, contracts = listOf(account("one"))).single().kind)
+        val both = listOf(account("one"), account("two"))
+        assertTrue(detect(*pair, today = 33, contracts = both).isEmpty())
+        val third = netflix("c", 33, minute = 60)
+        assertEquals(third, detect(*pair, third, today = 33, contracts = both).single { it.kind == SignalKind.DUPLICATE }.payment)
+        // 다른 날 내는 계정이나 제외한 계정은 같은 날 두 번 결제된 이유가 되지 않는다.
+        for (other in listOf(account("two", day = 20), account("two", active = false), account("two", 9_000))) {
+            assertEquals(SignalKind.DUPLICATE, detect(*pair, today = 33, contracts = listOf(account("one"), other)).first().kind)
+        }
+    }
+
+    @Test
+    fun aRaisedPricePointsAtTheAccountItBelongsTo() {
+        val charges = arrayOf(netflix("a1", 5, 13_500), netflix("b1", 20), netflix("a2", 33, 15_500), netflix("b2", 48))
+        val contracts = listOf(account("cheap", 13_500), account("premium", day = 20))
+        val signal = detect(*charges, today = 48, contracts = contracts).single()
+        assertEquals(SignalKind.INCREASE, signal.kind)
+        assertEquals("cheap", signal.contractId)
+        assertEquals(13_500, signal.previousAmount)
+        // 등록한 금액과 날짜가 모두 달라도 하나뿐이면 그 항목을 검토하게 한다.
+        val only = detect(netflix("x", 5), netflix("y", 33), today = 33, contracts = listOf(account("old", 9_500, 25)))
+        assertEquals("old", only.single().contractId)
+        val paused = detect(netflix("x", 5), netflix("y", 33), today = 33, contracts = listOf(account("old", active = false)))
+        assertEquals("old", paused.single().contractId)
+    }
+
+    @Test
+    fun theRemainingAccountIsNotARechargeOfTheCancelledOne() {
+        val review = request.copy(serviceId = "netflix", requestedDay = january31 + 10, dueDay = january31 + 33)
+        val contracts = listOf(account("mine", day = 5), account("parents", day = 7))
+        val parents = netflix("parents", 35)
+        assertEquals(SignalKind.RECHARGE, detect(parents, today = 35, records = listOf(review)).single().kind)
+        assertTrue(detect(parents, today = 35, records = listOf(review), contracts = contracts).isEmpty())
+        val charged = detect(netflix("mine", 33), parents, today = 35, records = listOf(review), contracts = contracts)
+        assertTrue(charged.any { it.kind == SignalKind.RECHARGE && it.reviewId == review.id })
+        // 금액이 다른 승인은 남은 계정으로 설명되지 않는다.
+        assertEquals(SignalKind.RECHARGE, detect(netflix("other", 34, 9_000), today = 35, records = listOf(review),
+            contracts = contracts).single().kind)
+    }
+
+    @Test
+    fun currenciesAreNeverComparedAndForeignPricesHaveNoExchangeRateMargin() {
+        fun dollars(id: String, day: Int, cents: Long) = pay(id, day, cents).copy(currency = Currency.USD)
+        assertTrue(detect(pay("won", 0, 2_000), dollars("usd", 30, 2_000)).isEmpty())
+        assertTrue(detect(pay("won", 30, 2_000), dollars("usd", 30, 2_000).let { it.copy(atMillis = it.atMillis + 600_000) }).isEmpty())
+        val same = detect(dollars("a", 0, 2_000), dollars("b", 30, 2_000)).single()
+        assertEquals(SignalKind.RECURRING, same.kind)
+        val rise = detect(dollars("a", 0, 2_000), dollars("b", 30, 2_050)).single()
+        assertEquals(SignalKind.INCREASE to 2_000L, rise.kind to rise.previousAmount)
+        val registered = Contract("chatgpt", "chatgpt", 2_000, 2, Currency.USD)
+        assertTrue(detect(dollars("a", 0, 2_000), dollars("b", 30, 2_000), contracts = listOf(registered)).isEmpty())
+        // 원화로 등록한 항목이 달러 결제를 숨기지 않는다.
+        assertEquals(1, detect(dollars("a", 0, 2_000), dollars("b", 30, 2_000),
+            contracts = listOf(registered.copy(currency = Currency.KRW))).size)
+    }
 
     @Test
     fun january31February28AndMarch31FormOneSeriesIncludingTheLatestIncrease() {
@@ -35,7 +123,7 @@ class PaymentDetectorTest {
 
     @Test
     fun usageAndExchangeRatesAreNotReportedAsPriceIncreases() {
-        fun rise(merchant: String, before: Int, after: Int) =
+        fun rise(merchant: String, before: Long, after: Long) =
             detect(pay("a", 0, before, merchant), pay("b", 30, after, merchant)).single()
         assertEquals(SignalKind.RECURRING, rise("power", 41_000, 82_000).kind)
         assertEquals(SignalKind.RECURRING, rise("chatgpt", 29_980, 30_410).kind)
@@ -55,6 +143,9 @@ class PaymentDetectorTest {
             val signals = detect(first, pay("b", gap), today = gap)
             assertEquals(gap in 27..34, signals.isNotEmpty(), "gap = $gap")
         }
+        // 2월 12일(설 연휴로 밀림)과 3월 10일은 26일 간격이지만 같은 날짜의 결제다. 1월 5일과 31일은 아니다.
+        assertEquals(1, detect(pay("feb", 12), pay("mar", 38), today = 38).size)
+        assertTrue(detect(pay("jan5", -26), first, today = 0).isEmpty())
         assertTrue(detect(first, pay("intervening", 15), pay("b", 30, 20_000)).isEmpty())
         assertTrue(detect(first, pay("b", 28), pay("c", 30)).isEmpty())
     }

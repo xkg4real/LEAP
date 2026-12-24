@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.followup
 import android.app.Application
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.DetectionStore
 import io.github.xkg4real.leap.automation.Miss
 import io.github.xkg4real.leap.automation.MissReason
@@ -157,7 +158,7 @@ class PaymentIntakeTest {
     }
 
     @Test fun unreadPaymentsAreCountedOncePerMessageWithoutKeepingAnyContent() {
-        val raw = receipt().copy(text = "ChatGPT USD 23.45 해외승인")
+        val raw = receipt().copy(text = "ChatGPT USD 23.45 해외승인 33,900원")
         assertFalse(PaymentIntake.accept(context, raw))
         val revision = DetectionStore.changes.value
         assertFalse("같은 알림이 다시 오면 세지 않는다", PaymentIntake.accept(context, raw))
@@ -169,7 +170,7 @@ class PaymentIntakeTest {
         assertEquals(setOf(Miss(month, source, MissReason.FOREIGN, 2), Miss(month, source, MissReason.AMOUNT, 1)), state.misses.toSet())
         assertTrue(state.payments.isEmpty())
         val stored = state.toString() + File(context.noBackupFilesDir, "detection.v1").readBytes().decodeToString()
-        for (text in listOf("23.45", "ChatGPT", "chatgpt", "넷플릭스", "3,500", "synthetic-notification-key")) {
+        for (text in listOf("23.45", "33,900", "ChatGPT", "chatgpt", "넷플릭스", "3,500", "synthetic-notification-key")) {
             assertFalse(text, stored.contains(text))
         }
         assertTrue(PaymentIntake.accept(context, receipt()))
@@ -181,15 +182,25 @@ class PaymentIntakeTest {
         assertTrue(DetectionStore.read(context).misses.isEmpty())
     }
 
+    @Test fun aForeignApprovalIsStoredInItsOwnCurrencyAndNeverCountedAsMissed() {
+        assertTrue(PaymentIntake.accept(context, receipt().copy(text = "[해외승인] OPENAI *CHATGPT USD 20.00\n누적 1,234,567원")))
+        val state = DetectionStore.read(context)
+        val payment = state.payments.single()
+        assertEquals("chatgpt", payment.merchantId)
+        assertEquals(Currency.USD to 2_000L, payment.currency to payment.amount)
+        assertTrue(state.misses.isEmpty())
+        assertFalse(state.toString().contains("1,234,567"))
+    }
+
     @Test fun onlySelectedCardAppsAndTheLastThreeMonthsAreCounted() {
-        val foreign = receipt().copy(text = "ChatGPT USD 20 승인")
+        val foreign = receipt().copy(text = "ChatGPT USD 20 승인 28,900원")
         DetectionStore.update(context) { it.copy(sources = emptySet(), bankApps = setOf(bank, shared)) }
         assertFalse(PaymentIntake.accept(context, foreign.copy(sourceApp = bank)))
         assertFalse(PaymentIntake.accept(context, foreign.copy(sourceApp = shared)))
         DetectionStore.update(context) { it.copy(sources = setOf(shared)) }
         // One message read as a bank transfer is not an unread card payment.
         assertTrue(PaymentIntake.accept(context, foreign.copy(sourceApp = shared, key = "transfer", text = "자동이체 500,000원")))
-        assertFalse(PaymentIntake.accept(context, foreign.copy(sourceApp = shared, key = "shop", text = "새봄카페 USD 5 승인")))
+        assertFalse(PaymentIntake.accept(context, foreign.copy(sourceApp = shared, key = "shop", text = "새봄카페 USD 5 승인 7,200원")))
         assertTrue(DetectionStore.read(context).misses.isEmpty())
 
         val months = (0L..3L).map { monthOf(now.toLocalDate().withDayOfMonth(1).minusMonths(it).toEpochDay()) }

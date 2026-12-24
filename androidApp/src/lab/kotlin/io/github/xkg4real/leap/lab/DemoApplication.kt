@@ -38,9 +38,9 @@ internal class DemoApplication : Application(), SyntheticDemo {
 }
 
 // These values mirror server/fixture.py. The demo cannot accept a live ledger or free-form text.
-private const val SALARY = 3_000_000
-private const val NETFLIX = 13_500
-private const val PHONE = 29_000
+private const val SALARY = 3_000_000L
+private const val NETFLIX = 13_500L
+private const val PHONE = 29_000L
 private const val EXPENSES = NETFLIX + PHONE
 
 private val DemoTopic.question get() = when (this) {

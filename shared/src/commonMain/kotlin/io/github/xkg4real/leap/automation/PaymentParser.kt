@@ -43,7 +43,7 @@ object PaymentParser {
 
     // Only retain a bounded, explicitly labelled field. Never copy the rest of the notification.
     private val shopLabel = Regex("""(?:^|[\s|,])(?:가맹점명?|상호명?|사용처|이용처) *[:：] *""")
-    private val endField = Regex("""[\n\r|,;/]| +(?:승인|취소|일시불|결제|잔액|누적|금액|[0-9₩￦]|KRW)""")
+    private val endField = Regex("""[\n\r|,;/]| +(?:승인|취소|해외|일시불|결제|잔액|누적|금액|[0-9₩￦]|(?:KRW|USD|EUR|JPY|CNY|GBP)(?![A-Z]))""")
     private val safeShop = Regex("""[가-힣A-Z0-9][가-힣A-Z0-9 &().-]{2,28}[가-힣A-Z0-9)]""")
     private val privateField = Regex("계좌|송금|입금|출금|이체|예금주|고객|님|전화|연락처|카드번호|잔액|결제|승인|취소")
     private val knownShops = listOf(
@@ -89,10 +89,12 @@ object PaymentParser {
     }
 
     fun parse(raw: RawNotification, id: String, day: Long, includeShops: Boolean = false): Payment? {
-        val text = raw.transactionText(id) ?: return null
-        if (apiUsage.containsMatchIn(text)) return null
+        if (id.isBlank()) return null
+        val text = raw.completeText()?.withCurrencyCodes() ?: return null
+        if (text.hasSeveralTransactions() || text.hasOneTimeCode() || apiUsage.containsMatchIn(text)) return null
         val words = statusWords(text)
-        if (excluded.any { it in words }) return null
+        val foreign = text.isForeign()
+        if (excluded.any { it in words && !(foreign && it == "외화") }) return null
         val cancelled = isReversal(words) ?: return null
         val matches = merchants.filterValues { names -> names.any { name -> mentions(text, name) } }
         if (matches.size > 1 || (matches.isEmpty() && !includeShops)) return null
@@ -103,7 +105,7 @@ object PaymentParser {
             if (shop == null && channel == null) return null
             if (!cancelled && cardApprovals.none { it in words }) return null
         }
-        val first = text.transactionAmount(MAX_PAYMENT, summaries) ?: return null
+        val first = text.payment(foreign) ?: return null
         val prefix = text.substring(0, first.start).trimEnd()
         // A trailing "+" belongs to some product names. Preserve the signed-amount guard.
         if (prefix.isNotEmpty() && prefix.last() in "-+.,−") {
@@ -111,9 +113,12 @@ object PaymentParser {
                 matches.values.flatten().any { it.endsWith('+') && prefix.endsWith(it) }
             if (!namedPlus) return null
         }
-        return Payment(id, merchant ?: "shop", first.amountWon.toInt(), day, raw.postedAtEpochMillis,
-            cancelled, channel, shop = shop)
+        return Payment(id, merchant ?: SHOP, first.amount, day, raw.postedAtEpochMillis,
+            cancelled, channel, shop = shop, currency = first.currency)
     }
+
+    private fun String.payment(foreign: Boolean): ForeignAmount? = if (foreign) foreignAmount(MAX_PAYMENT, summaries)
+        else transactionAmount(MAX_PAYMENT, summaries)?.let { ForeignAmount(it.start, Currency.KRW, it.amountWon) }
 
     /** 승인과 취소를 함께 설명하는 안내문이나 완료 여부가 불명확한 문구는 건너뛴다. */
     private fun isReversal(words: String): Boolean? {
@@ -141,7 +146,7 @@ object PaymentParser {
      */
     fun missed(raw: RawNotification, includeShops: Boolean = false): MissReason? {
         if (parse(raw, "check", 0L, includeShops) != null) return null
-        val text = raw.completeText() ?: return null
+        val text = raw.completeText()?.withCurrencyCodes() ?: return null
         if (apiUsage.containsMatchIn(text) || text.hasOneTimeCode()) return null
         val words = statusWords(text)
         if (notCompleted.any { it in words }) return null
@@ -152,14 +157,14 @@ object PaymentParser {
         if (!reversed && approvals.none { it in words }) return null
         val foreign = "외화" in words || text.isForeign()
         if (if (foreign) text.none(Char::isDigit) else !moneyLike.containsMatchIn(text)) return null
+        val amount = text.payment(foreign)
         return when {
-            foreign -> MissReason.FOREIGN
             text.hasSeveralTransactions() -> MissReason.SEVERAL
             partial.any { it in words } -> MissReason.INSTALLMENT
             benefits.any { it in words } -> MissReason.BENEFIT
             unclearStatus.any { it in words } || isReversal(words) == null -> MissReason.STATUS
-            text.transactionAmount(MAX_PAYMENT, summaries) != null &&
-                (known > 1 || known == 0 && shopName(text) == null) -> MissReason.SHOP
+            amount != null && (known > 1 || known == 0 && shopName(text) == null) -> MissReason.SHOP
+            foreign -> MissReason.FOREIGN
             else -> MissReason.AMOUNT
         }
     }

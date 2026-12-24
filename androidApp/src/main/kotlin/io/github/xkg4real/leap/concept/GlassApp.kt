@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.AssistantSession
-import io.github.xkg4real.leap.assistant.SampleCharge
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.Stage
@@ -57,7 +56,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     MONEY("정기지출"), CANDIDATE("새로 발견한 결제"), SERVICES("해지 안내"),
     GUIDE("해지 방법"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
     PERKS_INFO("혜택"), BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
-    INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
+    COMPARE("지난달과 비교"), INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
     EXPENSE("정기지출"), LAB("수집 시험"), AI_DEMO("AI 모델 체험"), ACTIVITY("알림"), SUB("구독 상세");
 
@@ -355,7 +354,7 @@ private fun PageBody(c: Concept, active: Boolean) {
         }
     }
     val grouped = route.page.tab != null || route.page in setOf(
-        Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
+        Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.COMPARE, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
         Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN,
     )
     val background = if (LocalGlass.current) Modifier.glassBackground(grouped)
@@ -386,6 +385,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                     AssistantLink.Fixed -> c.open(Page.FIXED)
                     AssistantLink.BankPlans -> c.open(Page.BANK)
                     AssistantLink.Goals -> c.open(Page.GOALS)
+                    AssistantLink.Compare -> c.open(Page.COMPARE)
                     AssistantLink.Monthly -> c.open(Page.MONEY)
                     is AssistantLink.CheckSchedule -> {
                         if (link.forGoal) {
@@ -410,7 +410,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             access = detectionAccess(c),
             hiddenSignals = c.vm.hiddenSignals,
             samples = remember(state.thisMonth) {
-                state.thisMonth.map { SampleCharge(it.id, it.name, it.amount, it.day, it.fixed, it.previous) }
+                state.thisMonth.map { it.charge() }
             },
         )
         return
@@ -456,6 +456,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                     Page.BANK_FORM -> BankForm(c)
                     Page.SUBS -> Subscriptions(c)
                     Page.MONEY -> Monthly(c)
+                    Page.COMPARE -> Compare(c)
                     Page.ACTIVITY -> ActivityFeed(c)
                     Page.CANDIDATE -> Candidate(c)
                     Page.SUB -> SubscriptionDetail(c)

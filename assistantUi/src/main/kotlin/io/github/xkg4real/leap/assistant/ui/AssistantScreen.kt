@@ -74,6 +74,7 @@ private fun AssistantLink.label() = when (this) {
     is AssistantLink.CheckSchedule -> "점검 일정 열기"
     AssistantLink.BankPlans -> "입출금 일정 보기"
     AssistantLink.Goals -> "목표 보기"
+    AssistantLink.Compare -> "지난달과 비교 보기"
     AssistantLink.Subscriptions -> "구독 보기"
     AssistantLink.Fixed -> "고정비 보기"
     AssistantLink.Insights -> "감지 내역 보기"
@@ -398,6 +399,7 @@ private fun Welcome(
         if (hasBankPlans) add(Mark.Calendar to BANK_QUESTION)
         if (comparePay) add(Mark.Chart to PAY_QUESTION)
         if (spending && !demo) add(Mark.Chart to PLAN_QUESTION)
+        if (spending && context.receipts.isNotEmpty()) add(Mark.Chart to COMPARE_QUESTION)
         if (hasSignals || (spending && !demo)) add(Mark.Chart to "지출을 줄이려면?")
         if (spending) {
             add(Mark.Calendar to "다음 결제는 언제야?")

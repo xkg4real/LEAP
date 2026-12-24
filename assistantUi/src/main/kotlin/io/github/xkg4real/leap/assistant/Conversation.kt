@@ -47,7 +47,10 @@ private val whenDue = Regex("((다음)?(결제일|결제|납입일|날짜|일정
 private val how = Regex("왜|왜그래|계산(식|근거|방법)[은는을]?(알려줘|보여줘)?|어떻게계산(해|했어|했지|했나요|한거야|된거야)")
 private val checkRequest = Regex("(다음)?(목표)?점검(일정)?(을)?(예약|추가)(해줘|해줄래|해주세요)?")
 private val annual = Regex("(1년|일년|연간|12개월)(이면|에|은|는|동안)?(얼마(야|지|예요|인가요)?)?")
-private val namedCharge = Regex("(이번달)?(구독료|요금|결제금액)?[은는이가]?얼마(야|지|죠|인가요|예요)?")
+internal val namedCharge = Regex("(이번달)?(구독료|요금|결제금액)?[은는이가]?얼마(야|지|죠|인가요|예요)?")
+
+// "disney" and "wow" are storage IDs, not names the classifier knows. Ask with a name a person would use.
+private fun spokenName(id: String) = IntentModel.serviceAliases.getValue(id).first()
 
 // An omitted subject may stand for one catalog item, but never for every service or account.
 // Match the entire follow-up before substituting a fixed, read-only question. In particular,
@@ -57,7 +60,7 @@ private fun resolve(text: String, previous: Topic?): String? {
     val service = IntentModel.serviceAliases.entries.firstOrNull { (_, aliases) ->
         aliases.any { alias -> rest.startsWith(alias) && namedCharge.matches(rest.removePrefix(alias)) }
     }
-    if (service != null) return "${service.key} 구독료 얼마야?"
+    if (service != null) return "${spokenName(service.key)} 구독료 얼마야?"
     if (previous == null) return null
     return when (previous) {
         Topic.Allocation -> when {
@@ -98,7 +101,7 @@ private fun resolve(text: String, previous: Topic?): String? {
             else -> null
         }
         is Topic.Service -> {
-            val id = previous.id
+            val id = spokenName(previous.id)
             when {
                 amount.matches(rest) || rest in setOf("월요금은", "한달이면") -> "$id 구독료 얼마야?"
                 whenDue.matches(rest) || rest == "결제일은" -> "$id 다음 결제일은 언제야?"
@@ -136,10 +139,11 @@ private fun Assistant.subject(resolved: String, reply: Reply): Topic? {
 
 internal data class ConversationReply(val reply: Reply, val topic: Topic?)
 
-internal fun Assistant.respond(question: String, previous: Topic?): ConversationReply {
-    if (question.length > IntentModel.MAX_LENGTH || PrivateInput.mayContainSecret(question)) {
-        return ConversationReply(answer(question), null)
+internal fun Assistant.respond(asked: String, previous: Topic?): ConversationReply {
+    if (asked.length > IntentModel.MAX_LENGTH || PrivateInput.mayContainSecret(asked)) {
+        return ConversationReply(answer(asked), null)
     }
+    val question = everyday(asked)
     val text = IntentModel.compactQuery(question)
     // A scheduling request can only open a review screen. Never infer dates from arbitrary text.
     if (checkRequest.matches(text.replaceFirst(prefix, ""))) {
@@ -154,7 +158,8 @@ internal fun Assistant.respond(question: String, previous: Topic?): Conversation
                 AssistantLink.CheckSchedule(forGoal = false)), null)
         }
     }
-    val resolved = resolve(text, previous) ?: question
+    val resolved = resolve(text, previous) ?: names.charge(text)?.let { "${it.name} ${if (it.fixed) "고정비" else "구독료"} 얼마야?" }
+        ?: question
     val reply = answer(resolved)
     val next = subject(IntentModel.compactQuery(resolved), reply)
     val plan = reply.plan

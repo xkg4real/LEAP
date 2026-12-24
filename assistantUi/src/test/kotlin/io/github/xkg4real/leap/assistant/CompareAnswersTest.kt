@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
+import io.github.xkg4real.leap.followup.subscriptionServices
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
@@ -196,6 +197,9 @@ class CompareAnswersTest {
         assertEquals("11월 통신비 42,000원", ask("저번달 폰 요금 얼마였음?").title)
         assertEquals("11월 넷플릭스 13,500원", ask("지난달 넷플 요금 얼마였지").title)
         assertEquals("넷플릭스 결제가 지난달보다 3,500원 늘었어요", ask("넷플 요금 지난달보다 올랐어?").title)
+        // 화면에 적힌 상품 이름 그대로 물을 수 있다.
+        for (service in subscriptionServices) assertEquals("11월 ${service.name} 기록이 없어요".takeIf { service.id != "netflix" } ?: "11월 넷플릭스 13,500원",
+            ask("지난달 ${service.name} 얼마였지?").title)
         // 띄어 쓴 평범한 문장은 그대로 읽는다.
         assertEquals("11월 결제 250,500원", ask("내 돈 지난달에 얼마나 나갔어").title)
         assertEquals("지난달 같은 기간보다 65,500원 늘었어요", ask("나도 지난달보다 돈 더 썼어?").title)

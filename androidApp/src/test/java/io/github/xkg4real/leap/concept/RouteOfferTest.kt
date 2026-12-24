@@ -1,0 +1,159 @@
+package io.github.xkg4real.leap.concept
+
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.key
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.assistant.QuestionRouter
+import io.github.xkg4real.leap.assistant.RouteResult
+import io.github.xkg4real.leap.assistant.SampleCharge
+import io.github.xkg4real.leap.assistant.ui.AssistantScreen
+import io.github.xkg4real.leap.automation.Payment
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+
+/** 아직 어떤 앱도 연결하지 않는 바깥 해석을 가짜 통로로 시험한다. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class RouteOfferTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private class FakeRouter(vararg answers: RouteResult) : QuestionRouter {
+        override val provider = "OpenAI"
+        val sent = mutableListOf<String>()
+        val answers = ArrayDeque(answers.toList())
+        var gate: CompletableDeferred<Unit>? = null
+        override suspend fun route(question: String): RouteResult {
+            sent += question
+            gate?.await()
+            return answers.removeFirstOrNull() ?: error("닫힌 연결")
+        }
+    }
+
+    private val today = LocalDate.of(2026, 12, 24)
+    private val unclear = "넷플에 저번에 얼마나 줬는지 궁금하네"
+    private val netflix = RouteResult.Found("SUBSCRIPTIONS", "netflix", "last_month")
+
+    private fun show(router: QuestionRouter?, demo: Boolean = false) {
+        val paid = LocalDate.of(2026, 11, 3).toEpochDay()
+        rule.runOnUiThread {
+            // 같은 자리에 다시 그리면 이전 대화가 남으므로 매번 새 화면으로 시작한다.
+            val visit = Any()
+            rule.activity.setContent { key(visit) {
+                AssistantScreen(emptyList(), today.toEpochDay(), {}, {}, router = router, demo = demo,
+                    samples = listOf(SampleCharge("netflix", "넷플릭스", 17_000, 25, false, 0)),
+                    receipts = listOf(Payment("n", "netflix", 13_500, paid, paid * 86_400_000L)))
+            } }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun ask(question: String) {
+        rule.onNodeWithTag("assistant-input").performTextInput(question)
+        rule.onNodeWithContentDescription("보내기").performClick()
+        rule.waitForIdle()
+    }
+
+    private fun await(text: String) = rule.waitUntil(6_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun send() = rule.onNodeWithText("이 문장 보내기").performScrollTo().performClick()
+
+    private fun assertLabelTellsTheSentenceLeft() {
+        rule.onNodeWithText("내 기록 · 보낸 문장만 외부에서 해석").assertExists()
+        rule.onNodeWithText("기기에서만 처리", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun theSentenceLeavesOnlyAfterItIsShownAndSentByHand() {
+        val router = FakeRouter(netflix)
+        show(router)
+        ask(unclear)
+        await("외부 AI에게 뜻을 물어볼까요?")
+        rule.onNodeWithText("“$unclear”").assertExists()
+        rule.onNodeWithText("LEAP 서버를 거쳐 OpenAI에 보내요.", substring = true).assertExists()
+        assertTrue(router.sent.isEmpty())
+        rule.onNodeWithText("내 기록 · 기기에서만 처리").assertExists()
+        send()
+        await("11월 넷플릭스 13,500원")
+        assertLabelTellsTheSentenceLeft()
+        assertEquals(listOf(unclear), router.sent)
+        rule.onNodeWithText("외부 AI(OpenAI)가 ‘지난달 넷플릭스 얼마였지?’로 해석했어요.", substring = true).assertExists()
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+    }
+
+    @Test fun nothingIsOfferedWithoutARouterInTheWalkthroughOrForAnUnderstoodQuestion() {
+        show(null)
+        ask(unclear)
+        await("조회할 대상을 확인하지 못했어요")
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        val router = FakeRouter(netflix)
+        show(router, demo = true)
+        ask(unclear)
+        await("조회할 대상을 확인하지 못했어요")
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        show(router)
+        ask("넷플릭스 요금 얼마야?")
+        await("구독료 예정")
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        ask("계좌번호 1234 5678 뭐였지")
+        await("민감한 정보")
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        assertTrue(router.sent.isEmpty())
+    }
+
+    @Test fun aFailureKeepsTheAnswerAndTheUserDecidesWhetherToSendAgain() {
+        val router = FakeRouter(RouteResult.Unavailable, RouteResult.Limit)
+        show(router)
+        ask(unclear)
+        await("이 문장 보내기")
+        send()
+        await("지금은 확인하지 못했어요.")
+        assertLabelTellsTheSentenceLeft()
+        rule.onNodeWithText("조회할 대상을 확인하지 못했어요").assertExists()
+        assertEquals(1, router.sent.size)
+        send()
+        await("오늘 보낼 수 있는 횟수를 모두 썼어요.")
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        // 연결 코드가 예외를 던져도 화면은 그대로다.
+        show(FakeRouter())
+        ask(unclear)
+        await("이 문장 보내기")
+        send()
+        await("지금은 확인하지 못했어요.")
+    }
+
+    @Test fun anUnsupportedOrUnknownCodeIsNotTurnedIntoAnotherAnswer() {
+        for (route in listOf(RouteResult.Found("UNSUPPORTED", "none", "none"), RouteResult.Found("PAID", "other", "last_month"), RouteResult.Found("지우기", "none", "none"))) {
+            show(FakeRouter(route))
+            ask(unclear)
+            await("이 문장 보내기")
+            send()
+            await("아직 답할 수 없는 질문이에요")
+            rule.onNodeWithText("앱이 답하지 않는 주제로 해석했어요.", substring = true).assertExists()
+            rule.onNodeWithText("원", substring = true).assertDoesNotExist()
+        }
+    }
+
+    @Test fun aSecondTapOrClearingTheChatWhileWaitingDoesNothingMore() {
+        val router = FakeRouter(netflix).apply { gate = CompletableDeferred() }
+        show(router)
+        ask(unclear)
+        await("이 문장 보내기")
+        send()
+        await("보낸 문장의 뜻을 확인하고 있어요")
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        rule.onNodeWithContentDescription("대화 지우기").performClick()
+        router.gate!!.complete(Unit)
+        rule.waitForIdle()
+        rule.onNodeWithText("11월 넷플릭스", substring = true).assertDoesNotExist()
+        assertEquals(1, router.sent.size)
+    }
+}

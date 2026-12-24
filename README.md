@@ -1,6 +1,13 @@
-# LEAP 0.9.3
+# LEAP 0.9.4
 
 월급, 적금, CMA, 정기이체와 구독료·고정비를 관리하고 해지 후 재청구를 확인하는 안드로이드 앱입니다. 원하면 선택한 금융 앱의 새 결제 알림에서 중복 결제나 금액 인상 등 확인할 항목을 찾습니다.
+
+## 0.9.4에서 달라진 점
+
+- **개인정보 처리방침** 운영자, 보호책임자, 문의 보관 기간과 이용 연령을 채웠습니다. 문의 이메일과 전화번호, 시행일이 남아 있어 아직 초안입니다.
+- **상품 이름으로 묻기** “지난달 Spotify Premium 얼마였지?”처럼 화면에 적힌 이름 그대로 물어도 답합니다.
+
+앱에는 보이지 않는 1.0 준비도 했습니다. 휴대폰이 이해하지 못한 문장을 외부 AI가 해석하는 [서버와 앱 모듈](docs/ai-gate.md)을 만들고 가짜 모델로 시험했습니다. **이 앱에는 들어 있지 않으며, 지금도 인터넷 권한이 없습니다.**
 
 ## 0.9.3에서 달라진 점
 
@@ -118,6 +125,7 @@ Preview와 Debug에는 인터넷 권한이 없습니다. 사용자가 공식 링
 
 | 폴더 | 역할 |
 |---|---|
+| `backend/`, `aiGate/` | 1.0에서 쓸 [질문 해석 서버와 네트워크 모듈](docs/ai-gate.md). 지금 배포하는 앱에는 포함하지 않음 |
 | `androidApp/src/main/` | 오늘·공간·LEAP AI·목표·내 정보 화면, 암호화 저장소, 결제 자동 감지, 일정 알림, 체험 시나리오, [서체와 로고](docs/brand-services.md) |
 | `androidApp/src/debug/` | 개발자용 알림 수집 시험 |
 | `assistantUi/` | 대화 화면, 지출과 감지 내역 안내, 선택적 문의 문장 다듬기 |
@@ -171,4 +179,4 @@ Preview, AI Lab과 디버그 빌드에는 시험용 키를 사용합니다. GitH
 
 ## 설계 기록
 
-[2026년 12월 검토와 다음 개발 계획](docs/review-2026-12-22.md) · [개인정보 처리방침 초안](docs/privacy-policy.md) · [초기 설계](docs/architecture.md) · [구조도](docs/architecture-ascii.txt) · [수집 시험 개발 당시의 코딩 안내서](docs/coding-guide.md) · [Codex 프로젝트 스킬](.agents/skills/README.md)
+[2026년 12월 검토와 다음 개발 계획](docs/review-2026-12-22.md) · [개인정보 처리방침 초안](docs/privacy-policy.md) · [외부 AI 준비](docs/ai-gate.md) · [초기 설계](docs/architecture.md) · [구조도](docs/architecture-ascii.txt) · [수집 시험 개발 당시의 코딩 안내서](docs/coding-guide.md) · [Codex 프로젝트 스킬](.agents/skills/README.md)

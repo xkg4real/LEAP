@@ -233,7 +233,7 @@ class AssistantTest {
         assertTrue(live.answer("유튜브 구독료 얼마야?").title.contains("등록한 YouTube Premium 일정이 없어요"))
         for (question in listOf(
             "가상상점 구독료 얼마야?", "넷플릭스랑 티빙 구독료 얼마야?", "Disney Store 구독료 얼마야?", "구독료 얼마야 쿠팡",
-            "지난달 정기지출 합계", "다음 달 정기지출 얼마야?", "오늘 구독료 얼마야?", "11월 구독료 얼마야?",
+            "다음 달 정기지출 얼마야?", "오늘 구독료 얼마야?", "10월 구독료 얼마야?",
             "지난달 재청구 문의 문구", "이번 달과 지난달 정기지출 합계", "통신비랑 전기요금 얼마야?",
         )) {
             val result = live.answer(question)
@@ -245,7 +245,12 @@ class AssistantTest {
         assertTrue(live.answer("티빙 구독료 얼마야?").title.contains("등록한 티빙 일정이 없어요"))
         val more = Assistant(emptyList(), today, charges + SampleCharge("disney", "디즈니+", 9900, 2, false, 9900), demo = false)
         assertEquals("12월 구독료 예정 9,900원", more.answer("Disney+ 구독료 얼마야?").title)
-        assertTrue(live.answer("지난달 정기지출 합계").title.contains("기간"))
+        // 지난달 금액은 저장한 결제 알림에서만 답한다. 등록한 이번 달 금액으로 대신하지 않는다.
+        for (question in listOf("지난달 정기지출 합계", "11월 구독료 얼마야?")) {
+            val result = live.answer(question)
+            assertEquals(question, "지난달 결제 알림이 없어요", result.title)
+            assertFalse(question, (result.title + result.detail).any { it.isDigit() })
+        }
         assertTrue(live.answer("다음 달 정기지출 얼마야?").title.contains("기간"))
         val missing = Assistant(emptyList(), today, samples.filterNot { it.id == "insurance" })
         assertFalse(missing.answer("보험료 얼마야?").detail.contains("전기요금"))
@@ -260,5 +265,24 @@ class AssistantTest {
         assertNull(manual.answer("정기지출 대신 결제해줘").link)
         assertNull(manual.answer("계좌번호 변경 방법").link)
         assertEquals(AssistantLink.Guide("chatgpt"), manual.answer("챗GPT 해지 방법 알려줘").link)
+    }
+
+    @Test fun oneNamedItemIsReadByTheWordThatDecidesTheMeaning() {
+        val items = listOf(SampleCharge("disney", "디즈니+", 9_900, 25, false, 9_900), SampleCharge("mobile", "통신비", 42_000, 26, true, 42_000))
+        fun ask(text: String) = Assistant(emptyList(), LocalDate.of(2026, 12, 20).toEpochDay(), items, demo = false).respond(text, null).reply
+        for (text in listOf("디즈니플러스 요금 알려줘", "디즈니플러스 가격이 얼마야", "디즈니플러스 한 달에 얼마야", "디즈니플러스 요금 얼마야?")) {
+            assertEquals(text, "12월 구독료 예정 9,900원", ask(text).title)
+        }
+        for (text in listOf("통신비 요금 얼마야", "통신비 한 달에 얼마야")) assertEquals(text, "12월 통신비 예정 42,000원", ask(text).title)
+        for (text in listOf("통신비 줄이려면 어떻게 해야 해", "통신비 절약하고 싶어", "통신비 낮추는 방법")) {
+            val reply = ask(text)
+            assertEquals(text, "예정 금액이 큰 항목부터 살펴보세요", reply.title)
+            assertTrue(text, reply.detail.contains("통신비 월 42,000원") && !reply.detail.contains("디즈니"))
+        }
+        for (text in listOf("통신비 결제일 알려줘", "통신비 언제 내야 해", "디즈니플러스 결제일 언제야")) assertTrue(text, ask(text).title.startsWith("12월 남은 결제 예정"))
+        for (text in listOf("디즈니플러스 결제됐어", "통신비 이미 나갔어", "통신비 벌써 냈나")) assertEquals(text, "실제 결제 여부는 알 수 없어요", ask(text).title)
+        assertEquals("디즈니+ 해지 방법", ask("디즈니플러스 어떻게 끊어").title)
+        // 모르는 낱말이 섞이면 아는 낱말만 보고 답하지 않는다.
+        for (text in listOf("디즈니플러스 4인 요금 얼마야", "통신비 지원금 얼마야", "디즈니플러스 주가 얼마야")) assertFalse(text, ask(text).title.contains("원"))
     }
 }

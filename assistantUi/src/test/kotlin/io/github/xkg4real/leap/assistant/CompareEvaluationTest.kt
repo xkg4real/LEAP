@@ -13,10 +13,11 @@ import java.time.LocalDate
 class CompareEvaluationTest {
     private val names = IntentModel.serviceAliases.values.flatten() + CompareQuestion.spoken.keys
 
-    private fun label(question: String) = when (val asked = CompareQuestion.read(IntentModel.compactQuery(question), names, LocalDate.of(2026, 12, 23))) {
+    private fun label(question: String) = when (val asked = CompareQuestion.read(question, names, LocalDate.of(2026, 12, 23))) {
         null -> "decline"
         Comparison.Unclear -> "guided"
-        is Comparison.Months -> when (asked.kind) { null -> "total"; SpendKind.SUBSCRIPTION -> "subscription"; SpendKind.FIXED -> "fixed"; SpendKind.SHOP -> "shops" }
+        is Comparison.Previous, is Comparison.PreviousItem -> "last month"
+        is Comparison.Months -> when (asked.kinds.singleOrNull()) { null -> "total"; SpendKind.SUBSCRIPTION -> "subscription"; SpendKind.FIXED -> "fixed"; SpendKind.SHOP -> "shops" }
         is Comparison.Item -> "item"
         Comparison.Categories -> "category"
         Comparison.Places -> "top"

@@ -21,16 +21,28 @@ class RoutingBaselineTest {
 
     private val spoken = IntentModel.serviceAliases.values.flatten() + CompareQuestion.spoken.keys
 
+    private fun service(name: String) =
+        IntentModel.serviceAliases.entries.firstOrNull { name in it.value }?.key ?: CompareQuestion.spoken.getValue(name)
+
     // The same order as the app: a comparison is read before the general topic step.
     private fun comparison(text: String): List<String>? = when (val asked = CompareQuestion.read(text, spoken, LocalDate.of(2026, 12, 23))) {
-        is Comparison.Months -> when (asked.kind) {
+        is Comparison.Months -> when (asked.kinds.singleOrNull()) {
             null -> listOf("COMPARE_TOTAL", "none", "none")
             SpendKind.SUBSCRIPTION -> listOf("COMPARE_SUBSCRIPTIONS", "none", "none")
             SpendKind.FIXED -> listOf("COMPARE_FIXED", "none", "none")
             SpendKind.SHOP -> unsupported
         }
-        is Comparison.Item -> listOf("COMPARE_TOTAL",
-            IntentModel.serviceAliases.entries.firstOrNull { asked.name in it.value }?.key ?: CompareQuestion.spoken.getValue(asked.name), "none")
+        is Comparison.Item -> listOf("COMPARE_TOTAL", service(asked.name), "none")
+        is Comparison.Previous -> when (asked.kinds) {
+            emptySet<SpendKind>() -> listOf("PAID", "none", "last_month")
+            setOf(SpendKind.SUBSCRIPTION) -> listOf("SUBSCRIPTIONS", "none", "last_month")
+            setOf(SpendKind.FIXED) -> listOf("FIXED", "none", "last_month")
+            setOf(SpendKind.SUBSCRIPTION, SpendKind.FIXED) -> listOf("TOTAL", "none", "last_month")
+            else -> unsupported
+        }
+        is Comparison.PreviousItem -> service(asked.name).let {
+            listOf(if (it in fixedBills.values) "FIXED" else "SUBSCRIPTIONS", it, "last_month")
+        }
         Comparison.Categories -> listOf("BREAKDOWN", "none", "none")
         Comparison.Places -> listOf("TOP_PLACES", "none", "none")
         // The app opens the comparison screen without an amount, so the question still goes to a model.
@@ -38,9 +50,10 @@ class RoutingBaselineTest {
         null -> null
     }
 
-    private fun route(question: String): List<String> {
+    private fun route(asked: String): List<String> {
+        val question = IntentModel.everyday(asked)
         val text = IntentModel.compactQuery(question)
-        comparison(text)?.let { return it }
+        comparison(question)?.let { return it }
         val intent = IntentModel.predict(question)
         val named = IntentModel.serviceAliases.filterValues { names -> names.any { it in text } }.keys +
             fixedBills.filterKeys { it in text }.values
@@ -75,5 +88,35 @@ class RoutingBaselineTest {
             case.split != "test" && declines(case.route) && !declines(route) && route[0] != "HELP"
         }
         assertTrue(leaked.keys.joinToString { it.question }, leaked.isEmpty())
+    }
+
+    /** Merges codes that open the same screen, like shown() in ml/compare.py. */
+    private fun shown(route: List<String>): List<String> {
+        val (topic, service, period) = route
+        val single = topic == "TOTAL" || topic == "PAID" && period == "last_month"
+        val intent = when {
+            service != "none" && single -> if (service in fixedBills.values) "FIXED" else "SUBSCRIPTIONS"
+            service != "none" && topic.startsWith("COMPARE_") -> "COMPARE_TOTAL"
+            else -> topic
+        }
+        val scheduled = intent in setOf("BREAKDOWN", "TOP_PLACES", "TOTAL", "PAID", "UPCOMING", "SUBSCRIPTIONS", "FIXED")
+        return listOf(intent, service, if (intent.startsWith("COMPARE_") || period == "this_month" && scheduled) "none" else period)
+    }
+
+    /**
+     * Synthetic questions written and labelled without seeing the implementation. The d rows were scored once
+     * (1 wrong, 52 of 110 answered) and then used for fixes. The e rows were scored once on the code of 0.9.2:
+     * 0 wrong, 41 of 90 answered. Both are public now, so the next evaluation needs new questions.
+     */
+    @Test fun unseenQuestionsNeverGetAnotherAnswer() {
+        val rows = requireNotNull(javaClass.getResource("/routing-092.tsv")).readText().trim().lines().drop(1).map { it.split("\t") }
+        assertEquals(mapOf('d' to 160, 'e' to 200), rows.groupingBy { it[0].first() }.eachCount())
+        val answered = rows.filter { cells ->
+            val expected = cells.subList(1, 4)
+            val actual = route(cells[4])
+            if (!declines(actual)) assertTrue("${cells[4]}: $expected → $actual", !declines(expected) && shown(actual) == shown(expected))
+            !declines(actual)
+        }.groupingBy { it[0].first() }.eachCount()
+        assertTrue("$answered", answered.getValue('d') >= 77 && answered.getValue('e') >= 41)
     }
 }

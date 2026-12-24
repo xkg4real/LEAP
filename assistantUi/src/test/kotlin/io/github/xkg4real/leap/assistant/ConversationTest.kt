@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.assistant
 
+import io.github.xkg4real.leap.followup.subscriptionServices
+import java.time.LocalDate
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import org.junit.Assert.*
@@ -112,5 +114,18 @@ class ConversationTest {
         assertNull(session.current("expense", 20_000, true))
         session.clear()
         assertNull(session.current("expense", 20_000, false))
+    }
+
+    @Test fun everyListedServiceCanBeAskedByNameAndFollowedUp() {
+        val today = LocalDate.of(2026, 12, 20).toEpochDay()
+        for (service in subscriptionServices) {
+            val engine = Assistant(emptyList(), today, listOf(SampleCharge(service.id, service.name, 9_900, 25, false, 9_900)), demo = false)
+            val first = engine.respond("${service.name} 얼마야?", null)
+            assertEquals(service.name, "12월 구독료 예정 9,900원", first.reply.title)
+            assertEquals(service.name, Topic.Service(service.id), first.topic)
+            assertTrue(service.name, engine.respond("결제일은 언제야?", first.topic).reply.title.startsWith("12월 남은 결제 예정"))
+            assertTrue(service.name, engine.respond("1년이면 얼마야?", first.topic).reply.title.contains("118,800원"))
+            assertEquals(service.name, "${service.name} 해지 방법", engine.respond("해지 방법은?", first.topic).reply.title)
+        }
     }
 }

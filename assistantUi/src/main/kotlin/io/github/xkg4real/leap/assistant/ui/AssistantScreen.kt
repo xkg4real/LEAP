@@ -64,6 +64,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+// 처음 보낼 때는 앱 확인, 세션과 해석까지 세 번 오갈 수 있다.
+private const val SEND_TIMEOUT = 20_000L
+
 // Each turn owns its draft selection, even if the same question is repeated.
 private class Turn(
     val question: String, val reply: Reply, val snapshot: Any, val previous: Topic?,
@@ -182,7 +185,7 @@ fun AssistantScreen(
         // 화면에 보여 준 문장 하나만 넘긴다. 답은 받은 코드를 기기가 아는 질문으로 바꿔 여기서 계산한다.
         fun sendOutside(turn: Turn) {
             val service = router ?: return
-            if (pending || !engine.maySend(turn.question)) return
+            if (pending || !engine.maySend(turn.question, service.trial)) return
             pending = true
             outside = true
             sentOut = true
@@ -190,7 +193,7 @@ fun AssistantScreen(
             scope.launch {
                 try {
                     val found = try {
-                        withTimeoutOrNull(12_000) { service.route(turn.question) }
+                        withTimeoutOrNull(SEND_TIMEOUT) { service.route(turn.question) }
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
@@ -268,7 +271,7 @@ fun AssistantScreen(
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     if (!sentOut) Symbol(Mark.Lock)
-                    Text(if (demo) "예시 내역 · 기기에서만 처리" else if (sentOut) "내 기록 · 보낸 문장만 외부에서 해석" else "내 기록 · 기기에서만 처리",
+                    Text((if (demo) "예시 내역" else "내 기록") + if (sentOut) " · 보낸 문장만 외부에서 해석" else " · 기기에서만 처리",
                         style = MaterialTheme.typography.labelLarge.copy(
                             lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
                         ), textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
@@ -276,7 +279,8 @@ fun AssistantScreen(
                 if (history.isEmpty()) {
                     Text(when (localCheck) {
                         null -> "기기 내 질문 처리 점검 중…"
-                        true -> "기기 내 질문 분류·계산 정상 · 외부 모델 미사용"
+                        true -> "기기 내 질문 분류·계산 정상 · " +
+                            if (router != null && router.trial == demo) "외부 AI는 보내기를 누를 때만 사용" else "외부 모델 미사용"
                         false -> "기기 내 질문 처리 점검 실패 · 금액을 직접 확인하세요"
                     }, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
                         color = if (localCheck == false) colors.error else colors.onSurfaceVariant)
@@ -330,8 +334,8 @@ fun AssistantScreen(
                                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                 Answer(turn.reply, latest, onOpen, onGoal, goalActionLabel, onSavePlan)
                                 if (router != null && latest && !pending && turn.provider == null && !turn.reply.understood &&
-                                    context.scope in setOf(AssistantScope.ALL, AssistantScope.EXPENSE) && engine.maySend(turn.question)
-                                ) RouteOffer(turn.question, router.provider, routeProblem) { sendOutside(turn) }
+                                    context.scope in setOf(AssistantScope.ALL, AssistantScope.EXPENSE) && engine.maySend(turn.question, router.trial)
+                                ) RouteOffer(turn.question, router, routeProblem) { sendOutside(turn) }
                                 if (latest && !pending && turn.reply.draft == null && input.isEmpty() && context.scope != AssistantScope.UNAVAILABLE) {
                                     Related(turn, spending, charged, demo, bankQuestions, context.prompts, topic, ::send)
                                 }
@@ -596,22 +600,35 @@ private fun Answer(
 
 /** 보낼 문장을 그대로 보여 주고 한 번씩 허락받는다. 계속 허용하는 선택은 두지 않는다. */
 @Composable
-private fun RouteOffer(question: String, provider: String, problem: RouteResult?, onSend: () -> Unit) {
+private fun RouteOffer(question: String, router: QuestionRouter, problem: RouteResult?, onSend: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
+    var details by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { router.prepare() }
     Column(Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .84f))
         .border(1.dp, colors.outlineVariant, shape).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("외부 AI에게 뜻을 물어볼까요?", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-        Text("아래 문장만 LEAP 서버를 거쳐 ${provider}에 보내요. 금액과 결제 기록은 보내지 않고, 답은 이 휴대폰에서 계산해요.",
+        Text((if (router.trial) "아래 문장만 본인 API 키로 ${router.provider}에 바로 보내요. API 요금이 들 수 있어요."
+            else "아래 문장만 LEAP 서버를 거쳐 ${router.provider}에 보내요.") + " 금액과 결제 기록은 보내지 않고, 답은 이 휴대폰에서 계산해요.",
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         Text("“$question”", style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+        if (details) for ((title, text) in router.terms) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
         if (problem != null) Text(
-            if (problem == RouteResult.Limit) "오늘 보낼 수 있는 횟수를 모두 썼어요. 추천 질문은 계속 쓸 수 있어요."
-            else "지금은 확인하지 못했어요. 인터넷 연결을 확인하고 다시 보내 주세요.",
+            when (problem) {
+                RouteResult.Limit -> "오늘 보낼 수 있는 횟수를 모두 썼어요. 추천 질문은 계속 쓸 수 있어요."
+                is RouteResult.Failed -> problem.reason
+                else -> "지금은 확인하지 못했어요. 인터넷 연결을 확인하고 다시 보내 주세요."
+            },
             Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = colors.error)
         if (problem != RouteResult.Limit) FilledTonalButton(onClick = onSend, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text("이 문장 보내기")
+        }
+        if (router.terms.isNotEmpty()) TextButton(onClick = { details = !details }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(if (details) "자세한 내용 접기" else "받는 곳과 보관 기간 보기")
         }
     }
 }

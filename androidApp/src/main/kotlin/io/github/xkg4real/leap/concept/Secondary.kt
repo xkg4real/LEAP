@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.followup.CollectionLab
+import io.github.xkg4real.leap.outside.OutsideAi
 import java.time.LocalDate
 import kotlin.math.abs
 
@@ -38,6 +39,7 @@ internal fun SecondaryScreen(c: Concept) {
         Page.LOG -> ActivityLog(c)
         Page.PRIVACY -> Privacy(c)
         Page.POLICY -> PolicyScreen()
+        Page.SENT -> SentScreen(c)
         else -> error("지원하지 않는 화면")
     }
     Gap(24)
@@ -494,12 +496,23 @@ private fun ActivityLog(c: Concept) {
 @Composable
 private fun Privacy(c: Concept) {
     Title("개인정보 보호")
-    val synthetic = LocalContext.current.applicationContext is SyntheticDemo
+    val app = LocalContext.current.applicationContext
+    val synthetic = app is SyntheticDemo
+    val outside = app is OutsideAi
     if (synthetic) {
         Gap(24)
         Section("AI 모델 체험은 예시만 사용해요")
         Gap(8)
-        Note("기본은 기기 계산이에요. 직접 시험은 본인 시험 키와 고정된 질문 주제·선택지만 Mistral에 보내요. 개발자용 PC 연결은 코드와 주제만 PC에 보내요. 내 기록과 대화는 보내지 않아요. 이 앱은 금융 앱 알림을 수집하지 않아요.")
+        Note("기본은 기기 계산이에요. 본인 API 키를 연결하면 예시 내역으로 대화하다가 보내기를 누른 문장, 연결을 확인하는 문장 하나와 앱에 든 시험 문제만 고른 회사에 바로 보내요. 키는 저장하지 않아요. 이전 시험 방식은 고정된 주제와 선택지만 Mistral이나 개발용 PC에 보내요. 직접 입력한 기록은 보내지 않고, 이 앱은 금융 앱 알림을 읽지 않아요.")
+    } else if (outside) {
+        Gap(24)
+        Section("외부 AI에는 직접 보낸 문장만 전달해요")
+        Gap(8)
+        Note("LEAP이 뜻을 모르는 질문은 보내기를 누를 때만 그 문장 하나를 전달해요. 금액과 결제 기록, 알림에서 읽은 내용은 보내지 않아요.")
+    }
+    if (outside) {
+        Gap(8)
+        LineItem(SENT_TITLE, "언제, 어디로 보냈는지 확인", icon = "history") { c.open(Page.SENT) }
     }
     Gap(24)
     if (!c.state.demo) {
@@ -521,7 +534,7 @@ private fun Privacy(c: Concept) {
         Section("기록 삭제")
         Gap(8)
         Note("기록을 열어 개별 삭제할 수 있어요. 앱을 삭제하면 저장한 기록을 복원할 수 없어요.")
-        // AI Lab에는 다른 방침이 필요하다. 이 문서는 인터넷 권한이 없는 앱만 다룬다.
+        // AI Lab은 처리방침의 적용 범위가 아니다. 위의 안내가 이 앱에서 나가는 정보를 모두 알린다.
         if (!synthetic) {
             Gap(20)
             LineItem("개인정보 처리방침", icon = "shield") { c.open(Page.POLICY) }

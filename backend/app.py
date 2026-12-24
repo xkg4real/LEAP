@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ml import routing, vendors
 
+from .integrity import NotReachable
 from .limits import Ledger, micros
 from .sessions import TTL, Refused, Sessions
 
@@ -80,9 +81,13 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
     def session(body: SessionRequest):
         try:
             verify(body.integrity, body.install)
-        except Refused:
-            log.info("session refused")
+        except Refused as reason:
+            # The reason is a fixed word such as "device". It tells a wrong setting from an attack.
+            log.info("session refused reason=%s", reason)
             return problem(403, "refused")
+        except NotReachable:
+            log.warning("session unavailable")
+            return problem(503, "unavailable")
         return {"token": sessions.issue(body.install, now()), "expires_in": TTL}
 
     # Plain functions run in worker threads, so a slow vendor does not block other requests.

@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import export
 import routing
 
 
@@ -18,6 +19,15 @@ class RoutingTest(unittest.TestCase):
     def test_the_phone_gets_the_same_codes(self):
         saved = json.loads((Path(__file__).parent / "codes.json").read_text(encoding="utf-8"))
         self.assertEqual({name: list(values) for name, values in routing.FIELDS.items()}, saved)
+
+    def test_the_lab_app_sends_the_same_requests(self):
+        self.assertEqual(export.text(), export.PATH.read_text(encoding="utf-8"), "python ml/export.py로 다시 만드세요.")
+        for model in export.lab()["models"]:
+            body = json.dumps(model["body"], ensure_ascii=False)
+            self.assertEqual(1, body.count("{{question}}"))
+            self.assertIn(json.dumps(routing.PROMPT, ensure_ascii=False), body)
+            self.assertEqual(1, json.dumps(model["headers"]).count("{{key}}"))
+            self.assertNotIn("{{key}}", body)
 
     def test_only_the_three_closed_codes_are_accepted(self):
         good = {"intent": "TOTAL", "service": "none", "period": "none"}

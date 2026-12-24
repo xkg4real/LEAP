@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.semantics
 import io.github.xkg4real.leap.automation.DetectionState
 import io.github.xkg4real.leap.automation.bankSources
 import io.github.xkg4real.leap.automation.paymentSources
+import io.github.xkg4real.leap.outside.OutsideAi
 
 // 동의한 뒤 실행할 조작. 빈 값은 감지를 켜는 경우다. 화면이 다시 만들어져도 남도록 경로의 id로 넘긴다.
 private const val SHOPS = "shops"
@@ -90,7 +91,8 @@ internal fun ConsentScreen(c: Concept) {
     if (bank) Fact("입출금 알림 · ${next.bankApps.mapNotNull(bankSources::get).joinToString(", ")}",
         "입출금 종류와 방향, 금액, 시각과 알림을 보낸 앱을 저장해요.")
     Fact("휴대폰 밖으로 보내지 않아요",
-        "이 앱에는 인터넷 권한이 없어요. 알림 원문, 카드번호와 계좌번호는 저장하지 않아요. 읽은 정보는 암호화해 최대 90일, 500건까지 보관해요.")
+        (if (context.applicationContext is OutsideAi) "알림에서 읽은 정보는 외부 AI에도 보내지 않아요."
+        else "이 앱에는 인터넷 권한이 없어요.") + " 알림 원문, 카드번호와 계좌번호는 저장하지 않아요. 읽은 정보는 암호화해 최대 90일, 500건까지 보관해요.")
     Fact("동의하지 않아도 괜찮아요",
         "정기지출 등록과 일정 관리는 그대로 쓸 수 있어요. 동의한 뒤에도 감지 설정에서 끄거나 저장한 내역을 지울 수 있어요.")
     if (needsAccess) Fact("다음 화면에서 허용해 주세요",

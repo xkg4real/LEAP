@@ -200,8 +200,8 @@ internal object DetectionStore {
         }
         // An optional field keeps version 3 readable by the previous release, which ignores it.
         // Version 4 marks a foreign amount. An older reader must stop instead of reading cents as won.
-        // Version 5 marks a partial refund. An older reader would drop the whole charge.
-        val version = if (state.payments.any { it.partial }) 5 else if (state.payments.any { it.currency != Currency.KRW }) 4 else 3
+        // Version 5 marks a partial refund or a payment route added later. An older reader would drop the whole charge or fail on the name.
+        val version = if (state.payments.any { it.partial || (it.channel?.ordinal ?: 0) > PaymentChannel.TOSS_PG.ordinal }) 5 else if (state.payments.any { it.currency != Currency.KRW }) 4 else 3
         return JSONObject().put("version", version)
             .put("misses", misses)
             .put("includeShops", state.includeShops)

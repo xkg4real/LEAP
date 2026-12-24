@@ -1,0 +1,201 @@
+id	result	merchant	shop	amount	currency	status
+pg-01	OK	shop		29900	KRW	approved
+pg-02	OK	shop		15400	KRW	approved
+pg-03	OK	shop		48000	KRW	approved
+pg-04	OK	shop		67500	KRW	approved
+pg-05	OK	shop		12900	KRW	approved
+pg-06	OK	shop		5500	KRW	approved
+pg-07	OK	shop		1100	KRW	approved
+pg-08	OK	shop		2400	KRW	approved
+pg-09	OK	shop		8500	KRW	approved
+pg-10	OK	shop		33000	KRW	approved
+pg-11	OK	shop		21800	KRW	approved
+pg-12	OK	shop		9700	KRW	approved
+pg-13	OK	shop		59000	KRW	approved
+pg-14	OK	shop		26400	KRW	approved
+pg-15	OK	shop		4400	KRW	approved
+pg-16	MISSED					
+pg-17	OK	shop		11000	KRW	approved
+pg-18	OK	shop		13200	KRW	approved
+pg-19	OK	shop	포근한이불가게	45900	KRW	approved
+pg-20	OK	shop	무신사	72800	KRW	approved
+pg-21	OK	shop	그린핑거화원	37000	KRW	approved
+pg-22	OK	shop	알라딘	27900	KRW	approved
+pg-23	OK	shop	달빛문구	6300	KRW	approved
+pg-24	OK	shop	오늘의집	134000	KRW	approved
+pg-25	OK	shop	스타벅스 서초대로점	6100	KRW	approved
+pg-26	OK	shop	마켓컬리	38640	KRW	approved
+pg-27	MISSED					
+pg-28	OK	shop	산들농원	31000	KRW	approved
+pg-29	OK	shop	코끼리분식	14000	KRW	approved
+pg-30	OK	netflix		17000	KRW	approved
+pg-31	OK	youtube		14900	KRW	approved
+pg-32	OK	icloud		4400	KRW	approved
+pg-33	OK	naverplus		4900	KRW	approved
+pg-34	OK	millie		9900	KRW	approved
+pg-35	OK	tving		13500	KRW	approved
+cards-01	OK	shop	본죽 서초점	10500	KRW	approved
+cards-02	OK	shop	공차 교대역점	7200	KRW	approved
+cards-03	OK	shop	홈플러스 강서점	52300	KRW	approved
+cards-04	OK	shop	컴포즈커피 방배점	4500	KRW	approved
+cards-05	OK	shop	한샘몰	89000	KRW	approved
+cards-06	OK	shop	교촌치킨 사당점	23000	KRW	approved
+cards-07	OK	shop	김밥천국 상도점	16800	KRW	approved
+cards-08	OK	shop	하나로마트 양평점	41000	KRW	approved
+cards-09	OK	shop	써브웨이 상암점	9800	KRW	approved
+cards-10	OK	shop	버거킹 신도림점	11700	KRW	approved
+cards-11	OK	shop	바나프레소 논현점	3200	KRW	approved
+cards-12	OK	shop	죠스떡볶이 화정점	15600	KRW	approved
+cards-13	MISSED					
+cards-14	OK	shop	모던하우스 일산점	28500	KRW	approved
+cards-15	OK	shop	제일제면소 여의도점	19000	KRW	approved
+cards-16	OK	shop	던킨 안양일번가점	5900	KRW	approved
+cards-17	OK	shop	한솥도시락 중화점	12000	KRW	approved
+cards-18	OK	shop		82000	KRW	approved
+cards-19	OK	shop		17600	KRW	approved
+cards-20	OK	shop		34900	KRW	approved
+cards-21	OK	mobile		61500	KRW	approved
+cards-22	OK	power		43870	KRW	approved
+cards-23	OK	insurance		84320	KRW	approved
+cards-24	OK	wow		7890	KRW	approved
+cards-25	OK	melon		10900	KRW	approved
+cards-26	OK	disney		9900	KRW	approved
+cards-27	OK	wavve		10900	KRW	approved
+cards-28	OK	googleone		2400	KRW	approved
+cards-29	OK	applemusic		10900	KRW	approved
+cards-30	OK	spotify		11990	KRW	approved
+branch-01	OK	shop	이마트 성수점	63280	KRW	approved
+branch-02	OK	shop	아성다이소 홍대2호점	5000	KRW	approved
+branch-03	OK	shop	GS25역삼센터점	3400	KRW	approved
+branch-04	OK	shop	CU 망원한강점	6700	KRW	approved
+branch-05	OK	shop	홍익서점·신촌	12500	KRW	approved
+branch-06	OK	shop	롯데마트[서울역점]	74150	KRW	approved
+branch-07	OK	shop	파리바게뜨(판교테크노점)	9600	KRW	approved
+branch-08	OK	shop	1988포차 건대점	38000	KRW	approved
+branch-09	OK	shop	카페 37.5	7500	KRW	approved
+branch-10	OK	shop	A&B 베이커리	18000	KRW	approved
+branch-11	OK	shop	한결상사	220000	KRW	approved
+branch-12	OK	shop	H&M 잠실점	24900	KRW	approved
+branch-13	OK	shop	맘스터치 7번가점	6900	KRW	approved
+branch-14	OK	shop	스타벅스 강남R점	5600	KRW	approved
+branch-15	OK	shop	24시 전주콩나물국밥 본점	9000	KRW	approved
+branch-16	OK	shop	이마트24 R수유역점	4800	KRW	approved
+branch-17	OK	shop	투썸플레이스 부산서면2호점	13400	KRW	approved
+branch-18	OK	shop	THE 온반 여의도점	14000	KRW	approved
+branch-19	OK	shop	63분식 여의도점	8000	KRW	approved
+branch-20	OK	shop	올리브영 대전둔산1호점	27600	KRW	approved
+branch-21	OK	shop	온누리약국 (역삼동)	11300	KRW	approved
+branch-22	OK	shop	BHC치킨 구로디지털점	25000	KRW	approved
+branch-23	OK	shop	K2 북한산점	159000	KRW	approved
+branch-24	OK	shop	커피상점 #12	4000	KRW	approved
+branch-25	OK	shop	코스트코코리아 양재점	187430	KRW	approved
+branch-26	OK	shop	이디야커피 세종정부청사점	4200	KRW	approved
+branch-27	OK	shop	김가네 김밥 신설동역점	8500	KRW	approved
+branch-28	OK	shop	박서방네 곱창 2호점	54000	KRW	approved
+branch-29	OK	shop	이모네&삼촌네 분식	10000	KRW	approved
+branch-30	OK	shop	ABC마트 GS수원점	129000	KRW	approved
+branch-31	OK	shop	S-OIL 대성주유소	70000	KRW	approved
+branch-32	OK	shop	CGV 왕십리	30000	KRW	approved
+branch-33	OK	shop	메가MGC커피 문래역점	2000	KRW	approved
+branch-34	OK	shop	무인아이스크림365 목동점	5500	KRW	approved
+branch-35	OK	shop	모퉁이 책방 & 카페	17200	KRW	approved
+branch-36	MISSED					
+branch-37	OK	shop	하이마트 월드타워점	1250000	KRW	approved
+branch-38	OK	shop	두끼떡볶이 인하대점	21800	KRW	approved
+branch-39	OK	shop	CAFE DE SOL 연희	16500	KRW	approved
+branch-40	OK	shop	노브랜드(NO BRAND) 상계점	980	KRW	approved
+private-01	OK	shop		15000	KRW	approved
+private-02	OK	shop		23000	KRW	approved
+private-03	OK					
+private-04	OK					
+private-05	OK	shop		18900	KRW	approved
+private-06	OK	shop		27000	KRW	approved
+private-07	OK					
+private-08	OK					
+private-09	OK	shop		7000	KRW	approved
+private-10	OK	shop		46000	KRW	approved
+private-11	OK					
+private-12	OK	shop		39800	KRW	approved
+private-13	OK					
+private-14	OK	shop		11000	KRW	approved
+private-15	OK					
+private-16	OK	shop		42000	KRW	approved
+private-17	OK					
+private-18	OK					
+private-19	OK					
+private-20	OK	shop		30000	KRW	approved
+lookalike-01	OK	shop	웨이브파크	55000	KRW	approved
+lookalike-02	OK	shop	뉴웨이브헤어 노원점	33000	KRW	approved
+lookalike-03	OK	shop	멜론티켓	99000	KRW	approved
+lookalike-04	OK	shop	멜론하우스빙수 전주점	12000	KRW	approved
+lookalike-05	OK	shop	이삭토스트 신촌점	4300	KRW	approved
+lookalike-06	OK	shop	스티빙요거트 서현점	6800	KRW	approved
+lookalike-07	OK	shop	카페 클로드모네	9500	KRW	approved
+lookalike-08	OK	shop	클로드베이커리	8200	KRW	approved
+lookalike-09	OK	shop	디즈니스토어 잠실점	46000	KRW	approved
+lookalike-10	OK	shop	쿠팡이츠	21900	KRW	approved
+lookalike-11	OK	shop	쿠팡	23480	KRW	approved
+lookalike-12	OK	shop	SK텔레콤	33000	KRW	approved
+lookalike-13	OK	shop	LG유플러스 강변직영점	39000	KRW	approved
+lookalike-14	OK	shop	KT&G 상상마당 홍대	15000	KRW	approved
+lookalike-15	OK	shop	와우마트 천안점	31250	KRW	approved
+lookalike-16	OK	shop	네이버후드 커피	5400	KRW	approved
+lookalike-17	OK	shop	애플망고스토리 연남점	7900	KRW	approved
+lookalike-18	OK	shop	카카오T	13700	KRW	approved
+lookalike-19	OK	shop	크라프텔 가죽공방	48000	KRW	approved
+lookalike-20	OK	shop	밀리의 정원	35000	KRW	approved
+lookalike-21	OK	shop	클라우드나인 네일	40000	KRW	approved
+lookalike-22	OK	shop	넷플러스PC방 화곡점	5000	KRW	approved
+lookalike-23	OK	shop	GPT코딩학원 대치점	280000	KRW	approved
+lookalike-24	OK	shop	왓챠바버샵	22000	KRW	approved
+lookalike-25	OK	shop	삼성페이퍼문구	3600	KRW	approved
+refund-01	OK	shop	자라 코엑스점	32000	KRW	cancelled
+refund-02	OK	shop	쿠팡	18700	KRW	cancelled
+refund-03	OK	shop	별빛문구	8400	KRW	cancelled
+refund-04	OK	shop	지그재그	19800	KRW	cancelled
+refund-05	OK	shop	유니클로 김포공항점	45000	KRW	cancelled
+refund-06	OK	shop	노브랜드버거 인천논현점	9300	KRW	cancelled
+refund-07	OK	shop	이마트 왕십리점	5980	KRW	partial
+refund-08	OK	shop	무신사	39000	KRW	partial
+refund-09	OK	shop	마켓컬리	3200	KRW	partial
+refund-10	OK	shop	예스24	12500	KRW	partial
+refund-11	OK	shop	바다건어물	11000	KRW	partial
+refund-12	OK	shop	올리브영 온라인몰	6900	KRW	partial
+refund-13	OK	watcha		7900	KRW	cancelled
+refund-14	OK	laftel		9900	KRW	cancelled
+refund-15	OK	microsoft365		89000	KRW	cancelled
+refund-16	OK	chatgpt		2200	USD	cancelled
+refund-17	OK	shop		54000	KRW	cancelled
+refund-18	OK	shop		2500	KRW	partial
+refund-19	OK					
+refund-20	OK					
+foreign-01	OK	chatgpt		2200	USD	approved
+foreign-02	OK	claude		2000	USD	approved
+foreign-03	OK	shop	GITHUB	400	USD	approved
+foreign-04	OK	shop	FAMILYMART SHIBUYA	1980	JPY	approved
+foreign-05	OK	shop	BOULANGERIE MARTIN	1250	EUR	approved
+foreign-06	OK	shop	AMAZON.COM	3599	USD	approved
+foreign-07	OK	shop	UNIQLO GINZA	12800	JPY	approved
+foreign-08	OK	shop		299	USD	approved
+foreign-09	OK					
+foreign-10	OK					
+negative-01	OK					
+negative-02	OK					
+negative-03	OK					
+negative-04	OK					
+negative-05	OK					
+negative-06	OK					
+negative-07	OK					
+negative-08	OK					
+negative-09	OK					
+negative-10	OK					
+negative-11	OK					
+negative-12	OK					
+negative-13	OK					
+negative-14	OK					
+negative-15	OK					
+negative-16	OK					
+negative-17	OK					
+negative-18	OK					
+negative-19	OK					
+negative-20	OK					

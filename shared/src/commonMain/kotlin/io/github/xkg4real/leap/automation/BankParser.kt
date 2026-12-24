@@ -25,7 +25,10 @@ object BankParser {
     fun parse(raw: RawNotification, id: String, day: Long): BankEvent? {
         val text = raw.transactionText(id) ?: return null
         val words = text.compact()
-        if (excluded.any { it in words }) return null
+        // "정*아님"의 "아님"이나 떨어져 있는 두 낱말의 끝과 처음은 거래 상태가 아니다.
+        val spaced = maskedPerson.replace(text, " ")
+        val status = spaced.compact()
+        if (excluded.any { spaced.says(it, status) }) return null
         val first = text.transactionAmount(MAX_BANK_AMOUNT, summaries) ?: return null
         val prefix = text.substring(0, first.start).trimEnd()
 

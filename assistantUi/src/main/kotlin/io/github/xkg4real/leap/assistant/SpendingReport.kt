@@ -13,7 +13,8 @@ enum class SpendKind(val label: String) { SUBSCRIPTION("구독"), FIXED("고정�
 /** 기간 안의 승인에서 취소를 뺀 결제. 통화는 섞지 않는다. */
 class SpendPeriod internal constructor(val from: LocalDate, val to: LocalDate, private val items: List<Pair<SpendKind, Payment>>) {
     val count get() = items.size
-    fun of(kind: SpendKind) = SpendPeriod(from, to, items.filter { it.first == kind })
+    fun of(kind: SpendKind) = of(setOf(kind))
+    internal fun of(kinds: Set<SpendKind>) = SpendPeriod(from, to, items.filter { it.first in kinds })
     internal fun where(match: (Payment) -> Boolean) = SpendPeriod(from, to, items.filter { match(it.second) })
     val sums: Map<Currency, Long> get() = items.sumByCurrency({ it.second.currency }, { it.second.amount })
     val won: Long get() = sums[Currency.KRW] ?: 0L

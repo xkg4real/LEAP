@@ -150,7 +150,8 @@ def shown(route) -> tuple[str, str, str]:
     cover the current month, so naming it changes nothing. Detected payments do depend on the period.
     """
     intent, service, period = route
-    if intent == "TOTAL" and service != "none":
+    # A finished month has one amount per item, whether the question says it was charged or paid.
+    if service != "none" and (intent == "TOTAL" or intent == "PAID" and period == "last_month"):
         intent = "FIXED" if service in ("mobile", "power", "insurance") else "SUBSCRIPTIONS"
     if intent.startswith("COMPARE_"):
         # Both months are part of the question. One named item is compared on its own.

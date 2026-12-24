@@ -104,8 +104,8 @@ internal enum class QueryPeriod(val label: String) {
 
     companion object {
         private val other = Regex(
-            "(다다음|다음|저번|지지난)(달|월)|(이번|다음|지난|저번)(주|해|년)|" +
-                "전월|익월|내달|내년|작년|올해|어제|내일|[0-9]+[년월일주]"
+            "(다다음|다음|지지난|저저번|전전)(달|월)|(이번|다음|지난|저번)(주|해|년)|" +
+                "익월|내달|내년|작년|올해|어제|내일|[0-9]+[년월일주]"
         )
 
         fun requested(text: String): QueryPeriod {
@@ -113,7 +113,7 @@ internal enum class QueryPeriod(val label: String) {
             val periods = buildList {
                 if ("오늘" in text) add(TODAY)
                 if (text.includes("이번달", "이달")) add(THIS_MONTH)
-                if ("지난달" in text) add(LAST_MONTH)
+                if (text.includes("지난달", "저번달", "전월")) add(LAST_MONTH)
             }
             return if (periods.isEmpty()) DEFAULT else periods.singleOrNull() ?: UNSUPPORTED
         }
@@ -141,10 +141,15 @@ internal class Assistant(
         "이 앱에는 직접 기록한 해지 신청일과 확인 예정일만 있어요. ‘오늘 확인할 구독은?’이라고 물어보세요.",
         AssistantLink.Records)
 
-    fun answer(question: String): Reply {
-        if (question.length > IntentModel.MAX_LENGTH) return Reply("질문이 너무 길어요", "질문을 짧게 적어 주세요.")
-        if (PrivateInput.mayContainSecret(question)) return Reply("민감한 정보는 입력하지 마세요",
+    /** "전기세"를 "전기요금"으로 읽는다. 사용자가 직접 붙인 이름이 있으면 그 이름을 그대로 둔다. */
+    internal fun everyday(question: String) =
+        if (names.spoken.any { it in IntentModel.compactQuery(question) }) question else IntentModel.everyday(question)
+
+    fun answer(asked: String): Reply {
+        if (asked.length > IntentModel.MAX_LENGTH) return Reply("질문이 너무 길어요", "질문을 짧게 적어 주세요.")
+        if (PrivateInput.mayContainSecret(asked)) return Reply("민감한 정보는 입력하지 마세요",
             "계좌번호, 카드번호, 인증번호 없이 다시 물어보세요.")
+        val question = everyday(asked)
         val text = IntentModel.compactQuery(question)
         scope.scopedReply(text, now, bankPlans, goal)?.let { return it }
         if (scope == AssistantScope.ALL && goalPace.matches(text)) return Reply("어떤 목표인지 먼저 골라 주세요",
@@ -154,7 +159,7 @@ internal class Assistant(
             receiptReply(text, receipts, access, now)?.let { return it }
             // The walkthrough without notifications still compares the previous amounts in its sample.
             if (samples != null && !(demo && receipts.isEmpty())) {
-                compareReply(text, receipts, samples, names, access, now)?.let { return it }
+                compareReply(question, receipts, samples, names, access, now)?.let { return it }
             }
         }
         if (samples != null) planReply(text, samples, bankPlans)?.let { return it }

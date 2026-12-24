@@ -25,26 +25,70 @@ object IntentModel {
         if (question.length > MAX_LENGTH || question.isBlank()) return UNKNOWN
         val text = normalize(question, names)
         if (text.length < 2 || unsupported.any { it in text }) return UNKNOWN
-        val nearest = classifier.nearest(text)
-        // 어순에 따라 음절 유사도가 뒤집히는 세 경우만 낱말 조합으로 바로잡는다. 조회 대상은 supportsScope에서 따로 확인한다.
-        return when {
-            chargedAgain.containsMatchIn(text) && nearest in setOf(UNKNOWN, REVIEW, CANCEL, PAID, SUBSCRIPTIONS) -> INQUIRY
-            priceRaised.containsMatchIn(text) && !chargedAgain.containsMatchIn(text) &&
-                nearest in setOf(UNKNOWN, INQUIRY, SUBSCRIPTIONS) -> INSIGHTS
-            nearest == TOTAL && alreadyPaid.containsMatchIn(text) -> PAID
+        return corrected(text, classifier.nearest(text), named = text != trimmed(question) || bills.containsMatchIn(text))
+    }
+
+    /**
+     * 음절 유사도는 "통신비 줄이려면"과 "해지하려면"을 가깝게 본다. 뜻을 정하는 낱말이 있으면 그 주제를 따르고,
+     * 주제의 근거가 되는 낱말이 하나도 없으면 답하지 않는다. 조회 대상은 supportsScope에서 따로 확인한다.
+     */
+    private fun corrected(text: String, nearest: QuestionIntent, named: Boolean): QuestionIntent {
+        fun has(cue: Regex) = cue.containsMatchIn(text)
+        val stops = has(stopping)
+        val amounts = setOf(TOTAL, FIXED, SUBSCRIPTIONS)
+        val intent = when {
+            has(chargedAgain) && nearest in setOf(UNKNOWN, REVIEW, CANCEL, PAID, SUBSCRIPTIONS) -> INQUIRY
+            has(priceRaised) && !has(chargedAgain) && nearest in setOf(UNKNOWN, INQUIRY, SUBSCRIPTIONS) -> INSIGHTS
+            has(saving) && !stops && nearest in amounts + setOf(UNKNOWN, CANCEL, PAID, UPCOMING) -> SAVINGS
+            has(dates) && !stops && !has(paid) && nearest in amounts + PAID -> UPCOMING
+            // 이미 낸 돈을 물었는데 이번 달 예정 금액이나 중복 결제를 답하면 틀린 답이다.
+            has(paid) && !stops && !has(problem) && !has(raised) && nearest in amounts + INQUIRY -> PAID
             else -> nearest
+        }
+        // "문구"는 문의 문구일 때만 아는 말이다.
+        if (has(wording) && intent !in setOf(INQUIRY, CANCEL, REVIEW)) return UNKNOWN
+        val evidence = when (intent) {
+            CANCEL -> stopping
+            INQUIRY -> problem
+            SAVINGS -> saving
+            INSIGHTS -> detected
+            PAID -> paid
+            else -> null
+        }
+        val charge = if (has(bills)) FIXED else SUBSCRIPTIONS
+        return when {
+            // "디즈니플러스 요금 알려줘"는 인상이나 감지를 말하지 않았으므로 등록한 요금을 묻는 말이다.
+            intent == INSIGHTS && !has(detected) && has(price) -> charge
+            intent != UNKNOWN && (evidence == null || has(evidence)) -> intent
+            // 대상이 분명하면 예문과 비슷하지 않아도 뜻을 정하는 낱말로 읽는다. 모르는 낱말이 섞이면 supportsScope가 막는다.
+            !named || has(problem) && !stops -> UNKNOWN
+            stops -> if (has(bills) || has(again)) UNKNOWN else CANCEL
+            has(raised) -> INSIGHTS
+            has(dates) && !has(paid) -> UPCOMING
+            has(paid) -> PAID
+            has(price) -> charge
+            else -> UNKNOWN
         }
     }
 
     private val chargedAgain = Regex("(해지|취소|끊)[가-힣]{0,10}(또|다시|재)[가-힣]{0,6}(청구|결제|빠져|나갔|나간)")
-    // 이미 낸 돈을 물었는데 이번 달 예정 합계를 답하면 틀린 답이다.
-    private val alreadyPaid = Regex("지금까지|이미|벌써|여태")
+    private val stopping = Regex("해지|취소|끊|중지|그만|탈퇴|정지")
+    private val saving = Regex("줄이|줄여|줄일|아끼|아낄|절약|절감|낮추|낮출|싸게|덜내")
+    private val dates = Regex("언제|며칠|날짜|(결제|납부|출금|이체)(일|날)|(나가는|빠지는)날")
+    private val paid = Regex("지금까지|이미|벌써|여태|썼|쓴|냈|낸|나갔|나간|빠졌|빠진|빠져나갔|완료|결제(한|된|했|됐)|납부(한|된|했|됐)")
+    private val wording = Regex("문구|문의|초안")
+    private val again = Regex("또|다시|재")
+    private val problem = Regex("또|다시|재결제|재청구|두번|중복|이중|문의|문구|환불|고객센터|추가결제|청구|해지|취소")
+    private val raised = Regex("올랐|올린|올렸|오른|올라|인상|비싸|비싼|늘었|늘어")
+    private val detected = Regex("올랐|올린|올렸|오른|올라|인상|비싸|비싼|늘었|늘어|감지|반복|정기결제|매달결제|후보|발견|자동으로찾|알림")
+    private val price = Regex("요금|가격|금액|비용|얼마|값")
+    private val bills = Regex("통신비|전기요금|보험료|고정비")
     private val priceRaised = Regex("(가격|요금|구독료|구독비)[가-힣]{0,6}(올랐|올린|올렸|오른|인상|비싸)")
 
     // A similar sentence is enough to suggest a topic, never to infer "all merchants".
     // Require every part of a financial question to be understood, even without spaces.
     fun supportsScope(question: String, names: List<String> = emptyList()): Boolean {
-        if (question.length > MAX_LENGTH) return false
+        if (question.length > MAX_LENGTH || splitsUnknownWord(question, scopeList, names)) return false
         val text = normalize(question, names)
         val covered = BooleanArray(text.length + 1)
         covered[0] = true
@@ -57,14 +101,57 @@ object IntentModel {
         return covered.last()
     }
 
-    private val scopeWords by lazy {
+    /**
+     * 글자를 이어 맞추면 "내과"는 내 + 과, "수도요금"은 수 + 도 + 요금이 된다. 띄어 쓴 어절이 한 글자 낱말 둘로 시작하면
+     * 모르는 이름으로 보고 전체 금액을 답하지 않는다. 붙여 쓴 문장에서는 자주 쓰는 이름만 따로 막는다.
+     */
+    fun splitsUnknownWord(question: String, known: Collection<String>, names: List<String> = emptyList()): Boolean =
+        question.lowercase().replace("+", "플러스").split(notLetter).any { word ->
+            hidden.containsMatchIn(word) || word.length >= 2 && word[0] in heads && !natural.containsMatchIn(word) &&
+                known.any { it.length == 1 && it[0] == word[1] } &&
+                known.none { it.length >= 2 && (word.startsWith(it) || it.startsWith(word) || word.startsWith(it, 1)) } &&
+                (names + services).none { word.startsWith(it) || it.startsWith(word) }
+        }
+
+    private val notLetter = Regex("[^\\p{L}\\p{Nd}]+")
+    private const val heads = "은는이가을를에도만의과와랑요죠지네음임냐니나다까로아어수일번게것거건곳데달돈값때내제총한두몇더또왜할볼쓴낸해후써"
+    private val natural = Regex("^([돈것거건곳데달번일값때][은는이가을를에도만로]|[내제총한두몇이쓴낸할볼][돈것거건곳달번일값게]|[나저][는도만])")
+    private val hidden = Regex("내과|내의|과일(?!반)|만두|요가(?!장|입)|게임|수도|다과|다도|도수|왜건|아이(?!클라우드|폰)")
+
+    /** "전기세"나 "넷플"처럼 화면 이름과 다르게 부르는 말을 화면 이름으로 바꾼다. */
+    fun everyday(question: String): String = spoken.fold(question.lowercase()) { text, (pattern, name) -> pattern.replace(text, name) }
+
+    private val spoken = listOf(
+        "전기\\s*(세(?!탁)|료)" to "전기요금",
+        "(?<!아이)(핸드폰|휴대폰|휴대전화|스마트폰|폰|통신)\\s*(통신)?\\s*(요금제?|비용|비(?!교|싸|용))" to "통신비",
+        "보험\\s*비(?!교|싸|용)" to "보험료",
+        "넷플(?!릭스)" to "넷플릭스",
+        "디플(?!레)" to "디즈니플러스",
+        "유튭" to "유튜브",
+        "챗\\s*지피티|(?<!챗)지피티" to "챗gpt",
+        "멤버쉽" to "멤버십",
+        "(?<!쿠팡)(?<!쿠팡\\s)와우\\s*(멤버십|회원)" to "쿠팡와우",
+        "네플\\s*멤(버십)?|네이버\\s*멤버십" to "네이버플러스멤버십",
+        "(오피스|(?<![a-z])m)\\s*365" to "microsoft365",
+        "(아이클라우드|icloud)(?!\\s*(\\+|플러스|plus))" to "아이클라우드플러스",
+        "밀리(?=\\s*(구독|요금|해지|결제|언제|얼마))" to "밀리의서재",
+    ).map { (pattern, name) -> Regex(pattern) to name }
+
+    private val scopeWords by lazy { scopeList.groupBy { it.first() } }
+    private val scopeList by lazy {
         val words = examples().filterKeys { it != UNKNOWN && it != HELP }.values.flatten().flatMap { it.split(' ') }
         val variants = listOf(
             "은", "는", "이", "가", "을", "를", "에", "에서", "만", "의", "도", "랑", "과", "와", "요", "죠", "지",
             "지난달", "이달", "전체", "모든", "모두", "제가", "좀", "있을까", "있나요", "돼", "거야", "변동",
+            "요금제", "비용", "내고", "얼마씩", "아끼려면", "낮추는", "낮추려면", "하지", "며칠에", "며칠", "납부일", "비싸졌어", "맞아", "벌써",
+            "냈나", "나갔나", "결제됐나", "있었어", "끊어", "끊으려면", "그만", "쓰고", "싶은데", "저번달", "전월",
+            "값", "얼마짜리", "나왔", "나와", "나온", "빠졌", "빠진", "빠지는", "빠지", "나갈", "냈", "나갔", "올랐", "비싸진", "비싸졌", "올린",
+            "날짜", "날은", "날이", "나가는날", "빠지는날", "자동이체", "되나요", "되지", "돼요", "어케", "해야돼", "하는", "끊는", "쓸래", "어디서", "어디",
+            "메뉴", "덜", "내는", "싸게", "쓰는", "볼", "없나", "없을까", "줄일", "아낄", "방법", "맞나", "맞지", "아냐", "납부", "이번달치", "주십시오",
+            "니", "냐", "나", "네", "음", "임", "어", "네요", "나요", "더라", "더라고", "였더라", "였지", "였음", "인가", "인데", "에요", "예요", "거예요", "거에요", "거임", "건가",
             "남았어", "취소하나요", "해야", "청구", "만들어줘", "전기요금", "얼마지", "얼마인가요", "알려줄래",
         )
-        (words + variants + endings).distinct().groupBy { it.first() }
+        (words + variants + endings).distinct()
     }
 
     // 정보 안내 범위를 벗어나는 실행 요청과 투자 판단은 유사도가 높아도 답변하지 않는다.
@@ -75,15 +162,19 @@ object IntentModel {
         "취소좀해", "환불해", "환불받아줘", "결제해줘", "결제해주", "내줘", "삭제해", "바꿔줘",
         "해지시켜", "취소시켜", "신청해줘", "비밀번호", "계좌번호", "잔액", "환율", "작년",
         "예금", "적금", "월급", "날씨", "자동해지해", "환불시켜", "환불신청해", "결제막아", "차단해줘",
-        "켜줘", "꺼줘", "켜주세요", "꺼주세요", "활성화해", "중지해", "차단해주", "허용해줘",
+        "라고답", "규칙", "켜줘", "꺼줘", "켜주세요", "꺼주세요", "활성화해", "중지해", "차단해주", "허용해줘",
     )
 
     fun compactQuery(raw: String) = raw.lowercase().replace("+", "플러스").filter { it.isLetterOrDigit() }
 
-    private fun normalize(raw: String, names: List<String> = emptyList()): String {
+    private fun trimmed(raw: String): String {
         val compact = compactQuery(raw)
-        val stem = endings.firstOrNull { compact.endsWith(it) && compact.length >= it.length + 2 }
+        return endings.firstOrNull { compact.endsWith(it) && compact.length >= it.length + 2 }
             ?.let { compact.removeSuffix(it) } ?: compact
+    }
+
+    private fun normalize(raw: String, names: List<String> = emptyList()): String {
+        val stem = trimmed(raw)
         // 서비스와 질문 주제를 분리한다. 예컨대 ‘넷플릭스’만 입력하면 의도를 추측하지 않는다.
         val known = if (names.isEmpty()) services else names.map(::compactQuery).sortedByDescending { it.length } + services
         return known.fold(stem) { text, name -> text.replace(name, "") }

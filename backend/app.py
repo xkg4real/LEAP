@@ -1,0 +1,125 @@
+"""The only server LEAP needs: a question sentence in, three routing codes out.
+
+It cannot receive an amount, a payment or a ledger, because the request has no field for one. The
+question lives in memory for one request. Nothing here writes it to a log, a file or the database.
+"""
+import json
+import logging
+import re
+import time
+from datetime import datetime, timedelta, timezone
+from functools import partial
+
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from ml import routing, vendors
+
+from .limits import Ledger, micros
+from .sessions import TTL, Refused, Sessions
+
+MAX_BODY = 24 * 1024  # A Play Integrity token is several kilobytes. A question is far smaller.
+KST = timezone(timedelta(hours=9))
+VENDOR_SECONDS = 4
+log = logging.getLogger("leap.backend")
+
+# The phone blocks these first. A modified client must not turn this server into a way out for them.
+_private = re.compile(r"[0-9](?:[-. ]?[0-9]){3,}|@|://")
+
+
+class SessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    install: str = Field(pattern=r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+    integrity: str = Field(min_length=1, max_length=20_000)
+
+
+class Question(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    question: str = Field(min_length=1, max_length=200)
+
+
+def problem(status: int, code: str) -> JSONResponse:
+    return JSONResponse({"code": code}, status)
+
+
+def ceiling(model: vendors.Model, question: str) -> int:
+    # UTF-8 bytes are more than any tokenizer produces for this text. 1,000 covers schema overhead.
+    size = len((routing.PROMPT + question + json.dumps(routing.SCHEMA)).encode())
+    return micros(model.cost(size + 1000, vendors.MAX_OUTPUT))
+
+
+def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendors.Model, str]], verify,
+               monthly_usd: float, daily: int = 20, ask=None, now=time.time) -> FastAPI:
+    """[engines] are tried in order. [verify] raises Refused unless the install is genuine."""
+    ask = ask or partial(vendors.ask, send=partial(vendors.https, timeout=VENDOR_SECONDS), attempts=1)
+    cap = micros(monthly_usd)
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_request, _error):
+        return problem(422, "invalid")  # The default body repeats the input.
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        length = request.headers.get("content-length", "")
+        if request.method == "POST" and not length.isdecimal():
+            return problem(411, "invalid")
+        if length.isdecimal() and int(length) > MAX_BODY:
+            return problem(413, "invalid")
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.post("/v1/session")
+    def session(body: SessionRequest):
+        try:
+            verify(body.integrity, body.install)
+        except Refused:
+            log.info("session refused")
+            return problem(403, "refused")
+        return {"token": sessions.issue(body.install, now()), "expires_in": TTL}
+
+    # Plain functions run in worker threads, so a slow vendor does not block other requests.
+    @app.post("/v1/route")
+    def route(body: Question, request: Request) -> Response:
+        scheme, _, token = request.headers.get("authorization", "").partition(" ")
+        install = sessions.install(token, now()) if scheme == "Bearer" else None
+        if install is None:
+            return problem(401, "session")
+        question = body.question.strip()
+        if not question or _private.search(question):
+            return problem(422, "invalid")
+        today = datetime.fromtimestamp(now(), KST)
+        if not ledger.take(install, today.strftime("%Y-%m-%d"), daily):
+            return problem(429, "daily_limit")
+        month = today.strftime("%Y-%m")
+        for model, key in engines:
+            reserved = ceiling(model, question)
+            if not ledger.reserve(month, reserved, cap):
+                log.warning("monthly cap reached")
+                break
+            try:
+                answer, seconds = ask(model, key, routing.PROMPT, question, routing.SCHEMA)
+            except vendors.VendorError as error:
+                # Keep the reservation when the vendor may have charged for the failed request.
+                if not error.billed:
+                    ledger.settle(month, reserved, 0)
+                log.warning("route failed model=%s reason=%s", model.key, error)
+                continue
+            ledger.settle(month, reserved, micros(model.cost(answer.tokens_in, answer.tokens_out)))
+            try:
+                codes = routing.parse(answer.text)
+            except (ValueError, TypeError):
+                log.warning("route failed model=%s reason=format", model.key)
+                continue
+            log.info("route ok model=%s ms=%d", model.key, seconds * 1000)
+            return JSONResponse(dict(zip(routing.FIELDS, codes)))
+        return problem(503, "unavailable")
+
+    return app

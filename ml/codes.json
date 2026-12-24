@@ -1,0 +1,53 @@
+{
+ "intent": [
+  "TOTAL",
+  "PAID",
+  "UPCOMING",
+  "SUBSCRIPTIONS",
+  "FIXED",
+  "REVIEW",
+  "CANCEL",
+  "INQUIRY",
+  "INSIGHTS",
+  "SAVINGS",
+  "COMPARE_TOTAL",
+  "COMPARE_SUBSCRIPTIONS",
+  "COMPARE_FIXED",
+  "BREAKDOWN",
+  "TOP_PLACES",
+  "HELP",
+  "UNSUPPORTED"
+ ],
+ "service": [
+  "chatgpt",
+  "claude",
+  "youtube",
+  "netflix",
+  "spotify",
+  "tving",
+  "wavve",
+  "watcha",
+  "disney",
+  "laftel",
+  "wow",
+  "naverplus",
+  "melon",
+  "millie",
+  "googleone",
+  "icloud",
+  "applemusic",
+  "microsoft365",
+  "mobile",
+  "power",
+  "insurance",
+  "other",
+  "none"
+ ],
+ "period": [
+  "today",
+  "this_month",
+  "last_month",
+  "other",
+  "none"
+ ]
+}

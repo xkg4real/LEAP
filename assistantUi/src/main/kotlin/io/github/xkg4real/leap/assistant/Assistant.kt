@@ -82,6 +82,8 @@ internal data class Reply(
     val inquiry: InquiryDraft? = null,
     val usesDetection: Boolean = link is AssistantLink.Detection,
     val plan: MonthlyPlan? = null,
+    /** 질문의 뜻이나 대상을 알아보지 못한 답. 지원하지 않는 기간처럼 뜻을 알고 거절한 답은 true다. */
+    val understood: Boolean = true,
 ) {
     val draft: String? get() = inquiry?.original
 }
@@ -145,6 +147,16 @@ internal class Assistant(
     internal fun everyday(question: String) =
         if (names.spoken.any { it in IntentModel.compactQuery(question) }) question else IntentModel.everyday(question)
 
+    /**
+     * 기기 밖으로 보내도 되는 문장인지. 사용자가 직접 붙인 이름이 들어 있으면 보내지 않는다. 바깥에서는 그 이름의 뜻도 알 수 없다.
+     * 보내기 전에 문장을 그대로 보여 주고 한 번씩 허락받는 절차는 화면이 맡는다.
+     */
+    internal fun maySend(question: String): Boolean {
+        val text = IntentModel.compactQuery(question)
+        return !demo && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
+            (names.spoken + bankPlans.map { IntentModel.compactQuery(it.label) }).none { it.isNotEmpty() && it in text }
+    }
+
     fun answer(asked: String): Reply {
         if (asked.length > IntentModel.MAX_LENGTH) return Reply("질문이 너무 길어요", "질문을 짧게 적어 주세요.")
         if (PrivateInput.mayContainSecret(asked)) return Reply("민감한 정보는 입력하지 마세요",
@@ -193,7 +205,7 @@ internal class Assistant(
         }
         if (intent != QuestionIntent.UNKNOWN && intent != QuestionIntent.HELP) {
             if (!IntentModel.supportsScope(question, names.spoken)) return Reply("조회할 대상을 확인하지 못했어요",
-                "지원하는 서비스 이름이나 고정비 항목을 확인해 주세요. 전체 금액은 ‘이번 달 정기지출 합계’로 물어보세요.")
+                "지원하는 서비스 이름이나 고정비 항목을 확인해 주세요. 전체 금액은 ‘이번 달 정기지출 합계’로 물어보세요.", understood = false)
             if (own.names.isNotEmpty() && intent == QuestionIntent.CANCEL) return Reply("결제처에서 해지 방법을 확인해 주세요",
                 "직접 추가한 항목은 해지 안내가 없어요. 영수증에 적힌 결제처에 문의해 주세요.", AssistantLink.Subscriptions)
             if (own.names.isNotEmpty() && !detection && intent in listOf(QuestionIntent.INQUIRY, QuestionIntent.REVIEW)) {
@@ -223,7 +235,7 @@ internal class Assistant(
             QuestionIntent.INSIGHTS -> Reply("감지 내역은 내 기록에서 확인할 수 있어요",
                 "저장한 결제 알림으로 가격 인상이나 정기결제 후보를 찾아요. 실제 내역은 명세서에서 확인해 주세요.")
             QuestionIntent.UNKNOWN -> Reply("그 질문은 답하기 어려워요",
-                "구독과 이번 달 결제·입출금 일정을 안내해요. 실제 거래나 계좌 잔액은 은행에서 확인해 주세요.")
+                "구독과 이번 달 결제·입출금 일정을 안내해요. 실제 거래나 계좌 잔액은 은행에서 확인해 주세요.", understood = false)
             QuestionIntent.CANCEL -> if (service == null) {
                 Reply("어떤 구독인지 선택해 주세요", "영수증에서 결제처를 확인하면 해지할 곳을 찾을 수 있어요.", AssistantLink.Services)
             } else {

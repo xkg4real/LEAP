@@ -175,9 +175,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None  # A redirect must not carry the key to another host.
 
 
-def https(url: str, headers: dict, body: bytes) -> bytes:
+def https(url: str, headers: dict, body: bytes, timeout: float = 60) -> bytes:
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    with urllib.request.build_opener(_NoRedirect).open(request, timeout=60) as response:
+    with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout) as response:
         data = response.read(MAX_BODY + 1)
     if len(data) > MAX_BODY:
         raise VendorError("응답이 너무 큼", billed=True)
@@ -200,11 +200,11 @@ def error_code(error: urllib.error.HTTPError) -> str:
 
 
 def ask(model: Model, key: str, system: str, question: str, schema: dict, *,
-        send=https, sleep=time.sleep) -> tuple[Answer, float]:
+        send=https, sleep=time.sleep, attempts: int = 3) -> tuple[Answer, float]:
     """Return the answer and the seconds taken by the successful attempt."""
     headers = {"Content-Type": "application/json", "User-Agent": "routing-eval/1", **model.headers(key)}
     body = json.dumps(model.body(system, question, schema), ensure_ascii=False).encode()
-    for attempt in range(3):
+    for attempt in range(attempts):
         started = time.perf_counter()
         try:
             data = json.loads(send(model.url, headers, body))
@@ -214,7 +214,7 @@ def ask(model: Model, key: str, system: str, question: str, schema: dict, *,
             detail = error_code(error)
             error.close()
             detail = f" [{detail}]" if detail else ""
-            if error.code in RETRY and attempt < 2:
+            if error.code in RETRY and attempt < attempts - 1:
                 wait = error.headers.get("Retry-After", "") if error.headers else ""
                 sleep(min(int(wait), 30) if wait.isdigit() else 2 * 3 ** attempt)
                 continue

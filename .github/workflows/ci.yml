@@ -93,6 +93,10 @@ jobs:
       - name: 안드로이드 디버그·체험판 빌드
         run: ./gradlew :androidApp:assembleDebug :androidApp:assemblePreview :androidApp:lintPreview :assistantUi:lintDebug :aiGate:lintDebug
 
+      # 스토어용 앱은 서명하지 않고 만들어 검사만 한다. 서명 키는 이 저장소와 CI에 두지 않는다.
+      - name: 스토어용 앱 빌드
+        run: ./gradlew :androidApp:bundleRelease :androidApp:assembleRelease
+
       - name: AI Lab 빌드 및 USB 경로 모의 시험
         run: |
           export LEAP_TEST_PYTHON="$(command -v python)"
@@ -109,12 +113,20 @@ jobs:
           shopt -s nullglob
           debug=(androidApp/build/outputs/apk/debug/*.apk)
           preview=(androidApp/build/outputs/apk/preview/*.apk)
-          if [ "${#debug[@]}" -eq 0 ] || [ "${#preview[@]}" -eq 0 ]; then
-            echo "::error::디버그 또는 체험판 APK를 찾지 못했습니다."
+          release=(androidApp/build/outputs/apk/release/*-unsigned.apk)
+          if [ "${#debug[@]}" -eq 0 ] || [ "${#preview[@]}" -eq 0 ] || [ "${#release[@]}" -ne 1 ]; then
+            echo "::error::디버그, 체험판 또는 스토어용 APK를 찾지 못했습니다."
             exit 1
           fi
           build_tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)
-          for apk in "${debug[@]}" "${preview[@]}"; do
+          # 스토어용 앱은 체험판과 식별자와 이름만 다르고 권한이 같아야 합니다.
+          rights() { "${build_tools}aapt2" dump permissions "$1" | sed 's/io[.]github[.]xkg4real[.]leap[.]preview/io.github.xkg4real.leap/g' | LC_ALL=C sort; }
+          diff <(rights "${preview[0]}") <(rights "${release[0]}")
+          "${build_tools}aapt2" dump permissions "${release[0]}" | grep -Fxq "package: io.github.xkg4real.leap"
+          test "$("${build_tools}aapt2" dump badging "${release[0]}" | grep -Ec "application-debuggable|application-label:'LEAP 체험판'")" = 0
+          bundle=(androidApp/build/outputs/bundle/release/*.aab)
+          test "${#bundle[@]}" -eq 1
+          for apk in "${debug[@]}" "${preview[@]}" "${release[@]}"; do
             echo "검사: $apk"
             # 도구가 실패하면 여기서 단계가 실패합니다.
             permissions=$("${build_tools}aapt2" dump permissions "$apk")
@@ -164,7 +176,7 @@ jobs:
             fi
           done
           # 사용자용 앱에는 자동 감지 리스너만 허용하며 문자 권한과 수집 시험 도구를 허용하지 않습니다.
-          for apk in "${preview[@]}" "${online[@]}"; do
+          for apk in "${preview[@]}" "${release[@]}" "${online[@]}"; do
             permissions=$("${build_tools}aapt2" dump permissions "$apk")
             if grep -Eq '(^|[^A-Za-z0-9_.])android[.]permission[.](READ_SMS|WRITE_SMS|RECEIVE_SMS|SEND_SMS|RECEIVE_MMS|RECEIVE_WAP_PUSH)([^A-Za-z0-9_.]|$)' <<< "$permissions"; then
               echo "::error::사용자용 앱에 문자 관련 권한이 들어 있습니다: $apk"
@@ -189,7 +201,7 @@ jobs:
           done
 
           # 매니페스트에서만 숨기고 APK에 수집·내보내기 구현이 남는 경우도 잡는다.
-          python3 - "${preview[@]}" "${online[@]}" <<'PYTHON'
+          python3 - "${preview[@]}" "${release[@]}" "${online[@]}" <<'PYTHON'
           import re
           import sys
           import zipfile
@@ -218,7 +230,7 @@ jobs:
           PYTHON
 
           # 네트워크로 나가는 aiGate와 Play Integrity는 1.0의 출시 조건을 모두 갖추기 전까지 배포하는 APK에 넣지 않습니다.
-          python3 - "${debug[@]}" "${preview[@]}" "${lab[@]}" <<'PYTHON'
+          python3 - "${debug[@]}" "${preview[@]}" "${release[@]}" "${lab[@]}" <<'PYTHON'
           import re
           import sys
           import zipfile

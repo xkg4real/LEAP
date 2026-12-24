@@ -314,6 +314,7 @@ private fun BenefitDetails(c: Concept) {
 
 @Composable
 private fun More(c: Concept) {
+    val synthetic = LocalContext.current.applicationContext is SyntheticDemo
     Title("내 정보와 설정", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     Gap(6)
     Panel(top = 10) {
@@ -321,7 +322,6 @@ private fun More(c: Concept) {
             LineItem("내 기록으로 돌아가기", "예시 모드 종료", icon = "home", accent = true) { c.resumeLive() }
         }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
-        val synthetic = LocalContext.current.applicationContext is SyntheticDemo
         if (synthetic) {
             LineItem("AI 모델 체험", "가상 월급과 구독료로 질문하기", icon = "income") { c.open(Page.AI_DEMO) }
         }
@@ -349,6 +349,8 @@ private fun More(c: Concept) {
                 c.open(Page.SOURCES)
             }
         }
+        // AI Lab은 예시만 다루므로 실제 기록이 든 백업을 열지 않는다.
+        if (!c.state.demo && !synthetic) LineItem("데이터 관리", "백업, 되살리기, 모두 지우기", icon = "folder") { c.open(Page.DATA) }
         LineItem("개인정보 보호", icon = "shield") { c.open(Page.PRIVACY) }
     }
     Gap(12)
@@ -543,7 +545,8 @@ private fun Privacy(c: Concept) {
         Gap(20)
         Section("기록 삭제")
         Gap(8)
-        Note("기록을 열어 개별 삭제할 수 있어요. 앱을 삭제하면 저장한 기록을 복원할 수 없어요.")
+        Note("기록을 열어 하나씩 지우거나 한 번에 모두 지울 수 있어요. 앱을 삭제하면 직접 만든 백업 파일이 없는 한 되살릴 수 없어요.")
+        if (!synthetic) LineItem("데이터 관리", icon = "folder") { c.open(Page.DATA) }
         // AI Lab은 처리방침의 적용 범위가 아니다. 위의 안내가 이 앱에서 나가는 정보를 모두 알린다.
         if (!synthetic) {
             Gap(20)

@@ -24,7 +24,7 @@ android {
     compileSdk = libs.versions.androidCompileSdk.get().toInt()
 
     defaultConfig {
-        // 가칭입니다. Play에 처음 올린 뒤에는 바꿀 수 없으니 그 전에 확정합니다.
+        // Play에 처음 올린 뒤에는 바꿀 수 없습니다. 앱 이름은 LEAP으로 확정했습니다.
         applicationId = "io.github.xkg4real.leap"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
@@ -48,8 +48,28 @@ android {
         }
     }
 
+    // 스토어에 올릴 때 쓰는 업로드 키. 파일과 암호는 저장소에 두지 않고 환경 변수로만 받는다 (docs/release.md).
+    // 값이 없으면 서명하지 않은 파일이 나온다. CI는 서명하지 않은 채로 만들어 검사만 한다.
+    val uploadKey = System.getenv("LEAP_UPLOAD_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { path ->
+        fun secret(name: String) = requireNotNull(System.getenv(name)?.takeIf { it.isNotEmpty() }) { "$name 환경 변수가 필요합니다." }
+        val blank = listOf("docs/privacy-policy.md").filter { "【" in rootProject.file(it).readText() }
+        require(blank.isEmpty()) { "처리방침에 빈칸이 남아 있어 스토어에 올릴 파일을 서명할 수 없습니다: $blank" }
+        signingConfigs.create("upload") {
+            storeFile = file(path)
+            storePassword = secret("LEAP_UPLOAD_STORE_PASSWORD")
+            keyAlias = secret("LEAP_UPLOAD_KEY_ALIAS")
+            keyPassword = secret("LEAP_UPLOAD_KEY_PASSWORD")
+        }
+    }
+
     // 수집 시험 앱의 기록을 보호하기 위해 별도 식별자로 설치한다.
     buildTypes {
+        // 스토어에 올리는 앱. 체험판과 코드와 권한이 같고 식별자와 서명만 다르다.
+        // 코드를 줄이면 시험한 체험판과 다른 코드가 나가므로 실기기로 확인하기 전에는 켜지 않는다.
+        release {
+            isMinifyEnabled = false
+            signingConfig = uploadKey
+        }
         // Only this separately installed variant contains the Mistral HTTPS and USB demo transports.
         create("lab") {
             applicationIdSuffix = ".lab"

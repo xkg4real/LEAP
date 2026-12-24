@@ -83,6 +83,7 @@ private fun AssistantLink.label() = when (this) {
     is AssistantLink.CheckSchedule -> "점검 일정 열기"
     AssistantLink.BankPlans -> "입출금 일정 보기"
     AssistantLink.Goals -> "목표 보기"
+    AssistantLink.Assets -> "자산 보기"
     AssistantLink.Compare -> "지난달과 비교 보기"
     AssistantLink.Subscriptions -> "구독 보기"
     AssistantLink.Fixed -> "고정비 보기"
@@ -123,11 +124,12 @@ fun AssistantScreen(
     openPlan: Boolean = false,
     receipts: List<Payment> = emptyList(),
     router: QuestionRouter? = null,
+    assets: List<AssetBalance> = emptyList(),
 ) {
     val conversation = session ?: remember { AssistantSession() }
     var selected by remember(initialScope) { mutableStateOf(initialScope) }
-    val context = remember(selected, records, samples, signals, access, hiddenSignals, bankPlans, goalContext, receipts) {
-        AssistantContext(AssistantScope.from(selected), records, samples, signals, access, hiddenSignals, bankPlans, goalContext, receipts)
+    val context = remember(selected, records, samples, signals, access, hiddenSignals, bankPlans, goalContext, receipts, assets) {
+        AssistantContext(AssistantScope.from(selected), records, samples, signals, access, hiddenSignals, bankPlans, goalContext, receipts, assets)
     }
     val localCheck by produceState<Boolean?>(null) {
         value = withContext(Dispatchers.Default) { localAssistantCheck() }
@@ -141,7 +143,7 @@ fun AssistantScreen(
     var generation by remember { mutableIntStateOf(0) }
     // A new receipt must not erase a question in progress. Each send captures the
     // latest engine. Clearing, changing modes or replacing the ledger resets the chat.
-    key(conversation, selected, context.records, today, context.samples, demo, context.plans, context.goal, generation) {
+    key(conversation, selected, context.records, today, context.samples, demo, context.plans, context.goal, context.assets, generation) {
         var topic by remember { mutableStateOf(conversation.current(selected, today, demo)) }
         var editing by remember { mutableStateOf<Turn?>(null) }
         var input by remember { mutableStateOf("") }
@@ -457,6 +459,7 @@ private fun Welcome(
         if (hasBankPlans) add(Mark.Calendar to BANK_QUESTION)
         if (comparePay) add(Mark.Chart to PAY_QUESTION)
         if (spending && !demo) add(Mark.Chart to PLAN_QUESTION)
+        if (context.assets.isNotEmpty()) add(Mark.Wallet to ASSET_QUESTION)
         if (spending && context.receipts.isNotEmpty()) add(Mark.Chart to COMPARE_QUESTION)
         if (hasSignals || (spending && !demo)) add(Mark.Chart to "지출을 줄이려면?")
         if (spending) {
@@ -472,6 +475,7 @@ private fun Welcome(
         Text(when {
             topic != null -> "${topic.label},"
             context.scope == AssistantScope.SAVINGS -> "적금 납입 일정 ${context.plans.size}건,"
+            context.scope == AssistantScope.ASSET && context.assets.isNotEmpty() -> "직접 적은 자산 ${context.assets.size}개,"
             context.scope == AssistantScope.ASSET -> "CMA 이체 일정 ${context.plans.size}건,"
             context.scope == AssistantScope.BANK -> "이번 달 수입·이체 일정,"
             context.scope == AssistantScope.GOAL -> "선택한 목표에 대해"

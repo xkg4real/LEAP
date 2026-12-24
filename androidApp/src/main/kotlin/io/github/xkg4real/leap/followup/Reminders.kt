@@ -19,6 +19,8 @@ import io.github.xkg4real.leap.R
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.Holding
+import io.github.xkg4real.leap.concept.MATURITY_LEAD
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
@@ -65,26 +67,26 @@ object Reminders {
     internal fun refresh(context: Context, now: Long = System.currentTimeMillis()): Boolean {
         if (!enabled(context)) return sync(context, emptyList())
         val ledger = FollowUpStore.read(context)
-        return sync(context, ledger.records, ledger.expenses, ledger.bankPlans, ledger.tasks, now)
+        return sync(context, ledger.records, ledger.expenses, ledger.bankPlans, ledger.tasks, ledger.holdings, now)
     }
 
     /** 저장이 끝난 뒤 호출한다. 알림이 막혔거나 예약에 실패해도 저장한 기록은 유지한다. */
     @Synchronized
     fun sync(context: Context, items: List<FollowUp>): Boolean =
-        sync(context, items, emptyList(), emptyList(), emptyList(), System.currentTimeMillis())
+        sync(context, items, emptyList(), emptyList(), emptyList(), emptyList(), System.currentTimeMillis())
 
     private fun sync(
         context: Context, items: List<FollowUp>, expenses: List<Expense>, bankPlans: List<BankPlan>,
-        tasks: List<CheckTask>, now: Long,
+        tasks: List<CheckTask>, holdings: List<Holding>, now: Long,
     ): Boolean = try {
-        reconcile(context, items, expenses, bankPlans, tasks, now)
+        reconcile(context, items, expenses, bankPlans, tasks, holdings, now)
     } catch (_: Exception) {
         false
     }
 
     private fun reconcile(
         context: Context, items: List<FollowUp>, expenses: List<Expense>, bankPlans: List<BankPlan>,
-        tasks: List<CheckTask>, now: Long,
+        tasks: List<CheckTask>, holdings: List<Holding>, now: Long,
     ): Boolean {
         val notifications = context.getSystemService(NotificationManager::class.java) ?: return false
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return false
@@ -96,7 +98,8 @@ object Reminders {
         val recurring = if (active) expenses.filter { it.remind && it.nextCharge(today) != null } else emptyList()
         val plans = if (active) bankPlans.filter { it.remind } else emptyList()
         val checks = if (active) tasks.filter { it.remind && !it.done } else emptyList()
-        val hasReminders = pending.isNotEmpty() || recurring.isNotEmpty() || plans.isNotEmpty() || checks.isNotEmpty()
+        val maturing = if (active) holdings.filter { it.remind && it.amount > 0 && it.maturity!! >= today.toEpochDay() } else emptyList()
+        val hasReminders = maturing.isNotEmpty() || pending.isNotEmpty() || recurring.isNotEmpty() || plans.isNotEmpty() || checks.isNotEmpty()
         val canNotify = hasReminders && allowed(context)
         fun LocalDate.atNine() = atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
         val due = mutableSetOf<String>()
@@ -156,6 +159,17 @@ object Reminders {
                 if (warning.atNine() > now) next = minOf(next, warning.atNine())
                 else if (today < date) {
                     due.add(deliveryKey("expense:${item.id}:before:${date.toEpochDay()}"))
+                    hasDueMonthly = true
+                }
+            }
+        }
+        for (item in maturing) {
+            val end = LocalDate.ofEpochDay(item.maturity!!)
+            // 만기 뒤에는 이자가 줄어들 수 있다. 갈아탈 곳을 알아볼 시간을 두고 한 번, 당일에 한 번 알린다.
+            for ((date, suffix) in listOf(end.minusDays(MATURITY_LEAD) to ":before", end to "")) {
+                if (date.atNine() > now) next = minOf(next, date.atNine())
+                else if (date == end || today < end) {
+                    due.add(deliveryKey("asset:${item.id}:${item.maturity}$suffix"))
                     hasDueMonthly = true
                 }
             }

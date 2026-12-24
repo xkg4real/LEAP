@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.assistant.PrivateInput
 import io.github.xkg4real.leap.assistant.SampleCharge
@@ -177,6 +178,7 @@ internal data class ConceptUiState(
     val tasks: List<CheckTask> = emptyList(),
     val spaces: List<CustomSpace> = emptyList(),
     val ideaPauses: Map<String, Long> = emptyMap(),
+    val holdings: List<Holding> = emptyList(),
 ) {
     private val date = LocalDate.ofEpochDay(today)
     // 원장에는 제외한 일정과 원래 알림 선택도 남긴다. 해지 기록만으로 일정을 바꾸지 않는다.
@@ -200,10 +202,15 @@ internal data class ConceptUiState(
     val paid = thisMonth.filter { it.day < dayOfMonth || demo && it.day == dayOfMonth }.wonTotal()
     val bankToday = bankPlans.filter { it.day.coerceAtMost(date.lengthOfMonth()) == date.dayOfMonth &&
         it.checkedMonth != currentMonth.toString() }
+    /** What the assistant may read. An account closed this month still explains the change. */
+    val balances = holdings.map { it.balance(date) }.filter { it.amount > 0 || (it.before ?: 0) > 0 }
+    /** Balances with a maturity date in the coming week, nearest first. */
+    val maturing = holdings.filter { it.endsSoon(today) }.sortedBy { it.maturity }
     val hasReminder = reminders && (
         tasks.any { !it.done && it.remind && it.nextDue(today) <= today } ||
         bankToday.any { it.remind } ||
         records.any { it.remind && it.stage(today) == Stage.DUE } ||
+            maturing.any { it.remind } ||
             !demo && (thisMonth.any { it.remind && it.day == dayOfMonth } || renewals.any { it.first.remind })
         )
     val planned = total - paid
@@ -239,6 +246,17 @@ private object Examples {
     private val trip = Goal("trip", "가족 여행", GoalKind.COMBINED, 1_250_000,
         month, month.plusMonths(3), setOf("savings", "cma")).reconcile(month, tripPlans)
 
+    private fun months(vararg amounts: Long) =
+        amounts.reversed().mapIndexed { back, amount -> month.minusMonths(back.toLong()) to amount }.toMap()
+    private val holdings = listOf(
+        Holding("deposit", AssetKind.DEPOSIT, "정기예금", months(5_000_000, 5_000_000, 5_000_000, 5_000_000, 5_000_000, 5_000_000), today - 1,
+            LocalDate.of(2027, 1, 15).toEpochDay()),
+        Holding("fund", AssetKind.SAVINGS, "여행 적금", months(500_000, 1_000_000, 1_500_000, 2_000_000, 2_500_000, 3_000_000), today - 1,
+            LocalDate.of(2027, 6, 30).toEpochDay()),
+        Holding("wallet", AssetKind.CMA, "비상금 CMA", months(1_400_000, 1_700_000, 2_000_000, 1_600_000, 1_900_000, 2_200_000), today - 1),
+        Holding("loan", AssetKind.LOAN, "학자금 대출", months(3_000_000, 2_800_000, 2_600_000, 2_400_000, 2_200_000, 2_000_000), today - 1),
+    )
+
     fun load(scenario: Scenario) = ConceptUiState(
         scenario = scenario,
         today = today,
@@ -253,6 +271,7 @@ private object Examples {
         },
         bankPlans = if (scenario == Scenario.TRIP) tripPlans else emptyList(),
         goals = if (scenario == Scenario.TRIP) listOf(trip) else emptyList(),
+        holdings = if (scenario == Scenario.TRIP) holdings else emptyList(),
         exampleDetection = when (scenario) {
             Scenario.DETECTION -> detectionExample(today)
             Scenario.BANK -> bankExample(today)
@@ -340,7 +359,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                 val loaded = withContext(Dispatchers.IO) {
                     val ledger = FollowUpStore.read(context)
                     liveState().copy(records = ledger.records, expenses = ledger.expenses, bankPlans = ledger.bankPlans, goals = ledger.goals,
-                        tasks = ledger.tasks, spaces = ledger.spaces, ideaPauses = ledger.ideaPauses,
+                        tasks = ledger.tasks, spaces = ledger.spaces, ideaPauses = ledger.ideaPauses, holdings = ledger.holdings,
                         reminders = Reminders.enabled(context))
                 }
                 state = loaded.copy(mode = state.mode)
@@ -386,7 +405,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         if (next != state) state = next.copy(log = (listOf(event) + state.log).take(50))
     }
 
-    private fun ConceptUiState.ledger() = Ledger(records, expenses, bankPlans, goals, tasks, spaces, ideaPauses)
+    private fun ConceptUiState.ledger() = Ledger(records, expenses, bankPlans, goals, tasks, spaces, ideaPauses, holdings)
 
     // Do not navigate, announce success or publish AI input before the atomic write completes.
     private fun commit(next: ConceptUiState, event: String, done: () -> Unit) {
@@ -440,6 +459,22 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     fun deleteSpace(id: String, done: () -> Unit) =
         commit(state.copy(spaces = state.spaces.filterNot { it.id == id }), "맞춤 공간 삭제", done)
+
+    fun saveHolding(item: Holding, done: () -> Unit) {
+        val others = state.holdings.filterNot { it.id == item.id }
+        if (others.any { it.name == item.name }) {
+            error = "같은 이름의 자산이 있어요. 구분할 이름을 붙여 주세요."
+            return
+        }
+        if (others.size >= MAX_HOLDINGS) {
+            error = "자산은 ${MAX_HOLDINGS}개까지 적을 수 있어요."
+            return
+        }
+        commit(state.copy(holdings = (others + item).sortedWith(compareBy({ it.kind }, { -it.amount }))), "자산 저장", done)
+    }
+
+    fun deleteHolding(id: String, done: () -> Unit) =
+        commit(state.copy(holdings = state.holdings.filterNot { it.id == id }), "자산 삭제", done)
 
     fun saveTask(task: CheckTask, savePlan: Boolean = false, done: () -> Unit) {
         if (task.goalId != null && state.goals.none { it.id == task.goalId }) {

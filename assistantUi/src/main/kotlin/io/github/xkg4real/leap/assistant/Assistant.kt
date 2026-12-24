@@ -28,6 +28,7 @@ sealed interface AssistantLink {
     data object Monthly : AssistantLink
     data object BankPlans : AssistantLink
     data object Goals : AssistantLink
+    data object Assets : AssistantLink
     data object Compare : AssistantLink
     data class CheckSchedule(val forGoal: Boolean) : AssistantLink
     data object Fixed : AssistantLink
@@ -155,6 +156,7 @@ internal class Assistant(
     internal val scope: AssistantScope = AssistantScope.ALL,
     private val goal: Pair<String, String>? = null,
     private val receipts: List<Payment> = emptyList(),
+    private val assets: List<AssetBalance> = emptyList(),
 ) {
     internal val hasGoal get() = goal != null
     internal val names = OwnNames(samples.orEmpty())
@@ -175,7 +177,7 @@ internal class Assistant(
     internal fun maySend(question: String, trial: Boolean = false): Boolean {
         val text = IntentModel.compactQuery(question)
         return demo == trial && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
-            (names.spoken + bankPlans.map { IntentModel.compactQuery(it.label) }).none { it.isNotEmpty() && it in text }
+            (names.spoken + (bankPlans.map { it.label } + assets.map { it.name }).map(IntentModel::compactQuery)).none { it.isNotEmpty() && it in text }
     }
 
     fun answer(asked: String): Reply {
@@ -184,10 +186,11 @@ internal class Assistant(
             "계좌번호, 카드번호, 인증번호 없이 다시 물어보세요.")
         val question = everyday(asked)
         val text = IntentModel.compactQuery(question)
-        scope.scopedReply(text, now, bankPlans, goal)?.let { return it }
+        scope.scopedReply(text, now, bankPlans, goal, assets)?.let { return it }
         if (scope == AssistantScope.ALL && goalPace.matches(text)) return Reply("어떤 목표인지 먼저 골라 주세요",
             "목표를 열고 ‘AI에게 묻기’를 누르면 남은 금액과 기한으로 월 목표액을 계산해요. 목표가 없다면 금액과 기한부터 정해 주세요.",
             AssistantLink.Goals)
+        if (scope == AssistantScope.ALL) assetReply(text, assets, now, names.mentioned(text).names.isNotEmpty())?.let { return it }
         if (scope == AssistantScope.ALL || scope == AssistantScope.EXPENSE) {
             receiptReply(text, receipts, access, now)?.let { return it }
             // The walkthrough without notifications still compares the previous amounts in its sample.
@@ -248,6 +251,7 @@ internal class Assistant(
         }
         return when (intent) {
             QuestionIntent.HELP -> Reply("기록한 일정에 관해 물어보세요", when {
+                assets.isNotEmpty() -> "정기지출과 입출금 일정, 직접 적은 자산을 안내해요. ‘$ASSET_QUESTION’처럼 물어보세요."
                 bankPlans.isNotEmpty() -> "구독과 정기지출, 이번 달 입출금 예정일과 금액을 안내해요. ‘$BANK_QUESTION’처럼 물어보세요."
                 samples == null -> "내 기록에서 확인할 구독을 찾거나 결제처별 해지 방법과 재청구 문의를 안내해요."
                 demo -> "예시 내역으로 이달 지출과 다음 결제일을 알려드려요. 해지 방법과 재청구 문의도 도와드려요."

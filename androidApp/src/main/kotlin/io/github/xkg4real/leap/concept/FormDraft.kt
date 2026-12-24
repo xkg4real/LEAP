@@ -5,6 +5,7 @@ import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
@@ -15,6 +16,7 @@ import java.time.YearMonth
 internal class FormDraft {
     var bank: BankDraft? = null
     var expense: ExpenseDraft? = null
+    var asset: AssetDraft? = null
     val receipts = mutableStateOf(ReceiptFilter())
 }
 
@@ -26,6 +28,16 @@ internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?) 
     val day = mutableStateOf((plan?.day ?: event?.let { LocalDate.ofEpochDay(it.day).dayOfMonth })?.toString().orEmpty())
     val checkedMonth = mutableStateOf(plan?.checkedMonth)
     val remind = mutableStateOf(plan?.remind ?: false)
+    val deleting = mutableStateOf(false)
+}
+
+internal class AssetDraft(item: Holding?) {
+    val kind = mutableStateOf(item?.kind ?: AssetKind.DEPOSIT)
+    val name = mutableStateOf(item?.name.orEmpty())
+    val amount = mutableStateOf(item?.amount?.toString().orEmpty())
+    val dated = mutableStateOf(item?.maturity != null)
+    val maturity = mutableStateOf(item?.maturity)
+    val remind = mutableStateOf(item?.remind ?: false)
     val deleting = mutableStateOf(false)
 }
 

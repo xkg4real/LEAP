@@ -18,6 +18,7 @@ import io.github.xkg4real.leap.concept.bottomTab
 import io.github.xkg4real.leap.concept.tapTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -25,6 +26,7 @@ import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -240,6 +242,7 @@ class DetectionUiTest {
         tap("KB Pay")
         await(hasText("선택한 앱 1개", substring = true))
         tap("결제 자동 감지")
+        tap("동의하고 계속")
         await(hasText("알림 접근 설정 열기"))
         rule.onNodeWithText("알림 접근을 기다리고 있어요").assertExists()
         rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertDoesNotExist()
@@ -255,6 +258,7 @@ class DetectionUiTest {
         tap("KB Pay")
         await(hasText("선택한 앱 1개", substring = true))
         tap("결제 자동 감지")
+        tap("동의하고 계속")
         await(hasText("감지 요청 취소"))
         val blocked = File(context.noBackupFilesDir, "detection.v1.new")
         val child = File(blocked, "block")
@@ -419,5 +423,101 @@ class DetectionUiTest {
         tap("삭제")
         rule.waitUntil(6_000) { DetectionStore.read(context) == DetectionState() }
         assertEquals(saved, FollowUpStore.read(context))
+    }
+
+    private fun openSettings() {
+        tap("결제 자동 감지")
+        tap("감지 설정")
+        tap("KB Pay")
+        await(hasText("선택한 앱 1개", substring = true))
+    }
+
+    @Test fun nothingIsReadUntilTheUserAgreesOnASeparateScreen() {
+        openSettings()
+        for (leave in listOf<() -> Unit>(
+            { rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() } },
+            { rule.onNodeWithContentDescription("뒤로").performClick() },
+            { tap("동의하지 않기") },
+        )) {
+            tap("결제 자동 감지")
+            await(hasText("결제 알림을\n읽어도 될까요?"))
+            rule.onNodeWithText("정기결제, 가격 인상과 중복 결제를 찾기 위해", substring = true).assertExists()
+            rule.onNodeWithText("LEAP을 닫아 두어도", substring = true).assertExists()
+            rule.onNodeWithText("결제 알림 · KB Pay").assertExists()
+            // 고르지 않은 정보를 함께 읽는다고 말하지 않는다.
+            rule.onNodeWithText("가맹점명", substring = true).assertDoesNotExist()
+            rule.onNodeWithText("입출금", substring = true).assertDoesNotExist()
+            leave()
+            await(hasText("결제 자동 감지") and isToggleable())
+            rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertIsOff()
+            assertFalse(DetectionStore.read(context).enabled)
+            assertFalse(PaymentIntake.accept(context, receipt(ZonedDateTime.now().minusMinutes(1), "15,000")))
+        }
+        assertNull(shadowOf(rule.activity).nextStartedActivity)
+        tap("결제 자동 감지")
+        tap("동의하고 계속")
+        await(hasText("감지 요청 취소"))
+        assertTrue(DetectionStore.read(context).enabled)
+        // 동의한 직후 Android의 알림 접근 화면으로 이어진다.
+        assertTrue(shadowOf(rule.activity).nextStartedActivity.action.orEmpty().contains("NOTIFICATION_LISTENER"))
+    }
+
+    @Test fun readingANewKindOfDataWhileOnAsksAgain() {
+        openSettings()
+        tap("결제 자동 감지")
+        tap("동의하고 계속")
+        await(hasText("감지 요청 취소"))
+        tap("일반 결제처도 기록")
+        await(hasText("가맹점명도\n저장할까요?"))
+        rule.onNodeWithText("병원처럼", substring = true).assertExists()
+        tap("동의하지 않기")
+        await(hasText("감지 요청 취소"))
+        assertFalse(DetectionStore.read(context).includeShops)
+        tap("일반 결제처도 기록")
+        tap("동의하고 계속")
+        rule.waitUntil(6_000) { DetectionStore.read(context).includeShops }
+        // 저장한 뒤 화면이 바뀔 때까지 기다린다. 그 전에 누르면 이전 상태의 스위치를 누르게 된다.
+        await(hasText("일반 결제처도 기록") and isToggleable() and isOn())
+        // 이미 동의한 종류에 앱만 더하거나 범위를 줄일 때는 묻지 않는다.
+        tap("페이북")
+        rule.waitUntil(6_000) { DetectionStore.read(context).sources.size == 2 }
+        await(hasText("페이북") and isToggleable() and isOn())
+        tap("일반 결제처도 기록")
+        rule.waitUntil(6_000) { !DetectionStore.read(context).includeShops }
+        rule.onNodeWithText("동의하고 계속").assertDoesNotExist()
+        await(hasText("은행 입출금 알림"))
+        tap("은행 입출금 알림")
+        tap("KB스타뱅킹")
+        await(hasText("입출금 알림을\n읽어도 될까요?"))
+        assertTrue(DetectionStore.read(context).bankApps.isEmpty())
+        tap("동의하고 계속")
+        rule.waitUntil(6_000) { DetectionStore.read(context).bankApps == setOf("com.kbstar.kbbank") }
+        assertTrue(DetectionStore.read(context).enabled)
+    }
+
+    @Test fun shopsChosenBeforeTurningOnArePartOfTheConsent() {
+        openSettings()
+        tap("일반 결제처도 기록")
+        rule.waitUntil(6_000) { DetectionStore.read(context).includeShops }
+        tap("결제 자동 감지")
+        await(hasText("결제 알림을\n읽어도 될까요?"))
+        rule.onNodeWithText("목록에 없는 결제처의 가맹점명도 저장해요.", substring = true).assertExists()
+    }
+
+    @Test fun thePolicyOpensFromTheConsentScreenAndFromPrivacy() {
+        openSettings()
+        tap("결제 자동 감지")
+        tap("개인정보 처리방침 보기")
+        await(hasText("LEAP 개인정보 처리방침 (Privacy Policy)"))
+        rule.onNodeWithText("3. 알림을 읽는 방법").assertExists()
+        rule.onNodeWithText("**", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        await(hasText("동의하고 계속"))
+        assertFalse(DetectionStore.read(context).enabled)
+        for (i in 1..3) rule.onNodeWithContentDescription("뒤로").performClick().also { rule.waitForIdle() }
+        rule.tapTab("내 정보")
+        tap("개인정보 보호")
+        tap("개인정보 처리방침")
+        await(hasText("LEAP 개인정보 처리방침 (Privacy Policy)"))
     }
 }

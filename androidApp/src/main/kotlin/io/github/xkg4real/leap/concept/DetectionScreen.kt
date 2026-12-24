@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.concept
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -28,7 +29,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-private fun hasAccess(): Boolean {
+internal fun hasAccess(): Boolean {
     val context = LocalContext.current
     return remember(context, LocalResumeCount.current) { detectionGranted(context) }
 }
@@ -393,11 +394,11 @@ internal fun DetectionSettings(c: Concept) {
             Panel {
                 Section("은행·증권 앱 선택")
                 Gap(6)
-                Note("선택한 앱에서 새 원화 입출금 알림을 읽어요. 급여, 적금, CMA 외에 일반 입출금도 포함돼요. 자동 감지 중이라면 선택한 즉시 적용돼요.")
+                Note("선택한 앱에서 새 원화 입출금 알림을 읽어요. 급여, 적금, CMA 외에 일반 입출금도 포함돼요. 자동 감지 중이라면 바로 적용돼요. 입출금 앱을 처음 고를 때는 동의를 받아요.")
                 Gap(8)
                 Note("원문, 계좌번호, 상대방 이름과 잔액은 저장하지 않아요. 종류·방향·금액·시각·출처를 기기에 암호화해 결제와 합쳐 최대 90일·500건 보관해요.")
                 bankSources.forEach { (source, label) ->
-                    ToggleRow(label, null, source in data.bankApps) { control.selectBank(source, it) }
+                    ToggleRow(label, null, source in data.bankApps) { c.selectBankApp(source, it) }
                 }
             }
         } else Panel {
@@ -405,11 +406,11 @@ internal fun DetectionSettings(c: Concept) {
             Gap(6)
             Note("설치 목록은 조회하지 않아요. 선택한 앱의 새 결제 알림만 분석해요.")
             paymentSources.forEach { (source, label) ->
-                ToggleRow(label, null, source in data.sources) { control.select(source, it) }
+                ToggleRow(label, null, source in data.sources) { c.selectPaymentApp(source, it) }
             }
             Rule()
             ToggleRow("일반 결제처도 기록", "알림에 명시된 가맹점명이나 알려진 상점, 결제 경로를 기기에 저장해요. 매달 비슷한 날짜에 같은 금액이 세 번 결제되면 정기결제 후보로 보여 드려요.",
-                data.includeShops) { control.includeShops(it) }
+                data.includeShops) { c.recordShops(it) }
             Rule()
             LineItem("은행 입출금 알림", "별도 선택 · ${data.bankApps.size}개", icon = "bank") {
                 c.open(Page.BANK_SETTINGS)
@@ -434,7 +435,7 @@ internal fun DetectionSettings(c: Concept) {
                 Rule()
                 ToggleRow(switch, if (granted) "알림 접근 허용됨" else "켜려면 Android 알림 접근이 필요해요", false) {
                     if (count == 0) c.feedback("감지할 앱을 먼저 선택해 주세요.")
-                    else control.enable(true)
+                    else c.startDetection()
                 }
             }
         }
@@ -442,7 +443,7 @@ internal fun DetectionSettings(c: Concept) {
     if (bank && !unavailable && !data.enabled && data.bankApps.isNotEmpty()) {
         FixedAction {
             ToggleRow(switch, if (granted) "허용한 앱 ${count}개에 적용해요" else "켜려면 Android 알림 접근이 필요해요", false) {
-                control.enable(true)
+                c.startDetection()
             }
         }
     }
@@ -461,17 +462,19 @@ internal fun DetectionSettings(c: Concept) {
 @Composable
 private fun OpenAccessSettings(c: Concept) {
     val context = LocalContext.current
-    Secondary("알림 접근 설정 열기") {
-        val screens = buildList {
-            if (Build.VERSION.SDK_INT >= 30) add(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listenerComponent(context).flattenToString()))
-            add(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
-        val opened = screens.any {
-            try { context.startActivity(it); true }
-            catch (_: ActivityNotFoundException) { false }
-            catch (_: SecurityException) { false }
-        }
-        if (!opened) c.feedback("휴대폰 설정에서 ‘알림 접근’을 검색해 주세요.")
+    Secondary("알림 접근 설정 열기") { openAccessSettings(context, c) }
+}
+
+internal fun openAccessSettings(context: Context, c: Concept) {
+    val screens = buildList {
+        if (Build.VERSION.SDK_INT >= 30) add(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listenerComponent(context).flattenToString()))
+        add(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
+    val opened = screens.any {
+        try { context.startActivity(it); true }
+        catch (_: ActivityNotFoundException) { false }
+        catch (_: SecurityException) { false }
+    }
+    if (!opened) c.feedback("휴대폰 설정에서 ‘알림 접근’을 검색해 주세요.")
 }

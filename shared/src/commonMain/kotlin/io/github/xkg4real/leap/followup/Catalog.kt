@@ -209,7 +209,7 @@ val subscriptionServices = listOf(
     standardService("watcha", "왓챠", "WATCHA"),
     standardService("disney", "디즈니+", "디즈니플러스", "디즈니 플러스", "DISNEY+", "DISNEY PLUS", "DISNEYPLUS"),
     standardService("laftel", "라프텔", "LAFTEL"),
-    standardService("wow", "쿠팡 와우", "쿠팡와우", "쿠팡 와우멤버십", "쿠팡와우멤버십", "쿠팡와우월회비", "쿠팡 와우 월회비", "COUPANG WOW"),
+    standardService("wow", "쿠팡 와우", "쿠팡와우", "쿠팡 와우멤버십", "쿠팡와우멤버십", "쿠팡와우월회비", "쿠팡 와우 월회비", "와우 멤버십", "와우멤버십", "COUPANG WOW"),
     standardService("naverplus", "네이버플러스 멤버십", "네이버플러스멤버십", "네이버 플러스 멤버십", "NAVER PLUS MEMBERSHIP"),
     standardService("melon", "멜론", "MELON"),
     standardService("millie", "밀리의 서재", "밀리의서재"),

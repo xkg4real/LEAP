@@ -37,23 +37,37 @@ internal fun RawNotification.completeText(): String? {
     if (isGroupSummary || isOngoing || sourceApp.isBlank() || postedAtEpochMillis < 0) return null
     // 일부만 읽으면 끝에 있는 실패 사유나 두 번째 거래를 놓칠 수 있다.
     if (listOf(title, text, bigText, subText).any { it != null && it.length > 4096 }) return null
-    return searchableText().uppercase().replace(horizontalSpace, " ")
+    return searchableText().uppercase().replace(horizontalSpace, " ").withWonUnits()
 }
+
+private const val PLAIN = "[0-9]{1,3}(?:,[0-9]{3})*(?![0-9,.])"
+private val plainBalance = Regex("잔액 ?[:：]? ?$PLAIN(?! ?원)")
+private val anyUnit = Regex("[0-9] ?원|[₩￦$€¥￥£]|(?<![A-Z])(?:KRW|$CODES)(?![A-Z])")
+private val plainAmount = Regex("(잔액 ?[:：]? ?|금액 ?[:：]? ?|(?:출금|입금|결제|승인) ?)($PLAIN)(?=\\s|$)|(?<![^\\n])([-+]?[0-9]{1,3}(?:,[0-9]{3})+)(?![^\\n])")
+
+/** "체크카드출금\n6,500\n잔액318,204"처럼 단위를 적지 않는 은행 문자. 잔액이라는 말이 있고 다른 단위가 하나도 없을 때만 원으로 읽는다. */
+private fun String.withWonUnits(): String =
+    if (!plainBalance.containsMatchIn(this) || anyUnit.containsMatchIn(this)) this else plainAmount.replace(this) { it.value + "원" }
 
 private const val NUMBER = "([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:[.]([0-9]{2}))?(?![0-9]|[.,][0-9])"
 private val foreignMoney = Regex(
-    "(?<![A-Z0-9])($CODES) ?$NUMBER|(?<![0-9A-Z.,])$NUMBER ?((?:$CODES)(?![A-Z])|$UNITS)"
+    "(?<![A-Z0-9])($CODES) ?$NUMBER|(?<![0-9A-Z.,:/])$NUMBER ?((?:$CODES)(?![A-Z])|$UNITS)"
 )
 private val words = mapOf("달러" to Currency.USD, "유로" to Currency.EUR, "엔" to Currency.JPY,
     "위안" to Currency.CNY, "파운드" to Currency.GBP)
 
 internal data class ForeignAmount(val start: Int, val currency: Currency, val amount: Long)
 
+private val conversion = Regex("\\((?:약 ?|환산 ?)?[0-9][0-9,]{0,14} ?원(?: ?출금)?\\)|(?:[≒≈=]|약) ?[0-9][0-9,]{0,14} ?원|원화 ?(?:환산|환율)?(?: ?금액)? ?[:：]? ?[0-9][0-9,]{0,14} ?원")
+
 /** 뜻이 하나뿐인 기호만 통화 코드로 바꾼다. ¥는 엔과 위안에 함께 쓰이고 HK$나 A$는 미국 달러가 아니다. */
 internal fun String.withCurrencyCodes(): String = replace(Regex("달러 ?\\((?:US[$]|USD|[$])\\)"), "달러 ")
     // 엔화라고 적혀 있으면 ¥의 뜻이 하나뿐이다. 결제하고 남은 외화 잔액은 거래액이 아니다.
     .let { if ("엔화" in it || "일본" in it || "JPY" in it) it.replace(Regex("[¥￥] ?(?=[0-9])"), "JPY ") else it }
-    .replace(Regex("남은 ?(?:엔화|외화|달러|유로)? ?(?:잔액)? ?[:：]? ?(?:[$€£]|US[$]|USD|EUR|JPY|GBP|CNY) ?[0-9][0-9,.]*|(?:USD|EUR|JPY|GBP|CNY) ?잔액 ?[:：]? ?[0-9][0-9,.]*"), " ")
+    .replace(Regex("남은 ?(?:엔화|외화|달러|유로)? ?(?:잔액)? ?[:：]? ?(?:[$€£]|US[$]|USD|EUR|JPY|GBP|CNY) ?[0-9][0-9,.]*|(?:USD|EUR|JPY|GBP|CNY|달러|유로|엔화|파운드|외화) ?잔액 ?[:：]? ?(?:[$€£¥￥]|US[$]|USD|EUR|JPY|GBP|CNY)? ?[0-9][0-9,.]*"), " ")
+    // "(약 178,900원)", "≒ 30,580원", "(9,120원 출금)"은 외화 거래를 원화로 바꾼 참고 금액이다.
+    .let { if (it.isForeign()) conversion.replace(it, " ") else it }
+    .replace(Regex("(?<![0-9A-Z.,])([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+) ?KRW(?![A-Z0-9])"), "$1원")
     .replace(Regex("(?<![A-Z])US[$]"), "USD ")
     .replace(Regex("(?<![A-Z])USD ?[$]"), "USD ").replace(Regex("(?<![A-Z])[$]"), "USD ")
     .replace("€", "EUR ").replace("£", "GBP ").replace(horizontalSpace, " ")

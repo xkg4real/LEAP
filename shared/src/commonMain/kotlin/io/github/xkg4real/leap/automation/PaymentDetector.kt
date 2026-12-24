@@ -104,18 +104,23 @@ object PaymentDetector {
             }
             if (item.partial) {
                 // 돌려받은 만큼만 뺀다. 어느 결제에서 돌려받았는지 모르면 합계를 바꾸지 않는다.
-                val part = charges.indexOfLast { key(it) == key(item) && it.amount > item.amount }
+                val part = charges.indexOfLast { (key(it) == key(item) || samePlace(it, item)) && it.amount > item.amount }
                 if (part >= 0) charges[part] = charges[part].let { it.copy(amount = it.amount - item.amount) }
                 continue
             }
             fun last(match: (Payment) -> Boolean) = charges.indexOfLast { it.amount == item.amount && it.currency == item.currency && match(it) }
             val exact = last { key(it) == key(item) }
             // 취소 알림에 상점 이름이 없으면 금액이 같은 마지막 결제를 취소한 것으로 본다.
-            val index = if (exact >= 0) exact else last { it.isUnnamed() || item.isUnnamed() }
+            val near = if (exact >= 0) exact else last { samePlace(it, item) }
+            val index = if (near >= 0) near else last { it.isUnnamed() || item.isUnnamed() }
             if (index >= 0) charges.removeAt(index)
         }
         return charges
     }
+
+    // 승인에는 지점 이름이 있고 취소에는 없을 수 있다.
+    private fun samePlace(a: Payment, b: Payment) =
+        a.merchantId == SHOP && b.merchantId == SHOP && a.currency == b.currency && a.shop != null && sameShop(a.shop, b.shop)
 
     private fun Payment.isUnnamed() = merchantId == SHOP && shop == null
 

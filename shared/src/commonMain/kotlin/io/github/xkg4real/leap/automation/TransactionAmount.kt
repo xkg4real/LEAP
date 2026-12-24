@@ -50,7 +50,11 @@ private val words = mapOf("달러" to Currency.USD, "유로" to Currency.EUR, "�
 internal data class ForeignAmount(val start: Int, val currency: Currency, val amount: Long)
 
 /** 뜻이 하나뿐인 기호만 통화 코드로 바꾼다. ¥는 엔과 위안에 함께 쓰이고 HK$나 A$는 미국 달러가 아니다. */
-internal fun String.withCurrencyCodes(): String = replace(Regex("(?<![A-Z])US[$]"), "USD ")
+internal fun String.withCurrencyCodes(): String = replace(Regex("달러 ?\\((?:US[$]|USD|[$])\\)"), "달러 ")
+    // 엔화라고 적혀 있으면 ¥의 뜻이 하나뿐이다. 결제하고 남은 외화 잔액은 거래액이 아니다.
+    .let { if ("엔화" in it || "일본" in it) it.replace(Regex("[¥￥] ?(?=[0-9])"), "JPY ") else it }
+    .replace(Regex("남은 ?(?:엔화|외화|달러|유로)? ?잔액 ?[:：]? ?(?:[$€£]|US[$]|USD|EUR|JPY|GBP|CNY) ?[0-9][0-9,.]*"), " ")
+    .replace(Regex("(?<![A-Z])US[$]"), "USD ")
     .replace(Regex("(?<![A-Z])USD ?[$]"), "USD ").replace(Regex("(?<![A-Z])[$]"), "USD ")
     .replace("€", "EUR ").replace("£", "GBP ").replace(horizontalSpace, " ")
 
@@ -77,6 +81,13 @@ internal fun String.foreignAmount(max: Long, summaries: List<String>): ForeignAm
     if (partialAmount.containsMatchIn(rest.substring(end))) return null
     return ForeignAmount(match.range.first, currency, amount)
 }
+
+/**
+ * 띄어쓰기를 무시하고 [term]을 찾는다. "안 됨"과 "승인 요청"은 붙여 쓴 것과 같지만, 두 글자 낱말은 원문에도 붙어 있어야 한다.
+ * 그러지 않으면 "써브웨이 상암점"에서 "이상"을, "결제가 승인"에서 "가승인"을 찾는다.
+ */
+internal fun String.says(term: String, spoken: String): Boolean =
+    term in spoken && (term.length > 2 && term != "가승인" || term.first() in "안지못" || term in this)
 
 internal fun String.compact() = filter { it.isLetterOrDigit() }
 

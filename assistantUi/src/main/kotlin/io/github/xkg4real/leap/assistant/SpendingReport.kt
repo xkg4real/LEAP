@@ -4,6 +4,7 @@ import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.PaymentDetector
 import io.github.xkg4real.leap.automation.sameShop
+import io.github.xkg4real.leap.automation.shopBrand
 import io.github.xkg4real.leap.automation.sumByCurrency
 import java.time.LocalDate
 import kotlin.math.abs
@@ -21,7 +22,7 @@ class SpendPeriod internal constructor(val from: LocalDate, val to: LocalDate, p
     val label: String get() = "${from.monthValue}월 ${from.dayOfMonth}" + if (from == to) "일" else "~${to.dayOfMonth}일"
 
     /** 많이 쓴 곳부터. 외화는 원화와 견줄 수 없으므로 뒤에 둔다. */
-    fun places(): List<SpendPlace> = items.groupBy { (_, payment) -> payment.displayMerchant to payment.currency }
+    fun places(): List<SpendPlace> = items.groupBy { (_, payment) -> shopBrand(payment.displayMerchant) to payment.currency }
         .map { (key, group) -> SpendPlace(key.first, group.first().first, key.second, group.sumOf { it.second.amount }, group.size,
             group.first().second.merchantId) }
         .sortedWith(compareBy<SpendPlace> { it.currency }.thenByDescending { it.amount }.thenBy { it.name })

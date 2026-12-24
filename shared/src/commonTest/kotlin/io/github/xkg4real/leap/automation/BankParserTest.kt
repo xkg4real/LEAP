@@ -22,6 +22,15 @@ class BankParserTest {
         for (text in texts) assertNull(parse(text), text)
     }
 
+    @Test fun maskedNamesAndWordBoundariesAreNotFailureWords() {
+        val base = RawNotification(Platform.ANDROID, "example.bank", 86_000_000L)
+        fun parse(text: String) = BankParser.parse(base.copy(text = text), "id", 1)
+        assertEquals(50_000L, parse("정*아님 입금 50,000원\n잔액 120,000원")?.amount)
+        assertEquals(50_000L, parse("출금 50,000원 월세제 한결상사\n잔액 120,000원")?.amount)
+        assertNull(parse("입금 50,000원 처리 안 됨"))
+        assertNull(parse("출금 50,000원 이체 한도 초과"))
+    }
+
     @Test
     fun explicitSalaryCanVaryInAmountAndDoesNotRetainAccountOrSender() {
         val body = "급여 입금 3,215,000원"

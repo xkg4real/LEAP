@@ -71,16 +71,24 @@ fun sameShop(name: String, other: String?): Boolean {
     return short == long || short.length >= 3 && long.startsWith(short) && branchName.matches(long.removePrefix(short))
 }
 
+/** 지점 이름을 뺀 상호. 여러 지점에서 쓴 돈을 한곳으로 묶을 때 쓴다. */
+fun shopBrand(name: String): String = MerchantName.brandOf(name)
+
 enum class PaymentChannel(val label: String, vararg val aliases: String) {
-    PLAY("Google Play", "GOOGLE PLAY", "GOOGLEPLAY", "구글 플레이", "구글플레이"),
-    APPLE("Apple 결제", "APPLE.COM/BILL", "ITUNES.COM/BILL", "APP STORE", "앱스토어"),
-    NAVER("네이버페이", "네이버페이", "NAVER PAY", "NAVERPAY", "N PAY"),
-    KAKAO("카카오페이", "카카오페이", "KAKAOPAY", "KAKAO PAY"),
-    TOSS("토스페이", "토스페이", "TOSSPAY", "TOSS PAY"),
+    PLAY("Google Play", "GOOGLE PLAY", "GOOGLEPLAY", "구글 플레이", "구글플레이", "GOOGLE*PLAY"),
+    APPLE("Apple 결제", "APPLE.COM/BILL", "ITUNES.COM/BILL", "APP STORE", "앱스토어", "APPLE 결제"),
+    NAVER("네이버페이", "네이버페이", "NAVER PAY", "NAVERPAY", "N PAY", "네이버파이낸셜", "네이버페이머니", "네이버페이 포인트", "네이버페이포인트"),
+    KAKAO("카카오페이", "카카오페이", "KAKAOPAY", "KAKAO PAY", "카카오페이머니"),
+    TOSS("토스페이", "토스페이", "TOSSPAY", "TOSS PAY", "비바리퍼블리카", "토스페이머니"),
     SAMSUNG("삼성페이", "삼성페이", "SAMSUNG PAY"),
-    INICIS("KG이니시스", "KG이니시스", "KG INICIS", "이니시스"),
-    KCP("NHN KCP", "NHN KCP", "KCP"),
+    INICIS("KG이니시스", "KG이니시스", "KG INICIS", "이니시스", "케이지이니시스"),
+    KCP("NHN KCP", "NHN KCP", "KCP", "엔에이치엔케이씨피", "한국사이버결제"),
     TOSS_PG("토스페이먼츠", "토스페이먼츠", "TOSS PAYMENTS"),
+    NICE("나이스페이먼츠", "나이스페이먼츠", "NICE페이먼츠", "나이스페이", "NICEPAY"),
+    PAYCO("페이코", "페이코", "PAYCO"),
+    COUPANG("쿠팡페이", "쿠팡페이"),
+    DANAL("다날", "다날"),
+    MOBILIANS("KG모빌리언스", "KG모빌리언스", "모빌리언스"),
 }
 
 /**

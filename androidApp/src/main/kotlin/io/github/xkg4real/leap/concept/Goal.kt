@@ -67,7 +67,7 @@ internal fun ConceptUiState.goalProgress(goal: Goal): GoalProgress {
     val kind = goal.kind
     val history = goal.reconcile(currentMonth, bankPlans).history
     val value = when (kind) {
-        GoalKind.EXPENSE_CAP -> activeExpenses.sumOf { it.amount.toLong() }
+        GoalKind.EXPENSE_CAP -> total
         GoalKind.SUBSCRIPTION_CAP -> activeExpenses.count { !it.fixed }.toLong()
         else -> history.filterKeys { it <= currentMonth }.values.sum()
     }
@@ -91,6 +91,6 @@ internal fun ConceptUiState.goalContext(id: String): Pair<String, String>? {
     val goal = goals.singleOrNull { it.id == id } ?: return null
     val progress = goalProgress(goal)
     val kind = goal.kind
-    val basis = if (kind.cap) "${month}월 등록 기준" else "${goal.deadline}까지 직접 확인한 일정 기준"
+    val basis = if (kind.cap) "${month}월 등록 기준" + if (kind == GoalKind.EXPENSE_CAP && foreign.isNotEmpty()) " · 외화 제외" else "" else "${goal.deadline}까지 직접 확인한 일정 기준"
     return goal.title to "${kind.label} · $basis\n${kind.format(progress.value)} / ${kind.format(goal.target)}\n${progress.status}"
 }

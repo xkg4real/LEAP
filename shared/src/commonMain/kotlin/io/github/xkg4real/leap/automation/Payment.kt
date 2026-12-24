@@ -6,15 +6,48 @@ import io.github.xkg4real.leap.followup.subscriptionServices
 data class Payment(
     val id: String,
     val merchantId: String,
-    val amount: Int,
+    val amount: Long, // smallest unit of [currency]
     val day: Long, // local epoch day at notification time
     val atMillis: Long,
     val cancelled: Boolean = false,
     val channel: PaymentChannel? = null,
     val source: String? = null,
     val shop: String? = null,
+    val currency: Currency = Currency.KRW,
 ) {
     val displayMerchant: String get() = shop ?: merchantName(merchantId)
+    val price: String get() = currency.format(amount)
+}
+
+/**
+ * 사용자가 직접 등록한 결제. 같은 서비스를 두 계정으로 쓰면 둘로 넘긴다.
+ * 제외한 일정은 [active]가 false다. 이미 등록했다는 근거로는 쓰지 않는다.
+ */
+data class Contract(
+    val id: String,
+    val merchantId: String,
+    val amount: Long,
+    val day: Int,
+    val currency: Currency = Currency.KRW,
+    val active: Boolean = true,
+    /** 목록에 없는 결제처. 이때 [merchantId]는 [SHOP]이다. */
+    val shop: String? = null,
+)
+
+const val SHOP = "shop"
+
+/** 띄어쓰기와 기호, 회사 표시가 달라도 같은 상점으로 본다. */
+internal fun shopKey(name: String): String =
+    name.uppercase().replace("(주)", "").replace("㈜", "").replace("주식회사", "").filter { it.isLetterOrDigit() }
+
+private val branchName = Regex("[가-힣A-Z0-9]{0,11}점")
+
+/** "한빛헬스장"과 "한빛헬스장 강남점"은 같고 "한빛헬스장PT"는 다르다. */
+fun sameShop(name: String, other: String?): Boolean {
+    if (other == null) return false
+    val (short, long) = listOf(shopKey(name), shopKey(other)).sortedBy { it.length }
+    if (short.isEmpty()) return false
+    return short == long || short.length >= 3 && long.startsWith(short) && branchName.matches(long.removePrefix(short))
 }
 
 enum class PaymentChannel(val label: String, vararg val aliases: String) {
@@ -34,7 +67,7 @@ enum class PaymentChannel(val label: String, vararg val aliases: String) {
  * never the merchant, the amount or any part of the message.
  */
 enum class MissReason(val label: String) {
-    FOREIGN("외화 결제"),
+    FOREIGN("외화 금액이 불분명"),
     SEVERAL("여러 건을 묶은 알림"),
     INSTALLMENT("할부나 부분 결제"),
     BENEFIT("할인·적립 문구가 섞인 알림"),
@@ -46,23 +79,25 @@ enum class MissReason(val label: String) {
 enum class SignalKind { RECHARGE, DUPLICATE, INCREASE, RECURRING }
 
 /**
- * One hypothesis for review. Amounts are in KRW. A signal cannot change a manual record.
- * A recurring signal keeps [previousAmount] when a rise is too small, or too usual for the bill, to suggest a new price.
+ * One hypothesis for review. Amounts are in the currency of [payment]. A signal cannot change a manual record.
+ * A recurring signal keeps [previousAmount] when a rise is too small, or too usual for the bill, to suggest a new price. [contractId] is the registered charge it most likely belongs to.
  */
 data class Signal(
     val kind: SignalKind,
     val payment: Payment,
-    val previousAmount: Int? = null,
+    val previousAmount: Long? = null,
     val count: Int = 1,
     val reviewId: String? = null,
     val earlierMillis: Long? = null,
+    val contractId: String? = null,
 ) {
     val id get() = "${kind.name}:${payment.id}:${reviewId.orEmpty()}"
     val merchantId get() = payment.merchantId
+    val name get() = payment.displayMerchant
 }
 
 fun merchantName(id: String): String = when (id) {
-    "shop" -> "가맹점 미확인"
+    SHOP -> "가맹점 미확인"
     "mobile" -> "통신비"
     "power" -> "전기요금"
     "insurance" -> "보험료"

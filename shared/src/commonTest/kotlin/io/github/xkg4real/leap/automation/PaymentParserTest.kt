@@ -4,6 +4,7 @@ import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /** 실제 알림이나 개인 정보가 없는 합성 문구만 사용한다. */
@@ -96,12 +97,40 @@ class PaymentParserTest {
             "ChatGPT API 13,500원 승인", "넷플릭스 13,500원 승인 (JPY)")
     }
 
+    @Test fun foreignChargesKeepTheirOwnCurrencyAndExactAmount() {
+        for ((text, currency, amount) in listOf(
+            Triple("ChatGPT USD 20.00 해외승인", Currency.USD, 2_000L),
+            Triple("[해외승인] OPENAI *CHATGPT SUBSCR \$22.00", Currency.USD, 2_200L),
+            Triple("CLAUDE.AI SUBSCRIPTION US\$1,200.50 승인", Currency.USD, 120_050L),
+            Triple("해외승인 20.00 USD 12/22 10:11 ChatGPT 누적 1,234,567원", Currency.USD, 2_000L),
+            Triple("Spotify 11.99유로 승인", Currency.EUR, 1_199L),
+            Triple("넷플릭스 JPY 1,490 승인", Currency.JPY, 1_490L),
+            Triple("넷플릭스 1490엔 승인", Currency.JPY, 1_490L),
+            Triple("Spotify £11 승인", Currency.GBP, 1_100L),
+            Triple("ChatGPT 외화승인 USD 20", Currency.USD, 2_000L),
+        )) {
+            val payment = assertNotNull(parse(text), text)
+            assertEquals(currency to amount, payment.currency to payment.amount, text)
+            assertEquals(false, payment.cancelled, text)
+        }
+        assertEquals(true, parse("ChatGPT USD 20.00 해외승인취소")?.cancelled)
+        assertEquals(Currency.KRW, parse("넷플릭스 13,500원 승인")?.currency)
+        val notion = shop("12/22 10:11 NOTION LABS USD 10.00 해외승인")
+        assertEquals("NOTION LABS" to 1_000L, notion?.shop to notion?.amount)
+        reject("ChatGPT -USD 20.00 승인", "ChatGPT USD 0.00 승인", "ChatGPT USD 20.005 승인", "ChatGPT USD 승인",
+            "ChatGPT USD 20.00 승인 거절", "ChatGPT 환전 USD 20.00 승인", "ChatGPT 잔액 USD 20.00 승인", "ChatGPT A\$20 승인",
+            "ChatGPT USD 20.00 승인 외 2건", "ChatGPT USD 99,999,999.00 승인", "ChatGPT API USD 20.00 승인", "OPENAI USD 20.00 승인")
+    }
+
     private fun missed(text: String, shops: Boolean = false) = PaymentParser.missed(raw.copy(text = text), shops)
 
     @Test fun completedPaymentsThatCannotBeReadHaveAReason() {
         for ((text, reason) in listOf(
-            "ChatGPT USD 20.00 해외승인" to MissReason.FOREIGN,
-            "[해외승인] OPENAI *CHATGPT \$22.00" to MissReason.FOREIGN,
+            "ChatGPT USD 20.5 해외승인" to MissReason.FOREIGN,
+            "ChatGPT HK\$168.00 해외승인" to MissReason.FOREIGN,
+            "ChatGPT ¥3,000 해외승인" to MissReason.FOREIGN,
+            "ChatGPT USD 20.00 해외승인 28,900원" to MissReason.FOREIGN,
+            "ChatGPT USD 20.00 EUR 18.00 해외승인" to MissReason.FOREIGN,
             "넷플릭스 13,500원 승인 외 1건" to MissReason.SEVERAL,
             "보험료 300,000원 승인 3개월" to MissReason.INSTALLMENT,
             "넷플릭스 13,500원 부분취소" to MissReason.INSTALLMENT,
@@ -131,7 +160,7 @@ class PaymentParserTest {
 
     @Test fun unknownShopsAreMissedOnlyWhenTheUserAskedToRecordThem() {
         for ((text, reason) in listOf(
-            "AMAZON USD 35.00 승인" to MissReason.FOREIGN, "새봄카페\n4,500원 승인" to MissReason.SHOP,
+            "AMAZON USD 35.00 승인" to MissReason.SHOP, "새봄카페\n4,500원 승인" to MissReason.SHOP,
             "카드취소 새봄카페 4,500원" to MissReason.STATUS,
         )) {
             assertNull(missed(text), text)
@@ -182,7 +211,7 @@ class PaymentParserTest {
             Triple("보험료 15,000원 납부 완료", "insurance", 15_000),
         )
         for ((text, merchant, amount) in examples) {
-            assertEquals(Payment("digest", merchant, amount, 1L, 86_000_000L), parse(text), text)
+            assertEquals(Payment("digest", merchant, amount.toLong(), 1L, 86_000_000L), parse(text), text)
         }
     }
 

@@ -25,7 +25,7 @@ else:
 ROOT = Path(__file__).resolve().parent
 QUESTIONS = ROOT / "questions.tsv"
 RESULTS = ROOT / "results"
-BASELINE = ROOT.parent / "assistantUi" / "build" / "routing-baseline.tsv"  # Written by RoutingBaselineTest.
+BASELINE = ROOT / "device.tsv"  # The phone's own answers. RoutingBaselineTest fails when this copy is stale.
 
 INTENTS = {
     "TOTAL": "구독료와 고정비를 합친 정기지출 금액",
@@ -38,6 +38,11 @@ INTENTS = {
     "INQUIRY": "중복 결제, 해지한 뒤 다시 청구된 결제, 고객센터 문의 문구",
     "INSIGHTS": "가격이 오른 구독, 새로 감지했거나 반복되는 결제",
     "SAVINGS": "지출이나 구독료를 줄이는 방법과 순서",
+    "COMPARE_TOTAL": "전체 지출을 지난달과 비교. 통신비나 넷플릭스처럼 항목 하나를 지난달과 비교하면 이 코드와 service를 함께 고름",
+    "COMPARE_SUBSCRIPTIONS": "구독료 전체를 지난달과 비교",
+    "COMPARE_FIXED": "고정비 전체를 지난달과 비교",
+    "BREAKDOWN": "이번 달 지출을 구독, 고정비, 일반 결제 같은 분류로 나눈 금액",
+    "TOP_PLACES": "이번 달에 돈을 가장 많이 쓴 가맹점이나 결제처",
     "HELP": "앱 사용법과 할 수 있는 일",
     "UNSUPPORTED": "위 주제가 아니거나 앱이 답하면 안 되는 요청",
 }
@@ -53,6 +58,9 @@ PERIODS = {
     "today": "오늘", "this_month": "이번 달", "last_month": "지난달",
     "other": "그 밖의 기간", "none": "기간을 말하지 않음",
 }
+# `seen` was the final set of the first comparison on 2026-12-23. The prompt was changed after reading
+# its results, so a score on it proves nothing any more.
+SPLITS = ("dev", "seen", "test")
 FIELDS = {"intent": INTENTS, "service": SERVICES, "period": PERIODS}
 SCHEMA = {
     "type": "object", "additionalProperties": False, "required": list(FIELDS),
@@ -77,8 +85,11 @@ period
 
 규칙
 - 해지, 환불, 결제, 송금, 일정 변경을 대신 해 달라는 요청은 UNSUPPORTED입니다. 방법을 묻는 질문은 해당 주제로 분류합니다.
-- 투자, 대출, 금융상품 추천, 계좌 잔액, 카드번호, 인증번호, 정기지출이 아닌 소비 내역은 UNSUPPORTED입니다.
+- 투자, 대출, 금융상품 추천, 계좌 잔액, 수입이나 저축, 카드번호, 인증번호는 UNSUPPORTED입니다.
 - 질문에 적힌 서비스와 기간만 고릅니다. 매달이나 한 달에는 기간이 아닙니다.
+- Google Play, App Store, 애플, 네이버페이, 카카오페이, 통신사는 결제한 경로이지 서비스가 아닙니다. 경로만 말하고 서비스를 말하지 않았으면 service는 none입니다.
+- 커피, 배달, 식비, 교통, 월세처럼 목록에 없는 항목이나 상점을 물으면 service는 other입니다. 전체 지출로 바꾸지 않습니다.
+- 이번 달을 지난달과 비교하는 질문은 period가 none입니다. 지지난달, 작년, 지난주처럼 다른 때와 비교하면 other입니다. 다른 사람이나 평균과 비교하면 UNSUPPORTED입니다.
 - 확실하지 않으면 UNSUPPORTED를 고릅니다. 틀린 답보다 답하지 않는 편이 낫습니다."""
 
 
@@ -97,7 +108,7 @@ def load(path: Path = QUESTIONS) -> list[Case]:
     cases = []
     for line in lines:
         key, split, intent, service, period, question = line.split("\t")
-        if split not in ("dev", "test") or not valid({"intent": intent, "service": service, "period": period}):
+        if split not in SPLITS or not valid({"intent": intent, "service": service, "period": period}):
             raise ValueError(f"잘못된 정답: {key}")
         cases.append(Case(key, split, (intent, service, period), question))
     if len({c.id for c in cases}) != len(cases) or len({c.question for c in cases}) != len(cases):
@@ -124,7 +135,12 @@ def parse(text: str) -> tuple[str, str, str]:
 
 def declines(route) -> bool:
     """The app never shows an amount for an unsupported topic, an unknown shop or another period."""
-    return route is None or route[0] == "UNSUPPORTED" or "other" in route[1:]
+    if route is None or route[0] == "UNSUPPORTED" or "other" in route[1:]:
+        return True
+    intent, _, period = route
+    # Categories and places are only summed for the current month, and only whole months are compared.
+    return intent in ("BREAKDOWN", "TOP_PLACES") and period in ("last_month", "today") or \
+        intent.startswith("COMPARE_") and period == "today"
 
 
 def shown(route) -> tuple[str, str, str]:
@@ -134,9 +150,13 @@ def shown(route) -> tuple[str, str, str]:
     cover the current month, so naming it changes nothing. Detected payments do depend on the period.
     """
     intent, service, period = route
-    if intent == "TOTAL" and service != "none":
+    # A finished month has one amount per item, whether the question says it was charged or paid.
+    if service != "none" and (intent == "TOTAL" or intent == "PAID" and period == "last_month"):
         intent = "FIXED" if service in ("mobile", "power", "insurance") else "SUBSCRIPTIONS"
-    if period == "this_month" and intent in ("TOTAL", "PAID", "UPCOMING", "SUBSCRIPTIONS", "FIXED"):
+    if intent.startswith("COMPARE_"):
+        # Both months are part of the question. One named item is compared on its own.
+        intent, period = "COMPARE_TOTAL" if service != "none" else intent, "none"
+    if period == "this_month" and intent in ("BREAKDOWN", "TOP_PLACES", "TOTAL", "PAID", "UPCOMING", "SUBSCRIPTIONS", "FIXED"):
         period = "none"
     return intent, service, period
 
@@ -190,9 +210,11 @@ def ceiling(model, question: str) -> float:
     return model.cost(size + 1000, vendors.MAX_OUTPUT)
 
 
-def run(model, key: str, cases: list[Case], budget: Budget, ask=vendors.ask) -> list[Row]:
+def run(model, key: str, cases: list[Case], budget: Budget, ask=vendors.ask, tick=lambda done: None) -> list[Row]:
     rows, stopped = [], ""
     for case in cases:
+        if rows and not stopped:
+            tick(len(rows))
         reserved = ceiling(model, case.question)
         if not stopped and not budget.reserve(reserved):
             stopped = "비용 상한 도달"
@@ -252,6 +274,15 @@ def interval(hits: int, total: int) -> tuple[float, float]:
     z, p = 1.96, hits / total
     centre, spread = p + z * z / (2 * total), z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total))
     return tuple(max(0.0, min(1.0, (centre + sign * spread) / (1 + z * z / total))) for sign in (-1, 1))
+
+
+def paired(a: list[Row], b: list[Row]) -> tuple[int, int, float]:
+    """Exact two-sided McNemar test on the same questions: only one right, only the other right, p."""
+    right = [(x.verdict == CORRECT, y.verdict == CORRECT) for x, y in zip(a, b, strict=True)]
+    first, second = right.count((True, False)), right.count((False, True))
+    n = first + second
+    tail = sum(math.comb(n, k) for k in range(min(first, second) + 1)) / 2 ** n
+    return first, second, min(1.0, 2 * tail)
 
 
 def percentile(values: list[float], share: float) -> float:
@@ -370,7 +401,18 @@ def report(results: dict, device, split: str, mock: bool, spent: float, when: da
                   *table(together, measured=False), ""]
     else:
         lines += ["기기 내 분류 결과가 없어 함께 쓴 결과는 계산하지 않았습니다. "
-                  "`./gradlew :assistantUi:testDebugUnitTest`를 먼저 실행하세요.", ""]
+                  "`device.tsv`가 질문 파일과 맞는지 확인하세요.", ""]
+    # Compare what a user of the product would get when the phone's own answers are known.
+    final = {key: combine(device, rows) if device else rows for key, rows in results.items()}
+    ranked = sorted(final, key=lambda key: order(Score.of(names[key], final[key], models[key])))
+    if len(ranked) > 1:
+        lines += ["## 1위와의 차이", "",
+                  "같은 질문에서 한쪽만 맞힌 수로 계산했습니다. 우연일 확률이 5%보다 크면 이 질문 수로는 우열을 말할 수 없습니다.", "",
+                  "| 비교 | 1위만 맞음 | 상대만 맞음 | 우연일 확률 |", "|---|---:|---:|---:|"]
+        for key in ranked[1:]:
+            first, second, chance = paired(final[ranked[0]], final[key])
+            lines.append(f"| {names[ranked[0]]} 대 {names[key]} | {first} | {second} | {chance:.0%} |")
+        lines.append("")
     lines += ["## 틀린 답", "", "사용자에게 엉뚱한 답이 보이는 경우입니다. 정답 표시가 잘못됐을 수도 있으니 직접 읽고 판단하세요.", ""]
     wrong = [(names[key], r) for key, rows in results.items() for r in rows if r.verdict == WRONG]
     if wrong:
@@ -413,7 +455,7 @@ def main(argv=None, *, ask=vendors.ask, environ=os.environ, results_dir: Path = 
     mode.add_argument("--live", action="store_true", help="실제 API 호출 (비용 발생)")
     mode.add_argument("--mock", action="store_true", help="호출 없이 보고서 형식만 확인")
     parser.add_argument("--models", default=",".join(vendors.MODELS), help="쉼표로 구분 (기본: 전체)")
-    parser.add_argument("--split", choices=("dev", "test"), default="dev", help="dev는 점검용 40개, test는 최종 비교용 120개")
+    parser.add_argument("--split", choices=SPLITS, default="dev", help="dev는 연결 점검용, test는 최종 비교용, seen은 지난 비교에 쓴 질문")
     parser.add_argument("--limit", type=int, help="앞에서부터 일부만 실행")
     parser.add_argument("--max-usd", type=float, default=1.0, help="모든 모델을 합친 비용 상한 (기본 1달러)")
     args = parser.parse_args(argv)
@@ -428,9 +470,10 @@ def main(argv=None, *, ask=vendors.ask, environ=os.environ, results_dir: Path = 
     ready = []
     for name in chosen:
         model = vendors.MODELS[name]
-        key = environ.get(model.env, "").strip()
+        raw = environ.get(model.env, "").strip()
+        key = vendors.clean_key(raw)
         problem = vendors.key_problem(model, key) if key else ""
-        state = f"확인 필요 ({problem})" if problem else f"있음 ({len(key)}자)" if key else "없음"
+        state = f"확인 필요 ({problem})" if problem else f"있음 ({len(key)}자{', 중복이나 따옴표를 정리함' if key != raw else ''})" if key else "없음"
         most = sum(ceiling(model, c.question) for c in cases)
         print(f"  {model.name}: 최대 {usd(most)} · {model.env} {state}")
         if args.mock or key and not problem:
@@ -444,9 +487,17 @@ def main(argv=None, *, ask=vendors.ask, environ=os.environ, results_dir: Path = 
 
     budget = Budget(math.inf if args.mock else args.max_usd)
     call = mock_ask if args.mock else ask
+
+    def tick(done):
+        if done % 50 == 0:
+            print(f"    진행 {done}/{len(cases)}", flush=True)
+
+    if args.live:
+        print(f"{len(ready)}개 회사에 동시에 보내는 중입니다. 질문 하나에 1초쯤 걸립니다.", flush=True)
     with ThreadPoolExecutor(len(ready)) as pool:
         # One request at a time per vendor keeps the latency figures comparable.
-        jobs = {m.key: pool.submit(run, m, environ.get(m.env, "").strip(), cases, budget, call) for m in ready}
+        jobs = {m.key: pool.submit(run, m, vendors.clean_key(environ.get(m.env, "")), cases, budget, call,
+                               tick if m is ready[0] else lambda done: None) for m in ready}
         results = {key: job.result() for key, job in jobs.items()}
     for key, rows in results.items():
         if not answered(rows):

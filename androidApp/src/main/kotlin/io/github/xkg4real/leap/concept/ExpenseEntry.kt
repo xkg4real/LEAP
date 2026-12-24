@@ -20,12 +20,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.followup.subscriptionServices
 import kotlinx.coroutines.launch
+import java.time.YearMonth
+import java.util.UUID
 
-private data class ExpenseOption(
-    val id: String, val name: String, val fixed: Boolean = false, val excluded: Boolean = false,
-)
+private data class ExpenseOption(val service: String, val name: String, val fixed: Boolean = false)
 
 private val expenseOptions = subscriptionServices.map { ExpenseOption(it.id, it.name) } + listOf(
     ExpenseOption("mobile", "통신비", fixed = true),
@@ -37,48 +39,58 @@ private val expenseOptions = subscriptionServices.map { ExpenseOption(it.id, it.
 internal fun ExpenseEntry(c: Concept) {
     val suggested = c.route.page == Page.DETECTED_EXPENSE
     val signal = if (suggested) c.vm.signals.find { it.id == c.route.id } else null
-    val id = signal?.merchantId ?: c.route.id
-    val existing = c.state.expenses.find { it.id == id }
-    val available = expenseOptions.mapNotNull { option ->
-        val saved = c.state.expenses.find { it.id == option.id }
-        when {
-            saved == null -> option
-            saved.activeIn(c.state.currentMonth) -> null
-            else -> option.copy(excluded = true)
-        }
-    }
-    val excluded = existing?.excludedFrom
-    val inactive = excluded != null && excluded <= c.state.currentMonth
+    val linked = c.state.expenses.find { it.id == if (suggested) signal?.contractId else c.route.id }
     val requestPermission = rememberNotificationRequest(c)
     val saving = c.vm.saving
     val focus = LocalFocusManager.current
     Gap(20)
-    if (signal == null && id.isNotEmpty() && existing == null) {
+    if (signal == null && c.route.id.isNotEmpty() && linked == null) {
         Title("등록된 지출을 찾을 수 없어요")
         Gap()
         Secondary("돌아가기", onClick = c::back)
         return
     }
-    if (existing == null && available.isEmpty()) {
-        Title("모든 항목을 등록했어요")
-        Gap(10)
-        Note("금액이나 결제일은 구독 또는 고정비에서 항목을 눌러 수정할 수 있어요.")
-        Gap(24)
-        Secondary("돌아가기", onClick = c::back)
-        return
-    }
 
-    val draft = c.route.draft.expense ?: ExpenseDraft(id, existing, signal?.payment).also { c.route.draft.expense = it }
-    var selectedId by draft.selectedId
+    val draft = c.route.draft.expense
+        ?: ExpenseDraft(signal?.merchantId.orEmpty(), linked, signal?.payment).also { c.route.draft.expense = it }
+    val separate = draft.separate.value
+    val existing = linked.takeUnless { separate }
+    val excluded = existing?.excludedFrom
+    val inactive = excluded != null && excluded <= c.state.currentMonth
+    var service by draft.service
+    var name by draft.name
+    var fixed by draft.fixed
+    var label by draft.label
+    var currency by draft.currency
     var choosing by draft.choosing
+    var choosingCurrency by draft.choosingCurrency
     var deleting by draft.deleting
     var amountText by draft.amount
     var dayText by draft.day
     var resumeFrom by draft.resumeFrom
     val resume = excluded != null && resumeFrom == excluded
     var remind by draft.remind
-    val choice = existing?.let { ExpenseOption(it.id, it.name, it.fixed) } ?: available.find { it.id == selectedId }
-    val amount = amountText.toIntOrNull()?.takeIf { it in 1..100_000_000 }
+
+    val custom = service == CUSTOM_SERVICE
+    val choice = expenseOptions.find { it.service == service }
+    val others = c.state.expenses.filterNot { it.id == existing?.id }
+    val sameService = !custom && others.any { it.service == service }
+    val title = (if (custom) name.trim() else choice?.name ?: existing?.name).orEmpty()
+    val tag = label.trim()
+    val fullTitle = if (tag.isEmpty()) title else "$title · $tag"
+    val nameProblem = when {
+        !custom || name.isEmpty() -> null
+        !Expense.validName(title, MAX_NAME) -> "${MAX_NAME}자 이내로 입력해 주세요. 계좌나 카드번호는 적지 마세요."
+        others.any { it.title == fullTitle } -> "같은 이름의 정기지출이 있어요."
+        else -> null
+    }
+    val labelProblem = when {
+        tag.isNotEmpty() && !Expense.validName(tag, 12) -> "12자 이내로 입력해 주세요. 계좌나 카드번호는 적지 마세요."
+        !custom && title.isNotEmpty() && others.any { it.title == fullTitle } ->
+            if (tag.isEmpty()) "이미 등록한 서비스예요. 구분할 이름을 붙여 주세요." else "같은 이름의 정기지출이 있어요."
+        else -> null
+    }
+    val amount = currency.parse(amountText)?.takeIf { it in 1..MAX_PRICE }
     val day = dayText.toIntOrNull()?.takeIf { it in 1..31 }
 
     Title(if (existing == null) "매달 나가는 돈을 기록해요" else "금액과 결제일을 수정해요")
@@ -88,28 +100,60 @@ internal fun ExpenseEntry(c: Concept) {
         suggested -> "알림에서 찾은 금액이에요. 매월 나가는 돈이 맞는지 금액과 날짜를 확인해 주세요."
         else -> "계획을 세우기 위한 기록이에요. 실제 결제나 자동이체는 일어나지 않아요."
     })
-    if (existing == null) {
+    if (existing == null && !suggested) {
         Gap(6)
-        Note("총 ${expenseOptions.size}종(구독 ${subscriptionServices.size}종, 고정비 ${expenseOptions.count { it.fixed }}종)을 항목별로 1건씩 등록할 수 있어요.")
+        Note("목록에 없으면 직접 입력하고, 같은 서비스를 여러 계정으로 쓰면 따로 등록하세요.")
     }
     Gap(22)
     Panel(top = 4, bottom = 4) {
-        val category = choice?.let { if (it.fixed) "고정비" else "구독" }
-        if (existing != null) {
-            LineItem(existing.name, category, icon = existing.id)
-        } else {
-            LineItem(choice?.name ?: "항목 선택", category ?: "구독 또는 고정비", icon = choice?.id ?: "receipt") {
-                if (!saving) {
-                    focus.clearFocus()
-                    choosing = true
+        val category = if (service.isEmpty()) "구독 또는 고정비"
+            else if (custom) "직접 입력" else if (choice?.fixed ?: fixed) "고정비" else "구독"
+        if (existing != null || suggested) LineItem(title, category, icon = service)
+        else LineItem(if (custom) "직접 입력" else choice?.name ?: "항목 선택",
+            if (custom) "목록에 없는 항목" else category, icon = service.ifEmpty { "receipt" }) {
+            if (!saving) {
+                focus.clearFocus()
+                choosing = true
+            }
+        }
+    }
+    if (suggested && linked != null) {
+        TextAction(if (separate) "등록한 ${linked.title} 금액을 수정할게요" else "다른 계정의 결제예요") {
+            if (!saving) {
+                focus.clearFocus()
+                c.route.draft.expense = ExpenseDraft(linked.service, linked.takeIf { separate }, signal?.payment).also {
+                    it.separate.value = !separate
+                    // Read by this composition only. Replacing the draft must redraw the form.
+                    draft.separate.value = !separate
                 }
             }
         }
     }
-    Gap(18)
+    if (custom) {
+        Gap(18)
+        ExpenseField("이름", "expenseName", name, !saving, nameProblem) { name = it }
+        ToggleRow("고정비로 분류", "월세나 관리비처럼 구독이 아닌 지출이면 켜세요.", fixed) {
+            focus.clearFocus()
+            fixed = it
+        }
+    } else if (sameService || label.isNotEmpty()) {
+        Gap(18)
+        ExpenseField("구분 이름", "expenseLabel", label, !saving, labelProblem, "예: 부모님 계정") { label = it }
+    }
+    Gap(12)
+    LineItem("통화", currency.label, value = "변경") {
+        if (!saving) {
+            focus.clearFocus()
+            choosingCurrency = true
+        }
+    }
+    Gap(6)
     ExpenseNumber(
-        "월 금액", "원", "expenseAmount", amountText, !saving, ImeAction.Next,
-        if (amountText.isNotEmpty() && amount == null) "1원부터 1억 원까지 숫자로 입력해 주세요." else null,
+        "월 금액", if (currency == Currency.KRW) "원" else currency.name, "expenseAmount", amountText, !saving, ImeAction.Next,
+        if (amountText.isEmpty() || amount != null) null
+        else if (currency == Currency.KRW) "1원부터 1억 원까지 숫자로 입력해 주세요."
+        else if (currency.digits == 0) "숫자로 입력해 주세요." else "20.00처럼 소수점 둘째 자리까지 입력해 주세요.",
+        decimal = currency.digits > 0,
     ) { amountText = it }
     Gap(16)
     ExpenseNumber(
@@ -118,7 +162,11 @@ internal fun ExpenseEntry(c: Concept) {
     ) { dayText = it }
     Gap(12)
     if (amount != null && day != null) {
-        Note("매월 ${day}일 · ${won(amount)}", color = blue)
+        Note("매월 ${day}일 · ${currency.format(amount)}", color = blue)
+        if (currency != Currency.KRW) {
+            Gap(6)
+            Note("환율을 조회하지 않아요. 원화 합계와 나란히 표시해요.")
+        }
     }
     if (day != null && day >= 29) {
         Gap(6)
@@ -149,37 +197,46 @@ internal fun ExpenseEntry(c: Concept) {
         }
     }
     Gap(24)
+    val ready = title.isNotEmpty() && nameProblem == null && labelProblem == null &&
+        amount != null && day != null && (!inactive || resume)
     FixedAction {
-        Primary(
-            if (existing == null) "지출 저장" else "수정 저장",
-            enabled = !saving && choice != null && amount != null && day != null && (!inactive || resume),
-        ) {
-            if (choice == null || amount == null || day == null || c.vm.saving) return@Primary
+        Primary(if (existing == null) "지출 저장" else "수정 저장", enabled = !saving && ready) {
+            if (!ready || amount == null || day == null || c.vm.saving) return@Primary
             focus.clearFocus()
+            // The first charge of a service keeps the catalog ID. Older records already use it.
+            val id = existing?.id ?: service.takeIf { !custom && c.state.expenses.none { item -> item.id == it } }
+                ?: "$service-${UUID.randomUUID()}"
             // 말일 보정은 표시할 달에만 적용한다. 등록한 일자는 그대로 보존한다.
             val expense = Expense(
-                choice.id, choice.name, amount, day, fixed = choice.fixed, remind = remind,
-                excludedFrom = if (resume) null else excluded,
+                id, title, amount, day, fixed = if (custom) fixed else choice?.fixed ?: fixed, remind = remind,
+                excludedFrom = if (resume) null else excluded, service = service, label = tag, currency = currency,
+                merchant = if (custom) draft.merchant else "",
             )
             c.vm.saveExpense(expense) {
                 c.back()
-                if (resume) c.feedback("${choice.name} 일정을 다시 포함했어요.")
+                if (resume) c.feedback("$fullTitle 일정을 다시 포함했어요.")
             }
         }
     }
 
     if (choosing) {
-        ExpenseChooser(available, { choosing = false }) {
+        ExpenseChooser(c.state.expenses, c.state.currentMonth, { choosing = false }, { choosing = false; c.open(Page.EXPENSE, it.id) }) { picked, typed ->
             choosing = false
-            if (it.excluded) c.open(Page.EXPENSE, it.id) else selectedId = it.id
+            service = picked
+            label = ""
+            if (picked == CUSTOM_SERVICE && typed.isNotEmpty()) name = typed
         }
+    }
+    if (choosingCurrency) CurrencyChooser(currency, { choosingCurrency = false }) {
+        choosingCurrency = false
+        currency = it
     }
     if (deleting && existing != null) {
         AlertDialog(
             onDismissRequest = { deleting = false },
             containerColor = paper,
             title = { Section("지출을 삭제할까요?") },
-            text = { Note("${existing.name} 항목을 정기지출에서 지워요. 실제 구독이나 자동이체는 유지돼요.") },
+            text = { Note("${existing.title} 항목을 정기지출에서 지워요. 실제 구독이나 자동이체는 유지돼요.") },
             confirmButton = {
                 TextAction("삭제", danger = true) {
                     deleting = false
@@ -200,7 +257,22 @@ internal fun ExpenseNumber(
     enabled: Boolean,
     action: ImeAction,
     problem: String?,
+    decimal: Boolean = false,
     onChange: (String) -> Unit,
+) = ExpenseText(label, tag, value, enabled, problem, unit,
+    KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number, imeAction = action), onChange = onChange)
+
+@Composable
+private fun ExpenseField(
+    label: String, tag: String, value: String, enabled: Boolean, problem: String?, hint: String? = null,
+    onChange: (String) -> Unit,
+) = ExpenseText(label, tag, value, enabled, problem, null,
+    KeyboardOptions(imeAction = ImeAction.Next), hint) { onChange(it.take(40)) }
+
+@Composable
+private fun ExpenseText(
+    label: String, tag: String, value: String, enabled: Boolean, problem: String?, unit: String?,
+    keyboard: KeyboardOptions, hint: String? = null, onChange: (String) -> Unit,
 ) {
     val focus = LocalFocusManager.current
     // Keep the text editor's internal saved state out of the Activity bundle too.
@@ -209,12 +281,13 @@ internal fun ExpenseNumber(
             value = value,
             onValueChange = onChange,
             label = { Text(label) },
-            suffix = { Text(unit) },
+            suffix = unit?.let { { Text(it) } },
+            placeholder = hint?.let { { Text(it) } },
             singleLine = true,
             enabled = enabled,
             textStyle = MaterialTheme.typography.titleMedium,
             shape = RoundedCornerShape(16.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = action),
+            keyboardOptions = keyboard,
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             isError = problem != null,
             modifier = Modifier.fillMaxWidth().testTag(tag).semantics { if (problem != null) error(problem) },
@@ -229,26 +302,35 @@ internal fun ExpenseNumber(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExpenseChooser(
-    options: List<ExpenseOption>,
-    dismiss: () -> Unit,
-    select: (ExpenseOption) -> Unit,
+    expenses: List<Expense>, month: YearMonth, dismiss: () -> Unit, restore: (Expense) -> Unit,
+    select: (service: String, typed: String) -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    fun close(action: () -> Unit) {
+        scope.launch {
+            sheet.hide()
+            action()
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = dismiss, sheetState = sheet, containerColor = paper,
         modifier = Modifier.semantics { paneTitle = "정기지출 항목 선택" },
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
-            Note("이번 달 일정에 없는 항목만 보여요.")
             var query by remember { mutableStateOf("") }
             OutlinedTextField(query, { query = it.take(40) }, singleLine = true,
                 label = { Text("서비스 이름 검색") }, modifier = Modifier.fillMaxWidth().testTag("service-search"))
-            val matches = options.filter { item ->
-                item.name.contains(query.trim(), ignoreCase = true) || subscriptionServices.find { it.id == item.id }
-                    ?.aliases?.any { it.contains(query.trim(), ignoreCase = true) } == true
+            val typed = query.trim()
+            val matches = expenseOptions.filter { item ->
+                item.name.contains(typed, ignoreCase = true) || subscriptionServices.find { it.id == item.service }
+                    ?.aliases?.any { it.contains(typed, ignoreCase = true) } == true
             }
+            Gap(12)
             if (matches.isEmpty()) Note("일치하는 항목이 없어요.")
+            LineItem(if (matches.isEmpty()) "‘$typed’ 직접 입력" else "직접 입력", "목록에 없는 구독이나 고정비", icon = "receipt", accent = true) {
+                close { select(CUSTOM_SERVICE, typed) }
+            }
             for (fixed in listOf(false, true)) {
                 val choices = matches.filter { it.fixed == fixed }
                 if (choices.isEmpty()) continue
@@ -256,15 +338,42 @@ private fun ExpenseChooser(
                 Section(if (fixed) "고정비" else "구독")
                 Gap(6)
                 for (item in choices) {
-                    LineItem(item.name, if (item.excluded) "제외한 일정 · 복원 또는 삭제" else null, icon = item.id) {
-                        scope.launch {
-                            sheet.hide()
-                            select(item)
+                    val (active, excluded) = expenses.filter { it.service == item.service }.partition { it.activeIn(month) }
+                    for (old in excluded) LineItem(old.title, "제외한 일정 · 복원 또는 삭제", icon = item.service) { close { restore(old) } }
+                    if (active.isNotEmpty() || excluded.isEmpty()) {
+                        LineItem(item.name, if (active.isEmpty()) null else "${active.size}건 등록됨 · 다른 계정 추가", icon = item.service) {
+                            close { select(item.service, "") }
                         }
                     }
                 }
             }
             Gap(24)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CurrencyChooser(current: Currency, dismiss: () -> Unit, select: (Currency) -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(
+        onDismissRequest = dismiss, sheetState = sheet, containerColor = paper,
+        modifier = Modifier.semantics { paneTitle = "통화 선택" },
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
+            Section("어떤 통화로 결제하나요?")
+            Gap(8)
+            Note("카드 알림이나 영수증에 표시된 통화를 고르세요.")
+            Gap(12)
+            for (currency in Currency.entries) {
+                LineItem(currency.label, currency.name, value = if (currency == current) "선택됨" else null, accent = true) {
+                    scope.launch {
+                        sheet.hide()
+                        select(currency)
+                    }
+                }
+            }
         }
     }
 }

@@ -94,7 +94,7 @@ internal object CompareQuestion {
         }
         val item = names.sortedByDescending { it.length }.firstOrNull { it in text }
         // "넷플릭스 요금"은 넷플릭스와 같은 말이다. 이름 없이 "요금"만 말하면 무엇인지 모른다.
-        if (item != null) text = text.replace(item, "|").replace(Regex("\\|(의)?(요금|가격)"), "|")
+        if (item != null) text = text.replace(item, "|").replace(Regex("\\|(프리미엄|premium)?(의)?(요금|가격)?"), "|")
         if (other.containsMatchIn(text) || names.any { it in text }) return null
         val last = text.has(lastMonth)
         // "전달 대비"의 "달"이나 "이달"의 "이"가 다른 낱말로 읽히지 않게 달 이름을 뺀 나머지에서 비교 표현을 찾는다.
@@ -150,7 +150,7 @@ internal fun compareReply(
     val asked = CompareQuestion.read(question, names, now) ?: return null
     if (asked == Comparison.Unclear) return Reply("무엇을 비교할지 확인하지 못했어요",
         "전체 지출, 구독, 고정비나 통신비 같은 항목 하나를 지난달과 비교할 수 있어요. ‘구독료 지난달보다 늘었어?’처럼 물어보거나 비교 화면에서 확인해 주세요.",
-        AssistantLink.Compare)
+        AssistantLink.Compare, understood = false)
     when (access) {
         DetectionAccess.LOADING -> return Reply("알림을 확인하고 있어요", "잠시 뒤 다시 물어보세요.", usesDetection = true)
         DetectionAccess.FAILED -> return Reply("감지 기록을 읽지 못했어요", "다시 읽어 주세요.", AssistantLink.RetryDetection)

@@ -17,4 +17,5 @@ rootProject.name = "LEAP"
 
 include(":shared")
 include(":assistantUi")
+include(":aiGate")
 include(":androidApp")

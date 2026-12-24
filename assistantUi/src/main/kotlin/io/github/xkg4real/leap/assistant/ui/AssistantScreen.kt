@@ -58,12 +58,18 @@ import io.github.xkg4real.leap.automation.SignalKind
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.InquiryDraft
 import io.github.xkg4real.leap.followup.Outcome
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Each turn owns its draft selection, even if the same question is repeated.
-private class Turn(val question: String, val reply: Reply, val snapshot: Any, val previous: Topic?)
+private class Turn(
+    val question: String, val reply: Reply, val snapshot: Any, val previous: Topic?,
+    /** 바깥에서 해석한 답이면 그 회사와, 어떤 질문으로 읽었는지. 답하지 않는 주제로 읽었으면 [readAs]가 없다. */
+    val provider: String? = null, val readAs: String? = null,
+)
 
 private fun AssistantLink.label() = when (this) {
     is AssistantLink.Guide -> "해지 방법 보기"
@@ -112,6 +118,7 @@ fun AssistantScreen(
     session: AssistantSession? = null,
     openPlan: Boolean = false,
     receipts: List<Payment> = emptyList(),
+    router: QuestionRouter? = null,
 ) {
     val conversation = session ?: remember { AssistantSession() }
     var selected by remember(initialScope) { mutableStateOf(initialScope) }
@@ -136,6 +143,10 @@ fun AssistantScreen(
         var input by remember { mutableStateOf("") }
         var pending by remember { mutableStateOf(false) }
         var blocked by remember { mutableStateOf(false) }
+        var outside by remember { mutableStateOf(false) }
+        // 답을 받지 못했어도 문장은 나갔을 수 있다. 이 대화에서는 더 이상 기기에서만 처리했다고 표시하지 않는다.
+        var sentOut by remember { mutableStateOf(false) }
+        var routeProblem by remember { mutableStateOf<RouteResult?>(null) }
         val history = remember { mutableStateListOf<Turn>() }
         val scope = rememberCoroutineScope()
         val focus = LocalFocusManager.current
@@ -149,6 +160,7 @@ fun AssistantScreen(
             // Keep sensitive text out of Turn, the edit button and the background task.
             blocked = PrivateInput.mayContainSecret(question)
             editing = null
+            routeProblem = null
             if (blocked) {
                 topic = null
                 conversation.clear()
@@ -164,6 +176,40 @@ fun AssistantScreen(
                     history.add(Turn(question, result.reply, snapshot, previous))
                 } finally {
                     pending = false
+                }
+            }
+        }
+        // 화면에 보여 준 문장 하나만 넘긴다. 답은 받은 코드를 기기가 아는 질문으로 바꿔 여기서 계산한다.
+        fun sendOutside(turn: Turn) {
+            val service = router ?: return
+            if (pending || !engine.maySend(turn.question)) return
+            pending = true
+            outside = true
+            sentOut = true
+            routeProblem = null
+            scope.launch {
+                try {
+                    val found = try {
+                        withTimeoutOrNull(12_000) { service.route(turn.question) }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null
+                    } ?: RouteResult.Unavailable
+                    if (found !is RouteResult.Found) {
+                        routeProblem = found
+                        return@launch
+                    }
+                    val readAs = routedQuestion(found)
+                    val result = readAs?.let { withContext(Dispatchers.Default) { engine.respond(it, null) } }
+                    topic = result?.topic
+                    conversation.rememberTopic(selected, today, demo, result?.topic)
+                    val reply = result?.reply ?: Reply("아직 답할 수 없는 질문이에요",
+                        "정기지출, 구독, 고정비, 지난달과의 비교와 입출금 일정을 물어보세요.")
+                    history[history.lastIndex] = Turn(turn.question, reply, snapshot, turn.previous, service.provider, readAs)
+                } finally {
+                    pending = false
+                    outside = false
                 }
             }
         }
@@ -221,8 +267,8 @@ fun AssistantScreen(
                     if (history.isEmpty()) Alignment.CenterVertically else Alignment.Bottom),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Symbol(Mark.Lock)
-                    Text(if (demo) "예시 내역 · 기기에서만 처리" else "내 기록 · 기기에서만 처리",
+                    if (!sentOut) Symbol(Mark.Lock)
+                    Text(if (demo) "예시 내역 · 기기에서만 처리" else if (sentOut) "내 기록 · 보낸 문장만 외부에서 해석" else "내 기록 · 기기에서만 처리",
                         style = MaterialTheme.typography.labelLarge.copy(
                             lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
                         ), textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
@@ -274,11 +320,18 @@ fun AssistantScreen(
                             }
                             if (turn.reply.usesDetection && turn.snapshot !== snapshot) {
                                 Text("감지 내역이나 접근 상태가 변경됐어요.", color = colors.onSurfaceVariant)
-                                TextButton(onClick = { ask(turn.question, turn.previous) }, enabled = !pending && input.isEmpty()) {
+                                TextButton(onClick = { ask(turn.readAs ?: turn.question, turn.previous) }, enabled = !pending && input.isEmpty()) {
                                     Text("다시 물어보기")
                                 }
                             } else {
+                                if (turn.provider != null) Text(
+                                    "외부 AI(${turn.provider})가 " + (turn.readAs?.let { "‘$it’로 해석했어요. 답은 이 휴대폰에서 계산했어요." }
+                                        ?: "앱이 답하지 않는 주제로 해석했어요."),
+                                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                 Answer(turn.reply, latest, onOpen, onGoal, goalActionLabel, onSavePlan)
+                                if (router != null && latest && !pending && turn.provider == null && !turn.reply.understood &&
+                                    context.scope in setOf(AssistantScope.ALL, AssistantScope.EXPENSE) && engine.maySend(turn.question)
+                                ) RouteOffer(turn.question, router.provider, routeProblem) { sendOutside(turn) }
                                 if (latest && !pending && turn.reply.draft == null && input.isEmpty() && context.scope != AssistantScope.UNAVAILABLE) {
                                     Related(turn, spending, charged, demo, bankQuestions, context.prompts, topic, ::send)
                                 }
@@ -287,7 +340,7 @@ fun AssistantScreen(
                     }
                 }
                 if (pending) {
-                    Text("등록한 내용을 기기에서 확인하고 있어요", style = MaterialTheme.typography.bodySmall,
+                    Text(if (outside) "보낸 문장의 뜻을 확인하고 있어요" else "등록한 내용을 기기에서 확인하고 있어요", style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -537,6 +590,28 @@ private fun Answer(
                 Text(link.label(), Modifier.weight(1f), color = colors.primary, fontWeight = FontWeight.SemiBold)
                 Arrow()
             }
+        }
+    }
+}
+
+/** 보낼 문장을 그대로 보여 주고 한 번씩 허락받는다. 계속 허용하는 선택은 두지 않는다. */
+@Composable
+private fun RouteOffer(question: String, provider: String, problem: RouteResult?, onSend: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .84f))
+        .border(1.dp, colors.outlineVariant, shape).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("외부 AI에게 뜻을 물어볼까요?", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+        Text("아래 문장만 LEAP 서버를 거쳐 ${provider}에 보내요. 금액과 결제 기록은 보내지 않고, 답은 이 휴대폰에서 계산해요.",
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        Text("“$question”", style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+        if (problem != null) Text(
+            if (problem == RouteResult.Limit) "오늘 보낼 수 있는 횟수를 모두 썼어요. 추천 질문은 계속 쓸 수 있어요."
+            else "지금은 확인하지 못했어요. 인터넷 연결을 확인하고 다시 보내 주세요.",
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = colors.error)
+        if (problem != RouteResult.Limit) FilledTonalButton(onClick = onSend, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text("이 문장 보내기")
         }
     }
 }

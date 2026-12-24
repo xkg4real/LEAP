@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** 실제 알림이나 개인 정보가 없는 합성 문구만 사용한다. */
 class PaymentParserTest {
@@ -94,6 +95,62 @@ class PaymentParserTest {
         )) {
             val payment = assertNotNull(shop(text), text)
             assertEquals(Triple(name, 4_500L, false), Triple(payment.shop, payment.amount, payment.cancelled), text)
+        }
+    }
+
+    @Test fun cardProductsAppNamesAndSeparatorsDoNotHideTheShop() {
+        fun titled(title: String, text: String) =
+            PaymentParser.parse(raw.copy(title = title, text = text), "test", 1, includeShops = true)
+        for ((title, text) in listOf(
+            "15880000" to "[Web발신]\n신한카드 정상승인\n4,500원/일시불/새봄공방/12월22일 10:11",
+            "Samsung Wallet" to "삼성카드 ****1234\n새봄공방\n4,500원 결제 승인",
+            "KB Pay" to "KB국민 톡톡(1*2*)\n새봄공방 4,500원 · 일시불 · 12.22 10:11",
+            "현대카드" to "새봄공방 | 4,500원 승인 | 현대카드 X | 12-22 10:11",
+            "카드 승인 4,500원" to "NH올바른카드\n새봄공방\n12/22(화) 오전 10시 11분",
+            "전북은행" to "■ 이용금액: 4,500원\n■ 이용가맹점: 새봄공방\n■ 이용일시: 2026-12-22 10:11\n체크카드",
+            "토스뱅크" to "새봄공방에서 KB국민카드로 4,500원을 결제하셨습니다. (12/22 화 10:11)",
+            "하나카드" to "하나카드(1*2*)홍*동님 12/22 10:11 새봄공방 일시불/4,500원/누적33,700원",
+        )) {
+            val payment = assertNotNull(titled(title, text), text)
+            assertEquals("새봄공방" to 4_500L, payment.shop to payment.amount, text)
+        }
+        // 카드 상품만 남으면 상점이라고 하지 않는다.
+        for (text in listOf("현대카드 ZERO 승인 4,500원 12/22 10:11", "신한 미스터라이프 4,500원 승인", "현대카드 제로 에디션 승인 4,500원")) {
+            assertNull(shop(text), text)
+        }
+    }
+
+    @Test fun aTradeNameMayContainStatusWordsButAStatusIsNeverATradeName() {
+        for (name in listOf("승인이네분식", "취소없는여행사", "할부지감자탕", "한도초과포차", "인증샷사진관", "실패없는돈카츠", "예정에없던카페", "쿠폰마트 상계점")) {
+            val payment = assertNotNull(shop("카드1234승인\n$name\n4,500원 일시불\n12/22 10:11"), name)
+            assertEquals(Triple(name, 4_500L, false), Triple(payment.shop, payment.amount, payment.cancelled), name)
+            assertNull(shop("카드1234승인거절\n$name\n4,500원 일시불\n12/22 10:11"), name)
+            assertEquals(true, shop("카드1234승인취소\n$name\n4,500원 일시불\n12/22 10:11")?.cancelled, name)
+        }
+        for (text in listOf("결제실패 새봄분식 4,500원 승인", "한도초과 새봄분식 4,500원 승인", "취소 새봄분식 4,500원 승인")) assertNull(shop(text), text)
+    }
+
+    @Test fun aCardLineWithoutTheWordApprovedNeedsATimeAndNothingUnsettled() {
+        assertEquals(4_500L, shop("새봄공방\n4,500원\n체크카드 사용\n12/22 10:11")?.amount)
+        for (text in listOf(
+            "새봄공방\n4,500원\n체크카드 사용", "이번 달 카드 이용금액 4,500원\n12/22 10:11", "12/22 10:11 새봄공방 4,500원 카드로 결제하시겠습니까",
+            "카드 결제예정 새봄공방 4,500원 12/22 10:11", "12/22 10:11까지 카드로 새봄공방 4,500원 결제하면 할인", "새봄공방 4,500원 카드 결제 시도 12/22 10:11",
+            "정기결제 안내\n새봄공방 4,500원\n카드\n12/22 10:11", "카드 M포인트 4,500원 사용 12/22 10:11", "12/22 10:11 카드로 새봄공방 4,500원 송금",
+        )) assertNull(shop(text), text)
+    }
+
+    @Test fun aRefundLabelIsNotMistakenForAnApproval() {
+        for (text in listOf("새봄공방 승인취소 금액 4,500원", "새봄공방\n승인취소\n취소금액 4,500원", "체크카드 취소입금 4,500원\n새봄공방\n12/22 10:11", "신한카드 취소\n4,500원 일시불\n새봄공방")) {
+            val payment = assertNotNull(shop(text), text)
+            assertEquals(Triple("새봄공방", 4_500L, true), Triple(payment.shop, payment.amount, payment.cancelled), text)
+        }
+    }
+
+    @Test fun longTextsAreReadInReasonableTime() {
+        for (part in listOf("가 ", "결제 ", "신한 ", "12/", "1,", "(", "국민카드 A", "님 ", "가나다라 마바사 ")) {
+            val started = kotlin.time.TimeSource.Monotonic.markNow()
+            shop("새봄공방 4,500원 승인\n" + part.repeat(4_000 / part.length))
+            assertTrue(started.elapsedNow().inWholeMilliseconds < 2_000, part)
         }
     }
 

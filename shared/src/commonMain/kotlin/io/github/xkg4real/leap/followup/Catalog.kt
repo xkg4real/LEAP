@@ -146,7 +146,7 @@ val subscriptionServices = listOf(
     ),
     SubscriptionService(
         id = "netflix",
-        aliases = listOf("NETFLIX", "넷플릭스"),
+        aliases = listOf("NETFLIX", "넷플릭스", "넷플릭스서비시스코리아"),
         name = "넷플릭스",
         routes = listOf(
             CancelRoute(
@@ -176,7 +176,7 @@ val subscriptionServices = listOf(
     ),
     SubscriptionService(
         id = "spotify",
-        aliases = listOf("SPOTIFY", "스포티파이"),
+        aliases = listOf("SPOTIFY", "스포티파이", "스포티파이프리미엄"),
         name = "Spotify Premium",
         routes = listOf(
             CancelRoute(
@@ -205,7 +205,7 @@ val subscriptionServices = listOf(
         ),
     ),
     standardService("tving", "티빙", "TVING"),
-    standardService("wavve", "웨이브", "WAVVE"),
+    standardService("wavve", "웨이브", "WAVVE", "콘텐츠웨이브"),
     standardService("watcha", "왓챠", "WATCHA"),
     standardService("disney", "디즈니+", "디즈니플러스", "디즈니 플러스", "DISNEY+", "DISNEY PLUS", "DISNEYPLUS"),
     standardService("laftel", "라프텔", "LAFTEL"),

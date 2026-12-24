@@ -74,5 +74,8 @@ class MerchantAccuracyTest {
         assertTrue(saved == fresh.readText(), "결과가 바뀌었습니다. 확인한 뒤 ${fresh.path}를 src/jvmTest/data/$set-result.tsv로 복사하세요.")
     }
 
+    /** The parser was rewritten while looking at this set, so its score is no longer independent. */
     @Test fun firstSet() = measure("merchants-096")
+    /** Written by someone who saw neither the parser nor the first set. */
+    @Test fun secondSet() = measure("merchants-097")
 }

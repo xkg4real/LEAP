@@ -52,8 +52,8 @@ internal data class ForeignAmount(val start: Int, val currency: Currency, val am
 /** 뜻이 하나뿐인 기호만 통화 코드로 바꾼다. ¥는 엔과 위안에 함께 쓰이고 HK$나 A$는 미국 달러가 아니다. */
 internal fun String.withCurrencyCodes(): String = replace(Regex("달러 ?\\((?:US[$]|USD|[$])\\)"), "달러 ")
     // 엔화라고 적혀 있으면 ¥의 뜻이 하나뿐이다. 결제하고 남은 외화 잔액은 거래액이 아니다.
-    .let { if ("엔화" in it || "일본" in it) it.replace(Regex("[¥￥] ?(?=[0-9])"), "JPY ") else it }
-    .replace(Regex("남은 ?(?:엔화|외화|달러|유로)? ?잔액 ?[:：]? ?(?:[$€£]|US[$]|USD|EUR|JPY|GBP|CNY) ?[0-9][0-9,.]*"), " ")
+    .let { if ("엔화" in it || "일본" in it || "JPY" in it) it.replace(Regex("[¥￥] ?(?=[0-9])"), "JPY ") else it }
+    .replace(Regex("남은 ?(?:엔화|외화|달러|유로)? ?(?:잔액)? ?[:：]? ?(?:[$€£]|US[$]|USD|EUR|JPY|GBP|CNY) ?[0-9][0-9,.]*|(?:USD|EUR|JPY|GBP|CNY) ?잔액 ?[:：]? ?[0-9][0-9,.]*"), " ")
     .replace(Regex("(?<![A-Z])US[$]"), "USD ")
     .replace(Regex("(?<![A-Z])USD ?[$]"), "USD ").replace(Regex("(?<![A-Z])[$]"), "USD ")
     .replace("€", "EUR ").replace("£", "GBP ").replace(horizontalSpace, " ")
@@ -109,7 +109,7 @@ internal fun String.transactionAmount(maxWon: Long, summaries: List<String>): Am
         val label = gap.compact()
         if (end == 0) {
             if (summaries.any { it in label }) return null
-        } else if (summaries.none { label.endsWith(it) }) return null
+        } else if (summaries.none { label.endsWith(it) || label.endsWith(it + "은") }) return null
         end = candidate.end
         val next = if (this[end - 1] != '원' && getOrNull(end) == ' ') end + 1 else end
         if (next < length && this[next] in "십백천만억조") return null

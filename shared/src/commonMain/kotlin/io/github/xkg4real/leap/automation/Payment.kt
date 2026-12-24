@@ -77,7 +77,7 @@ fun shopBrand(name: String): String = MerchantName.brandOf(name)
 enum class PaymentChannel(val label: String, vararg val aliases: String) {
     PLAY("Google Play", "GOOGLE PLAY", "GOOGLEPLAY", "구글 플레이", "구글플레이", "GOOGLE*PLAY"),
     APPLE("Apple 결제", "APPLE.COM/BILL", "ITUNES.COM/BILL", "APP STORE", "앱스토어", "APPLE 결제"),
-    NAVER("네이버페이", "네이버페이", "NAVER PAY", "NAVERPAY", "N PAY", "네이버파이낸셜", "네이버페이머니", "네이버페이 포인트", "네이버페이포인트"),
+    NAVER("네이버페이", "네이버페이", "NAVER PAY", "NAVERPAY", "N PAY", "NPAY", "NPAY 머니", "N PAY 머니", "네이버파이낸셜", "네이버페이머니", "네이버페이 포인트", "네이버페이포인트"),
     KAKAO("카카오페이", "카카오페이", "KAKAOPAY", "KAKAO PAY", "카카오페이머니"),
     TOSS("토스페이", "토스페이", "TOSSPAY", "TOSS PAY", "비바리퍼블리카", "토스페이머니"),
     SAMSUNG("삼성페이", "삼성페이", "SAMSUNG PAY"),

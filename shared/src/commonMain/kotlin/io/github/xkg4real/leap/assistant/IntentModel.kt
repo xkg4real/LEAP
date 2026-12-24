@@ -26,16 +26,19 @@ object IntentModel {
         val text = normalize(question, names)
         if (text.length < 2 || unsupported.any { it in text }) return UNKNOWN
         val nearest = classifier.nearest(text)
-        // 어순에 따라 음절 유사도가 뒤집히는 두 경우만 낱말 조합으로 바로잡는다. 조회 대상은 supportsScope에서 따로 확인한다.
+        // 어순에 따라 음절 유사도가 뒤집히는 세 경우만 낱말 조합으로 바로잡는다. 조회 대상은 supportsScope에서 따로 확인한다.
         return when {
             chargedAgain.containsMatchIn(text) && nearest in setOf(UNKNOWN, REVIEW, CANCEL, PAID, SUBSCRIPTIONS) -> INQUIRY
             priceRaised.containsMatchIn(text) && !chargedAgain.containsMatchIn(text) &&
                 nearest in setOf(UNKNOWN, INQUIRY, SUBSCRIPTIONS) -> INSIGHTS
+            nearest == TOTAL && alreadyPaid.containsMatchIn(text) -> PAID
             else -> nearest
         }
     }
 
     private val chargedAgain = Regex("(해지|취소|끊)[가-힣]{0,10}(또|다시|재)[가-힣]{0,6}(청구|결제|빠져|나갔|나간)")
+    // 이미 낸 돈을 물었는데 이번 달 예정 합계를 답하면 틀린 답이다.
+    private val alreadyPaid = Regex("지금까지|이미|벌써|여태")
     private val priceRaised = Regex("(가격|요금|구독료|구독비)[가-힣]{0,6}(올랐|올린|올렸|오른|인상|비싸)")
 
     // A similar sentence is enough to suggest a topic, never to infer "all merchants".

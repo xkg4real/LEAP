@@ -18,8 +18,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import io.github.xkg4real.leap.BuildConfig
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.followup.CollectionLab
+import io.github.xkg4real.leap.outside.OutsideAi
 import java.time.LocalDate
 import kotlin.math.abs
 
@@ -38,6 +40,8 @@ internal fun SecondaryScreen(c: Concept) {
         Page.LOG -> ActivityLog(c)
         Page.PRIVACY -> Privacy(c)
         Page.POLICY -> PolicyScreen()
+        Page.LICENSES -> LicenseScreen(c)
+        Page.SENT -> SentScreen(c)
         else -> error("지원하지 않는 화면")
     }
     Gap(24)
@@ -53,12 +57,14 @@ private fun changeText(amount: Long, previous: Long): String = when {
 private fun FixedCosts(c: Concept) {
     val today = LocalDate.ofEpochDay(c.state.today)
     val bills = c.state.thisMonth.filter { it.fixed }.sortedBy { it.day }
+    val others = c.state.notThisMonth.filter { it.fixed }
     if (!c.state.demo) {
         Panel(bottom = 20) {
             Section("${today.monthValue}월 고정비")
             Gap(8)
             if (bills.isEmpty()) {
-                Note("통신비, 전기요금, 보험료를 등록하면 매월 결제 일정을 볼 수 있어요.")
+                Note(if (others.isEmpty()) "통신비, 전기요금, 보험료를 등록하면 매월 결제 일정을 볼 수 있어요."
+                    else "이번 달에 나가는 고정비가 없어요.")
             } else {
                 HeroAmount(c.state.bills)
                 ForeignTotal(bills.foreign())
@@ -79,6 +85,14 @@ private fun FixedCosts(c: Concept) {
                 Rule()
                 val rest = bills.filter { it.day >= today.dayOfMonth }.sums()
                 LineItem("오늘부터 남은 금액", value = rest.text(), accent = true)
+                AverageNote(bills + others)
+            }
+            if (others.isNotEmpty()) {
+                Gap(12)
+                Rule()
+                Gap(12)
+                Note("이번 달에 나가지 않는 고정비")
+                others.forEach { OtherRow(c, it) }
             }
         }
         Gap(16)
@@ -254,7 +268,7 @@ private fun BenefitDetails(c: Concept) {
     Title(PERK)
     Gap(12)
     if (applied) {
-        LineItem("모의 신청 완료", "${date(c.state.today)} 신청 · 결과 대기 중", icon = "check")
+        LineItem("모의 신청 완료", "${date(c.state.today, c.state.today)} 신청 · 결과 대기 중", icon = "check")
         Note("체험이 끝났어요. 실제로 제출한 서류나 신청 내역은 없어요.")
     } else {
         Note("교통비 지원을 신청하려면 아래 서류가 필요해요. 준비했다고 가정하고 하나씩 체크해 보세요.")
@@ -302,6 +316,7 @@ private fun BenefitDetails(c: Concept) {
 
 @Composable
 private fun More(c: Concept) {
+    val synthetic = LocalContext.current.applicationContext is SyntheticDemo
     Title("내 정보와 설정", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     Gap(6)
     Panel(top = 10) {
@@ -309,7 +324,6 @@ private fun More(c: Concept) {
             LineItem("내 기록으로 돌아가기", "예시 모드 종료", icon = "home", accent = true) { c.resumeLive() }
         }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
-        val synthetic = LocalContext.current.applicationContext is SyntheticDemo
         if (synthetic) {
             LineItem("AI 모델 체험", "가상 월급과 구독료로 질문하기", icon = "income") { c.open(Page.AI_DEMO) }
         }
@@ -337,6 +351,8 @@ private fun More(c: Concept) {
                 c.open(Page.SOURCES)
             }
         }
+        // AI Lab은 예시만 다루므로 실제 기록이 든 백업을 열지 않는다.
+        if (!c.state.demo && !synthetic) LineItem("데이터 관리", "백업, 되살리기, 모두 지우기", icon = "folder") { c.open(Page.DATA) }
         LineItem("개인정보 보호", icon = "shield") { c.open(Page.PRIVACY) }
     }
     Gap(12)
@@ -348,6 +364,14 @@ private fun More(c: Concept) {
                 Choice(mode.label, c.state.mode == mode) { c.vm.setMode(mode) }
             }
         }
+    }
+    Gap(12)
+    Panel {
+        Section("앱 정보")
+        Gap(6)
+        LineItem("오픈소스 라이선스") { c.open(Page.LICENSES) }
+        // 문의할 때 알려 줄 수 있어야 한다.
+        LineItem("버전", value = BuildConfig.VERSION_NAME)
     }
 }
 
@@ -494,12 +518,23 @@ private fun ActivityLog(c: Concept) {
 @Composable
 private fun Privacy(c: Concept) {
     Title("개인정보 보호")
-    val synthetic = LocalContext.current.applicationContext is SyntheticDemo
+    val app = LocalContext.current.applicationContext
+    val synthetic = app is SyntheticDemo
+    val outside = app is OutsideAi
     if (synthetic) {
         Gap(24)
         Section("AI 모델 체험은 예시만 사용해요")
         Gap(8)
-        Note("기본은 기기 계산이에요. 직접 시험은 본인 시험 키와 고정된 질문 주제·선택지만 Mistral에 보내요. 개발자용 PC 연결은 코드와 주제만 PC에 보내요. 내 기록과 대화는 보내지 않아요. 이 앱은 금융 앱 알림을 수집하지 않아요.")
+        Note("기본은 기기 계산이에요. 본인 API 키를 연결하면 예시 내역으로 대화하다가 보내기를 누른 문장, 연결을 확인하는 문장 하나와 앱에 든 시험 문제만 고른 회사에 바로 보내요. 키는 저장하지 않아요. 이전 시험 방식은 고정된 주제와 선택지만 Mistral이나 개발용 PC에 보내요. 직접 입력한 기록은 보내지 않고, 이 앱은 금융 앱 알림을 읽지 않아요.")
+    } else if (outside) {
+        Gap(24)
+        Section("외부 AI에는 직접 보낸 문장만 전달해요")
+        Gap(8)
+        Note("LEAP이 뜻을 모르는 질문은 보내기를 누를 때만 그 문장 하나를 전달해요. 금액과 결제 기록, 알림에서 읽은 내용은 보내지 않아요.")
+    }
+    if (outside) {
+        Gap(8)
+        LineItem(SENT_TITLE, "언제, 어디로 보냈는지 확인", icon = "history") { c.open(Page.SENT) }
     }
     Gap(24)
     if (!c.state.demo) {
@@ -520,8 +555,9 @@ private fun Privacy(c: Concept) {
         Gap(20)
         Section("기록 삭제")
         Gap(8)
-        Note("기록을 열어 개별 삭제할 수 있어요. 앱을 삭제하면 저장한 기록을 복원할 수 없어요.")
-        // AI Lab에는 다른 방침이 필요하다. 이 문서는 인터넷 권한이 없는 앱만 다룬다.
+        Note("기록을 열어 하나씩 지우거나 한 번에 모두 지울 수 있어요. 앱을 삭제하면 직접 만든 백업 파일이 없는 한 되살릴 수 없어요.")
+        if (!synthetic) LineItem("데이터 관리", icon = "folder") { c.open(Page.DATA) }
+        // AI Lab은 처리방침의 적용 범위가 아니다. 위의 안내가 이 앱에서 나가는 정보를 모두 알린다.
         if (!synthetic) {
             Gap(20)
             LineItem("개인정보 처리방침", icon = "shield") { c.open(Page.POLICY) }

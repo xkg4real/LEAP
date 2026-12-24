@@ -121,6 +121,94 @@ class DetectionUiTest {
         rule.onNodeWithText("정기결제 후보").assertDoesNotExist()
     }
 
+    private fun shops(vararg texts: String) {
+        tap("결제 자동 감지")
+        await(hasText("감지 설정") and hasClickAction())
+        DetectionStore.update(context) { it.copy(enabled = true, sources = setOf(source, "com.shcard.smartpay"), includeShops = true) }
+        val now = ZonedDateTime.now()
+        texts.forEachIndexed { i, text ->
+            val raw = receipt(now.minusMinutes(texts.size - i.toLong()), "1").copy(text = text)
+            assertTrue(text, PaymentIntake.accept(context, raw))
+        }
+        await(hasText("최근 결제 알림"))
+    }
+
+    private fun search(tag: String, text: String) {
+        rule.onNodeWithTag("receipt-search").performScrollToNode(hasTestTag(tag))
+        rule.onNodeWithTag(tag).performTextReplacement(text)
+        rule.waitForIdle()
+    }
+
+    @Test fun receiptsAreFoundByNameAndAmountWithRefundsRemoved() {
+        shops("가맹점: 새봄카페 4,500원 승인", "가맹점: 새봄마트 30,000원 승인", "가맹점: 새봄마트 5,000원 부분취소", "넷플릭스 13,500원 승인",
+            "ChatGPT USD 20.00 승인")
+        findInFeed("결제 내역 찾기")
+        tap("결제 내역 찾기")
+        await(hasText("결제 4건 · 43,000원 + USD 20.00"))
+        search("receipt-name", "새봄")
+        await(hasText("결제 2건 · 29,500원"))
+        search("receipt-min", "10000")
+        await(hasText("결제 1건 · 25,000원"))
+        rule.onNodeWithText("금액 조건을 넣으면 외화 결제는 나오지 않아요.").assertExists()
+        tap("조건 지우기")
+        tap("구독")
+        await(hasText("결제 2건 · 13,500원 + USD 20.00"))
+        search("receipt-name", "없는가게")
+        await(hasText("조건에 맞는 결제 알림이 없어요"))
+    }
+
+    @Test fun aReceiptOpensItsDetailAndCanBecomeARegularPayment() {
+        shops("가맹점: 한빛헬스장 55,000원 승인")
+        findInFeed("한빛헬스장")
+        tap("한빛헬스장")
+        for (text in listOf("받은 시각", "알림을 보낸 앱", "KB Pay", "승인")) rule.onNodeWithText(text).assertExists()
+        // 등록한 항목이 없으면 연결할 곳도 없다.
+        rule.onNodeWithText("이미 등록한 항목에 연결").assertDoesNotExist()
+        tap("KB Pay 열기")
+        await(hasText("앱을 열 수 없어요.", substring = true))
+        tap("정기지출로 등록")
+        rule.onNodeWithTag("expenseName").assertTextContains("한빛헬스장")
+        rule.onNodeWithTag("expenseAmount").assertTextContains("55000")
+        tap("지출 저장")
+        await(hasText("등록한 항목"))
+        val saved = FollowUpStore.read(context).expenses.single()
+        assertEquals(Triple("한빛헬스장", 55_000L, "한빛헬스장"), Triple(saved.name, saved.amount, saved.merchant))
+        rule.onNodeWithText("정기지출로 등록").assertDoesNotExist()
+    }
+
+    @Test fun aLinkedShopNameIsCountedAsTheRegisteredItemUntilItIsUnlinked() {
+        val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
+        rule.runOnIdle { model.saveExpense(Expense("tving", "티빙", 13_900, 20)) {} }
+        rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.size == 1 }
+        shops("가맹점: 씨제이이엔엠 13,900원 승인", "가맹점: 새봄카페 4,500원 승인")
+        findInFeed("씨제이이엔엠")
+        tap("씨제이이엔엠")
+        tap("이미 등록한 항목에 연결")
+        tap("티빙")
+        rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.single().aliases == setOf("씨제이이엔엠") }
+        await(hasText("알림에 적힌 이름"))
+        rule.runOnIdle { assertEquals(listOf("tving", "shop"), model.payments.map { it.merchantId }) }
+        tap("티빙")
+        rule.onNodeWithText("알림에 이 이름으로 오는 결제를 티빙 결제로 봐요.").assertExists()
+        rule.onNodeWithContentDescription("씨제이이엔엠 연결 해제").performScrollTo().performClick()
+        tap("수정 저장")
+        rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.single().aliases.isEmpty() }
+        rule.runOnIdle { assertEquals(listOf("shop", "shop"), model.payments.map { it.merchantId }) }
+    }
+
+    @Test fun aSubscriptionIncludedInAnotherBillIsReportedWhenItIsCharged() {
+        val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
+        rule.runOnIdle { model.saveExpense(Expense("netflix", "넷플릭스", 0, 1)) {} }
+        rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.size == 1 }
+        shops("넷플릭스 13,500원 승인")
+        await(hasText("따로 결제 의심"))
+        tap("등록 금액 검토")
+        rule.onNodeWithTag("expenseAmount").assertTextContains("13500")
+        tap("수정 저장")
+        rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.single().amount == 13_500L }
+        rule.onNodeWithText("따로 결제 의심").assertDoesNotExist()
+    }
+
     @Test fun aSmallRiseIsARecurringCandidateWithTheDifference() {
         tap("결제 자동 감지")
         await(hasText("감지 설정") and hasClickAction())

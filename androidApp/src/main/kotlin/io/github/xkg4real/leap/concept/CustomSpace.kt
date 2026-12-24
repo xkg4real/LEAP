@@ -49,6 +49,6 @@ internal data class PlanSnapshot(
 }
 
 internal fun ConceptUiState.planSnapshot(): PlanSnapshot? {
-    val plan = monthlyPlan(thisMonth.map { it.charge() }, bankPlans) ?: return null
+    val plan = monthlyPlan(charges, bankPlans) ?: return null
     return PlanSnapshot(today, plan.salary, plan.expenses, plan.savings, plan.cma)
 }

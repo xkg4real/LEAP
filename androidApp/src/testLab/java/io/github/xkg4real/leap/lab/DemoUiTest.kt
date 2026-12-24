@@ -36,6 +36,11 @@ class DemoUiTest {
         rule.waitForIdle()
     }
 
+    private fun openOldTrial() {
+        tap("AI 모델 체험")
+        tap("이전 시험 방식 열기")
+    }
+
     private fun ask(topic: DemoTopic) {
         rule.onNodeWithTag("ask-${topic.name}").performScrollTo().assertIsEnabled().performClick()
         rule.waitForIdle()
@@ -43,7 +48,7 @@ class DemoUiTest {
 
     @Test fun localQuestionsUseOnlyExamplesAndResetWhenLeavingTheScreen() {
         tap("LEAP AI")
-        tap("AI 모델 체험")
+        openOldTrial()
         rule.onNodeWithTag("assistant-input").assertDoesNotExist()
         rule.onNodeWithTag("demo-code").assertDoesNotExist()
         ask(DemoTopic.BUDGET)
@@ -65,7 +70,7 @@ class DemoUiTest {
     @Test fun mobileModeNeedsNoPcAndDropsTestKeyWhenBackgrounded() {
         tap("LEAP AI")
         await("기기 내 질문 분류·계산 정상")
-        tap("AI 모델 체험")
+        openOldTrial()
         tap("Mistral 직접 시험")
         rule.onNodeWithTag("demo-code").assertDoesNotExist()
         rule.onNodeWithTag("ask-BUDGET").assertIsNotEnabled()
@@ -81,7 +86,7 @@ class DemoUiTest {
 
     @Test fun backgroundClearsPairingAndRestoresLocalMode() {
         tap("내 정보")
-        tap("AI 모델 체험")
+        openOldTrial()
         tap("PC 서버로 질문하기")
         rule.onNodeWithTag("demo-code").performTextReplacement("00000001")
         rule.onNodeWithTag("ask-PRIORITY").assertIsEnabled()
@@ -114,7 +119,7 @@ class DemoUiTest {
             val code = Regex("모의 응답 · 연결 코드 ([0-9]{8})").find(first.orEmpty())?.groupValues?.last()
             check(code != null)
             tap("내 정보")
-            tap("AI 모델 체험")
+            openOldTrial()
             tap("PC 서버로 질문하기")
             assertTrue(child.isAlive)
             val input = rule.onNodeWithTag("demo-code")

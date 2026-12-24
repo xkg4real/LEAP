@@ -68,7 +68,7 @@ internal fun ConceptUiState.goalProgress(goal: Goal): GoalProgress {
     val history = goal.reconcile(currentMonth, bankPlans).history
     val value = when (kind) {
         GoalKind.EXPENSE_CAP -> total
-        GoalKind.SUBSCRIPTION_CAP -> activeExpenses.count { !it.fixed }.toLong()
+        GoalKind.SUBSCRIPTION_CAP -> activeExpenses.count { !it.fixed && !it.included }.toLong()
         else -> history.filterKeys { it <= currentMonth }.values.sum()
     }
     val remaining = (goal.target - value).coerceAtLeast(0L)

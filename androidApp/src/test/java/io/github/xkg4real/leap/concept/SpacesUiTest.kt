@@ -134,6 +134,7 @@ class SpacesUiTest {
         tap("완료")
         assertCardOrder("정기지출", "예·적금", "수입·이체", "자산")
         tap("자산")
-        rule.onNodeWithText("자산 일정 추가").assertExists()
+        rule.onNodeWithText("첫 자산 적기").assertExists()
+        rule.onNodeWithText("CMA 이체 일정 추가").assertExists()
     }
 }

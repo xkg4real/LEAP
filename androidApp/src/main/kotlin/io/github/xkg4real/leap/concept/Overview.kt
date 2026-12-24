@@ -22,7 +22,9 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.followup.*
+import java.time.LocalDate
 
 private fun ConceptUiState.past(item: Expense) = if (demo) item.day <= dayOfMonth else item.day < dayOfMonth
 private val ConceptUiState.upcoming get() = thisMonth.filterNot { past(it) }.sortedBy { it.day }
@@ -130,18 +132,22 @@ internal fun Home(c: Concept) {
                 Title(when {
                     state.demo -> "다음 결제는 ${next.day}일이에요"
                     next.day == state.dayOfMonth -> "오늘 결제 예정이에요"
-                    else -> "다음 결제 예정일은 ${next.day}일이에요"
+                    else -> "다음 결제 예정일은\n${next.day}일이에요"
                 })
                 Gap(8)
                 ExpenseRow(c, next)
             }
             upcomingReview != null -> {
-                Title("다음 결제 확인일은\n${date(upcomingReview.dueDay)}이에요")
+                Title("다음 결제 확인일은\n${date(upcomingReview.dueDay, c.state.today)}이에요")
                 Gap(8)
                 ReviewRow(c, upcomingReview)
             }
             !state.demo -> {
-                if (state.activeExpenses.isNotEmpty()) {
+                if (state.thisMonth.isEmpty() && state.activeExpenses.isNotEmpty()) {
+                    Title("이번 달에 나갈\n정기지출이 없어요")
+                    Gap(8)
+                    state.notThisMonth.take(3).forEach { OtherRow(c, it) }
+                } else if (state.activeExpenses.isNotEmpty()) {
                     Title("이번 달 결제 예정일이\n모두 지났어요")
                     Gap(10)
                     Note("실제로 결제됐는지는 명세서에서 확인해 주세요.")
@@ -215,7 +221,7 @@ private fun ReviewRow(c: Concept, record: FollowUp) {
     val whenDue = when (record.dueDay) {
         state.today -> "오늘"
         state.today - 1 -> "어제"
-        else -> date(record.dueDay)
+        else -> date(record.dueDay, c.state.today)
     }
     val stage = record.stage(state.today)
     val recheck = stage == Stage.NO_CHARGE && c.vm.signals.any { it.reviewId == record.id }
@@ -248,6 +254,38 @@ private fun ExpenseRow(c: Concept, item: Expense, dayMarker: (@Composable () -> 
         })
     }.joinToString(" · ")
     LineItem(item.title, caption, item.price, item.autoDebit?.id ?: item.service, leading = dayMarker) { c.openExpense(item) }
+}
+
+/** An item that is not charged this month. The caption says why and when it is. */
+@Composable
+internal fun OtherRow(c: Concept, item: Expense) {
+    val today = c.state.today
+    val next = item.nextCharge(LocalDate.ofEpochDay(today))?.toEpochDay()
+    LineItem(item.title, when {
+        item.included -> "다른 요금에 포함"
+        next == null -> "예정된 결제 없음"
+        item.inTrial(today) -> "무료 체험 중 · ${date(next, today)}부터 결제"
+        else -> "${cycleName(item.every)} · 다음 결제 ${date(next, today)}"
+    }, if (item.included) null else item.price, item.service) { c.openExpense(item) }
+}
+
+/** "월평균 12,300원". Shown only when a monthly total alone would mislead. */
+@Composable
+internal fun AverageNote(items: List<Expense>) {
+    if (items.none { it.every > 1 }) return
+    Gap(8)
+    Note("연간·분기 결제까지 나누면 월평균 ${items.monthlyAverage().text()}이에요.")
+}
+
+@Composable
+private fun OtherPanel(c: Concept, items: List<Expense>) {
+    if (items.isEmpty()) return
+    Gap(12)
+    Panel {
+        Section("이번 달에 나가지 않는 항목")
+        Gap(8)
+        items.sortedBy { it.nextCharge(LocalDate.ofEpochDay(c.state.today)) ?: LocalDate.MAX }.forEach { OtherRow(c, it) }
+    }
 }
 
 @Composable
@@ -365,7 +403,7 @@ private fun CategoryShare(state: ConceptUiState) {
                     if (state.bills > 0) drawArc(fixed, end - 90f, 360f - end - gap, false, style = ring)
                     if (state.subscriptions > 0) drawArc(subs, -90f, end - gap, false, style = ring)
                 }
-                Text("${state.activeExpenses.size}건", style = MaterialTheme.typography.titleMedium, color = ink)
+                Text("${state.thisMonth.size}건", style = MaterialTheme.typography.titleMedium, color = ink)
             }
             Gap(20)
         }
@@ -400,6 +438,7 @@ internal fun Monthly(c: Concept) {
         return
     }
     SpendSummary(c, link = false)
+    if (state.thisMonth.isNotEmpty()) {
     Gap(12)
     Panel(bottom = 20) {
         Section("지출 구성")
@@ -409,6 +448,8 @@ internal fun Monthly(c: Concept) {
         Note(if (state.demo) "추적 중인 구독과 고정비만 합산했어요. 확인 전인 후보와 수기 해지 기록은 빠져 있어요."
             else "구독료와 고정비를 합산했어요. 항목을 누르면 금액이나 결제일을 수정할 수 있어요." +
                 if (state.foreign.isEmpty()) "" else " 외화는 이 비율에서 빠져 있어요.")
+        AverageNote(state.activeExpenses)
+    }
     }
     if (state.upcoming.isNotEmpty()) {
         Gap(12)
@@ -419,6 +460,7 @@ internal fun Monthly(c: Concept) {
         Gap(12)
         Schedule(c, if (state.demo) "결제한 내역" else "지난 결제 일정", paid)
     }
+    OtherPanel(c, state.notThisMonth)
     if (c.vm.journal.payments.isNotEmpty()) {
         Gap(12)
         Panel(top = 4, bottom = 4) {
@@ -510,6 +552,7 @@ private enum class Filter(val label: String) {
 internal fun Subscriptions(c: Concept) {
     val state = c.state
     val active = state.tracked.sortedByDescending { it.id == c.route.id }
+    val others = state.notThisMonth.filterNot { it.fixed }
     val reviewing = state.records.filter { record ->
         record.outcome == Outcome.WAITING || record.outcome == Outcome.CHARGED ||
             c.vm.signals.any { it.reviewId == record.id }
@@ -522,7 +565,7 @@ internal fun Subscriptions(c: Concept) {
         when {
             c.route.id == "records" -> if (reviewing.isEmpty() && complete.isNotEmpty()) Filter.COMPLETE else Filter.REVIEWING
             c.route.id == "using" -> Filter.USING
-            active.isEmpty() && reviewing.isNotEmpty() -> Filter.REVIEWING
+            active.isEmpty() && others.isEmpty() && reviewing.isNotEmpty() -> Filter.REVIEWING
             else -> Filter.USING
         }
     ) }
@@ -557,12 +600,14 @@ internal fun Subscriptions(c: Concept) {
             }
             if (selected == Filter.USING) {
                 Panel(bottom = 16) {
-                    if (active.isEmpty()) Note(if (state.demo) "아직 추적 중인 구독이 없어요." else "등록한 구독료가 없어요.")
+                    if (active.isEmpty()) Note(if (state.demo) "아직 추적 중인 구독이 없어요."
+                        else if (others.isEmpty()) "등록한 구독료가 없어요." else "이번 달에 결제되는 구독이 없어요.")
                     else {
                         Note("이번 달 구독료")
                         Gap(4)
                         HeroAmount(state.subscriptions, initial = state.subscriptions - added)
                         ForeignTotal(active.foreign())
+                        AverageNote(active + others)
                         Gap(14)
                         Rule()
                         Gap(8)
@@ -573,6 +618,7 @@ internal fun Subscriptions(c: Concept) {
                         }
                     }
                 }
+                OtherPanel(c, others)
                 DetectionHome(c)
                 if (state.demo && state.candidate != null) CandidatePanel(c)
             } else {
@@ -659,6 +705,28 @@ internal fun ActivityFeed(c: Concept) {
                 Note("직접 등록한 일정이에요. 실제 결제 여부는 명세서에서 확인해 주세요.")
                 Gap(8)
                 today.forEach { ExpenseRow(c, it) }
+            }
+            Gap(22)
+        }
+        if (c.state.renewals.isNotEmpty()) {
+            Panel {
+                Section("곧 결제되는 항목")
+                Gap(6)
+                Note("계속 쓰지 않을 구독은 결제일 전에 결제처에서 해지하세요.")
+                Gap(8)
+                c.state.renewals.forEach { (item, _) -> OtherRow(c, item) }
+            }
+            Gap(22)
+        }
+        if (c.state.maturing.isNotEmpty()) {
+            Panel {
+                Section("곧 만기되는 자산")
+                Gap(6)
+                Note("직접 적은 만기일이에요. 받을 금액과 자동 연장 여부는 금융사에서 확인하세요.")
+                Gap(8)
+                c.state.maturing.forEach { item ->
+                    LineItem(item.name, "${date(item.maturity!!, c.state.today)} 만기", bankWon(item.amount), "savings") { c.open(Page.ASSET_FORM, item.id) }
+                }
             }
             Gap(22)
         }

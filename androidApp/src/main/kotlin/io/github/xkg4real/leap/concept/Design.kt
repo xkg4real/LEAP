@@ -148,8 +148,9 @@ internal val chartOrange: Color @Composable get() =
 
 internal fun won(amount: Long) = NumberFormat.getIntegerInstance(Locale.KOREA).format(amount) + "원"
 private val koreanDate = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREA)
-internal fun date(day: Long): String = LocalDate.ofEpochDay(day).let {
-    if (it.year == 2026) it.format(koreanDate) else "${it.year}년 ${it.format(koreanDate)}"
+/** The year is left out only when it is the same as [today]'s. */
+internal fun date(day: Long, today: Long): String = LocalDate.ofEpochDay(day).let {
+    if (it.year == LocalDate.ofEpochDay(today).year) it.format(koreanDate) else "${it.year}년 ${it.format(koreanDate)}"
 }
 
 @Composable

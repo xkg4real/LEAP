@@ -155,11 +155,13 @@ internal fun Space.metric(state: ConceptUiState): Pair<String, String> {
     val plans = plans(state)
     val checked = plans.filter { it.checkedMonth == state.currentMonth.toString() }
     return when (this) {
-        Space.EXPENSE -> state.activeExpenses.sums().text() to "월 일정 ${state.activeExpenses.size}건"
+        Space.EXPENSE -> state.thisMonth.sums().text() to "이번 달 일정 ${state.thisMonth.size}건"
         Space.BANK -> bankWon(plans.filter { it.income() }.sumOf { it.amount }) to
             "입금 예정액 · 전체 ${plans.size}건"
         Space.SAVINGS -> bankWon(checked.sumOf { it.amount }) to "납입 확인 ${checked.size}/${plans.size}건"
-        Space.ASSET -> bankWon(checked.sumOf { it.amount }) to "CMA 이체 확인 ${checked.size}건"
+        Space.ASSET -> state.holdings.net(state.currentMonth)?.let { net ->
+            bankWon(net) to (if (state.holdings.any { it.kind.debt && it.amount > 0 }) "순자산" else "자산 합계") + " · 직접 적은 금액"
+        } ?: (bankWon(checked.sumOf { it.amount }) to "CMA 이체 확인 ${checked.size}건")
     }
 }
 
@@ -189,7 +191,12 @@ internal fun SpaceDetail(c: Concept) {
     val state = c.state
     val plans = space.plans(state)
     Gap(6)
-    Panel {
+    if (space == Space.ASSET) {
+        Assets(c)
+        Gap(12)
+    }
+    // Once balances are recorded, the monthly transfer is a detail below them.
+    if (space != Space.ASSET || state.holdings.isEmpty()) Panel {
         SpaceMetric(state, space, false)
         Gap(12)
         Note(when (space) {
@@ -206,8 +213,8 @@ internal fun SpaceDetail(c: Concept) {
     Gap(12)
     Panel(top = 8, bottom = 8) {
         if (space == Space.EXPENSE) {
-            LineItem("구독", value = state.activeExpenses.filterNot { it.fixed }.sums().text(), icon = "subs") { c.open(Page.SUBS) }
-            LineItem("고정비", value = state.activeExpenses.filter { it.fixed }.sums().text(), icon = "fixed") { c.open(Page.FIXED) }
+            LineItem("구독", value = state.thisMonth.filterNot { it.fixed }.sums().text(), icon = "subs") { c.open(Page.SUBS) }
+            LineItem("고정비", value = state.thisMonth.filter { it.fixed }.sums().text(), icon = "fixed") { c.open(Page.FIXED) }
             LineItem("이번 달 정기지출", icon = "calendar") { c.open(Page.MONEY) }
         } else {
             plans.sortedBy { it.on(state.currentMonth) }.forEach { plan ->
@@ -216,11 +223,15 @@ internal fun SpaceDetail(c: Concept) {
                 LineItem(plan.label, "${plan.on(state.currentMonth)}일 · ${plan.kind.title} · $status",
                     bankWon(plan.amount), space.icon) { c.open(Page.BANK_FORM, "plan:${plan.id}") }
             }
+            if (space == Space.SAVINGS) LineItem("예금·적금 잔액과 만기", "자산 공간에 적은 금액이에요.", icon = "bank") {
+                c.open(Page.SPACE_DETAIL, Space.ASSET.key)
+            }
             LineItem("입출금 전체 보기", "다른 일정과 알림 확인", icon = "history") { c.open(Page.BANK) }
         }
     }
     Gap(14)
-    if (space.preset != null) Primary("${space.title} 일정 추가") { c.open(Page.BANK_FORM, "new:${space.preset.name}") }
+    if (space == Space.ASSET) Secondary("CMA 이체 일정 추가") { c.open(Page.BANK_FORM, "new:${BankKind.CMA.name}") }
+    else if (space.preset != null) Primary("${space.title} 일정 추가") { c.open(Page.BANK_FORM, "new:${space.preset.name}") }
     else if (!state.demo) Primary("정기지출 추가") { c.open(Page.EXPENSE) }
     Gap(18)
 }

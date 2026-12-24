@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- 1.0 준비용. 인터넷 권한과 결제 알림 서비스를 함께 갖는 유일한 빌드이며, 밖으로 나가는 코드는 aiGate와
+         정상 앱 확인(Play Integrity)뿐입니다. 출시 조건을 갖출 때까지 CI가 만들기만 하고 배포하지 않습니다. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="replace" />
+    <application android:name=".online.OnlineApplication" android:usesCleartextTraffic="false" />
+</manifest>

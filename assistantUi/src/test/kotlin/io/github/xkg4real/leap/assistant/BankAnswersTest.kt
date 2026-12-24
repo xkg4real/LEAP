@@ -78,7 +78,7 @@ class BankAnswersTest {
     @Test fun unsupportedScopesAccountQueriesAndActionsRevealNoPlans() {
         for (question in listOf(
             "지난달 월급 얼마야?", "다음 달 적금 납입일", "오늘 CMA 이체 얼마야?", "농협 적금 납입일",
-            "월급이랑 적금 얼마야?", "월급에서 정기지출 빼고 이체해 줘", "월급 입금됐어?", "CMA 잔액 얼마야?",
+            "월급이랑 적금 얼마야?", "월급에서 정기지출 빼고 이체해 줘", "월급 입금됐어?",
             "적금 추천해줘", "적금 해지해줘", "CMA 이체", "정기이체 등록해줘", "정기이체 일정 변경해줘",
             "월급 얼마야?".padEnd(IntentModel.MAX_LENGTH + 1),
         )) {
@@ -87,5 +87,9 @@ class BankAnswersTest {
             assertNull(question, answer.draft)
             assertFalse(question, (answer.title + answer.detail).any { it.isDigit() })
         }
+        // A balance is not a transfer plan. Without a recorded amount the answer has no number.
+        val balance = live.answer("CMA 잔액 얼마야?")
+        assertEquals("기록한 CMA 금액이 없어요" to AssistantLink.Assets, balance.title to balance.link)
+        assertFalse(balance.detail.any { it.isDigit() })
     }
 }

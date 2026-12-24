@@ -84,7 +84,7 @@ internal fun DetectionHome(c: Concept, linkedIds: Set<String> = emptySet()) {
 }
 
 private val receiptTime = DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREA)
-private fun receivedAt(millis: Long): String =
+internal fun receivedAt(millis: Long): String =
     receiptTime.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
 @Composable
@@ -105,7 +105,7 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
     val access = detectionAccess(c)
     val readable = access != DetectionAccess.FAILED && access != DetectionAccess.LOADING
     val target = c.route.id
-    val payments = remember(journal.payments) { journal.payments.sortedByDescending { it.atMillis } }
+    val payments = remember(c.vm.payments) { c.vm.payments.sortedByDescending { it.atMillis } }
     val missed = remember(journal, c.state.today) { if (c.state.demo) null else journal.missSummary(c.state.today) }
     LazyColumn(modifier.testTag("detection-feed"), contentPadding = PaddingValues(top = 6.dp, bottom = 18.dp)) {
         item(key = "summary") {
@@ -141,6 +141,8 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
                 Gap(12)
                 Panel(top = 4, bottom = 4) {
                     LineItem("지난달과 비교", "같은 기간의 결제를 분류별로 보기", icon = "calendar") { c.open(Page.COMPARE) }
+                    Rule()
+                    LineItem("결제 내역 찾기", "이름, 앱, 기간, 금액으로 찾기", icon = "receipt") { c.open(Page.RECEIPTS) }
                 }
             }
         }
@@ -163,9 +165,10 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
             items(payments, key = { "receipt-${it.id}" }) { item ->
                 Box(Modifier.testTag("receipt-${item.id}").padding(bottom = 4.dp)) {
                     Panel(top = 0, bottom = 0) {
-                        val label = if (item.cancelled) "취소" else "승인"
-                        LineItem(item.displayMerchant, "${receivedAt(item.atMillis)} · $label",
-                            value = item.price, icon = item.merchantId, valueColor = if (item.cancelled) muted else ink)
+                        LineItem(item.displayMerchant, "${receivedAt(item.atMillis)} · ${item.status}",
+                            value = item.price, icon = item.merchantId, valueColor = if (item.cancelled) muted else ink) {
+                            c.open(Page.RECEIPT, item.id)
+                        }
                         ReceiptOrigin(item)
                     }
                 }
@@ -228,7 +231,7 @@ private fun DetectionHeader(c: Concept, access: DetectionAccess) {
                 Gap(10)
                 Note("감지한 알림만 확인해요. 알림이 없어도 실제 결제가 있을 수 있어요.")
                 if (c.state.activeExpenses.isNotEmpty()) LineItem("AI 절약 제안",
-                    savingsAdvice(emptyList(), c.state.thisMonth.map { it.charge() }), icon = "chat") { c.open(Page.ASSISTANT) }
+                    savingsAdvice(emptyList(), c.state.charges), icon = "chat") { c.open(Page.ASSISTANT) }
             }
         }
         if (!demo && missed) {
@@ -271,6 +274,7 @@ private fun SignalCard(c: Concept, signal: Signal) {
     val tag = when (kind) {
         SignalKind.RECHARGE -> "해지 후 재청구 의심"
         SignalKind.DUPLICATE -> "중복 결제 의심"
+        SignalKind.SEPARATE -> "따로 결제 의심"
         SignalKind.INCREASE -> "가격 인상 의심"
         SignalKind.RECURRING -> "정기결제 후보"
     }
@@ -281,18 +285,19 @@ private fun SignalCard(c: Concept, signal: Signal) {
             Note(tag, Modifier.weight(1f), color = if (kind == SignalKind.RECURRING) mint else blue)
             TextAction("숨기기", accessibilityLabel = "${signal.name} $tag 숨기기") { c.vm.dismiss(signal) }
         }
-        LineItem(signal.name, date(payment.day), payment.price, icon = payment.merchantId)
+        LineItem(signal.name, date(payment.day, c.state.today), payment.price, icon = payment.merchantId)
         ReceiptOrigin(payment)
         val detail = when (kind) {
             SignalKind.RECHARGE -> {
                 val record = c.state.records.first { it.id == signal.reviewId }
-                "${date(record.requestedDay)} 해지 신청 · ${date(record.dueDay)} 결제 예정\n" +
+                "${date(record.requestedDay, c.state.today)} 해지 신청 · ${date(record.dueDay, c.state.today)} 결제 예정\n" +
                     "${receivedAt(payment.atMillis)} 승인 알림을 받았어요. 명세서의 이용 기간을 대조해 주세요."
             }
             SignalKind.DUPLICATE -> "24시간 안에 같은 금액의 승인 알림이 두 번 왔어요. 명세서에서 실제 청구 횟수를 확인하세요."
+            SignalKind.SEPARATE -> "다른 요금에 포함된 구독으로 등록했는데 따로 결제됐어요. 제휴가 끝났거나 같은 구독을 두 번 내고 있을 수 있어요."
             SignalKind.INCREASE -> {
                 val prior = requireNotNull(signal.previousAmount)
-                "${receivedAt(requireNotNull(signal.earlierMillis))} · ${payment.currency.format(prior)}\n" +
+                (signal.earlierMillis?.let(::receivedAt) ?: "등록한 금액") + " · ${payment.currency.format(prior)}\n" +
                     "${receivedAt(payment.atMillis)} · ${payment.price}\n" +
                     "${payment.currency.format(payment.amount - prior)} 늘었어요. 요금제나 할인 기간이 바뀌었는지 확인해 보세요."
             }
@@ -321,6 +326,12 @@ private fun SignalCard(c: Concept, signal: Signal) {
             else -> Secondary(if (tracked != null) "등록 금액 검토" else if (others) "다른 계정으로 등록" else "정기지출 등록") {
                 c.open(Page.DETECTED_EXPENSE, signal.id)
             }
+        }
+        val shop = payment.shop.takeIf { kind == SignalKind.RECURRING && tracked == null && payment.merchantId == SHOP }
+        if (shop != null && c.state.activeExpenses.isNotEmpty()) {
+            var linking by remember(signal.id) { mutableStateOf(false) }
+            TextAction("이미 등록한 항목이에요") { linking = true }
+            if (linking) LinkSheet(c, shop) { linking = false }
         }
     }
 }

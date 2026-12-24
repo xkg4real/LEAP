@@ -10,6 +10,19 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- 결제 상세에서 ‘앱 열기’를 눌렀을 때 알림을 보낸 앱 하나를 여는 데만 씁니다. 설치 목록은 조회하지 않습니다. -->
+    <queries>
+        <package android:name="com.kbcard.cxh.appcard" />
+        <package android:name="com.shcard.smartpay" />
+        <package android:name="com.hyundaicard.appcard" />
+        <package android:name="com.hanaskcard.paycla" />
+        <package android:name="com.lcacApp" />
+        <package android:name="com.wooricard.smartapp" />
+        <package android:name="kvp.jjy.MispAndroid320" />
+        <package android:name="com.samsung.android.spay" />
+        <package android:name="com.kakaobank.channel" />
+    </queries>
+
     <!--
         결제 정보는 기기 밖으로 내보내지 않는다는 원칙에 따라 자동 백업을 끕니다.
         Android 12 이상에서는 allowBackup만으로 기기 간 이전이 꺼지지 않는 기기가 있어,

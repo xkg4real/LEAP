@@ -57,6 +57,59 @@ class ShopDetectorTest {
         assertTrue(detect(twice, 59, listOf(gym(name = "다른헬스장"))).isEmpty())
     }
 
+    @Test fun aPartialRefundLowersTheTotalButNotTheHistory() {
+        val charge = pay("새봄카페", 10, 20_000)
+        val refund = pay("새봄카페", 12, 5_000).copy(cancelled = true, partial = true)
+        assertEquals(listOf(15_000L), PaymentDetector.settled(listOf(charge, refund)).map { it.amount })
+        assertEquals(listOf(12_000L), PaymentDetector.settled(listOf(charge, refund, pay("새봄카페", 13, 3_000)
+            .copy(cancelled = true, partial = true))).map { it.amount })
+        for (unknown in listOf(refund.copy(shop = "푸른서점"), refund.copy(shop = null), refund.copy(amount = 20_001),
+            refund.copy(currency = Currency.USD))) {
+            assertEquals(listOf(20_000L), PaymentDetector.settled(listOf(charge, unknown)).map { it.amount })
+        }
+        val months = listOf(0, 28, 59).map { pay("한빛헬스장", it) }
+        val back = pay("한빛헬스장", 59, 10_000, minute = 900).copy(cancelled = true, partial = true)
+        assertEquals(SignalKind.RECURRING, detect(months + back, 59).single().kind)
+    }
+
+    @Test fun aLinkedShopNameCountsAsTheRegisteredCharge() {
+        val gym = gym().copy(aliases = setOf("HANBIT FIT"))
+        val tving = Contract("tving", "tving", 9_900, 5, aliases = setOf("티브이엔 서비스"))
+        val receipts = listOf(pay("HANBIT FIT", 28), pay("한빛헬스장", 59, 66_000), pay("티브이엔 서비스", 40, 9_900), pay("새봄카페", 41, 4_500))
+        val linked = receipts.resolved(listOf(gym, tving))
+        assertEquals(listOf("한빛헬스장", "한빛헬스장", "티빙", "새봄카페"), linked.map { it.displayMerchant })
+        assertEquals("tving", linked[2].merchantId)
+        assertEquals(receipts.map { it.id }, linked.map { it.id })
+        val rise = detect(linked, 59, listOf(gym, tving)).single()
+        assertEquals(SignalKind.INCREASE to "gym", rise.kind to rise.contractId)
+        assertEquals(receipts, receipts.resolved(listOf(gym())))
+    }
+
+    @Test fun aSubscriptionIncludedElsewhereShouldNotBeChargedSeparately() {
+        val bundled = Contract("tving", "tving", 0, 1)
+        val charge = pay(null, 50, 13_500).copy(merchantId = "tving")
+        val signal = detect(listOf(charge), 59, listOf(bundled)).single()
+        assertEquals(SignalKind.SEPARATE to "tving", signal.kind to signal.contractId)
+        assertEquals(1, detect(listOf(charge.copy(currency = Currency.USD)), 59, listOf(bundled)).size)
+        assertTrue(detect(listOf(charge), 59, listOf(bundled.copy(active = false))).isEmpty())
+        assertTrue(detect(listOf(charge), 59, listOf(bundled, bundled.copy(id = "own", amount = 13_500))).isEmpty(), "따로 내는 계정도 등록함")
+        assertTrue(detect(listOf(charge), 84, listOf(bundled)).isEmpty(), "오래된 결제")
+        val shop = detect(listOf(pay("한빛헬스장", 50)), 59, listOf(gym(amount = 0))).single()
+        assertEquals(SignalKind.SEPARATE, shop.kind)
+    }
+
+    @Test fun aYearlyChargeIsComparedWithTheRegisteredAmount() {
+        val yearly = Contract("tving", "tving", 95_000, 21, every = 12) // start + 50 == 2025-03-22
+        fun charge(amount: Long, day: Int = 50) = pay(null, day, amount).copy(merchantId = "tving")
+        val rise = detect(listOf(charge(119_000)), 59, listOf(yearly)).single()
+        assertEquals(Triple(SignalKind.INCREASE, 95_000L, null), Triple(rise.kind, rise.previousAmount, rise.earlierMillis))
+        assertTrue(detect(listOf(charge(95_000)), 59, listOf(yearly)).isEmpty())
+        assertTrue(detect(listOf(charge(98_000)), 59, listOf(yearly)).isEmpty(), "5% 이내의 차이")
+        assertTrue(detect(listOf(charge(300_000)), 59, listOf(yearly)).isEmpty(), "다른 상품")
+        assertTrue(detect(listOf(charge(119_000, 35)), 59, listOf(yearly)).isEmpty(), "결제일이 다름")
+        assertTrue(detect(listOf(charge(119_000)), 59, listOf(yearly.copy(every = 1))).isEmpty(), "매달 내는 결제는 두 번 이상 확인한다")
+    }
+
     @Test fun shopNamesMatchOnlyAcrossSpellingAndBranch() {
         for (other in listOf("한빛헬스장", "한빛 헬스장", "(주)한빛헬스장", "한빛헬스장 강남점", "한빛헬스장2호점")) assertTrue(sameShop("한빛헬스장", other), other)
         for (other in listOf(null, "", "한빛헬스장PT", "한빛", "새한빛헬스장", "한빛헬스장 식당")) assertFalse(sameShop("한빛헬스장", other), "$other")

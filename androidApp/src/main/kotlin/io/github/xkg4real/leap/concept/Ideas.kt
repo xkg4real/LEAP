@@ -27,6 +27,8 @@ internal data class Idea(
         val label = when (page) {
             Page.ASSISTANT -> "자금 계획 확인"
             Page.BANK_FORM -> "입출금 일정 확인"
+            Page.ASSET_FORM -> "만기 확인"
+            Page.SPACE_DETAIL -> "자산 금액 확인"
             else -> "결제 내역 확인"
         }
         "idea:$key:$label"
@@ -49,12 +51,29 @@ internal fun ConceptUiState.ideas(
         val (reason, action) = when (signal.kind) {
             SignalKind.RECHARGE -> "해지 신청 뒤 $amount 승인 알림" to "내역 확인"
             SignalKind.DUPLICATE -> "24시간 안에 $amount 승인 알림 2건" to "중복 확인"
-            SignalKind.INCREASE -> "직전 승인보다 ${payment.currency.format(payment.amount - requireNotNull(signal.previousAmount))} 늘었어요" to "비교하기"
+            SignalKind.SEPARATE -> "다른 요금에 포함된 구독인데 $amount 결제됐어요" to "확인하기"
+            SignalKind.INCREASE -> (if (signal.earlierMillis == null) "등록한 금액보다" else "직전 승인보다") + " ${payment.currency.format(payment.amount - requireNotNull(signal.previousAmount))} 늘었어요" to "비교하기"
             SignalKind.RECURRING -> "약 한 달 간격으로 승인 알림 ${signal.count}건 · 최근 $amount" to "검토하기"
         }
         val priority = if (signal.kind == SignalKind.RECURRING) Priority.REVIEW else Priority.BILLING
         add(Idea(priority, "$name 결제", reason, action, signal.merchantId, Page.INSIGHTS, signal.id))
     }
+    if (!demo) for ((item, day) in renewals) {
+        val reason = if (item.inTrial(today)) "무료 체험이 끝나고 ${date(day, today)}에 ${item.price} 결제돼요" else "${date(day, today)}에 ${item.price} 갱신 예정이에요"
+        add(Idea(Priority.DUE, item.title, reason, "일정 확인", item.service, Page.EXPENSE, item.id))
+    }
+    for (item in holdings.filter { it.endsSoon(today) || it.ended(today) }.sortedBy { it.maturity }) {
+        val day = if (item.maturity == today) "오늘" else "${date(item.maturity!!, today)}에"
+        val reason = when {
+            item.ended(today) -> "만기가 지났어요. ${if (item.kind.debt) "연장하거나 갚은" else "옮기거나 연장한"} 뒤 금액을 새로 적어 주세요"
+            item.kind.debt -> "$day 만기예요. 연장이나 상환 조건을 확인하세요"
+            else -> "$day 만기예요. 자동 연장 여부와 금리를 확인하세요"
+        }
+        add(Idea(Priority.DUE, "${item.name} 만기", reason, "확인하기", "savings", Page.ASSET_FORM, item.id))
+    }
+    val stale = holdings.count { it.stale(today) && !it.ended(today) }
+    if (stale > 0) add(Idea(Priority.PLAN, "자산 금액 확인", "한 달 넘게 확인하지 않은 금액이 ${stale}개 있어요", "확인하기", "bank",
+        Page.SPACE_DETAIL, Space.ASSET.key))
     val month = currentMonth.toString()
     bankPlans.sortedBy { it.on(currentMonth) }.forEach { plan ->
         val day = plan.on(currentMonth)
@@ -73,7 +92,7 @@ internal fun ConceptUiState.ideas(
         val match = salary.similar
         // A due plan already has an action. A receipt alone never marks a salary as paid.
         if (match == null || match.on(currentMonth) > dayOfMonth) {
-            add(Idea(Priority.REVIEW, "급여로 추정되는 입금", "${date(salary.event.day)} · ${bankWon(salary.event.amount)} 알림",
+            add(Idea(Priority.REVIEW, "급여로 추정되는 입금", "${date(salary.event.day, today)} · ${bankWon(salary.event.amount)} 알림",
                 "일정 대조", "income", Page.BANK_FORM, (if (match == null) "event:" else "match:") + salary.event.id))
         }
     }

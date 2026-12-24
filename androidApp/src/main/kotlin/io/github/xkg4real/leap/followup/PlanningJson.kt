@@ -1,10 +1,13 @@
 package io.github.xkg4real.leap.followup
 
+import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.CustomSpace
+import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.PlanSnapshot
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.YearMonth
 
 // Part of the encrypted ledger. No assistant transcript, notification text or bank credentials.
 internal fun JSONObject.putPlanning(ledger: Ledger): JSONObject {
@@ -24,6 +27,11 @@ internal fun JSONObject.putPlanning(ledger: Ledger): JSONObject {
             }))
     }))
     put("ideaPauses", JSONObject(ledger.ideaPauses))
+    if (ledger.holdings.isNotEmpty()) put("assets", JSONArray(ledger.holdings.map { item ->
+        JSONObject().put("id", item.id).put("kind", item.kind.name).put("name", item.name)
+            .put("history", JSONObject(item.history.entries.associate { it.key.toString() to it.value }))
+            .put("checkedDay", item.checkedDay).put("maturity", item.maturity).put("remind", item.remind)
+    }))
     return this
 }
 
@@ -61,6 +69,18 @@ internal fun JSONObject.readPlanning(base: Ledger): Ledger {
                         cma = if (plan.has("cma")) plan.getLong("cma") else null)
                 },
             )
+        },
+        holdings = if (!has("assets")) emptyList() else getJSONArray("assets").let { assets ->
+            List(assets.length()) { i ->
+                val item = assets.getJSONObject(i)
+                val history = item.getJSONObject("history")
+                Holding(
+                    id = item.getString("id"), kind = AssetKind.valueOf(item.getString("kind")), name = item.getString("name"),
+                    history = history.keys().asSequence().associate { YearMonth.parse(it) to history.getLong(it) },
+                    checkedDay = item.getLong("checkedDay"), remind = item.getBoolean("remind"),
+                    maturity = if (item.has("maturity")) item.getLong("maturity") else null,
+                )
+            }
         },
         ideaPauses = pauses.keys().asSequence().associateWith { pauses.getLong(it) },
     )

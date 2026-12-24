@@ -25,7 +25,7 @@ internal val glassBase = whiteWash.compositeOver(fieldBase)
  * Keep the light field fixed behind the scrolling surfaces. The colour transitions
  * are soft at source, so text and logos never pass through a blur layer.
  */
-internal fun Modifier.glassBackground(grouped: Boolean) = drawWithCache {
+internal fun Modifier.glassBackground(grouped: Boolean, wide: Boolean = false) = drawWithCache {
     val w = size.width
     val h = size.height
     val field = Brush.verticalGradient(
@@ -47,6 +47,10 @@ internal fun Modifier.glassBackground(grouped: Boolean) = drawWithCache {
         .91f to Color(0x60FFFFFF), 1f to Color.Transparent,
         center = Offset(w * 1.23f, -h * .24f), radius = h * .87f,
     )
+    // On a screen wider than the page the field melts into the plain backdrop beside it.
+    val edges = if (!wide) null else Brush.horizontalGradient(
+        0f to glassBase, .14f to glassBase.copy(alpha = 0f), .86f to glassBase.copy(alpha = 0f), 1f to glassBase,
+    )
     onDrawBehind {
         drawRect(field)
         if (grouped) {
@@ -59,6 +63,7 @@ internal fun Modifier.glassBackground(grouped: Boolean) = drawWithCache {
         }
         // Lighten the original blue and mint together, below all content.
         drawRect(whiteWash)
+        if (edges != null) drawRect(edges)
     }
 }
 

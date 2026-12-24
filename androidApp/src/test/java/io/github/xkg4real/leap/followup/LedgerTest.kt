@@ -6,9 +6,12 @@ import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.ConceptUiState
 import io.github.xkg4real.leap.concept.CustomSpace
 import io.github.xkg4real.leap.concept.PlanSnapshot
+import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
+import io.github.xkg4real.leap.concept.Holding
+import io.github.xkg4real.leap.concept.MAX_ASSET
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -202,6 +205,45 @@ class LedgerTest {
         assertEquals(12_300, after.subscriptions)
         assertFalse(after.hasReminder)
         assertEquals(33_300, state(next.plusYears(1), saved).total)
+    }
+
+    @Test fun cyclesTrialsIncludedItemsAndLinkedShopsSurviveReopening() {
+        val first = LocalDate.of(2026, 3, 31).toEpochDay()
+        val new = listOf(
+            Expense("tving", "티빙", 95_000, 31, every = 12, first = first, remind = true),
+            Expense("spotify", "Spotify Premium", 10_900, 31, first = first, trial = true),
+            Expense("wavve", "웨이브", 0, 1),
+            Expense("claude", "Claude", 9_000, 25, aliases = setOf("ANTHROPIC KR", "클로드 정기")),
+        )
+        // 새 항목을 하나씩만 써도 v7으로 남고, 지우면 이전 형식으로 돌아간다.
+        for (item in new) {
+            val ledger = Ledger(listOf(record), expenses + item)
+            FollowUpStore.write(context, ledger)
+            assertEquals(ledger, FollowUpStore.read(context))
+        }
+        val all = Ledger(listOf(record), expenses + new)
+        FollowUpStore.write(context, all)
+        assertEquals(all, FollowUpStore.read(context))
+        FollowUpStore.write(context, all.copy(expenses = expenses))
+        assertEquals(Ledger(listOf(record), expenses), FollowUpStore.read(context))
+    }
+
+    @Test fun recordedBalancesSurviveUnrelatedEditsAndLeaveNoTraceWhenRemoved() {
+        val day = LocalDate.of(2026, 12, 24).toEpochDay()
+        val assets = listOf(
+            Holding("a", AssetKind.DEPOSIT, "정기예금", mapOf(YearMonth.of(2026, 11) to 0L, YearMonth.of(2026, 12) to 5_000_000L), day,
+                LocalDate.of(2027, 2, 28).toEpochDay(), remind = true),
+            Holding("b", AssetKind.LOAN, "전세 대출", mapOf(YearMonth.of(2026, 12) to MAX_ASSET), day),
+        )
+        val ledger = Ledger(listOf(record), expenses, holdings = assets)
+        FollowUpStore.write(context, ledger)
+        assertEquals(ledger, FollowUpStore.read(context))
+        FollowUpStore.save(context, emptyList())
+        assertEquals(assets, FollowUpStore.read(context).holdings)
+        assertFalse(File(context.noBackupFilesDir, "follow-ups.v1").readBytes().decodeToString().contains("정기예금"))
+        FollowUpStore.write(context, ledger.copy(holdings = emptyList()))
+        assertEquals(Ledger(listOf(record), expenses), FollowUpStore.read(context))
+        assertThrows(IllegalArgumentException::class.java) { ledger.copy(holdings = listOf(assets[0], assets[0])) }
     }
 
     @Test fun corruptLedgerIsNotTreatedAsEmptyOrReplacedOnRead() {

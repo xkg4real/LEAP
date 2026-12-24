@@ -271,6 +271,66 @@ class FollowUpUiTest {
         rule.onNodeWithText("외화는 환산하지 않고 따로 합산해요.").assertExists()
     }
 
+    @Test fun aYearlyChargeIsShownWithItsNextDateAndLeavesTheMonthlyTotal() {
+        val paid = LocalDate.now().minusMonths(2)
+        tap("정기지출 추가")
+        tap("항목 선택")
+        rule.onNodeWithTag("service-search").performTextInput("tving")
+        tap("티빙")
+        tap("결제 주기")
+        tap("매년")
+        type("expenseAmount", "95000")
+        rule.onNodeWithTag("expenseDay").assertDoesNotExist()
+        rule.onNode(hasText("지출 저장") and hasClickAction()).assertIsNotEnabled()
+        tap("결제일")
+        selectDate(paid)
+        rule.onNodeWithText("매년 ${paid.monthValue}월 ${paid.dayOfMonth}일 · 95,000원 · 월평균 7,917원").assertExists()
+        tap("지출 저장")
+        await("이번 달에 나갈")
+        val saved = ledger().expenses.single()
+        assertEquals(Triple(12, paid.toEpochDay(), paid.dayOfMonth), Triple(saved.every, saved.first, saved.day))
+        rule.onNodeWithContentDescription("0원").assertExists()
+        rule.onNodeWithText("매년 · 다음 결제", substring = true).assertExists()
+        // 날짜를 건드리지 않고 저장하면 처음 고른 결제일이 그대로 남는다.
+        tap("티빙")
+        rule.onNodeWithTag("expenseAmount").performScrollTo().performTextReplacement("119000")
+        tap("수정 저장")
+        await("이번 달에 나갈")
+        assertEquals(saved.copy(amount = 119_000, previous = 119_000), ledger().expenses.single())
+    }
+
+    @Test fun aFreeTrialNeedsAFutureFirstChargeAndAnIncludedOneNeedsNoAmount() {
+        tap("정기지출 추가")
+        tap("항목 선택")
+        rule.onNodeWithTag("service-search").performTextInput("spotify")
+        tap("Spotify Premium")
+        type("expenseAmount", "10900")
+        tap("무료 체험 중")
+        tap("첫 결제일")
+        selectDate(LocalDate.now())
+        rule.onNodeWithText("체험이 끝나고 처음 결제되는 날은 내일 이후여야 해요.").assertExists()
+        rule.onNode(hasText("지출 저장") and hasClickAction()).assertIsNotEnabled()
+        tap("첫 결제일")
+        val start = LocalDate.now().plusDays(1)
+        selectDate(start)
+        tap("지출 저장")
+        await("LEAP의 제안")
+        val saved = ledger().expenses.single()
+        assertEquals(true to start.toEpochDay(), saved.trial to saved.first)
+        rule.onNodeWithText("무료 체험이 끝나고", substring = true).assertExists()
+
+        tap("정기지출 추가")
+        tap("항목 선택")
+        rule.onNodeWithTag("service-search").performTextInput("wavve")
+        tap("웨이브")
+        tap("결제 주기")
+        tap("따로 내지 않음")
+        rule.onNodeWithTag("expenseAmount").assertDoesNotExist()
+        tap("지출 저장")
+        rule.waitUntil(6_000) { ledger().expenses.size == 2 }
+        assertTrue(ledger().expenses.single { it.id == "wavve" }.included)
+    }
+
     @Test fun aSecondAccountNeedsItsOwnNameAndBothCanBeEdited() {
         fun add(amount: String, label: String?) {
             tap("정기지출 추가")

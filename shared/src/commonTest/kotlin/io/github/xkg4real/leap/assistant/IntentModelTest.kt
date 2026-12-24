@@ -93,4 +93,14 @@ class IntentModelTest {
         repeat(5) { expect(UNKNOWN, "단어없는문장") }
         expect(TOTAL, question)
     }
+
+    @Test
+    fun moneyAlreadyPaidIsNeverReadAsTheScheduledTotal() {
+        for (question in listOf("지금까지 빠져나간 정기지출은?", "이미 나간 정기지출 얼마야?", "벌써 빠져나간 돈 합계")) {
+            assertEquals(QuestionIntent.PAID, IntentModel.predict(question), question)
+        }
+        for (question in listOf("이번 달 정기지출 합계", "자동으로 빠져나가는 돈 얼마야")) {
+            assertEquals(QuestionIntent.TOTAL, IntentModel.predict(question), question)
+        }
+    }
 }

@@ -164,7 +164,9 @@ class VendorTest(unittest.TestCase):
 class ScoreTest(unittest.TestCase):
     def test_question_file_is_complete_and_balanced(self):
         cases = c.load()
-        self.assertEqual(Counter(x.split for x in cases), {"dev": 40, "test": 120})
+        counts = Counter(x.split for x in cases)
+        self.assertEqual((counts["dev"], counts["seen"]), (54, 120))
+        self.assertGreaterEqual(counts["test"], 160)
         for split in ("dev", "test"):
             part = [x for x in cases if x.split == split]
             self.assertTrue(set(c.INTENTS) - {"HELP"} <= {x.route[0] for x in part})
@@ -190,6 +192,31 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(c.judge(("INQUIRY", "none", "this_month"), ("INQUIRY", "none", "none")), c.WRONG)
         self.assertEqual(c.judge(("REVIEW", "none", "today"), ("REVIEW", "none", "none")), c.WRONG)
 
+    def test_comparisons_follow_what_the_app_can_show(self):
+        months = ("COMPARE_TOTAL", "none", "none")
+        for period in ("this_month", "last_month"):
+            self.assertEqual(c.judge(months, ("COMPARE_TOTAL", "none", period)), c.CORRECT, "두 달은 질문에 이미 들어 있다")
+        self.assertEqual(c.judge(months, ("COMPARE_TOTAL", "none", "other")), c.SILENT)
+        self.assertEqual(c.judge(months, ("COMPARE_SUBSCRIPTIONS", "none", "none")), c.WRONG)
+        phone = ("COMPARE_TOTAL", "mobile", "none")
+        self.assertEqual(c.judge(phone, ("COMPARE_FIXED", "mobile", "none")), c.CORRECT)
+        self.assertEqual(c.judge(phone, months), c.WRONG, "통신비를 전체 지출로 바꿔 답하면 틀린 답이다")
+        delivery = ("COMPARE_TOTAL", "other", "none")
+        self.assertEqual(c.judge(delivery, months), c.WRONG)
+        self.assertEqual(c.judge(delivery, ("UNSUPPORTED", "none", "none")), c.CORRECT)
+        self.assertEqual(c.judge(("TOP_PLACES", "none", "last_month"), ("UNSUPPORTED", "none", "none")), c.CORRECT)
+        self.assertEqual(c.judge(("TOP_PLACES", "none", "last_month"), ("TOP_PLACES", "none", "none")), c.WRONG)
+        self.assertEqual(c.judge(("BREAKDOWN", "none", "this_month"), ("BREAKDOWN", "none", "none")), c.CORRECT)
+
+    def test_paired_difference_uses_only_questions_where_the_models_disagree(self):
+        case, bad = c.load()[0], ("PAID", "none", "none")
+        rows = lambda pattern: [c.Row(case, case.route if x == "o" else bad) for x in pattern]
+        self.assertEqual(c.paired(rows("oooo"), rows("oooo")), (0, 0, 1.0))
+        first, second, chance = c.paired(rows("oooooo" + "o"), rows("xxxxxx" + "o"))
+        self.assertEqual((first, second), (6, 0))
+        self.assertAlmostEqual(chance, 2 / 64)
+        self.assertEqual(c.paired(rows("ox"), rows("xo")), (1, 1, 1.0))
+
     def test_only_the_exact_schema_is_accepted(self):
         good = json.dumps(ROUTE)
         self.assertEqual(c.parse(good), ("INQUIRY", "none", "none"))
@@ -206,7 +233,7 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual([r.verdict for r in c.combine(device, model)], [c.CORRECT, c.CORRECT])
 
     def test_always_declining_is_not_helpful(self):
-        cases = [x for x in c.load() if x.split == "test"]
+        cases = [x for x in c.load() if x.split == "seen"]
         score = c.Score.of("거절만", [c.Row(x, ("UNSUPPORTED", "none", "none")) for x in cases])
         self.assertEqual((score.counts[c.CORRECT], score.helped, score.helpable), (36, 0, 84))
         self.assertEqual(score.counts[c.WRONG], 0)
@@ -298,7 +325,8 @@ class RunTest(unittest.TestCase):
         self.assertNotIn(SECRET, out + "".join(files.values()))
         self.assertNotIn("모의 결과", files["report.md"])
         self.assertIn("제품에 넣었을 때", files["report.md"])
-        self.assertEqual(len(files["responses.jsonl"].splitlines()), 80)
+        self.assertEqual(len(files["responses.jsonl"].splitlines()), 2 * len(cases))
+        self.assertIn("1위와의 차이", files["report.md"])
 
     def test_a_run_without_answers_is_not_reported_as_a_score(self):
         def denied(*a):

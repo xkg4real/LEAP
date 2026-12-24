@@ -12,7 +12,9 @@ import io.github.xkg4real.leap.concept.CustomSpace
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
+import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.MAX_EXPENSES
+import io.github.xkg4real.leap.concept.MAX_HOLDINGS
 import io.github.xkg4real.leap.concept.MAX_PRICE
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,11 +37,13 @@ internal data class Ledger(
     val tasks: List<CheckTask> = emptyList(),
     val spaces: List<CustomSpace> = emptyList(),
     val ideaPauses: Map<String, Long> = emptyMap(),
+    val holdings: List<Holding> = emptyList(),
 ) {
     init {
         require(records.distinctBy { it.id }.size == records.size)
         require(expenses.distinctBy { it.id }.size == expenses.size)
         require(expenses.size <= MAX_EXPENSES && expenses.all { it.amount in 0..MAX_PRICE && it.day in 1..31 })
+        require(holdings.size <= MAX_HOLDINGS && holdings.distinctBy { it.id }.size == holdings.size)
         val goalIds = goals.map { it.id }.toSet()
         require(goalIds.size == goals.size)
         require(tasks.distinctBy { it.id }.size == tasks.size)
@@ -103,7 +107,7 @@ internal object FollowUpStore {
         val raw = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString()
         // 이전 원장은 읽을 때 다시 쓰지 않는다. v3에서 입출금 일정, v4에서 목표, v5에서 점검·공간·제안 보류를 추가했다.
         // v6은 v5에 계정별 구독, 직접 추가한 항목, 외화를 더한 형식이다. 이 가운데 하나라도 있을 때만 v6으로 쓴다.
-        // v7은 v6에 결제 주기, 무료 체험, 다른 요금에 포함된 구독, 연결한 상점 이름을 더한 형식이다. 쓸 때만 v7이 된다.
+        // v7은 v6에 결제 주기, 무료 체험, 다른 요금에 포함된 구독, 연결한 상점 이름, 자산 금액을 더한 형식이다. 쓸 때만 v7이 된다.
         val data = if (raw.startsWith("[")) null else JSONObject(raw).also { require(it.getInt("version") in 2..7) }
         val entries = data?.getJSONArray("records") ?: JSONArray(raw)
         val costs = data?.getJSONArray("expenses") ?: JSONArray()
@@ -229,7 +233,8 @@ internal object FollowUpStore {
                 .put("planIds", JSONArray(goal.planIds)).put("history", history))
         }
         val extended = ledger.expenses.any { it.service != it.id || it.label.isNotEmpty() || it.currency != Currency.KRW }
-        val scheduled = ledger.expenses.any { it.every != 1 || it.first != null || it.included || it.aliases.isNotEmpty() }
+        val scheduled = ledger.expenses.any { it.every != 1 || it.first != null || it.included || it.aliases.isNotEmpty() } ||
+            ledger.holdings.isNotEmpty()
         val payload = when {
             scheduled || extended -> JSONObject().put("version", if (scheduled) 7 else 6).put("records", entries).put("expenses", costs)
                 .put("bankPlans", plans).put("goals", goals).putPlanning(ledger).toString()

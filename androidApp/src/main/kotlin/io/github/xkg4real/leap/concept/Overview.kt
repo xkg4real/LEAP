@@ -718,6 +718,18 @@ internal fun ActivityFeed(c: Concept) {
             }
             Gap(22)
         }
+        if (c.state.maturing.isNotEmpty()) {
+            Panel {
+                Section("곧 만기되는 자산")
+                Gap(6)
+                Note("직접 적은 만기일이에요. 받을 금액과 자동 연장 여부는 금융사에서 확인하세요.")
+                Gap(8)
+                c.state.maturing.forEach { item ->
+                    LineItem(item.name, "${date(item.maturity!!, c.state.today)} 만기", bankWon(item.amount), "savings") { c.open(Page.ASSET_FORM, item.id) }
+                }
+            }
+            Gap(22)
+        }
         Section("해지 후 결제 확인")
         Gap(8)
         if (records.isEmpty()) Note("지금 확인할 해지 기록이 없어요.")

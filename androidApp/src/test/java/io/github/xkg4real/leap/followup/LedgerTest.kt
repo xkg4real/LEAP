@@ -6,9 +6,12 @@ import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.ConceptUiState
 import io.github.xkg4real.leap.concept.CustomSpace
 import io.github.xkg4real.leap.concept.PlanSnapshot
+import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
+import io.github.xkg4real.leap.concept.Holding
+import io.github.xkg4real.leap.concept.MAX_ASSET
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -223,6 +226,24 @@ class LedgerTest {
         assertEquals(all, FollowUpStore.read(context))
         FollowUpStore.write(context, all.copy(expenses = expenses))
         assertEquals(Ledger(listOf(record), expenses), FollowUpStore.read(context))
+    }
+
+    @Test fun recordedBalancesSurviveUnrelatedEditsAndLeaveNoTraceWhenRemoved() {
+        val day = LocalDate.of(2026, 12, 24).toEpochDay()
+        val assets = listOf(
+            Holding("a", AssetKind.DEPOSIT, "정기예금", mapOf(YearMonth.of(2026, 11) to 0L, YearMonth.of(2026, 12) to 5_000_000L), day,
+                LocalDate.of(2027, 2, 28).toEpochDay(), remind = true),
+            Holding("b", AssetKind.LOAN, "전세 대출", mapOf(YearMonth.of(2026, 12) to MAX_ASSET), day),
+        )
+        val ledger = Ledger(listOf(record), expenses, holdings = assets)
+        FollowUpStore.write(context, ledger)
+        assertEquals(ledger, FollowUpStore.read(context))
+        FollowUpStore.save(context, emptyList())
+        assertEquals(assets, FollowUpStore.read(context).holdings)
+        assertFalse(File(context.noBackupFilesDir, "follow-ups.v1").readBytes().decodeToString().contains("정기예금"))
+        FollowUpStore.write(context, ledger.copy(holdings = emptyList()))
+        assertEquals(Ledger(listOf(record), expenses), FollowUpStore.read(context))
+        assertThrows(IllegalArgumentException::class.java) { ledger.copy(holdings = listOf(assets[0], assets[0])) }
     }
 
     @Test fun corruptLedgerIsNotTreatedAsEmptyOrReplacedOnRead() {

@@ -54,7 +54,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     TASKS("점검 일정"), TASK_FORM("점검 설정"),
     CUSTOM_SPACE("맞춤 공간"), SPACE_FORM("공간 설정"), SAVE_PLAN("자금 계획 보관"),
     SUBS("구독"), FIXED("고정비"), BANK("입출금"), PERKS("혜택"),
-    BANK_FORM("입출금 일정"), BANK_SETTINGS("입출금 감지 설정"),
+    BANK_FORM("입출금 일정"), ASSET_FORM("자산 금액"), BANK_SETTINGS("입출금 감지 설정"),
     MONEY("정기지출"), CANDIDATE("새로 발견한 결제"), SERVICES("해지 안내"),
     GUIDE("해지 방법"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
     PERKS_INFO("혜택"), BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
@@ -113,7 +113,7 @@ internal class Navigation : ViewModel() {
             it.id == recordId && it.remind && state.reminders && it.stage(state.today) == Stage.DUE
         }
         // Keep an unfinished form reachable with Back when a notification interrupts it.
-        val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE, Page.BANK_FORM,
+        val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE, Page.BANK_FORM, Page.ASSET_FORM,
             Page.GOAL_FORM, Page.SPACE_FORM, Page.SAVE_PLAN, Page.TASK_FORM)
         if (!keepForm) focusSubscription("records")
         if (item != null) push(Page.REVIEW, item.id, null)
@@ -394,6 +394,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                     AssistantLink.Fixed -> c.open(Page.FIXED)
                     AssistantLink.BankPlans -> c.open(Page.BANK)
                     AssistantLink.Goals -> c.open(Page.GOALS)
+                    AssistantLink.Assets -> c.open(Page.SPACE_DETAIL, Space.ASSET.key)
                     AssistantLink.Compare -> c.open(Page.COMPARE)
                     AssistantLink.Monthly -> c.open(Page.MONEY)
                     is AssistantLink.CheckSchedule -> {
@@ -419,6 +420,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             access = detectionAccess(c),
             hiddenSignals = c.vm.hiddenSignals,
             samples = state.charges,
+            assets = state.balances,
             router = (LocalContext.current.applicationContext as? OutsideAi)?.router,
         )
         return
@@ -465,6 +467,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                     Page.DETECTION_SETTINGS, Page.BANK_SETTINGS -> DetectionSettings(c)
                     Page.CONSENT -> ConsentScreen(c)
                     Page.BANK_FORM -> BankForm(c)
+                    Page.ASSET_FORM -> AssetForm(c)
                     Page.SUBS -> Subscriptions(c)
                     Page.MONEY -> Monthly(c)
                     Page.COMPARE -> Compare(c)

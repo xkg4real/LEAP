@@ -37,12 +37,14 @@ class MerchantAccuracyTest {
         if (case.expect == "none" || payment.amount != case.amount || payment.currency.name != case.currency || status != case.status) {
             return Result.WRONG
         }
-        val merchant = if (case.expect == "service") services.getValue(case.name) else SHOP
+        // A service that is not in the catalogue is an ordinary shop with that name.
+        val merchant = if (case.expect == "service") services[case.name] ?: SHOP else SHOP
+        val named = case.expect == "shop" || case.expect == "service" && merchant == SHOP
         val shop = payment.shop
         return when {
             payment.merchantId != merchant -> if (merchant != SHOP && payment.merchantId == SHOP && shop == null) Result.NAMELESS else Result.WRONG
-            case.expect == "shop" && shop == null -> Result.NAMELESS
-            case.expect == "shop" -> if (shopKey(shop!!) == shopKey(case.name)) Result.OK else Result.WRONG
+            named && shop == null -> Result.NAMELESS
+            named -> if (shopKey(shop!!) == shopKey(case.name)) Result.OK else Result.WRONG
             shop != null -> Result.WRONG
             else -> Result.OK
         }
@@ -78,4 +80,6 @@ class MerchantAccuracyTest {
     @Test fun firstSet() = measure("merchants-096")
     /** Written by someone who saw neither the parser nor the first set. */
     @Test fun secondSet() = measure("merchants-097")
+    /** Written the same way after the parser was reworked on the second set. */
+    @Test fun thirdSet() = measure("merchants-098")
 }

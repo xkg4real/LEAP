@@ -146,6 +146,46 @@ class PaymentParserTest {
         }
     }
 
+    @Test fun anInstalmentPurchaseIsRecordedOnceWithItsFullAmountButNeverAsABill() {
+        for (text in listOf("카드1234승인\n새봄공방\n126,000원 3개월\n12/22 10:11", "새봄공방 126,000원 무이자 6개월 승인", "가맹점명 : 새봄공방\n결제금액 : 126,000원\n할부 : 3개월\n카드 승인")) {
+            assertEquals("새봄공방" to 126_000L, shop(text)?.let { it.shop to it.amount }, text)
+        }
+        assertNull(shop("보험료 300,000원 승인 3개월"))
+        for (text in listOf("새봄공방 3개월 무료 126,000원 승인", "새봄공방 126,000원 3개월 할부 전환 신청 승인")) assertNull(shop(text), text)
+    }
+
+    @Test fun bankMessagesWithoutAUnitAreWonOnlyNextToABalance() {
+        val message = "[KB]12/22 10:11\n123401**567\n새봄공방\n체크카드출금\n6,500\n잔액318,204"
+        assertEquals("새봄공방" to 6_500L, shop(message)?.let { it.shop to it.amount })
+        assertNull(shop(message.replace("\n잔액318,204", "")))
+        assertNull(shop(message.replace("6,500", "USD 6,500")))
+    }
+
+    @Test fun aClockTimeIsNeverAnAmountAndTheWonEquivalentIsIgnored() {
+        for (text in listOf(
+            "신한카드 해외승인 홍*동(1234) 12/08 03:12 USD 45.20 MAPLE STREET DINER", "해외승인 USD 45.20 (약 58,900원)\nMAPLE STREET DINER\n12/08 22:41\n누적 1,020,300원",
+            "MAPLE STREET DINER\n승인금액 USD 45.20\n원화환산 58,900원\n카드 12/08", "US$45.20 결제 | MAPLE STREET DINER | 체크카드\n달러 잔액 US$81.60",
+        )) {
+            val payment = assertNotNull(shop(text), text)
+            assertEquals(Triple("MAPLE STREET DINER", Currency.USD, 4_520L), Triple(payment.shop, payment.currency, payment.amount), text)
+        }
+    }
+
+    /** 결제처럼 보이지만 끝난 결제가 아니거나, 남은 글이 상점이 아닌 문구. */
+    @Test fun messagesThatOnlyLookLikePaymentsAreNotRecorded() {
+        for (text in listOf(
+            "[신한카드] 12/25 결제예정금액 340,000원 (12/20 09:00 기준)", "12월 이용대금 340,000원이 12/25 출금됩니다. 12/20 10:00", "이번 달 이용금액 340,000원 / 12/20 09:00 기준",
+            "12/20 10:30 새봄카페 1만원 이상 결제 시 3,000원 캐시백", "하나카드 12/24 18:00 하나카드 결제 새봄카페 32,000원 잔액부족", "우리카드 12/24 18:00 새봄카페 32,000원 결제 시도가 있었어요",
+            "롯데카드 해외 12/24 18:00 카드 사용이 감지됐어요 본인이 아니면 신고 32,000원", "홍길동님이 32,000원을 보냈어요 12/24 18:00", "주문이 접수됐어요 12/24 18:00 새봄김밥 32,000원",
+            "로켓배송 상품이 12/24 18:00 도착해요 32,000원 카드 결제", "장바구니 상품 32,000원 결제하고 무료배송 받으세요 12/24 18:00", "삼성카드 12/24 18:00 이용한도 3,000,000원으로 상향",
+            "신한카드 할부 전환 32,000원 12/24 18:00 이용", "KB국민카드 12/24 18:00 자동납부 등록 도시가스 32,000원", "현대카드 M포인트 32,000원 사용 12/24 18:00", "체크카드 결제 취소 요청\n새봄횟집\n32,000원\n12/24 18:00",
+            "12/24 18:00 카드 사용내역\n본인 32,000원\n가족 12,000원", "삼성카드 승인 32,000원 12/24 18:00 가족", "삼성카드 승인 32,000원 12/24 18:00 온라인쇼핑", "삼성카드 승인 32,000원 12/24 18:00 할부이자",
+            "삼성카드 승인 32,000원 12/24 18:00 본인확인필요", "동네이웃에게 32,000원 결제", "하나카드 원더카드 승인 32,000원 12/24 18:00", "카드의정석 승인 32,000원 12/24 18:00", "32,000원 승인 전월실적 300,000원 달성",
+            "32,000원 승인 실적 포함 12/24 18:00", "친구가 32,000원 정산 요청했어요 12/24 18:00 카드", "통신비 55,000원 청구 12/24 18:00 신한카드 결제", "12월 통신요금 55,000원 카드 결제일 12/24", "전기요금 55,000원 12/24 18:00 카드 이용 안내",
+            "신한카드 12/24 18:00 새봄횟집 32,000원 결제 오류", "신한카드 12/24 18:00 새봄횟집 32,000원 결제하시겠습니까", "신한카드 12/24 18:00 새봄횟집 32,000원 결제할까요?", "서울 강남구 테헤란로 32,000원 승인 12/24 18:00",
+        )) assertNull(shop(text), text)
+    }
+
     @Test fun longTextsAreReadInReasonableTime() {
         for (part in listOf("가 ", "결제 ", "신한 ", "12/", "1,", "(", "국민카드 A", "님 ", "가나다라 마바사 ")) {
             val started = kotlin.time.TimeSource.Monotonic.markNow()

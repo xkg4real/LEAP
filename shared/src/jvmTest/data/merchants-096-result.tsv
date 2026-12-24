@@ -14,7 +14,7 @@ pg-12	OK	shop		9700	KRW	approved
 pg-13	OK	shop		59000	KRW	approved
 pg-14	OK	shop		26400	KRW	approved
 pg-15	OK	shop		4400	KRW	approved
-pg-16	MISSED					
+pg-16	OK	shop		18700	KRW	approved
 pg-17	OK	shop		11000	KRW	approved
 pg-18	OK	shop		13200	KRW	approved
 pg-19	OK	shop	포근한이불가게	45900	KRW	approved
@@ -192,9 +192,9 @@ negative-10	OK
 negative-11	OK					
 negative-12	OK					
 negative-13	OK					
-negative-14	OK					
-negative-15	OK					
-negative-16	OK					
+negative-14	OK	shop	LG전자 베스트샵 목동점	360000	KRW	approved
+negative-15	OK	shop	일룸 논현점	840000	KRW	approved
+negative-16	OK	shop	쿠팡	1190000	KRW	approved
 negative-17	OK					
 negative-18	OK					
 negative-19	OK					

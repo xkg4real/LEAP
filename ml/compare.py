@@ -469,9 +469,10 @@ def main(argv=None, *, ask=vendors.ask, environ=os.environ, results_dir: Path = 
     ready = []
     for name in chosen:
         model = vendors.MODELS[name]
-        key = environ.get(model.env, "").strip()
+        raw = environ.get(model.env, "").strip()
+        key = vendors.clean_key(raw)
         problem = vendors.key_problem(model, key) if key else ""
-        state = f"확인 필요 ({problem})" if problem else f"있음 ({len(key)}자)" if key else "없음"
+        state = f"확인 필요 ({problem})" if problem else f"있음 ({len(key)}자{', 중복이나 따옴표를 정리함' if key != raw else ''})" if key else "없음"
         most = sum(ceiling(model, c.question) for c in cases)
         print(f"  {model.name}: 최대 {usd(most)} · {model.env} {state}")
         if args.mock or key and not problem:
@@ -494,7 +495,7 @@ def main(argv=None, *, ask=vendors.ask, environ=os.environ, results_dir: Path = 
         print(f"{len(ready)}개 회사에 동시에 보내는 중입니다. 질문 하나에 1초쯤 걸립니다.", flush=True)
     with ThreadPoolExecutor(len(ready)) as pool:
         # One request at a time per vendor keeps the latency figures comparable.
-        jobs = {m.key: pool.submit(run, m, environ.get(m.env, "").strip(), cases, budget, call,
+        jobs = {m.key: pool.submit(run, m, vendors.clean_key(environ.get(m.env, "")), cases, budget, call,
                                tick if m is ready[0] else lambda done: None) for m in ready}
         results = {key: job.result() for key, job in jobs.items()}
     for key, rows in results.items():

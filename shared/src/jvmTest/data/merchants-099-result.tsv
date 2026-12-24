@@ -1,0 +1,201 @@
+id	result	merchant	shop	amount	currency	status
+f-cards-01	OK	shop	메가엠지씨커피 서울대입구역점	4500	KRW	approved
+f-cards-02	OK	shop	롯데마트 서울역점	38260	KRW	approved
+f-cards-03	OK	shop	무신사스탠다드 강남점	264000	KRW	approved
+f-cards-04	OK	shop	김밥천국 봉천점	8500	KRW	approved
+f-cards-05	OK	shop	본죽&비빔밥 상도점	15800	KRW	approved
+f-cards-06	OK	shop	SK에너지 관악주유소	62000	KRW	approved
+f-cards-07	OK	shop	한솥도시락 신촌점	9000	KRW	approved
+f-cards-08	OK	shop	GS25 신촌명물점	3200	KRW	approved
+f-cards-09	OK	shop	올리브영 홍대입구역점	23400	KRW	approved
+f-cards-10	OK	shop	CGV 신촌아트레온점	14000	KRW	approved
+f-cards-11	OK	shop	바른이비인후과의원	6100	KRW	approved
+f-cards-12	OK	shop	맥도날드 수유DT점	12900	KRW	approved
+f-cards-13	OK	shop	이마트 미아점	54300	KRW	approved
+f-cards-14	OK	shop	삼성스토어 노원	890000	KRW	approved
+f-cards-15	OK	shop	스타벅스 노원역점	5000	KRW	approved
+f-cards-16	OK	shop	서브웨이 대학로점	7800	KRW	approved
+f-cards-17	OK	shop	세븐일레븐 혜화역점	1500	KRW	approved
+f-cards-18	OK	shop	파리바게뜨 공릉점	18700	KRW	approved
+f-cards-19	OK	shop	현대오일뱅크 태릉셀프점	71000	KRW	approved
+f-cards-20	OK	shop	카카오모빌리티	11240	KRW	approved
+f-cards-21	OK	shop	투썸플레이스 목동점	6800	KRW	approved
+f-cards-22	OK	shop	홈플러스 목동점	43900	KRW	approved
+f-cards-23	OK	shop	나이키 롯데월드몰점	420000	KRW	approved
+f-cards-24	OK	shop	종로온누리약국	4300	KRW	approved
+f-cards-25	OK	shop	역전우동0410 가산점	10000	KRW	approved
+f-cards-26	OK	shop	컴포즈커피 가산디지털점	2000	KRW	approved
+f-cards-27	OK	shop	이마트24 화곡역점	5600	KRW	approved
+f-cards-28	OK	shop	홍콩반점0410화곡점	13500	KRW	approved
+f-cards-29	OK	shop	다이소 까치산역점	7000	KRW	approved
+f-cards-30	OK	shop	BHC치킨 등촌점	29800	KRW	approved
+f-cards-31	OK	shop	블루클럽 등촌역점	16000	KRW	approved
+f-cards-32	OK	shop	새마을식당 판교점	31500	KRW	approved
+f-cards-33	OK	shop	빽다방 정자역점	5900	KRW	approved
+f-cards-34	OK	shop	트레이더스 구성점	47200	KRW	approved
+f-cards-35	OK	shop	한샘디자인파크 분당점	1320000	KRW	approved
+f-cards-36	OK	shop	육쌈냉면 서현점	12000	KRW	approved
+f-cards-37	OK	shop	CU 서현중앙점	3300	KRW	approved
+f-cards-38	OK	shop	유니클로 AK분당점	88000	KRW	approved
+f-cards-39	OK	shop	롯데리아 창동점	9400	KRW	approved
+f-cards-40	OK	shop	롯데백화점 노원점	136000	KRW	approved
+f-cards-41	OK	shop	하이마트 창동점	759000	KRW	approved
+f-cards-42	OK	shop	코리아세븐 도봉본점	4700	KRW	approved
+f-cards-43	OK	shop	준오헤어 쌍문점	22000	KRW	approved
+f-cards-44	OK	shop	폴바셋 방학점	6500	KRW	approved
+f-cards-45	OK	shop	원할머니보쌈 신당점	19000	KRW	approved
+f-cards-46	OK	shop	GS더프레시 신당점	33450	KRW	approved
+f-cards-47	OK	shop	미소치과의원	210000	KRW	approved
+f-cards-48	OK	shop	명동할머니국수 을지로점	7500	KRW	approved
+f-cards-49	OK	shop	매머드익스프레스 을지로3가점	2800	KRW	approved
+f-cards-50	OK	shop	신전떡볶이 상암점	25000	KRW	approved
+f-cards-51	OK	shop	GS칼텍스 성산주유소	58000	KRW	approved
+f-cards-52	OK	shop	으뜸안경 상암점	330000	KRW	approved
+f-cards-53	OK	shop	배스킨라빈스 망원역점	4100	KRW	approved
+f-cards-54	OK	shop	알라딘중고서점 합정점	15300	KRW	approved
+f-cards-55	OK	shop	농협하나로마트 수원점	27600	KRW	approved
+f-cards-56	OK	shop	인계칼국수	8000	KRW	approved
+f-cards-57	OK	shop	팔달튼튼소아청소년과의원	35000	KRW	approved
+f-cards-58	OK	shop	뚜레쥬르 인계점	6200	KRW	approved
+f-cards-59	MISSED					
+f-cards-60	OK	shop	둘둘치킨 답십리점	13800	KRW	approved
+f-cards-61	OK	shop	영풍문고 종각종로본점	21900	KRW	approved
+f-cards-62	OK	shop	버거킹 구로디지털점	8900	KRW	approved
+f-cards-63	OK	shop	구로정육식당	17500	KRW	approved
+f-cards-64	OK	shop	한신포차 금천점	12300	KRW	approved
+f-cards-65	OK	shop	청년다방 독산점	9500	KRW	approved
+f-cards-66	OK	shop	봉구스밥버거 신도림점	6000	KRW	approved
+f-cards-67	OK	shop	이디야커피 사당역점	6300	KRW	approved
+f-cards-68	OK	shop	유가네닭갈비 사당점	14500	KRW	approved
+f-cards-69	OK	shop	GS25 방배카페골목점	1800	KRW	approved
+f-cards-70	OK	shop	교촌치킨 방배1호점	39000	KRW	approved
+f-cards-71	OK	shop	맘스터치 성신여대점	7400	KRW	approved
+f-cards-72	OK	shop	CU 돈암성신점	2500	KRW	approved
+f-cards-73	OK	shop	설빙 성신여대점	13900	KRW	approved
+f-cards-74	OK	shop	다이소 성신여대입구점	5000	KRW	approved
+f-cards-75	OK	shop	노브랜드버거 구월점	11500	KRW	approved
+f-pg-01	OK	shop	바삭한김집	23800	KRW	approved
+f-pg-02	OK	shop	포근이불가게	59900	KRW	approved
+f-pg-03	OK	shop	메가MGC커피 상봉역점	3900	KRW	approved
+f-pg-04	OK	shop		32500	KRW	approved
+f-pg-05	OK	shop		18900	KRW	approved
+f-pg-06	OK	shop	파리크라상 광화문점	12400	KRW	approved
+f-pg-07	OK	shop	예스24	27000	KRW	approved
+f-pg-08	OK	shop	지그재그	41300	KRW	approved
+f-pg-09	OK	shop		16800	KRW	approved
+f-pg-10	OK	shop		9900	KRW	approved
+f-pg-11	OK	shop	에이블리	35700	KRW	approved
+f-pg-12	OK	shop	메가박스 코엑스점	28000	KRW	approved
+f-pg-13	OK	shop		22000	KRW	approved
+f-pg-14	OK	shop	교보문고	19800	KRW	approved
+f-pg-15	OK	shop		45000	KRW	approved
+f-pg-16	OK	shop		5500	KRW	approved
+f-pg-17	OK	shop	쿠팡	26430	KRW	approved
+f-pg-18	MISSED					
+f-pg-19	OK	shop	쿠팡	34170	KRW	approved
+f-pg-20	OK	shop	굽네치킨 화곡점	24900	KRW	approved
+f-pg-21	OK	shop	처갓집양념치킨 길음점	25000	KRW	approved
+f-pg-22	MISSED					
+f-pg-23	OK	shop	우아한형제들	19400	KRW	approved
+f-pg-24	OK	shop	엽기떡볶이 면목점	18000	KRW	approved
+f-pg-25	OK	shop	스타벅스 을지로입구역점	9600	KRW	approved
+f-pg-26	OK	shop	세븐일레븐 등촌중앙점	4200	KRW	approved
+f-pg-27	OK	shop	이케아 광명점	67900	KRW	approved
+f-pg-28	OK	shop	애플 가로수길	29000	KRW	approved
+f-pg-29	OK	shop	무신사	78300	KRW	approved
+f-pg-30	MISSED					
+f-shopname-01	OK	shop	씨유(CU) 낙성대역점	6700	KRW	approved
+f-shopname-02	OK	shop	1988포차 신림점	24000	KRW	approved
+f-shopname-03	OK	shop	ABC마트 GS동대문점	59000	KRW	approved
+f-shopname-04	OK	shop	COFFEE NAP	5500	KRW	approved
+f-shopname-05	OK	shop	H&M 잠실롯데월드몰점	42000	KRW	approved
+f-shopname-06	OK	shop	7번가피자 상계점	17000	KRW	approved
+f-shopname-07	OK	shop	365메디약국	9800	KRW	approved
+f-shopname-08	OK	shop	육회바른연어(목동)	13000	KRW	approved
+f-shopname-09	OK	shop	놀부부대찌개 종로점	52000	KRW	approved
+f-shopname-10	OK	shop	우리동네정육점	21300	KRW	approved
+f-shopname-11	OK	shop	빈스 2호점	3000	KRW	approved
+f-shopname-12	OK	shop	포36거리 분당점	18500	KRW	approved
+f-shopname-13	OK	shop	스시로 분당서현역점	26000	KRW	approved
+f-shopname-14	OK	shop	국민약국	5200	KRW	approved
+f-shopname-15	MISSED					
+f-shopname-16	OK	shop	PARIS BAGUETTE 상암DMC점	7200	KRW	approved
+f-shopname-17	OK	shop	수원청과	48600	KRW	approved
+f-shopname-18	OK	shop	GS25 S방배역점	4000	KRW	approved
+f-shopname-19	OK	shop	24시 콩나물국밥	8000	KRW	approved
+f-shopname-20	OK	shop	텐바이텐	33000	KRW	approved
+f-service-01	OK	chatgpt		2200	USD	approved
+f-service-02	OK	claude		2200	USD	approved
+f-service-03	OK	youtube		14900	KRW	approved
+f-service-04	OK	netflix		13500	KRW	approved
+f-service-05	OK	spotify		11990	KRW	approved
+f-service-06	OK	disney		9900	KRW	approved
+f-service-07	OK	tving		13500	KRW	approved
+f-service-08	OK	wavve		10900	KRW	approved
+f-service-09	OK	watcha		7900	KRW	approved
+f-service-10	OK	wow		7890	KRW	approved
+f-service-11	OK	naverplus		4900	KRW	approved
+f-service-12	OK	melon		7900	KRW	approved
+f-service-13	OK	icloud		4400	KRW	approved
+f-service-14	OK	googleone		2400	KRW	approved
+f-service-15	OK	microsoft365		12500	KRW	approved
+f-service-16	OK	millie		11900	KRW	approved
+f-service-17	OK	power		43210	KRW	approved
+f-service-18	OK	mobile		69000	KRW	approved
+f-service-19	OK	mobile		38500	KRW	approved
+f-service-20	OK	insurance		87430	KRW	approved
+f-refund-01	OK	shop	무신사스탠다드 강남점	264000	KRW	cancelled
+f-refund-02	OK	shop	맥도날드 수유DT점	12900	KRW	cancelled
+f-refund-03	OK	shop	자라 타임스퀘어점	35000	KRW	cancelled
+f-refund-04	OK	shop	스파오 판교점	49900	KRW	cancelled
+f-refund-05	OK	shop	롯데백화점 노원점	136000	KRW	cancelled
+f-refund-06	OK	shop	인계칼국수	8000	KRW	cancelled
+f-refund-07	OK	shop	유가네닭갈비 사당점	14500	KRW	cancelled
+f-refund-08	OK	shop	다이소 성신여대입구점	5000	KRW	cancelled
+f-refund-09	OK	shop	쿠팡	21900	KRW	cancelled
+f-refund-10	OK	shop	바삭한김집	23800	KRW	cancelled
+f-refund-11	OK	laftel		14900	KRW	cancelled
+f-refund-12	OK	shop	이마트 신림점	12000	KRW	partial
+f-refund-13	OK	shop	교보문고 광화문점	18900	KRW	partial
+f-refund-14	OK	shop	11번가	6900	KRW	partial
+f-refund-15	MISSED					
+f-foreign-01	OK	shop	AMAZON.COM	3897	USD	approved
+f-foreign-02	OK	shop	ALIEXPRESS	1524	USD	approved
+f-foreign-03	OK	shop	IHERB	6450	USD	approved
+f-foreign-04	OK	shop	BOULANGERIE LOUISE PARIS	2780	EUR	approved
+f-foreign-05	OK	shop	FAMILYMART SHINJUKU	1284	JPY	approved
+f-foreign-06	OK	shop	DON QUIJOTE UMEDA	8630	JPY	approved
+f-foreign-07	OK	shop	ICHIRAN HAKATA	1180	JPY	approved
+f-foreign-08	OK	shop	PRET A MANGER LONDON	1245	GBP	approved
+f-foreign-09	OK	shop	MUSEU PICASSO BARCELONA	5400	EUR	approved
+f-foreign-10	OK	shop	STEAM GAMES	1999	USD	approved
+f-negative-01	OK					
+f-negative-02	OK					
+f-negative-03	OK					
+f-negative-04	OK					
+f-negative-05	OK					
+f-negative-06	OK					
+f-negative-07	OK					
+f-negative-08	OK					
+f-negative-09	OK					
+f-negative-10	OK					
+f-negative-11	OK					
+f-negative-12	OK					
+f-negative-13	OK					
+f-negative-14	OK					
+f-negative-15	OK					
+f-negative-16	OK					
+f-negative-17	OK					
+f-negative-18	OK					
+f-negative-19	OK					
+f-negative-20	OK					
+f-negative-21	OK					
+f-negative-22	OK					
+f-negative-23	OK					
+f-negative-24	OK					
+f-negative-25	OK					
+f-negative-26	OK					
+f-negative-27	OK					
+f-negative-28	OK					
+f-negative-29	OK					
+f-negative-30	OK					

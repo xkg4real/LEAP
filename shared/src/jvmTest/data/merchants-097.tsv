@@ -190,7 +190,7 @@ n-negative-08	negative	요기조기배달	첫 주문 7,000원 할인 쿠폰이 �
 n-negative-09	negative	신한카드	12월 이용대금 명세서\n청구금액 934,150원\n결제일 12/25(금)\n자세한 내역은 SOL페이에서 확인하세요.	none					월 명세서
 n-negative-10	negative	15884000	[Web발신]\nBC카드 가승인 150,000원\n12/10 07:35\n쌍둥이셀프주유소\n실제 주유금액으로 다시 승인됩니다	none					주유소 가승인
 n-negative-11	negative	토스뱅크	해외 사전승인 USD 200.00\nGRAND HARBOR HOTEL\n체크아웃 후 실제 금액이 청구돼요.	none					호텔 사전승인
-n-negative-12	negative	15888100	[Web발신]\n롯데카드 승인\n마*린(2*2*)\n1,249,000원 03개월\n12/12 16:08\n한가람가전 천호점	none					할부라는 말 없이 개월 수만 적힌 할부
+n-negative-12	negative	15888100	[Web발신]\n롯데카드 승인\n마*린(2*2*)\n1,249,000원 03개월\n12/12 16:08\n한가람가전 천호점	shop	한가람가전 천호점	1249000	KRW	approved	할부라는 말 없이 개월 수만 적힌 할부. 0.9.6부터 승인된 전체 금액으로 기록
 n-negative-13	negative	토스	어제 카드 결제 4건, 총 83,700원을 썼어요\n새벽김밥 외 3곳	none					여러 건 묶음
 n-negative-14	negative	KB국민은행	[KB]12/13 15:22\n420301**113\n출금 35,000원\n행복한동네슈퍼\n잔액 986,400원	none					상점처럼 보이는 상대에게 나간 일반 계좌 출금
 n-negative-15	negative	우리WON뱅킹	오픈뱅킹 이체 완료\n(주)한강도시락 48,000원\n내 통장 1002-***-55	none					법인 이름 상대의 계좌 이체

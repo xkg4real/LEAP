@@ -132,7 +132,7 @@ internal fun Home(c: Concept) {
                 Title(when {
                     state.demo -> "다음 결제는 ${next.day}일이에요"
                     next.day == state.dayOfMonth -> "오늘 결제 예정이에요"
-                    else -> "다음 결제 예정일은 ${next.day}일이에요"
+                    else -> "다음 결제 예정일은\n${next.day}일이에요"
                 })
                 Gap(8)
                 ExpenseRow(c, next)

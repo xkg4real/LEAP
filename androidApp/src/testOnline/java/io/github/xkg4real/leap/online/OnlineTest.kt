@@ -74,7 +74,7 @@ class OnlineTest {
 
     @Test fun outcomesOfTheGateBecomeAnswersForTheConversation() = runBlocking {
         val asked = mutableListOf<String>()
-        fun router(outcome: AiGate.Outcome) = GateRouter("OpenAI", scope, { error("Google Play 없음") }) { asked += it; outcome }
+        fun router(outcome: AiGate.Outcome) = GateRouter("OpenAI", scope, { error("Google Play 없음") }, { asked += it; outcome }, agreement(ApplicationProvider.getApplicationContext()))
         assertEquals(RouteResult.Found("PAID", "netflix", "last_month"), router(AiGate.Outcome.Codes("PAID", "netflix", "last_month")).route("가"))
         assertEquals(RouteResult.Limit, router(AiGate.Outcome.Limit).route("나"))
         val last = router(AiGate.Outcome.Unavailable)
@@ -86,11 +86,21 @@ class OnlineTest {
 
     @Test fun theScreenStopsWaitingEvenWhileTheGateIsBlocked() = runBlocking {
         val gate = CountDownLatch(1)
-        val router = GateRouter("OpenAI", scope, {}) { gate.await(10, TimeUnit.SECONDS); AiGate.Outcome.Limit }
+        val router = GateRouter("OpenAI", scope, {}, { gate.await(10, TimeUnit.SECONDS); AiGate.Outcome.Limit }, agreement(ApplicationProvider.getApplicationContext()))
         val started = System.nanoTime()
         assertNull(withTimeoutOrNull(200) { router.route("가") })
         assertTrue(System.nanoTime() - started < 5_000_000_000)
         gate.countDown()
+    }
+
+    @Test fun consentIsKeptAndAskedAgainWhenTheReceiverChanges() {
+        fun router(provider: String) = GateRouter(provider, scope, {}, { AiGate.Outcome.Limit }, agreement(ApplicationProvider.getApplicationContext()))
+        assertTrue(router("OpenAI").needsConsent)
+        router("OpenAI").agree()
+        assertFalse(router("OpenAI").needsConsent)
+        assertTrue(router("Anthropic").needsConsent)
+        // 국외 이전 동의를 받을 때 알릴 내용이 빠지지 않게 한다.
+        assertEquals(listOf("보내는 정보", "받는 곳", "쓰는 곳과 보관 기간", "보내지 않으려면"), router("OpenAI").terms.map { it.first })
     }
 
     @Test fun theInstallNumberIsRandomAndStays() {

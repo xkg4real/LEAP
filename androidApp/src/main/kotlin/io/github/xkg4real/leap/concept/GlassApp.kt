@@ -24,7 +24,9 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.xkg4real.leap.followup.CollectionLab
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,8 @@ internal interface SyntheticDemo {
     @Composable fun DemoScreen(onAsk: () -> Unit)
 }
 
+private val PAGE_WIDTH = 600.dp
+
 internal enum class Page(val label: String, val icon: String = "") {
     HOME("오늘", "home"), SPACES("공간", "subs"), ASSISTANT("LEAP AI", "chat"),
     GOALS("목표", "goal"), MORE("내 정보", "more"),
@@ -62,7 +66,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     COMPARE("지난달과 비교"), RECEIPTS("결제 내역 찾기"), RECEIPT("결제 상세"), INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
     DATA("데이터 관리"), BACKUP("백업 만들기"), RESTORE("백업에서 되살리기"),
-    CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"), SENT(SENT_TITLE),
+    CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"), LICENSES("오픈소스 라이선스"), SENT(SENT_TITLE),
     EXPENSE("정기지출"), LAB("수집 시험"), AI_DEMO("AI 모델 체험"), ACTIVITY("알림"), SUB("구독 상세");
 
     val isTab get() = icon.isNotEmpty()
@@ -236,7 +240,7 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     }
     Surface(Modifier.fillMaxSize(), color = backdrop) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+            Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     CompositionLocalProvider(LocalSnackbar provides snackbar) {
                         key(nav.epoch) { Screens(model, nav, notify) }
@@ -363,7 +367,8 @@ private fun PageBody(c: Concept, active: Boolean) {
         Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
         Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN,
     )
-    val background = if (LocalGlass.current) Modifier.glassBackground(grouped)
+    val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width > PAGE_WIDTH.roundToPx() }
+    val background = if (LocalGlass.current) Modifier.glassBackground(grouped, wide)
         else Modifier.background(if (grouped) backdrop else paper)
     if (route.page == Page.ASSISTANT) {
         val state = c.state

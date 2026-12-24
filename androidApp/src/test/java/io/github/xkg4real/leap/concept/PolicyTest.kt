@@ -61,3 +61,17 @@ class PolicyTest {
         assertEquals("방침(https://example.com)과 문서", policyText("[방침](https://example.com)과 [문서](a.md)").text)
     }
 }
+
+class LicenseTest {
+    private val files = File("src/main/assets").listFiles { file -> file.name.endsWith("-LICENSE.txt") }!!.associate { it.name.removeSuffix("-LICENSE.txt") to it.readText() }
+
+    @Test fun everyBundledLicenseIsShownInFull() {
+        assertEquals(files.keys, licenses.map { it.first }.toSet())
+        for ((name, text) in files) {
+            val shown = paragraphs(text)
+            assertTrue(name, shown.isNotEmpty() && shown.none { it.isBlank() || "\n" in it })
+            assertEquals(name, text.filterNot(Char::isWhitespace), shown.joinToString("").filterNot(Char::isWhitespace))
+        }
+        assertTrue("SIL OPEN FONT LICENSE" in files.getValue("Pretendard") && "END OF TERMS" in files.getValue("Apache"))
+    }
+}

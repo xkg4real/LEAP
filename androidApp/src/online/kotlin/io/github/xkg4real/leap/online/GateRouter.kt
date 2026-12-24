@@ -6,6 +6,13 @@ import io.github.xkg4real.leap.gate.AiGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 
+/** 동의한 조건의 글을 그대로 남긴다. 받는 회사나 보관 기간이 바뀌면 글이 달라지므로 다시 묻는다. */
+internal class Agreement(private val read: () -> String?, private val write: (String) -> Unit) {
+    private fun text(terms: List<Pair<String, String>>) = terms.joinToString("\n") { (title, body) -> "$title: $body" }
+    fun covers(terms: List<Pair<String, String>>) = read() == text(terms)
+    fun save(terms: List<Pair<String, String>>) = write(text(terms))
+}
+
 /** aiGate의 결과를 대화 화면의 규격으로 옮긴다. 여기서도 문장 말고는 넘길 자리가 없다. */
 internal class GateRouter(
     override val provider: String,
@@ -13,7 +20,11 @@ internal class GateRouter(
     private val scope: CoroutineScope,
     private val warmUp: () -> Unit,
     private val ask: (String) -> AiGate.Outcome,
+    private val agreement: Agreement,
 ) : QuestionRouter {
+    override val needsConsent get() = !agreement.covers(terms)
+    override fun agree() = agreement.save(terms)
+
     override val terms get() = listOf(
         "보내는 정보" to "위 문장 하나예요. 정상 앱인지와 하루 횟수를 확인하려고 이 앱에만 쓰는 무작위 번호와 Google Play의 확인 값도 LEAP 서버에 보내요.",
         "받는 곳" to "LEAP 서버를 거쳐 $provider(미국)에 가요. 보내기를 누를 때 인터넷으로 전달해요.",

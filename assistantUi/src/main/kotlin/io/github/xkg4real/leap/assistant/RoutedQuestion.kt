@@ -16,6 +16,12 @@ interface QuestionRouter {
     /** 보내기 전에 보여 줄 사실. 받는 곳과 나라, 목적, 보관 기간처럼 제목과 내용으로 적는다. */
     val terms: List<Pair<String, String>> get() = emptyList()
 
+    /** 참이면 [terms]를 접지 않고 모두 보여 준 뒤 동의를 받는다. 동의하기 전에는 [prepare]도 부르지 않는다. */
+    val needsConsent: Boolean get() = false
+
+    /** 지금의 [terms]에 동의했다고 남긴다. */
+    fun agree() {}
+
     /** 보내기 카드를 보여 줄 때 부른다. 정상 앱 확인처럼 오래 걸리는 준비만 하고 문장은 보내지 않는다. */
     suspend fun prepare() {}
 

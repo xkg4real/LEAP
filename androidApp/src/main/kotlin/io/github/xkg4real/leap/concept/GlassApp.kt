@@ -35,6 +35,7 @@ import io.github.xkg4real.leap.assistant.AssistantSession
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.Stage
+import io.github.xkg4real.leap.outside.OutsideAi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -42,7 +43,8 @@ internal val LocalResumeCount = staticCompositionLocalOf { 0 }
 
 // Only the lab Application implements this. Never pass a ledger, message or Context to the demo.
 internal interface SyntheticDemo {
-    @Composable fun DemoScreen()
+    /** [onAsk] opens the LEAP AI conversation with the built-in examples. */
+    @Composable fun DemoScreen(onAsk: () -> Unit)
 }
 
 internal enum class Page(val label: String, val icon: String = "") {
@@ -58,7 +60,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     PERKS_INFO("혜택"), BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
     COMPARE("지난달과 비교"), INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
-    CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"),
+    CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"), SENT(SENT_TITLE),
     EXPENSE("정기지출"), LAB("수집 시험"), AI_DEMO("AI 모델 체험"), ACTIVITY("알림"), SUB("구독 상세");
 
     val isTab get() = icon.isNotEmpty()
@@ -167,6 +169,12 @@ internal class Concept(
         nav.restart()
         if (scenario == Scenario.BANK) nav.select(Page.BANK)
         if (scenario == Scenario.DETECTION) nav.push(Page.INSIGHTS, "", null)
+    }
+    /** 저장한 기록 대신 예시 내역을 펼치고 대화를 새로 연다. */
+    fun askExample() {
+        vm.reset(Scenario.DETECTION)
+        nav.restart()
+        nav.select(Page.ASSISTANT)
     }
     fun resumeLive() { nav.restart(); vm.load() }
     fun feedback(message: String, undo: (() -> Unit)? = null) = notify(message, undo)
@@ -413,6 +421,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             samples = remember(state.thisMonth) {
                 state.thisMonth.map { it.charge() }
             },
+            router = (LocalContext.current.applicationContext as? OutsideAi)?.router,
         )
         return
     }
@@ -420,7 +429,7 @@ private fun PageBody(c: Concept, active: Boolean) {
         AppBar(c)
         if (route.page == Page.AI_DEMO) {
             val demo = LocalContext.current.applicationContext as? SyntheticDemo
-            if (active) demo?.DemoScreen()
+            if (active) demo?.DemoScreen(c::askExample)
             return@Column
         }
         if (route.page == Page.LAB) {

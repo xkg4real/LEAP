@@ -7,6 +7,18 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// 1.0 서버의 값. 저장소에 두지 않고 `-Pleap.server=https://…`처럼 빌드할 때 넘긴다. 키가 아니라 공개되는 주소와 번호다.
+val leapServer = providers.gradleProperty("leap.server").orNull.orEmpty()
+val leapProject = providers.gradleProperty("leap.project").orNull.orEmpty()
+val leapProvider = providers.gradleProperty("leap.provider").orNull.orEmpty()
+val onlinePolicy = rootProject.file("docs/privacy-policy-1.0.md")
+if (leapServer.isNotEmpty()) {
+    require(Regex("https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?").matches(leapServer)) { "leap.server는 경로 없는 https 주소여야 합니다." }
+    require(leapProject.toLongOrNull()?.let { it > 0 } == true) { "leap.project에 Google Cloud 프로젝트 번호를 넣으세요." }
+    require(leapProvider.matches(Regex("[A-Za-z가-힣 ]{2,40}"))) { "leap.provider에 문장을 받는 회사 이름을 넣으세요. 서버의 LEAP_MODELS와 같아야 합니다." }
+    require("【" !in onlinePolicy.readText()) { "1.0 처리방침에 빈칸이 남아 있어 서버에 연결된 앱을 만들 수 없습니다: docs/privacy-policy-1.0.md" }
+}
+
 android {
     namespace = "io.github.xkg4real.leap"
     compileSdk = libs.versions.androidCompileSdk.get().toInt()
@@ -16,8 +28,8 @@ android {
         applicationId = "io.github.xkg4real.leap"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 17
-        versionName = "0.9.4"
+        versionCode = 18
+        versionName = "0.9.5"
     }
 
     signingConfigs {
@@ -45,6 +57,16 @@ android {
             isDebuggable = false
             matchingFallbacks += "release"
         }
+        // 1.0 준비용. 출시 조건을 갖출 때까지 CI가 빌드와 검사만 하고 APK를 배포하지 않는다 (docs/ai-gate.md).
+        create("online") {
+            applicationIdSuffix = ".online"
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            matchingFallbacks += "release"
+            buildConfigField("String", "LEAP_SERVER", "\"$leapServer\"")
+            buildConfigField("String", "LEAP_PROVIDER", "\"$leapProvider\"")
+            buildConfigField("long", "LEAP_CLOUD_PROJECT", "${leapProject.ifEmpty { "0" }}L")
+        }
         create("preview") {
             applicationIdSuffix = ".preview"
             signingConfig = signingConfigs.getByName("debug")
@@ -59,6 +81,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -67,28 +90,34 @@ android {
     }
 }
 
-// 처리방침은 docs의 원문 하나만 관리한다. 앱에는 빌드할 때 복사해 넣는다.
-abstract class CopyPolicy : DefaultTask() {
-    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val policy: RegularFileProperty
+// 원문은 앱 밖에 하나만 두고 빌드할 때 복사해 넣는다. 처리방침은 docs, AI Lab의 요청 형식과 시험 문제는 ml에 있다.
+abstract class CopyAsset : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val source: RegularFileProperty
+    @get:Input abstract val fileName: Property<String>
     @get:OutputDirectory abstract val assets: DirectoryProperty
 
     @TaskAction fun copy() {
-        policy.get().asFile.copyTo(assets.file("privacy-policy.md").get().asFile, overwrite = true)
+        source.get().asFile.copyTo(assets.file(fileName).get().asFile, overwrite = true)
     }
 }
 
 androidComponents {
     onVariants { variant ->
-        val copy = tasks.register<CopyPolicy>("copy${variant.name.replaceFirstChar(Char::uppercase)}Policy") {
-            policy.set(rootProject.layout.projectDirectory.file("docs/privacy-policy.md"))
+        fun add(name: String, from: String, to: String) {
+            val copy = tasks.register<CopyAsset>("copy${variant.name.replaceFirstChar(Char::uppercase)}$name") {
+                source.set(rootProject.layout.projectDirectory.file(from))
+                fileName.set(to)
+            }
+            variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyAsset::assets)
         }
-        variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyPolicy::assets)
+        add("Policy", if (variant.name == "online") "docs/privacy-policy-1.0.md" else "docs/privacy-policy.md", "privacy-policy.md")
+        if (variant.name == "lab") add("Requests", "ml/lab.json", "lab.json")
     }
 }
 
-// Lab is signed for installation without enabling debugging on the device.
+// Lab과 online은 디버그가 아닌 빌드지만 각자의 통신 코드를 시험한다.
 androidComponents {
-    beforeVariants(selector().withBuildType("lab")) { variant ->
+    for (type in listOf("lab", "online")) beforeVariants(selector().withBuildType(type)) { variant ->
         variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
     }
 }
@@ -100,6 +129,9 @@ tasks.withType<KotlinJvmCompile>().configureEach {
 dependencies {
     implementation(project(":shared"))
     implementation(project(":assistantUi"))
+    // 밖으로 나가는 코드는 online 빌드에만 들어간다. CI가 다른 APK에 없는지 확인한다.
+    "onlineImplementation"(project(":aiGate"))
+    "onlineImplementation"(libs.play.integrity)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

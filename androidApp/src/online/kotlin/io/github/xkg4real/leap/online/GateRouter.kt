@@ -1,0 +1,33 @@
+package io.github.xkg4real.leap.online
+
+import io.github.xkg4real.leap.assistant.QuestionRouter
+import io.github.xkg4real.leap.assistant.RouteResult
+import io.github.xkg4real.leap.gate.AiGate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+
+/** aiGate의 결과를 대화 화면의 규격으로 옮긴다. 여기서도 문장 말고는 넘길 자리가 없다. */
+internal class GateRouter(
+    override val provider: String,
+    // aiGate는 답이 올 때까지 스레드를 막는다. 화면이 기다리기를 그만두면 통신은 자기 제한 시간 안에 따로 끝난다.
+    private val scope: CoroutineScope,
+    private val warmUp: () -> Unit,
+    private val ask: (String) -> AiGate.Outcome,
+) : QuestionRouter {
+    override val terms get() = listOf(
+        "보내는 정보" to "위 문장 하나예요. 정상 앱인지와 하루 횟수를 확인하려고 이 앱에만 쓰는 무작위 번호와 Google Play의 확인 값도 LEAP 서버에 보내요.",
+        "받는 곳" to "LEAP 서버를 거쳐 $provider(미국)에 가요. 보내기를 누를 때 인터넷으로 전달해요.",
+        "쓰는 곳과 보관 기간" to "질문의 뜻을 해석하는 데만 써요. LEAP 서버와 ${provider}에는 문장을 저장하지 않아요.",
+        "보내지 않으려면" to "보내기를 누르지 않으면 돼요. 다른 기능은 그대로 쓸 수 있어요.",
+    )
+
+    override suspend fun prepare() {
+        scope.async { runCatching { warmUp() } }.await()
+    }
+
+    override suspend fun route(question: String): RouteResult = when (val outcome = scope.async { ask(question) }.await()) {
+        is AiGate.Outcome.Codes -> RouteResult.Found(outcome.intent, outcome.service, outcome.period)
+        AiGate.Outcome.Limit -> RouteResult.Limit
+        AiGate.Outcome.Unavailable -> RouteResult.Unavailable
+    }
+}

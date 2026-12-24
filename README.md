@@ -1,6 +1,22 @@
-# LEAP 0.9.4
+# LEAP 0.9.5
 
 월급, 적금, CMA, 정기이체와 구독료·고정비를 관리하고 해지 후 재청구를 확인하는 안드로이드 앱입니다. 원하면 선택한 금융 앱의 새 결제 알림에서 중복 결제나 금액 인상 등 확인할 항목을 찾습니다.
+
+## 0.9.5에서 달라진 점
+
+LEAP 체험판의 기능은 0.9.4와 같습니다. 이번에는 실제 AI를 시험할 수 있게 하고 1.0 개발을 마쳤습니다.
+
+- **AI Lab에서 실제 AI 시험** 본인의 OpenAI 또는 Anthropic 키만 있으면 휴대폰에서 바로 시험합니다. LEAP이 모르는 문장을 AI가 해석하고 금액은 휴대폰이 예시 내역으로 계산합니다. 가상 질문 197개로 정확도와 비용도 잴 수 있습니다. [시험 방법](server/README.md)
+- **보낸 문장 확인** 외부 AI에 보낸 문장을 휴대폰에 암호화해 기록하고, 앱에서 보고 지웁니다. 기록하지 못하면 보내지 않습니다. AI Lab과 1.0에만 있습니다.
+- **1.0 앱과 서버** 인터넷 권한이 있는 별도 앱, 정상 앱 확인, 서버 배포 파일과 1.0 처리방침 초안을 만들었습니다. [남은 출시 조건](docs/ai-gate.md#출시-조건)을 갖출 때까지 배포하지 않습니다.
+
+<p>
+  <img src="docs/screens-095/connect.png" alt="AI 회사를 고르고 본인 API 키를 넣는 화면" width="31%">
+  <img src="docs/screens-095/offer.png" alt="보낼 문장을 보여 주고 직접 눌러야 보내는 카드" width="31%">
+  <img src="docs/screens-095/answer.png" alt="외부 AI가 해석한 질문에 휴대폰이 11월 넷플릭스 13,500원이라고 답한 화면" width="31%">
+</p>
+
+예시 데이터와 가짜 AI 응답으로 찍은 화면입니다.
 
 ## 0.9.4에서 달라진 점
 
@@ -92,7 +108,7 @@ Android 15 모의 환경에서 합성 데이터로 확인한 화면입니다. [�
 
 **LEAP AI**의 질문 분류와 계산은 두 앱 모두 기기에서 처리합니다. 휴대폰이나 태블릿 하나로 동작하고 대화 시작 화면에서 합성 질문을 이용한 자체 점검 결과를 확인할 수 있습니다.
 
-AI Lab의 **LEAP AI → AI 모델 체험 → Mistral 직접 시험**에서 본인의 일회성 시험 키로 가상 사례를 시험할 수 있습니다. 고정 주제 3개에 대한 안내 선택만 시험하며 실제 기록과 대화는 전송하지 않습니다. [키와 비용 안내](server/README.md)를 먼저 확인하세요. PC와 USB는 별도의 개발 서버 시험에만 필요합니다.
+AI Lab의 **내 정보 → AI 모델 체험**에서 본인의 시험용 키로 실제 AI를 시험할 수 있습니다. 직접 누른 문장과 가상 질문만 보내며 금액과 기록은 보내지 않습니다. [키와 비용 안내](server/README.md)를 먼저 확인하세요. PC와 USB는 별도의 개발 서버 시험에만 필요합니다.
 
 ## 시작하기
 
@@ -125,12 +141,13 @@ Preview와 Debug에는 인터넷 권한이 없습니다. 사용자가 공식 링
 
 | 폴더 | 역할 |
 |---|---|
-| `backend/`, `aiGate/` | 1.0에서 쓸 [질문 해석 서버와 네트워크 모듈](docs/ai-gate.md). 지금 배포하는 앱에는 포함하지 않음 |
+| `backend/`, `aiGate/`, `androidApp/src/online/` | 1.0에서 쓸 [질문 해석 서버, 네트워크 모듈과 인터넷 앱 빌드](docs/ai-gate.md). 지금 배포하는 앱에는 포함하지 않음 |
+| [`deploy/`](deploy/README.md) | 서버 이미지, HTTPS 프록시와 배포 절차. 아직 실행하지 않음 |
 | `androidApp/src/main/` | 오늘·공간·LEAP AI·목표·내 정보 화면, 암호화 저장소, 결제 자동 감지, 일정 알림, 체험 시나리오, [서체와 로고](docs/brand-services.md) |
 | `androidApp/src/debug/` | 개발자용 알림 수집 시험 |
 | `assistantUi/` | 대화 화면, 지출과 감지 내역 안내, 선택적 문의 문장 다듬기 |
 | `shared/` | Kotlin Multiplatform 공용 코어. 질문 분류, 해지 확인, 결제·입출금 알림 해석과 검토 후보 선별 |
-| `androidApp/src/lab/` | AI Lab 전용 화면과 스트리밍 클라이언트 |
+| `androidApp/src/lab/` | AI Lab 전용 화면. 본인 키로 실제 AI를 시험하는 클라이언트 |
 | `server/` | 로컬 FastAPI 서버, 합성 데이터와 교체 가능한 안내 선택기 |
 | [`ml/`](ml/README.md) | 0.9.0용 한국 금융 합성 데이터 생성기와 검증 도구. 학습용 3,400건, 검증용 544건, 평가용 1,020건. 외부 모델 4종의 [질문 해석 비교 도구](ml/README.md#외부-모델-비교) 포함 |
 | `iosApp/` | 향후 아이폰 앱을 위한 문서 |
@@ -142,6 +159,8 @@ JDK 17 이상과 Android SDK 37이 필요합니다. 윈도우에서는 `./gradle
 ```sh
 ./gradlew :androidApp:assemblePreview :androidApp:assembleLab
 ./gradlew :shared:jvmTest :assistantUi:testDebugUnitTest :androidApp:testDebugUnitTest
+./gradlew :androidApp:testLabUnitTest --tests 'io.github.xkg4real.leap.lab.*'
+./gradlew :androidApp:testOnlineUnitTest --tests 'io.github.xkg4real.leap.online.*'
 python3 -m unittest discover -s ml -v
 python3 ml/generate.py
 python3 ml/generate.py --check
@@ -168,6 +187,7 @@ python3 ml/generate.py --check
 | minSdk | 26 | 알림 채널이 API 26부터 있음. 가칭이며 조정할 수 있음 |
 | Compose BOM | 2026.09.00 | 공식 문서에 실린 안정 버전 |
 | activity-compose | 1.13.0 | 안정 버전 |
+| Play Integrity | 1.7.0 | 1.0 준비용 `online` 빌드에만 포함. 정상 앱 확인 |
 | Robolectric | 4.18.1 | 기기 없이 API 26과 35 동작을 비교하기 위한 JVM 시험 환경 |
 | JUnit / AndroidX Test JUnit | 4.13.2 / 1.3.0 | Robolectric과 Compose 화면 시험을 같이 실행하는 테스트 러너. Compose 시험 라이브러리는 기존 BOM 사용 |
 
@@ -179,4 +199,4 @@ Preview, AI Lab과 디버그 빌드에는 시험용 키를 사용합니다. GitH
 
 ## 설계 기록
 
-[2026년 12월 검토와 다음 개발 계획](docs/review-2026-12-22.md) · [개인정보 처리방침 초안](docs/privacy-policy.md) · [외부 AI 준비](docs/ai-gate.md) · [초기 설계](docs/architecture.md) · [구조도](docs/architecture-ascii.txt) · [수집 시험 개발 당시의 코딩 안내서](docs/coding-guide.md) · [Codex 프로젝트 스킬](.agents/skills/README.md)
+[2026년 12월 검토와 다음 개발 계획](docs/review-2026-12-22.md) · [개인정보 처리방침 초안](docs/privacy-policy.md) · [1.0 처리방침 초안](docs/privacy-policy-1.0.md) · [외부 AI 준비](docs/ai-gate.md) · [서버 배포](deploy/README.md) · [초기 설계](docs/architecture.md) · [구조도](docs/architecture-ascii.txt) · [수집 시험 개발 당시의 코딩 안내서](docs/coding-guide.md) · [Codex 프로젝트 스킬](.agents/skills/README.md)

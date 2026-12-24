@@ -1,18 +1,24 @@
+import base64
+import contextlib
+import io
 import json
 import logging
 import tempfile
 import threading
 import unittest
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 from fastapi.testclient import TestClient
 
 from backend import __main__ as start
 from backend.app import KST, ceiling, create_app
+from backend.integrity import NotReachable, PlayIntegrity
 from backend.limits import Ledger, micros
-from backend.sessions import MAX_AGE, TTL, Refused, Sessions, check_verdict, request_hash
+from backend.sessions import MAX_AGE, TTL, Refused, Sessions, check_verdict, digest, request_hash
 from ml import vendors
 
 INSTALL = "0f8fad5b-d9cb-469f-a165-70867728950e"
@@ -24,6 +30,8 @@ GOOD = '{"intent": "SUBSCRIPTIONS", "service": "netflix", "period": "last_month"
 
 
 def verify(integrity, install):
+    if integrity == "outage":
+        raise NotReachable
     if integrity != "genuine":
         raise Refused("test")
 
@@ -115,6 +123,12 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(422, client.post("/v1/session", json={"install": "x", "integrity": "genuine"}).status_code)
         self.assertEqual([], self.vendor.sent)
 
+    def test_a_refused_install_and_an_outage_get_different_answers(self):
+        client = self.open()
+        for integrity, expected in (("forged", (403, "refused")), ("outage", (503, "unavailable"))):
+            reply = client.post("/v1/session", json={"install": INSTALL, "integrity": integrity})
+            self.assertEqual(expected, (reply.status_code, reply.json()["code"]))
+
     def test_the_daily_limit_is_per_install_survives_a_restart_and_resets_in_korean_time(self):
         client = self.open(daily=2)
         token = self.token(client)
@@ -174,15 +188,19 @@ class BackendTest(unittest.TestCase):
             self.assertEqual(404, client.get(path).status_code)
 
 
+CERT = "AB:CD:EF:01:" * 7 + "AB:CD:EF:01"  # The way Play Console shows it.
+CERT_IN_VERDICT = base64.urlsafe_b64encode(bytes.fromhex(CERT.replace(":", ""))).decode().rstrip("=")
+
+
 class IntegrityTest(unittest.TestCase):
-    rules = dict(install=INSTALL, package="io.github.xkg4real.leap", certificate="CERT", now=NOON)
+    rules = dict(install=INSTALL, package="io.github.xkg4real.leap", certificate=CERT, now=NOON)
 
     def payload(self):
         return {
             "requestDetails": {"requestPackageName": "io.github.xkg4real.leap", "requestHash": request_hash(INSTALL),
                                "timestampMillis": str(int(NOON * 1000) - 1000)},
             "appIntegrity": {"appRecognitionVerdict": "PLAY_RECOGNIZED", "packageName": "io.github.xkg4real.leap",
-                             "certificateSha256Digest": ["CERT"]},
+                             "certificateSha256Digest": [CERT_IN_VERDICT]},
             "deviceIntegrity": {"deviceRecognitionVerdict": ["MEETS_DEVICE_INTEGRITY"]},
         }
 
@@ -195,7 +213,8 @@ class IntegrityTest(unittest.TestCase):
             ("requestDetails", "timestampMillis", str(int((NOON - MAX_AGE - 1) * 1000))),
             ("requestDetails", "timestampMillis", str(int((NOON + 60) * 1000))), ("requestDetails", "timestampMillis", "soon"),
             ("appIntegrity", "appRecognitionVerdict", "UNRECOGNIZED_VERSION"), ("appIntegrity", "packageName", "other"),
-            ("appIntegrity", "certificateSha256Digest", []), ("deviceIntegrity", "deviceRecognitionVerdict", ["MEETS_BASIC_INTEGRITY"]),
+            ("appIntegrity", "certificateSha256Digest", []), ("appIntegrity", "certificateSha256Digest", ["A" * 43]),
+            ("appIntegrity", "certificateSha256Digest", ["CERT"]), ("deviceIntegrity", "deviceRecognitionVerdict", []), ("deviceIntegrity", "deviceRecognitionVerdict", ["MEETS_BASIC_INTEGRITY"]),
         ]
         for part, field, value in changes:
             payload = self.payload()
@@ -206,9 +225,63 @@ class IntegrityTest(unittest.TestCase):
             with self.assertRaises(Refused):
                 check_verdict(payload, **self.rules)
 
+    def test_a_verdict_without_a_device_label_is_refused(self):
+        payload = self.payload()
+        payload["deviceIntegrity"] = {}  # Google leaves the list out when the device fails.
+        with self.assertRaisesRegex(Refused, "^device$"):
+            check_verdict(payload, **self.rules)
+
+    def test_the_certificate_may_be_written_either_way(self):
+        for text in (CERT, CERT.replace(":", "").lower(), CERT_IN_VERDICT, CERT_IN_VERDICT + "="):
+            self.assertEqual(digest(CERT), digest(text))
+        for text in ("", "CERT", CERT[:-3], "Z" * 64):
+            with self.assertRaises(ValueError, msg=text):
+                digest(text)
+
+    def verifier(self, reply, **options):
+        self.calls = []
+
+        def send(url, headers, body):
+            self.calls.append((url, headers, json.loads(body)))
+            if isinstance(reply, Exception):
+                raise reply
+            return reply if isinstance(reply, bytes) else json.dumps(reply).encode()
+        return PlayIntegrity(self.rules["package"], CERT, lambda: "access", send=send, now=lambda: NOON, **options)
+
+    def test_google_decodes_the_token_and_the_verdict_is_checked(self):
+        verify = self.verifier({"tokenPayloadExternal": self.payload()})
+        verify("token", INSTALL)
+        self.assertEqual([("https://playintegrity.googleapis.com/v1/io.github.xkg4real.leap:decodeIntegrityToken",
+                           {"Authorization": "Bearer access", "Content-Type": "application/json"}, {"integrity_token": "token"})], self.calls)
+        with self.assertRaisesRegex(Refused, "request"):
+            verify("token", OTHER)
+
+    def test_a_bad_token_is_refused_but_an_outage_is_not_a_refusal(self):
+        def http(code):
+            return urllib.error.HTTPError("https://example.invalid", code, "secret detail", {}, io.BytesIO(b"{}"))
+        for reply in (http(400), {}, [], {"tokenPayloadExternal": None}, {"tokenPayloadExternal": {}}):
+            with self.assertRaises(Refused):
+                self.verifier(reply)("token", INSTALL)
+        for reply in (http(401), http(403), http(429), http(500), TimeoutError(), OSError(), b"not json"):
+            with self.assertRaises(NotReachable):
+                self.verifier(reply)("token", INSTALL)
+        for token in ("토큰", "a b", "a\n"):
+            with self.assertRaises(Refused):
+                self.verifier({})(token, INSTALL)
+            self.assertEqual([], self.calls)
+
+    def test_a_flood_of_sessions_cannot_use_up_the_google_quota(self):
+        verify = self.verifier({"tokenPayloadExternal": self.payload()}, per_minute=2)
+        verify("one", INSTALL)
+        verify("two", INSTALL)
+        with self.assertRaises(NotReachable):
+            verify("three", INSTALL)
+        self.assertEqual(2, len(self.calls))
+
 
 class StartTest(unittest.TestCase):
-    env = {"LEAP_SESSION_SECRET": "x" * 32, "LEAP_DATABASE": "a.db", "LEAP_MONTHLY_USD": "30", "LEAP_MODELS": "luna,haiku",
+    env = {"LEAP_PACKAGE": "io.github.xkg4real.leap", "LEAP_CERTIFICATE": CERT, "GOOGLE_APPLICATION_CREDENTIALS": "/run/secrets/google",
+           "LEAP_LEGAL_REVIEW": "done", "LEAP_SESSION_SECRET": "x" * 32, "LEAP_DATABASE": "a.db", "LEAP_MONTHLY_USD": "30", "LEAP_MODELS": "luna,haiku",
            "LEAP_ZERO_RETENTION": "luna,haiku", "OPENAI_API_KEY": "sk-" + "a" * 30, "ANTHROPIC_API_KEY": "sk-ant-" + "b" * 30}
 
     def test_all_conditions_give_settings_in_order(self):
@@ -218,14 +291,52 @@ class StartTest(unittest.TestCase):
 
     def test_each_missing_condition_is_named_without_its_value(self):
         for name, value in (("LEAP_SESSION_SECRET", "short"), ("LEAP_DATABASE", ""), ("LEAP_MONTHLY_USD", "0"), ("LEAP_MONTHLY_USD", "nan"),
-                            ("LEAP_MODELS", ""), ("LEAP_MODELS", "gpt"), ("LEAP_ZERO_RETENTION", "luna"), ("OPENAI_API_KEY", "")):
+                            ("LEAP_MODELS", ""), ("LEAP_MODELS", "gpt"), ("LEAP_ZERO_RETENTION", "luna"), ("OPENAI_API_KEY", ""), ("LEAP_PACKAGE", "leap"),
+                            ("LEAP_CERTIFICATE", "AB:CD"), ("GOOGLE_APPLICATION_CREDENTIALS", ""), ("LEAP_LEGAL_REVIEW", "yes")):
             ready, missing = start.settings({**self.env, name: value})
             self.assertIsNone(ready, name)
             self.assertIn(name, " ".join(missing))
             self.assertNotIn("a" * 30, " ".join(missing))
 
     def test_the_server_does_not_start_before_release_conditions_are_met(self):
-        self.assertEqual(2, start.main([]))
+        with mock.patch.dict("os.environ", {}, clear=True), contextlib.redirect_stderr(io.StringIO()) as output:
+            self.assertEqual(2, start.main([]))
+        self.assertIn("LEAP_LEGAL_REVIEW", output.getvalue())
+
+    def test_an_unreadable_service_account_stops_the_start_without_a_trace(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "google.json")
+            file.write_text('{"private_key": "do-not-print"}')
+            env = {**self.env, "LEAP_DATABASE": str(Path(folder, "limits.db")), "GOOGLE_APPLICATION_CREDENTIALS": str(file)}
+            with mock.patch.dict("os.environ", env, clear=True), contextlib.redirect_stderr(io.StringIO()) as output:
+                self.assertEqual(2, start.main([]))
+        self.assertIn("서비스 계정", output.getvalue())
+        self.assertNotIn("do-not-print", output.getvalue())
+
+    def run_trial(self, *lines, key="sk-" + "a" * 30, ask=None):
+        answers = iter(lines)
+        with mock.patch.dict("os.environ", {"OPENAI_API_KEY": key}, clear=True), contextlib.redirect_stdout(io.StringIO()) as output:
+            code = start.try_model("luna", read=lambda _: next(answers), secret=lambda _: "", ask=ask)
+        return code, output.getvalue()
+
+    def test_a_trial_goes_through_the_whole_server_with_the_testers_key(self):
+        vendor = Vendor(GOOD, vendors.VendorError("HTTP 500"))
+        code, output = self.run_trial(QUESTION, "계좌 1234567890", QUESTION, "", ask=vendor)
+        self.assertEqual(0, code)
+        self.assertIn("SUBSCRIPTIONS, netflix, last_month", output)
+        self.assertIn("invalid (HTTP 422)", output)
+        self.assertIn("unavailable (HTTP 503)", output)
+        self.assertEqual([("luna", QUESTION)] * 2, vendor.sent)
+        self.assertNotIn("a" * 30, output)
+
+    def test_a_trial_stops_before_sending_when_the_key_cannot_be_right(self):
+        code, output = self.run_trial(key="sk-ant-" + "b" * 30)
+        self.assertEqual(2, code)
+        self.assertNotIn("b" * 30, output)
+
+    def test_the_fixed_answer_server_cannot_be_opened_to_a_network(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            start.main(["--mock", "--host", "0.0.0.0"])
 
 
 if __name__ == "__main__":

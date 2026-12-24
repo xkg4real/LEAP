@@ -150,10 +150,11 @@ internal class Assistant(
     /**
      * 기기 밖으로 보내도 되는 문장인지. 사용자가 직접 붙인 이름이 들어 있으면 보내지 않는다. 바깥에서는 그 이름의 뜻도 알 수 없다.
      * 보내기 전에 문장을 그대로 보여 주고 한 번씩 허락받는 절차는 화면이 맡는다.
+     * 둘러보기에서 보낸 문장이 실제 서비스로 나가거나, 시험용 통로로 실제 기록에 관한 문장이 나가지 않게 [trial]과 예시 여부를 맞춘다.
      */
-    internal fun maySend(question: String): Boolean {
+    internal fun maySend(question: String, trial: Boolean = false): Boolean {
         val text = IntentModel.compactQuery(question)
-        return !demo && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
+        return demo == trial && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
             (names.spoken + bankPlans.map { IntentModel.compactQuery(it.label) }).none { it.isNotEmpty() && it in text }
     }
 

@@ -8,6 +8,7 @@ androidTargetSdk = "37"
 androidMinSdk = "26"
 composeBom = "2026.09.00"
 activityCompose = "1.13.0"
+playIntegrity = "1.7.0"
 
 junit = "4.13.2"
 robolectric = "4.18.1"
@@ -21,6 +22,7 @@ androidx-compose-test = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
+play-integrity = { module = "com.google.android.play:integrity", version.ref = "playIntegrity" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 
 [plugins]

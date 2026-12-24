@@ -4,11 +4,21 @@ import io.github.xkg4real.leap.followup.subscriptionServices
 
 /**
  * 기기가 이해하지 못한 문장을 정해진 코드로 바꿔 주는 바깥 통로. 넘길 수 있는 것은 문장 하나뿐이다.
- * 배포하는 앱은 아직 이 통로를 연결하지 않으며, 연결하지 않으면 화면에도 나타나지 않는다.
+ * 인터넷 권한이 없는 앱은 이 통로를 연결하지 않으며, 연결하지 않으면 화면에도 나타나지 않는다.
  */
 interface QuestionRouter {
     /** 문장을 받는 회사의 이름. 보내기 전에 화면에 표시한다. */
     val provider: String
+
+    /** 시험자의 키로 예시 내역만 시험하는 통로. 참이면 예시에서만, 거짓이면 실제 기록에서만 보내기를 제안한다. */
+    val trial: Boolean get() = false
+
+    /** 보내기 전에 보여 줄 사실. 받는 곳과 나라, 목적, 보관 기간처럼 제목과 내용으로 적는다. */
+    val terms: List<Pair<String, String>> get() = emptyList()
+
+    /** 보내기 카드를 보여 줄 때 부른다. 정상 앱 확인처럼 오래 걸리는 준비만 하고 문장은 보내지 않는다. */
+    suspend fun prepare() {}
+
     suspend fun route(question: String): RouteResult
 }
 
@@ -16,6 +26,9 @@ sealed interface RouteResult {
     data class Found(val intent: String, val service: String, val period: String) : RouteResult
     data object Limit : RouteResult
     data object Unavailable : RouteResult
+
+    /** 이유를 그대로 보여 줘도 되는 실패. 키나 응답의 원문을 넣지 않는다. */
+    data class Failed(val reason: String) : RouteResult
 }
 
 private val names = subscriptionServices.associate { it.id to it.name } + fixedBills.entries.associate { (name, id) -> id to name }
@@ -24,7 +37,7 @@ private val names = subscriptionServices.associate { it.id to it.name } + fixedB
  * 받은 코드를 기기가 이미 이해하는 질문으로 바꾼다. 답은 평소와 같은 경로에서 계산하므로 바깥에서 온 값이 금액이 되는 길이 없다.
  * 모르는 코드이거나 앱이 답하지 않는 조합이면 null이다. 가까운 다른 질문으로 바꾸지 않는다.
  */
-internal fun routedQuestion(route: RouteResult.Found): String? {
+fun routedQuestion(route: RouteResult.Found): String? {
     val (intent, service, period) = route
     val name = if (service == "none") null else names[service] ?: return null
     val month = when (period) {

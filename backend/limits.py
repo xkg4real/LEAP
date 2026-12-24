@@ -56,3 +56,7 @@ class Ledger:
         with self._lock:
             row = self._db.execute("SELECT micros FROM spend WHERE month = ?", (month,)).fetchone()
         return row[0] if row else 0
+
+    def total(self) -> int:
+        with self._lock:
+            return self._db.execute("SELECT COALESCE(SUM(micros), 0) FROM spend").fetchone()[0]

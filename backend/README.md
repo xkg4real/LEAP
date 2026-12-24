@@ -22,6 +22,16 @@ python -m unittest discover -s backend -t .
 python -m backend --mock
 ```
 
+## 실제 모델로 시험하기
+
+본인 API 키로 실제 모델에 물어봅니다. **유료 호출입니다.** 한 번에 약 $0.0001이고 한 번 실행할 때 $0.05를 넘기 전에 멈춥니다. 세션, 횟수, 비용 상한과 코드 검사까지 서버의 실제 코드를 모두 거치며, 정상 앱 확인만 뺍니다. 포트를 열지 않습니다. 키는 화면에 보이지 않게 입력하고 저장하지 않습니다.
+
+```bash
+python -m backend --try luna
+```
+
+Claude로 시험하려면 `luna` 대신 `haiku`를 씁니다. 문장은 그대로 회사에 전달되니 개인정보를 적지 마세요. 휴대폰에서 시험하는 방법은 [AI Lab 안내](../server/README.md)에 있습니다.
+
 ## 규격
 
 | 요청 | 보내는 값 | 받는 값 |
@@ -29,7 +39,7 @@ python -m backend --mock
 | `POST /v1/session` | `install`(무작위 UUID), `integrity`(Play Integrity 토큰) | `token`, `expires_in`(15분) |
 | `POST /v1/route` | `question`(1~200자), `Authorization: Bearer` | `intent`, `service`, `period` |
 
-오류는 `{"code": …}`만 돌려줍니다. `401 session`은 세션 만료, `429 daily_limit`은 하루 횟수 초과, `422 invalid`는 받을 수 없는 문장, `503 unavailable`은 비용 상한이나 모델 장애입니다.
+오류는 `{"code": …}`만 돌려줍니다. `401 session`은 세션 만료, `429 daily_limit`은 하루 횟수 초과, `403 refused`는 정상 앱으로 확인되지 않음, `422 invalid`는 받을 수 없는 문장, `503 unavailable`은 비용 상한이나 모델, Google 장애입니다.
 
 ## 저장하는 것
 
@@ -38,7 +48,7 @@ SQLite 파일 하나에 두 가지만 저장합니다. 질문, IP 주소, 설치
 - 설치별 오늘의 횟수: 설치 UUID를 되돌릴 수 없게 바꾼 값과 횟수. 다음 날 첫 요청 때 지웁니다.
 - 월별 사용 비용
 
-앞에 프록시나 호스팅 서비스를 두면 그쪽의 접속 기록도 확인해야 합니다.
+앞에 프록시나 호스팅 서비스를 두면 그쪽의 접속 기록도 확인해야 합니다. [배포 설정](../deploy/README.md)의 Caddy는 접속 기록을 남기지 않습니다.
 
 ## 설정
 
@@ -49,4 +59,7 @@ SQLite 파일 하나에 두 가지만 저장합니다. 질문, IP 주소, 설치
 | `LEAP_MONTHLY_USD` | 월 비용 상한 |
 | `LEAP_SESSION_SECRET` | 32바이트 이상의 무작위 값 |
 | `LEAP_DATABASE` | 횟수와 비용을 저장할 파일 |
+| `LEAP_PACKAGE`, `LEAP_CERTIFICATE` | 정상 앱의 패키지 이름과 Play 앱 서명 키의 SHA-256 지문 |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Play Integrity를 쓸 서비스 계정 파일의 경로 |
+| `LEAP_LEGAL_REVIEW` | 국외 이전 법률 검토와 처리방침 시행을 마친 뒤 `done` |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | 고른 모델의 키. 저장소나 앱에 넣지 않습니다. |

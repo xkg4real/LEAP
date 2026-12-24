@@ -38,6 +38,33 @@ jobs:
         run: |
           python -m pip install -r backend/requirements.txt
           python -m unittest discover -s backend -t . -v
+      # 배포하지 않는다. 이미지가 만들어지는지, 출시 조건이 없으면 시작하지 않는지만 확인한다.
+      - name: 서버 이미지와 배포 설정 검사
+        run: |
+          set -euo pipefail
+          docker build -q -f deploy/Dockerfile -t leap-server .
+          files=$(docker run --rm --entrypoint sh leap-server -c "find /app -type f -not -name '*.pyc' | LC_ALL=C sort | tr '\n' ' '")
+          echo "$files"
+          for name in __init__ __main__ app integrity limits sessions; do echo "/app/backend/$name.py"; done > expected
+          printf '%s\n' /app/backend/requirements.txt /app/ml/routing.py /app/ml/vendors.py >> expected
+          test "$files" = "$(LC_ALL=C sort expected | tr '\n' ' ')"
+          rm expected
+          code=0; output=$(docker run --rm leap-server 2>&1) || code=$?
+          echo "$output"
+          test "$code" = 2
+          grep -q LEAP_LEGAL_REVIEW <<< "$output"
+          docker run -d --rm --name leap-mock --read-only --cap-drop ALL leap-server python -m backend --mock
+          for _ in $(seq 20); do
+            sleep 1
+            if docker exec leap-mock python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8790/health', timeout=2).read())"; then ok=1; break; fi
+          done
+          docker stop leap-mock
+          test "${ok:-0}" = 1
+          docker run --rm -e LEAP_DOMAIN=example.com -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+          cp deploy/server.env.example deploy/server.env
+          echo '{}' > deploy/google.json
+          LEAP_DOMAIN=example.com docker compose -f deploy/compose.yaml config -q
+          rm deploy/server.env deploy/google.json
       - name: 한국 금융 합성 데이터 분리와 재현성 검사
         run: |
           python -m unittest discover -s ml -v
@@ -71,6 +98,10 @@ jobs:
           export LEAP_TEST_PYTHON="$(command -v python)"
           ./gradlew :androidApp:testLabUnitTest --tests 'io.github.xkg4real.leap.lab.*' :androidApp:assembleLab :androidApp:lintLab
 
+      # 1.0 준비용 앱은 만들고 검사만 한다. 출시 조건을 갖출 때까지 APK를 보관하거나 배포하지 않는다.
+      - name: 1.0 준비용 앱 시험과 빌드
+        run: ./gradlew :androidApp:testOnlineUnitTest --tests 'io.github.xkg4real.leap.online.*' :androidApp:assembleOnline :androidApp:lintOnline
+
       - name: 네트워크·문자 권한, 자동 감지 서비스와 원문 수집 코드 분리 검사
         run: |
           set -euo pipefail
@@ -103,7 +134,7 @@ jobs:
               exit 1
             fi
           done
-          # 인터넷 연결과 금융 알림 접근 서비스를 함께 허용하는 APK가 없어야 합니다.
+          # 배포하는 APK에는 인터넷 연결과 금융 알림 접근 서비스가 함께 들어가면 안 됩니다.
           lab=(androidApp/build/outputs/apk/lab/*.apk)
           test "${#lab[@]}" -gt 0
           for apk in "${lab[@]}"; do
@@ -117,11 +148,26 @@ jobs:
               exit 1
             fi
           done
+          # 1.0 준비용 앱만 둘을 함께 갖습니다. 암호화하지 않은 통신을 막고, 다른 앱과 섞이지 않게 이름을 확인합니다.
+          online=(androidApp/build/outputs/apk/online/*.apk)
+          test "${#online[@]}" -gt 0
+          for apk in "${online[@]}"; do
+            permissions=$("${build_tools}aapt2" dump permissions "$apk")
+            manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
+            echo "$permissions"
+            grep -Fq "package: io.github.xkg4real.leap.online" <<< "$permissions"
+            grep -Fq "name='android.permission.INTERNET'" <<< "$permissions"
+            grep -Eq 'android:usesCleartextTraffic.*=(false|.*0x0$)' <<< "$manifest"
+            if grep -Eq 'android:debuggable.*=(true|.*0xffffffff)' <<< "$manifest"; then
+              echo "::error::1.0 준비용 앱이 디버그 가능 상태입니다: $apk"
+              exit 1
+            fi
+          done
           # 사용자용 앱에는 자동 감지 리스너만 허용하며 문자 권한과 수집 시험 도구를 허용하지 않습니다.
-          for apk in "${preview[@]}"; do
+          for apk in "${preview[@]}" "${online[@]}"; do
             permissions=$("${build_tools}aapt2" dump permissions "$apk")
             if grep -Eq '(^|[^A-Za-z0-9_.])android[.]permission[.](READ_SMS|WRITE_SMS|RECEIVE_SMS|SEND_SMS|RECEIVE_MMS|RECEIVE_WAP_PUSH)([^A-Za-z0-9_.]|$)' <<< "$permissions"; then
-              echo "::error::체험판에 문자 관련 권한이 들어 있습니다: $apk"
+              echo "::error::사용자용 앱에 문자 관련 권한이 들어 있습니다: $apk"
               exit 1
             fi
             manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
@@ -143,7 +189,7 @@ jobs:
           done
 
           # 매니페스트에서만 숨기고 APK에 수집·내보내기 구현이 남는 경우도 잡는다.
-          python3 - "${preview[@]}" <<'PYTHON'
+          python3 - "${preview[@]}" "${online[@]}" <<'PYTHON'
           import re
           import sys
           import zipfile
@@ -155,6 +201,10 @@ jobs:
               b"Lcom/google/mlkit/genai/",
               b"Lio/github/xkg4real/leap/lab/DemoClient;",
               b"127.0.0.1:8787",
+              # 휴대폰이 AI 회사에 바로 보내는 길은 AI Lab에만 있어야 한다.
+              b"Lio/github/xkg4real/leap/lab/VendorClient;",
+              b"api.openai.com",
+              b"api.anthropic.com",
           )
           for apk in sys.argv[1:]:
               with zipfile.ZipFile(apk) as archive:
@@ -164,10 +214,10 @@ jobs:
                   for name in dex:
                       code = archive.read(name)
                       if any(marker in code for marker in markers):
-                          sys.exit(f"::error::체험판에 수집 시험, AI Lab 또는 ML Kit 생성 모델 코드가 포함됐습니다: {apk} {name}")
+                          sys.exit(f"::error::사용자용 앱에 수집 시험, AI Lab 또는 ML Kit 생성 모델 코드가 포함됐습니다: {apk} {name}")
           PYTHON
 
-          # 네트워크로 나가는 aiGate는 1.0의 출시 조건을 모두 갖추기 전까지 어떤 APK에도 넣지 않습니다.
+          # 네트워크로 나가는 aiGate와 Play Integrity는 1.0의 출시 조건을 모두 갖추기 전까지 배포하는 APK에 넣지 않습니다.
           python3 - "${debug[@]}" "${preview[@]}" "${lab[@]}" <<'PYTHON'
           import re
           import sys
@@ -176,8 +226,11 @@ jobs:
           for apk in sys.argv[1:]:
               with zipfile.ZipFile(apk) as archive:
                   for name in archive.namelist():
-                      if re.fullmatch(r"classes[0-9]*[.]dex", name) and b"Lio/github/xkg4real/leap/gate/" in archive.read(name):
-                          sys.exit(f"::error::출시 조건을 갖추기 전에 aiGate가 포함됐습니다: {apk}")
+                      if not re.fullmatch(r"classes[0-9]*[.]dex", name):
+                          continue
+                      code = archive.read(name)
+                      if b"Lio/github/xkg4real/leap/gate/" in code or b"Lcom/google/android/play/core/integrity/" in code:
+                          sys.exit(f"::error::출시 조건을 갖추기 전에 aiGate 또는 Play Integrity가 포함됐습니다: {apk}")
           PYTHON
 
       - name: 서명 키 파일 지우기

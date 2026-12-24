@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.outside.SentLog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,9 +9,11 @@ import java.io.File
 
 class PolicyTest {
     private val policy = File("../docs/privacy-policy.md").readText()
-    private val blocks = policyBlocks(policy)
+    /** 1.0의 online 빌드가 쓰는 초안. */
+    private val next = File("../docs/privacy-policy-1.0.md").readText()
 
-    @Test fun everyLineOfThePolicyIsShownWithoutMarkup() {
+    @Test fun everyLineOfThePolicyIsShownWithoutMarkup() = listOf(policy, next).forEach { policy ->
+        val blocks = policyBlocks(policy)
         val shown = blocks.flatMap { block ->
             when (block) {
                 is PolicyBlock.Heading -> listOf(block.text)
@@ -33,12 +36,20 @@ class PolicyTest {
     }
 
     @Test fun thePolicyNamesTheLimitsTheAppEnforces() {
-        assertTrue("90일" in policy && "500건" in policy && "석 달" in policy)
+        for (text in listOf(policy, next)) assertTrue("90일" in text && "500건" in text && "석 달" in text)
+        assertTrue("최근 ${SentLog.MAX_COUNT}건, 최대 ${SentLog.MAX_DAYS}일" in next)
+    }
+
+    // 인터넷을 쓰지 않는다는 약속과 쓰는 기능이 한 문서에 섞이면 안 된다.
+    @Test fun eachPolicyMatchesWhatItsAppCanSend() {
+        assertTrue("인터넷에 연결하는 권한도 없습니다" in policy && "외부 AI 서비스를 쓰지 않으며" in policy)
+        assertFalse("인터넷에 연결하는 권한도 없습니다" in next || "외부 AI 서비스를 쓰지 않으며" in next || "인터넷 권한을 넣지 않으며" in next)
+        assertFalse("이 문장 보내기" in policy)
     }
 
     // 초안 표시만 지우고 빈칸을 남긴 채 공개하는 실수를 막는다.
-    @Test fun aPolicyWithBlanksIsMarkedAsADraft() {
-        val draft = blocks.any { it is PolicyBlock.Notice && "초안" in it.text }
+    @Test fun aPolicyWithBlanksIsMarkedAsADraft() = listOf(policy, next).forEach { policy ->
+        val draft = policyBlocks(policy).any { it is PolicyBlock.Notice && "초안" in it.text }
         assertEquals("빈칸과 초안 표시는 함께 있어야 합니다.", "【" in policy, draft)
     }
 

@@ -271,7 +271,7 @@ internal fun AssetForm(c: Concept) {
     else Note(if (amount == 0L) "정리한 항목으로 옮기고 지난 기록은 남겨요." else "외화 자산은 원화로 바꿔 적어 주세요.")
     if (kind.matures) {
         Gap(8)
-        ToggleRow("만기일 적기", if (kind.debt) "연장이나 상환을 준비할 수 있게 알려드려요." else "만기 뒤에는 이자가 줄 수 있어요. 미리 알려드려요.", dated) {
+        ToggleRow("만기일 적기", if (kind.debt) "연장이나 상환을 준비할 수 있게 알려드려요." else "만기 뒤에는 이자가 줄 수 있어 미리 알려요.", dated) {
             focus.clearFocus()
             dated = it
         }

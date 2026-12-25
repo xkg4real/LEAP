@@ -635,7 +635,11 @@ internal fun Subscriptions(c: Concept) {
         AddExpense(c)
     }
     Gap(28)
-    FixedAction { Primary("해지 방법 찾기") { c.open(Page.SERVICES) } }
+    FixedAction {
+        // 등록한 기록이 없으면 등록이 먼저다. 큰 파란 버튼은 한 화면에 하나만 둔다.
+        if (!state.demo && state.expenses.isEmpty() && state.records.isEmpty()) Secondary("해지 방법 찾기") { c.open(Page.SERVICES) }
+        else Primary("해지 방법 찾기") { c.open(Page.SERVICES) }
+    }
 }
 
 @Composable

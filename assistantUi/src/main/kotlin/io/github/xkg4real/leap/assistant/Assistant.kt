@@ -26,6 +26,7 @@ sealed interface AssistantLink {
     data object Records : AssistantLink
     data object Services : AssistantLink
     data object Monthly : AssistantLink
+    data object AddExpense : AssistantLink
     data object BankPlans : AssistantLink
     data object Goals : AssistantLink
     data object Assets : AssistantLink
@@ -421,6 +422,11 @@ internal class Assistant(
             left.take(5).joinToString("\n") { it.absence() } + (if (left.size > 5) "\n외 ${left.size - 5}건" else "") + "\n직접 등록한 일정 기준이에요.", link)
         val note = if (left.isEmpty()) "" else "\n이번 달에 나가지 않는 ${left.size}건은 뺐어요. 연간 결제나 무료 체험, 다른 요금에 포함된 항목이에요."
         if (selected.isEmpty()) {
+            // 처음 쓰는 사람에게는 다른 화면을 거치지 않고 바로 등록하는 길을 보여 준다.
+            if (samples.isNullOrEmpty()) return if (intent == QuestionIntent.SAVINGS) Reply("아직 살펴볼 지출이 없어요",
+                "정기지출을 등록하거나 결제 자동 감지를 켜면 먼저 확인할 항목을 알려드려요.", AssistantLink.AddExpense)
+            else Reply("등록한 정기지출이 없어요",
+                "정기지출 추가에서 금액과 결제일을 등록하면 이번 달 합계와 다음 결제일을 알려드려요.", AssistantLink.AddExpense)
             if (intent == QuestionIntent.SAVINGS) access.settingsPrompt()?.let { return it }
             return Reply("등록한 정기지출이 없어요",
                 if (fixed) "고정비 → 정기지출 추가에서 금액과 결제일을 등록해 주세요."

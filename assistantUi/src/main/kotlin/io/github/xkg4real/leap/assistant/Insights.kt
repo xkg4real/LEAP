@@ -26,7 +26,7 @@ fun savingsAdvice(signals: List<Signal>, charges: List<SampleCharge>): String {
         return when (signal.kind) {
             SignalKind.RECHARGE -> "해지 신청 뒤 $name $amount 알림이 왔어요. 명세서에서 이용 기간을 확인해 보세요."
             SignalKind.DUPLICATE -> "$name $amount 알림이 반복됐어요. 명세서에 두 번 청구됐는지 확인해 보세요."
-            SignalKind.SEPARATE -> "다른 요금에 포함된 $name ${amount}이 따로 결제됐어요. 제휴가 끝났거나 두 번 내고 있는지 확인해 보세요."
+            SignalKind.SEPARATE -> "다른 요금에 포함된 $name 요금이 따로 결제됐어요($amount). 제휴가 끝났거나 두 번 내고 있는지 확인해 보세요."
             SignalKind.INCREASE -> {
                 val old = signal.previousAmount
                 val comparison = if (old != null && old in 1 until signal.payment.amount)

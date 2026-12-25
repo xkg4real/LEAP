@@ -48,7 +48,9 @@ class SpendingReport(payments: List<Payment>, charges: List<SampleCharge>, today
     /** 저장된 첫 결제가 지난달 1일보다 늦으면 그 전 결제를 놓쳤을 수 있다. */
     val since: LocalDate? = payments.minOfOrNull { it.day }?.let(LocalDate::ofEpochDay)
     val partial get() = since != null && since.isAfter(before) && !since.isAfter(previous.to)
-    val comparable get() = previous.count > 0
+
+    /** 기록이 지난달 같은 기간이 끝난 뒤에 시작됐으면 0원끼리 견주게 되므로 비교하지 않는다. */
+    val comparable get() = previous.count > 0 && !since!!.isAfter(same.to)
 }
 
 /** 직접 등록한 결제처는 등록한 분류를 따른다. 나머지 상점은 일반 결제다. */

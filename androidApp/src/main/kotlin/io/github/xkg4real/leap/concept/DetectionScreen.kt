@@ -230,8 +230,12 @@ private fun DetectionHeader(c: Concept, access: DetectionAccess) {
                 Title(if (c.vm.hiddenSignals.isEmpty()) "새로 확인할 항목이 없어요" else "숨긴 후보가 ${c.vm.hiddenSignals.size}건 있어요")
                 Gap(10)
                 Note("감지한 알림만 확인해요. 알림이 없어도 실제 결제가 있을 수 있어요.")
-                if (c.state.activeExpenses.isNotEmpty()) LineItem("AI 절약 제안",
-                    savingsAdvice(emptyList(), c.state.charges), icon = "chat") { c.open(Page.ASSISTANT) }
+                if (c.state.activeExpenses.isNotEmpty()) {
+                    Gap(12)
+                    Rule()
+                    Gap(8)
+                    LineItem("AI 절약 제안", savingsAdvice(emptyList(), c.state.charges), icon = "chat") { c.open(Page.ASSISTANT) }
+                }
             }
         }
         if (!demo && missed) {

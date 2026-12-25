@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="PACKAGE" android:versionCode="1">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <application android:label="LABEL">
+        <receiver android:name="leap.payer.Post" android:exported="true" />
+    </application>
+</manifest>

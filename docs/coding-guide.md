@@ -1,6 +1,6 @@
 # LEAP 코딩 안내서 (2026-12-17)
 
-> **Android 0.9.6 개발 안내**
+> **Android 0.9.7 개발 안내**
 >
 > 현재 모듈은 `androidApp`, `assistantUi`, `shared`입니다. [빌드 방법](../README.md), [내 기록](follow-up.md), [월급과 정기이체](banking.md), [AI에게 묻기](assistant.md), [맞춤 공간과 목표 점검](spaces.md), [체험 시나리오](concept.md)를 먼저 참고하세요. 화면과 리소스는 `androidApp/src/main`에 통합했습니다. [결제 자동 감지](detection.md)는 `shared`의 규칙으로 처리합니다. 원문을 기록하는 [알림 수집 시험](collect-test.md)은 `androidApp/src/debug`에서만 빌드하며 **내 정보 → 수집 시험**으로 엽니다.
 >
@@ -497,6 +497,8 @@ JDK 17 이상과 Android SDK가 필요합니다. 윈도우에서는 `./gradlew` 
 | 스토어 계정과 서명 키 보관 방식 | 배포 | 결정 대기 |
 
 ## 11. 확인 필요
+
+> 2026-12-17 당시의 목록입니다. 지금 남은 일은 [최종 실기기 점검표](device-test.md), [1.0 출시 조건](ai-gate.md#출시-조건), [공개 준비](privacy-release.md)에 있습니다.
 
 2026-12-17에 결정된 것 (보낸 곳 지정, 내보내기 범위, 학습 자료, 판정 건수, 저장 B안, 앱 선택 화면, 코드 올리기)은 목록에서 뺐습니다. 남은 것입니다.
 

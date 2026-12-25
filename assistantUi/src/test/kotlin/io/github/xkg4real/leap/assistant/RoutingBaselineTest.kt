@@ -117,6 +117,36 @@ class RoutingBaselineTest {
             if (!declines(actual)) assertTrue("${cells[4]}: $expected → $actual", !declines(expected) && shown(actual) == shown(expected))
             !declines(actual)
         }.groupingBy { it[0].first() }.eachCount()
-        assertTrue("$answered", answered.getValue('d') >= 77 && answered.getValue('e') >= 41)
+        assertTrue("$answered", answered.getValue('d') >= 103 && answered.getValue('e') >= 75)
+    }
+
+    /**
+     * Two more sets written without seeing the implementation. Each was scored once before it was used for fixes.
+     * f: 91 of 150 answered, 2 wrong (0.9.6: 68, 2 wrong). g: 98 of 120 answered, 0 wrong (0.9.6: 70, 1 wrong).
+     * None of the 170 questions the app cannot answer was answered. Both are public now.
+     */
+    @Test fun everydayPhrasingNeverGetsAnotherAnswer() {
+        val rows = requireNotNull(javaClass.getResource("/routing-097.tsv")).readText().trim().lines().drop(1).map { it.split("\t") }
+        assertEquals(mapOf('f' to 240, 'g' to 200), rows.groupingBy { it[0].first() }.eachCount())
+        val answered = rows.filter { cells ->
+            val expected = cells.subList(1, 4)
+            val actual = route(cells[4])
+            if (!declines(actual)) assertTrue("${cells[4]}: $expected → $actual", !declines(expected) && shown(actual) == shown(expected))
+            !declines(actual)
+        }.groupingBy { it[0].first() }.eachCount()
+        assertTrue("$answered", answered.getValue('f') >= 120 && answered.getValue('g') >= 108)
+    }
+
+    /** 앱이 모르는 지출의 이름을 흔한 질문에 끼워 넣는다. 말버릇을 많이 알아듣게 되면서 이름까지 아는 말로 읽으면 안 된다. */
+    @Test fun unknownSpendingIsNeverAnsweredWithAnotherAmount() {
+        val things = ("배달비 커피값 수도요금 가스비 관리비 월세 학원비 술값 담뱃값 주유비 택시비 교통비 주차비 병원비 약값 치과 내과 한의원 미용실 네일 헬스장 필라테스 " +
+            "골프 게임 노래방 영화관 책값 신문 정수기 옷값 화장품 식비 간식비 야식 치킨 피자 빵집 마트 편의점 올리브영 스타벅스 무신사 듀오링고 노션 어도비 경조사비 " +
+            "축의금 기부금 여행비 호텔 자동차세 재산세 어린이집 용돈 선물 안경점 세탁소 인터넷 과자 만두").split(" ")
+        val asks = ("{} 얼마야|{} 얼마 나왔어|{} 언제 나가|{} 줄이는 법|{} 지난달보다 늘었어?|{} 지난달이랑 비교해줘|이번 달 {} 얼마 나갔는지 알려줘|이번 달 {} 더 썼나|" +
+            "이번 달 {} 결제됐어?|지난달 {}에 쓴 돈|{} 결제 두 번 됐어?|{} 구독료 얼마야|{} 빼고 구독료 얼마야|구독이랑 {} 합치면 얼마야|다음 {} 결제 언제야|" +
+            "{} 나갈 돈 남았어?|{} 납부 끝났어?|{} 확인할 거 있어?|어디서 {} 제일 많이 썼어").split("|")
+        for (thing in things) for (ask in asks) for (question in ask.replace("{}", thing).let { listOf(it, it.replace(" ", "")) }) {
+            assertTrue(question, declines(route(question)))
+        }
     }
 }

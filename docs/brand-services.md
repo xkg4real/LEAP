@@ -1,27 +1,26 @@
-# LEAP 브랜드 로고와 서체
+# LEAP의 서비스 표시와 서체
 
-서비스와 은행을 구별할 수 있도록 이름 옆에 해당 브랜드의 로고를 표시한다. 2026년 12월 20일 확인한 원본과 버전을 아래에 기록했다.
+서비스와 은행은 **이름**으로 구별하고, 로고 자리에는 머리글자나 범용 아이콘을 둔다. 다른 회사의 로고 그림은 앱에 넣지 않는다. 0.9.6까지 쓰던 로고 6개(ChatGPT, Claude, Spotify, YouTube Premium, 넷플릭스, 하나은행)는 0.9.7에서 뺐다. [판례 비교와 이유](logo-decision.md)
 
-| 표시 대상 | 원본 SVG | 안드로이드 리소스와 색상 |
-|---|---|---|
-| ChatGPT | [LobeHub Icons 1.107.0 · OpenAI](https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.107.0/icons/openai.svg) | [brand_chatgpt](../androidApp/src/main/res/drawable/brand_chatgpt.xml) · 흰 바탕에 검은 매듭 |
-| Claude | [Simple Icons 16.41.0 · Claude](https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/icons/claude.svg) | [brand_claude](../androidApp/src/main/res/drawable/brand_claude.xml) · 코럴 `#D97757` |
-| Spotify | [Simple Icons 16.41.0 · Spotify](https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/icons/spotify.svg) | [brand_spotify](../androidApp/src/main/res/drawable/brand_spotify.xml) · 초록 원 `#1ED760`과 검은 음파 |
-| YouTube Premium | [Simple Icons 16.41.0 · YouTube](https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/icons/youtube.svg) | [brand_youtube](../androidApp/src/main/res/drawable/brand_youtube.xml) · 빨간 바탕 `#FF0000`과 흰 재생 기호 |
-| 넷플릭스 | [Simple Icons 16.41.0 · Netflix](https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/icons/netflix.svg) | [brand_netflix](../androidApp/src/main/res/drawable/brand_netflix.xml) · 검은 바탕에 빨간 리본 `#E50914`과 양쪽 면 `#B1060F` |
-| 하나은행 | [토스 정적 자산 · 하나은행](https://static.toss.im/icons/svg/icn-bank-hana.svg) | [brand_hana](../androidApp/src/main/res/drawable/brand_hana.xml) · 녹색 `#009476`과 빨간 점 `#DA2128` |
+| 화면 | 표시 |
+|---|---|
+| 구독 서비스 | 이름의 첫 글자. ChatGPT(Ch)와 Claude(Cl)처럼 첫 글자가 같으면 두 글자 |
+| 은행, 통신비, 전기요금, 직접 추가한 항목 | Lucide 범용 아이콘 |
 
-다섯 구독 서비스는 원본의 24 × 24 좌표계와 종횡비를 유지하고 SVG의 상대 좌표와 축약 명령을 안드로이드 `VectorDrawable`에서 읽을 수 있는 절대 좌표로 풀었다. OpenAI의 `evenOdd` 채우기 규칙을 유지했다. Spotify, YouTube, Netflix는 색상이 다른 부분을 원본의 하위 경로 단위로 분리했다. 기본색은 [Simple Icons 색상 자료](https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/data/simple-icons.json), 넷플릭스의 양쪽 면 색은 [넷플릭스 아이콘 색상 예시](https://github.com/gilbarbara/logos/blob/master/logos/netflix-icon.svg)를 참고했다. UI에서 기호를 정사각형 영역에 맞추고 바탕을 따로 그리며 색상 필터를 적용하지 않는다.
+머리글자는 LEAP의 서체와 공통 색으로 그린다. **그 회사의 글꼴, 색 조합, 글자 모양을 흉내 내지 않는다.** 흉내 내면 로고를 쓴 것과 비슷해진다. 이름은 항상 옆에 글자로 적고, **내 정보 → 앱 정보**와 스토어 설명에서 제휴 관계가 아니라고 알린다.
 
-하나은행 로고는 원본 24 × 24 좌표계에서 반투명 바탕과 바깥 여백을 제외한 14 × 14 영역을 사용한다. 심벌의 경로와 색은 유지하고 앱에서 연한 민트색 바탕을 그린다. 모든 로고는 앱에 포함하며 실행 중에 외부 서버에서 내려받지 않는다.
+## 허락받은 로고를 넣을 때
+
+1. 회사의 서면 허락이나, 제휴가 없는 앱도 쓸 수 있다고 적은 공식 문구를 확인한다.
+2. 아래 표에 회사, 허락 문구, 주소, 확인한 날과 조건을 적는다.
+3. 그 회사가 배포하는 원본을 쓰고 색과 모양을 바꾸지 않는다.
+
+| 회사 | 허락 근거 | 확인일 | 조건 |
+|---|---|---|---|
+| 없음 | | | |
+
+아이콘 모음(Simple Icons, LobeHub 등)의 라이선스는 그림 파일의 저작권에 관한 것이며 상표 사용 허락이 아니다. 이전 로고 파일은 커밋 `e92b9b1`에 있다.
 
 ## 서체와 범용 아이콘
 
 화면에는 [Pretendard Variable 1.3.9](https://github.com/orioncactus/pretendard/tree/v1.3.9)와 [Lucide 0.577.0](https://lucide.dev/) 아이콘을 사용한다. 안드로이드 앱에 [서체 라이선스](../androidApp/src/main/assets/Pretendard-LICENSE.txt)와 [아이콘 라이선스](../androidApp/src/main/assets/Lucide-LICENSE.txt)를 포함한다.
-
-## 사용 조건
-
-- 하나은행 심벌의 원본 SVG에는 별도의 재배포 허가가 표시되어 있지 않다. 공개 배포 전에 자산 이용 조건과 상표 사용 범위를 확인해야 한다.
-- LobeHub 아이콘 패키지는 [MIT 라이선스](https://github.com/lobehub/lobe-icons/blob/979a584b5e04a0354532c3ec296092ce57d9a9c9/LICENSE)를 따른다. [저작권 표시와 허가문](../androidApp/src/main/assets/LobeHub-LICENSE.txt)을 앱에 포함했다.
-- Simple Icons 모음은 [CC0 1.0](../androidApp/src/main/assets/SimpleIcons-LICENSE.txt)으로 제공되며, [별도 권리 안내](https://cdn.jsdelivr.net/npm/simple-icons@16.41.0/DISCLAIMER.md)에 따라 개별 로고에 별도 조건이 적용될 수 있다.
-- 각 상표와 로고의 권리는 해당 소유자에게 있다. 아이콘 모음의 이용 조건만으로 상표 사용 허가가 부여되지는 않는다. LEAP과 각 회사의 제휴나 보증을 뜻하지 않는다. 공개 배포 전에는 서비스별 최신 브랜드 지침과 사용 허가 범위를 확인한다.

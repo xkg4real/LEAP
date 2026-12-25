@@ -3,7 +3,6 @@ package io.github.xkg4real.leap.concept
 import io.github.xkg4real.leap.R
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +25,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.xkg4real.leap.automation.Currency
@@ -203,20 +203,20 @@ internal fun Panel(
 
 @Composable
 internal fun Mark(name: String, size: Int = 42) {
-    val brand = brandIcon(name)
+    val letters = initials(name)
     val tone = when (name) {
         "check", "done", "shield", "insurance", "income" -> mint
         "power", "bell", "folder", "savings" -> amber
         "gift" -> danger
         else -> blue
     }
-    val tile = brand?.background ?: tone.copy(alpha = .13f)
-    val shape = RoundedCornerShape((size * .36f).dp)
-    val edge = if (tile == Color.White && paper == Color.White) Modifier.border(1.dp, line, shape) else Modifier
-    Box(Modifier.joinMark().size(size.dp).background(tile, shape).then(edge),
+    Box(Modifier.joinMark().size(size.dp).background(tone.copy(alpha = .13f), RoundedCornerShape((size * .36f).dp)),
         contentAlignment = Alignment.Center) {
-        if (brand == null) Symbol(name, (size * .55f).toInt(), tone)
-        else Image(painterResource(brand.resource), null, Modifier.size((size * brand.scale).dp))
+        if (letters == null) Symbol(name, (size * .55f).toInt(), tone)
+        // 이름은 바로 옆에 있으므로 화면 읽기에서는 건너뛴다. 타일 크기가 고정이라 글자 크기 설정을 따르지 않는다.
+        else Text(letters, Modifier.clearAndSetSemantics {}, color = tone, maxLines = 1, softWrap = false,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight(700), lineHeight = TextUnit.Unspecified,
+                fontSize = with(LocalDensity.current) { (size * if (letters.length > 1) .4f else .46f).dp.toSp() }))
     }
 }
 

@@ -252,7 +252,7 @@ fun AssistantScreen(
                 } else Spacer(Modifier.width(48.dp))
             }
             if (context.scope == AssistantScope.ALL) {
-                Text(context.label, Modifier.align(Alignment.CenterHorizontally),
+                Text(context.label, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
                     style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
             } else {
                 FilledTonalButton(onClick = { conversation.clear(); selected = "" },

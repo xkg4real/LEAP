@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.followup
 
 import android.Manifest
+import androidx.lifecycle.Lifecycle
 import io.github.xkg4real.leap.automation.Currency
 import android.app.Application
 import android.app.DatePickerDialog
@@ -12,6 +13,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.concept.ConceptModel
+import io.github.xkg4real.leap.concept.DisplayMode
 import io.github.xkg4real.leap.concept.bottomTab
 import io.github.xkg4real.leap.concept.tapTab
 import org.junit.Assert.assertArrayEquals
@@ -359,6 +362,30 @@ class FollowUpUiTest {
         tap("수정 저장")
         await("이번 달 정기지출")
         assertEquals(setOf(13_500L, 18_000L), ledger().expenses.map { it.amount }.toSet())
+    }
+
+    @Test fun remindersAreShownAsOnOnlyWhenThePhoneAllowsThem() {
+        fun row() = rule.onNode(hasText("결제 알림") and hasClickAction()).performScrollTo()
+        rule.tapTab("내 정보")
+        row().assertTextContains("끔").assertTextContains("휴대폰에서 LEAP 알림이 꺼져 있어요")
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        // 휴대폰 설정에 다녀온 것과 같다.
+        rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitForIdle()
+        row().assertTextContains("켬")
+        rule.onNodeWithText("휴대폰에서 LEAP 알림이 꺼져 있어요").assertDoesNotExist()
+    }
+
+    @Test fun displayModeIsKeptAfterTheAppIsClosed() {
+        val app = RuntimeEnvironment.getApplication()
+        assertEquals(DisplayMode.GLASS, ConceptModel(app).state.mode)
+        rule.tapTab("내 정보")
+        tap("다크")
+        assertEquals(DisplayMode.DARK, ConceptModel(app).state.mode)
+        // 체험을 시작하거나 끝내도 고른 모드는 그대로다.
+        enterDemo()
+        assertEquals(DisplayMode.DARK, ConceptModel(app).state.mode)
     }
 
     @Test fun expenseNotificationOpensTodaysActualSchedule() {

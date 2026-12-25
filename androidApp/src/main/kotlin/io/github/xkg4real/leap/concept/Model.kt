@@ -20,6 +20,7 @@ import io.github.xkg4real.leap.automation.sumByCurrency
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.xkg4real.leap.automation.DetectionStore
@@ -50,7 +51,15 @@ internal enum class Scenario(val label: String) {
 }
 
 internal enum class DisplayMode(val label: String) {
-    SYSTEM("기기 설정"), GLASS("화이트 글래스"), LIGHT("라이트"), GRAY("그레이"), DARK("다크"),
+    SYSTEM("기기 설정"), GLASS("화이트 글래스"), LIGHT("라이트"), GRAY("그레이"), DARK("다크");
+
+    fun save(context: Context) = preferences(context).edit().putString(KEY, name).apply()
+
+    companion object {
+        private const val KEY = "mode"
+        private fun preferences(context: Context) = context.getSharedPreferences("display", Context.MODE_PRIVATE)
+        fun saved(context: Context) = preferences(context).getString(KEY, null).let { name -> entries.find { it.name == name } } ?: GLASS
+    }
 }
 
 internal enum class Bank(val id: String, val label: String) {
@@ -292,7 +301,10 @@ private fun liveState() = ConceptUiState(
 
 /** The installed app starts from its encrypted file. Only explicit scenarios use Examples. */
 internal class ConceptModel(private val app: Application? = null) : ViewModel() {
-    var state by mutableStateOf(if (app == null) Examples.load(Scenario.DISCOVERY) else liveState())
+    var state by mutableStateOf(
+        // 첫 화면부터 고른 모드로 그리도록 기록보다 먼저 읽는다.
+        if (app == null) Examples.load(Scenario.DISCOVERY) else liveState().copy(mode = DisplayMode.saved(app))
+    )
         private set
     var loading by mutableStateOf(false)
         private set
@@ -698,6 +710,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     fun setMode(mode: DisplayMode) {
         state = state.copy(mode = mode)
+        app?.let(mode::save)
     }
 
     fun setReminders(enabled: Boolean) {

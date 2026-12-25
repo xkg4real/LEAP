@@ -454,7 +454,7 @@ class DetectionUiTest {
         rule.onNodeWithText("분류별 비교").assertExists()
         rule.onNodeWithText("지난달 13,500원 · 3,500원 늘었어요").assertExists()
         rule.onNodeWithText("일반 결제는 기록하지 않고 있어요.", substring = true).assertExists()
-        rule.onNodeWithText("읽지 못한 1건", substring = true).assertExists()
+        rule.onNodeWithText("알림이 오지 않은 결제와 읽지 못한 1건은 들어 있지 않아요.", substring = true).assertExists()
         assertTrue(FollowUpStore.read(context).expenses.isEmpty())
     }
 
@@ -465,6 +465,7 @@ class DetectionUiTest {
         assertTrue(PaymentIntake.accept(context, receipt(ZonedDateTime.now().minusMinutes(1), "17,000")))
         openComparison()
         await(hasText("지난달 기록이 쌓이면\n비교할 수 있어요"))
+        rule.onNodeWithText("알림이 오지 않은 결제는 들어 있지 않아요.", substring = true).assertExists()
         val file = File(context.noBackupFilesDir, "detection.v1")
         file.writeBytes(file.readBytes().also { it[it.lastIndex] = it.last().inc() })
         rule.runOnIdle { ViewModelProvider(rule.activity)[ConceptModel::class.java].detection.reload() }

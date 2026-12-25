@@ -1,6 +1,6 @@
 # LEAP 코딩 안내서 (2026-12-17)
 
-> **Android 0.9.7 개발 안내**
+> **Android 0.9.8 개발 안내**
 >
 > 현재 모듈은 `androidApp`, `assistantUi`, `shared`입니다. [빌드 방법](../README.md), [내 기록](follow-up.md), [월급과 정기이체](banking.md), [AI에게 묻기](assistant.md), [맞춤 공간과 목표 점검](spaces.md), [체험 시나리오](concept.md)를 먼저 참고하세요. 화면과 리소스는 `androidApp/src/main`에 통합했습니다. [결제 자동 감지](detection.md)는 `shared`의 규칙으로 처리합니다. 원문을 기록하는 [알림 수집 시험](collect-test.md)은 `androidApp/src/debug`에서만 빌드하며 **내 정보 → 수집 시험**으로 엽니다.
 >

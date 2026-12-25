@@ -344,7 +344,10 @@ private fun More(c: Concept) {
     Panel {
         Section("설정")
         Gap(6)
-        LineItem("결제 알림", value = if (c.state.reminders) "켬" else "끔", icon = "bell") { c.open(Page.PREFS) }
+        // 앱에서 켰어도 휴대폰에서 막혀 있으면 울리지 않는다.
+        val blocked = c.state.reminders && !c.state.demo && !c.vm.notificationAllowed
+        LineItem("결제 알림", if (blocked) "휴대폰에서 LEAP 알림이 꺼져 있어요" else null,
+            value = if (c.state.reminders && !blocked) "켬" else "끔", icon = "bell") { c.open(Page.PREFS) }
         if (c.state.demo) {
             val sourceCount = c.state.sources.size
             LineItem("감지 범위", value = if (sourceCount == 0) "끔" else "${sourceCount}곳", icon = "eye") {

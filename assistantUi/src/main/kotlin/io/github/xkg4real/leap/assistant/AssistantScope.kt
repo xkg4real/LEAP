@@ -58,7 +58,12 @@ internal class AssistantContext(
             if (receipts.isEmpty()) emptyList() else listOf(COMPARE_QUESTION, PREVIOUS_QUESTION, TOP_QUESTION)
         AssistantScope.BANK -> (listOf("이번 달 수입·이체 일정 알려줘") + bankPrompts(plans) +
             listOf("이번 달 월급 얼마야?", "정기이체 일정 알려줘")).distinct()
-        AssistantScope.SAVINGS -> listOf("이번 달 적금 납입액은 얼마야?", "적금 납입일 알려줘") + assetPrompts.drop(2)
+        AssistantScope.SAVINGS -> {
+            val held = AssetKind.entries.filter { kind -> this.assets.any { it.kind == kind && it.amount > 0 } }.map { "${it.label} 얼마 있어?" }
+            // 적은 예금은 있는데 납입 일정이 없으면 답할 수 있는 질문만 추천한다.
+            (if (plans.isEmpty() && held.isNotEmpty()) emptyList() else listOf("이번 달 적금 납입액은 얼마야?", "적금 납입일 알려줘")) +
+                held + assetPrompts.drop(2)
+        }
         AssistantScope.ASSET -> assetPrompts + listOf("이번 달 CMA 이체 얼마야?", "CMA 이체일 알려줘")
         AssistantScope.GOAL -> listOf("목표 진행 상황 보여줘", "목표는 어떻게 계산해?")
         AssistantScope.UNAVAILABLE -> emptyList()

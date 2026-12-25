@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.automation.*
 import java.time.LocalDate
 import org.junit.Assert.*
@@ -59,6 +60,26 @@ class TodayTest {
         assertEquals("250,000원", Space.ASSET.metric(state).first)
         assertEquals("0원", Space.EXPENSE.metric(state).first)
         assertEquals(state.bankPlans.size, Space.entries.sumOf { it.plans(state).size })
+    }
+
+    @Test fun savingsCardShowsWhatTheUserTypedIntoAssets() {
+        fun held(id: String, kind: AssetKind, amount: Long) = Holding(id, kind, id, mapOf(period to amount), day)
+        val state = empty.copy(holdings = listOf(held("a", AssetKind.DEPOSIT, 5_000_000), held("b", AssetKind.SAVINGS, 300_000),
+            held("c", AssetKind.INVEST, 3_000_000), held("d", AssetKind.LOAN, 1_500_000)))
+        assertEquals("5,300,000원" to "직접 적은 금액", Space.SAVINGS.metric(state))
+        val paid = savings.copy(checkedMonth = period.toString())
+        assertEquals("5,300,000원" to "직접 적은 금액 · 납입 확인 1/2건",
+            Space.SAVINGS.metric(state.copy(bankPlans = listOf(paid, savings.copy(id = "z")))))
+        // 해지해 0원으로 남긴 통장만 있으면 이번 달 납입액으로 돌아간다.
+        val closed = empty.copy(holdings = listOf(held("a", AssetKind.DEPOSIT, 0)), bankPlans = listOf(paid))
+        assertEquals("400,000원" to "납입 확인 1/1건", Space.SAVINGS.metric(closed))
+    }
+
+    @Test fun emptySpacesSayThatNothingIsRegistered() {
+        assertEquals("0원" to "등록한 지출이 없어요", Space.EXPENSE.metric(empty))
+        assertEquals("0원" to "등록한 일정이 없어요", Space.BANK.metric(empty))
+        assertEquals("0원" to "등록한 일정이 없어요", Space.SAVINGS.metric(empty))
+        assertEquals("0원" to "적은 자산이 없어요", Space.ASSET.metric(empty))
     }
 
     @Test fun salaryReceiptIsOnlyASuggestionAndStopsAfterConfirmation() {

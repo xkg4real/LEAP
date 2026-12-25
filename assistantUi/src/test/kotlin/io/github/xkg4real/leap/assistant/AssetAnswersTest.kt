@@ -95,6 +95,22 @@ class AssetAnswersTest {
         assertTrue(ASSET_QUESTION in context("asset").prompts && MATURITY_QUESTION in context("savings").prompts)
     }
 
+    @Test fun savingsSpaceSuggestsOnlyQuestionsItCanAnswer() {
+        fun context(plans: List<BankPlan>, items: List<AssetBalance>) = AssistantContext(AssistantScope.SAVINGS, emptyList(),
+            emptyList(), emptyList(), DetectionAccess.READY, emptyList(), plans, null, assets = items)
+        val typed = context(emptyList(), assets)
+        assertEquals(listOf("예금 얼마 있어?", "적금 얼마 있어?", MATURITY_QUESTION), typed.prompts)
+        for (question in typed.prompts) {
+            val reply = typed.engine(today, false).answer(question)
+            assertEquals(question, AssistantLink.Assets, reply.link)
+            assertFalse(question, "없어요" in reply.title)
+        }
+        val plan = BankPlan("s", BankKind.SAVINGS, "적금", 500_000, 25)
+        assertEquals("이번 달 적금 납입액은 얼마야?", context(listOf(plan), assets).prompts.first())
+        // 아무것도 없으면 전처럼 납입 일정부터 안내한다.
+        assertEquals(listOf("이번 달 적금 납입액은 얼마야?", "적금 납입일 알려줘"), context(emptyList(), emptyList()).prompts)
+    }
+
     @Test fun followUpsStayOnAssets() {
         val app = engine()
         val first = app.respond(ASSET_QUESTION, null)

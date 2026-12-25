@@ -1,21 +1,18 @@
 package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.R
-import androidx.compose.ui.graphics.Color
+import io.github.xkg4real.leap.followup.subscriptionServices
 
-internal data class BrandIcon(val resource: Int, val background: Color, val scale: Float)
+/**
+ * 다른 회사의 로고 대신 보여 줄 이름의 첫 글자. 첫 글자가 같은 서비스는 두 글자로 구별한다.
+ * 허락받지 않은 로고는 넣지 않는다. 근거는 docs/brand-services.md에 있다.
+ */
+private val initials = subscriptionServices.associate { service ->
+    val same = subscriptionServices.count { it.name.first() == service.name.first() }
+    service.id to service.name.take(if (same > 1) 2 else 1)
+}
 
-// Native multicolour drawables, kept separate from tintable navigation and category icons.
-private val brands = mapOf(
-    "chatgpt" to BrandIcon(R.drawable.brand_chatgpt, Color.White, .73f),
-    "netflix" to BrandIcon(R.drawable.brand_netflix, Color(0xFF080808), .67f),
-    "spotify" to BrandIcon(R.drawable.brand_spotify, Color(0xFF10291E), .72f),
-    "youtube" to BrandIcon(R.drawable.brand_youtube, Color(0xFFFFEDED), .72f),
-    "claude" to BrandIcon(R.drawable.brand_claude, Color(0xFFFFEFE5), .71f),
-    "hana" to BrandIcon(R.drawable.brand_hana, Color(0xFFE6F4F1), .64f),
-)
-
-internal fun brandIcon(name: String) = brands[name]
+internal fun initials(id: String) = initials[id]
 
 internal fun glyph(name: String) = when (name) {
     "home" -> R.drawable.ic_home

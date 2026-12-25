@@ -231,7 +231,7 @@ private fun BankReceipt(c: Concept, row: BankRow) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Mark(if (event.source == "com.hanabank.oqf") "hana" else event.kind.icon, 36)
+            Mark(event.kind.icon, 36)
             Gap(10)
             Column(Modifier.weight(1f)) {
                 Note("$kind $direction", color = if (event.incoming) mint else blue)

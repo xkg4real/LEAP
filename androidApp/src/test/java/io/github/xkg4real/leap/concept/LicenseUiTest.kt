@@ -28,6 +28,8 @@ class LicenseUiTest {
         rule.waitForIdle()
         rule.tapTab("내 정보")
         rule.onNodeWithText(BuildConfig.VERSION_NAME).performScrollTo().assertIsDisplayed()
+        // 이름만 보여 주더라도 제휴한 회사로 보이면 안 된다.
+        rule.onNodeWithText("LEAP은 이 회사들과 제휴하지 않았어요", substring = true).performScrollTo().assertIsDisplayed()
         tap("오픈소스 라이선스")
         for ((_, name) in licenses) {
             tap(name)

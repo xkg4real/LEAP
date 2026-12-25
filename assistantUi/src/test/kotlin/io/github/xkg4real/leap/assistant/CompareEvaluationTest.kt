@@ -8,7 +8,7 @@ import java.time.LocalDate
 /**
  * 구현을 보지 않은 작성자가 만든 합성 질문 295개. dev는 개발용이고 first와 second는 각각 한 번씩만 채점한 뒤 공개했다.
  * first의 첫 점수는 62/120이었다. 여기 적힌 first의 값은 그 결과를 보고 고친 뒤의 점수라 성능의 근거로 쓰지 않는다.
- * second의 87/130이 처음 보는 질문에 대한 점수다. 이제 모두 공개됐으므로 다음 평가는 새 질문으로 한다.
+ * second의 87/130이 처음 보는 질문에 대한 점수다. 0.9.7에서 놓친 말을 더 알아듣게 고친 뒤에는 113개다. 새 평가는 routing-097.tsv에 있다.
  */
 class CompareEvaluationTest {
     private val names = IntentModel.serviceAliases.values.flatten() + CompareQuestion.spoken.keys
@@ -33,6 +33,6 @@ class CompareEvaluationTest {
         }
         assertEquals(mapOf("dev" to 45, "first" to 120, "second" to 130), rows.groupingBy { it[0] }.eachCount())
         println("COMPARE $correct")
-        for ((split, least) in mapOf("dev" to 45, "first" to 108, "second" to 87)) assertTrue("$split ${correct[split]}", correct.getValue(split) >= least)
+        for ((split, least) in mapOf("dev" to 45, "first" to 114, "second" to 113)) assertTrue("$split ${correct[split]}", correct.getValue(split) >= least)
     }
 }

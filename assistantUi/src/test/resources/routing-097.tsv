@@ -1,0 +1,441 @@
+id	intent	service	period	question
+f-001	UNSUPPORTED	none	none	주차비 이번달 합계 알려주세요
+f-002	UNSUPPORTED	none	none	커피값만 따로 보면 이번 달 얼마야
+f-003	COMPARE_SUBSCRIPTIONS	none	none	구독료 총액 저번달하고 똑같아?
+f-004	PAID	none	last_month	지난달 지출 총액이 얼마였는지 알려주실 수 있을까요
+f-005	COMPARE_FIXED	none	none	고정비 전달보다 많이 나갔어?
+f-006	TOP_PLACES	none	this_month	도대체 이번 달 어느 매장에서 돈을 제일 많이 쓴 건지 모르겠어요 ㅠㅠ
+f-007	INSIGHTS	none	none	구독중에 슬쩍 값 올린거 있음?
+f-008	PAID	youtube	last_month	지난달에 유튜브에 실제로 낸 돈 얼마였어
+f-009	TOTAL	none	none	구독이랑 고정비 다 합치면 한 달에 얼마야?
+f-010	TOP_PLACES	none	this_month	이번달 결제 금액 제일 큰 결제처 알려줘
+f-011	COMPARE_TOTAL	none	none	이번 달은 아낀다고 아꼈는데 지출 줄긴 했나
+f-012	CANCEL	icloud	none	아이클라우드 해지방법
+f-013	UNSUPPORTED	none	none	친구들보다 내가 더 많이 쓰는 편이야?
+f-014	UNSUPPORTED	none	none	배민으로 시킨 거 지난달에 다 해서 얼마였지
+f-015	CANCEL	wavve	none	웨이브 해지하려면 어디로 들어가야되나요
+f-016	UNSUPPORTED	none	none	30대 직장인 평균 고정비가 얼마쯤 되나요
+f-017	FIXED	none	none	고정비만 합치면 얼마지
+f-018	TOP_PLACES	none	this_month	이번 달 쓴 돈 기준으로 결제처 1등 어디임?
+f-019	FIXED	none	none	고정비 뭐뭐 있어?
+f-020	COMPARE_TOTAL	wow	none	쿠팡 와우 멤버십 이번 달에 지난달보다 더 냈어?
+f-021	INQUIRY	netflix	none	넷플릭스 두 번 결제됐는데 문의 문구 좀 써줘
+f-022	UNSUPPORTED	none	none	유튜브 프리미엄 결제 카드 다른 걸로 변경해줘
+f-023	BREAKDOWN	none	this_month	이번 달 지출이 어떤 분류들로 이루어져 있는지 보고 싶어
+f-024	UNSUPPORTED	none	none	이번 달 데이터 몇 기가 썼어?
+f-025	UNSUPPORTED	none	none	예산 초과했는지 알려주세요
+f-026	COMPARE_SUBSCRIPTIONS	none	none	구독만 놓고 보면 지난달보다 더 냈음?
+f-027	UPCOMING	melon	none	멜론 언제 빠져나가?
+f-028	COMPARE_FIXED	none	none	고정비만 따로 보면 지난달보다 덜 나갔나
+f-029	BREAKDOWN	none	this_month	이번달 지출 종류별 비중이 어떻게 되나요
+f-030	UNSUPPORTED	none	none	치과 치료비 이번 달 얼마 나왔어요?
+f-031	SUBSCRIPTIONS	millie	none	밀리의서재 구독료가 얼마인지 기억이 안 나서요
+f-032	UNSUPPORTED	none	none	쿠팡에서 이번 달에 산 물건값 총 얼마야
+f-033	UNSUPPORTED	none	none	스포티파이 고객센터에 환불 메일 직접 보내주세요
+f-034	UNSUPPORTED	none	none	넷플릭스 지금 바로 끊어줘
+f-035	SAVINGS	none	none	돈이 너무 새는데 어떻게하면 아낄수있음? ㅠ
+f-036	TOP_PLACES	none	this_month	이번 달에 돈 제일 많이 쓴 가게 어디야?
+f-037	UNSUPPORTED	none	none	챗지피티랑 클로드 중에 뭐가 더 똑똑해?
+f-038	COMPARE_SUBSCRIPTIONS	none	none	전월 대비 구독료 증감 알려줘요
+f-039	COMPARE_TOTAL	none	none	이번 달 지출이 얼마나 늘었는지 궁금합니다
+f-040	UNSUPPORTED	none	none	동생 넷플릭스 결제일 언제임
+f-041	UNSUPPORTED	none	none	이번 달 수입이 지난달보다 늘었나요
+f-042	COMPARE_TOTAL	none	none	이번 달 지출 늘었어?
+f-043	TOP_PLACES	none	this_month	이번달 많이 쓴 가게 탑5
+f-044	COMPARE_TOTAL	none	none	이번달 지출 증가했음?
+f-045	UNSUPPORTED	none	none	이번달저축얼마했어
+f-046	UNSUPPORTED	none	none	다음 달에 얼마 쓸 것 같아?
+f-047	UNSUPPORTED	none	none	병원비 이번달 얼마 나갔지
+f-048	COMPARE_TOTAL	none	none	지난딜보다 마니 썼나 ㅠㅠ
+f-049	CANCEL	youtube	none	유튜브 프리미엄 끊는 방법 알려주세요
+f-050	UNSUPPORTED	none	none	아이클라우드 용량 얼마나 남았어
+f-051	COMPARE_SUBSCRIPTIONS	none	none	저번에 하나 끊었는데 그래서 구독료 전체가 지난달보다 내려갔나요?
+f-052	COMPARE_FIXED	none	none	통신비 보험료 이런 고정비 다 합쳐서 저번 달보다 더 나가는 것 같은데 맞나요?
+f-053	UPCOMING	netflix	none	넷플릭스 다음 결제 날짜 알려주세요
+f-054	TOTAL	none	none	내 정기지출 합계 얼마임
+f-055	COMPARE_TOTAL	none	none	전달보다 지출 늘었음 줄었음?
+f-056	TOP_PLACES	none	this_month	이번 달 내 돈 제일 많이 가져간 가게가 어디죠
+f-057	UNSUPPORTED	none	none	엄마한테 5만원 보내줘
+f-058	PAID	none	today	오늘 하루 쓴 금액 합계좀여
+f-059	COMPARE_FIXED	none	none	매달 나가는 고정비가 전월보다 줄었는지 궁금해요
+f-060	SUBSCRIPTIONS	none	none	구독 목록 보여주세요
+f-061	COMPARE_SUBSCRIPTIONS	none	none	지난달 구독료랑 이번 달 구독료 비교해줘
+f-062	UNSUPPORTED	none	none	게임에 이번 달 얼마 질렀냐 ㅋㅋ
+f-063	UNSUPPORTED	none	none	세 달 전이랑 구독료 비교해줘
+f-064	UPCOMING	none	none	다음 결제일 언제야?
+f-065	UNSUPPORTED	none	none	우리 아들 구독 뭐뭐 하고 있는지 볼 수 있을까요
+f-066	UNSUPPORTED	none	none	이번 주 얼마 썼어?
+f-067	UNSUPPORTED	none	none	챗지피티 자동결제 꺼줘 ㅠㅠ
+f-068	UNSUPPORTED	none	none	이마트에서 이번달 총 얼마 긁었는지 알려주세요
+f-069	INSIGHTS	none	none	나도 모르게 정기결제되고 있는 거 있는지 찾아줘
+f-070	COMPARE_TOTAL	none	none	나 지난달보다 아껴 쓴 거 맞음?
+f-071	UNSUPPORTED	none	none	연말까지 지출 얼마나 늘어날지 예측해줘
+f-072	COMPARE_TOTAL	netflix	none	넷플릭스 지난달이랑 이번 달 결제 금액 똑같아?
+f-073	SUBSCRIPTIONS	none	none	구독하고 있는 서비스가 몇 개나 되는지 알려주실 수 있나요
+f-074	TOTAL	none	none	정기지출 총액 알려주세요
+f-075	UNSUPPORTED	none	none	고정비 작년 이맘때랑 비교하면 어때
+f-076	UPCOMING	none	this_month	이번 달에 아직 안 빠져나간 결제 얼마나 남았나요
+f-077	UNSUPPORTED	none	none	내 카드 한도 얼마나 남았는지 알려주실 수 있나요
+f-078	UNSUPPORTED	none	none	대출 받아서 카드값 막는 거 괜찮을까요
+f-079	TOTAL	none	none	구독료+고정비 합계 좀
+f-080	UNSUPPORTED	none	none	다이소에서 쓴 돈 지난달보다 많아?
+f-081	TOTAL	none	none	매달 자동으로 나가는 돈이요, 구독하고 고정비 합쳐서 총 얼마인지 알 수 있을까요
+f-082	UPCOMING	none	none	앞으로 나갈 결제 뭐뭐 남았어
+f-083	UNSUPPORTED	none	none	작년에 구독료 총 얼마 냈는지 알려주실 수 있을까요
+f-084	UNSUPPORTED	none	none	통장에 얼마 남았어?
+f-085	COMPARE_TOTAL	none	none	요즘 카드를 너무 긁은 것 같은데 지난달보다 얼마나 더 썼는지 봐주세요
+f-086	FIXED	insurance	none	보험료 매달 얼마씩 나가는지 알려주세요
+f-087	UNSUPPORTED	none	none	게임 현질 지난달보다 줄었는지 봐줘
+f-088	REVIEW	none	none	내가 해지한 구독 뭐뭐였지?
+f-089	SUBSCRIPTIONS	none	none	나 지금 뭐뭐 구독 중이야?
+f-090	UNSUPPORTED	none	none	재작년 전기요금 얼마였는지 궁금한데요
+f-091	UNSUPPORTED	none	none	올리브영 이번 달 결제액 얼마임
+f-092	COMPARE_FIXED	none	none	가계부 정리 중인데 고정비가 지난달 대비 얼마나 변했는지 알려주시겠어요
+f-093	TOP_PLACES	none	this_month	이번달 사용액 큰 결제처부터 순서대로 좀
+f-094	UPCOMING	none	today	오늘 결제될 거 있나요?
+f-095	REVIEW	none	today	오늘 확인할 거 있어?
+f-096	REVIEW	none	today	오늘 내가 체크해야 되는거 뭐임
+f-097	UNSUPPORTED	none	none	작년 이맘때보다 지출 늘었나요?
+f-098	COMPARE_TOTAL	none	none	저번달보다 돈 더 나갔는지 알려주실 수 있을까요
+f-099	UNSUPPORTED	none	none	이번 달 남은 결제 전부 취소시켜줘
+f-100	UNSUPPORTED	none	none	스포티파이에서 이번달 제일 많이 들은 노래 뭐임
+f-101	UNSUPPORTED	none	none	남편 이번 달에 얼마 썼어?
+f-102	TOP_PLACES	none	this_month	이번 달 지출 상위 가맹점 보여주세요
+f-103	FIXED	power	none	전기요금 등록된 금액이 얼마예요
+f-104	UNSUPPORTED	none	none	남는 돈으로 주식 사도 될까?
+f-105	UNSUPPORTED	none	none	멜론 이용권 새로 가입시켜줘
+f-106	UNSUPPORTED	none	none	이번 달 택시비 저번달보다 더 나왔나요?
+f-107	UNSUPPORTED	none	none	이번 달 교통비 줄었어?
+f-108	COMPARE_FIXED	none	none	고정비 저번달이랑 비교 좀 해줘
+f-109	COMPARE_TOTAL	none	none	연말이라 모임이 많았는데 이번 달 돈 더 쓴 거 맞지ㅠㅠ
+f-110	FIXED	mobile	none	통신비 한달에 얼마로 등록돼 있어?
+f-111	UNSUPPORTED	none	none	약값 지난달에 얼마 냈더라
+f-112	UNSUPPORTED	none	none	이번 달 예산 얼마 남았어?
+f-113	UNSUPPORTED	none	none	폰 요금제 싼 걸로 바꿔놔
+f-114	SUBSCRIPTIONS	spotify	none	스포티파이 한 달에 얼마 내고 있지
+f-115	BREAKDOWN	none	this_month	이번달소비 카테고리별 금액
+f-116	UNSUPPORTED	none	none	와이프 지난달보다 지출 늘었나요
+f-117	BREAKDOWN	none	this_month	이번달 지출 카테고리 중에 뭐가 젤 큼?
+f-118	COMPARE_TOTAL	mobile	none	핸드폰 요금 저번달하고 비교좀
+f-119	UNSUPPORTED	none	none	데이트 비용 지난달보다 늘었음?
+f-120	BREAKDOWN	none	this_month	월말 정산하려는데 이번 달 지출을 분류별로 쪼개서 볼 수 있을까요?
+f-121	COMPARE_SUBSCRIPTIONS	none	none	구독 서비스로 나가는 돈이 전월보다 많아졌는지 알려주세요
+f-122	COMPARE_FIXED	none	none	지난달 고정비랑 이번 달 고정비 뭐가 더 커
+f-123	CANCEL	naverplus	none	네이버플러스 멤버십 해지 어디서 함?
+f-124	COMPARE_FIXED	none	none	이번달고정비 저번달보다많음?
+f-125	BREAKDOWN	none	this_month	이번 달 지출 유형별로 합계 내줘
+f-126	UNSUPPORTED	none	none	애들 학원비 지난달이랑 비교해줘
+f-127	UNSUPPORTED	none	none	집 앞 김밥집에서 이번 달 몇 번 결제했어
+f-128	INQUIRY	none	none	해지했는데 또 결제됐어요 고객센터에 뭐라고 보내야 하죠
+f-129	CANCEL	watcha	none	왓챠 안 본 지 오래돼서 끊고 싶은데 어떻게 하는 거예요?
+f-130	UNSUPPORTED	none	none	작년에 제일 많이 쓴 가게 어디야
+f-131	COMPARE_TOTAL	none	none	이번달 씀씀이가 줄었는지 알려주세요
+f-132	UNSUPPORTED	none	none	내 또래들은 구독료 평균 얼마나 내?
+f-133	REVIEW	none	none	해지 기록 보여주세요
+f-134	COMPARE_TOTAL	insurance	none	보험료가 전달보다 더 나간 것 같은데 맞나요
+f-135	TOP_PLACES	none	this_month	이번 달에 제가 어느 가게에서 제일 많이 긁었는지 알려주실래요
+f-136	TOP_PLACES	none	this_month	이번 달에 제일 많이 쓴 데가 어느 가맹점인지 확인하고 싶은데요
+f-137	COMPARE_SUBSCRIPTIONS	none	none	구독값 합계 전달보다 늘었나 ㅋㅋ
+f-138	UNSUPPORTED	none	none	지지난달보다 이번 달에 더 썼어?
+f-139	COMPARE_FIXED	none	none	고정비 총합 지난달하고 차이 얼마나 남?
+f-140	UNSUPPORTED	none	none	주유비 이번 달 총 얼마 들었는지 알 수 있을까요
+f-141	TOTAL	none	none	등록해둔 정기지출 전부 더하면 얼마 나와?
+f-142	BREAKDOWN	none	this_month	이번달 지출 비율 카테고리로 나눠봐 ㅋㅋ
+f-143	SAVINGS	none	none	지출 좀 줄이고 싶은데 뭐부터 해야 하나요
+f-144	COMPARE_TOTAL	none	none	월급 들어오기 전에 확인하려고 하는데 이번 달 쓴 돈이 늘었을까요 줄었을까요
+f-145	UNSUPPORTED	none	none	미용실에 쓴 돈 이번 달 얼마예요
+f-146	UNSUPPORTED	none	none	내년에 넷플릭스 요금 오를까요?
+f-147	PAID	none	last_month	지난달에 총 얼마 썼어?
+f-148	UPCOMING	insurance	none	보험료 다음에 언제 나가더라
+f-149	UNSUPPORTED	none	none	쿠팡 로켓배송 시킨 거 언제 와요
+f-150	INSIGHTS	none	none	가격 인상된 구독 서비스가 있으면 알려주세요
+f-151	UNSUPPORTED	none	none	구독료 예산 안에서 쓰고 있는 거 맞아?
+f-152	INSIGHTS	none	none	매달 반복해서 나가는 것 같은데 제가 등록 안 해둔 결제가 있을까요
+f-153	UNSUPPORTED	none	none	환불 신청 네가 넣어줘
+f-154	UNSUPPORTED	none	none	보험료 빠지고 나면 잔고 얼마 되나요
+f-155	UNSUPPORTED	none	none	지지난달이랑 지난달 고정비 차이 좀 알려주세요
+f-156	UNSUPPORTED	none	none	경조사비 이번달 총 얼마
+f-157	UNSUPPORTED	none	none	스타벅스에서 이번 달 얼마 썼어?
+f-158	INQUIRY	none	none	환불 요청하려는데 뭐라고 쓰면 좋을까요?
+f-159	COMPARE_TOTAL	none	none	저번 달엔 좀 아꼈는데 이번 달 지출은 그때랑 비교해서 어떤가 해서요
+f-160	COMPARE_TOTAL	claude	none	클로드 결제 금액 전월이랑 비교하면 어떻게 돼?
+f-161	SUBSCRIPTIONS	none	none	구독료만 다 합치면 얼마임
+f-162	UNSUPPORTED	none	none	티빙 해지 신청 좀 대신 해주실 수 있을까요
+f-163	UNSUPPORTED	none	none	비트코인 지금 들어가도 됨?
+f-164	COMPARE_TOTAL	none	none	지난달보다 이번 달 지출이 더 크던데 맞아?
+f-165	UNSUPPORTED	none	none	엄마 통신비 얼마 나와?
+f-166	UNSUPPORTED	none	none	전기요금 대신 내줘
+f-167	REVIEW	none	today	오늘 챙겨서 확인해야 할 일이 뭐가 있는지 알려주실래요
+f-168	UNSUPPORTED	none	none	배달비 지난달보다 늘었어?
+f-169	COMPARE_TOTAL	none	none	이번달쓴거 지난달보다많아?
+f-170	CANCEL	none	none	구독 해지하는 법 좀 알려줘
+f-171	COMPARE_SUBSCRIPTIONS	none	none	이것저것 구독했더니 지난달보다 구독료가 얼마나 더 나가는지 걱정돼서요
+f-172	COMPARE_TOTAL	none	none	지난달이랑 비교하면 이번 달 지출 어때?
+f-173	COMPARE_SUBSCRIPTIONS	none	none	저번달이랑 이번달 구독료 차이 얼마야
+f-174	COMPARE_TOTAL	none	none	월말인데 이번 달 지출이 저번 달보다 줄었는지 궁금해서요
+f-175	UNSUPPORTED	none	none	남은 대출금 총 얼마야
+f-176	UNSUPPORTED	none	none	이번 달 배달음식에 얼마 썼는지 알려주세요
+f-177	UNSUPPORTED	none	none	지난주보다 이번 주에 덜 썼음?
+f-178	PAID	none	this_month	이번 달 지금까지 쓴 돈 얼마예요?
+f-179	COMPARE_FIXED	none	none	고정비 지난달보다 늘었나요?
+f-180	REVIEW	none	none	예전에 끊은 구독들 기록 남아있나요
+f-181	COMPARE_SUBSCRIPTIONS	none	none	구독비지난달보다줄었어?
+f-182	SAVINGS	none	none	매달 나가는 구독료가 부담스러워서 그런데 줄일 수 있는 방법 좀 알려주시겠어요
+f-183	UNSUPPORTED	none	none	적금이랑 펀드 중에 뭐가 나아요
+f-184	UNSUPPORTED	none	none	다음 달 전기요금 이번 달보다 더 나올까 ㅠㅠ
+f-185	BREAKDOWN	none	this_month	이번달 쓴돈 분류별로 나눠서 알려주세요
+f-186	COMPARE_TOTAL	power	none	난방을 하도 틀어서 그런데 전기세 지난달이랑 얼마 차이나?
+f-187	FIXED	none	none	내 고정비 목록이랑 금액 좀 보여줘요
+f-188	COMPARE_TOTAL	power	none	전기요금 지난달보다 많이 나왔어?
+f-189	COMPARE_TOTAL	chatgpt	none	챗지피티 이번달 결제액 지난달보다 늘었음?
+f-190	UNSUPPORTED	none	none	술값으로 이번달에 얼마나 썼는지 궁금해서요
+f-191	BREAKDOWN	none	this_month	이번 달에 분야별로 얼마씩 썼나요
+f-192	INQUIRY	laftel	none	라프텔 끊었는데 돈이 또 나갔어 ㅠㅠ 문의글 어떻게 써?
+f-193	INQUIRY	spotify	none	스포티파이 환불 문의 메일 뭐라고 적지
+f-194	UNSUPPORTED	none	none	5년 동안 넷플릭스에 낸 돈 다 합치면?
+f-195	UNSUPPORTED	none	none	이번달 예산 대비 몇 퍼센트 썼음
+f-196	COMPARE_SUBSCRIPTIONS	none	none	구독료 지난달보다 늘었어?
+f-197	UNSUPPORTED	none	none	이번주 카테고리별 지출 보여줘
+f-198	COMPARE_TOTAL	mobile	none	저번 달보다 통신비 더 나왔나요?
+f-199	COMPARE_TOTAL	none	none	이번달돈쓴거늘었나
+f-200	INSIGHTS	none	none	요금 오른 구독 있어?
+f-201	SAVINGS	none	none	구독료 아끼는 방법 없을까?
+f-202	BREAKDOWN	none	this_month	이번 달 지출 카테고리별로 보여줘
+f-203	COMPARE_TOTAL	none	none	이번 달 들어서 지출이 더 커졌나요?
+f-204	COMPARE_SUBSCRIPTIONS	none	none	구독에 쓰는 돈 지난달보다 커졌던데 맞아?
+f-205	COMPARE_SUBSCRIPTIONS	none	none	구독료 다 합친 거 저번달이랑 비교하면 어때여
+f-206	INQUIRY	none	none	중복결제 문의할때 보낼 문장 만들어줘
+f-207	UPCOMING	none	none	통장 채워놔야 하는데 제일 가까운 결제 예정일이 언제예요
+f-208	UNSUPPORTED	none	none	작년 12월 전기세보다 이번에 더 나왔나
+f-209	BREAKDOWN	none	this_month	이번 달에 어느 분류에 돈이 제일 많이 들어갔는지 궁금해요
+f-210	COMPARE_SUBSCRIPTIONS	none	none	이번달 구독료 합계가 지난달보다 적은지 확인해 주실 수 있나요
+f-211	TOP_PLACES	none	this_month	이번달어느가게에서젤많이썼어
+f-212	BREAKDOWN	none	this_month	이번 달 돈 쓴 거 항목별로 정리 좀
+f-213	TOP_PLACES	none	this_month	이번 달 돈 많이 쓴 가게 순위
+f-214	UNSUPPORTED	none	none	신용점수 지난달보다 올랐어?
+f-215	COMPARE_TOTAL	none	none	나 이번달 돈 덜 썼어??
+f-216	UNSUPPORTED	none	none	편의점에서 쓴 거 이번달 얼마 정도 돼요?
+f-217	CANCEL	tving	none	티빙 해지 어떻게 해?
+f-218	SUBSCRIPTIONS	applemusic	none	애플뮤직 월 얼마야
+f-219	UNSUPPORTED	none	none	강아지 사료값 저번달보다 많이 썼나
+f-220	COMPARE_TOTAL	youtube	none	유튜브 프리미엄 저번달보다 돈 더 빠져나갔는지 확인 부탁드려요
+f-221	COMPARE_TOTAL	none	none	저번달하고 이번달 쓴돈 차이 좀
+f-222	PAID	none	this_month	이번달 이미 낸 돈 다 해서 얼마
+f-223	BREAKDOWN	none	this_month	이번 달 쓴 돈 분류해서 보면 어떻게 나뉘어?
+f-224	UNSUPPORTED	none	none	적금 만기 언제더라
+f-225	UNSUPPORTED	none	none	지지난달 구독료 얼마였지
+f-226	COMPARE_TOTAL	none	none	전월 대비 지출 얼마나 차이 나나요?
+f-227	COMPARE_TOTAL	none	none	지난달 대비 이번 달 총지출 증감
+f-228	UNSUPPORTED	none	none	지난주에 돈 제일 많이 쓴 가게가 어디죠
+f-229	INSIGHTS	none	none	등록은 안 했는데 정기결제 같아 보이는 거 뭐 있어?
+f-230	COMPARE_TOTAL	none	none	지난달보다 덜 쓴 거 맞지? ㅋㅋ
+f-231	SAVINGS	mobile	none	통신비 줄이는 팁 있어요?
+f-232	COMPARE_TOTAL	none	none	지난달이랑 이번 달 중에 언제 돈 더 많이 썼어
+f-233	UNSUPPORTED	none	none	고정비가 정해둔 예산을 넘긴 건가요?
+f-234	UNSUPPORTED	none	none	카드 포인트 얼마나 쌓였어요?
+f-235	UNSUPPORTED	none	none	안 쓰는 구독 알아서 다 해지해 주세요
+f-236	UNSUPPORTED	none	none	넷플릭스에서 볼만한 거 추천해줘
+f-237	PAID	none	today	오늘 얼마 썼어?
+f-238	UNSUPPORTED	none	none	월급 언제 들어와?
+f-239	SUBSCRIPTIONS	disney	none	디즈니플러스 요금 얼마로 돼있어?
+f-240	COMPARE_SUBSCRIPTIONS	none	none	이번 달 전체 구독료 늘었나 줄었나
+g-001	UNSUPPORTED	none	none	미용실 비용 지난달이랑 차이 얼마야
+g-002	TOP_PLACES	none	this_month	이번달 어디다 제일 많이 긁었냐ㅋㅋ
+g-003	UNSUPPORTED	none	none	저저번달 구독료 얼마였지
+g-004	UNSUPPORTED	none	none	내년에 전기요금 오를까?
+g-005	UNSUPPORTED	none	none	이번주 카테고리별 지출 보여줘
+g-006	UPCOMING	none	this_month	이번달 남은 결제 얼마임?
+g-007	UNSUPPORTED	none	none	엄마한테 10만원 보내줘
+g-008	UNSUPPORTED	none	none	고객센터에 전화해서 환불 받아줘
+g-009	UNSUPPORTED	none	none	기름값 오늘 얼마 썼지
+g-010	UNSUPPORTED	none	none	쿠팡에서 산거 총 얼마임
+g-011	UNSUPPORTED	none	none	올리브영 지출 저번달보다 많아?
+g-012	UNSUPPORTED	none	none	친구들보다 내가 구독 많이 하는 편이야?
+g-013	UNSUPPORTED	none	none	배달비 지난달보다 늘었어?
+g-014	TOP_PLACES	none	this_month	이번달 젤 많이 쓴 가게 어디야
+g-015	COMPARE_FIXED	none	none	고정비 저번달이랑 똑같아?
+g-016	COMPARE_TOTAL	none	none	저번달이랑 이번달 중에 언제 더 많이 씀?
+g-017	REVIEW	none	today	오늘 체크할거 있어?
+g-018	UNSUPPORTED	none	none	멜론 끊고 스포티파이로 갈아타는 거 대신 처리해 주실 수 있나요?
+g-019	UNSUPPORTED	none	none	커피값 저번달이랑 비교해줘
+g-020	UNSUPPORTED	none	none	구독료 아낀 돈으로 어디에 투자하면 좋을까요?
+g-021	SAVINGS	none	none	구독료 줄이는 법 좀
+g-022	COMPARE_TOTAL	none	none	저번달보다 지출이 좀 줄었는지 확인해 주실래요?
+g-023	TOTAL	none	none	구독이랑 고정비 합쳐서 얼마임
+g-024	TOP_PLACES	none	this_month	이번달 가장 많이 쓴 매장이 어디인가요
+g-025	COMPARE_TOTAL	netflix	none	넷플 저번달보다 더 빠져나갔어?
+g-026	COMPARE_SUBSCRIPTIONS	none	none	구독료 저번달보다 늘었어?
+g-027	UNSUPPORTED	none	none	애들 학원비 총 얼마예요
+g-028	UNSUPPORTED	none	none	티빙 지금 바로 해지 처리해줘
+g-029	UNSUPPORTED	none	none	이번주에 얼마 썼어
+g-030	BREAKDOWN	none	this_month	이번 달 소비를 분야별 비율로 보고 싶어요
+g-031	UNSUPPORTED	none	none	지지난달보다 더 썼어?
+g-032	COMPARE_FIXED	none	none	이번달 고정비 줄었어?
+g-033	COMPARE_SUBSCRIPTIONS	none	none	전달 대비 구독료 변화 알려줘
+g-034	REVIEW	none	none	내가 전에 뭐 해지했더라
+g-035	COMPARE_SUBSCRIPTIONS	none	none	구독 몇 개 끊었는데 지난달보다 구독료가 얼마나 줄었는지 볼 수 있을까요?
+g-036	COMPARE_TOTAL	insurance	none	보험료 전월이랑 똑같이 나갔나요
+g-037	SUBSCRIPTIONS	claude	none	클로드 구독료가 매달 얼마씩 나가고 있는지 알려주세요
+g-038	UPCOMING	none	none	다음 결제 언제야
+g-039	UNSUPPORTED	none	none	배민에 얼마나 씀?
+g-040	UNSUPPORTED	none	none	작년 이맘때랑 지출 비교해줘
+g-041	COMPARE_SUBSCRIPTIONS	none	none	구독에 쓰는 돈 지난달보다 많아짐?
+g-042	REVIEW	none	none	지금까지 해지한 내역 좀 볼 수 있을까요
+g-043	COMPARE_TOTAL	none	none	이번달 지출 늘었어?
+g-044	UNSUPPORTED	none	none	이번달 편의점에 쓴 돈 얼마야ㅠㅠ
+g-045	REVIEW	none	today	오늘 챙겨야 할 일 뭐야
+g-046	UNSUPPORTED	none	none	작년보다 고정비 늘었나요
+g-047	TOTAL	none	this_month	이번달 정기지출 총 얼마야
+g-048	SAVINGS	mobile	none	통신비 아끼는 방법 있어?
+g-049	COMPARE_TOTAL	none	none	지난달에 비해서 소비가 늘었는지 줄었는지 궁금해요
+g-050	COMPARE_SUBSCRIPTIONS	none	none	정기구독 나가는 돈 저번달이랑 비교해줘
+g-051	UNSUPPORTED	none	none	다이소에서 이번 달에 쓴 돈만 따로 볼 수 있을까요?
+g-052	UPCOMING	netflix	none	넷플릭스 다음 결제일이 언제예요
+g-053	INQUIRY	spotify	none	스포티파이 중복결제 문의 문구 만들어줘
+g-054	UNSUPPORTED	none	none	4인 가구 전기요금은 보통 얼마나 나오나요?
+g-055	REVIEW	none	none	해지한 구독 기록 보여줘
+g-056	UNSUPPORTED	none	none	다음달 지출 이번달보다 줄어들까?
+g-057	UNSUPPORTED	none	none	작년에 제일 많이 쓴 가게 어디였어
+g-058	PAID	none	last_month	지난달 총 얼마 썻지
+g-059	SUBSCRIPTIONS	none	none	구독료만 합치면 얼마인가요
+g-060	TOP_PLACES	none	none	어디서 돈 제일 많이 썼어?
+g-061	UNSUPPORTED	none	none	지난주에 쓴 돈이 얼마인지 알려주실 수 있어요?
+g-062	UNSUPPORTED	none	none	보험료 납부해줘
+g-063	TOP_PLACES	none	this_month	이번달 내 돈 제일 많이 가져간 가게는?
+g-064	COMPARE_TOTAL	mobile	none	폰요금 지난달이랑 차이나?
+g-065	UNSUPPORTED	none	none	택시비 얼마 나왔어 이번달
+g-066	UNSUPPORTED	none	none	이번주가 지난주보다 더 쓴건가
+g-067	FIXED	none	none	고정비로 등록된 항목들을 좀 보여주실 수 있을까요
+g-068	UNSUPPORTED	none	none	재작년 통신비랑 비교 가능?
+g-069	COMPARE_TOTAL	none	none	이번달 지출이랑 지난달 지출 차이 좀 알려주세요
+g-070	UNSUPPORTED	none	none	비트코인 오를까
+g-071	FIXED	power	this_month	이번달 전기요금 얼마예요
+g-072	FIXED	insurance	none	내 보험료 매달 얼마지
+g-073	UNSUPPORTED	none	none	넷플릭스 요금 또 오를까요
+g-074	UNSUPPORTED	none	none	병원비 이번달 얼마 나갔나요
+g-075	COMPARE_FIXED	none	none	매달 나가는 고정비가 지난달보다 많아졌는지 알고 싶습니다
+g-076	UNSUPPORTED	none	none	최근 6개월 지출 추이 보여주세요
+g-077	TOTAL	none	none	등록해둔 정기지출 총액이 어느 정도인지 알려주세요
+g-078	UNSUPPORTED	none	none	강아지 병원비가 이번 달에 얼마나 들었는지 알 수 있을까요?
+g-079	UNSUPPORTED	none	none	앞으로 구독료가 얼마나 더 오를지 예상해 주세요
+g-080	COMPARE_SUBSCRIPTIONS	none	none	구독료 전월대비 얼마 차이남
+g-081	UNSUPPORTED	none	none	올해 총 얼마 썼어?
+g-082	INQUIRY	none	none	두번 결제된거 같은데 고객센터에 뭐라고 보내?
+g-083	COMPARE_TOTAL	none	none	나 이번달 지출 커졌음?
+g-084	COMPARE_TOTAL	none	none	지난달보단 덜썼지?ㅋㅋ
+g-085	UNSUPPORTED	none	none	작년 겨울에 전기세가 얼마나 나왔었는지 볼 수 있나요?
+g-086	PAID	none	last_month	저번달에 나간 돈이 모두 얼마였는지 알려주세요
+g-087	CANCEL	youtube	none	유튜브 프리미엄 해지 방법 알려주세요
+g-088	INSIGHTS	none	none	혹시 제가 모르는 정기결제로 의심되는 게 있는지 알려주세요
+g-089	COMPARE_SUBSCRIPTIONS	none	none	이번 달 구독료 총합 늘었는지 봐줄래
+g-090	UNSUPPORTED	none	none	다음달 유튜브 결제 막아줘
+g-091	UNSUPPORTED	none	none	게임 아이템 결제한 거 이번 달에 총 얼마였어요?
+g-092	TOP_PLACES	none	none	돈 많이 쓴 곳 순위 ㄱㄱ
+g-093	SAVINGS	none	none	돈 아끼려면 뭐부터 줄여야돼
+g-094	FIXED	none	none	고정비 합계 알려줘
+g-095	UPCOMING	insurance	none	보험료 언제 빠져나가?
+g-096	INSIGHTS	none	none	자동으로 찾아낸 정기결제 보여줘
+g-097	BREAKDOWN	none	none	분류별 지출 알려줘
+g-098	PAID	none	today	오늘 결제한 금액 합계가 얼마나 되나요?
+g-099	COMPARE_TOTAL	mobile	none	이번달 통신비 줄었어?
+g-100	CANCEL	disney	none	디즈니플러스 이제 안 보는데 해지는 어디 들어가서 하는 건가요?
+g-101	COMPARE_TOTAL	none	none	전달이랑 비교하면 제가 돈을 더 쓰고 있는 건가요?
+g-102	BREAKDOWN	none	none	지출 항목별로 나눠서 볼 수 있나요?
+g-103	COMPARE_SUBSCRIPTIONS	none	none	이번달 구독비 줄었나요
+g-104	UNSUPPORTED	none	none	적금이 지금까지 얼마나 모였는지 확인하고 싶어요
+g-105	UNSUPPORTED	none	none	교통비 늘었나요 이번달
+g-106	UNSUPPORTED	none	none	카드 한도 얼마 남음
+g-107	SUBSCRIPTIONS	none	none	나 구독 뭐뭐 하고있지
+g-108	COMPARE_SUBSCRIPTIONS	none	none	구독료 총액이 지난달하고 같은지 확인 부탁드려요
+g-109	UNSUPPORTED	none	none	이번달 배달비 얼마 썼어
+g-110	UPCOMING	none	today	오늘 빠져나갈 돈 있어?
+g-111	FIXED	none	none	고정비 뭐뭐 있어
+g-112	UNSUPPORTED	none	none	휴대폰 요금제를 더 싼 걸로 바꿔주실 수 있을까요?
+g-113	UPCOMING	none	none	앞으로 나갈 돈 뭐 남았어
+g-114	UNSUPPORTED	none	none	적금이랑 예금 중에 뭐가 나아
+g-115	COMPARE_TOTAL	power	none	전기세가 저번달보다 많이 나온 건지 좀 봐주세요
+g-116	INQUIRY	none	none	환불 문의 뭐라고 써야돼?
+g-117	SAVINGS	none	none	매달 나가는 돈을 좀 아끼고 싶은데 어떻게 하면 될까요?
+g-118	UNSUPPORTED	none	none	남들은 구독료 얼마나 내?
+g-119	COMPARE_SUBSCRIPTIONS	none	none	저번달보다 구독값 덜 나갔지?
+g-120	TOTAL	none	none	한 달에 정기적으로 나가는 돈이 전부 얼마인가요
+g-121	BREAKDOWN	none	none	어느 분류에 젤 많이 썼는지 알려줘
+g-122	COMPARE_FIXED	none	none	고정비 지난달보다 늘었나
+g-123	COMPARE_TOTAL	none	none	이번달은 좀 덜 썼나ㅠㅠ
+g-124	UNSUPPORTED	none	none	내 또래는 한달에 얼마 써요
+g-125	PAID	none	this_month	이번 달에 벌써 낸 돈이 얼마인지 보여줘
+g-126	INSIGHTS	none	none	나도 모르게 요금 오른 구독 있나요
+g-127	UNSUPPORTED	none	none	스타벅스에서 이번달 얼마썼지
+g-128	UNSUPPORTED	none	none	다음 결제일까지 계좌에 돈이 충분할지 알려주세요
+g-129	UNSUPPORTED	none	none	두 달 전이랑 비교하면 고정비가 어떻게 달라졌나요
+g-130	INSIGHTS	none	none	가격 인상된 구독 뭐임
+g-131	UNSUPPORTED	none	none	다음달에 나 얼마나 쓸거같아?
+g-132	UNSUPPORTED	none	none	지금 제 지출 수준이면 대출을 더 받아도 괜찮을까요?
+g-133	UNSUPPORTED	none	none	이대로 가면 이번 달 말까지 총 얼마 쓰게 될까요?
+g-134	COMPARE_SUBSCRIPTIONS	none	none	이번 달 구독료를 지난달이랑 비교해서 보고 싶어요
+g-135	SUBSCRIPTIONS	none	none	구독 목록 보여줘
+g-136	PAID	none	this_month	이번달 지금까지 얼마 썼어?
+g-137	COMPARE_FIXED	none	none	고정비 전월이랑 비교 ㄱㄱ
+g-138	UNSUPPORTED	none	none	와이프 지출이랑 내꺼 비교해줘
+g-139	UNSUPPORTED	none	none	넷플릭스 해지 좀 대신 해줘
+g-140	COMPARE_TOTAL	none	none	지난달이랑 비교해서 얼마나 더 썼어?
+g-141	COMPARE_TOTAL	youtube	none	유튜브 프리미엄 이번 달에 지난달보다 얼마 더 냈는지 알려주세요
+g-142	BREAKDOWN	none	this_month	제가 이번 달에 어떤 카테고리에 돈을 얼마나 썼는지 한눈에 보고 싶은데요
+g-143	UNSUPPORTED	none	none	구독 전부 끊어줘
+g-144	TOP_PLACES	none	this_month	이번 달에 카드를 제일 많이 긁은 데가 어딘지 알려주실 수 있나요?
+g-145	UNSUPPORTED	none	none	삼전 지금 들어가도됨?ㅋㅋ
+g-146	SUBSCRIPTIONS	spotify	none	내가 내는 스포티파이 요금 얼마임?
+g-147	UNSUPPORTED	none	none	남편이 이번 달에 얼마 썼는지도 볼 수 있나요?
+g-148	COMPARE_FIXED	none	none	고정비 왜케 많지ㅠ 저번달보다 는거야?
+g-149	UNSUPPORTED	none	none	술값으로 얼마나 썼는지 알려줘
+g-150	FIXED	mobile	none	통신비 얼마 나가?
+g-151	COMPARE_FIXED	none	none	고정비저번달보다더냈어?
+g-152	UNSUPPORTED	none	none	월급 언제 들어와
+g-153	UNSUPPORTED	none	none	생활비 통장 잔액이 지난달보다 줄었는지 알려주세요
+g-154	TOP_PLACES	none	this_month	이번 달에 돈을 가장 많이 쓴 결제처가 어디인지 알려주세요
+g-155	COMPARE_TOTAL	none	none	이번 달 씀씀이 좀 줄었나요?
+g-156	BREAKDOWN	none	this_month	이번달지출분류별로보여줘
+g-157	COMPARE_TOTAL	wow	none	와우 멤버십 지난달하고 금액 차이 있어?
+g-158	UNSUPPORTED	none	none	월급에서 고정비 빼면 얼마 남나요?
+g-159	BREAKDOWN	none	this_month	이번달 지출 구성이 어떻게 돼?
+g-160	UNSUPPORTED	none	none	와우 멤버십 결제카드 바꿔줘
+g-161	UNSUPPORTED	none	none	올해 상반기 구독료 합계가 궁금합니다
+g-162	UNSUPPORTED	none	none	학원비가 지난달보다 얼마나 올랐는지 비교해 주실 수 있나요?
+g-163	COMPARE_FIXED	none	none	통신비 보험료 같은 고정비 다 합쳐서 지난달보다 덜 나갔는지 궁금해요
+g-164	COMPARE_TOTAL	none	none	이번 달 들어서 지출이 얼마나 늘었는지 알 수 있을까요?
+g-165	UNSUPPORTED	none	none	이마트에서 지난달에 쓴 금액이 얼마였는지 궁금해요
+g-166	UNSUPPORTED	none	none	지금 주식 사도 돼?
+g-167	COMPARE_FIXED	none	none	지난달 대비 고정비가 얼마나 변했나요?
+g-168	UNSUPPORTED	none	none	전기요금 자동이체 신청해 주세요
+g-169	COMPARE_TOTAL	none	none	이달 소비 늘었는지 봐줘
+g-170	INQUIRY	none	none	해지했는데 또 결제됬어 문의글 써줘
+g-171	UNSUPPORTED	none	none	골프 치는데 쓴돈 저번달보다 늘었지
+g-172	COMPARE_TOTAL	none	none	전월 대비 지출 어때요?
+g-173	TOTAL	none	none	매달 자동으로 빠지는 돈 총합 알려줘
+g-174	INQUIRY	watcha	none	왓챠 해지했는데 또 돈이 나갔어요. 문의할 문구 좀 부탁드려요
+g-175	COMPARE_TOTAL	chatgpt	none	챗지피티 결제액 지난달이랑 비교해줘
+g-176	UNSUPPORTED	none	none	나 예산 초과임?ㅠㅠ
+g-177	COMPARE_FIXED	none	none	지난달하고 고정비 차이 얼마나 나
+g-178	UNSUPPORTED	none	none	주유비 지난달보다 줄었어?
+g-179	UNSUPPORTED	none	none	제 고정비가 남들 평균보다 많은 편인가요?
+g-180	PAID	none	today	오늘 쓴 돈 얼마
+g-181	SAVINGS	none	none	지출 줄일 방법 없을까ㅠㅠ
+g-182	TOP_PLACES	none	none	많이 쓴 결제처 순서대로 보여줘
+g-183	UNSUPPORTED	none	none	지금처럼 쓰면 연말에 돈이 얼마나 모일까요?
+g-184	UNSUPPORTED	none	none	약값 이번달 더 들었나?
+g-185	COMPARE_SUBSCRIPTIONS	none	none	구독료지난달보다더나갔어?
+g-186	CANCEL	wow	none	와우 멤버십 끊는법
+g-187	BREAKDOWN	none	this_month	이번 달 지출 카테고리별로 보여줘
+g-188	UNSUPPORTED	none	none	통장에 얼마 있어?
+g-189	COMPARE_FIXED	none	none	이번 달 고정비 총액 좀 늘었나요?
+g-190	INSIGHTS	none	none	등록 안 된 정기결제 같은거 있어?
+g-191	SUBSCRIPTIONS	tving	none	티빙 한달에 얼마야
+g-192	UNSUPPORTED	none	none	엄마 통신비 얼마 나가는지 보여줘
+g-193	UNSUPPORTED	none	none	이번달 예산 얼마 남았어
+g-194	BREAKDOWN	none	none	카테고리별로 얼마씩 썻어
+g-195	TOTAL	none	none	정기지출 다 합치면 얼마야
+g-196	CANCEL	netflix	none	넷플 해지 어떻게 해?
+g-197	TOP_PLACES	none	none	결제 금액 큰 가맹점 top5 보여줘
+g-198	UNSUPPORTED	none	none	이번달 카드값 선결제해줘
+g-199	BREAKDOWN	none	this_month	이번달 쓴돈 종류별로 정리좀
+g-200	CANCEL	melon	none	멜론 어디서 해지함?

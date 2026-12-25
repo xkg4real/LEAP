@@ -204,4 +204,12 @@ class CompareAnswersTest {
         assertEquals("11월 결제 250,500원", ask("내 돈 지난달에 얼마나 나갔어").title)
         assertEquals("지난달 같은 기간보다 65,500원 늘었어요", ask("나도 지난달보다 돈 더 썼어?").title)
     }
+
+    // "더 썼나"는 이번 달을 말했을 때만 지난달과의 비교다. "왜 늘었어"는 비교 금액이 아니라 이유를 묻는다.
+    @Test fun lastMonthCanBeLeftOut() {
+        assertEquals("지난달 같은 기간보다 65,500원 늘었어요", ask("이번 달 돈 더 썼나?").title)
+        assertEquals("지난달 같은 기간보다 65,500원 늘었어요", ask("이번 달에 더 많이 쓴 것 같은데 맞아?").title)
+        assertFalse(ask("이번 달 커피값 더 썼나?").title.contains("원"))
+        assertFalse(ask("고정비가 왜 늘었어?").title.contains("지난달 같은 기간보다"))
+    }
 }

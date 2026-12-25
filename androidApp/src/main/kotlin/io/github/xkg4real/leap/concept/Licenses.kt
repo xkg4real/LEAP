@@ -13,8 +13,6 @@ internal val licenses = listOf(
     Triple("Apache", "AndroidX, Jetpack Compose, Kotlin", "앱 화면과 실행에 쓰는 라이브러리 · Apache License 2.0"),
     Triple("Pretendard", "Pretendard", "서체 · SIL Open Font License 1.1"),
     Triple("Lucide", "Lucide", "아이콘 · ISC License"),
-    Triple("LobeHub", "LobeHub Icons", "ChatGPT 로고 원본 · MIT License"),
-    Triple("SimpleIcons", "Simple Icons", "서비스 로고 원본 · CC0 1.0"),
 )
 
 /** 80자에 맞춰 끊은 줄을 문단으로 다시 잇는다. */
@@ -27,7 +25,7 @@ internal fun LicenseScreen(c: Concept) {
     if (chosen == null) {
         Title("오픈소스 라이선스")
         Gap(12)
-        Note("LEAP에 포함한 서체, 아이콘과 라이브러리예요. 상표와 로고의 권리는 각 회사에 있으며 LEAP과 제휴했다는 뜻이 아니에요.")
+        Note("LEAP에 포함한 서체, 아이콘과 라이브러리예요. 앱에 나오는 서비스 이름과 상표는 각 회사의 것이고, LEAP과 제휴했다는 뜻이 아니에요.")
         Gap(12)
         for ((id, name, use) in licenses) LineItem(name, use) { c.open(Page.LICENSES, id) }
         return

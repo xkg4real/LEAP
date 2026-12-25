@@ -168,7 +168,7 @@ private fun BillDetails(c: Concept) {
     item.autoDebit?.let { bank ->
         Gap(18)
         Row(Modifier.fillMaxWidth().background(wash, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp)) {
-            LineItem(bank.label, "자동이체 · 예시 출금 계좌", icon = bank.id)
+            LineItem(bank.label, "자동이체 · 예시 출금 계좌", icon = "bank")
         }
     }
     Gap(24)
@@ -372,6 +372,9 @@ private fun More(c: Concept) {
         LineItem("오픈소스 라이선스") { c.open(Page.LICENSES) }
         // 문의할 때 알려 줄 수 있어야 한다.
         LineItem("버전", value = BuildConfig.VERSION_NAME)
+        Gap(8)
+        // 이름과 머리글자만 써도 제휴로 보이지 않게 한다. 근거는 docs/logo-decision.md에 있다.
+        Note("앱에 나오는 서비스 이름과 상표는 각 회사의 것이에요. LEAP은 이 회사들과 제휴하지 않았어요.")
     }
 }
 

@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.concept
 import io.github.xkg4real.leap.R
 import io.github.xkg4real.leap.followup.Outcome
 import io.github.xkg4real.leap.followup.Stage
+import io.github.xkg4real.leap.followup.subscriptionServices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -52,13 +53,14 @@ class ModelTest {
         }
     }
 
-    @Test fun exampleBrandsUseDedicatedAssetsAndFallbackIsReservedForUnknowns() {
-        val ids = listOf("chatgpt", "claude", "youtube", "netflix", "spotify") +
-            model.state.expenses.mapNotNull { it.autoDebit?.id }
-        val logos = ids.map { requireNotNull(brandIcon(it)).resource }
-        assertEquals(6, logos.toSet().size)
-        assertNull(brandIcon("unknown"))
+    @Test fun servicesShowTheirInitialsInsteadOfUnlicensedLogos() {
+        val letters = subscriptionServices.map { requireNotNull(initials(it.id)) }
+        assertEquals("같은 글자를 두 서비스가 쓰지 않는다", letters.size, letters.toSet().size)
+        assertEquals(listOf("Ch", "Cl", "넷"), listOf("chatgpt", "claude", "netflix").map(::initials))
+        assertNull(initials("unknown"))
         assertEquals(R.drawable.ic_receipt, glyph("unknown"))
+        // LEAP의 표시만 앱에 들어간다. 허락받은 로고를 넣을 때는 docs/brand-services.md에 근거를 적고 여기에 더한다.
+        assertEquals(listOf("brand_mark"), R.drawable::class.java.fields.map { it.name }.filter { it.startsWith("brand_") })
     }
 
     @Test fun trackingAndIgnoringCanBeUndoneWithoutRevertingOtherWork() {

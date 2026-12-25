@@ -131,6 +131,18 @@ class CompareAnswersTest {
         assertEquals(LocalDate.of(2026, 12, 1), january.previous.from)
     }
 
+    @Test fun recordsThatStartedLaterInTheMonthAreNotComparedAsZero() {
+        // 12월 25일에 감지를 켰다면 1월 1일에 견줄 12월 1일의 기록이 없다.
+        val late = listOf(pay("netflix", 13_500, 12, 25))
+        val newYear = LocalDate.of(2027, 1, 1)
+        val reply = Assistant(emptyList(), newYear.toEpochDay(), charges, demo = false, receipts = late, access = DetectionAccess.READY)
+            .respond("지난달보다 얼마나 더 썼어?", null).reply
+        assertEquals("지난달 같은 기간의 결제 기록이 없어 비교할 수 없어요", reply.title)
+        assertTrue(reply.detail, "12월 한 달 전체는 13,500원" in reply.detail && "12월 25일부터" in reply.detail)
+        assertFalse(SpendingReport(late, emptyList(), newYear.withDayOfMonth(24)).comparable)
+        assertTrue(SpendingReport(late, emptyList(), newYear.withDayOfMonth(25)).comparable)
+    }
+
     @Test fun everydayWordingsAreRead() {
         val names = listOf("넷플릭스") + CompareQuestion.spoken.keys
         fun read(text: String) = CompareQuestion.read(text, names, today)

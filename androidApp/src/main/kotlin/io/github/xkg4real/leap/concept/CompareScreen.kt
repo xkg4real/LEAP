@@ -60,11 +60,11 @@ internal fun Compare(c: Concept) {
     Panel(bottom = 20) {
         if (report.comparable) {
             Title("지난달 같은 기간보다\n${changeText(now.sums, same.sums)}".replace("보다\n같아요", "과\n같아요"))
-        } else Title("지난달 기록이 쌓이면\n비교할 수 있어요")
+        } else Title(if (report.previous.count == 0) "지난달 기록이 쌓이면\n비교할 수 있어요" else "지난달 같은 기간의\n기록이 없어요")
         Gap(16)
         PeriodBars(now, same)
         Gap(12)
-        if (report.comparable) Note("${report.previous.from.monthValue}월 한 달 전체는 ${report.previous.sums.text()}이에요.")
+        if (report.previous.count > 0) Note("${report.previous.from.monthValue}월 한 달 전체는 ${report.previous.sums.text()}이에요.")
         if (report.partial) {
             Gap(6)
             Note("저장된 알림은 ${date(report.since!!.toEpochDay(), c.state.today)}부터 있어요. 그 전 결제는 빠져 있을 수 있어요.", color = amber)
@@ -100,7 +100,7 @@ internal fun Compare(c: Concept) {
     }
     Gap(14)
     val missed = c.vm.journal.missSummary(c.state.today)?.total ?: 0
-    Note("저장한 결제 알림에서 취소를 빼고 더했어요. 알림이 오지 않은 결제${if (missed > 0) "와 읽지 못한 ${missed}건" else ""}은 들어 있지 않아요. 실제 청구액은 명세서에서 확인해 주세요.",
+    Note("저장한 결제 알림에서 취소를 빼고 더했어요. 알림이 오지 않은 결제${if (missed > 0) "와 읽지 못한 ${missed}건은" else "는"} 들어 있지 않아요. 실제 청구액은 명세서에서 확인해 주세요.",
         Modifier.padding(horizontal = 12.dp))
     Gap(24)
 }

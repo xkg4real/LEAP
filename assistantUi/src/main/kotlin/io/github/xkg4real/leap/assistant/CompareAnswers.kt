@@ -227,6 +227,8 @@ private fun monthsReply(kinds: Set<SpendKind>, report: SpendingReport, stopped: 
     val subject = if (kinds.isEmpty()) "" else "${label(kinds)}가 "
     if (full.count == 0) return Reply("지난달 ${label(kinds)} 기록이 없어 비교할 수 없어요",
         "$stopped${now.label} ${now.sums.text()}\n$basis", AssistantLink.Compare)
+    if (!report.comparable) return Reply("지난달 같은 기간의 ${label(kinds)} 기록이 없어 비교할 수 없어요",
+        "$stopped${now.label} ${now.sums.text()}\n${full.from.monthValue}월 한 달 전체는 ${full.sums.text()}이에요.\n$basis", AssistantLink.Compare)
     val parts = if (kinds.size == 1) "" else SpendKind.entries.filter { kinds.isEmpty() || it in kinds }.mapNotNull { part ->
         val a = report.current.of(part).sums
         val b = report.same.of(part).sums

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.text
@@ -106,7 +107,7 @@ internal fun Spaces(c: Concept) {
                 group.forEach { space ->
                     Box(Modifier.weight(1f)) {
                         Panel(top = 16, bottom = 16, onClick = { c.open(Page.SPACE_DETAIL, space.key) }) {
-                            SpaceMetric(c.state, space, layout.pinned == space)
+                            SpaceMetric(c.state, space, layout.pinned == space, opens = true)
                         }
                     }
                 }
@@ -151,29 +152,39 @@ private fun EditSpaces(layout: SpaceLayout, change: (SpaceLayout) -> Unit) {
 
 private fun BankPlan.income() = kind == BankKind.SALARY || kind == BankKind.DEPOSIT
 
+/** Deposits and savings typed into 자산. Null when none are held, so the card falls back to this month's payments. */
+internal fun ConceptUiState.savingsBalance() = holdings
+    .filter { it.amount > 0 && (it.kind == AssetKind.DEPOSIT || it.kind == AssetKind.SAVINGS) }
+    .takeIf { it.isNotEmpty() }?.sumOf { it.amount }
+
 internal fun Space.metric(state: ConceptUiState): Pair<String, String> {
     val plans = plans(state)
     val checked = plans.filter { it.checkedMonth == state.currentMonth.toString() }
     return when (this) {
-        Space.EXPENSE -> state.thisMonth.sums().text() to "이번 달 일정 ${state.thisMonth.size}건"
+        Space.EXPENSE -> state.thisMonth.sums().text() to
+            if (state.expenses.isEmpty()) "등록한 지출이 없어요" else "이번 달 일정 ${state.thisMonth.size}건"
         Space.BANK -> bankWon(plans.filter { it.income() }.sumOf { it.amount }) to
-            "입금 예정액 · 전체 ${plans.size}건"
-        Space.SAVINGS -> bankWon(checked.sumOf { it.amount }) to "납입 확인 ${checked.size}/${plans.size}건"
+            if (plans.isEmpty()) "등록한 일정이 없어요" else "입금 예정액 · 전체 ${plans.size}건"
+        Space.SAVINGS -> {
+            val paid = "납입 확인 ${checked.size}/${plans.size}건".takeIf { plans.isNotEmpty() }
+            state.savingsBalance()?.let { bankWon(it) to listOfNotNull("직접 적은 금액", paid).joinToString(" · ") }
+                ?: (bankWon(checked.sumOf { it.amount }) to (paid ?: "등록한 일정이 없어요"))
+        }
         Space.ASSET -> state.holdings.net(state.currentMonth)?.let { net ->
-            bankWon(net) to (if (state.holdings.any { it.kind.debt && it.amount > 0 }) "순자산" else "자산 합계") + " · 직접 적은 금액"
-        } ?: (bankWon(checked.sumOf { it.amount }) to "CMA 이체 확인 ${checked.size}건")
+            bankWon(net) to if (state.holdings.any { it.kind.debt && it.amount > 0 }) "직접 적은 순자산" else "직접 적은 자산 합계"
+        } ?: (bankWon(checked.sumOf { it.amount }) to if (plans.isEmpty()) "적은 자산이 없어요" else "CMA 이체 확인 ${checked.size}건")
     }
 }
 
 @Composable
-private fun SpaceMetric(state: ConceptUiState, space: Space, pinned: Boolean) {
+private fun SpaceMetric(state: ConceptUiState, space: Space, pinned: Boolean, opens: Boolean) {
     val accent = if (backdrop.luminance() < .25f) blue else space.color
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(34.dp).background(accent.copy(alpha = .12f), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center) { Symbol(space.icon, 20, accent) }
         Gap(8)
         Text(space.title, color = ink, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        Symbol("next", 16, muted)
+        if (opens) Symbol("next", 16, muted)
     }
     Gap(14)
     val (value, hint) = space.metric(state)
@@ -190,19 +201,23 @@ internal fun SpaceDetail(c: Concept) {
     val space = Space.entries.firstOrNull { it.key == c.route.id } ?: return
     val state = c.state
     val plans = space.plans(state)
+    val balance = state.savingsBalance()
     Gap(6)
     if (space == Space.ASSET) {
         Assets(c)
         Gap(12)
     }
-    // Once balances are recorded, the monthly transfer is a detail below them.
-    if (space != Space.ASSET || state.holdings.isEmpty()) Panel {
-        SpaceMetric(state, space, false)
+    // Once balances are recorded, the monthly transfer is a detail below them. Without either, 첫 자산 적기 says enough.
+    val metric = space != Space.ASSET || state.holdings.isEmpty() && plans.isNotEmpty()
+    if (metric) Panel {
+        SpaceMetric(state, space, pinned = false, opens = false)
         Gap(12)
         Note(when (space) {
             Space.EXPENSE -> "이번 달 등록한 구독료와 고정비의 합계예요."
             Space.BANK -> "월급과 기타 입금 일정만 더했어요. 이체와 출금은 따로 확인하세요."
-            Space.SAVINGS -> "이번 달 적금 일정 중 직접 납입을 확인한 금액이에요."
+            Space.SAVINGS -> if (balance == null) "이번 달 적금 일정 중 직접 납입을 확인한 금액이에요."
+                else "자산에 직접 적은 예금과 적금의 합계예요." + if (plans.isEmpty()) "" else " 이번 달에 확인한 납입액은 " +
+                    "${bankWon(plans.filter { it.checkedMonth == state.currentMonth.toString() }.sumOf { it.amount })}이에요."
             Space.ASSET -> "이번 달 직접 확인한 CMA 이체만 더했어요. 잔액과 평가액은 은행이나 증권사에서 확인하세요."
         })
         Gap(8)
@@ -210,7 +225,7 @@ internal fun SpaceDetail(c: Concept) {
             c.open(Page.ASSISTANT, space.key)
         }
     }
-    Gap(12)
+    if (metric) Gap(12)
     Panel(top = 8, bottom = 8) {
         if (space == Space.EXPENSE) {
             LineItem("구독", value = state.thisMonth.filterNot { it.fixed }.sums().text(), icon = "subs") { c.open(Page.SUBS) }

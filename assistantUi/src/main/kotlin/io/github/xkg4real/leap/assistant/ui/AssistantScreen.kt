@@ -80,6 +80,7 @@ private fun AssistantLink.label() = when (this) {
     AssistantLink.Services -> "서비스 선택하기"
     AssistantLink.Records -> "내 기록 보기"
     AssistantLink.Monthly -> "정기지출 보기"
+    AssistantLink.AddExpense -> "정기지출 추가하기"
     is AssistantLink.CheckSchedule -> "점검 일정 열기"
     AssistantLink.BankPlans -> "입출금 일정 보기"
     AssistantLink.Goals -> "목표 보기"
@@ -281,10 +282,10 @@ fun AssistantScreen(
                 }
                 if (history.isEmpty()) {
                     Text(when (localCheck) {
-                        null -> "기기 내 질문 처리 점검 중…"
-                        true -> "기기 내 질문 분류·계산 정상 · " +
-                            if (router != null && router.trial == demo) "외부 AI는 보내기를 누를 때만 사용" else "외부 모델 미사용"
-                        false -> "기기 내 질문 처리 점검 실패 · 금액을 직접 확인하세요"
+                        null -> "질문 처리 점검 중…"
+                        true -> "질문 처리 점검 완료 · " +
+                            if (router != null && router.trial == demo) "외부 AI는 보내기를 누를 때만 사용" else "외부 AI를 쓰지 않아요"
+                        false -> "질문 처리 점검 실패 · 금액을 직접 확인하세요"
                     }, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
                         color = if (localCheck == false) colors.error else colors.onSurfaceVariant)
                     if (context.receipts.isNotEmpty()) {
@@ -435,6 +436,9 @@ private fun Symbol(mark: Mark) {
 
 private fun fixedQuestion(demo: Boolean) = if (demo) "고정비가 왜 늘었어?" else "이번 달 고정비 얼마야?"
 
+private const val GUIDE_QUESTION = "넷플릭스 해지 방법 알려줘"
+private const val CHARGED_QUESTION = "해지했는데 또 결제됐어"
+
 @Composable
 private fun Welcome(
     context: AssistantContext,
@@ -453,6 +457,10 @@ private fun Welcome(
         }
     } else if (context.scope != AssistantScope.ALL) {
         context.prompts.mapIndexed { index, question -> (if (index == 0) Mark.Chart else Mark.Calendar) to question }
+    } else if (spending && !demo && !hasSignals && !hasBankPlans && !charged && context.records.isEmpty() &&
+        context.samples.isNullOrEmpty() && context.receipts.isEmpty() && context.assets.isEmpty()) {
+        // 기록이 하나도 없으면 기록 없이도 답할 수 있는 질문을 먼저 보여 준다.
+        listOf(Mark.Guide to GUIDE_QUESTION, Mark.Message to CHARGED_QUESTION, Mark.Wallet to "이번 달 정기지출 얼마야?")
     } else buildList {
         if (charged) add(Mark.Message to "재결제 문의 문구 써줘")
         if (spending) add(Mark.Wallet to "이번 달 정기지출 얼마야?")
@@ -467,13 +475,15 @@ private fun Welcome(
             add(Mark.Chart to fixedQuestion(demo))
         }
         add(Mark.Check to "오늘 확인할 구독은?")
-        add(Mark.Guide to "넷플릭스 해지 방법 알려줘")
-        if (!spending && !charged) add(Mark.Message to "해지했는데 또 결제됐어")
+        add(Mark.Guide to GUIDE_QUESTION)
+        if (!spending && !charged) add(Mark.Message to CHARGED_QUESTION)
     }
     Column(Modifier.semantics(mergeDescendants = true) { heading() },
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text(when {
             topic != null -> "${topic.label},"
+            context.scope == AssistantScope.SAVINGS && context.plans.isEmpty() && context.assets.any { it.amount > 0 } ->
+                "직접 적은 예·적금 ${context.assets.count { it.amount > 0 }}개,"
             context.scope == AssistantScope.SAVINGS -> "적금 납입 일정 ${context.plans.size}건,"
             context.scope == AssistantScope.ASSET && context.assets.isNotEmpty() -> "직접 적은 자산 ${context.assets.size}개,"
             context.scope == AssistantScope.ASSET -> "CMA 이체 일정 ${context.plans.size}건,"
@@ -507,7 +517,7 @@ private fun Welcome(
             }
         }
     }
-    Text("대화 내용은 저장하지 않아요. 상세 화면에서 돌아오면 주제만 이어져요.\n계좌번호나 카드번호는 입력하지 마세요.",
+    Text("대화 내용은 저장하지 않아요. 화면을 옮기면 비워져요.\n계좌번호나 카드번호는 입력하지 마세요.",
         textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 }
 
@@ -525,6 +535,7 @@ private fun Related(
             bankQuestions + listOf(BANK_QUESTION, "이번 달 정기지출 얼마야?")
         turn.reply.link == AssistantLink.Monthly && bankQuestions.isNotEmpty() ->
             listOf("다음 결제는 언제야?", BANK_QUESTION, "지출을 줄이려면?")
+        turn.reply.link == AssistantLink.AddExpense -> listOf(GUIDE_QUESTION, CHARGED_QUESTION)
         !spending -> listOf("오늘 확인할 구독은?", review, "내 해지 기록 보여줘")
         turn.reply.link == AssistantLink.Subscriptions ->
             listOf(YEAR_QUESTION, "이번 달 정기지출 얼마야?", "지출을 줄이려면?")

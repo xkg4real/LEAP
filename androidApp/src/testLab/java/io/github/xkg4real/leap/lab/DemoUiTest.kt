@@ -69,7 +69,7 @@ class DemoUiTest {
 
     @Test fun mobileModeNeedsNoPcAndDropsTestKeyWhenBackgrounded() {
         tap("LEAP AI")
-        await("기기 내 질문 분류·계산 정상")
+        await("질문 처리 점검 완료")
         openOldTrial()
         tap("Mistral 직접 시험")
         rule.onNodeWithTag("demo-code").assertDoesNotExist()

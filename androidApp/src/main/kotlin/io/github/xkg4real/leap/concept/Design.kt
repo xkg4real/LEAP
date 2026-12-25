@@ -45,6 +45,7 @@ private val light = lightColorScheme(
     onSurfaceVariant = Color(0xFF5F6978), surfaceVariant = Color(0xFFEFF2F6),
     outline = Color(0xFF818C99), outlineVariant = Color(0xFFE7EAF0),
     surfaceContainerLow = Color.White, surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFEFF2F6), // 꺼진 스위치의 바탕. 정하지 않으면 기본 보라색이 섞인다.
     background = Color.White, onBackground = Color(0xFF191F28),
     error = Color(0xFFC13346), tertiary = Color(0xFFA45C00),
 )
@@ -54,6 +55,7 @@ private val glass = light.copy(
     onSurface = Color(0xFF12243B), onSurfaceVariant = Color(0xFF465872),
     background = glassBase, surfaceContainerLow = glassBase,
     surfaceVariant = Color(0xFFE4EDF6), outlineVariant = Color(0xFFD4E1EE),
+    surfaceContainerHighest = Color(0xFFE4EDF6),
 )
 private val gray = lightColorScheme(
     primary = Color(0xFF103A85), onPrimary = Color(0xFFF2F6FF),
@@ -63,6 +65,7 @@ private val gray = lightColorScheme(
     onSurfaceVariant = Color(0xFF323E4D), surfaceVariant = Color(0xFFB0BAC7),
     outline = Color(0xFF536173), outlineVariant = Color(0xFFA0ABBA),
     surfaceContainerLow = Color(0xFFA1ABB7), surfaceContainerHigh = Color(0xFFCFD6DF),
+    surfaceContainerHighest = Color(0xFFB0BAC7),
     background = Color(0xFFA1ABB7), onBackground = Color(0xFF151E2A),
     error = Color(0xFF861D32), tertiary = Color(0xFF6A3800),
 )
@@ -74,6 +77,7 @@ private val dark = darkColorScheme(
     onSurfaceVariant = Color(0xFFA7ACB8), surfaceVariant = Color(0xFF2B2D34),
     outline = Color(0xFF8C929D), outlineVariant = Color(0xFF33363C),
     surfaceContainerLow = Color(0xFF101114), surfaceContainerHigh = Color(0xFF26282F),
+    surfaceContainerHighest = Color(0xFF2B2D34),
     background = Color(0xFF101114), onBackground = Color(0xFFF4F5F7),
     error = Color(0xFFFF7886), tertiary = Color(0xFFFFBC62),
 )

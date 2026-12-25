@@ -196,11 +196,20 @@ class AssistantTest {
         val reply = empty.answer("이번 달 정기지출 얼마야?")
         assertEquals("등록한 정기지출이 없어요", reply.title)
         assertTrue(reply.detail.contains("정기지출 추가"))
-        assertEquals(AssistantLink.Subscriptions, reply.link)
-        assertEquals(AssistantLink.Fixed, empty.answer("고정비").link)
+        assertEquals(AssistantLink.AddExpense, reply.link)
+        assertEquals(AssistantLink.AddExpense, empty.answer("고정비").link)
         assertEquals(manual.answer("재결제 문의 문구 써줘").draft, empty.answer("재결제 문의 문구 써줘").draft)
         assertTrue(empty.answer("재결제 문의 문구 써줘").draft.orEmpty().contains("ChatGPT"))
         assertFalse(empty.answer("안녕").detail.contains("예시"))
+    }
+
+    @Test fun savingsWithoutAnyRecordOffersRegistrationInsteadOfADetectionWarning() {
+        for (access in DetectionAccess.entries - DetectionAccess.FAILED - DetectionAccess.LOADING) {
+            val reply = Assistant(emptyList(), today, emptyList(), demo = false, access = access).answer("지출을 줄이려면?")
+            assertEquals("아직 살펴볼 지출이 없어요", reply.title)
+            assertTrue(reply.detail.contains("결제 자동 감지"))
+            assertEquals(AssistantLink.AddExpense, reply.link)
+        }
     }
 
     @Test fun deviceSelfCheckAndReceiptQueriesAreLocalAndScoped() {

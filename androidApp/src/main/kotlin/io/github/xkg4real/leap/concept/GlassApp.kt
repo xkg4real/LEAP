@@ -399,6 +399,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                     AssistantLink.Assets -> c.open(Page.SPACE_DETAIL, Space.ASSET.key)
                     AssistantLink.Compare -> c.open(Page.COMPARE)
                     AssistantLink.Monthly -> c.open(Page.MONEY)
+                    AssistantLink.AddExpense -> c.open(Page.EXPENSE)
                     is AssistantLink.CheckSchedule -> {
                         if (link.forGoal) {
                             state.goals.find { route.id == "goal:${it.id}" }?.let(c::openGoalCheck)

@@ -32,19 +32,31 @@ object IntentModel {
      * 음절 유사도는 "통신비 줄이려면"과 "해지하려면"을 가깝게 본다. 뜻을 정하는 낱말이 있으면 그 주제를 따르고,
      * 주제의 근거가 되는 낱말이 하나도 없으면 답하지 않는다. 조회 대상은 supportsScope에서 따로 확인한다.
      */
-    private fun corrected(text: String, nearest: QuestionIntent, named: Boolean): QuestionIntent {
+    private fun corrected(text: String, similar: QuestionIntent, named: Boolean): QuestionIntent {
         fun has(cue: Regex) = cue.containsMatchIn(text)
+        // "웨이브 얼마 내고 있지"처럼 서비스 하나의 금액은 고정비가 아니라 구독료다.
+        val nearest = if (similar == FIXED && named && !has(bills)) SUBSCRIPTIONS else similar
         val stops = has(stopping)
         val amounts = setOf(TOTAL, FIXED, SUBSCRIPTIONS)
         val intent = when {
             has(chargedAgain) && nearest in setOf(UNKNOWN, REVIEW, CANCEL, PAID, SUBSCRIPTIONS) -> INQUIRY
+            has(twice) && !stops && nearest in amounts + setOf(UNKNOWN, PAID, UPCOMING) -> INQUIRY
             has(priceRaised) && !has(chargedAgain) && nearest in setOf(UNKNOWN, INQUIRY, SUBSCRIPTIONS) -> INSIGHTS
             has(saving) && !stops && nearest in amounts + setOf(UNKNOWN, CANCEL, PAID, UPCOMING) -> SAVINGS
             has(dates) && !stops && !has(paid) && nearest in amounts + PAID -> UPCOMING
+            (has(notYet) || has(unpaid) && !has(paid)) && !stops && nearest in amounts + PAID -> UPCOMING
             // 이미 낸 돈을 물었는데 이번 달 예정 금액이나 중복 결제를 답하면 틀린 답이다.
-            has(paid) && !stops && !has(problem) && !has(raised) && nearest in amounts + INQUIRY -> PAID
+            has(found) && !stops && nearest in amounts + UNKNOWN -> INSIGHTS
+            has(paid) && !stops && !has(problem) && !has(raised) && nearest in amounts + setOf(INQUIRY, UPCOMING) -> PAID
+            nearest in amounts && has(together) -> TOTAL
+            // "구독료만 다 합치면"은 정기지출 합계가 아니다.
+            nearest == TOTAL && !has(regular) && "구독" in text -> SUBSCRIPTIONS
+            nearest == TOTAL && !has(regular) && "고정비" in text -> FIXED
             else -> nearest
         }
+        // "해지한 구독 목록"에 지금 내는 구독료를 답하면 틀린 답이다. 해지 기록을 보여 주거나 답하지 않는다.
+        if (has(ended) && intent in amounts + setOf(PAID, UPCOMING)) return if (intent in amounts && !has(paid)) REVIEW else UNKNOWN
+        if (has(part) && intent in amounts + setOf(PAID, UPCOMING, REVIEW)) return UNKNOWN
         // "문구"는 문의 문구일 때만 아는 말이다.
         if (has(wording) && intent !in setOf(INQUIRY, CANCEL, REVIEW)) return UNKNOWN
         val evidence = when (intent) {
@@ -61,26 +73,62 @@ object IntentModel {
             intent == INSIGHTS && !has(detected) && has(price) -> charge
             intent != UNKNOWN && (evidence == null || has(evidence)) -> intent
             // 대상이 분명하면 예문과 비슷하지 않아도 뜻을 정하는 낱말로 읽는다. 모르는 낱말이 섞이면 supportsScope가 막는다.
-            !named || has(problem) && !stops -> UNKNOWN
+            !named || has(together) -> if (has(subject)) general(text) else UNKNOWN
+            has(problem) && !stops -> UNKNOWN
             stops -> if (has(bills) || has(again)) UNKNOWN else CANCEL
             has(raised) -> INSIGHTS
-            has(dates) && !has(paid) -> UPCOMING
+            has(notYet) || (has(dates) || has(unpaid)) && !has(paid) -> UPCOMING
             has(paid) -> PAID
             has(price) -> charge
             else -> UNKNOWN
         }
     }
 
+    /** 서비스 이름 없이 구독이나 결제 전체를 묻는 말. 예문과 비슷하지 않을 때만 쓰고, 모르는 낱말이 섞이면 supportsScope가 막는다. */
+    private fun general(text: String): QuestionIntent {
+        fun has(cue: Regex) = cue.containsMatchIn(text)
+        return when {
+            has(statement) -> if (has(stopping) || has(paid)) UNKNOWN else REVIEW
+            // "구독비 줄이고 싶은데 뭐부터 끊지"는 해지 방법이 아니라 고를 기준을 묻는 말이다.
+            has(saving) && has(stopping) -> if (has(choosing)) SAVINGS else UNKNOWN
+            has(stopping) -> if (has(howTo) && !has(again) && !has(records)) CANCEL else UNKNOWN
+            has(problem) || has(part) -> UNKNOWN
+            has(saving) -> SAVINGS
+            has(raised) -> UNKNOWN
+            has(notYet) || has(unpaid) || has(dates) && !has(paid) -> UPCOMING
+            has(paid) -> PAID
+            has(together) || has(regular) -> TOTAL
+            "구독" in text -> SUBSCRIPTIONS
+            "고정비" in text -> FIXED
+            else -> UNKNOWN
+        }
+    }
+
+    private val subject = Regex("구독|고정비|정기지출|정기결제|자동결제|결제|지출|돈|금액|빠져나갈|얼마")
+    private val statement = Regex("명세서|확인할|확인해야")
+    private val choosing = Regex("뭐부터|뭘|무엇|어떤")
+    private val regular = Regex("정기지출|정기결제|자동결제|고정으로|고정적으로|정기적으로|자동으로")
+    private val together = Regex("구독[가-힣]{0,4}고정비|고정비[가-힣]{0,3}구독")
+    private val twice = Regex("(두번|중복으로|이중으로)[가-힣]{0,3}(긁|빠|결제|청구|나갔|나간|냈|됐)")
+    // "아직 안 나간"은 "나간"이 들어 있어도 앞으로 나갈 돈이다.
+    private val notYet = Regex("안(나간|빠진|낸|빠져나간|나갔|빠졌|빠져나갔|냈)")
+    private val unpaid = Regex("나갈|빠질|결제될|남은|남았|예정|다음에|앞으로|곧|가까운")
+    private val found = Regex("(새로|자동으로)(찾은|발견|감지|잡힌|생긴)|모르게|등록안")
+    private val ended = Regex("((해지|취소|중지|탈퇴)(한|했던)|끊은|끊었던|그만둔)(구독|고정비|정기결제|정기지출|결제|서비스|거|것|건|게)")
+    // 일부만 물었는데 전체 금액을 답하면 안 된다.
+    private val part = Regex("((해지|취소)할|끊을|끝난|끝나는|새로(추가|등록|가입)(한|된)|확인한|(또|다시)나간|인상된|오른|올린|늘어난|줄어든)(구독|고정비|정기결제|정기지출|결제|서비스)")
+    private val howTo = Regex("방법|법을|법이|하는법|끊는법|어디|어떻게|어케|려면|싶")
+    private val records = Regex("기록|내역|신청|날짜|언제|확인")
     private val chargedAgain = Regex("(해지|취소|끊)[가-힣]{0,10}(또|다시|재)[가-힣]{0,6}(청구|결제|빠져|나갔|나간)")
     private val stopping = Regex("해지|취소|끊|중지|그만|탈퇴|정지")
     private val saving = Regex("줄이|줄여|줄일|아끼|아낄|절약|절감|낮추|낮출|싸게|덜내")
-    private val dates = Regex("언제|며칠|날짜|(결제|납부|출금|이체)(일|날)|(나가는|빠지는)날")
-    private val paid = Regex("지금까지|이미|벌써|여태|썼|쓴|냈|낸|나갔|나간|빠졌|빠진|빠져나갔|완료|결제(한|된|했|됐)|납부(한|된|했|됐)")
+    private val dates = Regex("언제|며칠|날짜|(결제|납부|출금|이체|청구)(일|날)|(나가는|빠지는)날")
+    private val paid = Regex("지금까지|이미|벌써|여태|썼|쓴|냈|낸|나갔|나간|빠졌|빠진|빠져나갔|완료|(결제|납부)(가|는)?(한|된|했|됐|끝났|끝난)")
     private val wording = Regex("문구|문의|초안")
     private val again = Regex("또|다시|재")
-    private val problem = Regex("또|다시|재결제|재청구|두번|중복|이중|문의|문구|환불|고객센터|추가결제|청구|해지|취소")
+    private val problem = Regex("또|다시|재결제|재청구|두번|중복|이중|문의|문구|환불|고객센터|추가결제|청구(?!일|날)|해지|취소")
     private val raised = Regex("올랐|올린|올렸|오른|올라|인상|비싸|비싼|늘었|늘어")
-    private val detected = Regex("올랐|올린|올렸|오른|올라|인상|비싸|비싼|늘었|늘어|감지|반복|정기결제|매달결제|후보|발견|자동으로찾|알림")
+    private val detected = Regex("올랐|올린|올렸|오른|올라|인상|비싸|비싼|늘었|늘어|감지|찾은|잡힌|생긴|반복|정기결제|매달결제|후보|발견|자동으로찾|알림|모르게|등록안")
     private val price = Regex("요금|가격|금액|비용|얼마|값")
     private val bills = Regex("통신비|전기요금|보험료|고정비")
     private val priceRaised = Regex("(가격|요금|구독료|구독비)[가-힣]{0,6}(올랐|올린|올렸|오른|인상|비싸)")
@@ -116,7 +164,7 @@ object IntentModel {
     private val notLetter = Regex("[^\\p{L}\\p{Nd}]+")
     private const val heads = "은는이가을를에도만의과와랑요죠지네음임냐니나다까로아어수일번게것거건곳데달돈값때내제총한두몇더또왜할볼쓴낸해후써"
     private val natural = Regex("^([돈것거건곳데달번일값때][은는이가을를에도만로]|[내제총한두몇이쓴낸할볼][돈것거건곳달번일값게]|[나저][는도만])")
-    private val hidden = Regex("내과|내의|과일(?!반)|만두|요가(?!장|입)|게임|수도|다과|다도|도수|왜건|아이(?!클라우드|폰)")
+    private val hidden = Regex("내과|치과|네일|내의|과일(?!반)|만두|요가(?!장|입)|게임|수도|다과|다도|도수|왜건|아이(?!클라우드|폰)")
 
     /** "전기세"나 "넷플"처럼 화면 이름과 다르게 부르는 말을 화면 이름으로 바꾼다. */
     fun everyday(question: String): String = spoken.fold(question.lowercase()) { text, (pattern, name) -> pattern.replace(text, name) }
@@ -130,7 +178,13 @@ object IntentModel {
         "유튭" to "유튜브",
         "챗\\s*지피티|(?<!챗)지피티" to "챗gpt",
         "멤버쉽" to "멤버십",
-        "(?<!쿠팡)(?<!쿠팡\\s)와우\\s*(멤버십|회원)" to "쿠팡와우",
+        "(?<!쿠팡)(?<!쿠팡\\s)와우\\s*(멤버십|회원|회비)" to "쿠팡와우",
+        // 오늘까지 쓴 돈은 이번 달 누계다. 기간이 둘로 읽히지 않게 한다.
+        "오늘까지" to "지금까지",
+        "최근(에)?\\s*(?=(가격|요금|구독료|오른|올린|인상|비싸))" to "",
+        "(구독료|구독비|고정비)\\s*\\+" to "$1 하고 ",
+        "유튜브\\s*프미" to "유튜브프리미엄",
+        "gpt\\s*(플러스|plus)" to "gpt",
         "네플\\s*멤(버십)?|네이버\\s*멤버십" to "네이버플러스멤버십",
         "(오피스|(?<![a-z])m)\\s*365" to "microsoft365",
         "(아이클라우드|icloud)(?!\\s*(\\+|플러스|plus))" to "아이클라우드플러스",
@@ -150,9 +204,39 @@ object IntentModel {
             "메뉴", "덜", "내는", "싸게", "쓰는", "볼", "없나", "없을까", "줄일", "아낄", "방법", "맞나", "맞지", "아냐", "납부", "이번달치", "주십시오",
             "니", "냐", "나", "네", "음", "임", "어", "네요", "나요", "더라", "더라고", "였더라", "였지", "였음", "인가", "인데", "에요", "예요", "거예요", "거에요", "거임", "건가",
             "남았어", "취소하나요", "해야", "청구", "만들어줘", "전기요금", "얼마지", "얼마인가요", "알려줄래",
-        )
+        ) + phrases.trim().split(whitespace) + requests
         (words + variants + endings).distinct()
     }
+
+    private val whitespace = Regex("\\s+")
+
+    /** "알려주실 수 있을까요"처럼 보여 달라고 부탁하는 말. 대신 결제하거나 해지해 달라는 동사는 넣지 않는다. */
+    val requests: List<String> = "알려 보여 확인해 정리해 요약해 계산해 체크해 점검해 찾아 봐 말해 뽑아 골라 비교해 분석해 견줘 세어 따져봐 살펴봐".split(' ').flatMap { verb ->
+        "줘 줘요 주세요 줄래 줄래요 주라 주실래요 주시겠어요 주실수있나요 주실수있을까요 주실수있어요 줄수있어 줄수있나요 주시면 주면 달라고 봐 봐요 보자 줬으면 주십시오".split(' ').map { verb + it }
+    }
+
+    // 뜻을 바꾸지 않는 말버릇과 어미. "빼고"나 "말고"처럼 대상을 바꾸는 말과 돈 쓴 곳의 이름은 넣지 않는다.
+    private const val phrases = """
+        있나 있니 있지 있더라 있음 있는지 있었지 있었어 있을까요 있는거 뭐뭐 뭐가 뭐 뭘 무엇 끝났어 끝났나 끝났나요 끝난 됐는지 했는지 했더라 돼있어 돼있지
+        곧 아직 이제 벌써 분명 방금 앞으로 요새 요즘 예전보다 전보다 이전보다 슬쩍 슬그머니 몰래 빠져나갈 빠져나갔어 빠져나갔나 빠져나감 빠져나가 빠져나간 빠져나가지
+        고정으로 고정적으로 정기적으로 매달 매월 한달에 한달 다달이 새는 추천좀 추천 안나간 안빠진 결제될 고지금액 부담되는데 부담스러운데
+        더하면 합하면 합산 합친 합쳐 통틀어서 통틀어 다해서 전부 싹 액수 총합 규모 궁금 궁금한데 궁금하네 궁금합니다 좀요
+        등록된 등록돼 등록한 등록해둔 가입한 가입해둔 쭉 쭈욱 모아서 따로 잡혀 들어가는 들어가서 들어가야 들어가 하면돼 하면돼요 하면 하려면 하려는데
+        해야하나요 해야하나 해야할까 해야할까요 해야돼요 해야해 해야하지 뭐부터 부터 손대면 손대야 먼저 줄이는 줄이는게 좋아 좋을까 좋을까요 좋지
+        보낼말 보낼 써줘 봐줘 봐 볼까 확인해줘 확인돼 확인되나요 확인 찾아줘 계산해줘 계산해봐 말해줘 말해 같은돈이 같은금액이 같은게 똑같은 긁힌 거 거야 거죠 거지 것 것은 같은데
+        메모용으로 모르겠어 모르겠어요 몰라서 그러는데 안봐서 안써서 안보는데 보통 대략 대충 정도 정도야 우리집 우리 내가 아냐 아니야 아닌가 적있어
+        페이지 절차 순서 방법이요 방법은 탈퇴말고 탈퇴 그만두려면 그만보려는데 그만보고 담번 다음번 청구일 월정액 뒀나 신청해 하는거예요 하는거야 거예요
+        어떡해 어쩌지 어케함 해지하고 끊고 끊지 끊어야 싶어요 싶어 싶은데요 자동갱신 갱신 끄는 끄려면 하고있는지 하고있지 세어줘 이중으로 중복으로
+        알려주실래요 알려주실수있나요 알려주실수있을까요 알려주시겠어요 알려달라고 보여줄수있어 보여주실수있나요 혹시 그냥 진짜 정확히 간단히 한번 다시한번 저기요 저기 있잖아
+        그럼 그러면 근데 그런데 그리고 ㅋ ㅎ ㅠ ㅜ 해서요 싶어서 싶어서요 던데 는데 인지 인지요 일까 일까요 이에요 이야 야 이죠 이지 이지요 였나 였나요 였을까 였는지 나가니 나가나 나가죠 나가더라 나가요
+        빠지니 빠지나 빠지더라 빠지죠 빠져 빠져요 냈지 냈던가 냈더라 냈는지 나갔지 나갔더라 나갔는지 나갔죠 결제됐지 결제됐더라 결제됐는지 결제되지 결제되나 결제되나요 결제되죠
+        구독료로 구독으로 고정비로 나가고있 내고있 쓰고있 하고있 있어요 있죠 얼만지 얼만데 얼만가요 월말인데 월초인데 월말이라 월초라 안듣는데 안쓰는데 이제안 들어가야돼 들어가야돼요 들어가면 됐나 됐는지 됐어요
+        같은결제가 같은결제 어떡하죠 어떡하지 어떻게하죠 끊으면 끊어야 아낄수있 새로 찾은 발견된 제일 가장 가까운 쓰는지 내는지 나가는지 하는지 건지 는거지 인거지 어디로 하는건가요 하는건지 하는걸까
+        맞아요 맞죠 맞나요 싶습니다 싶네 싶네요 싶거든 확인하고 알고 보고 좋을까요 좋을지 효과적일까 덜내는 덜나가는 덜쓰는 덜쓰려면
+        실제로 기억이안나서요 기억이안나서 기억안나 너무 그래서 오늘하루 되는지 돼있어 돼있나요 얼마로 얼마나 중이야 중인지 이야 보내야 하죠 오래돼서 요청 요청하려는데 메일 문의글 어떻게써 뭐라고적지 뭐라고쓰면 보낼문장 문장
+        부담스러워서 부담돼서 걱정돼서요 걱정돼서 걱정돼 알수있을까요 알수있을까 알수있나요 있으면 있을까요 남았나요 남았나 안빠져나간 젤큼 맞음 좀여 줘여 체크해야 챙겨서 예전에 나도모르게 모르게 되고있는 돼있는지 등록안한 등록안해둔 하고있는
+        될까요 될까 되죠 알고싶습니다 보고싶은데요 어느정도인지 의심되는 찾아낸 해지함 써야돼 써야해 됬어 부탁드려요 부탁해요 문의할 문구 해지한 챙겨야할일 체크할거
+    """
 
     // 정보 안내 범위를 벗어나는 실행 요청과 투자 판단은 유사도가 높아도 답변하지 않는다.
     private val unsupported = listOf(
@@ -188,7 +272,7 @@ object IntentModel {
         service.id to service.aliases.map { alias -> compactQuery(alias) }.distinct()
     }
     private val services = serviceAliases.values.flatten().flatMap {
-        listOf(it + "프리미엄", it + "premium", it)
+        listOf(it + "프리미엄", it + "premium", it + "이용권", it + "용량제", it + "회비", it)
     }.sortedByDescending { it.length }
 
     // 음절 2~3개 단위의 이진 TF. 같은 표현을 반복해도 그 단어의 가중치가 커지지 않는다.

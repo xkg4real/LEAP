@@ -103,4 +103,23 @@ class IntentModelTest {
             assertEquals(QuestionIntent.TOTAL, IntentModel.predict(question), question)
         }
     }
+
+    // 0.9.7에서 알아듣는 말을 넓혔다. 뜻이 반대인 질문을 섞어 읽으면 안 된다.
+    @Test fun everydayPhrasingKeepsItsMeaning() {
+        expect(SUBSCRIPTIONS, "구독료만 합치면 얼마야", "구독료 내역 좀 볼 수 있을까요?")
+        expect(FIXED, "고정비만 합치면 얼마지", "고정비로 뭐 나가는지 알려주세요")
+        expect(TOTAL, "구독료랑 고정비 합치면 얼마야?")
+        expect(UPCOMING, "아직 안 나간 정기지출 뭐 있어?")
+        expect(PAID, "벌써 나간 정기지출 뭐 있어?")
+        expect(CANCEL, "멜론 어디서 해지하면 돼?")
+        expect(REVIEW, "해지한 구독 목록 보고 싶어요")
+        // 일부만 물었는데 지금 내는 구독료 전체를 답하면 안 된다.
+        for (which in listOf("해지한", "취소한", "끊은", "중지한", "탈퇴한", "해지할", "끝난", "새로 추가한", "새로 등록한", "확인한", "또 나간")) {
+            for (rest in listOf("구독 목록 보여줘", "구독 목록 보고 싶어요", "구독 얼마야", "구독료 합치면 얼마야", "고정비 목록 보여줘", "구독 몇 개야")) {
+                val intent = IntentModel.predict("$which $rest")
+                assertTrue(intent in setOf(REVIEW, INSIGHTS, INQUIRY, UNKNOWN), "$which $rest → $intent")
+            }
+        }
+        for (question in listOf("치과 언제 나가?", "네일 얼마야?", "커피값 줄이고 싶어요")) assertFalse(IntentModel.supportsScope(question), question)
+    }
 }

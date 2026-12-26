@@ -95,6 +95,18 @@ struct TodayTests {
         #expect(model.book.board.ideas == [idea])
     }
 
+    /// 접었을 때 보이는 세 건이 모두 같은 종류이면 다른 할 일을 놓친다.
+    @Test func theFirstThreeIdeasAreNotAllTheSameKind() async {
+        let model = await open()
+        for name in ["여행 적금", "비상금 적금", "이사 적금"] {
+            #expect(await model.save(PlanDraft(kind: "SAVINGS", label: name, amount: "300000", day: "\(model.book.month.day)")) == nil)
+        }
+        #expect(await model.save(AssetDraft(kind: "SAVINGS", name: "만기 적금", amount: "2400000", hasMaturity: true, maturity: model.today + 6)) == nil)
+        let board = model.book.board
+        #expect(board.ideas.count == 4 && board.picks.count == 3 && Set(board.picks.map(\.id)).isSubset(of: board.ideas.map(\.id)))
+        #expect(board.picks.contains { $0.title == "만기 적금 만기" })
+    }
+
     /// 되돌리기가 그 뒤에 적은 기록을 지우면 안 된다.
     @Test func undoNeverErasesALaterRecord() async throws {
         let model = await open()

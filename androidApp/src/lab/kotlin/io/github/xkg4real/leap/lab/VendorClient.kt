@@ -2,6 +2,8 @@ package io.github.xkg4real.leap.lab
 
 import android.util.JsonReader
 import android.util.JsonToken
+import io.github.xkg4real.leap.assistant.ExamSentence
+import io.github.xkg4real.leap.assistant.RecordCode
 import io.github.xkg4real.leap.assistant.RouteResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -28,6 +30,7 @@ internal class VendorModel(json: JSONObject) {
     private val priceOut = json.getDouble("price_out")
     private val headers = json.getJSONObject("headers")
     private val body = json.getJSONObject("body")
+    private val recordBody = json.getJSONObject("record_body")
 
     init { require(url.startsWith("https://")) }
 
@@ -35,6 +38,7 @@ internal class VendorModel(json: JSONObject) {
     fun cost(tokensIn: Int, tokensOut: Int) = (tokensIn * priceIn + tokensOut * priceOut) / 1e6
     fun headers(key: String) = headers.keys().asSequence().associateWith { headers.getString(it).replace("{{key}}", key) }
     fun body(question: String): ByteArray = fill(body, question).toString().encodeToByteArray()
+    fun recordBody(masked: String): ByteArray = fill(recordBody, masked).toString().encodeToByteArray()
 
     private fun fill(value: Any, question: String): Any = when (value) {
         is JSONObject -> JSONObject().also { copy -> value.keys().forEach { copy.put(it, fill(value.get(it), question)) } }
@@ -46,7 +50,7 @@ internal class VendorModel(json: JSONObject) {
 
 internal class LabQuestion(val text: String, val expected: RouteResult.Found)
 
-/** Everything the lab sends: two models with their request format, and synthetic questions with their answers. */
+/** Everything the lab sends: two models with their request formats, and synthetic questions and records with their answers. */
 internal class LabSpec(json: String) {
     private val root = JSONObject(json)
     private val codes = root.getJSONObject("codes").let { all ->
@@ -60,17 +64,52 @@ internal class LabSpec(json: String) {
         }
     }
 
-    /** Only three codes from the closed lists. Anything else is not an answer. */
-    fun parse(text: String): RouteResult.Found? = try {
-        JsonReader(StringReader(text)).use { json ->
-            val found = mutableMapOf<String, String>()
-            json.fields("intent", "service", "period") { name -> found[name] = string().also { require(it in codes.getValue(name)) } }
-            require(json.peek() == JsonToken.END_DOCUMENT)
-            RouteResult.Found(found.getValue("intent"), found.getValue("service"), found.getValue("period"))
+    val sentences = root.getJSONArray("sentences").let { list ->
+        List(list.length()) {
+            val (user, text, want, unsaid) = list.getJSONArray(it).strings()
+            ExamSentence(user, text, want, unsaid)
         }
+    }
+
+    /** Only three codes from the closed lists. Anything else is not an answer. */
+    fun parse(text: String): RouteResult.Found? = read(text) {
+        val found = mutableMapOf<String, String>()
+        fields("intent", "service", "period") { name -> found[name] = string().also { require(it in codes.getValue(name)) } }
+        RouteResult.Found(found.getValue("intent"), found.getValue("service"), found.getValue("period"))
+    }
+
+    /** Records name an amount or a date by its mark. A value, an unknown word or a missing field voids the whole answer. */
+    fun parseRecords(text: String): List<RecordCode>? = read(text) {
+        val records = mutableListOf<RecordCode>()
+        fields("records") {
+            beginArray()
+            while (hasNext()) {
+                val found = mutableMapOf<String, String>()
+                var trial = false
+                fields("act", "kind", "name", "amount", "change", "date", "every", "trial") { name ->
+                    if (name == "trial") trial = nextBoolean() else {
+                        require(name in RECORD_FIELDS)
+                        found[name] = string()
+                    }
+                }
+                records += requireNotNull(RECORD_FIELDS.map(found::getValue).let { (act, kind, name, amount, change, date, every) ->
+                    RecordCode.of(act, kind, name, amount, change, date, every, trial)
+                })
+            }
+            endArray()
+        }
+        records.also { require(it.size <= RecordCode.MAX) }
+    }
+
+    private fun <T> read(text: String, body: JsonReader.() -> T): T? = try {
+        JsonReader(StringReader(text)).use { json -> json.body().also { require(json.peek() == JsonToken.END_DOCUMENT) } }
     } catch (_: IOException) { null } catch (_: IllegalStateException) { null } catch (_: IllegalArgumentException) { null } catch (_: NoSuchElementException) { null }
+
+    private companion object { val RECORD_FIELDS = listOf("act", "kind", "name", "amount", "change", "date", "every") }
 }
 
+private operator fun <T> List<T>.component6() = get(5)
+private operator fun <T> List<T>.component7() = get(6)
 private fun JSONArray.strings() = List(length()) { getString(it) }
 
 private val blank = Regex("\\s+")
@@ -97,7 +136,8 @@ internal fun keyProblem(model: VendorModel, key: String): String? = when {
 /** [message] is safe to show: it never contains the key, the question or text from the vendor. */
 internal class VendorException(override val message: String, val billed: Boolean = false, val fatal: Boolean = false) : Exception(message)
 
-internal class VendorAnswer(val route: RouteResult.Found?, val cost: Double, val millis: Long)
+/** [value] is null when the reply does not follow the agreed form. It was billed all the same. */
+internal class VendorAnswer<out T>(val value: T?, val cost: Double, val millis: Long)
 
 /** Lab only. One explicit request, never repeated, with a tester's own key and one synthetic or shown sentence. */
 internal class VendorClient(
@@ -105,11 +145,14 @@ internal class VendorClient(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val connect: (URL) -> HttpsURLConnection = { it.openConnection() as HttpsURLConnection },
 ) {
-    suspend fun ask(model: VendorModel, key: String, question: String): VendorAnswer = withContext(Dispatchers.IO) {
+    suspend fun ask(model: VendorModel, key: String, question: String) = send(model, key, model.body(question), spec::parse)
+    suspend fun record(model: VendorModel, key: String, masked: String) = send(model, key, model.recordBody(masked), spec::parseRecords)
+
+    private suspend fun <T> send(model: VendorModel, key: String, body: ByteArray, parse: (String) -> T?): VendorAnswer<T> = withContext(Dispatchers.IO) {
         if (CookieHandler.getDefault() != null) throw VendorException("이 앱의 통신 설정이 바뀌어 보내지 않았어요.", fatal = true)
         val started = clock()
         val reply = try {
-            withTimeout(TIMEOUT) { connect(URL(model.url)).postJson(model.headers(key), model.body(question), READ_TIMEOUT) }
+            withTimeout(TIMEOUT) { connect(URL(model.url)).postJson(model.headers(key), body, READ_TIMEOUT) }
         } catch (_: TimeoutCancellationException) {
             throw VendorException(LATE, billed = true)
         } catch (_: SocketTimeoutException) {
@@ -120,7 +163,7 @@ internal class VendorClient(
         if (reply.status != 200) throw failure(model, reply)
         val millis = clock() - started
         try {
-            read(model, JSONObject(requireNotNull(reply.body)), millis)
+            read(model, JSONObject(requireNotNull(reply.body)), millis, parse)
         } catch (_: JSONException) {
             throw VendorException(STRANGE, billed = true)
         } catch (_: IllegalArgumentException) {
@@ -128,7 +171,7 @@ internal class VendorClient(
         }
     }
 
-    private fun read(model: VendorModel, json: JSONObject, millis: Long): VendorAnswer {
+    private fun <T> read(model: VendorModel, json: JSONObject, millis: Long, parse: (String) -> T?): VendorAnswer<T> {
         val parts = when (model.id) {
             "luna" -> {
                 require(json.getString("status") == "completed")
@@ -142,7 +185,7 @@ internal class VendorClient(
             else -> throw IllegalArgumentException()
         }
         val usage = json.getJSONObject("usage")
-        return VendorAnswer(spec.parse(parts.joinToString("") { it.getString("text") }),
+        return VendorAnswer(parse(parts.joinToString("") { it.getString("text") }),
             model.cost(usage.getInt("input_tokens"), usage.getInt("output_tokens")), millis)
     }
 

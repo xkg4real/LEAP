@@ -23,8 +23,8 @@ final class LedgerModel {
     /// 둘러보는 예시의 이름(`Scenario`). 없으면 내 기록이다.
     private(set) var scenario: String?
     var isExample: Bool { scenario != nil }
-    /// 예시를 시작하거나 끝낸 횟수. 같은 예시를 다시 시작한 것도 화면이 알 수 있게 한다.
-    private(set) var exampleRun = 0
+    /// 기록을 통째로 바꾼 횟수. 예시를 시작하거나 끝낼 때, 백업을 되살리거나 모두 지울 때마다 커진다.
+    private(set) var run = 0
     /// 앱을 켠 뒤에 바꾼 일. 최근 것부터 50건까지이고 파일에는 남기지 않는다.
     private(set) var events: [String] = []
     /// 내 기록이나 날짜가 바뀔 때마다 커진다. 알림을 다시 예약할 때 쓴다.
@@ -118,6 +118,7 @@ final class LedgerModel {
         }
         ledger = next
         saved = data
+        run += 1
         events = []
         phase = .ready
         refresh()
@@ -146,7 +147,7 @@ final class LedgerModel {
     }
 
     private func clearExample() {
-        exampleRun += 1
+        run += 1
         events = []
         exampleReminders = true
         documents = []

@@ -1,6 +1,28 @@
-# LEAP 0.9.9
+# LEAP 0.10.0
 
 월급, 적금, CMA, 정기이체와 구독료·고정비를 관리하고 해지 후 재청구를 확인하는 안드로이드 앱입니다. 원하면 선택한 금융 앱의 새 결제 알림에서 중복 결제나 금액 인상 등 확인할 항목을 찾습니다.
+
+## 0.10.0에서 달라진 점
+
+공간은 가끔 확인하고, 재정 관리는 대화 하나에서 말로 하도록 바꿨습니다. [설계](docs/single-chat.md)
+
+- **말로 기록하기** “넷플릭스 17,000원 매달 5일”, “월급 300만원 25일”, “정기예금 100만원 있어”라고 말하면 카드로 보여 주고, 확인하면 저장합니다. 고치기, 지우기, 되돌리기도 말로 합니다. [쓰는 법](docs/assistant.md#말로-기록하기)
+- **하나의 대화** 공간과 목표마다 범위를 나누던 대화를 없앴습니다. 어디서 열어도 같은 대화가 이어집니다.
+- **해지 질문** “스포티파이를 구글 플레이로 구매했는데 어떻게 해지해?”처럼 결제처를 섞어 물으면 그 순서로 답합니다. 못 알아들으면 비슷한 질문을 버튼으로 보여 줍니다.
+- **LEAP의 제안** 월급 전에 현금이 모자랄 때, 7일 안에 결제가 몰릴 때, 지난달보다 많이 썼을 때, 구독이 겹칠 때도 알려 주고 급한 순서로 보여 줍니다. [고르는 기준](docs/assistant.md#leap의-제안)
+- **화면 경계** 시계 줄과 제스처 줄의 배경색이 본문과 달라 보이던 경계를 없앴습니다.
+- **글자판** 글자판이 떠 있는 동안 아래 탭을 감춰 대화가 더 많이 보입니다.
+- **AI Lab에서 말로 기록하기** 금액과 날짜를 “월급 [금액1] 매달 [날짜1]”처럼 가린 문장만 실제 AI에 보내고, 값은 휴대폰이 채웁니다. 체험판에는 없습니다. [방법과 채점 결과](docs/ai-gate.md#말로-기록하기를-맡기기-ai-lab)
+
+<p>
+  <img src="docs/screens-0100/record.png" alt="넷플릭스 17,000원 매달 5일이라는 말을 정리한 기록 확인 카드" width="31%">
+  <img src="docs/screens-0100/change.png" alt="넷플릭스 금액을 13,500원에서 17,000원으로 바꿀지 묻는 카드" width="31%">
+  <img src="docs/screens-0100/today.png" alt="확인할 입출금, 정기예금 만기, 현금 부족을 알려 주는 LEAP의 제안" width="31%">
+</p>
+
+가상 휴대폰에서 지어낸 이름과 금액으로 찍은 화면입니다.
+
+처음 보는 말투로 쟀을 때 마지막 묶음에서 기록은 40개 중 26개, 질문은 35개 중 16개를 맞게 읽었습니다. **기기 안의 규칙만으로는 자유로운 대화를 다 알아듣지 못합니다.** [평가 방법과 한계](docs/assistant.md#0100에서-처음-보는-말로-잰-결과) 이후 새 문장 120개로 다시 쟀을 때 규칙은 기록 89개 중 49개, 가린 문장을 읽은 대리 모델은 79개를 맞게 읽었습니다. 실제 AI의 결과는 아직 없습니다.
 
 ## 0.9.9에서 달라진 점
 
@@ -176,7 +198,7 @@ Android 15 모의 환경에서 합성 데이터로 확인한 화면입니다. [�
 
 **LEAP AI**의 질문 분류와 계산은 두 앱 모두 기기에서 처리합니다. 휴대폰이나 태블릿 하나로 동작하고 대화 시작 화면에서 합성 질문을 이용한 자체 점검 결과를 확인할 수 있습니다.
 
-AI Lab의 **내 정보 → AI 모델 체험**에서 본인의 시험용 키로 실제 AI를 시험할 수 있습니다. 직접 누른 문장과 가상 질문만 보내며 금액과 기록은 보내지 않습니다. [키와 비용 안내](server/README.md)를 먼저 확인하세요. PC와 USB는 별도의 개발 서버 시험에만 필요합니다.
+AI Lab의 **내 정보 → AI 모델 체험**에서 본인의 시험용 키로 실제 AI를 시험할 수 있습니다. 직접 누른 문장과 가상 질문만 보내며 금액과 날짜의 실제 값, 저장한 기록은 보내지 않습니다. [키와 비용 안내](server/README.md)를 먼저 확인하세요. PC와 USB는 별도의 개발 서버 시험에만 필요합니다.
 
 ## 시작하기
 
@@ -227,7 +249,7 @@ JDK 17 이상과 Android SDK 37이 필요합니다. 윈도우에서는 `./gradle
 
 ```sh
 ./gradlew :androidApp:assemblePreview :androidApp:assembleLab
-./gradlew :shared:jvmTest :androidApp:testDebugUnitTest
+./gradlew :shared:jvmTest :assistantUi:testDebugUnitTest :androidApp:testDebugUnitTest
 ./gradlew :androidApp:testLabUnitTest --tests 'io.github.xkg4real.leap.lab.*'
 ./gradlew :androidApp:testOnlineUnitTest --tests 'io.github.xkg4real.leap.online.*'
 python3 -m unittest discover -s ml -v
@@ -273,4 +295,4 @@ Preview, AI Lab과 디버그 빌드에는 시험용 키를 사용합니다. GitH
 
 ## 설계 기록
 
-[2026년 12월 검토와 다음 개발 계획](docs/review-2026-12-22.md) · [개인정보 처리방침 초안](docs/privacy-policy.md) · [1.0 처리방침 초안](docs/privacy-policy-1.0.md) · [외부 AI 준비](docs/ai-gate.md) · [스토어 등록 자료](docs/store-listing.md) · [최종 실기기 점검표](docs/device-test.md) · [서버 배포](deploy/README.md) · [초기 설계](docs/architecture.md) · [구조도](docs/architecture-ascii.txt) · [수집 시험 개발 당시의 코딩 안내서](docs/coding-guide.md) · [Codex 프로젝트 스킬](.agents/skills/README.md)
+[2026년 12월 검토와 다음 개발 계획](docs/review-2026-12-22.md) · [개인정보 처리방침 초안](docs/privacy-policy.md) · [1.0 처리방침 초안](docs/privacy-policy-1.0.md) · [회사 명의 키 방식](docs/company-key.md) · [외부 AI 준비](docs/ai-gate.md) · [스토어 등록 자료](docs/store-listing.md) · [최종 실기기 점검표](docs/device-test.md) · [서버 배포](deploy/README.md) · [초기 설계](docs/architecture.md) · [구조도](docs/architecture-ascii.txt) · [수집 시험 개발 당시의 코딩 안내서](docs/coding-guide.md) · [Codex 프로젝트 스킬](.agents/skills/README.md)

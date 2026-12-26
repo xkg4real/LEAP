@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.assistant
 
+import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.merchantName
 import io.github.xkg4real.leap.automation.sameShop
@@ -235,8 +236,12 @@ private fun monthsReply(kinds: Set<SpendKind>, report: SpendingReport, stopped: 
         val b = report.same.of(part).sums
         if (a.isEmpty() && b.isEmpty()) null else "${part.label} ${a.text()} · ${changeText(a, b)}"
     }.joinToString("\n", postfix = "\n")
+    // "왜 더 나갔지?"에 답할 수 있게 가장 많이 늘어난 곳을 함께 적는다.
+    val before = same.places().associate { (it.name to it.currency) to it.amount }
+    val most = now.places().filter { it.currency == Currency.KRW }.map { it.name to it.amount - (before[it.name to it.currency] ?: 0L) }.maxByOrNull { it.second }
+        ?.takeIf { it.second > 0 }?.let { (name, rise) -> "가장 많이 늘어난 곳은 $name · ${won(rise)}\n" }.orEmpty()
     return Reply("${subject}지난달 같은 기간보다 ${changeText(now.sums, same.sums)}".replace("보다 같아요", "과 같아요"),
-        "$stopped${now.label} ${now.sums.text()} · ${same.label} ${same.sums.text()}\n$parts" +
+        "$stopped${now.label} ${now.sums.text()} · ${same.label} ${same.sums.text()}\n$parts$most" +
             "${full.from.monthValue}월 한 달 전체는 ${full.sums.text()}이에요.\n$basis", AssistantLink.Compare)
 }
 

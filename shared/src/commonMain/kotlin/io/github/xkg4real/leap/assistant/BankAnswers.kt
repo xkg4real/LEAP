@@ -35,16 +35,30 @@ private val overview = Regex("(이번달|이달)?(내)?(은행|입출금)일정[
 fun bankPrompts(plans: List<BankPlan>) =
     plans.mapNotNull { topics[it.kind]?.prompt }.distinct()
 
-/** Only user-confirmed monthly plans. Notification events and account balances are not inputs. */
-internal fun bankReply(text: String, today: LocalDate, plans: List<BankPlan>, scope: AssistantScope = AssistantScope.ALL): Reply? {
-    val topic = BankTopic.entries.firstOrNull { it.matches(text) }
-    if (topic != null && topic.kind !in scope.kinds) return null
-    if (topic == null) {
-        if (scope != AssistantScope.BANK && scope != AssistantScope.ALL) return null
-        if (!overview.matches(text) && !(scope == AssistantScope.BANK && text == "이번달수입이체일정알려줘")) return null
+private val planQuestion = Regex("[은는이가의]?(이번달|이달|매월|매달)?((납입|이체|입금)?(일정|날짜|금액|액|일|날)[은는이가]?)?((얼마|언제|며칠)(야|인가요|예요|죠|지|씩넣어|넣어|나가|들어와)?)?(알려줘|알려주세요|보여줘|보여주세요)?")
+
+/** 직접 지은 이름으로 묻는 일정. "여행 적금 얼마야?" */
+internal fun namedPlanReply(text: String, today: LocalDate, plans: List<BankPlan>): Reply? {
+    // 이름을 "적금"이라고만 적었으면 적금 전체를 묻는 말과 구별되지 않는다.
+    if (BankTopic.entries.any { it.matches(text) }) return null
+    val named = plans.filterNot { PrivateInput.mayContainSecret(it.label) }.filter { plan ->
+        IntentModel.compactQuery(plan.label).let { key ->
+            key.length >= 2 && text.removePrefix("내").let { it.startsWith(key) && it != key && planQuestion.matches(it.removePrefix(key)) }
+        }
     }
-    val title = topic?.title ?: if (scope == AssistantScope.BANK) "수입·이체" else "입출금"
-    val selected = plans.filter { it.kind in scope.kinds && (topic == null || it.kind == topic.kind) }
+    val plan = named.singleOrNull() ?: return null
+    val checked = plan.checkedMonth == "${today.year}-${today.monthValue.toString().padStart(2, '0')}"
+    return Reply("${plan.label} ${won(plan.amount)}", (if (plan.day == 31) "매월 말일" else "매월 ${plan.day}일") + " · " +
+        (if (checked) "이번 달은 확인했다고 적었어요." else "이번 달은 아직 확인하지 않았어요.") +
+        "\n등록한 월별 일정이에요. 실제 입출금은 은행에서 확인해 주세요.", AssistantLink.BankPlans)
+}
+
+/** Only user-confirmed monthly plans. Notification events and account balances are not inputs. */
+internal fun bankReply(text: String, today: LocalDate, plans: List<BankPlan>): Reply? {
+    val topic = BankTopic.entries.firstOrNull { it.matches(text) }
+    if (topic == null && !overview.matches(text)) return null
+    val title = topic?.title ?: "입출금"
+    val selected = plans.filter { topic == null || it.kind == topic.kind }
         .sortedBy { it.day }
     if (selected.isEmpty()) return Reply("등록한 $title 일정이 없어요",
         "입출금에서 매달 확인할 날짜와 금액을 등록해 주세요.", AssistantLink.BankPlans)

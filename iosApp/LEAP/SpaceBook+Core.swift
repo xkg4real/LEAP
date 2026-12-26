@@ -23,7 +23,7 @@ extension SpaceRow {
         let metric = space.metric(book: ledger, today: today)
         self.init(
             id: space.key, title: space.title, icon: space.mark, amount: metric.value, hint: metric.hint,
-            basis: space.basis(book: ledger, today: today),
+            basis: space.basis(book: ledger, today: today), prompt: space.prompt,
             plans: space.plans(book: ledger).inOrder(month).map { plan in
                 SpacePlanRow(
                     plan, note: "\(plan.on(month: month))일 · \(plan.kind.title) · \(plan.status(today: date))", mark: space.mark.rawValue

@@ -31,7 +31,7 @@
 | `LeapApp`, `RootView`, `Router` | 시작, 탭 다섯 개와 갈 수 있는 화면, 방금 한 일을 알리는 말, 앱 전환 화면 가리기 |
 | `TodayView`, `NoticesView` | 오늘 탭과 알림 목록 |
 | `SpacesView`, `CustomSpaceViews`, `MoneyViews` | 공간 탭, 맞춤 공간과 자금 계획, 정기지출·구독·고정비·입출금·자산 화면 |
-| `AssistantView` | LEAP AI. 대화는 저장하지 않음 |
+| `AssistantView` | LEAP AI. 앱에 하나뿐인 대화로 묻고 기록함. 확인 카드를 눌러야 저장하고, 대화 자체는 저장하지 않음 |
 | `GoalsView`, `TasksView` | 목표 탭과 점검 일정 |
 | `MoreView`, `ExampleViews`, `DataViews`, `LicenseViews` | 내 정보 탭, 체험 시나리오와 예시에만 있는 화면, 백업과 모두 지우기, 라이선스 |
 | `ExpenseForm`, `PlanForm`, `AssetForm`, `CancelViews` | 입력 화면과 해지 흐름 |
@@ -45,7 +45,7 @@
 | `privacy-policy.md` | 앱에서 보여 주는 아이폰용 처리방침 초안 |
 | `DebugStart` | 화면을 찍을 때 쓰는 지어낸 기록. 배포 빌드에는 들어가지 않음 |
 | `LEAPTests/` | 저장, 백업, 알림 예약과, 값이 공용 코어와 화면 사이를 그대로 오가는지 확인 |
-| `LEAPUITests/` | 탭, 정기지출, 해지 기록, 목표와 점검, 질문, 예시, 백업, 모두 지우기를 시뮬레이터에서 실제로 눌러 확인 |
+| `LEAPUITests/` | 탭, 정기지출, 해지 기록, 목표와 점검, 질문과 말로 기록하기, 예시, 백업, 모두 지우기를 시뮬레이터에서 실제로 눌러 확인 |
 
 최소 버전은 iOS 26입니다. 결제 알림을 넘겨받을 단축어 알림 자동화는 iOS 27부터 있습니다. 앱 식별자 `io.github.xkg4real.leap.dev`는 개발용이며, 스토어용 식별자는 Apple 계정을 만들 때 정합니다.
 

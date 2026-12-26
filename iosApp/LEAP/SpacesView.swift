@@ -36,7 +36,7 @@ struct SpacesView: View {
         }
         .brandBar()
         // 같은 예시를 다시 시작해도 처음으로 돌아가게 횟수를 본다.
-        .onChange(of: model.exampleRun) {
+        .onChange(of: model.run) {
             example = ""
             isEditing = false
         }
@@ -264,8 +264,8 @@ struct SpaceDetail: View {
         Panel {
             SpaceAmount(space: space).accessibilityElement(children: .combine)
             Note(space.basis).padding(.top, 12)
-            Button { router.open(.assistant(scope: key)) } label: {
-                LineItem(title: "AI에게 묻기", note: "\(space.title) 공간에서만 답변", mark: Icon.chat.rawValue)
+            Button { router.open(.assistant) } label: {
+                LineItem(title: "AI에게 묻기", note: space.prompt, mark: Icon.chat.rawValue)
             }
             .buttonStyle(.press)
             .padding(.top, 8)

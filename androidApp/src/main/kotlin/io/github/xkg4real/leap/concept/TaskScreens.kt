@@ -71,7 +71,7 @@ internal fun Tasks(c: Concept) {
         Gap(14)
     }
     val sources = if (pending.any { it.ideaKey != null }) {
-        s.ideas(c.vm.signals, c.vm.bankRows, includePaused = true).associateBy { it.key }
+        c.vm.ideas(includePaused = true).associateBy { it.key }
     } else emptyMap()
     for (task in pending) key(task.id) { PendingTask(c, task, sources[task.ideaKey]) }
     if (history.isNotEmpty()) {

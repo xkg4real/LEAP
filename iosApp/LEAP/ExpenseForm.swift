@@ -61,7 +61,7 @@ private struct ExpensePicker: View {
     }
 }
 
-private struct ExpenseForm: View {
+struct ExpenseForm: View {
     private enum Pick: Identifiable {
         case cycle, currency
         var id: Self { self }

@@ -28,7 +28,8 @@ class TodayTest {
         assertEquals(listOf(Priority.BILLING, Priority.DUE, Priority.REVIEW, Priority.PLAN), ideas.map { it.priority })
         assertTrue(ideas.first().reason.contains("3,000원"))
         assertEquals("plan:a", ideas[1].id)
-        assertTrue(ideas[1].title.contains("29일"))
+        assertTrue(ideas[1].title, ideas[1].title.endsWith("납입 확인"))
+        assertTrue(ideas[1].reason, ideas[1].reason.startsWith("29일 "))
         assertTrue(ideas.last().reason.contains("150,000원"))
     }
 

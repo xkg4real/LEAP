@@ -254,7 +254,7 @@ struct BankView: View {
                 }
             }
             if model.isExample, !book.plans.isEmpty {
-                Button("AI에게 묻기") { router.open(.assistant(scope: "")) }.buttonStyle(.secondary)
+                Button("AI에게 묻기") { router.open(.assistant) }.buttonStyle(.secondary)
             }
             if !model.isExample, book.plans.isEmpty {
                 Button("예시 입출금 보기", action: openExample).buttonStyle(.secondary)
@@ -364,8 +364,8 @@ struct AssetSpace: View {
             }
             .padding(.top, 8)
             .padding(.bottom, 6)
-            Button { router.open(.assistant(scope: "asset")) } label: {
-                LineItem(title: "AI에게 묻기", note: "자산 공간에서만 답변", mark: Icon.chat.rawValue)
+            Button { router.open(.assistant) } label: {
+                LineItem(title: "AI에게 묻기", note: "예금 500만원으로 바꿔줘", mark: Icon.chat.rawValue)
             }
             .buttonStyle(.press)
         }

@@ -85,12 +85,12 @@ extension LedgerModel {
     func goalDraft(_ id: String?, forPlan: Bool = false) -> GoalDraft? {
         guard let id else {
             let plans = forPlan ? ledger.bankPlans.filter { GoalKind.combined.accepts(plan: $0) }.map(\.id) : []
-            return GoalDraft(months: GoalInput.companion.shownMonths(goal: nil, month: month), plans: Set(plans))
+            return GoalDraft(months: GoalInput.companion.shownMonths(deadline: nil, month: month), plans: Set(plans))
         }
         guard let goal = ledger.goals.first(where: { $0.id == id }) else { return nil }
         return GoalDraft(
             id: goal.id, kind: goal.kind.name, title: goal.title, amount: "\(goal.target)",
-            months: GoalInput.companion.shownMonths(goal: goal, month: month), plans: goal.planIds
+            months: GoalInput.companion.shownMonths(deadline: goal.deadline, month: month), plans: goal.planIds
         )
     }
 
@@ -167,7 +167,7 @@ extension LedgerModel {
 
     /// 오늘 숨긴 제안도 들어 있다.
     private var ideasForTasks: [Idea] {
-        LedgerIdeasKt.ideas(ledger, today: today, signals: [], rows: [], demo: isExample, includePaused: true)
+        LedgerIdeasKt.ideas(ledger, today: today, signals: [], rows: [], demo: isExample, includePaused: true, payments: [])
     }
 
     /// 점검을 만든 제안. 기록이 바뀌어 더는 하지 않는 제안은 없다.

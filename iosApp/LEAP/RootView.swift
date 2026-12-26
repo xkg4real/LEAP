@@ -5,6 +5,7 @@ struct RootView: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(Reminders.self) private var reminders
+    @Environment(Conversation.self) private var conversation
     @Environment(\.scenePhase) private var scenePhase
     @State private var cover = PrivacyCover()
 
@@ -19,6 +20,8 @@ struct RootView: View {
                 cover.isShown = phase == .background || phase == .inactive && !reminders.isAsking
                 if phase == .active { reload() }
             }
+            // 대화 화면이 닫혀 있어도 지난 기록으로 나눈 말을 남기지 않는다.
+            .onChange(of: model.run) { conversation.refresh(model) }
             // 자정이 지나거나 시간대가 바뀌면 오늘 할 일도 바뀐다.
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in reload() }
             // 휴대폰이 잠긴 채로 앱이 켜졌다면 잠금이 풀린 뒤에 읽는다.
@@ -63,7 +66,7 @@ private struct MainTabs: View {
         TabView(selection: $router.tab) {
             Tab("오늘", image: Icon.home.name, value: AppTab.today) { stack(.today) { TodayView() } }
             Tab("공간", image: Icon.subs.name, value: AppTab.spaces) { stack(.spaces) { SpacesView() } }
-            Tab("LEAP AI", image: Icon.chat.name, value: AppTab.assistant) { stack(.assistant) { AssistantView(scope: nil) } }
+            Tab("LEAP AI", image: Icon.chat.name, value: AppTab.assistant) { stack(.assistant) { AssistantView() } }
             Tab("목표", image: Icon.goal.name, value: AppTab.goals) { stack(.goals) { GoalsView() } }
             Tab("내 정보", image: Icon.more.name, value: AppTab.more) { stack(.more) { MoreView() } }
         }
@@ -108,7 +111,8 @@ private struct ScreenContent: View {
         case .goal(let id): GoalReview(id: id)
         case .goalPicker: GoalPicker()
         case .tasks(let id): TasksView(first: id)
-        case .assistant(let scope): AssistantView(scope: scope)
+        case .assistant: AssistantView()
+        case .openPlan: AssistantView(asksPlan: true)
         case .reminders: ReminderSettings()
         case .log: ActivityLog()
         case .scenarios: ScenariosView()
@@ -134,14 +138,29 @@ private struct SheetContent: View {
         case .expense(let id): ExpenseSheet(id: id)
         case .plan(let id, let kind): PlanSheet(id: id, kind: kind)
         case .asset(let id): AssetSheet(id: id)
-        case .cancel(let service): CancelSheet(service: service)
+        case .cancel(let service, let route): CancelSheet(service: service, route: route)
         case .followUp(let id): FollowUpSheet(id: id)
         case .goal(let id, let forPlan): GoalSheet(id: id, forPlan: forPlan)
         case .task(let start): TaskSheet(start: start)
         case .customSpace(let id): SpaceSheet(id: id)
         case .savePlan(let target): SavePlanSheet(target: target)
+        case .spoken(let draft): SpokenSheet(draft: draft)
         case .backup: BackupSheet()
         case .restore: RestoreSheet()
+        }
+    }
+}
+
+/// 대화에서 읽은 값을 채운 입력 화면. 저장은 여기에서 직접 한다.
+private struct SpokenSheet: View {
+    let draft: SpokenDraft
+
+    var body: some View {
+        switch draft {
+        case .expense(let draft): ExpenseForm(draft)
+        case .plan(let draft): PlanForm(draft)
+        case .asset(let draft): AssetForm(draft)
+        case .followUp(let draft): FollowUpForm(draft)
         }
     }
 }

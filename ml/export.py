@@ -10,27 +10,41 @@ import json
 from pathlib import Path
 
 if __package__:
-    from . import compare, routing, vendors
+    from . import compare, recording, routing, vendors
 else:
     import compare
+    import recording
     import routing
     import vendors
 
 PATH = Path(__file__).resolve().parent / "lab.json"
+RECORDS = PATH.with_name("records.tsv")
 MODELS = {"luna": "OpenAI", "haiku": "Anthropic"}  # The two candidates for 1.0.
 
 
+def _shuffled(items, name):
+    """A fixed order, so any twenty in a row cover many topics."""
+    return sorted(items, key=lambda item: hashlib.sha256(name(item).encode()).digest())
+
+
+def sentences() -> list[list[str]]:
+    """User, sentence, wanted records and unsaid values of the held-out set. RecordExam.kt reads them."""
+    rows = [line.split("\t") for line in RECORDS.read_text(encoding="utf-8").splitlines()[1:]]
+    return [row[2:] for row in _shuffled((r for r in rows if r[0] == "test"), lambda r: r[1])]
+
+
 def lab() -> dict:
-    # A fixed shuffle, so any twenty questions in a row cover many topics.
-    cases = sorted((c for c in compare.load() if c.split == "test"), key=lambda c: hashlib.sha256(c.id.encode()).digest())
+    cases = _shuffled((c for c in compare.load() if c.split == "test"), lambda c: c.id)
     return {
         "codes": {name: list(values) for name, values in routing.FIELDS.items()},
         "models": [{
             "id": model.key, "name": model.name, "company": company, "url": model.url, "prefix": model.prefix,
             "price_in": model.price_in, "price_out": model.price_out, "headers": model.headers("{{key}}"),
             "body": model.body(routing.PROMPT, "{{question}}", routing.SCHEMA),
+            "record_body": model.body(recording.PROMPT, "{{question}}", recording.SCHEMA),
         } for model, company in ((vendors.MODELS[key], name) for key, name in MODELS.items())],
         "questions": [[*c.route, c.question] for c in cases],
+        "sentences": sentences(),
     }
 
 

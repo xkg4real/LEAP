@@ -5,6 +5,7 @@ struct LeapApp: App {
     @State private var model: LedgerModel
     @State private var router = Router()
     @State private var reminders = Reminders()
+    @State private var conversation = Conversation()
 
     init() {
         Pretendard.register()
@@ -24,6 +25,7 @@ struct LeapApp: App {
                 .environment(model)
                 .environment(router)
                 .environment(reminders)
+                .environment(conversation)
         }
     }
 }

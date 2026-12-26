@@ -272,9 +272,75 @@ extension LedgerModel {
 
     // MARK: 답변
 
-    /// `scope`가 비어 있으면 모든 기록으로, 공간이나 목표의 이름이면 그 안에서만 답한다.
-    func assistant(scope: String = "") -> LedgerAssistant {
-        LedgerAssistant(ledger: ledger, today: LocalDate.companion.ofEpochDay(epochDay: today), scope: scope, demo: isExample)
+    /// 지금 기록으로 답하는 창구.
+    func assistant() -> LedgerAssistant {
+        LedgerAssistant(ledger: ledger, today: LocalDate.companion.ofEpochDay(epochDay: today), demo: isExample)
+    }
+
+    /// 대화에서 확인받은 기록을 한 번에 저장한다. 하나라도 저장할 수 없으면 아무것도 바꾸지 않는다.
+    func record(_ entries: [any Entry], reminds: Bool) async -> Undoable {
+        let before = ledger
+        let today = today
+        let problem = await save("대화로 기록") {
+            try $0.recording(entries: entries, today: today, remind: reminds, unique: { UUID().uuidString.lowercased() })
+        }
+        return undoable(problem, to: before, "대화 기록 되돌리기", tooLate: SuggestionsKt.UNDO_TOO_LATE)
+    }
+
+    /// 읽은 값을 채운 입력 화면. 말하지 않은 값은 적어 둔 그대로 보여 준다.
+    func form(for entry: any Entry) -> SpokenDraft? {
+        switch entry {
+        case let entry as EntryCharge: expenseDraft(entry).map { .expense($0) }
+        case let entry as EntryPlan: planDraft(entry).map { .plan($0) }
+        case let entry as EntryAsset: assetDraft(entry).map { .asset($0) }
+        case let entry as EntryStop:
+            .followUp(FollowUpDraft(service: entry.service, channel: entry.channel.name, requested: entry.requested, due: entry.due))
+        default: nil
+        }
+    }
+
+    private func expenseDraft(_ entry: EntryCharge) -> ExpenseDraft? {
+        var draft = ExpenseDraft(service: entry.service, name: entry.name, label: entry.label, isFixed: entry.fixed)
+        if let id = entry.id {
+            guard let old = expenseDraft(id) else { return nil }
+            draft = old
+        }
+        if let amount = entry.amount?.int64Value {
+            let currency = entry.currency ?? .krw
+            draft.currency = currency.name
+            draft.amount = amount == 0 ? "" : currency.plain(amount: amount)
+            // 따로 내지 않던 구독에 금액이 생기면 매월 내는 것으로 시작한다.
+            draft.cycle = amount == 0 ? 0 : max(draft.cycle, 1)
+        }
+        if draft.cycle > 0, let every = entry.every { draft.cycle = Int(every.int32Value) }
+        if let day = entry.day { draft.day = "\(day.int32Value)" }
+        if let first = entry.first { draft.next = first.int64Value }
+        if entry.trial { draft.isTrial = true }
+        return draft
+    }
+
+    private func planDraft(_ entry: EntryPlan) -> PlanDraft? {
+        guard var draft = planDraft(entry.id, kind: entry.kind.name) else { return nil }
+        if entry.id == nil { draft.label = entry.label == entry.kind.title ? "" : entry.label }
+        if let amount = entry.amount { draft.amount = "\(amount.int64Value)" }
+        if let day = entry.day { draft.day = "\(day.int32Value)" }
+        return draft
+    }
+
+    private func assetDraft(_ entry: EntryAsset) -> AssetDraft? {
+        var draft = AssetDraft()
+        if let before = entry.before {
+            guard let old = ledger.holdings.first(where: { $0.name == before }), let known = assetDraft(old.id) else { return nil }
+            draft = known
+        }
+        draft.kind = entry.kind.name
+        draft.name = entry.name == entry.kind.label ? "" : entry.name
+        if let amount = entry.amount { draft.amount = "\(amount.int64Value)" }
+        if let maturity = entry.maturity {
+            draft.hasMaturity = true
+            draft.maturity = maturity.int64Value
+        }
+        return draft
     }
 
     /// 붙여 넣은 "1,200,000"의 쉼표를 뺀다. 소수점을 쉼표로 적는 지역에서는 숫자판의 쉼표가 소수점이다.

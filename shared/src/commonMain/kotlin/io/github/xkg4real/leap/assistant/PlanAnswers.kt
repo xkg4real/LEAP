@@ -133,7 +133,8 @@ private fun longCycleReply(charges: List<SampleCharge>): Reply {
 }
 
 // A full match is required for each calculation. Never derive a scope from a fuzzy topic match.
-internal fun planReply(text: String, charges: List<SampleCharge>, plans: List<BankPlan>): Reply? {
+/** [detects]는 결제 알림을 읽는 앱인지다. 읽지 않으면 알림을 뺐다고 말하지 않는다. */
+internal fun planReply(text: String, charges: List<SampleCharge>, plans: List<BankPlan>, detects: Boolean): Reply? {
     if (allocationQuestion.matches(text)) return allocationReply(charges, plans)
     if (unusedQuestion.matches(text)) return usageReply(charges)
     if (trialQuestion.matches(text)) return trialReply(charges)
@@ -176,7 +177,7 @@ internal fun planReply(text: String, charges: List<SampleCharge>, plans: List<Ba
         val trials = items.count { it.trial }
         return Reply("${prefix}구독료가 같다면 1년에 ${items.yearly().text()}이에요",
             "$basis\n" + (if (trials > 0) "무료 체험이 끝난 뒤 내게 될 ${trials}건도 넣었어요.\n" else "") +
-                "고정비와 미등록 결제 알림은 제외했어요. 실제 연간 결제액과 다를 수 있어요.",
+                (if (detects) "고정비와 미등록 결제 알림은" else "고정비는") + " 제외했어요. 실제 연간 결제액과 다를 수 있어요.",
             AssistantLink.Subscriptions)
     }
 

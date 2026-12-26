@@ -12,7 +12,7 @@ struct PlanSheet: View {
     }
 }
 
-private struct PlanForm: View {
+struct PlanForm: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @State private var draft: PlanDraft

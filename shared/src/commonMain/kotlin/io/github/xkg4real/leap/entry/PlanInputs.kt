@@ -39,9 +39,9 @@ class GoalInput(private val kind: GoalKind, title: String, amountText: String, m
         else Goal(existing?.id ?: id, name, kind, target, start, deadline, if (kind.cap) emptySet() else planIds)
 
     companion object {
-        /** 화면을 열 때 보여 줄 남은 개월 수. 기한이 지난 목표는 0이다. */
-        fun shownMonths(goal: Goal?, month: YearMonth): String =
-            if (goal == null) "12" else (month.monthsUntil(goal.deadline) + 1).coerceAtLeast(0).toString()
+        /** 화면을 열 때 보여 줄 남은 개월 수. [deadline]이 없으면 1년이고, 지난 기한은 0이다. */
+        fun shownMonths(deadline: YearMonth?, month: YearMonth): String =
+            if (deadline == null) "12" else (month.monthsUntil(deadline) + 1).coerceAtLeast(0).toString()
     }
 }
 

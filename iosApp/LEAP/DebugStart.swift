@@ -36,6 +36,9 @@ enum DebugStart {
         case "answer":
             firstQuestion = "이번 달 정기지출 얼마야?"
             router.tab = .assistant
+        case "record":
+            firstQuestion = "티빙 9,500원 매달 3일"
+            router.tab = .assistant
         case "plan-answer": router.open(.openPlan)
         case "month": router.open(.month)
         case "subscriptions": router.showSubscriptions(records: false)

@@ -23,7 +23,7 @@ struct MoreView: View {
                     }
                     .buttonStyle(.press)
                 }
-                row("AI에게 묻기", "구독료와 다음 결제일 확인", .chat, to: .assistant(scope: ""))
+                row("AI에게 묻기", "구독료와 다음 결제일 확인", .chat, to: .assistant)
                 row("혜택", "예시로만 체험할 수 있어요", .gift, to: model.isExample ? .perks : .perksInfo)
                 row("체험 시나리오", example ?? "예시 내역으로 둘러보기", .folder, to: .scenarios)
                 row("활동 기록", nil, .history, to: .log)

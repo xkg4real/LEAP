@@ -132,7 +132,7 @@ private struct GoalCard: View {
                     .buttonStyle(.textAction)
                     .accessibilityLabel("\(goal.title) \(isOpen ? "내역 닫기" : "진행 내역")")
             } trailing: {
-                Button("AI에게 묻기") { router.open(.assistant(scope: "goal:\(goal.id)")) }
+                Button("AI에게 묻기") { router.open(.assistant) }
                     .buttonStyle(.textAction)
                     .accessibilityLabel("\(goal.title)에 대해 AI에게 묻기")
             }

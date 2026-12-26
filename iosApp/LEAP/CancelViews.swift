@@ -3,12 +3,20 @@ import SwiftUI
 /// 서비스 → 결제처 → 해지 순서 → 신청 기록. 서비스를 알고 열면 결제처부터 고른다.
 struct CancelSheet: View {
     let service: CancelService?
+    /// 대화에서 이미 말한 결제처. 있으면 다시 고르게 하지 않는다.
+    let route: CancelRoute?
 
     @Environment(Router.self) private var router
 
     var body: some View {
         Group {
-            if let service { RoutePicker(service: service) } else { ServicePicker() }
+            if let service, let route {
+                GuideView(service: service, route: route, canRecord: true)
+            } else if let service {
+                RoutePicker(service: service)
+            } else {
+                ServicePicker()
+            }
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -204,7 +212,7 @@ struct FollowUpSheet: View {
     }
 }
 
-private struct FollowUpForm: View {
+struct FollowUpForm: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @State private var draft: FollowUpDraft

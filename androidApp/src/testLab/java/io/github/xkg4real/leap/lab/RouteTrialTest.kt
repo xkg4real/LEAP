@@ -243,7 +243,7 @@ class RouteTrialTest {
         tap("예시 내역으로 대화하기")
         await("외부 AI는 보내기를 누를 때만 사용")
         rule.onNodeWithText("예시 내역 · 기기에서만 처리").assertExists()
-        ask("넷플에 저번에 얼마나 줬는지 궁금하네")
+        ask("넷플에 저번에 얼마나 뜯긴 거려나")
         await("본인 API 키로 OpenAI에 바로 보내요")
         rule.onNodeWithText("LEAP 서버를 거쳐", substring = true).assertDoesNotExist()
         assertEquals(1, vendor.sent.size)
@@ -253,11 +253,11 @@ class RouteTrialTest {
         await("외부 AI(OpenAI)가 ‘지난달 넷플릭스 얼마였지?’로 해석했어요.")
         await("11월 넷플릭스 13,500원")
         rule.onNodeWithText("예시 내역 · 보낸 문장만 외부에서 해석").assertExists()
-        assertEquals("넷플에 저번에 얼마나 줬는지 궁금하네", vendor.sent.last().question)
+        assertEquals("넷플에 저번에 얼마나 뜯긴 거려나", vendor.sent.last().question)
         assertEquals(2, vendor.sent.size)
         // 보낸 문장은 개인정보 보호에서 다시 볼 수 있다. 연결 확인 문장은 앱이 정한 문장이라 넣지 않는다.
         val entry = app.sent.read(System.currentTimeMillis()).single()
-        assertEquals("넷플에 저번에 얼마나 줬는지 궁금하네" to SentResult.READ, entry.text to entry.result)
+        assertEquals("넷플에 저번에 얼마나 뜯긴 거려나" to SentResult.READ, entry.text to entry.result)
     }
 
     @Test fun aWrongKeyIsExplainedAndIsNeverSentWhenItCannotBeRight() {
@@ -301,7 +301,7 @@ class RouteTrialTest {
         tap("LEAP AI")
         rule.onNodeWithText("내 기록 · 기기에서만 처리").assertExists()
         rule.onNodeWithText("외부 AI는 보내기를 누를 때만 사용", substring = true).assertDoesNotExist()
-        ask("넷플에 저번에 얼마나 줬는지 궁금하네")
+        ask("넷플에 저번에 얼마나 뜯긴 거려나")
         rule.waitForIdle()
         rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
         assertEquals(1, vendor.sent.size)

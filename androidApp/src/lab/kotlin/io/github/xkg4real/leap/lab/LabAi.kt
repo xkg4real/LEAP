@@ -11,7 +11,7 @@ import io.github.xkg4real.leap.assistant.RouteResult
 import io.github.xkg4real.leap.assistant.routedQuestion
 
 /** The first request after a key is entered. It proves the key, the credit and the model at once. */
-internal const val CHECK_QUESTION = "넷플에 저번에 얼마나 줬는지 궁금하네"
+internal const val CHECK_QUESTION = "넷플에 저번에 얼마나 뜯긴 거려나"
 
 internal enum class Verdict { RIGHT, SILENT, WRONG }
 

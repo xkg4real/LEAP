@@ -6,6 +6,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.assistant.ExamMark
+import io.github.xkg4real.leap.assistant.RecordCode
 import io.github.xkg4real.leap.assistant.RouteResult
 import io.github.xkg4real.leap.assistant.routedQuestion
 import io.github.xkg4real.leap.followup.TestKeys
@@ -33,6 +35,8 @@ import javax.net.ssl.HttpsURLConnection
 
 private val KEYS = mapOf("luna" to "sk-local-synthetic-token-1", "haiku" to "sk-ant-local-synthetic-token-2")
 private const val NETFLIX = """{"intent": "SUBSCRIPTIONS", "service": "netflix", "period": "last_month"}"""
+
+private const val WATCHA = """{"records": [{"act": "add", "kind": "subscription", "name": "왓챠", "amount": "금액1", "change": "set", "date": "날짜1", "every": "month", "trial": false}]}"""
 
 /** Answers like the vendor and remembers what left the phone. */
 private class Vendor(var status: Int = 200, var error: String = "", var fail: IOException? = null, var text: (String) -> String = { NETFLIX }) {
@@ -80,7 +84,7 @@ class VendorClientTest {
             val vendor = Vendor()
             val key = KEYS.getValue(model.id)
             val answer = client(vendor).ask(model, key, "넷플 \"저번\"에\n얼마")
-            assertEquals(RouteResult.Found("SUBSCRIPTIONS", "netflix", "last_month"), answer.route)
+            assertEquals(RouteResult.Found("SUBSCRIPTIONS", "netflix", "last_month"), answer.value)
             assertEquals(1_200 * 0.10e-6 + 20 * 0.50e-6, answer.cost, 1e-9)
             val request = vendor.sent.single()
             assertEquals(templates.getJSONObject(index).getString("url"), request.url.toString())
@@ -94,6 +98,37 @@ class VendorClientTest {
             assertTrue(request.closed)
             assertFalse(request.instanceFollowRedirects)
         }
+    }
+
+    @Test fun aRecordRequestCarriesOnlyTheMaskedSentence() = runBlocking {
+        val templates = JSONObject(File("../ml/lab.json").readText()).getJSONArray("models")
+        spec.models.forEachIndexed { index, model ->
+            val vendor = Vendor { WATCHA }
+            val answer = client(vendor).record(model, KEYS.getValue(model.id), "왓챠 [금액1] 매달 [날짜1]")
+            assertEquals(listOf(RecordCode.of("add", "subscription", "왓챠", "금액1", "set", "날짜1", "month", false)), answer.value)
+            val request = vendor.sent.single()
+            val template = templates.getJSONObject(index).getJSONObject("record_body").toString()
+            assertEquals(template, request.body.toString().replace(JSONObject.quote(request.question), "\"{{question}}\""))
+        }
+    }
+
+    @Test fun recordsNameAmountsByNumberAndNothingElseCounts() {
+        assertEquals(1, spec.parseRecords(WATCHA)?.size)
+        assertEquals(emptyList<RecordCode>(), spec.parseRecords("""{"records": []}"""))
+        val one = WATCHA.substringAfter('[').substringBeforeLast(']')
+        for (bad in listOf("", "[]", "{}", "$WATCHA{}", WATCHA.replace("금액1", "9900"), WATCHA.replace("금액1", "금액7"), WATCHA.replace("날짜1", "3일"), WATCHA.replace("\"add\"", "\"pay\""),
+            WATCHA.replace("subscription", "stock"), WATCHA.replace("false", "\"false\""), WATCHA.replace("\"trial\": false", "\"trial\": false, \"memo\": \"x\""),
+            WATCHA.replace(", \"trial\": false", ""), """{"records": [${List(7) { one }.joinToString()}]}"""))
+            assertNull(bad, spec.parseRecords(bad))
+        // 지시문의 목록과 휴대폰의 목록이 같다.
+        val fields = JSONObject(File("../ml/lab.json").readText()).getJSONArray("models").getJSONObject(1).getJSONObject("record_body")
+            .getJSONObject("output_config").getJSONObject("format").getJSONObject("schema").getJSONObject("properties").getJSONObject("records")
+            .getJSONObject("items").getJSONObject("properties")
+        fun list(name: String) = fields.getJSONObject(name).getJSONArray("enum").let { all -> List(all.length()) { all.getString(it) } }
+        assertEquals(RecordCode.acts to RecordCode.kinds, list("act").toSet() to list("kind").toSet())
+        assertEquals(RecordCode.changes.keys to RecordCode.cycles.keys, list("change").toSet() to list("every").toSet())
+        for (amount in list("amount")) for (date in list("date")) assertNotNull(RecordCode.of("add", "bill", "월세", amount, "set", date, "none", false))
+        assertEquals((1..RecordCode.MAX).map { "금액$it" } + "none", list("amount").sortedBy { it == "none" })
     }
 
     @Test fun aFailureIsNamedOnceWithoutTheKeyOrTheQuestion() = runBlocking {
@@ -159,7 +194,7 @@ class VendorClientTest {
     @Test fun aKeyIsForgottenOnRequestAndAfterTenMinutesAway() = runBlocking {
         var now = 0L
         val vendor = Vendor()
-        val ai = LabAi({ client(vendor) }, spec.questions, { now })
+        val ai = LabAi({ client(vendor) }, spec.questions, spec.sentences, { now })
         val key = KEYS.getValue("luna")
         ai.connect(spec.models[0], key)
         ai.onLeave(); now += LabAi.KEEP_MILLIS - 1; ai.onReturn()
@@ -178,10 +213,30 @@ class VendorClientTest {
         assertEquals(3, ai.requests)
     }
 
+    @Test fun recordGradingSendsMaskedSentencesAndComparesTheCards() = runBlocking {
+        val vendor = Vendor { """{"records": []}""" }
+        val ai = LabAi({ client(vendor) }, spec.questions, spec.sentences, { 0 })
+        ai.connect(spec.models[0], KEYS.getValue("luna"))
+        ai.gradeRecords(200)
+        val done = ai.records.getValue("luna")
+        assertEquals(120, spec.sentences.size)
+        assertEquals(spec.sentences, done.map { it.sentence })
+        assertEquals(done.mapNotNull { it.masked }, vendor.sent.drop(1).map { it.question })
+        assertTrue(done.all { item -> item.masked!!.replace(Regex("\\[[^]]*]"), "").none { it.isDigit() } })
+        // 아무것도 적지 않는 답은 기록이 아닌 문장에서만 맞다.
+        for (item in done) assertEquals(if (item.sentence.want.isEmpty()) ExamMark.RIGHT else ExamMark.MISSED, item.ai!!.mark)
+        assertEquals(0, ai.remainingRecords(spec.models[0]))
+        // 형식이 다른 답도 틀린 카드가 되지 않는다.
+        vendor.text = { "월세 48만원" }
+        ai.connect(spec.models[1], KEYS.getValue("haiku"))
+        ai.gradeRecords(20)
+        assertTrue(ai.records.getValue("haiku").none { it.ai!!.mark == ExamMark.WRONG })
+    }
+
     @Test fun gradingContinuesFromWhereItStopped() = runBlocking {
         val vendor = Vendor { question -> spec.questions.find { it.text == question }?.expected?.let {
             """{"intent": "${it.intent}", "service": "${it.service}", "period": "${it.period}"}""" } ?: NETFLIX }
-        val ai = LabAi({ client(vendor) }, spec.questions, { 0 })
+        val ai = LabAi({ client(vendor) }, spec.questions, spec.sentences, { 0 })
         ai.connect(spec.models[0], KEYS.getValue("luna"))
         ai.grade(3)
         vendor.status = 500
@@ -243,7 +298,7 @@ class RouteTrialTest {
         tap("예시 내역으로 대화하기")
         await("외부 AI는 보내기를 누를 때만 사용")
         rule.onNodeWithText("예시 내역 · 기기에서만 처리").assertExists()
-        ask("넷플에 저번에 얼마나 줬는지 궁금하네")
+        ask("넷플에 저번에 얼마나 뜯긴 거려나")
         await("본인 API 키로 OpenAI에 바로 보내요")
         rule.onNodeWithText("LEAP 서버를 거쳐", substring = true).assertDoesNotExist()
         assertEquals(1, vendor.sent.size)
@@ -253,11 +308,32 @@ class RouteTrialTest {
         await("외부 AI(OpenAI)가 ‘지난달 넷플릭스 얼마였지?’로 해석했어요.")
         await("11월 넷플릭스 13,500원")
         rule.onNodeWithText("예시 내역 · 보낸 문장만 외부에서 해석").assertExists()
-        assertEquals("넷플에 저번에 얼마나 줬는지 궁금하네", vendor.sent.last().question)
+        assertEquals("넷플에 저번에 얼마나 뜯긴 거려나", vendor.sent.last().question)
         assertEquals(2, vendor.sent.size)
         // 보낸 문장은 개인정보 보호에서 다시 볼 수 있다. 연결 확인 문장은 앱이 정한 문장이라 넣지 않는다.
         val entry = app.sent.read(System.currentTimeMillis()).single()
-        assertEquals("넷플에 저번에 얼마나 줬는지 궁금하네" to SentResult.READ, entry.text to entry.result)
+        assertEquals("넷플에 저번에 얼마나 뜯긴 거려나" to SentResult.READ, entry.text to entry.result)
+    }
+
+    @Test fun aSpokenRecordIsMaskedSentAndFilledInOnThePhone() {
+        vendor.text = { if ("왓챠" in it) WATCHA else NETFLIX }
+        connect(KEYS.getValue("luna"))
+        tap("예시 내역으로 대화하기")
+        ask("왓챠를 요새 본다고 매달 3일에 9900원")
+        tap("잘못 읽었나요? 외부 AI로 읽기")
+        await("왓챠를 요새 본다고 매달 [날짜1]에 [금액1]")
+        await("항목 이름은 가려지지 않으니")
+        assertEquals(1, vendor.sent.size)
+        tap("이 문장 보내기")
+        await("금액과 날짜는 이 휴대폰에서 채웠어요.")
+        assertEquals("왓챠를 요새 본다고 매달 [날짜1]에 [금액1]", vendor.sent.last().question)
+        rule.onNodeWithText("9,900원", substring = true).assertExists()
+        // 전송 기록에도 가린 문장만 남는다.
+        assertEquals("왓챠를 요새 본다고 매달 [날짜1]에 [금액1]" to SentResult.READ, app.sent.read(System.currentTimeMillis()).single().let { it.text to it.result })
+        // 카드를 눌러야 저장한다.
+        rule.onNodeWithText("기록했어요").assertDoesNotExist()
+        tap("기록하기")
+        await("기록했어요")
     }
 
     @Test fun aWrongKeyIsExplainedAndIsNeverSentWhenItCannotBeRight() {
@@ -277,10 +353,14 @@ class RouteTrialTest {
         vendor.text = { question -> spec.questions.find { it.text == question }?.expected?.let {
             """{"intent": "${it.intent}", "service": "${it.service}", "period": "${it.period}"}""" } ?: NETFLIX }
         connect(KEYS.getValue("luna"))
+        tap("20문장 채점하기")
+        await("틀린 금액으로 만든 카드 0장")
+        await("같은 문장을 AI 없이 휴대폰만으로 읽으면")
+        await("다음 20문장 채점하기")
         tap("20문제 채점하기")
         await("맞음 20 · 답하지 않음 0 · 틀림 0")
         await("다음 20문제 채점하기")
-        await("요청 21번")
+        await("요청 41번")
         tap("키 지우기")
         await("OpenAI API 키")
         assertNull(app.router)
@@ -301,7 +381,7 @@ class RouteTrialTest {
         tap("LEAP AI")
         rule.onNodeWithText("내 기록 · 기기에서만 처리").assertExists()
         rule.onNodeWithText("외부 AI는 보내기를 누를 때만 사용", substring = true).assertDoesNotExist()
-        ask("넷플에 저번에 얼마나 줬는지 궁금하네")
+        ask("넷플에 저번에 얼마나 뜯긴 거려나")
         rule.waitForIdle()
         rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
         assertEquals(1, vendor.sent.size)

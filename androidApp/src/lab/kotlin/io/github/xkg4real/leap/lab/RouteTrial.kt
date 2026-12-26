@@ -245,8 +245,8 @@ private fun GradeRecords(ai: LabAi, model: VendorModel, busy: Boolean, running: 
             for ((id, graded) in ai.records.entries.sortedBy { it.key != model.id }) if (graded.isNotEmpty()) {
                 val sent = graded.filter { it.ai != null }
                 LineItem(if (id == model.id) model.name else ai.nameOf(id), graded.map { it.ai }.summary(), value = "${graded.size}문장")
-                Note("틀린 금액으로 만든 카드 ${sent.count { it.ai!!.wrongAmount }}장" + if (sent.isEmpty()) "" else
-                    " · 평균 ${seconds(sent.sumOf { it.millis } / sent.size)} · 문장당 약 ${String.format(Locale.US, "$%.5f", sent.sumOf { it.cost } / sent.size)}")
+                Note("틀린 금액으로 만든 카드 ${sent.count { it.ai!!.wrongAmount }}장 · 기록이 아닌 말에 만든 카드 ${sent.count { it.sentence.want.isEmpty() && it.ai!!.mark == ExamMark.WRONG }}장")
+                if (sent.isNotEmpty()) Note("평균 ${seconds(sent.sumOf { it.millis } / sent.size)} · 문장당 약 ${String.format(Locale.US, "$%.5f", sent.sumOf { it.cost } / sent.size)}")
             }
             if (done.isNotEmpty()) {
                 Gap(8)

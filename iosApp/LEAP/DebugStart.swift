@@ -58,7 +58,7 @@ enum DebugStart {
         case "privacy": open(.privacy, in: .more, router)
         case "policy": open(.policy, in: .more, router)
         case "perks": open(.perks, in: .more, router)
-        case "benefit": open(.benefit(ExampleBenefit.id), in: .more, router)
+        case "benefit": open(.benefit, in: .more, router)
         case "subscription": open(.subscription("youtube"), in: .spaces, router)
         case "bill": open(.bill("power"), in: .spaces, router)
         case "backup": router.sheet = .backup

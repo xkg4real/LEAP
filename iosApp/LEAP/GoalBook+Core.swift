@@ -13,7 +13,7 @@ extension GoalBook {
             checked: days.sorted { $0.day > $1.day }.map {
                 CheckedTask(id: "\($0.task.id):\($0.day)", taskID: $0.task.id, title: $0.task.title, day: DateTextKt.shortDate(day: $0.day, today: today))
             },
-            openPlans: ledger.bankPlans.filter { !$0.isConfirmed(in: month) }.map {
+            openPlans: ledger.bankPlans.filter { !$0.confirmed(month: month) }.map {
                 GoalPlan($0, note: "\($0.on(month: month))일 · \(Won($0.amount).text)", month: month)
             }
         )
@@ -48,7 +48,7 @@ extension GoalRow {
 
 extension GoalPlan {
     fileprivate init(_ plan: BankPlan, note: String, month: YearMonth) {
-        self.init(id: plan.id, title: plan.label, note: note, isChecked: plan.isConfirmed(in: month))
+        self.init(id: plan.id, title: plan.label, note: note, isChecked: plan.confirmed(month: month))
     }
 }
 
@@ -69,10 +69,6 @@ extension TaskSource {
         guard let place = Destination(idea) else { return nil }
         self.init(title: idea.title, reason: idea.reason, action: idea.action, mark: idea.icon, place: place)
     }
-}
-
-extension BankPlan {
-    fileprivate func isConfirmed(in month: YearMonth) -> Bool { checkedMonth == String(describing: month) }
 }
 
 extension YearMonth {
@@ -137,7 +133,7 @@ extension LedgerModel {
         return GoalChange(id: id) { [weak self] in
             // 그 뒤에 다른 기록을 고쳤거나 예시를 오갔으면 그 내용을 덮지 않는다.
             guard let self, self.scenario == scenario, self.month == month, let old = ledger.undoingGoals(before: before, after: after) else {
-                return "그 뒤에 기록이 바뀌어 되돌리지 않았어요."
+                return "그사이 기록이 바뀌어 되돌리지 않았어요."
             }
             return await save("목표 변경 되돌리기") { _ in old }
         }

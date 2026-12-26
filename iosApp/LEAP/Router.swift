@@ -15,8 +15,8 @@ enum Screen: Hashable, Sendable {
     case customSpace(String)
     /// 이번 달 정기지출의 합계와 일정.
     case month
-    /// 구독 목록. 해지 진행을 먼저 보여 줄 수 있다.
-    case subscriptions(records: Bool)
+    /// 구독 목록. `false`면 이용 중, `true`면 해지 기록부터 보여 준다. 공간에서 그냥 들어왔으면 `nil`이고 볼 것이 있는 쪽을 고른다.
+    case subscriptions(records: Bool?)
     case fixed, bank
     // 해지
     case record(String)
@@ -29,7 +29,7 @@ enum Screen: Hashable, Sendable {
     case assistant(scope: String)
     // 내 정보
     case reminders, log, scenarios, data, privacy, policy
-    case perks, perksInfo, benefit(String)
+    case perks, perksInfo, benefit
     case licenses, license(String)
     /// 예시에만 있는 구독과 고정비의 상세.
     case subscription(String), bill(String)
@@ -85,8 +85,8 @@ final class Router {
     var sheet: Sheet?
     /// 목표 탭에서 먼저 보여 줄 목표. 목표 화면이 보여 준 뒤에 비운다.
     var focusedGoal: String?
-    /// 해지 기록을 보러 온 횟수. 이미 열려 있는 구독 화면도 해지 기록으로 바꾸는 데 쓴다.
-    private(set) var recordsVisit = 0
+    /// 다른 화면에서 구독 목록을 보러 온 횟수. 이미 열려 있는 구독 화면의 갈래를 바꾸는 데 쓴다.
+    private(set) var subscriptionVisit = 0
     private(set) var snack: Snack?
     private var paths: [AppTab: [Screen]] = [:]
 
@@ -134,7 +134,7 @@ final class Router {
     func showSubscriptions(records: Bool) {
         select(.spaces)
         self[path: .spaces] = [.subscriptions(records: records)]
-        if records { recordsVisit += 1 }
+        subscriptionVisit += 1
     }
 
     func showGoal(_ id: String) {

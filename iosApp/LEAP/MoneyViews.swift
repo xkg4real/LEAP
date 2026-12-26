@@ -21,7 +21,7 @@ struct MonthView: View {
                 if !book.passed.isEmpty { Schedule(title: model.isExample ? "결제한 내역" : "지난 결제 일정", rows: book.passed) }
                 ExpensePanel(title: ExpenseRow.Group.notThisMonth.title, rows: book.absent)
             }
-            // 안드로이드는 제외한 항목을 추가 화면에서 찾는다. 아이폰에서는 여기에서만 다시 포함하거나 지울 수 있다.
+            // 추가 화면에서도 되살리거나 지울 수 있지만, 합계에서 뺀 항목이 무엇인지 여기에서 바로 보여 준다.
             ExpensePanel(title: ExpenseRow.Group.excluded.title, rows: excluded)
             if !isBlank, !model.isExample { AddExpense().padding(.top, 4) }
         }
@@ -31,7 +31,8 @@ struct MonthView: View {
 
 /// 내 구독과 해지 기록.
 struct SubscriptionsView: View {
-    let showsRecords: Bool
+    /// `Screen.subscriptions`의 값.
+    let showsRecords: Bool?
 
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
@@ -51,8 +52,8 @@ struct SubscriptionsView: View {
             if !model.isExample { AddExpense().padding(.top, 4) }
         }
         // 기록을 확인하고 돌아왔을 때 다른 갈래로 옮겨 가지 않게 처음 고른 것을 붙잡아 둔다.
-        .onAppear { picked = filter }
-        .onChange(of: router.recordsVisit) { picked = SubscriptionFilter(book, showsRecords: true) }
+        .onAppear { if picked == nil { picked = filter } }
+        .onChange(of: router.subscriptionVisit) { picked = SubscriptionFilter(book, showsRecords: showsRecords) }
         .onChange(of: showsRecords) { picked = SubscriptionFilter(book, showsRecords: showsRecords) }
         // 이 화면에서 해지 신청을 기록하면 방금 적은 기록을 보여 준다.
         .onChange(of: book.records.map(\.id)) { old, new in
@@ -84,14 +85,7 @@ struct SubscriptionsView: View {
             }
         }
         ExpensePanel(title: ExpenseRow.Group.notThisMonth.title, rows: others)
-        if !model.isExample, book.plans.isEmpty {
-            Panel(top: 8, bottom: 8) {
-                Button { router.open(.bank) } label: {
-                    LineItem(title: "월급과 정기이체", note: "월급일, 적금 납입일, CMA 이체일 관리", mark: Icon.salary.rawValue)
-                }
-                .buttonStyle(.press)
-            }
-        }
+        BankStart()
     }
 
     private func records(_ rows: [RecordRow], empty: String) -> some View {
@@ -106,9 +100,11 @@ struct SubscriptionsView: View {
 enum SubscriptionFilter: CaseIterable {
     case using, reviewing, complete
 
-    /// 화면을 열 때 먼저 보여 줄 갈래. 구독이 없고 볼 일이 남은 해지 기록만 있으면 그것부터 보여 준다.
-    init(_ book: RecordBook, showsRecords: Bool) {
-        if showsRecords {
+    /// 화면을 열 때 먼저 보여 줄 갈래. 그냥 들어왔는데 구독이 없고 볼 일이 남은 해지 기록만 있으면 그것부터 보여 준다.
+    init(_ book: RecordBook, showsRecords: Bool?) {
+        if showsRecords == false {
+            self = .using
+        } else if showsRecords == true {
             self = book.reviewing.isEmpty && !book.reviewed.isEmpty ? .complete : .reviewing
         } else {
             let isEmpty = book.subscriptions.rows.isEmpty && book.absent.allSatisfy(\.isFixed)
@@ -248,8 +244,8 @@ struct BankView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.trailing, 12)
             }
-            if book.monthPlans.isEmpty { start(day: book.month.day) } else { overview(book) }
-            ForEach(book.monthPlans) { plan in
+            if book.plans.isEmpty { start(day: book.month.day) } else { overview(book) }
+            ForEach(book.plans) { plan in
                 Panel(top: 4, bottom: 4) {
                     Button { router.sheet = .plan(plan.id) } label: {
                         LineItem(title: plan.title, note: plan.note, value: plan.price, mark: plan.mark, tint: plan.isChecked ? Palette.mint : nil)
@@ -257,10 +253,10 @@ struct BankView: View {
                     .buttonStyle(.press)
                 }
             }
-            if model.isExample, !book.monthPlans.isEmpty {
+            if model.isExample, !book.plans.isEmpty {
                 Button("AI에게 묻기") { router.open(.assistant(scope: "")) }.buttonStyle(.secondary)
             }
-            if !model.isExample, book.monthPlans.isEmpty {
+            if !model.isExample, book.plans.isEmpty {
                 Button("예시 입출금 보기", action: openExample).buttonStyle(.secondary)
             }
         }
@@ -274,19 +270,19 @@ struct BankView: View {
                 if !typeSize.isAccessibilitySize { CalendarMark(day: day) }
             }
             Note("월급일과 적금 납입일, CMA 이체일을 기록하세요.").padding(.top, 10).padding(.bottom, 16)
-            AddPlan().buttonStyle(.primary)
+            Button("일정 추가") { router.sheet = .plan(nil) }.buttonStyle(.primary)
         }
     }
 
     private func overview(_ book: RecordBook) -> some View {
-        let count = book.monthPlans.count
+        let count = book.plans.count
         let checked = count - book.planTotal.left
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
         return Panel(top: 8, bottom: 10) {
             layout {
                 SectionTitle("\(book.month.number)월 확인  \(checked) / \(count)건").frame(maxWidth: .infinity, alignment: .leading)
-                AddPlan().buttonStyle(.textAction)
+                Button("일정 추가") { router.sheet = .plan(nil) }.buttonStyle(.textAction)
             }
             SplitBar(parts: [(Int64(checked), Palette.mint), (Int64(count - checked), Palette.wash)], height: 8, radius: 4)
                 .padding(.top, 6)
@@ -306,20 +302,20 @@ struct BankView: View {
     }
 }
 
-/// 종류를 고르면 그 종류로 새 일정을 적는다.
-private struct AddPlan: View {
+/// 입출금 일정을 아직 적지 않은 사람에게 적을 곳을 알린다. 적었거나 예시를 보는 중이면 보이지 않는다.
+struct BankStart: View {
+    @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
 
     var body: some View {
-        Menu {
-            ForEach(LedgerModel.planKinds) { kind in
-                Button(kind.title) { router.sheet = .plan(nil, kind: kind.id) }
+        if model.book.plans.isEmpty, !model.isExample {
+            Panel(top: 8, bottom: 8) {
+                Button { router.open(.bank) } label: {
+                    LineItem(title: "월급과 정기이체", note: "월급일, 적금 납입일, CMA 이체일 관리", mark: Icon.salary.rawValue)
+                }
+                .buttonStyle(.press)
             }
-        } label: {
-            Text("일정 추가")
         }
-        // 바깥에서 고른 단추 모양을 메뉴에도 입힌다.
-        .menuStyle(.button)
     }
 }
 

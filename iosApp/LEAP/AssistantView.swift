@@ -3,22 +3,28 @@ import SwiftUI
 /// LEAP AI와의 대화. 답은 이 아이폰 안에서만 만들고, 화면을 옮기면 비운다.
 struct AssistantView: View {
     @Environment(LedgerModel.self) private var model
+    @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var conversation: Conversation
+    /// 이 화면의 자리. 탭의 첫 화면이면 `nil`이다.
+    private let screen: Screen?
     @FocusState private var isAsking: Bool
 
     /// `scope`는 답할 범위다. 탭의 첫 화면이면 `nil`이다.
     init(scope: String?) {
+        screen = scope.map { .assistant(scope: $0) }
         _conversation = State(initialValue: Conversation(scope: scope ?? ""))
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            scopeLine
+            // 아주 큰 글자에서는 대화가 보일 자리를 남기려고 대화와 함께 밀려 올라가게 한다.
+            if !typeSize.isAccessibilitySize { scopeLine.padding(.horizontal, 20) }
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 20) {
+                        if typeSize.isAccessibilitySize { scopeLine }
                         promise
                         if conversation.turns.isEmpty, let welcome = conversation.welcome { WelcomeView(welcome: welcome, ask: ask) }
                         ForEach(conversation.turns) { turn in
@@ -63,6 +69,9 @@ struct AssistantView: View {
         }
         .onAppear(perform: start)
         .onDisappear { conversation.leave() }
+        .onChange(of: router.sheet) { _, sheet in
+            if sheet == nil, router[path: router.tab].last == screen { conversation.stay() }
+        }
         .task { await conversation.inspect() }
         .onChange(of: model.book) { conversation.refresh(model) }
         .onChange(of: model.today) { conversation.refresh(model) }
@@ -79,7 +88,7 @@ struct AssistantView: View {
                     HStack(spacing: 10) {
                         Text(conversation.label)
                             .textStyle(.label, Palette.onSky)
-                            .lineLimit(2)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                             .multilineTextAlignment(.leading)
                         Text("×").textStyle(.heading, Palette.onSky)
                     }
@@ -93,7 +102,6 @@ struct AssistantView: View {
                 Text(conversation.label).textStyle(.label, Palette.muted)
             }
         }
-        .padding(.horizontal, 20)
         .padding(.bottom, 8)
     }
 
@@ -288,7 +296,7 @@ private struct TurnView: View {
             ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: 4))
         return layout {
             if canEdit {
-                Button(action: edit) { Text("수정").frame(minWidth: 44) }
+                Button(action: edit) { Text("수정") }
                     .buttonStyle(TextActionStyle(color: Palette.muted))
                     .accessibilityLabel("질문 수정하기")
             }

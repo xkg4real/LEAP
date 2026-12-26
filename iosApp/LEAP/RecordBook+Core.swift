@@ -7,8 +7,7 @@ extension RecordBook {
         self.init()
         let date = LocalDate.companion.ofEpochDay(epochDay: today)
         let schedule = MonthSchedule(expenses: ledger.expenses, today: date)
-        // 예시에서는 오늘 날짜의 결제도 끝난 것으로 본다.
-        func isPast(_ item: Shared.Expense) -> Bool { isExample ? item.day <= date.dayOfMonth : item.day < date.dayOfMonth }
+        func isPast(_ item: Shared.Expense) -> Bool { item.past(today: date, demo: isExample) }
         let left = schedule.billed.filter { !isPast($0) }
         month = Month(
             number: Int(date.monthValue),
@@ -72,19 +71,14 @@ extension RecordBook {
             )
         }
         subscriptions = category(isFixed: false) { item in
-            "\(date.monthValue)월 \(item.day)일 · " + (!isPast(item) ? "예정" : isExample ? "결제" : "일정 지남")
+            "\(date.monthValue)월 \(item.day)일 · \(item.status(today: date, demo: isExample))"
         }
-        bills = category(isFixed: true) { item in
-            if isExample { return "\(item.day)일 \(isPast(item) ? "납부 완료" : "납부 예정") · \(item.growth)" }
-            return "\(item.day)일 · " + (isPast(item) ? "일정 지남" : item.day == date.dayOfMonth ? "오늘" : "예정")
-        }
+        bills = category(isFixed: true) { $0.billNote(today: date, demo: isExample) }
         if isExample { billTrend = BillTrend(schedule.billed.filter(\.fixed), on: date) }
 
-        func isChecked(_ plan: BankPlan) -> Bool { plan.checkedMonth == String(describing: schedule.month) }
-        plans = ledger.bankPlans.map { PlanRow($0, isChecked: isChecked($0)) }
-        monthPlans = ledger.bankPlans.map { BankPlanRow($0, isChecked: isChecked($0), on: date) }
+        plans = ledger.bankPlans.map { BankPlanRow($0, on: date) }
         planTotal = PlanTotal(
-            left: ledger.bankPlans.count { !isChecked($0) },
+            left: ledger.bankPlans.count { !$0.confirmed(month: schedule.month) },
             sums: BankKind.entries.compactMap { kind in
                 let plans = ledger.bankPlans.filter { $0.kind == kind }
                 return plans.isEmpty ? nil : NamedAmount(id: kind.name, title: kind.title, price: Won(plans.reduce(0) { $0 + $1.amount }).text)
@@ -120,38 +114,25 @@ extension BillTrend {
         let bills = expenses.filter { $0.currency == .krw }.sorted { $0.day < $1.day }
         guard !bills.isEmpty else { return nil }
         let before = bills.reduce(0) { $0 + $1.previous }
-        let growth = ExpenseKt.wonTotal(bills) - before
+        let total = ExpenseKt.wonTotal(bills)
         self.init(
             steps: bills.map { Step(day: Int($0.day), amount: $0.amount, before: $0.previous) },
             day: Int(date.dayOfMonth), days: Int(date.lengthOfMonth()),
             month: Int(date.monthValue), lastMonth: Int(YearMonth.companion.from(date: date).minusMonths(count: 1).monthValue),
             before: Won(before), paid: Won(bills.filter { $0.day <= date.dayOfMonth }), left: Won(bills.filter { $0.day > date.dayOfMonth }),
-            growth: growth,
-            change: growth == 0 ? "지난달과 같아요" : "지난달보다 \(Won(abs(growth)).text) \(growth > 0 ? "늘었어요" : "줄었어요")"
+            growth: total - before,
+            change: ExpenseKt.monthChange(amount: total, previous: before)
         )
     }
 }
 
 extension BankPlanRow {
-    fileprivate init(_ plan: BankPlan, isChecked: Bool, on date: LocalDate) {
-        let day = plan.on(month: YearMonth.companion.from(date: date))
-        let status = isChecked ? "확인 완료" : day < date.dayOfMonth ? "미확인" : day == date.dayOfMonth ? "오늘" : "예정"
+    fileprivate init(_ plan: BankPlan, on date: LocalDate) {
+        let month = YearMonth.companion.from(date: date)
         self.init(
-            id: plan.id, title: plan.label, price: Won(plan.amount).text, note: "\(day)일 · \(plan.kind.title) · \(status)",
-            isChecked: isChecked, mark: plan.kind.mark
-        )
-    }
-}
-
-extension PlanRow {
-    init(_ plan: BankPlan, isChecked: Bool) {
-        let isIncome = plan.kind == .salary || plan.kind == .deposit
-        self.init(
-            id: plan.id, title: plan.label,
-            price: isIncome ? "+" + Currency.krw.format(amount: plan.amount) : Currency.krw.format(amount: -plan.amount),
-            note: ["매월 \(plan.day)일", plan.label == plan.kind.title ? nil : plan.kind.title, isChecked ? "확인 완료" : nil]
-                .compactMap(\.self).joined(separator: " · "),
-            isChecked: isChecked, mark: plan.kind.mark
+            id: plan.id, title: plan.label, price: Won(plan.amount).text,
+            note: "\(plan.on(month: month))일 · \(plan.kind.title) · \(plan.status(today: date))",
+            isChecked: plan.confirmed(month: month), mark: plan.kind.mark
         )
     }
 }
@@ -171,7 +152,7 @@ extension Won {
     init(_ expenses: [Shared.Expense]) { self.init(ExpenseKt.wonTotal(expenses)) }
 
     /// 달라진 금액. 늘었으면 +, 줄었으면 −를 붙인다.
-    static func signed(_ amount: Int64) -> String { (amount > 0 ? "+" : amount < 0 ? "−" : "") + Won(abs(amount)).text }
+    static func signed(_ amount: Int64) -> String { HoldingKt.signedWon(amount: amount) }
 }
 
 extension BankKind {
@@ -200,7 +181,6 @@ extension AssetTotal {
     fileprivate init(_ holdings: [Holding], month: YearMonth, today: Int64) {
         let overview = HoldingKt.overview(holdings, month: month)
         let change = HoldingKt.change(holdings, month: month)
-        let before = "\(month.minusMonths(count: 1).monthValue)월 말"
         let owed = holdings.filter(\.kind.debt).reduce(0) { $0 + $1.amount }
         let owned = holdings.filter { !$0.kind.debt }.reduce(0) { $0 + $1.amount }
         let totals = HoldingKt.months(holdings, month: month, count: 6).compactMap { pair in
@@ -208,7 +188,7 @@ extension AssetTotal {
         }
         self.init(
             title: overview.title, amount: overview.amount,
-            change: change.map { $0.amount == 0 ? "\(before)과 같아요" : "\(before)보다 \(Won.signed($0.amount))" },
+            change: overview.change,
             added: Int(change?.added ?? 0),
             sides: owed == 0 ? [] : [
                 NamedAmount(id: "owned", title: "자산 합계", price: Won(owned).text), NamedAmount(id: "owed", title: "대출", price: Won(-owed).text),
@@ -231,11 +211,6 @@ extension AssetTotal {
 }
 
 extension Shared.Expense {
-    /// 예시에 적힌 지난달 금액과 견준 말.
-    fileprivate var growth: String {
-        amount == previous ? "변동 없음" : "\(Won(abs(amount - previous)).text) \(amount > previous ? "증가" : "감소")"
-    }
-
     /// 합계에서 빠지는 달. 빼지 않았으면 `nil`이다.
     var exclusion: String? {
         excludedFrom.map { "\($0.year)년 \($0.monthValue)월부터 합계에서 빼요." }
@@ -254,7 +229,6 @@ extension RecordRow {
             status: stage.label,
             chip: stage.chip,
             caption: record.caption(today: today),
-            note: "\(record.channel.label) · 결제 예정일 \(DateTextKt.shortDate(day: record.dueDay, today: today))",
             requested: DateTextKt.fullDate(day: record.requestedDay),
             due: DateTextKt.fullDate(day: record.dueDay),
             checked: record.checkedDay.map { DateTextKt.fullDate(day: $0.int64Value) },

@@ -69,7 +69,7 @@ struct PerksView: View {
                     }
                     Note("한 달에 대중교통을 15회 이상 이용하면").padding(.top, 20)
                     Text("최대 10,000원을 돌려받아요").textStyle(.heading)
-                    Button(action) { router.open(.benefit(ExampleBenefit.id)) }
+                    Button(action) { router.open(.benefit) }
                         .buttonStyle(.primary)
                         .padding(.top, 18)
                 }
@@ -117,8 +117,6 @@ struct PerksInfo: View {
 
 /// 서류를 준비했다고 표시하고 신청해 본다. 예시를 다시 시작하면 처음으로 돌아간다.
 struct BenefitDetail: View {
-    let id: String
-
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
 

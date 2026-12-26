@@ -175,6 +175,11 @@ final class Conversation {
         keepsTopic = true
     }
 
+    /// 입력 화면만 보고 돌아왔다. 대화를 떠난 적이 없으므로 다음에 떠날 때는 주제를 지운다.
+    func stay() {
+        keepsTopic = false
+    }
+
     /// 화면을 옮겼다.
     func leave() {
         if !keepsTopic { topic = nil }

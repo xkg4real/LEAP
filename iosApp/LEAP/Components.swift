@@ -29,12 +29,16 @@ struct Page<Content: View>: View {
 struct SnackBar: View {
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // 아주 큰 글자에서는 단추를 아래로 내려 글이 좁은 자리에서 꺾이지 않게 한다.
+        let row = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
         ZStack {
             // 입력 화면이 떠 있으면 닫힌 뒤에 뒤의 화면이 보여 준다.
             if let snack = router.snack, router.sheet == nil {
-                HStack(spacing: 12) {
+                row {
                     Text(snack.text)
                         .textStyle(.label, Palette.paper)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -76,6 +80,31 @@ struct Panel<Content: View>: View {
             .padding(.top, top)
             .padding(.bottom, bottom)
             .background { CardSurface() }
+    }
+}
+
+/// 양 끝에 놓는 두 부분. 아주 큰 글자에서는 위아래로 놓아 앞의 글이 좁아지지 않게 한다.
+struct SplitRow<Leading: View, Trailing: View>: View {
+    @ViewBuilder let leading: Leading
+    @ViewBuilder let trailing: Trailing
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            leading.frame(maxWidth: .infinity, alignment: .leading)
+            trailing
+        }
+    }
+}
+
+extension Set {
+    /// 하나가 들어 있는지. 스위치처럼 켜고 끌 때 쓴다.
+    subscript(has item: Element) -> Bool {
+        get { contains(item) }
+        set { if newValue { insert(item) } else { remove(item) } }
     }
 }
 
@@ -259,7 +288,7 @@ struct TextActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .textStyle(.label, color)
-            .frame(minHeight: 44)
+            .frame(minWidth: 44, minHeight: 44)
             .contentShape(.rect)
             .opacity(configuration.isPressed ? 0.6 : 1)
     }
@@ -310,7 +339,9 @@ struct LineItem: View {
 
     var body: some View {
         let isLarge = typeSize.isAccessibilitySize
-        let isStacked = isLarge || title.count + (value?.count ?? 0) > 24
+        let length = value?.count ?? 0
+        // 글자를 키우면 통화를 둘 이상 적은 값이 이름의 자리를 다 차지한다.
+        let isStacked = isLarge || title.count + length > 24 || typeSize > .large && length > 12
         HStack(spacing: 0) {
             if let stop, !isLarge { StopMark(stop: stop).padding(.trailing, 8) }
             if let mark, !isLarge {
@@ -558,6 +589,7 @@ struct EntryField: View {
                         .keyboardType(keyboard)
                         .focused($isFocused)
                         .accessibilityLabel(unit.map { "\(title), \($0)" } ?? title)
+                        .accessibilityHint(problem ?? "")
                     if let unit {
                         Text(unit)
                             .typeface(.item, Palette.muted)

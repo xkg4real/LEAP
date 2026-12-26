@@ -56,9 +56,9 @@ class HoldingTest {
 
     @Test fun theTotalComparesOnlyWithAMonthThatHasAnAmount() {
         val saved = item("예금", AssetKind.DEPOSIT, 100, 300)
-        assertEquals(HoldingTotal("자산 합계", "300원", "11월 말보다 200원 늘었어요"), listOf(saved).overview(dec))
+        assertEquals(HoldingTotal("자산 합계", "300원", "11월 말보다 +200원"), listOf(saved).overview(dec))
         val loan = item("대출", AssetKind.LOAN, 100, 350)
-        assertEquals(HoldingTotal("순자산", "-50원", "11월 말보다 50원 줄었어요"), listOf(saved, loan).overview(dec))
+        assertEquals(HoldingTotal("순자산", "-50원", "11월 말보다 −50원"), listOf(saved, loan).overview(dec))
         assertEquals("11월 말과 같아요", listOf(item("예금", AssetKind.DEPOSIT, 100, 100)).overview(dec).change)
         assertNull(listOf(item("예금", AssetKind.DEPOSIT, 300)).overview(dec).change)
         assertEquals("0원", emptyList<Holding>().overview(dec).amount)

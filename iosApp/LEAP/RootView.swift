@@ -4,6 +4,7 @@ import UIKit
 struct RootView: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(Reminders.self) private var reminders
     @Environment(\.scenePhase) private var scenePhase
     @State private var cover = PrivacyCover()
 
@@ -14,7 +15,8 @@ struct RootView: View {
             .onAppear { Theme.shared.applyToWindows() }
             .task { await start() }
             .onChange(of: scenePhase) { _, phase in
-                cover.isShown = phase != .active
+                // 알림을 허용할지 묻는 창이 떠도 활성 상태를 벗어난다. 그때는 적던 화면을 가리지 않는다.
+                cover.isShown = phase == .background || phase == .inactive && !reminders.isAsking
                 if phase == .active { reload() }
             }
             // 자정이 지나거나 시간대가 바뀌면 오늘 할 일도 바뀐다.
@@ -115,7 +117,7 @@ private struct ScreenContent: View {
         case .policy: PolicyView()
         case .perks: PerksView()
         case .perksInfo: PerksInfo()
-        case .benefit(let id): BenefitDetail(id: id)
+        case .benefit: BenefitDetail()
         case .licenses: LicenseList()
         case .license(let name): LicenseText(name: name)
         case .subscription(let id): SubscriptionDetail(id: id)

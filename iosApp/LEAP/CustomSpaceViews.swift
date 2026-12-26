@@ -233,14 +233,6 @@ private struct SpaceForm: View {
     }
 }
 
-extension Set<String> {
-    /// 스위치 하나를 묶음의 항목 하나와 잇는다.
-    fileprivate subscript(has id: String) -> Bool {
-        get { contains(id) }
-        set { if newValue { insert(id) } else { remove(id) } }
-    }
-}
-
 private struct SpaceNameField: View {
     @Binding var name: String
     let problem: String?

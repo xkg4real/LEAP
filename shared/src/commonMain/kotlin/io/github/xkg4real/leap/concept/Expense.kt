@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.concept
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.assistant.PrivateInput
 import io.github.xkg4real.leap.assistant.SampleCharge
+import io.github.xkg4real.leap.assistant.won
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.date.LocalDate
@@ -109,6 +110,13 @@ data class Expense(
         fun validName(text: String, limit: Int) = text.isNotBlank() && text == text.trim() && text.length <= limit &&
             text.none { it.isISOControl() } && !PrivateInput.mayContainSecret(text)
     }
+}
+
+/** 지난달 금액과 견준 말. */
+fun monthChange(amount: Long, previous: Long): String = when {
+    amount == previous -> "지난달과 같아요"
+    amount > previous -> "지난달보다 ${won(amount - previous)} 늘었어요"
+    else -> "지난달보다 ${won(previous - amount)} 줄었어요"
 }
 
 /** Won only. The app has no exchange rate, so foreign charges are always shown next to this sum. */

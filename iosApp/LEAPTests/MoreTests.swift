@@ -51,9 +51,10 @@ struct MoreTests {
         #expect(model.book.month.total.text == "578,000원" && model.events.count == 2)
         #expect(try Data(contentsOf: path) == file)
 
-        // 다시 시작하면 처음의 예시로 돌아간다.
+        // 다시 시작하면 처음의 예시로 돌아간다. 화면도 이것을 보고 바꾼 배치를 비운다.
+        let run = model.exampleRun
         model.startExample("NORMAL")
-        #expect(model.book.month.total.text == "96,000원" && model.events.isEmpty)
+        #expect(model.exampleRun == run + 1 && model.book.month.total.text == "96,000원" && model.events.isEmpty)
 
         await model.resumeLive()
         #expect(!model.isExample && model.phase == .ready && model.book == mine && model.events.isEmpty)

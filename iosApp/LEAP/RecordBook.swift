@@ -53,9 +53,7 @@ struct RecordBook: Equatable, Sendable {
     var bills = Category()
     /// 고정비를 지난달과 견준 값. 지난달 금액이 있는 예시에만 있다.
     var billTrend: BillTrend?
-    var plans: [PlanRow] = []
-    /// 입출금 화면의 카드. `plans`와 순서가 같다.
-    var monthPlans: [BankPlanRow] = []
+    var plans: [BankPlanRow] = []
     var planTotal = PlanTotal()
     var assets: [AssetRow] = []
     var assetTotal = AssetTotal()
@@ -139,17 +137,6 @@ struct BillTrend: Equatable, Sendable {
     let change: String
 }
 
-struct PlanRow: Identifiable, Equatable, Sendable {
-    let id: String
-    let title: String
-    /// 들어오는 돈은 +, 나가는 돈은 -를 붙인다.
-    let price: String
-    let note: String
-    /// 이번 달 거래를 직접 확인했다.
-    let isChecked: Bool
-    let mark: String
-}
-
 /// 입출금 화면의 일정 카드.
 struct BankPlanRow: Identifiable, Equatable, Sendable {
     let id: String
@@ -158,6 +145,7 @@ struct BankPlanRow: Identifiable, Equatable, Sendable {
     let price: String
     /// 이번 달의 날짜와 종류, 상태. "27일 · 적금 · 미확인"
     let note: String
+    /// 이번 달 거래를 직접 확인했다.
     let isChecked: Bool
     let mark: String
 }
@@ -232,8 +220,6 @@ struct RecordRow: Identifiable, Equatable, Sendable {
     let chip: String
     /// 목록에서 이름 아래에 적는 확인일과 결제처. "어제 · 직접 결제"
     let caption: String
-    /// 목록에서 이름 아래에 적는 설명.
-    let note: String
     let requested: String
     let due: String
     let checked: String?

@@ -66,7 +66,8 @@ class ExpenseInput(
     val onTrial = trial && !bill && !bundled
     /** 매달 같은 날이 아니라 날짜를 골라야 하는 결제. */
     val dated = !bundled && (every > 1 || onTrial)
-    private val first = if (!dated) null else if (next == shown && every == existing?.every) existing.first else next
+    // 체험을 새로 켰으면 예전 첫 결제일이 아니라 고른 날이 첫 결제일이다.
+    private val first = if (!dated) null else if (!onTrial && next == shown && every == existing?.every) existing.first else next
     private val amount = if (bundled) 0L else currency.parse(amountText)?.takeIf { it in 1..MAX_PRICE }
     val day = when {
         bundled -> 1
@@ -81,6 +82,14 @@ class ExpenseInput(
     }
     val dayProblem = if (dated || dayText.isEmpty() || day != null) null else "1일부터 31일 사이의 날짜를 입력해 주세요."
     val dateProblem = if (onTrial && next != null && next <= today) "체험이 끝나고 처음 결제되는 날은 내일 이후여야 해요." else null
+
+    /** 알림 스위치 아래에 적는 말. 알리는 날은 [Expense.warnsOn]이 정한다. */
+    val reminderNote = when {
+        onTrial && every >= 6 -> "첫 결제 이틀 전과 결제일 오전 9시 무렵에 알려드려요. 다음 갱신부터는 일주일 전에 알려드려요."
+        onTrial -> "첫 결제 이틀 전과 결제일 오전 9시 무렵에 알려드려요."
+        every >= 6 -> "결제 일주일 전과 결제일 오전 9시 무렵에 알려드려요."
+        else -> "결제 예정일 오전 9시 무렵에 알려드려요."
+    }
 
     /** "매월 5일 · 13,500원"처럼 저장할 내용을 한 줄로 보여 준다. */
     val summary = if (bundled || amount == null || day == null || dateProblem != null) null else {

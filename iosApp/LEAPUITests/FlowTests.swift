@@ -147,7 +147,8 @@ final class FlowTests: XCTestCase {
         app.swipeUp()
         tap("기록 삭제")
         app.alerts.buttons["삭제"].tap()
-        expect("지금 확인할 해지 기록이 없어요")
+        // 시작한 오늘 화면으로 돌아온다. 구독 화면에는 없는 글로 확인한다.
+        expect("구독 해지 안내")
     }
 
     func testAskingAQuestion() {

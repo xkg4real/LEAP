@@ -115,6 +115,14 @@ struct AssistantTests {
         conversation.ask(total, model)
         conversation.leave()
         #expect(conversation.welcome?.title == "추천 질문")
+        // 입력 화면만 보고 돌아왔으면 다음에 떠날 때 주제를 지운다.
+        conversation.start(model)
+        conversation.ask("넷플릭스 구독료 얼마야?", model)
+        conversation.keepTopic()
+        conversation.stay()
+        conversation.leave()
+        conversation.start(model)
+        #expect(conversation.welcome?.title == "추천 질문")
     }
 
     /// 제안에서 열면 자금 계획을 한 번만 스스로 묻고, 화면이 보여 줄 금액을 모두 넘긴다.

@@ -88,6 +88,8 @@ final class Reminders {
     private(set) var isEnabled: Bool
     /// 허용했는데도 예약하지 못했다.
     private(set) var hasFailed = false
+    /// 휴대폰이 알림을 허용할지 묻고 있다.
+    private(set) var isAsking = false
     /// 마지막으로 시작한 예약. 다음 예약은 이 일이 끝난 뒤에 한다.
     @ObservationIgnored private(set) var work: Task<Void, Never>?
     @ObservationIgnored private var isQueued = false
@@ -133,7 +135,9 @@ final class Reminders {
     func ask(_ model: LedgerModel) {
         guard !model.isExample else { return }
         enqueue { [self] in
+            isAsking = true
             await center.ask()
+            isAsking = false
             await update(model)
         }
     }
@@ -235,7 +239,10 @@ struct ReminderHost: ViewModifier {
             // 어제 열어 둔 화면이면 오늘 볼 것을 모른다. 날짜를 먼저 맞춘다.
             Task {
                 await model.reload()
+                // 입력 화면을 닫으며 띄운 말과 되돌리기는 화면을 옮겨도 남긴다.
+                let said = router.snack
                 router.follow(model.reminderTarget())
+                if let said, router.snack == nil { router.say(said.text, undo: said.undo) }
             }
         }
     }

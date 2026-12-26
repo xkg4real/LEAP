@@ -55,31 +55,6 @@ struct GoalsView: View {
     }
 }
 
-extension Set {
-    /// 하나가 들어 있는지. 스위치처럼 켜고 끌 때 쓴다.
-    fileprivate subscript(has item: Element) -> Bool {
-        get { contains(item) }
-        set { if newValue { insert(item) } else { remove(item) } }
-    }
-}
-
-/// 양 끝에 놓는 두 부분. 아주 큰 글자에서는 위아래로 놓아 앞의 글이 좁아지지 않게 한다.
-struct SplitRow<Leading: View, Trailing: View>: View {
-    @ViewBuilder let leading: Leading
-    @ViewBuilder let trailing: Trailing
-
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            leading.frame(maxWidth: .infinity, alignment: .leading)
-            trailing
-        }
-    }
-}
-
 private struct ExampleNote: View {
     @Environment(LedgerModel.self) private var model
 
@@ -235,6 +210,8 @@ struct GoalBar: View {
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.26), value: goal.progress)
                 .accessibilityHidden(true)
         }
+        // 단추 안의 글은 여러 줄이 되면 가운데로 모인다.
+        .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

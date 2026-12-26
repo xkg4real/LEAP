@@ -271,7 +271,7 @@ private struct LicenseList: View {
             VStack(spacing: 0) {
                 link("Pretendard", "서체 · SIL Open Font License 1.1")
                 link("Lucide", "아이콘 · ISC License")
-                link("Apache", "Kotlin · Apache License 2.0")
+                link("Apache", "라이브러리 · Apache License 2.0")
             }
         }
         .barTitle("오픈소스 라이선스")

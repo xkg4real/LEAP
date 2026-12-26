@@ -253,6 +253,7 @@ struct ValueRow: View {
                 amount
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 5)
         .accessibilityElement(children: .combine)
     }

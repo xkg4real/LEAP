@@ -57,11 +57,15 @@ final class FlowTests: XCTestCase {
 
         type("17000", into: "월 금액, 원")
         type("32", into: "매월 결제일, 일")
-        expect("1일부터 31일 사이의 날짜")
         XCTAssertFalse(save.isEnabled)
+        tap("완료")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        expect("1일부터 31일 사이의 날짜")
         shot("flow-day-problem")
-        // 다시 누르면 커서가 앞으로 갈 수 있어 그대로 이어서 적는다.
-        app.textFields["매월 결제일, 일"].firstMatch.typeText(XCUIKeyboardKey.delete.rawValue + "1")
+        // 가운데를 누르면 커서가 숫자 앞으로 가므로 오른쪽 끝을 누른다.
+        let day = app.textFields["매월 결제일, 일"].firstMatch
+        day.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        day.typeText(XCUIKeyboardKey.delete.rawValue + "1")
         expect("해당 날짜가 없는 달에는")
         save.tap()
         expect("17,000원")
@@ -113,7 +117,7 @@ final class FlowTests: XCTestCase {
 
     func testAskingAQuestion() {
         launch("-sample", "-screen", "assistant")
-        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@", "기록에 관해 물어보세요")).firstMatch
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@", "질문 입력")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         field.tap()
         field.typeText("넷플릭스 해지 방법 알려줘")

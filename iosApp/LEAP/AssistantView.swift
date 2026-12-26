@@ -26,7 +26,7 @@ struct AssistantView: View {
                     withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(count - 1, anchor: .top) }
                 }
             }
-            .safeAreaBar(edge: .bottom) { field }
+            .safeAreaInset(edge: .bottom, spacing: 0) { field }
             .navigationTitle("LEAP AI")
             .toolbar {
                 if !conversation.turns.isEmpty {
@@ -40,7 +40,7 @@ struct AssistantView: View {
 
     private var field: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField("기록에 관해 물어보세요", text: $question, axis: .vertical)
+            TextField("질문 입력", text: $question, axis: .vertical)
                 .lineLimit(1...4)
                 .focused($isAsking)
                 .submitLabel(.send)
@@ -60,9 +60,11 @@ struct AssistantView: View {
         }
         .padding(.leading, 16)
         .padding(.trailing, 4)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 22))
         .padding(.horizontal)
-        .padding(.bottom, 8)
+        .padding(.vertical, 8)
+        // 탭 막대 밑까지 칠해, 큰 글자에서도 답이 입력란 뒤로 비치지 않게 한다.
+        .background(Color(uiColor: .systemBackground))
     }
 
     private var typed: String { question.trimmingCharacters(in: .whitespacesAndNewlines) }

@@ -96,9 +96,12 @@ final class FlowTests: XCTestCase {
         expect("17,000원")
 
         tap(row: "넷플릭스")
+        // 가려져 있어도 누를 수 있다고 나와, 뒤가 아니라 앞의 저장 단추가 눌린다.
+        XCTAssertTrue(app.buttons["지출 삭제"].firstMatch.waitForExistence(timeout: 8))
+        app.swipeUp()
         tap("지출 삭제")
-        expect("실제 구독이나 자동이체는 유지돼요")
         shot("flow-delete")
+        expect("실제 구독이나 자동이체는 유지돼요")
         app.alerts.buttons["삭제"].tap()
         expect("등록한 정기지출이 없어요")
     }
@@ -144,6 +147,20 @@ final class FlowTests: XCTestCase {
         tap("닫기")
         tap("대화 지우기")
         expect("무엇이 궁금하세요?")
+    }
+
+    /// 긴 화면을 끝까지 밀면 마지막 단추가 떠 있는 탭 막대 위로 올라와야 한다.
+    func testLongScreensEndAboveTheTabBar() {
+        for (screen, last) in [("today", "해지 방법 찾기"), ("expenses", "정기지출 추가"), ("assets", "자산 추가")] {
+            launch("-sample", "-screen", screen)
+            let button = app.buttons[last].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 8), "\(screen)에 ‘\(last)’ 단추가 없어요")
+            for page in 1...3 {
+                app.swipeUp()
+                shot("flow-\(screen)-\(page)")
+            }
+            XCTAssertLessThan(button.frame.maxY, app.tabBars.firstMatch.frame.minY, "\(screen)의 마지막 단추가 가려져요")
+        }
     }
 
     /// 앱 전환 화면에 금액이 보이면 안 된다. 시스템이 찍은 그림이라 사진으로만 확인한다.

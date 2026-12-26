@@ -17,8 +17,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import io.github.xkg4real.leap.assistant.PrivateInput
 import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.entry.GoalInput
 import io.github.xkg4real.leap.followup.Stage
 import java.util.UUID
 
@@ -52,7 +52,7 @@ internal fun Goals(c: Concept) {
         Gap(12)
     }
     val reviews = s.records.filter { it.stage(s.today) == Stage.DUE || it.stage(s.today) == Stage.CHARGED }
-    val plans = s.bankPlans.filter { it.checkedMonth != s.currentMonth.toString() }
+    val plans = s.bankPlans.filterNot { it.confirmed(s.currentMonth) }
     if (c.route.id.isEmpty() && (reviews.isNotEmpty() || plans.isNotEmpty())) {
         Panel {
             Section("이번 달 확인할 일")
@@ -125,7 +125,7 @@ internal fun Goals(c: Concept) {
                     Gap(12)
                     Note("연결한 일정에서 직접 확인한 금액만 더해요. 다른 목표와 같은 일정을 공유할 수 있어요.")
                     for (plan in s.bankPlans.filter { it.id in goal.planIds }) {
-                        val checked = plan.checkedMonth == s.currentMonth.toString()
+                        val checked = plan.confirmed(s.currentMonth)
                         LineItem(plan.label, "${plan.kind.title} · ${bankWon(plan.amount)}",
                             if (checked) "확인 완료" else "미확인", icon = if (checked) "check" else "calendar") {
                             c.open(Page.BANK_FORM, "plan:${plan.id}")
@@ -219,15 +219,13 @@ internal fun GoalForm(c: Concept) {
     val saving = c.vm.saving
     val focus = LocalFocusManager.current
     val month = s.currentMonth
-    val start = existing?.start ?: month
-    val allowedMonths = month.monthsUntil(start.plusMonths(120))
     // Private drafts stay in memory, never in the activity saved-state bundle.
     val spoken = c.route.draft.goal.takeIf { existing == null }
     var title by remember(existing) { mutableStateOf(existing?.title ?: spoken?.title.orEmpty()) }
     var kind by remember(existing) { mutableStateOf(existing?.kind ?: GoalKind.COMBINED) }
     var input by remember(existing) { mutableStateOf((existing?.target ?: spoken?.target)?.toString().orEmpty()) }
     var duration by remember(existing, month) {
-        mutableStateOf((existing?.deadline ?: spoken?.deadline)?.let { (month.monthsUntil(it) + 1).coerceAtLeast(0).toString() } ?: "12")
+        mutableStateOf(GoalInput.shownMonths(existing?.deadline ?: spoken?.deadline, month))
     }
     var selected by remember(existing) {
         val initial = if (fromPlan) s.bankPlans.filter(GoalKind.COMBINED::accepts).map { it.id }.toSet()
@@ -236,10 +234,7 @@ internal fun GoalForm(c: Concept) {
     }
     var deleting by remember(existing) { mutableStateOf(false) }
     val count = kind == GoalKind.SUBSCRIPTION_CAP
-    val amount = input.toLongOrNull()?.takeIf { it in 1L..(if (count) 99L else 999_999_999_999L) }
-    val deadline = if (kind.cap) start else duration.toLongOrNull()?.takeIf { it in 1L..allowedMonths }
-        ?.let { month.plusMonths(it - 1) }?.takeIf { it >= start }
-    val hasSecret = PrivateInput.mayContainSecret(title)
+    val typed = GoalInput(kind, title, input, duration, existing, month)
     Title(if (existing == null) "목표 만들기" else "목표 수정")
     Gap(12)
     if (fromPlan) {
@@ -266,23 +261,23 @@ internal fun GoalForm(c: Concept) {
     } else Note(kind.label)
     Gap(12)
     OutlinedTextField(title, { if (it.length <= 24 && !it.any { ch -> ch.isISOControl() }) title = it },
-        modifier = Modifier.fillMaxWidth().testTag("goalTitle"), enabled = !saving, singleLine = true, isError = hasSecret,
+        modifier = Modifier.fillMaxWidth().testTag("goalTitle"), enabled = !saving, singleLine = true, isError = typed.titleProblem != null,
         label = { Text("목표 이름") }, placeholder = { Text(if (kind.cap) "이번 달 지출 관리" else "여행 자금") },
         shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
     Gap(6)
-    if (hasSecret) Note("번호와 이메일을 빼고 입력하세요.", color = danger) else Note("24자 이내로 입력하세요. 실명과 계좌번호는 빼 주세요.")
+    typed.titleProblem?.let { Note(it, color = danger) } ?: Note("24자 이내로 입력하세요. 실명과 계좌번호는 빼 주세요.")
     Gap(12)
     ExpenseNumber(if (kind.cap) "매월 상한" else "목표 금액", if (count) "개" else "원", "goalAmount", input, !saving,
         if (kind.cap) ImeAction.Done else ImeAction.Next,
-        if (input.isEmpty() || amount != null) null else if (count) "1~99개로 입력하세요." else "1~999,999,999,999원으로 입력하세요.",
+        typed.amountProblem,
     ) { if (it.length <= 12 && it.all { ch -> ch in '0'..'9' }) input = it }
     Gap(12)
     if (kind.cap) Note("매달 등록된 ${if (count) "구독 수" else "구독료와 고정비 합계"}를 기준으로 비교해요.")
     else {
         ExpenseNumber("이번 달 포함 남은 기간", "개월", "goalMonths", duration, !saving, ImeAction.Done,
-            if (deadline != null) null else "1~${allowedMonths}개월로 입력하세요.",
+            typed.monthsProblem,
         ) { if (it.length <= 3 && it.all { ch -> ch in '0'..'9' }) duration = it }
-        if (deadline != null) Note("${deadline.label()} 말까지", color = blue)
+        typed.until?.let { Note(it, color = blue) }
         Gap(20)
         Section("연결할 일정")
         Gap(8)
@@ -312,12 +307,11 @@ internal fun GoalForm(c: Concept) {
     Gap(24)
     FixedAction {
         Primary(if (existing == null) "목표 저장" else "수정 저장",
-            enabled = !saving && title.isNotBlank() && !hasSecret && amount != null && deadline != null) {
+            enabled = !saving && typed.ready) {
             focus.clearFocus()
-            val goalId = existing?.id ?: UUID.randomUUID().toString()
-            c.vm.saveGoal(Goal(goalId, title.trim(), kind,
-                amount ?: return@Primary, start, deadline ?: return@Primary, selected)) { undo ->
-                if (fromPlan) c.replace(Page.GOAL_REVIEW, goalId) else c.back()
+            val goal = typed.goal(UUID.randomUUID().toString(), selected) ?: return@Primary
+            c.vm.saveGoal(goal) { undo ->
+                if (fromPlan) c.replace(Page.GOAL_REVIEW, goal.id) else c.back()
                 c.feedback(if (existing == null) "목표를 만들었어요." else "목표를 수정했어요.", undo)
             }
         }

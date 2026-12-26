@@ -138,7 +138,7 @@ internal class LabAi(
             "보관" to "본인 계정에 적용되는 ${model.company}의 API 정책을 따라요. 개인정보를 넣지 말고 시험용 문장만 보내 주세요.",
         )
 
-        override val records get() = true
+        override val takesRecords get() = true
 
         override suspend fun route(question: String) = answer { ask(question).value }
         override suspend fun record(masked: String) = answer { this@LabAi.record(masked).value?.let(RouteResult::Records) }

@@ -1,17 +1,18 @@
 package io.github.xkg4real.leap.concept
 
 import androidx.compose.runtime.mutableStateOf
+import io.github.xkg4real.leap.assistant.AssetKind
+import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
-import io.github.xkg4real.leap.assistant.AssetKind
-import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
-import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.entry.ExpenseInput
 
 // Each navigation entry owns its draft. Keep only editable values, never a receipt, activity or Bundle.
 internal class FormDraft {
@@ -61,7 +62,7 @@ internal class ExpenseDraft(service: String, item: Expense?, payment: Payment?, 
     val included = mutableStateOf(item?.included == true && payment == null)
     val trial = mutableStateOf(item?.inTrial(today) ?: false)
     /** The date shown for [Expense.first]. Saving it unchanged keeps the original day, such as the 31st. */
-    val shown = item?.first?.let { item.nextCharge(LocalDate.ofEpochDay(today))?.toEpochDay() ?: it }
+    val shown = item?.let { ExpenseInput.shownDate(it, today) }
     val next = mutableStateOf(shown ?: payment?.day)
     val aliases = mutableStateOf(item?.aliases.orEmpty())
     val choosingCycle = mutableStateOf(false)

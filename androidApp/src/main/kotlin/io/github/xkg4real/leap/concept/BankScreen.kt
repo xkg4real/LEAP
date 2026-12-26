@@ -20,20 +20,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.DetectionAccess
 import io.github.xkg4real.leap.automation.*
+import io.github.xkg4real.leap.date.LocalDate
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-internal val BankKind.title get() = when (this) {
-    BankKind.SALARY -> "월급"
-    BankKind.SAVINGS -> "적금"
-    BankKind.CMA -> "CMA"
-    BankKind.TRANSFER -> "정기이체"
-    BankKind.DEPOSIT -> "기타 입금"
-    BankKind.WITHDRAWAL -> "기타 출금"
-}
 
 internal val BankKind.icon get() = when (this) {
     BankKind.SALARY, BankKind.DEPOSIT -> "income"
@@ -50,7 +42,7 @@ internal fun BankHome(c: Concept) {
     val plans = state.bankPlans
     if (plans.isEmpty() && c.vm.bankEvents.isEmpty()) return
     Panel(top = 6, bottom = 6) {
-        val remaining = plans.count { it.checkedMonth != state.currentMonth.toString() }
+        val remaining = plans.count { !it.confirmed(state.currentMonth) }
         val summary = if (plans.isEmpty()) "입출금 알림에서 매월 일정을 찾아보세요"
             else "${state.month}월 일정 ${plans.size}건 · 미확인 ${remaining}건"
         LineItem("월급과 정기이체", summary, icon = "bank", accent = true) { c.open(Page.BANK) }
@@ -105,7 +97,7 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                         Section(if (state.demo) "예시 입출금 알림" else when (access) {
                             DetectionAccess.FAILED -> "감지 기록 확인이 필요해요"
                             DetectionAccess.LOADING -> detectionSummary(c)
-                            DetectionAccess.PAUSED -> "입출금 감지가 꺼져 있어요"
+                            DetectionAccess.PAUSED, DetectionAccess.NONE -> "입출금 감지가 꺼져 있어요"
                             DetectionAccess.PERMISSION -> "알림 접근을 기다리고 있어요"
                             DetectionAccess.READY -> "선택한 앱 ${c.vm.journal.bankApps.size}개의 새 알림"
                         })
@@ -137,21 +129,15 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
         } else {
             item(key = "bank-overview") { BankOverview(c) { history = true } }
             items(plans, key = { "plan-${it.id}" }) { plan ->
-                val done = plan.checkedMonth == state.currentMonth.toString()
+                val done = plan.confirmed(state.currentMonth)
                 val day = plan.on(state.currentMonth)
-                val status = when {
-                    done -> "확인 완료"
-                    day < state.dayOfMonth -> "미확인"
-                    day == state.dayOfMonth -> "오늘"
-                    else -> "예정"
-                }
                 val hint = rows.firstOrNull {
                     it.similar?.id == plan.id && it.event.day >= state.currentMonth.atDay(1).toEpochDay()
                 }
                 Panel(top = 4, bottom = 4) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).testTag("bank-plan-${plan.id}")
                         .clickable(role = Role.Button) { c.open(Page.BANK_FORM, "plan:${plan.id}") }) {
-                        LineItem(plan.label, "${day}일 · ${plan.kind.title} · $status", bankWon(plan.amount), icon = plan.kind.icon,
+                        LineItem(plan.label, "${day}일 · ${plan.kind.title} · ${plan.status(LocalDate.ofEpochDay(state.today))}", bankWon(plan.amount), icon = plan.kind.icon,
                             valueColor = if (done) mint else ink)
                         if (!done && hint != null) {
                             Note("${date(hint.event.day, c.state.today)}에 비슷한 알림이 왔어요. 거래를 확인해 주세요.",
@@ -183,7 +169,7 @@ private fun BankOverview(c: Concept, openHistory: () -> Unit) {
             Gap(10)
             Note("월급일과 적금 납입일, CMA 이체일을 기록하세요. 허용한 앱의 입출금 알림에서도 일정을 찾을 수 있어요.")
         } else {
-            val checked = plans.count { it.checkedMonth == state.currentMonth.toString() }
+            val checked = plans.count { it.confirmed(state.currentMonth) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Section("${state.month}월 확인  $checked / ${plans.size}건", Modifier.weight(1f))
                 TextAction("일정 추가") { c.open(Page.BANK_FORM) }

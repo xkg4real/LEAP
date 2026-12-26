@@ -26,7 +26,7 @@ import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.*
 
-private fun ConceptUiState.past(item: Expense) = if (demo) item.day <= dayOfMonth else item.day < dayOfMonth
+private fun ConceptUiState.past(item: Expense) = item.past(LocalDate.ofEpochDay(today), demo)
 private val ConceptUiState.upcoming get() = thisMonth.filterNot { past(it) }.sortedBy { it.day }
 private val ConceptUiState.tracked get() = thisMonth.filterNot { it.fixed }.sortedBy { it.day }
 private fun Concept.openExpense(item: Expense) = open(
@@ -93,16 +93,12 @@ internal fun Home(c: Concept) {
         return
     }
     val linked = c.vm.signals.filter { it.reviewId != null }.associateBy { it.reviewId }
-    val due = state.records.filter { it.stage(state.today) == Stage.DUE || it.id in linked }
-        .sortedByDescending { it.dueDay }
-    val charged = state.records.filter { it.outcome == Outcome.CHARGED }
-    val next = state.upcoming.firstOrNull()
-    val upcomingReview = state.records.filter { it.stage(state.today) == Stage.UPCOMING && it.id !in linked }.minByOrNull { it.dueDay }
-    val urgent = due.isNotEmpty() || charged.isNotEmpty()
-    if (!urgent) IdeaPanel(c)
+    val board = TodayBoard(state, LocalDate.ofEpochDay(state.today), linked.keys.filterNotNull().toSet(), state.demo)
+    val (due, charged) = board.due to board.charged
+    if (!board.urgent) IdeaPanel(c)
     Panel {
-        when {
-            due.isNotEmpty() -> {
+        when (board.headline) {
+            Headline.DUE -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(buildAnnotatedString {
                         append("오늘 확인할 구독이\n")
@@ -123,12 +119,13 @@ internal fun Home(c: Concept) {
                     }
                 }
             }
-            charged.isNotEmpty() -> {
+            Headline.CHARGED -> {
                 Title("해지 신청 후 확인한 결제가\n${charged.size}건 있어요")
                 Gap(12)
                 charged.forEach { ReviewRow(c, it) }
             }
-            next != null -> {
+            Headline.NEXT -> {
+                val next = board.upcoming.first()
                 Title(when {
                     state.demo -> "다음 결제는 ${next.day}일이에요"
                     next.day == state.dayOfMonth -> "오늘 결제 예정이에요"
@@ -137,27 +134,27 @@ internal fun Home(c: Concept) {
                 Gap(8)
                 ExpenseRow(c, next)
             }
-            upcomingReview != null -> {
-                Title("다음 결제 확인일은\n${date(upcomingReview.dueDay, c.state.today)}이에요")
+            Headline.REVIEW -> board.nextReview?.let { record ->
+                Title("다음 결제 확인일은\n${date(record.dueDay, c.state.today)}이에요")
                 Gap(8)
-                ReviewRow(c, upcomingReview)
+                ReviewRow(c, record)
             }
-            !state.demo -> {
-                if (state.thisMonth.isEmpty() && state.activeExpenses.isNotEmpty()) {
-                    Title("이번 달에 나갈\n정기지출이 없어요")
-                    Gap(8)
-                    state.notThisMonth.take(3).forEach { OtherRow(c, it) }
-                } else if (state.activeExpenses.isNotEmpty()) {
-                    Title("이번 달 결제 예정일이\n모두 지났어요")
-                    Gap(10)
-                    Note("실제로 결제됐는지는 명세서에서 확인해 주세요.")
-                } else {
-                    Title("해지 기록 확인을 마쳤어요")
-                    Gap(12)
-                    LineItem("확인한 기록 보기", icon = "history") { c.showSubscriptions(records = true) }
-                }
+            Headline.NONE_THIS_MONTH -> {
+                Title("이번 달에 나갈\n정기지출이 없어요")
+                Gap(8)
+                state.notThisMonth.take(3).forEach { OtherRow(c, it) }
             }
-            else -> {
+            Headline.ALL_PASSED -> {
+                Title("이번 달 결제 예정일이\n모두 지났어요")
+                Gap(10)
+                Note("실제로 결제됐는지는 명세서에서 확인해 주세요.")
+            }
+            Headline.REVIEWED -> {
+                Title("해지 기록 확인을 마쳤어요")
+                Gap(12)
+                LineItem("확인한 기록 보기", icon = "history") { c.showSubscriptions(records = true) }
+            }
+            Headline.START, Headline.EXPLORE -> {
                 Title("어떤 구독을\n해지하고 싶나요?")
                 Gap(10)
                 Note("결제처별 해지 방법을 보고, 다음 결제일에 다시 청구됐는지 확인해 보세요.")
@@ -171,9 +168,9 @@ internal fun Home(c: Concept) {
             }
         }
     }
-    if (urgent || state.goals.isNotEmpty() || state.bankPlans.isNotEmpty() || c.vm.bankEvents.isNotEmpty()) {
+    if (board.urgent || state.goals.isNotEmpty() || state.bankPlans.isNotEmpty() || c.vm.bankEvents.isNotEmpty()) {
         Gap(12)
-        if (urgent) IdeaPanel(c)
+        if (board.urgent) IdeaPanel(c)
         GoalsPreview(c)
         BankHome(c)
     }
@@ -186,16 +183,15 @@ internal fun Home(c: Concept) {
             charged.forEach { ReviewRow(c, it) }
         }
     }
-    val later = if (due.isEmpty() && charged.isEmpty()) state.upcoming.drop(1) else state.upcoming
-    if (later.isNotEmpty()) {
+    if (board.later.isNotEmpty()) {
         Gap(12)
-        Schedule(c, if (state.demo) "앞으로 나갈 돈" else "남은 결제 일정", later)
+        Schedule(c, if (state.demo) "앞으로 나갈 돈" else "남은 결제 일정", board.later)
     }
-    if (upcomingReview != null && (next != null || due.isNotEmpty() || charged.isNotEmpty())) {
+    board.reviewLater?.let {
         Gap(12)
         Panel {
             Section("다음 명세서 확인")
-            ReviewRow(c, upcomingReview)
+            ReviewRow(c, it)
         }
     }
     if (!state.demo) {
@@ -218,23 +214,10 @@ internal fun Home(c: Concept) {
 @Composable
 private fun ReviewRow(c: Concept, record: FollowUp) {
     val state = c.state
-    val whenDue = when (record.dueDay) {
-        state.today -> "오늘"
-        state.today - 1 -> "어제"
-        else -> date(record.dueDay, c.state.today)
-    }
     val stage = record.stage(state.today)
     val recheck = stage == Stage.NO_CHARGE && c.vm.signals.any { it.reviewId == record.id }
-    val caption = when (stage) {
-        Stage.DUE -> "확인"
-        Stage.CHARGED -> "문의 초안"
-        Stage.UPCOMING -> "확인 예정"
-        Stage.NO_CHARGE -> if (recheck) "재확인" else "확인 당시 청구 없음"
-        Stage.RESOLVED -> "문의 해결"
-    }
-    val channel = if (record.channel == BillingChannel.WEB) "직접 결제" else record.channel.label
     CompositionLocalProvider(LocalMarkKey provides "review-${record.id}") {
-        LineItem(record.service.name, "$whenDue · $channel", caption, record.serviceId, accent = true,
+        LineItem(record.service.name, record.caption(state.today), if (recheck) "재확인" else stage.chip, record.serviceId, accent = true,
             valueColor = if (recheck) blue else stage.tone()) {
             c.open(Page.REVIEW, record.id)
         }
@@ -244,13 +227,11 @@ private fun ReviewRow(c: Concept, record: FollowUp) {
 @Composable
 private fun ExpenseRow(c: Concept, item: Expense, dayMarker: (@Composable () -> Unit)? = null) {
     val showDay = dayMarker == null
-    val past = c.state.past(item)
     val caption = buildList {
         if (showDay) add("${c.state.month}월 ${item.day}일")
         add(item.autoDebit?.takeIf { c.state.demo }?.let { "${it.label} 자동이체" } ?: when {
             !showDay -> if (item.fixed) "고정비" else "구독료"
-            past -> if (c.state.demo) "결제" else "일정 지남"
-            else -> "예정"
+            else -> item.status(LocalDate.ofEpochDay(c.state.today), c.state.demo)
         })
     }.joinToString(" · ")
     LineItem(item.title, caption, item.price, item.autoDebit?.id ?: item.service, leading = dayMarker) { c.openExpense(item) }
@@ -259,14 +240,7 @@ private fun ExpenseRow(c: Concept, item: Expense, dayMarker: (@Composable () -> 
 /** An item that is not charged this month. The caption says why and when it is. */
 @Composable
 internal fun OtherRow(c: Concept, item: Expense) {
-    val today = c.state.today
-    val next = item.nextCharge(LocalDate.ofEpochDay(today))?.toEpochDay()
-    LineItem(item.title, when {
-        item.included -> "다른 요금에 포함"
-        next == null -> "예정된 결제 없음"
-        item.inTrial(today) -> "무료 체험 중 · ${date(next, today)}부터 결제"
-        else -> "${cycleName(item.every)} · 다음 결제 ${date(next, today)}"
-    }, if (item.included) null else item.price, item.service) { c.openExpense(item) }
+    LineItem(item.title, item.absence(c.state.today), if (item.included) null else item.price, item.service) { c.openExpense(item) }
 }
 
 /** "월평균 12,300원". Shown only when a monthly total alone would mislead. */
@@ -553,10 +527,7 @@ internal fun Subscriptions(c: Concept) {
     val state = c.state
     val active = state.tracked.sortedByDescending { it.id == c.route.id }
     val others = state.notThisMonth.filterNot { it.fixed }
-    val reviewing = state.records.filter { record ->
-        record.outcome == Outcome.WAITING || record.outcome == Outcome.CHARGED ||
-            c.vm.signals.any { it.reviewId == record.id }
-    }
+    val reviewing = state.reviewing(c.vm.signals.mapNotNull { it.reviewId }.toSet())
     val complete = state.records - reviewing.toSet()
     // Animate the addition once. Restoring a filter or returning from a detail is not another debit.
     var added by rememberSaveable { mutableLongStateOf(active.find { it.id == c.route.id && it.currency == Currency.KRW }?.amount ?: 0L) }
@@ -677,9 +648,7 @@ internal fun SubscriptionDetail(c: Concept) {
 
 @Composable
 internal fun ActivityFeed(c: Concept) {
-    val records = c.state.records.filter { record ->
-        (record.remind && record.stage(c.state.today) == Stage.DUE) || c.vm.signals.any { it.reviewId == record.id }
-    }
+    val records = c.state.recordsToReview(c.state.today, c.vm.signals.mapNotNull { it.reviewId }.toSet())
     Gap(22)
     Title("결제 알림")
     Gap(14)
@@ -737,7 +706,7 @@ internal fun ActivityFeed(c: Concept) {
         Section("해지 후 결제 확인")
         Gap(8)
         if (records.isEmpty()) Note("지금 확인할 해지 기록이 없어요.")
-        else records.forReview(c.state.today).forEach { ReviewRow(c, it) }
+        else records.forEach { ReviewRow(c, it) }
         Gap(22)
         Rule()
         Gap(20)

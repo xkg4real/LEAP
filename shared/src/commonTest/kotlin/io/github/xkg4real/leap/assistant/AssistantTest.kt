@@ -204,7 +204,7 @@ class AssistantTest {
     }
 
     @Test fun savingsWithoutAnyRecordOffersRegistrationInsteadOfADetectionWarning() {
-        for (access in DetectionAccess.entries - DetectionAccess.FAILED - DetectionAccess.LOADING) {
+        for (access in DetectionAccess.entries - DetectionAccess.FAILED - DetectionAccess.LOADING - DetectionAccess.NONE) {
             val reply = Assistant(emptyList(), today, emptyList(), demo = false, access = access).answer("지출을 줄이려면?")
             assertEquals("아직 살펴볼 지출이 없어요", reply.title)
             assertTrue(reply.detail.contains("결제 자동 감지"))

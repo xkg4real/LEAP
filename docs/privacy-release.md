@@ -70,7 +70,7 @@ Play의 대상 연령은 13~15세, 16~17세, 18세 이상으로 나뉘어 만 14
 |---|---|
 | 인터넷 권한 없음 | [AndroidManifest.xml](../androidApp/src/main/AndroidManifest.xml)에서 제거하고 [ci.yml](../.github/workflows/ci.yml)에서 최종 APK를 검사합니다. 0.9.3 Preview APK에서 확인한 권한은 알림 표시와 부팅 완료 수신뿐이며, 나머지 하나는 앱 내부용입니다. |
 | 고르지 않은 앱의 알림은 내용을 읽지 않음 | `PaymentListener.onNotificationPosted`와 `PaymentIntake.accept`가 앱 이름과 선택 여부를 먼저 확인합니다. |
-| 저장 항목 | `DetectionStore.encode`, `FollowUpStore.encode`, `PlanningJson.kt` |
+| 저장 항목 | `DetectionStore.encode`, 공용 코어의 `LedgerFormat.encode` |
 | 90일, 500건, 석 달 | `DetectionState.retained`. 새 알림을 처리할 때와 앱에서 기록을 불러올 때 실행합니다. 정해진 시각에 지우는 작업은 없으므로 “90일 뒤 자동 삭제”라고 쓰면 안 됩니다. |
 | 일반 결제처는 처음에 꺼짐 | `DetectionState.includeShops`의 기본값 `false` |
 | 암호화 | 두 저장소 모두 Android Keystore의 AES-256 키와 GCM을 씁니다. 알림 설정, 공간 배치, 화면 모드는 `SharedPreferences`에 있으며 암호화하지 않습니다. |
@@ -118,6 +118,23 @@ Play의 대상 연령은 13~15세, 16~17세, 18세 이상으로 나뉘어 만 14
 감지가 켜진 상태에서 일반 결제처 기록을 켜거나 입출금 앱 또는 결제 앱을 처음 추가할 때도 같은 화면을 엽니다. 이미 동의한 종류에 앱만 더하거나 범위를 줄일 때는 묻지 않습니다. 동의 여부를 따로 저장하지 않으며, 0.9.2 이하에서 켜 둔 감지는 유지됩니다. Play로 처음 배포하는 앱에는 이전 설정이 없으므로 모든 이용자가 동의 화면을 거칩니다.
 
 Play의 심사 결과는 아직 확인하지 않았습니다.
+
+## 아이폰 앱의 방침
+
+아이폰은 다른 앱의 알림을 읽지 않고 저장 방식도 달라, [별도 초안](../iosApp/LEAP/privacy-policy.md)을 앱에 넣었습니다. 법률 확인 전이며 App Store에 올리지 않았습니다.
+
+| 방침의 내용 | 근거 |
+|---|---|
+| 앱이 따로 암호화하지 않고 iOS 파일 보호를 씀 | `LedgerFile`의 `.complete` 등급. 시뮬레이터로는 확인할 수 없어 실제 아이폰에서 확인해야 합니다. |
+| iCloud와 컴퓨터 백업에서 제외 | `LedgerFile`의 `isExcludedFromBackup`. 화면 모드, 공간 배치, 알림 설정은 `UserDefaults`에 있어 백업에 들어갈 수 있습니다. |
+| 통신하지 않음 | iOS에는 인터넷 권한이 없어 권한으로 보여 줄 수 없습니다. 네트워크 코드를 넣지 않고 **앱 개인정보 보호 리포트**로 확인합니다. |
+| 모든 기록 지우기 | `LedgerModel.eraseEverything`이 기록 파일과 설정, 예약한 알림을 지웁니다. 앱은 닫지 않습니다. |
+
+올리기 전에 할 일은 다음과 같습니다.
+
+- 방침의 빈칸을 채웁니다. 안드로이드와 겹치는 연락처와 날짜 말고 **Apple에서 받는 정보**가 더 있습니다. 배포 방식을 정한 뒤 적습니다.
+- [안드로이드 방침](privacy-policy.md)의 적용 범위는 “LEAP”입니다. 두 방침이 함께 공개되면 아이폰에도 적용되는 것처럼 읽히므로 안드로이드 앱으로 좁힐지 정합니다.
+- `PrivacyInfo.xcprivacy`에 `UserDefaults`를 쓰는 이유를 적습니다. App Store에 올릴 때 필요합니다.
 
 ## 외부 AI를 넣는 1.0의 방침
 

@@ -109,7 +109,7 @@ internal fun Assistant.adviceReply(asked: String): ConversationReply? {
     val more = if (advice.size > 3) "\n오늘 화면에서 나머지 ${advice.size - 3}건도 볼 수 있어요." else ""
     val link = first.firstOrNull()?.let { AssistantLink.Suggestion(it.id, it.title) }
     if (!status) return ConversationReply(if (first.isEmpty()) Reply("지금 급하게 챙길 일은 없어요",
-        "등록한 결제일, 만기, 일정과 감지한 결제를 살펴봤어요. 기록이 늘어나면 더 자세히 알려드려요.", usesDetection = true)
+        "등록한 결제일, 만기, ${if (access == DetectionAccess.NONE) "일정을" else "일정과 감지한 결제를"} 살펴봤어요. 기록이 늘어나면 더 자세히 알려드려요.", usesDetection = true)
     else Reply(first.first().title + if (first.size > 1) "부터 살펴보세요" else "", lines.joinToString("\n\n") + more, link, usesDetection = true), null)
     val facts = overview()
     if (facts.isEmpty() && first.isEmpty()) return ConversationReply(Reply("아직 살펴볼 기록이 없어요",
@@ -206,6 +206,8 @@ internal fun Assistant.nearby(asked: String): List<String> {
     val bill = fixedBills.keys.singleOrNull { it in text }
     val dear = text.includes("비싸", "비싼", "부담", "아까", "줄이", "줄여", "아끼")
     val own = names.items.firstOrNull { it in text }?.let { key -> names.mentioned(key).names.singleOrNull() }
+    // 지난달과의 비교는 결제 알림을 읽을 때만 답한다.
+    fun compared(question: String) = question.takeIf { access != DetectionAccess.NONE }
     return when {
         service != null && dear -> listOf("$service 줄이는 방법", "$service 해지 방법 알려줘", "$service 구독료 얼마야?")
         service != null -> listOf("$service 구독료 얼마야?", "$service 결제일 언제야?", "$service 해지 방법 알려줘")
@@ -217,10 +219,10 @@ internal fun Assistant.nearby(asked: String): List<String> {
         text.includes("적금", "저축", "저금", "cma") -> listOf("적금 납입일 알려줘", PLAN_QUESTION)
         text.includes("예금", "자산", "재산", "대출", "투자", "주식", "통장", "잔액", "현금") -> listOf(ASSET_QUESTION, ASSET_CHANGE_QUESTION)
         "목표" in text -> listOf("목표 진행 상황 보여줘")
-        "고정비" in text -> listOf("이번 달 고정비 얼마야?", "고정비 지난달이랑 비교해줘")
+        "고정비" in text -> listOfNotNull("이번 달 고정비 얼마야?", compared("고정비 지난달이랑 비교해줘"))
         text.includes("구독") -> listOf("이번 달 구독료 얼마야?", "지출을 줄이려면?", "해지 방법 알려줘")
         text.includes("이체", "입금", "출금") -> listOf(BANK_QUESTION)
-        text.includes("결제", "지출", "소비", "썼", "쓴", "돈", "카드", "나가") -> listOf("이번 달 정기지출 얼마야?", COMPARE_QUESTION, "다음 결제는 언제야?")
+        text.includes("결제", "지출", "소비", "썼", "쓴", "돈", "카드", "나가") -> listOfNotNull("이번 달 정기지출 얼마야?", compared(COMPARE_QUESTION), "다음 결제는 언제야?")
         else -> listOf(STATUS_QUESTION, FIRST_QUESTION)
     }
 }

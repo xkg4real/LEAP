@@ -83,14 +83,14 @@ internal fun assetReply(
         // Without a record or an explicit balance word, let the other answers have the question.
         if (!asksBalance && (selected.isEmpty() || ownItems)) continue
         if (selected.isEmpty()) return Reply("기록한 ${kind.label} 금액이 없어요",
-            "자산 공간에 금액을 적어 두면 합계와 변화를 알려드려요. 계좌 잔액은 자동으로 읽지 않아요.", AssistantLink.Assets)
+            "자산에 금액을 적어 두면 합계와 변화를 알려드려요. 계좌 잔액은 자동으로 읽지 않아요.", AssistantLink.Assets)
         return heldReply(kind.label, selected, today)
     }
     return null
 }
 
 private val noAssets = Reply("기록한 자산이 없어요",
-    "자산 공간에 예금, 적금, 투자, 대출 금액을 직접 적으면 합계와 변화를 알려드려요. 계좌 잔액은 자동으로 읽지 않아요.", AssistantLink.Assets)
+    "자산에 예금, 적금, 투자, 대출 금액을 직접 적으면 합계와 변화를 알려드려요. 계좌 잔액은 자동으로 읽지 않아요.", AssistantLink.Assets)
 
 private fun lines(items: List<AssetBalance>) = items.sortedByDescending { it.amount }.let { sorted ->
     sorted.take(5).joinToString("\n") { "${it.name} · ${won(it.amount)}" } + if (sorted.size > 5) "\n외 ${sorted.size - 5}개" else ""

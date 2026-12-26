@@ -1,0 +1,140 @@
+#if DEBUG
+import Foundation
+
+/// 화면을 찍거나 UI 시험을 할 때만 쓰는 시작 방법. 배포 빌드에는 들어가지 않는다.
+///
+/// `-empty`는 빈 임시 폴더로 시작한다. `-sample`은 거기에 지어낸 기록을 저장한다. 둘 다 실제 기록 파일은 열지 않는다.
+/// `-broken`은 읽을 수 없는 기록 파일로 시작한다. `-example <이름>`은 그 예시를, `-screen <이름>`은 그 화면을 연다.
+@MainActor
+enum DebugStart {
+    private static let tripSpace = "trip"
+
+    private static func has(_ argument: String) -> Bool { ProcessInfo.processInfo.arguments.contains(argument) }
+    static var usesTemporaryFile: Bool { has("-sample") || has("-empty") || has("-broken") }
+
+    static func temporaryFile() -> LedgerFile {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        if has("-broken") {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? Data("{".utf8).write(to: folder.appending(path: LedgerFile.name))
+        }
+        return LedgerFile(folder: folder)
+    }
+
+    /// 대화 화면이 처음에 스스로 물을 말.
+    static var firstQuestion: String?
+
+    static func prepare(_ model: LedgerModel, _ router: Router) async {
+        if has("-sample") { await fill(model) }
+        if let example = UserDefaults.standard.string(forKey: "example") { model.startExample(example) }
+        switch UserDefaults.standard.string(forKey: "screen") {
+        case "spaces", "space-edit": router.tab = .spaces
+        case "custom-space": open(.customSpace(tripSpace), in: .spaces, router)
+        case "goals": router.tab = .goals
+        case "more": router.tab = .more
+        case "assistant": router.tab = .assistant
+        case "answer":
+            firstQuestion = "이번 달 정기지출 얼마야?"
+            router.tab = .assistant
+        case "record":
+            firstQuestion = "티빙 9,500원 매달 3일"
+            router.tab = .assistant
+        case "plan-answer": router.open(.openPlan)
+        case "month": router.open(.month)
+        case "subscriptions": router.showSubscriptions(records: false)
+        case "cancellations": router.showSubscriptions(records: true)
+        case "fixed": open(.fixed, in: .spaces, router)
+        case "bank": open(.bank, in: .spaces, router)
+        case "assets": open(.space("asset"), in: .spaces, router)
+        case "expenses": open(.space("expense"), in: .spaces, router)
+        case "savings": open(.space("savings"), in: .spaces, router)
+        case "notices": router.open(.notices)
+        case "review-due": show(.due, model, router)
+        case "review-charged": show(.charged, model, router)
+        case "add-expense": router.sheet = .expense(nil)
+        case "calm-today": for id in model.book.records.map(\.id) { _ = await model.deleteRecord(id) }
+        case "licenses": open(.licenses, in: .more, router)
+        case "reminders": open(.reminders, in: .more, router)
+        case "log": open(.log, in: .more, router)
+        case "scenarios": open(.scenarios, in: .more, router)
+        case "data": open(.data, in: .more, router)
+        case "privacy": open(.privacy, in: .more, router)
+        case "policy": open(.policy, in: .more, router)
+        case "perks": open(.perks, in: .more, router)
+        case "benefit": open(.benefit, in: .more, router)
+        case "subscription": open(.subscription("youtube"), in: .spaces, router)
+        case "bill": open(.bill("power"), in: .spaces, router)
+        case "backup": router.sheet = .backup
+        case "restore": router.sheet = .restore
+        case "edit-expense": router.sheet = .expense("netflix")
+        case "edit-plan": router.sheet = .plan(model.book.plans.first?.id)
+        case "add-plan": router.sheet = .plan(nil)
+        case "edit-asset": router.sheet = .asset(model.book.assets.first?.id)
+        case "goal": router.sheet = .goal(nil)
+        case "goal-review":
+            guard let goal = model.book.goals.goals.first else { return }
+            open(.goal(goal.id), in: .goals, router)
+        case "task": router.sheet = .task(.new)
+        case "tasks": open(.tasks(nil), in: .goals, router)
+        case "space-form": router.sheet = .customSpace(nil)
+        case "save-plan": router.sheet = .savePlan(.any)
+        case "follow-up": router.sheet = model.book.records.first { $0.stage == .due }.map { .followUp($0.id) }
+        case "cancel": router.sheet = .cancel(CancelService.all.first)
+        case "guide":
+            guard let service = CancelService.all.first, let route = service.routes.first else { return }
+            router.open(.guide(service, route))
+        default: break
+        }
+    }
+
+    private static func open(_ screen: Screen, in tab: AppTab, _ router: Router) {
+        router.tab = tab
+        router.open(screen)
+    }
+
+    private static func show(_ stage: RecordRow.Stage, _ model: LedgerModel, _ router: Router) {
+        guard let record = model.book.records.first(where: { $0.stage == stage }) else { return }
+        router.open(.record(record.id))
+    }
+
+    private static func fill(_ model: LedgerModel) async {
+        let today = model.today
+        var problems: [String?] = []
+        for expense in [
+            ExpenseDraft(service: "netflix", amount: "17000", day: "28"),
+            ExpenseDraft(service: "mobile", amount: "55000", day: "31"),
+            ExpenseDraft(service: "claude", currency: "USD", amount: "20.00", day: "30"),
+            ExpenseDraft(service: "spotify", amount: "11990", day: "12"),
+            ExpenseDraft(service: "youtube", cycle: 0),
+            ExpenseDraft(service: "custom", name: "새봄헬스", amount: "360000", cycle: 12, next: today + 5),
+        ] { problems.append(await model.save(expense)) }
+        problems.append(await model.save(PlanDraft(kind: "SALARY", amount: "3000000", day: "25", isChecked: true)))
+        problems.append(await model.save(PlanDraft(kind: "SAVINGS", label: "여행 적금", amount: "300000", day: "27")))
+        for asset in [
+            AssetDraft(kind: "DEPOSIT", name: "비상금 통장", amount: "9400000"),
+            AssetDraft(kind: "SAVINGS", name: "여행 적금", amount: "2100000", hasMaturity: true, maturity: today + 6),
+            AssetDraft(kind: "INVEST", name: "연금저축", amount: "3600000"),
+            AssetDraft(kind: "LOAN", name: "학자금대출", amount: "8000000"),
+        ] { problems.append(await model.save(asset, on: today - 62)) }
+        for (name, amount, days) in [("비상금 통장", "9800000", 31), ("비상금 통장", "10000000", 0), ("여행 적금", "2400000", 0), ("학자금대출", "7500000", 0)] {
+            guard let id = model.book.assets.first(where: { $0.name == name })?.id, var draft = model.assetDraft(id) else { continue }
+            draft.amount = amount
+            problems.append(await model.save(draft, on: today - Int64(days)))
+        }
+        problems.append(await model.save(FollowUpDraft(service: "netflix", channel: "WEB", requested: today - 12, due: today - 1)))
+        problems.append(await model.save(FollowUpDraft(service: "spotify", channel: "WEB", requested: today - 40, due: today - 20)))
+        if let record = model.book.records.first(where: { $0.service.id == "spotify" }) {
+            problems.append(await model.review(record.id, .charged))
+        }
+        let plans = Set(model.book.plans.filter { $0.title == "여행 적금" }.map(\.id))
+        let goal = await model.save(GoalDraft(title: "가족 여행", amount: "1250000", months: "4", plans: plans))
+        problems.append(goal.problem)
+        problems.append(await model.save(TaskDraft(title: "가족 여행 점검", due: today, isMonthly: true, goalID: goal.id)))
+        problems.append(await model.save(SpaceDraft(title: "가족 여행", goals: Set([goal.id].compactMap(\.self)), plans: plans), newID: tripSpace))
+        guard let plan = model.savePlanDraft(.space(tripSpace)) else { preconditionFailure("자금 계획을 계산하지 못했어요.") }
+        problems.append(await model.save(plan, newID: tripSpace))
+        // 예시가 조용히 빠지면 빈 화면을 찍고도 모르므로 멈춘다.
+        precondition(problems.allSatisfy { $0 == nil }, "예시를 저장하지 못했어요: \(problems.compactMap(\.self))")
+    }
+}
+#endif

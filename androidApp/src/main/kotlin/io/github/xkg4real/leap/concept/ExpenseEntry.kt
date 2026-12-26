@@ -26,17 +26,13 @@ import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
-import io.github.xkg4real.leap.followup.subscriptionServices
+import io.github.xkg4real.leap.entry.ExpenseInput
+import io.github.xkg4real.leap.entry.expenseOptions
+import io.github.xkg4real.leap.entry.searchExpenseOptions
 import kotlinx.coroutines.launch
 import java.util.UUID
 
 private data class ExpenseOption(val service: String, val name: String, val fixed: Boolean = false)
-
-private val expenseOptions = subscriptionServices.map { ExpenseOption(it.id, it.name) } + listOf(
-    ExpenseOption("mobile", "통신비", fixed = true),
-    ExpenseOption("power", "전기요금", fixed = true),
-    ExpenseOption("insurance", "보험료", fixed = true),
-)
 
 @Composable
 internal fun ExpenseEntry(c: Concept) {
@@ -82,38 +78,16 @@ internal fun ExpenseEntry(c: Concept) {
     var aliases by draft.aliases
     var choosingCycle by draft.choosingCycle
 
-    val custom = service == CUSTOM_SERVICE
+    val input = ExpenseInput(service, name, label, fixed, currency, amountText, dayText, every, included, trial, next, draft.shown,
+        existing, c.state.expenses, c.state.today)
+    val custom = input.custom
     val choice = expenseOptions.find { it.service == service }
-    val others = c.state.expenses.filterNot { it.id == existing?.id }
-    val sameService = !custom && others.any { it.service == service }
-    val title = (if (custom) name.trim() else choice?.name ?: existing?.name).orEmpty()
-    val tag = label.trim()
-    val fullTitle = if (tag.isEmpty()) title else "$title · $tag"
-    val nameProblem = when {
-        !custom || name.isEmpty() -> null
-        !Expense.validName(title, MAX_NAME) -> "${MAX_NAME}자 이내로 입력해 주세요. 계좌나 카드번호는 적지 마세요."
-        others.any { it.title == fullTitle } -> "같은 이름의 정기지출이 있어요."
-        else -> null
-    }
-    val labelProblem = when {
-        tag.isNotEmpty() && !Expense.validName(tag, 12) -> "12자 이내로 입력해 주세요. 계좌나 카드번호는 적지 마세요."
-        !custom && title.isNotEmpty() && others.any { it.title == fullTitle } ->
-            if (tag.isEmpty()) "이미 등록한 서비스예요. 구분할 이름을 붙여 주세요." else "같은 이름의 정기지출이 있어요."
-        else -> null
-    }
-    val bill = if (custom) fixed else choice?.fixed ?: fixed
-    val bundled = included && !bill
-    val onTrial = trial && !bill && !bundled
-    val dated = !bundled && (every > 1 || onTrial)
-    // Keep the original first charge when nothing about the schedule changed.
-    val first = if (!dated) null else if (next == draft.shown && every == existing?.every) existing.first else next
-    val amount = if (bundled) 0L else currency.parse(amountText)?.takeIf { it in 1..MAX_PRICE }
-    val day = when {
-        bundled -> 1
-        dated -> first?.let { LocalDate.ofEpochDay(it).dayOfMonth }
-        else -> dayText.toIntOrNull()?.takeIf { it in 1..31 }
-    }
-    val trialProblem = if (onTrial && (next ?: Long.MAX_VALUE) <= c.state.today) "체험이 끝나고 처음 결제되는 날은 내일 이후여야 해요." else null
+    val title = input.title
+    val fullTitle = input.fullTitle
+    val bill = input.bill
+    val bundled = input.bundled
+    val onTrial = input.onTrial
+    val dated = input.dated
 
     Title(if (existing == null) "매달 나가는 돈을 기록해요" else "금액과 결제일을 수정해요")
     Gap(8)
@@ -153,14 +127,14 @@ internal fun ExpenseEntry(c: Concept) {
     }
     if (custom) {
         Gap(18)
-        ExpenseField("이름", "expenseName", name, !saving, nameProblem) { name = it }
+        ExpenseField("이름", "expenseName", name, !saving, input.nameProblem) { name = it }
         ToggleRow("고정비로 분류", "월세나 관리비처럼 구독이 아닌 지출이면 켜세요.", fixed) {
             focus.clearFocus()
             fixed = it
         }
-    } else if (sameService || label.isNotEmpty()) {
+    } else if (input.sameService || label.isNotEmpty()) {
         Gap(18)
-        ExpenseField("구분 이름", "expenseLabel", label, !saving, labelProblem, "예: 부모님 계정") { label = it }
+        ExpenseField("구분 이름", "expenseLabel", label, !saving, input.labelProblem, "예: 부모님 계정") { label = it }
     }
     Gap(12)
     LineItem("결제 주기", if (bundled) "따로 내지 않음" else cycleName(every), value = "변경") {
@@ -182,9 +156,7 @@ internal fun ExpenseEntry(c: Concept) {
         Gap(6)
         ExpenseNumber(
             if (every == 1) "월 금액" else "한 번에 내는 금액", if (currency == Currency.KRW) "원" else currency.name, "expenseAmount", amountText, !saving, ImeAction.Next,
-            if (amountText.isEmpty() || amount != null) null
-            else if (currency == Currency.KRW) "1원부터 1억 원까지 숫자로 입력해 주세요."
-            else if (currency.digits == 0) "숫자로 입력해 주세요." else "20.00처럼 소수점 둘째 자리까지 입력해 주세요.",
+            input.amountProblem,
             decimal = currency.digits > 0,
         ) { amountText = it }
         if (!bill) {
@@ -197,28 +169,27 @@ internal fun ExpenseEntry(c: Concept) {
         if (dated) {
             Gap(8)
             DateField(if (onTrial) "첫 결제일" else "결제일", next, c.state.today) { if (!saving) next = it }
-            if (trialProblem != null) Note(trialProblem, color = danger)
+            val problem = input.dateProblem
+            if (problem != null) Note(problem, color = danger)
             else Note(if (onTrial) "체험이 끝나고 처음 결제되는 날을 고르세요. 가입 확인 메일이나 결제처의 구독 관리에서 볼 수 있어요."
                 else "지난 결제일이나 다음 결제일을 고르세요.")
         } else {
             Gap(16)
             ExpenseNumber(
                 "결제일", "일", "expenseDay", dayText, !saving, ImeAction.Done,
-                if (dayText.isNotEmpty() && day == null) "1일부터 31일 사이의 날짜를 입력해 주세요." else null,
+                input.dayProblem,
             ) { dayText = it }
         }
         Gap(12)
-        if (amount != null && day != null && trialProblem == null) {
-            val month = first?.let { LocalDate.ofEpochDay(it).monthValue }
-            val rhythm = if (every == 12) "매년 ${month}월 ${day}일" else "${cycleName(every)} ${day}일"
-            Note(listOfNotNull(if (onTrial) "${month}월 ${day}일 첫 결제" else null, rhythm, currency.format(amount),
-                if (every > 1) "월평균 ${currency.format((amount + every / 2) / every)}" else null).joinToString(" · "), color = blue)
+        val summary = input.summary
+        if (summary != null) {
+            Note(summary, color = blue)
             if (currency != Currency.KRW) {
                 Gap(6)
                 Note("환율을 조회하지 않아요. 원화 합계와 나란히 표시해요.")
             }
         }
-        if (day != null && day >= 29) {
+        if ((input.day ?: 0) >= 29) {
             Gap(6)
             Note("해당 날짜가 없는 달에는 그달 마지막 날로 표시해요.")
         }
@@ -232,10 +203,7 @@ internal fun ExpenseEntry(c: Concept) {
     }
     if (!c.state.demo && !bundled && (!inactive || resume)) ToggleRow(if (dated) "결제 전 알림" else "매월 결제일 알림", when {
         remind && !c.state.reminders -> "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요."
-        onTrial && every >= 6 -> "첫 결제 이틀 전과 결제일 오전 9시 무렵에 알려드려요. 다음 갱신부터는 일주일 전에 알려드려요."
-        onTrial -> "첫 결제 이틀 전과 결제일 오전 9시 무렵에 알려드려요."
-        every >= 6 -> "결제 일주일 전과 결제일 오전 9시 무렵에 알려드려요."
-        else -> "결제 예정일 오전 9시 무렵에 알려드려요."
+        else -> input.reminderNote
     }, remind) {
         focus.clearFocus()
         remind = it
@@ -262,20 +230,12 @@ internal fun ExpenseEntry(c: Concept) {
         }
     }
     Gap(24)
-    val ready = title.isNotEmpty() && nameProblem == null && labelProblem == null &&
-        amount != null && day != null && trialProblem == null && (!inactive || resume)
+    val ready = input.ready && (!inactive || resume)
     FixedAction {
         Primary(if (existing == null) "지출 저장" else "수정 저장", enabled = !saving && ready) {
-            if (!ready || amount == null || day == null || c.vm.saving) return@Primary
+            if (!ready || c.vm.saving) return@Primary
             focus.clearFocus()
-            val id = existing?.id ?: c.state.newExpenseId(service)
-            // 말일 보정은 표시할 달에만 적용한다. 등록한 일자는 그대로 보존한다.
-            val expense = Expense(
-                id, title, amount, day, fixed = bill, remind = remind && !bundled,
-                excludedFrom = if (resume) null else excluded, service = service, label = tag,
-                currency = if (bundled) Currency.KRW else currency, merchant = if (custom) draft.merchant else "",
-                every = if (bundled) 1 else every, first = first, trial = onTrial, aliases = aliases,
-            )
+            val expense = input.expense(UUID.randomUUID().toString(), remind, if (resume) null else excluded, draft.merchant, aliases) ?: return@Primary
             c.vm.saveExpense(expense) {
                 c.back()
                 if (resume) c.feedback("$fullTitle 일정을 다시 포함했어요.")
@@ -395,10 +355,7 @@ private fun ExpenseChooser(
             OutlinedTextField(query, { query = it.take(40) }, singleLine = true,
                 label = { Text("서비스 이름 검색") }, modifier = Modifier.fillMaxWidth().testTag("service-search"))
             val typed = query.trim()
-            val matches = expenseOptions.filter { item ->
-                item.name.contains(typed, ignoreCase = true) || subscriptionServices.find { it.id == item.service }
-                    ?.aliases?.any { it.contains(typed, ignoreCase = true) } == true
-            }
+            val matches = searchExpenseOptions(typed)
             Gap(12)
             if (matches.isEmpty()) Note("일치하는 항목이 없어요.")
             LineItem(if (matches.isEmpty()) "‘$typed’ 직접 입력" else "직접 입력", "목록에 없는 구독이나 고정비", icon = "receipt", accent = true) {

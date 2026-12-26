@@ -1,12 +1,10 @@
 package io.github.xkg4real.leap.concept
 
-import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.assistant.Recorded
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import io.github.xkg4real.leap.automation.DetectionState
-import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.Contract
@@ -28,23 +26,33 @@ import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
+import io.github.xkg4real.leap.followup.LedgerProblem
+import io.github.xkg4real.leap.followup.LedgerView
 import io.github.xkg4real.leap.followup.Reminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
-import io.github.xkg4real.leap.followup.Stage
+import io.github.xkg4real.leap.followup.withBankPlan
+import io.github.xkg4real.leap.followup.withExpense
+import io.github.xkg4real.leap.followup.withHolding
+import io.github.xkg4real.leap.followup.withRecord
+import io.github.xkg4real.leap.followup.withoutBankPlan
+import io.github.xkg4real.leap.followup.withoutTask
+import io.github.xkg4real.leap.followup.withoutSpace
+import io.github.xkg4real.leap.followup.withoutGoal
+import io.github.xkg4real.leap.followup.withTask
+import io.github.xkg4real.leap.followup.withSpace
+import io.github.xkg4real.leap.followup.withGoal
+import io.github.xkg4real.leap.followup.pausingIdea
+import io.github.xkg4real.leap.followup.recording
+import io.github.xkg4real.leap.followup.recordEvent
 import java.time.ZoneId
 import java.time.ZonedDateTime
-
-internal enum class Scenario(val label: String) {
-    FIRST("처음 사용"), NORMAL("일반 사용"), CHARGED("재결제 발생"), DISCOVERY("자동 탐지 후보"),
-    DETECTION("결제 감지 체험"), BANK("입출금 체험"), TRIP("가족 여행 자금 계획"),
-}
+import java.util.UUID
 
 internal enum class DisplayMode(val label: String) {
     SYSTEM("기기 설정"), GLASS("화이트 글래스"), LIGHT("라이트"), GRAY("그레이"), DARK("다크");
@@ -61,8 +69,8 @@ internal enum class DisplayMode(val label: String) {
 internal data class ConceptUiState(
     val scenario: Scenario = Scenario.DISCOVERY,
     val today: Long,
-    val expenses: List<Expense>,
-    val records: List<FollowUp>,
+    override val expenses: List<Expense>,
+    override val records: List<FollowUp>,
     val candidate: Expense?,
     val demo: Boolean = true,
     val mode: DisplayMode = DisplayMode.GLASS,
@@ -72,46 +80,30 @@ internal data class ConceptUiState(
     val documents: Set<String> = emptySet(),
     val applied: Boolean = false,
     val exampleDetection: DetectionState = DetectionState(),
-    val bankPlans: List<BankPlan> = emptyList(),
-    val goals: List<Goal> = emptyList(),
-    val tasks: List<CheckTask> = emptyList(),
-    val spaces: List<CustomSpace> = emptyList(),
-    val ideaPauses: Map<String, Long> = emptyMap(),
-    val holdings: List<Holding> = emptyList(),
-) {
+    override val bankPlans: List<BankPlan> = emptyList(),
+    override val goals: List<Goal> = emptyList(),
+    override val tasks: List<CheckTask> = emptyList(),
+    override val spaces: List<CustomSpace> = emptyList(),
+    override val ideaPauses: Map<String, Long> = emptyMap(),
+    override val holdings: List<Holding> = emptyList(),
+) : LedgerView {
     private val date = LocalDate.ofEpochDay(today)
-    // 원장에는 제외한 일정과 원래 알림 선택도 남긴다. 해지 기록만으로 일정을 바꾸지 않는다.
-    val currentMonth = YearMonth.from(date)
-    val activeExpenses = expenses.filter { it.activeIn(currentMonth) }
+    private val schedule = MonthSchedule(expenses, date)
+    val currentMonth = schedule.month
+    val activeExpenses = schedule.active
     val dayOfMonth = date.dayOfMonth
     val month = date.monthValue
-    // Store a 31st unchanged even in February. A date passing does not confirm a payment.
-    val thisMonth = activeExpenses.filter { it.billedIn(currentMonth) }.map { it.copy(day = it.day.coerceAtMost(date.lengthOfMonth())) }
-    /** 몇 달에 한 번 내거나 무료 체험 중이거나 다른 요금에 포함돼 이번 달 합계에 없는 항목. */
-    val notThisMonth = activeExpenses.filterNot { it.billedIn(currentMonth) }
-    val total = thisMonth.wonTotal()
-    val foreign = thisMonth.foreign()
-    val charges = activeExpenses.map { it.charge(date) }
-    /** 오늘 미리 알릴 결제. 무료 체험이 끝나거나 여섯 달 넘게 쓴 구독이 갱신되기 전이다. */
-    val renewals: List<Pair<Expense, Long>> = activeExpenses.mapNotNull { item ->
-        val charge = item.nextCharge(date) ?: return@mapNotNull null
-        val warns = item.warnsOn(charge) ?: return@mapNotNull null
-        (item to charge.toEpochDay()).takeIf { date >= warns && date < charge }
-    }.sortedBy { it.second }
-    val paid = thisMonth.filter { it.day < dayOfMonth || demo && it.day == dayOfMonth }.wonTotal()
-    val bankToday = bankPlans.filter { it.day.coerceAtMost(date.lengthOfMonth()) == date.dayOfMonth &&
-        it.checkedMonth != currentMonth.toString() }
-    /** What the assistant may read. An account closed this month still explains the change. */
-    val balances = holdings.map { it.balance(date) }.filter { it.amount > 0 || (it.before ?: 0) > 0 }
-    /** Balances with a maturity date in the coming week, nearest first. */
-    val maturing = holdings.filter { it.endsSoon(today) }.sortedBy { it.maturity }
-    val hasReminder = reminders && (
-        tasks.any { !it.done && it.remind && it.nextDue(today) <= today } ||
-        bankToday.any { it.remind } ||
-        records.any { it.remind && it.stage(today) == Stage.DUE } ||
-            maturing.any { it.remind } ||
-            !demo && (thisMonth.any { it.remind && it.day == dayOfMonth } || renewals.any { it.first.remind })
-        )
+    val thisMonth = schedule.billed
+    val notThisMonth = schedule.absent
+    val total = schedule.total
+    val foreign = schedule.foreign
+    val charges = schedule.charges
+    val renewals = schedule.renewals
+    val paid = thisMonth.filter { it.past(date, demo) }.wonTotal()
+    val bankToday = bankToday(date)
+    val balances = holdings.balances(date)
+    val maturing = maturing(today)
+    val hasReminder = reminders && hasReminder(date, demo)
     val planned = total - paid
     val bills = thisMonth.filter { it.fixed }.wonTotal()
     val subscriptions = total - bills
@@ -125,58 +117,16 @@ internal data class ConceptUiState(
 internal fun ConceptUiState.goalProgress(goal: Goal) = goal.progress(currentMonth, bankPlans, expenses)
 internal fun ConceptUiState.goalContext(id: String) = goals.singleOrNull { it.id == id }?.context(currentMonth, bankPlans, expenses)
 
-/** 같은 시안은 어느 날 열어도 동일하게 재현한다. 실제 단말의 결제·설정 정보는 읽지 않는다. */
-private object Examples {
-    private val today = LocalDate.of(2026, 12, 20).toEpochDay()
-    private val tracked = listOf(
-        Expense("mobile", "통신비", 24_000, 5, fixed = true, previous = 26_000),
-        Expense("youtube", "YouTube Premium", 18_000, 8),
-        Expense("insurance", "보험료", 15_000, 14, fixed = true),
-        Expense("power", "전기요금", 30_000, 22, fixed = true, previous = 24_000, autoDebit = Bank.HANA),
-        Expense("claude", "Claude", 9_000, 25),
-    )
-    private val spotify = Expense("spotify", "Spotify Premium", 10_900, 15)
-    private val chat = FollowUp("review-chatgpt", "chatgpt", BillingChannel.GOOGLE_PLAY, today - 5, today, true)
-    private val netflix = FollowUp("review-netflix", "netflix", BillingChannel.WEB, today - 7, today - 1, true)
-
-    private val month = YearMonth.from(LocalDate.ofEpochDay(today))
-    private val tripPlans = listOf(
-        BankPlan("salary", BankKind.SALARY, "월급", 3_000_000, 10, checkedMonth = month.toString()),
-        BankPlan("savings", BankKind.SAVINGS, "여행 적금", 500_000, 14, checkedMonth = month.toString()),
-        BankPlan("cma", BankKind.CMA, "CMA 이체", 300_000, 16, checkedMonth = month.toString()),
-    )
-    private val trip = Goal("trip", "가족 여행", GoalKind.COMBINED, 1_250_000,
-        month, month.plusMonths(3), setOf("savings", "cma")).reconcile(month, tripPlans)
-
-    private fun months(vararg amounts: Long) =
-        amounts.reversed().mapIndexed { back, amount -> month.minusMonths(back.toLong()) to amount }.toMap()
-    private val holdings = listOf(
-        Holding("deposit", AssetKind.DEPOSIT, "정기예금", months(5_000_000, 5_000_000, 5_000_000, 5_000_000, 5_000_000, 5_000_000), today - 1,
-            LocalDate.of(2027, 1, 15).toEpochDay()),
-        Holding("fund", AssetKind.SAVINGS, "여행 적금", months(500_000, 1_000_000, 1_500_000, 2_000_000, 2_500_000, 3_000_000), today - 1,
-            LocalDate.of(2027, 6, 30).toEpochDay()),
-        Holding("wallet", AssetKind.CMA, "비상금 CMA", months(1_400_000, 1_700_000, 2_000_000, 1_600_000, 1_900_000, 2_200_000), today - 1),
-        Holding("loan", AssetKind.LOAN, "학자금 대출", months(3_000_000, 2_800_000, 2_600_000, 2_400_000, 2_200_000, 2_000_000), today - 1),
-    )
-
-    fun load(scenario: Scenario) = ConceptUiState(
-        scenario = scenario,
-        today = today,
-        expenses = if (scenario == Scenario.FIRST) emptyList() else tracked,
-        candidate = spotify.takeIf { scenario == Scenario.DISCOVERY },
-        records = when (scenario) {
-            Scenario.FIRST, Scenario.BANK, Scenario.TRIP -> emptyList()
-            Scenario.NORMAL -> listOf(chat.copy(dueDay = today + 7))
-            Scenario.CHARGED -> listOf(chat.recordResult(Outcome.CHARGED, today), netflix.copy(dueDay = today + 4))
-            Scenario.DISCOVERY -> listOf(chat, netflix)
-            Scenario.DETECTION -> listOf(chat)
-        },
-        bankPlans = if (scenario == Scenario.TRIP) tripPlans else emptyList(),
-        goals = if (scenario == Scenario.TRIP) listOf(trip) else emptyList(),
-        holdings = if (scenario == Scenario.TRIP) holdings else emptyList(),
+/** 예시 기록은 두 앱이 함께 쓴다. 알림에서 찾은 내역은 안드로이드에만 있다. */
+private fun exampleState(scenario: Scenario): ConceptUiState {
+    val ledger = Examples.ledger(scenario)
+    return ConceptUiState(
+        scenario = scenario, today = Examples.today, expenses = ledger.expenses, records = ledger.records,
+        candidate = Examples.candidate.takeIf { scenario == Scenario.DISCOVERY },
+        bankPlans = ledger.bankPlans, goals = ledger.goals, holdings = ledger.holdings,
         exampleDetection = when (scenario) {
-            Scenario.DETECTION -> detectionExample(today)
-            Scenario.BANK -> bankExample(today)
+            Scenario.DETECTION -> detectionExample(Examples.today)
+            Scenario.BANK -> bankExample(Examples.today)
             else -> DetectionState()
         },
     )
@@ -191,7 +141,7 @@ private fun liveState() = ConceptUiState(
 internal class ConceptModel(private val app: Application? = null) : ViewModel() {
     var state by mutableStateOf(
         // 첫 화면부터 고른 모드로 그리도록 기록보다 먼저 읽는다.
-        if (app == null) Examples.load(Scenario.DISCOVERY) else liveState().copy(mode = DisplayMode.saved(app))
+        if (app == null) exampleState(Scenario.DISCOVERY) else liveState().copy(mode = DisplayMode.saved(app))
     )
         private set
     var loading by mutableStateOf(false)
@@ -334,7 +284,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     fun reset(scenario: Scenario) {
         if (saving || loading || loadFailed) return
         lastCandidate = null
-        state = Examples.load(scenario).copy(mode = state.mode)
+        state = exampleState(scenario).copy(mode = state.mode)
     }
 
     private fun update(next: ConceptUiState, event: String) {
@@ -342,6 +292,14 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     }
 
     private fun ConceptUiState.ledger() = Ledger(records, expenses, bankPlans, goals, tasks, spaces, ideaPauses, holdings)
+
+    /** 두 앱이 함께 쓰는 규칙으로 고친 원장. 고칠 수 없으면 까닭을 화면에 알리고 null을 돌려준다. */
+    private fun edited(change: Ledger.() -> Ledger): Ledger? = try {
+        state.ledger().change()
+    } catch (e: LedgerProblem) {
+        error = e.message
+        null
+    }
 
     // Do not navigate, announce success or publish AI input before the atomic write completes.
     private fun commit(next: ConceptUiState, event: String, failed: () -> Unit = {}, done: () -> Unit) {
@@ -388,26 +346,16 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     }
 
     fun saveSpace(space: CustomSpace, done: () -> Unit) {
-        if (state.spaces.any { it.id != space.id && it.title == space.title }) {
-            error = "같은 이름의 공간이 있어요. 다른 이름을 사용해 주세요."
-            return
-        }
-        commit(state.withSpace(space), "맞춤 공간 저장", done = done)
+        val next = edited { withSpace(space) } ?: return
+        commit(state.withLedger(next), "맞춤 공간 저장", done = done)
     }
 
     fun deleteSpace(id: String, done: () -> Unit) =
-        commit(state.copy(spaces = state.spaces.filterNot { it.id == id }), "맞춤 공간 삭제", done = done)
+        commit(state.withLedger(state.ledger().withoutSpace(id)), "맞춤 공간 삭제", done = done)
 
     fun saveHolding(item: Holding, done: () -> Unit) {
-        commit(allowed { withHolding(item) } ?: return, "자산 저장", done = done)
-    }
-
-    /** 저장할 수 없으면 까닭을 알리고 null을 돌려준다. */
-    private fun allowed(change: ConceptUiState.() -> ConceptUiState): ConceptUiState? = try {
-        state.change()
-    } catch (e: Refused) {
-        error = e.reason
-        null
+        val next = edited { withHolding(item) } ?: return
+        commit(state.withLedger(next), "자산 저장", done = done)
     }
 
     /**
@@ -417,15 +365,14 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     fun record(entries: List<Entry>, done: (Recorded) -> Unit) {
         val before = state
         val after = try {
-            before.with(entries)
-        } catch (e: Refused) {
-            return done(Recorded.Failed(e.reason))
+            before.withLedger(before.ledger().recording(entries, before.today, before.reminders) { UUID.randomUUID().toString() })
+        } catch (e: LedgerProblem) {
+            return done(Recorded.Failed(e.message))
         }
         commit(after, "대화로 기록", failed = { done(Recorded.Failed("저장하지 못했어요. 잠시 뒤 다시 말해 주세요.")) }) {
             done(Recorded.Done { result ->
                 if (state.ledger() != after.ledger() || state.demo != before.demo || state.currentMonth != before.currentMonth) result(false)
-                else commit(state.copy(records = before.records, expenses = before.expenses, bankPlans = before.bankPlans, goals = before.goals,
-                    tasks = before.tasks, spaces = before.spaces, holdings = before.holdings), "대화 기록 되돌리기", failed = { result(false) }) { result(true) }
+                else commit(state.withLedger(before.ledger()), "대화 기록 되돌리기", failed = { result(false) }) { result(true) }
             })
         }
     }
@@ -434,67 +381,40 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         commit(state.copy(holdings = state.holdings.filterNot { it.id == id }), "자산 삭제", done = done)
 
     fun saveTask(task: CheckTask, savePlan: Boolean = false, done: () -> Unit) {
-        if (task.goalId != null && state.goals.none { it.id == task.goalId }) {
-            error = "연결할 목표가 없어졌어요. 목록을 다시 확인해 주세요."
-            return
-        }
-        val previous = state.tasks.firstOrNull { it.id == task.id }
-        val completing = previous != null && previous != task && previous.complete(state.today) == task
-        if (!completing && !task.done && state.tasks.any { old ->
-            old.id != task.id && !old.done && (
-                task.ideaKey != null && old.ideaKey == task.ideaKey ||
-                task.goalId != null && old.goalId == task.goalId && old.nextDue(state.today) == task.nextDue(state.today)
-            )
-        }) {
-            error = "이미 같은 점검이 있어요. 점검 일정에서 수정해 주세요."
-            return
-        }
-        if (savePlan && (task.goalId == null || state.planSnapshot() == null)) {
-            error = "자금 계획을 다시 확인해 주세요."
-            return
-        }
-        commit(state.withTask(task, savePlan), if (savePlan) "점검과 자금 계획 저장" else "점검 저장", done = done)
+        val next = edited { withTask(task, savePlan, state.today, UUID.randomUUID().toString()) } ?: return
+        commit(state.withLedger(next), if (savePlan) "점검과 자금 계획 저장" else "점검 저장", done = done)
     }
 
     fun deleteTask(id: String, done: () -> Unit) =
-        commit(state.copy(tasks = state.tasks.filterNot { it.id == id }), "점검 취소", done = done)
+        commit(state.withLedger(state.ledger().withoutTask(id)), "점검 취소", done = done)
 
-    fun pauseIdea(key: String?, done: () -> Unit) {
-        val pauses = if (key == null) emptyMap()
-            else state.ideaPauses.filterValues { it > state.today } + (key to state.today + 1)
-        commit(state.copy(ideaPauses = pauses), if (key == null) "제안 다시 보기" else "제안 내일까지 보류", done = done)
-    }
+    fun pauseIdea(key: String?, done: () -> Unit) =
+        commit(state.withLedger(state.ledger().pausingIdea(key, state.today)),
+            if (key == null) "제안 다시 보기" else "제안 내일까지 보류", done = done)
 
     fun saveGoal(goal: Goal, done: (undo: () -> Unit) -> Unit) {
-        val old = state.goals.find { it.id == goal.id }
-        if (goal.start != (old?.start ?: state.currentMonth) ||
-            old != null && (old.kind != goal.kind || old.history.keys.any { it > goal.deadline })) {
-            error = "기간과 기존 납입 기록을 확인해 주세요."
-            return
-        }
-        val updated = goal.copy(history = old?.history.orEmpty()).reconcile(state.currentMonth, state.bankPlans)
-        val goals = if (old == null) listOf(updated) + state.goals
-            else state.goals.map { if (it.id == goal.id) updated else it }
-        changeGoals(goals, "목표 저장", done)
+        changeGoals(edited { withGoal(goal, state.currentMonth) } ?: return, "목표 저장", done)
     }
 
-    fun deleteGoal(id: String, done: (undo: () -> Unit) -> Unit) {
-        changeGoals(state.goals.filterNot { it.id == id }, "목표 삭제", done)
-    }
+    fun deleteGoal(id: String, done: (undo: () -> Unit) -> Unit) =
+        changeGoals(state.ledger().withoutGoal(id), "목표 삭제", done)
 
-    private fun changeGoals(next: List<Goal>, event: String, done: (undo: () -> Unit) -> Unit) {
+    private fun changeGoals(next: Ledger, event: String, done: (undo: () -> Unit) -> Unit) {
         val before = state
-        val after = before.withGoals(next)
+        val after = before.withLedger(next)
         commit(after, event) {
             done {
                 // Discard stale snackbar actions after a reload, another write or a demo switch.
-                if (state.goals === next && state.demo == before.demo && state.currentMonth == before.currentMonth &&
+                if (state.goals === after.goals && state.demo == before.demo && state.currentMonth == before.currentMonth &&
                     state.spaces === after.spaces && state.tasks === after.tasks) {
                     commit(state.copy(goals = before.goals, tasks = before.tasks, spaces = before.spaces), "목표 변경 되돌리기") {}
                 }
             }
         }
     }
+
+    private fun ConceptUiState.withLedger(next: Ledger) = copy(records = next.records, expenses = next.expenses, bankPlans = next.bankPlans,
+        goals = next.goals, tasks = next.tasks, spaces = next.spaces, ideaPauses = next.ideaPauses, holdings = next.holdings)
 
     fun saveBankPlan(plan: BankPlan, done: () -> Unit) {
         if (plan.eventId != null && state.bankPlans.none { it.id == plan.id && it.eventId == plan.eventId }) {
@@ -504,17 +424,17 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                 return
             }
         }
-        val plans = state.bankPlans.filterNot { it.id == plan.id } + plan
-        commit(state.withPlans(plans.sortedBy { it.day }), "입출금 일정 저장", done = done)
+        commit(state.withLedger(state.ledger().withBankPlan(plan, state.currentMonth)), "입출금 일정 저장", done = done)
     }
 
     fun deleteBankPlan(id: String, done: () -> Unit) {
-        commit(state.withPlans(state.bankPlans.filterNot { it.id == id }), "입출금 일정 삭제", done = done)
+        commit(state.withLedger(state.ledger().withoutBankPlan(id, state.currentMonth)), "입출금 일정 삭제", done = done)
     }
 
     fun saveExpense(expense: Expense, done: () -> Unit) {
         if (state.demo && state.scenario != Scenario.DETECTION) return
-        commit(allowed { withExpense(expense) } ?: return, "${expense.title} 정기지출 저장", done = done)
+        val next = edited { withExpense(expense) } ?: return
+        commit(state.withLedger(next), "${expense.title} 정기지출 저장", done = done)
     }
 
     /** Later charges under [shop] belong to this item. A shop name is linked to one item only. */
@@ -563,29 +483,14 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         // 날짜와 시각은 한 번에 읽는다. 체험은 예시 알림이 도착한 뒤인 정오로 고정한다.
         val now = if (state.demo) java.time.LocalDate.ofEpochDay(state.today).atTime(12, 0).atZone(ZoneId.systemDefault())
             else ZonedDateTime.now()
-        val today = now.toLocalDate().toEpochDay()
-        if (outcome != Outcome.WAITING && today < record.requestedDay) return null
-        if (outcome == Outcome.NO_CHARGE && today < record.dueDay) return null
-        return record.recordResult(outcome, today, now.toInstant().toEpochMilli())
+        return record.reviewed(outcome, now.toLocalDate().toEpochDay(), now.toInstant().toEpochMilli())
     }
 
     fun save(record: FollowUp, done: () -> Unit = {}): Boolean {
         if (saving || loading || loadFailed) return false
-        val current = state.records
-        if (state.repeats(record)) return false
-        val previous = current.find { it.id == record.id }
-        val next = if (previous == null) listOf(record) + current else current.map { if (it.id == record.id) record else it }
-        val action = when (record.outcome) {
-            Outcome.WAITING -> when {
-                previous == null -> "해지 신청 기록"
-                previous.outcome != Outcome.WAITING -> "확인 전으로 복원"
-                else -> "날짜 및 알림 수정"
-            }
-            Outcome.CHARGED -> "추가 결제 확인"
-            Outcome.NO_CHARGE -> "확인 시점까지 청구 없음"
-            Outcome.RESOLVED -> "문의 해결"
-        }
-        commit(state.copy(records = next), "${record.service.name} · $action", done = done)
+        val next = try { state.ledger().withRecord(record) } catch (_: LedgerProblem) { return false }
+        val previous = state.records.find { it.id == record.id }
+        commit(state.withLedger(next), recordEvent(previous, record), done = done)
         return true
     }
 

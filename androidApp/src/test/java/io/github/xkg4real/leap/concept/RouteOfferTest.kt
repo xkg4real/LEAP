@@ -29,7 +29,7 @@ import java.time.LocalDate
 class RouteOfferTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private class FakeRouter(vararg answers: RouteResult, override val trial: Boolean = false, override val records: Boolean = false) : QuestionRouter {
+    private class FakeRouter(vararg answers: RouteResult, override val trial: Boolean = false, override val takesRecords: Boolean = false) : QuestionRouter {
         override val provider = "OpenAI"
         override val terms = listOf("받는 곳" to "OpenAI(미국)")
         var prepared = 0
@@ -162,7 +162,7 @@ class RouteOfferTest {
     @Test @Config(qualifiers = "ko-rKR-w360dp-h620dp-xhdpi") fun aRecordLeavesMaskedAndOnlyFromTheExamples() {
         val (watcha, tving) = listOf("왓챠", "티빙").map { RecordCode.of("add", "subscription", it, "금액1", "set", "날짜1", "month", false)!! }
         val router = FakeRouter(RouteResult.Records(listOf(watcha)), RouteResult.Records(emptyList()),
-            RouteResult.Records(listOf(tving)), trial = true, records = true)
+            RouteResult.Records(listOf(tving)), trial = true, takesRecords = true)
         val said = "왓챠를 요새 본다고 매달 3일에 9900원"
         val masked = "왓챠를 요새 본다고 매달 [날짜1]에 [금액1]"
         // 내 기록에서는 기록을 맡기는 버튼이 없다.

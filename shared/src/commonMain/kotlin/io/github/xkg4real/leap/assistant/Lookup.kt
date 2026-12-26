@@ -290,7 +290,7 @@ internal fun Assistant.look(asked: String, previous: Topic?): ConversationReply?
     val merged = about.size == 1 && before?.about != target && target is About.Charges
     val reply = when (target) {
         is About.Charges -> charges(focus, target, text, narrowed = !merged || charges(target.ids).let { items ->
-            items.size < mine.count { it.service == items.first().service && it.name == items.first().name } })
+            items.isNotEmpty() && items.size < mine.count { it.service == items.first().service && it.name == items.first().name } })
         is About.Plans -> plans(focus, target)
         is About.Held -> held(focus, target, text)
         is About.Shop -> shop(focus, target)
@@ -626,7 +626,8 @@ private fun objectMark(name: String) = if (name.last().hasFinal()) "을" else "�
 /** 가까운 결제부터 하나씩. */
 private fun Assistant.next(skip: Int): ConversationReply? {
     val coming = samples.orEmpty().filterNot { it.included }.mapNotNull { item -> comingUp(item)?.let { it to item } }.sortedBy { it.first }
-    val (date, item) = coming.getOrNull(skip) ?: return null
+    val (date, item) = coming.getOrNull(skip) ?: return if (skip == 0) null else ConversationReply(Reply("그다음으로 등록한 결제가 없어요",
+        "정기지출마다 다음 결제일을 한 번씩만 알려드려요.\n$BASIS", AssistantLink.Monthly), null)
     val after = coming.drop(skip + 1).take(2)
     return ConversationReply(Reply("${if (skip == 0) "다음 결제는" else "그다음 결제는"} ${short(date, now)} ${item.title} ${item.price}",
         (if (after.isEmpty()) "" else "그 뒤로 " + after.joinToString(", ") { "${short(it.first, now)} ${it.second.title}" } + " 결제가 있어요.\n") + BASIS, AssistantLink.Monthly),
@@ -675,6 +676,7 @@ private fun Assistant.agenda(label: String, from: LocalDate, to: LocalDate, only
 private fun Assistant.notReady(): Reply? = when (access) {
     DetectionAccess.LOADING -> Reply("알림을 확인하고 있어요", "잠시 뒤 다시 물어보세요.", usesDetection = true)
     DetectionAccess.FAILED -> Reply("감지 기록을 읽지 못했어요", "다시 읽어 주세요.", AssistantLink.RetryDetection)
+    DetectionAccess.NONE -> access.settingsPrompt()
     else -> null
 }
 

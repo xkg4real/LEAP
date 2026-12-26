@@ -39,6 +39,7 @@ import io.github.xkg4real.leap.assistant.ui.AssistantScreen
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.Stage
+import io.github.xkg4real.leap.followup.goalViews
 import io.github.xkg4real.leap.outside.OutsideAi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -393,7 +394,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             } else null,
             openPlan = route.key.takeIf { route.id == OPEN_PLAN },
             session = c.assistant,
-            goals = state.goalViews(),
+            goals = state.goalViews(state.today),
             advice = ideas.asShown().map { Advice(it.key, it.title, it.reason, it.action) },
             onRecord = c.vm::record,
             onEdit = c::edit,
@@ -419,7 +420,8 @@ private fun PageBody(c: Concept, active: Boolean) {
                     AssistantLink.Monthly -> c.open(Page.MONEY)
                     AssistantLink.AddExpense -> c.open(Page.EXPENSE)
                     is AssistantLink.Goal -> c.open(Page.GOAL_REVIEW, link.goalId)
-                    is AssistantLink.Suggestion -> ideas.find { it.key == link.id }?.let { c.open(it.page, it.id) }
+                    is AssistantLink.Suggestion -> ideas.find { it.key == link.id }?.let { c.open(it.route, it.id) }
+                        ?: c.feedback("이미 처리했거나 숨긴 제안이에요")
                     is AssistantLink.CheckSchedule -> {
                         val goal = state.goals.find { it.id == link.goalId }
                         if (goal != null) c.openGoalCheck(goal) else c.open(Page.TASK_FORM)

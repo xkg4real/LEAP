@@ -1,0 +1,402 @@
+import Foundation
+import Testing
+import UserNotifications
+@testable import LEAP
+
+/// 언제 알릴지의 규칙은 `shared`의 시험이 확인한다. 여기서는 예약과 떠 있는 알림이 기록을 따라가는지, 같은 일을 두 번 울리지 않는지를 본다.
+@MainActor
+struct ReminderTests {
+    private let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    private let suite = UUID().uuidString
+    private let center = FakeCenter()
+
+    private func open() async -> LedgerModel {
+        let model = LedgerModel(file: LedgerFile(folder: folder))
+        await model.reload()
+        return model
+    }
+
+    private func reminders() throws -> Reminders { Reminders(center: center, defaults: try #require(UserDefaults(suiteName: suite))) }
+
+    private func sync(_ reminders: Reminders, _ model: LedgerModel) async {
+        reminders.sync(model)
+        await reminders.work?.value
+    }
+
+    /// 어제가 확인일이라 하루 중 언제 시험해도 이미 때가 된 해지 기록.
+    private func overdue(_ model: LedgerModel, service: String = "netflix") -> FollowUpDraft {
+        FollowUpDraft(service: service, channel: "APPLE", requested: model.today - 3, due: model.today - 1, reminds: true)
+    }
+
+    /// 사흘 뒤와 열흘 뒤에 알리는 만기.
+    private func maturing(_ model: LedgerModel, name: String = "비상금") -> AssetDraft {
+        AssetDraft(kind: "SAVINGS", name: name, amount: "1000000", hasMaturity: true, maturity: model.today + 10, reminds: true)
+    }
+
+    // MARK: 무엇을 예약할지
+
+    @Test func gathersEachDayIntoOneReminder() async throws {
+        let model = await open()
+        let noon = LocalDay.date(of: model.today), dawn = noon.addingTimeInterval(-5 * 3_600)
+        #expect(await model.save(maturing(model)) == nil)
+        #expect(await model.save(maturing(model, name: "여행 적금")) == nil)
+        #expect(await model.save(FollowUpDraft(service: "netflix", channel: "WEB", requested: model.today, due: model.today, reminds: true)) == nil)
+        #expect(await model.save(FollowUpDraft(service: "youtube", channel: "WEB", requested: model.today, due: model.today + 1)) == nil)
+
+        let before = model.reminderBook(at: dawn)
+        #expect(before.days.map(\.day) == [model.today, model.today + 3, model.today + 10] && before.days.map(\.keys.count) == [1, 2, 2])
+        #expect(before.due.isEmpty && !before.lasts && before.last == model.today - 1)
+
+        let after = model.reminderBook(at: noon)
+        #expect(after.days.map(\.day) == [model.today + 3, model.today + 10] && after.due == before.days.first?.keys)
+        #expect(after.lasts && after.last == model.today)
+        // 이름이나 날짜를 알아볼 수 있는 채로 남기지 않는다.
+        #expect(after.due.allSatisfy { !$0.contains("netflix") && !$0.contains(":") && $0.count == 44 })
+    }
+
+    @Test func keepsOnlyTheNearestSixtyDays() async throws {
+        let model = await open()
+        for day in [1, 5, 9, 13, 17, 21, 25, 28] {
+            #expect(await model.save(PlanDraft(kind: "SAVINGS", amount: "10000", day: "\(day)", reminds: true)) == nil)
+        }
+        let days = model.reminderBook(at: LocalDay.date(of: model.today)).days.map(\.day)
+        #expect(days.count == 60 && days == days.sorted() && Set(days).count == 60)
+        #expect((days.first ?? 0) > model.today && (days.first ?? 0) <= model.today + 5)
+    }
+
+    private func change(
+        _ book: ReminderBook, allowed: Bool = true, pending: Set<Int64> = [], shown: Set<Int64> = [],
+        told: Set<String> = [], planned: Set<String> = [], from zone: String = "Asia/Seoul"
+    ) -> ReminderChange {
+        ReminderChange(
+            book, isAllowed: allowed, pending: pending, shown: shown,
+            memory: ReminderMemory(told: told, planned: planned, zone: zone), zone: "Asia/Seoul"
+        )
+    }
+
+    @Test func changesOnlyWhatIsDifferent() {
+        let days = [ReminderBook.Day(day: 21, keys: ["b"]), ReminderBook.Day(day: 25, keys: ["c", "d"])]
+        let book = ReminderBook(last: 20, due: ["a"], days: days, lasts: true)
+
+        let first = change(book, pending: [21, 30])
+        #expect(first.cancels == [30] && first.adds == [days[1]] && first.rings == ["a"] && first.clears.isEmpty)
+        #expect(first.memory == ReminderMemory(told: ["a"], planned: ["b", "c", "d"], zone: "Asia/Seoul"))
+
+        let second = change(book, pending: [21, 25], shown: [20], told: ["a"], planned: ["b", "c", "d"])
+        #expect(second.cancels.isEmpty && second.adds.isEmpty && second.rings.isEmpty && second.clears.isEmpty)
+        // 시간대가 바뀌면 9시가 달라진다.
+        #expect(change(book, pending: [21, 25], told: ["a"], from: "America/New_York").adds == days)
+    }
+
+    /// 앱을 열지 않은 사이에 울린 예약은 휴대폰이 알린 것이다.
+    @Test func doesNotRepeatWhatThePhoneAlreadyRang() {
+        let book = ReminderBook(last: 21, due: ["a", "b"], lasts: true)
+        let quiet = change(book, shown: [20, 21], told: ["a"], planned: ["b"])
+        #expect(quiet.rings.isEmpty && quiet.clears == [20] && quiet.memory.told == ["a", "b"] && quiet.memory.planned.isEmpty)
+        // 새로 때가 된 일이 있으면 한 번 울리고, 전에 떠 있던 것은 거둔다.
+        let loud = change(book, shown: [20], told: ["a"])
+        #expect(loud.rings == ["b"] && loud.clears == [20])
+    }
+
+    @Test func takesDownWhatIsOver() {
+        #expect(change(ReminderBook(last: 21), shown: [20, 21]).clears == [20, 21])
+        // 매월 일정은 그날이 지나면 거두고, 확인할 때까지 남는 일은 둔다.
+        #expect(change(ReminderBook(last: 21, due: ["a"]), shown: [20], told: ["a"]).clears == [20])
+        #expect(change(ReminderBook(last: 21, due: ["a"], lasts: true), shown: [20], told: ["a"]).clears.isEmpty)
+    }
+
+    /// 막혀 있는 동안 때가 된 일은 알린 것으로 치지 않는다.
+    @Test func forgetsPlansWhileBlocked() {
+        let book = ReminderBook(last: 21, due: ["a", "b"], days: [.init(day: 25, keys: ["c"])], lasts: true)
+        let blocked = change(book, allowed: false, pending: [25], shown: [20], told: ["a", "old"], planned: ["b", "c"])
+        #expect(blocked.cancels == [25] && blocked.clears == [20] && blocked.adds.isEmpty && blocked.rings.isEmpty)
+        #expect(blocked.memory.told == ["a"] && blocked.memory.planned.isEmpty)
+    }
+
+    /// 잠금 화면과 알림 센터의 저장소에 이름, 금액, 기록의 식별자를 남기지 않는다.
+    @Test func saysNothingAboutTheRecord() throws {
+        let request = SystemReminderCenter.request(20_813, now: false)
+        #expect(request.identifier == "reminder-20813" && request.content.userInfo.isEmpty)
+        #expect(request.content.title == "확인할 기록이 있어요" && request.content.body == "LEAP에서 오늘의 일정을 확인해 주세요.")
+        let nine = try #require(request.trigger as? UNCalendarNotificationTrigger).dateComponents
+        #expect(nine.year == 2026 && nine.month == 12 && nine.day == 26 && nine.hour == 9 && nine.minute == 0)
+        #expect(SystemReminderCenter.request(20_813, now: true).trigger == nil)
+    }
+
+    // MARK: 예약하기
+
+    @Test func followsTheRecords() async throws {
+        let model = await open(), reminders = try reminders()
+        await center.allow(.allowed)
+        #expect(await model.save(overdue(model)) == nil)
+        #expect(await model.save(maturing(model)) == nil)
+        await sync(reminders, model)
+        #expect(reminders.access == .allowed && !reminders.hasFailed)
+        #expect(await center.waiting == [model.today + 3, model.today + 10])
+        #expect(await center.rung == 1)
+
+        // 다시 맞추거나 앱을 새로 켜도 같은 일은 다시 울리지 않는다.
+        await sync(reminders, model)
+        await sync(try self.reminders(), model)
+        #expect(await center.rung == 1)
+        #expect(await center.visible.count == 1)
+
+        let record = try #require(model.book.records.first?.id)
+        #expect(await model.review(record, .noCharge) == nil)
+        let asset = try #require(model.book.assets.first?.id)
+        #expect(await model.deleteAsset(asset) == nil)
+        await sync(reminders, model)
+        #expect(await center.waiting.isEmpty)
+        #expect(await center.visible.isEmpty)
+    }
+
+    @Test func ringsOnceAfterThePhoneAllowsIt() async throws {
+        let model = await open(), reminders = try reminders()
+        #expect(await model.save(overdue(model)) == nil)
+        #expect(await model.save(maturing(model)) == nil)
+        await sync(reminders, model)
+        #expect(reminders.access == .unknown)
+        await center.allow(.blocked)
+        await sync(reminders, model)
+        #expect(reminders.access == .blocked && !reminders.hasFailed)
+        #expect(await center.waiting.isEmpty)
+        #expect(await center.rung == 0)
+
+        await center.allow(.allowed)
+        reminders.ask(model)
+        await reminders.work?.value
+        #expect(await center.rung == 1)
+        #expect(await center.waiting.count == 2)
+    }
+
+    @Test func turnsEverythingOffAndOn() async throws {
+        let model = await open(), reminders = try reminders()
+        await center.allow(.allowed)
+        #expect(await model.save(overdue(model)) == nil)
+        #expect(await model.save(maturing(model)) == nil)
+        await sync(reminders, model)
+
+        reminders.turn(false, model)
+        await reminders.work?.value
+        #expect(!reminders.isOn(model) && model.events.first == "결제 알림 끄기")
+        #expect(await center.waiting.isEmpty)
+        #expect(await center.visible.isEmpty)
+        #expect(try self.reminders().isEnabled == false)
+        // 기록마다 고른 알림은 그대로다.
+        #expect(model.assetDraft(model.book.assets.first?.id)?.reminds == true)
+
+        reminders.turn(true, model)
+        await reminders.work?.value
+        #expect(model.events.first == "결제 알림 켜기")
+        #expect(await center.asked == 1)
+        #expect(await center.rung == 2)
+        #expect(await center.waiting.count == 2)
+
+        reminders.turn(false, model)
+        reminders.reset()
+        await reminders.work?.value
+        #expect(reminders.isEnabled)
+        #expect(try self.reminders().isEnabled)
+    }
+
+    /// 예시에서는 묻지도 울리지도 않고, 내 알림의 예약과 설정도 그대로 둔다.
+    @Test func leavesMyRemindersAloneWhileShowingAnExample() async throws {
+        let model = await open(), reminders = try reminders()
+        await center.allow(.allowed)
+        #expect(await model.save(maturing(model)) == nil)
+        await sync(reminders, model)
+        let waiting = await center.waiting
+
+        model.startExample("TRIP")
+        await sync(reminders, model)
+        reminders.ask(model)
+        reminders.turn(false, model)
+        await reminders.work?.value
+        #expect(!reminders.isOn(model) && reminders.isEnabled && model.events.first == "결제 알림 끄기")
+        #expect(await center.waiting == waiting)
+        #expect(await center.asked == 0)
+        #expect(await center.rung == 0)
+        await model.resumeLive()
+        #expect(reminders.isOn(model))
+    }
+
+    /// 읽지 못한 기록은 빈 기록이 아니다.
+    @Test func keepsRemindersWhenTheRecordsCannotBeRead() async throws {
+        let model = await open(), reminders = try reminders()
+        await center.allow(.allowed)
+        #expect(await model.save(maturing(model)) == nil)
+        await sync(reminders, model)
+        try Data("{".utf8).write(to: folder.appending(path: "ledger.json"))
+        let broken = await open()
+        #expect(broken.phase == .unreadable)
+        await sync(reminders, broken)
+        #expect(await center.waiting.count == 2)
+    }
+
+    @Test func triesAgainAfterAFailure() async throws {
+        let model = await open(), reminders = try reminders()
+        await center.allow(.allowed)
+        await center.fail(true)
+        #expect(await model.save(overdue(model)) == nil)
+        #expect(await model.save(maturing(model)) == nil)
+        await sync(reminders, model)
+        #expect(reminders.hasFailed)
+        await center.fail(false)
+        await sync(reminders, model)
+        #expect(!reminders.hasFailed)
+        #expect(await center.rung == 1)
+        #expect(await center.waiting.count == 2)
+    }
+
+    // MARK: 눌렀을 때
+
+    @Test func opensWhatIsLeftToCheck() async throws {
+        let model = await open()
+        let noon = LocalDay.date(of: model.today)
+        #expect(model.reminderTarget(at: noon) == .list)
+        #expect(await model.save(overdue(model)) == nil)
+        let record = try #require(model.book.records.first?.id)
+        #expect(model.reminderTarget(at: noon) == .record(record))
+        #expect(await model.save(overdue(model, service: "youtube")) == nil)
+        #expect(model.reminderTarget(at: noon) == .records)
+        #expect(await model.save(AssetDraft(kind: "SAVINGS", amount: "1000", hasMaturity: true, maturity: model.today + 2, reminds: true)) == nil)
+        #expect(model.reminderTarget(at: noon) == .list)
+    }
+
+    @Test func goesBackToTheListOfTheRecord() {
+        let router = Router()
+        router.select(.goals)
+        router.follow(.list)
+        router.follow(.list)
+        #expect(router.tab == .goals && router[path: .goals] == [.notices])
+        router.follow(.record("a"))
+        #expect(router.tab == .spaces && router[path: .spaces] == [.subscriptions(records: true), .record("a")])
+        router.follow(.records)
+        #expect(router[path: .spaces] == [.subscriptions(records: true)])
+    }
+
+    // MARK: 입력 화면
+
+    @Test func explainsWhenEachExpenseRings() async throws {
+        let model = await open()
+        func reminder(_ draft: ExpenseDraft) -> ExpenseCheck.Reminder? { model.check(draft).reminder }
+        #expect(reminder(ExpenseDraft(service: "netflix")) == .init(title: "매월 결제일 알림", note: "결제 예정일 오전 9시 무렵에 알려드려요."))
+        #expect(reminder(ExpenseDraft(service: "netflix", cycle: 3))?.title == "결제 전 알림")
+        #expect(reminder(ExpenseDraft(service: "netflix", cycle: 12))?.note == "결제 일주일 전과 결제일 오전 9시 무렵에 알려드려요.")
+        #expect(reminder(ExpenseDraft(service: "netflix", isTrial: true)) == .init(title: "결제 전 알림", note: "첫 결제 이틀 전과 결제일 오전 9시 무렵에 알려드려요."))
+        #expect(reminder(ExpenseDraft(service: "netflix", cycle: 6, isTrial: true))?.note.hasSuffix("다음 갱신부터는 일주일 전에 알려드려요.") == true)
+        #expect(reminder(ExpenseDraft(service: "netflix", cycle: 0)) == nil)
+    }
+
+    @Test func remembersTheSwitchOnlyWhenThereIsADay() async throws {
+        let model = await open()
+        #expect(await model.save(ExpenseDraft(service: "netflix", amount: "17000", day: "5", reminds: true)) == nil)
+        #expect(await model.save(ExpenseDraft(service: "youtube", cycle: 0, reminds: true)) == nil)
+        #expect(await model.save(PlanDraft(kind: "SALARY", amount: "3000000", day: "25", reminds: true)) == nil)
+        #expect(await model.save(AssetDraft(kind: "DEPOSIT", amount: "1000", reminds: true)) == nil)
+        #expect(model.expenseDraft("netflix")?.reminds == true && model.expenseDraft("youtube")?.reminds == false)
+        #expect(model.planDraft(model.book.plans.first?.id)?.reminds == true)
+        #expect(model.assetDraft(model.book.assets.first?.id)?.reminds == false)
+    }
+
+    @Test func keepsTheDayWhenTheCycleBecomesMonthly() {
+        var draft = ExpenseDraft(service: "netflix", cycle: 12, next: 20_813)
+        draft.pay(every: 1)
+        #expect(draft.cycle == 1 && draft.day == "26")
+        draft.day = "3"
+        draft.pay(every: 6)
+        draft.pay(every: 1)
+        #expect(draft.day == "3")
+    }
+
+    private func write(_ expense: String) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let text = #"{"version":7,"records":[],"expenses":[\#(expense)],"bankPlans":[],"goals":[],"tasks":[],"spaces":[],"ideaPauses":{}}"#
+        try Data(text.utf8).write(to: folder.appending(path: "ledger.json"))
+    }
+
+    /// 합계에서 빼 둔 일정은 새로 만들지 않고 되살린다.
+    @Test func restoresAnExcludedExpense() async throws {
+        try write(#"{"id":"netflix","name":"넷플릭스","amount":17000,"day":5,"fixed":false,"remind":true,"excludedFrom":"2020-01"}"#)
+        let model = await open()
+        #expect(model.expenseChoices(matching: "넷플").subscriptions.map(\.note) == ["제외한 일정 · 복원 또는 삭제"])
+        var draft = try #require(model.expenseChoices(matching: "넷플").subscriptions.first?.draft)
+        #expect(draft.id == "netflix" && draft.exclusion == "2020년 1월부터 제외돼요.")
+        #expect(!model.check(draft).isReady && model.check(draft).reminder == nil)
+        draft.resumes = true
+        #expect(model.check(draft).isReady && model.check(draft).reminder != nil)
+        #expect(await model.save(draft) == nil)
+
+        let added = model.expenseChoices(matching: "넷플")
+        #expect(added.subscriptions.map(\.note) == ["1건 등록됨 · 다른 계정 추가"] && added.subscriptions.first?.draft.id == nil)
+        #expect(model.expenseChoices(matching: "없는 서비스").subscriptions.isEmpty)
+        #expect(model.expenseChoices(matching: "").fixed.map(\.title) == ["통신비", "전기요금", "보험료"])
+    }
+
+    @Test func keepsTheLinkedMerchantsUntilRemoved() async throws {
+        try write(#"{"id":"netflix","name":"넷플릭스","amount":17000,"day":5,"fixed":false,"remind":false,"aliases":["새봄영상","새봄TV"]}"#)
+        let model = await open()
+        let original = try #require(model.expenseDraft("netflix"))
+        #expect(original.aliases == ["새봄영상", "새봄TV"])
+        var draft = original
+        draft.amount = "18000"
+        #expect(await model.save(draft) == nil)
+        #expect(model.expenseDraft("netflix")?.aliases == original.aliases)
+        draft.aliases.remove("새봄TV")
+        #expect(await model.save(draft) == nil)
+        #expect(await open().expenseDraft("netflix")?.aliases == ["새봄영상"])
+    }
+
+    @Test func explainsWhatChangesWithTheAmount() async throws {
+        let model = await open()
+        #expect(await model.save(AssetDraft(kind: "DEPOSIT", name: "비상금", amount: "1000000")) == nil)
+        var draft = try #require(model.assetDraft(model.book.assets.first?.id))
+        #expect(model.check(draft).reading == "100만 원")
+        draft.amount = "1500000"
+        #expect(model.check(draft).reading == "150만 원 · 적어 둔 금액보다 +500,000원")
+        draft.amount = "400000"
+        #expect(model.check(draft).reading == "40만 원 · 적어 둔 금액보다 −600,000원")
+        draft.amount = "0"
+        #expect(model.check(draft).reading == nil && model.check(draft).hint == "정리한 항목으로 옮기고 지난 기록은 남겨요.")
+        draft.amount = ""
+        #expect(model.check(draft).hint == "외화 자산은 원화로 바꿔 적어 주세요.")
+
+        #expect(await model.save(PlanDraft(kind: "SAVINGS", amount: "10000", day: "1")) == nil)
+        let single = try #require(model.planDraft(model.book.plans.first?.id))
+        #expect(!model.check(single).isLinked)
+        model.startExample("TRIP")
+        let linked = try #require(model.planDraft("savings"))
+        #expect(model.check(linked).isLinked)
+    }
+}
+
+/// 휴대폰의 알림 센터를 대신한다.
+private actor FakeCenter: ReminderCenter {
+    private var permission = Reminders.Access.unknown
+    private var fails = false
+    private(set) var waiting: Set<Int64> = []
+    private(set) var visible: Set<Int64> = []
+    private(set) var asked = 0
+    private(set) var rung = 0
+
+    func allow(_ access: Reminders.Access) { permission = access }
+    func fail(_ fails: Bool) { self.fails = fails }
+
+    func access() -> Reminders.Access { permission }
+    func ask() { asked += 1 }
+    func pending() -> Set<Int64> { waiting }
+    func shown() -> Set<Int64> { visible }
+    func cancel(_ days: Set<Int64>) { waiting.subtract(days) }
+    func clear(_ days: Set<Int64>) { visible.subtract(days) }
+
+    func add(_ day: Int64, now: Bool) -> Bool {
+        guard !fails else { return false }
+        if now {
+            visible.insert(day)
+            rung += 1
+        } else {
+            waiting.insert(day)
+        }
+        return true
+    }
+}

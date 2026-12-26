@@ -17,12 +17,6 @@ import javax.crypto.spec.SecretKeySpec
 /** [detected]는 감지한 결제와 입출금, 숨긴 제안만 담는다. 감지를 켰는지와 고른 앱은 옮기지 않는다. */
 internal data class Backup(val madeAt: Long, val ledger: Ledger, val detected: DetectionState? = null)
 
-internal enum class BackupProblem(val text: String) {
-    NOT_BACKUP("LEAP 백업 파일이 아니에요. 다른 파일을 골라 주세요."),
-    LOCKED("비밀번호가 다르거나 파일이 손상됐어요."),
-    NEWER("이 버전에서 읽을 수 없는 백업이에요. LEAP을 업데이트한 뒤 다시 시도해 주세요."),
-}
-
 internal class BackupException(val problem: BackupProblem) : Exception()
 
 /**
@@ -37,7 +31,6 @@ internal object BackupFile {
     private const val SALT = 16
     private const val IV = 12
     private const val HEADER = 8 + 4 + SALT + IV
-    private const val VERSION = 1
 
     fun isBackup(bytes: ByteArray) = bytes.size in HEADER + 16..MAX_BYTES && bytes.copyOf(MARK.size).contentEquals(MARK)
 
@@ -59,14 +52,14 @@ internal object BackupFile {
         val salt = ByteArray(SALT).also(random::nextBytes)
         val iv = ByteArray(IV).also(random::nextBytes)
         val header = ByteBuffer.allocate(HEADER).put(MARK).putInt(ITERATIONS).put(salt).put(iv).array()
-        val content = JSONObject().put("version", VERSION).put("made", backup.madeAt).put("ledger", FollowUpStore.encode(backup.ledger))
-        backup.detected?.let {
-            content.put("detected", DetectionStore.encode(DetectionState(payments = it.payments, bankEvents = it.bankEvents, dismissed = it.dismissed)))
+        val detected = backup.detected?.let {
+            DetectionStore.encode(DetectionState(payments = it.payments, bankEvents = it.bankEvents, dismissed = it.dismissed)).toString()
         }
+        val content = BackupContent(backup.madeAt, backup.ledger, detected).encode()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key(password, salt, ITERATIONS), GCMParameterSpec(128, iv))
         cipher.updateAAD(header)
-        return header + cipher.doFinal(content.toString().encodeToByteArray())
+        return header + cipher.doFinal(content.encodeToByteArray())
     }
 
     fun open(bytes: ByteArray, password: String): Backup {
@@ -87,10 +80,8 @@ internal object BackupFile {
         }
         // 여기까지 왔다면 비밀번호는 맞다. 읽지 못하는 까닭은 이 버전이 모르는 형식뿐이다.
         return try {
-            val content = JSONObject(plain.decodeToString(throwOnInvalidSequence = true))
-            check(content.getInt("version") == VERSION)
-            Backup(content.getLong("made"), FollowUpStore.decode(content.getString("ledger")),
-                if (content.has("detected")) DetectionStore.decode(content.getJSONObject("detected")) else null)
+            val content = BackupContent.decode(plain.decodeToString(throwOnInvalidSequence = true))
+            Backup(content.madeAt, content.ledger, content.detected?.let { DetectionStore.decode(JSONObject(it)) })
         } catch (_: Exception) {
             throw BackupException(BackupProblem.NEWER)
         }

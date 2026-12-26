@@ -1,0 +1,215 @@
+package io.github.xkg4real.leap.assistant
+
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.concept.CheckTask
+import io.github.xkg4real.leap.concept.Examples
+import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.Goal
+import io.github.xkg4real.leap.concept.GoalKind
+import io.github.xkg4real.leap.concept.Holding
+import io.github.xkg4real.leap.concept.MonthSchedule
+import io.github.xkg4real.leap.concept.Scenario
+import io.github.xkg4real.leap.concept.asShown
+import io.github.xkg4real.leap.concept.ideas
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.followup.BillingChannel
+import io.github.xkg4real.leap.followup.FollowUp
+import io.github.xkg4real.leap.followup.Ledger
+import io.github.xkg4real.leap.followup.Outcome
+import io.github.xkg4real.leap.followup.recording
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class LedgerAssistantTest {
+    private val today = LocalDate.of(2026, 12, 26)
+    private val now = today.toEpochDay()
+    private val empty = Ledger(emptyList(), emptyList())
+    private val full = Ledger(
+        listOf(FollowUp("r", "tving", BillingChannel.WEB, now - 9, now - 1, false).recordResult(Outcome.CHARGED, now)),
+        listOf(Expense("netflix", "넷플릭스", 17_000, 28), Expense("mobile", "통신비", 55_000, 27, fixed = true)),
+        listOf(BankPlan("pay", BankKind.SALARY, "월급", 3_000_000, 25)),
+        holdings = listOf(Holding("h", AssetKind.DEPOSIT, "정기예금", mapOf(YearMonth.from(today) to 10_000_000), now, now + 30)),
+    )
+
+    private fun Ledger.ask(question: String) = LedgerAssistant(this, today).ask(question, null)
+
+    @Test
+    fun answersFromTheLedger() {
+        assertEquals("12월 정기지출 예정 72,000원", full.ask("이번 달 정기지출 얼마야?").reply.title)
+        assertEquals("정기지출을 빼면 2,928,000원 남아요", full.ask(PAY_QUESTION).reply.title)
+        assertEquals(AnswerScreen.ADD_EXPENSE, empty.ask("이번 달 정기지출 얼마야?").screen)
+        assertEquals(AnswerScreen.GUIDE to "netflix", full.ask("넷플릭스 해지 방법 알려줘").let { it.screen to it.target })
+        assertEquals(AnswerScreen.RECORD to "r", full.ask("재결제 문의 문구 써줘").let { it.screen to it.target })
+    }
+
+    @Test
+    fun everySuggestedQuestionHasAnAnswer() {
+        for (ledger in listOf(empty, full, full.copy(records = emptyList()), empty.copy(holdings = full.holdings), empty.copy(bankPlans = full.bankPlans))) {
+            val assistant = LedgerAssistant(ledger, today)
+            val questions = assistant.welcome.asks.map { it.question }
+            assertTrue(questions.size >= 2 && questions.distinct() == questions)
+            for (question in questions) {
+                val answer = assistant.ask(question, null)
+                assertTrue(answer.reply.understood, question)
+                // 권하는 질문이 못 하는 일을 설명하는 답으로 끝나지 않게 한다.
+                assertNotEquals("아직 결제 알림을 읽지 않아요", answer.reply.title, question)
+                for (next in answer.related) {
+                    val follow = assistant.ask(next, answer.topic)
+                    assertTrue(follow.reply.understood, "$question → $next")
+                    assertNotEquals("아직 결제 알림을 읽지 않아요", follow.reply.title, "$question → $next")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun saysWhatThisAppCannotDo() {
+        assertEquals("아직 결제 알림을 읽지 않아요", full.ask("중복 결제 있어?").reply.title)
+        assertEquals("아직 결제 알림을 읽지 않아요", full.ask(COMPARE_QUESTION).reply.title)
+        assertNull(full.ask("어디서 결제했어?").screen)
+        for (scenario in listOf(Scenario.FIRST, Scenario.NORMAL)) {
+            val example = LedgerAssistant(Examples.ledger(scenario), LocalDate.ofEpochDay(Examples.today), demo = true)
+            assertEquals("아직 결제 알림을 읽지 않아요", example.ask("가격 인상된 구독 있어?", null).reply.title)
+            assertTrue("후보" !in example.ask("이번 달 정기지출 얼마야?", null).reply.detail)
+        }
+    }
+
+    @Test
+    fun aChargeAfterCancellingIsAnsweredFromTheRecords() {
+        assertEquals(AnswerScreen.RECORDS, empty.ask("해지했는데 또 결제됐어").screen)
+        val charged = full.ask("해지했는데 또 결제됐어")
+        assertEquals(AnswerScreen.RECORD to "r", charged.screen to charged.target)
+        assertNotNull(charged.reply.draft)
+        // 해지 기록이 없는 고정비를 다른 구독의 문의 초안으로 답하지 않는다.
+        assertNull(full.ask("통신비 해지했는데 또 결제됐어").reply.draft)
+    }
+
+    @Test
+    fun goalsAndChecksOpenTheirOwnScreens() {
+        assertEquals(AnswerScreen.GOALS, full.ask("목표 달성하려면 매월 얼마 저축해야 해?").screen)
+        assertEquals(AnswerScreen.ADD_TASK to null, full.ask("다음 점검 예약해 줘").let { it.screen to it.target })
+        val plan = assertNotNull(full.ask(PLAN_QUESTION).reply.plan)
+        assertEquals(2_928_000, plan.unallocated)
+    }
+
+    @Test
+    fun aGoalOpensItsOwnReviewAndCheck() {
+        val month = YearMonth.from(today)
+        val ledger = full.copy(goals = listOf(Goal("trip", "가족 여행", GoalKind.SAVINGS, 1_200_000, month, month.plusMonths(3))))
+        val progress = ledger.ask("목표 진행 상황 보여줘")
+        assertEquals(AnswerScreen.GOAL to "trip", progress.screen to progress.target)
+        assertTrue("1,200,000원" in progress.reply.detail)
+        // 예약한 점검이 없으면 새로 정하고, 있으면 그 점검을 연다.
+        fun check(ledger: Ledger) = LedgerAssistant(ledger, today).ask("다음 점검 예약해 줘", progress.topic).let { it.screen to it.target }
+        assertEquals(AnswerScreen.ADD_TASK to "trip", check(ledger))
+        assertEquals(AnswerScreen.TASK to "t", check(ledger.copy(tasks = listOf(CheckTask("t", "여행 점검", now + 9, goalId = "trip")))))
+    }
+
+    @Test
+    fun theFirstThingToDoIsTheOneShownOnToday() {
+        val first = full.ideas(now, emptyList(), emptyList()).asShown().first()
+        val answer = full.ask(FIRST_QUESTION)
+        assertEquals(AnswerScreen.IDEA to first.key, answer.screen to answer.target)
+        assertTrue(first.title in answer.reply.title && answer.linkLabel == "${first.title} 열기")
+        assertEquals("지금 급하게 챙길 일은 없어요", empty.ask(FIRST_QUESTION).reply.title)
+    }
+
+    /** 말한 내용은 카드로만 돌아오고, 저장은 확인받은 뒤 화면이 한다. */
+    @Test
+    fun aSpokenRecordWaitsForConfirmation() {
+        val assistant = LedgerAssistant(full, today)
+        val said = assistant.ask("티빙 9,500원 매달 3일", null)
+        val card = said.reply.cards.single()
+        assertEquals("기록하기" to "기록했어요", said.reply.cards.confirmLabel to said.reply.cards.savedLabel)
+        assertTrue(card.entry.editable && !said.reply.fromLedger && said.related.isEmpty())
+        assertEquals(Act.ACCEPT, assistant.ask("응", said.topic).act)
+        assertEquals(Act.DECLINE, assistant.ask("아니", said.topic).act)
+        val saved = full.recording(listOf(card.entry), now, remind = true) { "new" }
+        assertEquals(9_500, saved.expenses.single { it.service == "tving" }.amount)
+        val removal = assistant.ask("통신비 지워줘", null).reply.cards
+        assertEquals("지우기" to "지웠어요", removal.confirmLabel to removal.savedLabel)
+        assertTrue(!removal.single().entry.editable)
+        assertEquals(listOf("넷플릭스 17,000원 매달 5일", "월급 300만원 25일", "예금 500만원 있어"), assistant.welcome.examples)
+    }
+
+    @Test
+    fun onlyRecordsThatChangeAnswersMakeThemStale() {
+        val assistant = LedgerAssistant(full, today)
+        assertTrue(assistant.ask("이번 달 정기지출 얼마야?", null).reply.fromLedger)
+        assertTrue(assistant.sees(LedgerAssistant(full.copy(tasks = listOf(CheckTask("t", "점검", now + 9)), ideaPauses = mapOf("a" to now)), today)))
+        for (other in listOf(LedgerAssistant(full.copy(expenses = emptyList()), today), LedgerAssistant(full, today.plusDays(1)), LedgerAssistant(full, today, demo = true)))
+            assertTrue(!assistant.sees(other))
+    }
+
+    /** 권하는 질문을 끝까지 눌러도 막다른 답이 나오지 않는다. */
+    @Test
+    fun askingForTheNextPaymentEndsPolitely() {
+        val assistant = LedgerAssistant(full, today)
+        var answer = assistant.ask("다음 결제는 언제야?", null)
+        repeat(full.expenses.size - 1) { answer = assistant.ask("그다음은?", answer.topic) }
+        assertTrue(answer.reply.title.startsWith("그다음 결제는"), answer.reply.title)
+        assertEquals("그다음으로 등록한 결제가 없어요", assistant.ask("그다음은?", answer.topic).reply.title)
+    }
+
+    /** 헬스장을 되묻고 답하는 동안, 앞에서 확인을 기다리던 월급 카드를 닫지 않는다. */
+    @Test
+    fun answeringAQuestionLeavesOtherCardsAlone() {
+        val assistant = LedgerAssistant(empty, today)
+        val asked = assistant.ask("헬스장 5만원", assistant.ask("월급 300만원 25일", null).topic)
+        assertTrue(asked.reply.cards.isEmpty() && asked.act == null)
+        val card = assistant.ask("5일", asked.topic)
+        assertTrue(card.reply.cards.size == 1 && card.act == null)
+        assertNull(assistant.ask("취소", asked.topic).act)
+        // 카드를 보여 준 뒤에는 그 카드를 고치거나 닫는다.
+        assertEquals(Act.REVISE, assistant.ask("아니 6만원", card.topic).act)
+        assertEquals(Act.DECLINE, assistant.ask("취소", card.topic).act)
+    }
+
+    @Test
+    fun aSavedRecordCanBeTakenBackInWords() {
+        val assistant = LedgerAssistant(full, today)
+        val saved = assistant.recorded("응", null)
+        assertEquals(listOf("되돌려줘", FIRST_QUESTION), saved.related)
+        assertEquals(Act.UNDO, assistant.ask("되돌려줘", saved.topic).act)
+        assertNull(assistant.recorded("응", "저장하지 못했어요").topic)
+    }
+
+    /** 말한 결제처를 화면에서 다시 묻지 않는다. */
+    @Test
+    fun theGuideKeepsTheChannelThatWasSaid() {
+        val assistant = LedgerAssistant(empty, today)
+        val asked = assistant.ask("챗GPT 해지하고 싶어", null)
+        assertEquals(null, asked.channel)
+        val answer = assistant.ask("App Store에서 결제했어", asked.topic)
+        assertEquals(Triple(AnswerScreen.GUIDE, "chatgpt", BillingChannel.APPLE), Triple(answer.screen, answer.target, answer.channel))
+    }
+
+    /** 한쪽만 적어 둔 사람이 다른 쪽을 물어도 답한다. 결제 알림을 읽는 앱도 같다. */
+    @Test
+    fun askingAboutAnEmptyGroupStillAnswers() {
+        for (kept in listOf(true, false)) {
+            val ledger = full.copy(expenses = full.expenses.filter { it.fixed == kept })
+            val android = Assistant(emptyList(), now, MonthSchedule(ledger.expenses, today).charges, demo = false)
+            for (group in listOf("구독", "고정비", "정기지출")) for (ask in listOf("얼마야?", "제일 비싼 게 뭐야?", "몇 개야?", "언제 빠져?", "뭐 있어?", "평균 얼마야?")) {
+                assertTrue(ledger.ask("$group $ask").reply.title.isNotEmpty())
+                assertTrue(android.respond("$group $ask", null).reply.title.isNotEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun followUpQuestionsKeepTheirSubject() {
+        val assistant = LedgerAssistant(full, today)
+        val first = assistant.ask("넷플릭스 구독료 얼마야?", null)
+        assertNotNull(first.topic)
+        for (answer in listOf(assistant.ask("넷플릭스 다음 결제일은 언제야?", null), assistant.ask("언제야?", first.topic)))
+            assertTrue("28일" in answer.reply.detail && "17,000원" in answer.reply.detail && "55,000원" !in answer.reply.detail, answer.reply.detail)
+        assertNotNull(full.ask("재결제 문의 문구 써줘").reply.draft)
+    }
+}

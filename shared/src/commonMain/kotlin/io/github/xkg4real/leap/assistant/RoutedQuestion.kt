@@ -28,7 +28,7 @@ interface QuestionRouter {
     suspend fun route(question: String): RouteResult
 
     /** 참이면 기록하려는 말도 금액과 날짜를 가려 맡길 수 있다. */
-    val records: Boolean get() = false
+    val takesRecords: Boolean get() = false
 
     /** [masked]는 [MaskedSentence.text]다. 금액, 날짜와 직접 붙인 이름은 번호로 바뀌어 있다. */
     suspend fun record(masked: String): RouteResult = RouteResult.Unavailable

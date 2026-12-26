@@ -193,13 +193,15 @@ fun Assistant.respond(asked: String, previous: Topic?, reading: Boolean = false)
             if (result.reply.understood) return result.copy(reply = result.reply.copy(readAs = read.question.takeIf { IntentModel.compactQuery(it) != text }))
         }
         missing(asked)?.let { return ConversationReply(if (it.spent) Reply("‘${it.name}’에 쓴 돈은 따로 모으지 않아요",
-            "저장한 결제 알림은 결제처별로 볼 수 있어요. 매달 나가는 돈이라면 ‘${it.name} 1만원 매달 5일’처럼 말해 주세요.",
-            choices = listOf(TOP_QUESTION, "이번 달 지출 분류별로 보여줘"))
+            (if (access == DetectionAccess.NONE) "" else "저장한 결제 알림은 결제처별로 볼 수 있어요. ") +
+                "매달 나가는 돈이라면 ‘${it.name} 1만원 매달 5일’처럼 말해 주세요.",
+            choices = if (access == DetectionAccess.NONE) listOf("이번 달 정기지출 얼마야?") else listOf(TOP_QUESTION, "이번 달 지출 분류별로 보여줘"))
         else Reply("‘${it.name}’ 기록이 없어요", "적어 두지 않은 금액은 알 수 없어요. ‘${it.name} 1만원 매달 5일’처럼 금액과 날짜를 말해 주면 적어 드려요.",
             choices = listOf("이번 달 정기지출 얼마야?")), null) }
         val near = nearby(asked)
         if (otherTime.containsMatchIn(asked) && !outsideTopic.containsMatchIn(asked)) return ConversationReply(Reply("그 기간은 아직 답할 수 없어요",
-            "이번 달과 지난달 기록으로만 답해요. 기간을 바꿔 다시 물어봐 주세요.", choices = near, understood = false), null)
+            if (access == DetectionAccess.NONE) "정기지출은 이번 달 기준으로만 계산해요. 이번 달로 다시 물어봐 주세요."
+            else "이번 달과 지난달 기록으로만 답해요. 기간을 바꿔 다시 물어봐 주세요.", choices = near, understood = false), null)
         return ConversationReply(if (STATUS_QUESTION in near) reply.copy(choices = near) else
             reply.copy(title = "이렇게 물어보신 건가요?", detail = "말을 다 알아듣지 못했어요. 비슷한 질문을 고르거나 다르게 말해 주세요.", choices = near), next)
     }

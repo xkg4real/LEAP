@@ -1,0 +1,217 @@
+import Foundation
+import Observation
+
+enum AppTab: CaseIterable, Hashable, Sendable {
+    case today, spaces, assistant, goals, more
+}
+
+/// 탭의 첫 화면에서 들어가는 화면. 보고 있던 탭 위에 쌓인다.
+enum Screen: Hashable, Sendable {
+    /// 알림 목록.
+    case notices
+    // 공간
+    /// 정기지출, 수입·이체, 예·적금, 자산. 값은 공용 코어의 `Space.key`다.
+    case space(String)
+    case customSpace(String)
+    /// 이번 달 정기지출의 합계와 일정.
+    case month
+    /// 구독 목록. `false`면 이용 중, `true`면 해지 기록부터 보여 준다. 공간에서 그냥 들어왔으면 `nil`이고 볼 것이 있는 쪽을 고른다.
+    case subscriptions(records: Bool?)
+    case fixed, bank
+    // 해지
+    case record(String)
+    case guide(CancelService, CancelRoute)
+    // 목표
+    case goal(String), goalPicker
+    /// 점검 일정. 먼저 보여 줄 점검을 알면 넘긴다.
+    case tasks(String?)
+    /// 앱에 하나뿐인 대화. `openPlan`은 열면서 자금 계획을 묻는다.
+    case assistant, openPlan
+    // 내 정보
+    case reminders, log, scenarios, data, privacy, policy
+    case perks, perksInfo, benefit
+    case licenses, license(String)
+    /// 예시에만 있는 구독과 고정비의 상세.
+    case subscription(String), bill(String)
+}
+
+/// 위로 올라오는 입력 화면. 식별자가 없으면 새로 추가한다.
+enum Sheet: Hashable, Identifiable, Sendable {
+    case expense(String?), asset(String?)
+    /// 새 일정이면 종류(`BankKind`의 이름)를 미리 고를 수 있다.
+    case plan(String?, kind: String? = nil)
+    /// 해지할 서비스를 고르는 것부터. 서비스를 알면 결제처부터 고른다.
+    case cancel(CancelService?, CancelRoute? = nil)
+    case followUp(String)
+    /// `forPlan`이면 자금 계획에서 왔으므로 저장한 뒤에 그 목표를 검토한다.
+    case goal(String?, forPlan: Bool = false)
+    case task(TaskStart)
+    case customSpace(String?)
+    case savePlan(PlanTarget)
+    /// 대화에서 읽은 값을 채운 입력 화면.
+    case spoken(SpokenDraft)
+    case backup, restore
+
+    var id: Self { self }
+}
+
+/// 누르면 여는 곳. 목록과 상세는 쌓고, 입력 화면은 위로 올린다.
+enum Destination: Hashable, Sendable {
+    case screen(Screen), sheet(Sheet)
+}
+
+/// 점검 일정을 무엇에서 시작하는지. 제안은 `Idea.key`로 찾는다.
+enum TaskStart: Hashable, Sendable {
+    case new, edit(String), goal(String), idea(String)
+}
+
+/// 자금 계획을 어디에 보관할지.
+enum PlanTarget: Hashable, Sendable {
+    case any, goal(String), space(String)
+}
+
+/// 방금 한 일을 화면 아래에 잠깐 알리는 말.
+struct Snack: Identifiable {
+    let id = UUID()
+    let text: String
+    /// 되돌릴 수 있으면 그 일. 하지 못하면 까닭을 돌려준다.
+    let undo: (@MainActor () async -> String?)?
+}
+
+@MainActor
+@Observable
+final class Router {
+    var tab = AppTab.today { didSet { if tab != oldValue { snack = nil } } }
+    var sheet: Sheet?
+    /// 목표 탭에서 먼저 보여 줄 목표. 목표 화면이 보여 준 뒤에 비운다.
+    var focusedGoal: String?
+    /// 다른 화면에서 구독 목록을 보러 온 횟수. 이미 열려 있는 구독 화면의 갈래를 바꾸는 데 쓴다.
+    private(set) var subscriptionVisit = 0
+    private(set) var snack: Snack?
+    private var paths: [AppTab: [Screen]] = [:]
+
+    /// 탭마다 따로 쌓인 화면.
+    subscript(path tab: AppTab) -> [Screen] {
+        get { paths[tab] ?? [] }
+        set {
+            guard newValue != paths[tab] ?? [] else { return }
+            paths[tab] = newValue
+            snack = nil
+        }
+    }
+
+    /// 보고 있는 탭 위에 화면을 연다. 입력 화면이 떠 있으면 먼저 닫는다.
+    func open(_ screen: Screen) {
+        sheet = nil
+        // 대화는 하나뿐이므로 지나온 화면에 있으면 새로 쌓지 않고 그리로 돌아간다.
+        if screen == .assistant, let index = self[path: tab].lastIndex(where: { $0 == .assistant || $0 == .openPlan }) {
+            self[path: tab] = Array(self[path: tab][...index])
+        } else if screen == .assistant, tab == .assistant {
+            self[path: tab] = []
+        } else {
+            self[path: tab].append(screen)
+        }
+    }
+
+    func open(_ destination: Destination) {
+        switch destination {
+        case .screen(let screen): open(screen)
+        case .sheet(let next): sheet = next
+        }
+    }
+
+    /// 보고 있는 화면을 닫고 그 자리에 연다.
+    func replace(with screen: Screen) {
+        sheet = nil
+        self[path: tab] = self[path: tab].dropLast() + [screen]
+    }
+
+    func back() {
+        _ = self[path: tab].popLast()
+    }
+
+    /// 탭의 첫 화면으로 간다.
+    func select(_ next: AppTab) {
+        sheet = nil
+        self[path: next] = []
+        tab = next
+    }
+
+    /// 다른 탭에서 와도 공간 탭의 구독 목록을 연다.
+    func showSubscriptions(records: Bool) {
+        select(.spaces)
+        self[path: .spaces] = [.subscriptions(records: records)]
+        subscriptionVisit += 1
+    }
+
+    func showGoal(_ id: String) {
+        select(.goals)
+        focusedGoal = id
+    }
+
+    /// 지운 기록의 화면을 모든 탭에서 닫는다.
+    func close(_ screen: Screen) {
+        for tab in AppTab.allCases { self[path: tab].removeAll { $0 == screen } }
+    }
+
+    /// 내 기록과 예시를 오갈 때 이전 기록의 화면을 모두 닫는다.
+    func reset() {
+        for tab in AppTab.allCases { self[path: tab] = [] }
+        focusedGoal = nil
+        select(.today)
+        snack = nil
+    }
+
+    /// 화면을 옮긴 뒤에 부른다. 옮기면 앞의 말은 사라진다.
+    func say(_ text: String, undo: (@MainActor () async -> String?)? = nil) {
+        snack = Snack(text: text, undo: undo)
+    }
+
+    func dismiss(_ shown: Snack) {
+        if snack?.id == shown.id { snack = nil }
+    }
+
+    // MARK: 여러 화면이 함께 쓰는 길
+
+    /// 자금 계획에서 목표로 가는 길. 이번 달에 해당하는 목표가 하나면 바로 검토한다.
+    func openPlanGoal(_ book: RecordBook) {
+        switch book.goals.planGoals.count {
+        case 0: sheet = .goal(nil, forPlan: true)
+        case 1: open(.goal(book.goals.planGoals[0]))
+        default: open(.goalPicker)
+        }
+    }
+
+    /// 목표의 다음 점검을 연다. 없으면 새로 예약한다.
+    func openGoalCheck(_ goal: String, _ book: RecordBook) {
+        if let task = book.goals.tasks.first(where: { $0.goalID == goal }) { open(.tasks(task.id)) } else { sheet = .task(.goal(goal)) }
+    }
+
+    /// 답에서 고른 화면. 여는 것만으로는 기록이 바뀌지 않는다.
+    func open(_ action: Conversation.Action, _ book: RecordBook) {
+        switch action {
+        case .guide(let id, let channel):
+            let service = CancelService.all.first { $0.id == id }
+            sheet = .cancel(service, service?.routes.first { $0.id == channel })
+        case .record(let id): open(.record(id))
+        case .records: showSubscriptions(records: true)
+        case .services: sheet = .cancel(nil)
+        case .month: open(.month)
+        case .addExpense: sheet = .expense(nil)
+        case .subscriptions: showSubscriptions(records: false)
+        case .fixed: open(.fixed)
+        case .bank: open(.bank)
+        case .assets: open(.space("asset"))
+        case .goals: select(.goals)
+        case .goal(let id): open(.goal(id))
+        case .idea(let key):
+            if let idea = book.board.ideas.first(where: { $0.id == key }) {
+                open(idea.target)
+            } else {
+                say("이미 처리했거나 숨긴 제안이에요")
+            }
+        case .task(let id): open(.tasks(id))
+        case .addTask(let goal): sheet = .task(goal.map { .goal($0) } ?? .new)
+        }
+    }
+}

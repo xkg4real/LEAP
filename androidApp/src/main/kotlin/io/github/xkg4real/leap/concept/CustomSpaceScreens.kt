@@ -12,7 +12,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import io.github.xkg4real.leap.assistant.PrivateInput
+import io.github.xkg4real.leap.entry.SpaceInput
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -51,19 +51,16 @@ internal fun CustomSpaces(c: Concept) {
 }
 
 @Composable
-private fun spaceNameField(c: Concept, name: String, exclude: String?, change: (String) -> Unit): Boolean {
-    val warning = when {
-        PrivateInput.mayContainSecret(name) -> "번호나 이메일을 빼고 입력하세요."
-        c.state.spaces.any { it.id != exclude && it.title == name.trim() } -> "이미 사용 중인 공간 이름이에요."
-        else -> null
-    }
+private fun spaceNameField(c: Concept, name: String, exclude: String?, change: (String) -> Unit): SpaceInput {
+    val typed = SpaceInput(name, exclude, c.state)
+    val warning = typed.problem
     OutlinedTextField(name, { if (it.length <= 24 && it.none { ch -> ch.isISOControl() }) change(it) },
         modifier = Modifier.fillMaxWidth().testTag("spaceTitle"), label = { Text("공간 이름") },
         placeholder = { Text("가족 여행") }, shape = RoundedCornerShape(16.dp),
         singleLine = true, enabled = !c.vm.saving, isError = warning != null)
     Gap(6)
     if (warning != null) Note(warning, color = danger) else Note("24자 이내로 입력하세요. 실명과 계좌번호는 빼 주세요.")
-    return name.isNotBlank() && warning == null
+    return typed
 }
 
 @Composable
@@ -86,7 +83,7 @@ internal fun SpaceForm(c: Concept) {
     Gap(12)
     Title(if (old == null) "새로운 공간 만들기" else "공간 편집")
     Gap(12)
-    val valid = spaceNameField(c, title, old?.id) { title = it }
+    val typed = spaceNameField(c, title, old?.id) { title = it }
     Gap(20)
     Section("연결할 항목")
     Gap(6)
@@ -117,10 +114,9 @@ internal fun SpaceForm(c: Concept) {
     if (s.demo) Note("예시 내역에만 반영돼요.", color = blue)
     Gap(18)
     FixedAction {
-        Primary(if (old == null) "공간 만들기" else "공간 수정 저장", enabled = valid && !c.vm.saving) {
+        Primary(if (old == null) "공간 만들기" else "공간 수정 저장", enabled = typed.ready && !c.vm.saving) {
             focus.clearFocus()
-            val value = CustomSpace(old?.id ?: UUID.randomUUID().toString(), title.trim(), goals, plans,
-                old?.snapshots.orEmpty())
+            val value = typed.space(UUID.randomUUID().toString(), old, goals, plans) ?: return@Primary
             c.vm.saveSpace(value) {
                 if (old == null) c.replace(Page.CUSTOM_SPACE, value.id) else c.back()
                 c.feedback(if (old == null) "공간을 만들었어요." else "공간을 수정했어요.")
@@ -155,12 +151,7 @@ private val PlanSnapshot.dateLabel get() = LocalDate.ofEpochDay(day).format(snap
 private fun SavedCalculation(c: Concept, space: CustomSpace, snapshot: PlanSnapshot, current: PlanSnapshot?) {
     var expanded by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    val status = when {
-        snapshot.month != c.state.currentMonth -> "다른 달의 계산이에요"
-        current == null -> "월급과 정기지출이 있어야 비교할 수 있어요"
-        !snapshot.matches(current) -> "현재 등록액과 달라요"
-        else -> "현재 등록액과 같아요"
-    }
+    val status = snapshot.status(current, c.state.currentMonth)
     LineItem("${snapshot.dateLabel} · 전체 재정", status, if (expanded) "접기" else "보기", "history", true) {
         expanded = !expanded
     }
@@ -303,7 +294,7 @@ internal fun SavePlan(c: Concept) {
             }
         }
     }
-    val valid = if (existing != null) true else spaceNameField(c, title, null) { title = it }
+    val typed = if (existing != null) null else spaceNameField(c, title, null) { title = it }
     val replace = existing?.snapshots?.any { it.day == snapshot.day } == true
     if (goal != null && goal.id !in existing?.goalIds.orEmpty()) {
         Note("저장하면 ‘${goal.title}’ 목표도 이 공간에 연결돼요.", color = blue)
@@ -313,9 +304,9 @@ internal fun SavePlan(c: Concept) {
     if (replace) Note("같은 날짜에 저장한 계산을 교체해요.", color = danger)
     Gap(18)
     FixedAction {
-        Primary(if (replace) "오늘 계산 교체" else "이 공간에 계획 저장", enabled = valid && !c.vm.saving) {
+        Primary(if (replace) "오늘 계산 교체" else "이 공간에 계획 저장", enabled = typed?.ready != false && !c.vm.saving) {
             focus.clearFocus()
-            val space = existing ?: CustomSpace(UUID.randomUUID().toString(), title.trim())
+            val space = existing ?: typed?.space(UUID.randomUUID().toString(), null, emptySet(), emptySet()) ?: return@Primary
             val linked = if (goal == null) space else space.copy(goalIds = space.goalIds + goal.id)
             c.vm.saveSpace(linked.withSnapshot(snapshot)) {
                 if (fixed == null) c.replace(Page.CUSTOM_SPACE, space.id) else c.back()

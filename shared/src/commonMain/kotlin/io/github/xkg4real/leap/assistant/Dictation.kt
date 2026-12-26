@@ -23,6 +23,8 @@ internal class Dictation(
     private val assets: List<AssetBalance>,
     private val records: List<FollowUp>,
     private val goals: List<GoalView> = emptyList(),
+    /** 결제 알림을 읽는 앱인지. */
+    private val detects: Boolean = true,
 ) {
     private val known by lazy { (charges.map { it.name } + plans.map { it.label } + assets.map { it.name } + IntentModel.serviceAliases.values.flatten()).map { it.lowercase() }
         .filter { name -> name.length >= 3 && name.all { it in '가'..'힣' } }.distinct() }
@@ -55,7 +57,9 @@ internal class Dictation(
             return ConversationReply(Reply("모은 금액은 확인한 일정에서 계산해요",
                 "‘적금 넣었어’처럼 이번 달 납입을 확인하면 ${goal.title}에 더해요. 따로 모아 둔 돈은 ‘예금 50만원 있어’처럼 자산으로 적을 수 있어요.", AssistantLink.Goal(goal.id)), Topic.Goal(goal.id))
         }
-        if (cancelled.containsMatchIn(text)) return ConversationReply(Reply("취소된 결제는 자동으로 빼요",
+        if (cancelled.containsMatchIn(text)) return ConversationReply(if (!detects) Reply("취소된 결제는 따로 모으지 않아요",
+            "직접 적은 일정으로만 계산해요. 취소됐는지는 카드 명세서에서 확인해 주세요.")
+        else Reply("취소된 결제는 자동으로 빼요",
             "카드 앱의 취소 알림이 오면 이번 달에 쓴 돈에서 빼요. 알림이 없으면 카드 명세서에서 확인해 주세요.", AssistantLink.Compare), null)
         // "넷플릭스 해지하고 디즈니+ 추가해줘"의 앞부분은 아직 하지 않은 일이다. 뒤의 기록만 읽고 그렇다고 알려 준다.
         if (order != null) leaving.find(text)?.let { found ->
@@ -76,7 +80,12 @@ internal class Dictation(
     }
 
     /** 앞의 확인 카드나 되물은 말에 대한 답. 다른 이야기면 null이고 새로 읽는다. */
-    fun resume(asked: String, talk: Topic.Talk): ConversationReply? {
+    fun resume(asked: String, talk: Topic.Talk): ConversationReply? = answered(asked, talk)?.let {
+        // 아직 되묻던 중이면 이 기록의 카드는 없다. 앞에서 확인을 기다리는 다른 카드를 건드리지 않는다.
+        if (talk.slot == null) it else it.copy(act = null)
+    }
+
+    private fun answered(asked: String, talk: Topic.Talk): ConversationReply? {
         val raw = asked.replace(spaces, " ")
         // 되묻는 사이에 다른 화면에서 지운 기록일 수 있다.
         if (talk.drafts.any(::vanished)) return hear(raw)
@@ -930,7 +939,7 @@ internal class Dictation(
                 else -> "금액만 말해도 돼요. 예를 들면 300만원이에요."
             }, emptyList())
             Slot.DAY -> if (draft.once) Triple("한 번 쓴 돈은 아직 말로 적지 못해요",
-                "카드로 쓴 돈은 결제 알림에서 모아요. 매달 나가는 돈이면 ‘매달 5일’처럼 날짜를 말해 주세요.", emptyList())
+                (if (detects) "카드로 쓴 돈은 결제 알림에서 모아요. " else "") + "매달 나가는 돈이면 ‘매달 5일’처럼 날짜를 말해 주세요.", emptyList())
             else Triple(when {
                 draft.target != null -> "$name, 며칠로 바꿀까요?"
                 draft.bank == BankKind.SALARY || draft.bank == BankKind.DEPOSIT -> "$name, 매달 며칠에 들어오나요?"

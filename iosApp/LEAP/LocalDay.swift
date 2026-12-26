@@ -1,0 +1,18 @@
+import Foundation
+
+/// 1970년 1월 1일부터 센 날짜. 공용 코어와 같은 기준이며 기기의 시간대를 따른다.
+/// 기기에서 불기나 이슬람력을 쓰더라도 저장하는 값은 달라지지 않는다.
+enum LocalDay {
+    static var today: Int64 { day(of: .now) }
+
+    static func day(of date: Date, in timeZone: TimeZone = .autoupdatingCurrent) -> Int64 {
+        let seconds = date.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: date))
+        return Int64((seconds / 86_400).rounded(.down))
+    }
+
+    /// 그날 정오. 서머타임으로 한 시간이 바뀌어도 다른 날로 넘어가지 않는다.
+    static func date(of day: Int64, in timeZone: TimeZone = .autoupdatingCurrent) -> Date {
+        let noon = Date(timeIntervalSince1970: Double(day) * 86_400 + 43_200)
+        return noon.addingTimeInterval(-Double(timeZone.secondsFromGMT(for: noon)))
+    }
+}

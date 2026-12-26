@@ -45,4 +45,30 @@ class HoldingTest {
             { good.copy(kind = AssetKind.CASH, maturity = today) },
         )) assertFailsWith<IllegalArgumentException> { bad() }
     }
+
+    @Test fun aRowSaysWhenItsAmountWasLastChecked() {
+        val loan = Holding("l", AssetKind.LOAN, "전세대출", mapOf(dec to 5_000L), today, LocalDate.of(2027, 3, 1).toEpochDay())
+        assertEquals("대출 · 만기 2027년 3월 1일 · 12월 24일 확인", loan.summary(today))
+        assertEquals("대출 · 만기 지남 · 2026년 12월 24일 뒤로 확인 안 함", loan.summary(LocalDate.of(2027, 6, 1).toEpochDay()))
+        assertEquals("대출 · 12월 24일 확인", loan.copy(history = mapOf(dec to 0L)).summary(today))
+        assertEquals("12월 24일 확인", loan.copy(name = AssetKind.LOAN.label, maturity = null).summary(today))
+    }
+
+    @Test fun theTotalComparesOnlyWithAMonthThatHasAnAmount() {
+        val saved = item("예금", AssetKind.DEPOSIT, 100, 300)
+        assertEquals(HoldingTotal("자산 합계", "300원", "11월 말보다 +200원"), listOf(saved).overview(dec))
+        val loan = item("대출", AssetKind.LOAN, 100, 350)
+        assertEquals(HoldingTotal("순자산", "-50원", "11월 말보다 −50원"), listOf(saved, loan).overview(dec))
+        assertEquals("11월 말과 같아요", listOf(item("예금", AssetKind.DEPOSIT, 100, 100)).overview(dec).change)
+        assertNull(listOf(item("예금", AssetKind.DEPOSIT, 300)).overview(dec).change)
+        assertEquals("0원", emptyList<Holding>().overview(dec).amount)
+    }
+
+    @Test fun sharesFollowTheKindOrderAndNeverRoundUpToTheWhole() {
+        val items = listOf(item("주식", AssetKind.INVEST, 1), item("예금", AssetKind.DEPOSIT, 9_999), item("비상금", AssetKind.DEPOSIT, 1),
+            item("현금", AssetKind.CASH, 0), item("대출", AssetKind.LOAN, 5_000))
+        assertEquals(listOf(AssetShare(AssetKind.DEPOSIT, 10_000, "99.9%"), AssetShare(AssetKind.INVEST, 1, "0.1% 미만")), items.shares())
+        assertEquals(listOf(AssetShare(AssetKind.INVEST, 1, "100.0%")), items.take(1).shares())
+        assertEquals(emptyList(), items.takeLast(2).shares())
+    }
 }

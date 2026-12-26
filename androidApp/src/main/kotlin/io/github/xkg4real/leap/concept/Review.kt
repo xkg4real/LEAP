@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.date.fullDate
+import io.github.xkg4real.leap.entry.FollowUpInput
 import io.github.xkg4real.leap.followup.*
 import java.time.Instant
 import java.time.LocalDate
@@ -36,8 +38,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.launch
 
-private val fullDate = DateTimeFormatter.ofPattern("yyyy년 M월 d일", Locale.KOREAN)
-private fun reviewDay(day: Long) = LocalDate.ofEpochDay(day).format(fullDate)
+private fun reviewDay(day: Long) = fullDate(day)
 private val fullTime = DateTimeFormatter.ofPattern("yyyy년 M월 d일 HH:mm", Locale.KOREAN)
 private fun reviewTime(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(fullTime)
 
@@ -189,11 +190,8 @@ internal fun FormScreen(c: Concept) {
     var requested by rememberSaveable(id) { mutableLongStateOf(existing?.requestedDay ?: today) }
     var due by rememberSaveable(id) { mutableStateOf(existing?.dueDay ?: c.route.draft.due) }
     var remind by rememberSaveable(id) { mutableStateOf(existing?.remind ?: false) }
-    val error = when {
-        requested > today -> "신청일은 오늘까지 선택할 수 있어요."
-        (due ?: requested) < requested -> "결제 예정일은 신청일과 같거나 늦어야 해요."
-        else -> null
-    }
+    val input = FollowUpInput(service.id, channel, requested, due, today)
+    val error = input.problem
 
     ServiceHeading(service, channel.label)
     Gap(24)
@@ -220,9 +218,8 @@ internal fun FormScreen(c: Concept) {
     if (remind && c.state.reminders) NotificationAccess(c)
     Gap(24)
     FixedAction {
-        Primary(if (editing) "수정 저장" else "기록 저장", enabled = due != null && error == null && !c.vm.saving) {
-            val dueDay = due ?: return@Primary
-            val record = FollowUp(id, service.id, channel, requested, dueDay, remind)
+        Primary(if (editing) "수정 저장" else "기록 저장", enabled = input.ready && !c.vm.saving) {
+            val record = input.record(id, remind) ?: return@Primary
             if (!c.vm.save(record) {
                 c.saved(id)
                 c.feedback(if (editing) "확인 일정을 수정했어요." else "해지 신청을 기록했어요.")
@@ -261,13 +258,6 @@ internal fun ReviewScreen(c: Concept) {
     val record = c.state.records.find { it.id == c.route.id } ?: return MissingRecord(c)
     val stage = record.stage(c.state.today)
     var deleting by rememberSaveable(record.id) { mutableStateOf(false) }
-    fun status(stage: Stage) = when (stage) {
-        Stage.DUE -> "명세서 확인 필요"
-        Stage.UPCOMING -> "확인 예정"
-        Stage.CHARGED -> "추가 결제 확인"
-        Stage.NO_CHARGE -> "확인 시점까지 청구 없음"
-        Stage.RESOLVED -> "문의 해결"
-    }
     fun update(outcome: Outcome) {
         val after = c.vm.reviewResult(record, outcome)
         if (after == null) {
@@ -303,7 +293,7 @@ internal fun ReviewScreen(c: Concept) {
                 Symbol("done", 17, color)
                 Gap(5)
             }
-            Note(status(current), color = color)
+            Note(current.label, color = color)
         }
     }
     Gap(12)

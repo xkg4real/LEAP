@@ -23,7 +23,6 @@ import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.CollectionLab
 import io.github.xkg4real.leap.outside.OutsideAi
-import kotlin.math.abs
 
 @Composable
 internal fun SecondaryScreen(c: Concept) {
@@ -47,12 +46,6 @@ internal fun SecondaryScreen(c: Concept) {
     Gap(24)
 }
 
-private fun changeText(amount: Long, previous: Long): String = when {
-    amount == previous -> "지난달과 같아요"
-    amount > previous -> "지난달보다 ${won(amount - previous)} 늘었어요"
-    else -> "지난달보다 ${won(previous - amount)} 줄었어요"
-}
-
 @Composable
 private fun FixedCosts(c: Concept) {
     val today = LocalDate.ofEpochDay(c.state.today)
@@ -73,12 +66,7 @@ private fun FixedCosts(c: Concept) {
                 Gap(16)
                 Rule()
                 for (bill in bills) {
-                    val day = when {
-                        bill.day < today.dayOfMonth -> "일정 지남"
-                        bill.day == today.dayOfMonth -> "오늘"
-                        else -> "예정"
-                    }
-                    LineItem(bill.title, "${bill.day}일 · $day", bill.price, bill.service) {
+                    LineItem(bill.title, bill.billNote(today), bill.price, bill.service) {
                         c.open(Page.EXPENSE, bill.id)
                     }
                 }
@@ -110,7 +98,7 @@ private fun FixedCosts(c: Concept) {
             val previous = bills.sumOf { it.previous }
             HeroAmount(c.state.bills)
             Gap(6)
-            Note(changeText(c.state.bills, previous), color = changeColor(c.state.bills - previous))
+            Note(monthChange(c.state.bills, previous), color = changeColor(c.state.bills - previous))
             Gap(18)
             BillTrend(today, bills)
         }
@@ -121,14 +109,7 @@ private fun FixedCosts(c: Concept) {
         Section("납부 내역")
         Gap(8)
         for (bill in bills) {
-            val difference = bill.amount - bill.previous
-            val change = when {
-                difference == 0L -> "변동 없음"
-                difference > 0 -> "${won(difference)} 증가"
-                else -> "${won(abs(difference))} 감소"
-            }
-            val status = if (bill.day <= today.dayOfMonth) "납부 완료" else "납부 예정"
-            LineItem(bill.title, "${bill.day}일 $status · $change", bill.price, bill.service) {
+            LineItem(bill.title, bill.billNote(today, demo = true), bill.price, bill.service) {
                 c.open(Page.BILL, bill.id)
             }
         }
@@ -164,7 +145,7 @@ private fun BillDetails(c: Concept) {
     Gap(12)
     HeroAmount(item.amount)
     Gap(6)
-    Note(changeText(item.amount, item.previous), color = changeColor(item.amount - item.previous))
+    Note(monthChange(item.amount, item.previous), color = changeColor(item.amount - item.previous))
     item.autoDebit?.let { bank ->
         Gap(18)
         Row(Modifier.fillMaxWidth().background(wash, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp)) {
@@ -417,16 +398,7 @@ private fun Scenarios(c: Concept) {
     Gap(16)
     Column(Modifier.selectableGroup()) {
         for (scenario in Scenario.entries) {
-            val description = when (scenario) {
-                Scenario.FIRST -> "빈 화면에서 직접 구독을 기록해 봐요."
-                Scenario.NORMAL -> "이번 달 지출과 다음 결제일을 살펴봐요."
-                Scenario.CHARGED -> "해지 후 결제된 건의 문의 초안을 확인해요."
-                Scenario.DISCOVERY -> "새로 찾은 구독을 추적할지 정해요."
-                Scenario.TRIP -> "월급에서 남는 돈을 계산하고 여행 목표에 다음 점검을 예약해 봐요."
-                Scenario.BANK -> "은행 알림에서 월급, 적금 납입과 CMA 이체 일정을 찾아 등록해 봐요."
-                Scenario.DETECTION -> "예시 알림으로 정기결제, 인상, 중복, 재청구와 AI 절약 제안을 살펴봐요."
-            }
-            Choice(scenario.label, chosen == scenario, description) { chosen = scenario }
+            Choice(scenario.label, chosen == scenario, scenario.detail) { chosen = scenario }
         }
     }
     Gap(20)

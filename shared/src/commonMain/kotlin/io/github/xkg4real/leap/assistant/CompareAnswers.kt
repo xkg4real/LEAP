@@ -165,6 +165,7 @@ internal fun compareReply(
 ): Reply? {
     val names = IntentModel.serviceAliases.values.flatten() + CompareQuestion.spoken.keys + own.items
     val asked = CompareQuestion.read(question, names, now) ?: return null
+    if (access == DetectionAccess.NONE) return access.settingsPrompt()
     if (asked == Comparison.Unclear) return Reply("무엇을 비교할지 확인하지 못했어요",
         "전체 지출, 구독, 고정비나 통신비 같은 항목 하나를 지난달과 비교할 수 있어요. ‘구독료 지난달보다 늘었어?’처럼 물어보거나 비교 화면에서 확인해 주세요.",
         AssistantLink.Compare, understood = false)

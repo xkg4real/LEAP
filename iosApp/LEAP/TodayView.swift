@@ -6,26 +6,21 @@ struct TodayView: View {
 
     var body: some View {
         let book = model.book
-        NavigationStack {
-            Page {
-                if book.isEmpty { FirstDay(day: book.month.day) } else { records(book) }
-            }
-            .brandBar()
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) { AddMenu() }
-            }
+        Page {
+            if book.isEmpty { FirstDay(day: book.month.day) } else { records(book) }
         }
+        .brandBar(asks: true)
     }
 
     @ViewBuilder
     private func records(_ book: RecordBook) -> some View {
         if !book.expenses.isEmpty {
-            Button { router.show(.expenses) } label: { SpendSummary(title: "이번 달 정기지출", month: book.month, isLink: true) }
+            Button { router.open(.month) } label: { SpendSummary(title: "이번 달 정기지출", month: book.month, isLink: true) }
                 .buttonStyle(.press)
         }
         headline(book)
         // 다음 결제를 위에서 크게 말했으면 그다음 것부터 놓는다.
-        let later = book.checks.isEmpty ? Array(book.upcoming.dropFirst()) : book.upcoming
+        let later = Array(book.upcoming.dropFirst())
         if !later.isEmpty { Schedule(title: "남은 결제 일정", rows: later) }
         let plans = book.plans.filter { !$0.isChecked }
         if !plans.isEmpty {
@@ -46,19 +41,7 @@ struct TodayView: View {
     /// 오늘 가장 먼저 볼 것 하나를 크게 말한다. 확인할 일, 다음 결제, 이번 달의 끝 순서다.
     @ViewBuilder
     private func headline(_ book: RecordBook) -> some View {
-        if !book.checks.isEmpty {
-            Panel {
-                Headline(Text("오늘 확인할 일이\n\(Text("\(book.checks.count)개").foregroundStyle(Palette.blue)) 있어요"), day: book.month.day)
-                    .padding(.bottom, 12)
-                ForEach(book.checks) { row in
-                    if row.id != book.checks.first?.id { Rule() }
-                    Button { router.open(row) } label: {
-                        LineItem(title: row.title, note: row.detail, value: row.action, mark: row.mark, ending: .pill(Palette.blue))
-                    }
-                    .buttonStyle(.press)
-                }
-            }
-        } else if let next = book.upcoming.first {
+        if let next = book.upcoming.first {
             Panel {
                 Headline(Text(next.day == "오늘" ? "오늘 결제\n예정이에요" : "다음 결제 예정일은\n\(next.day ?? "")이에요"), day: book.month.day)
                     .padding(.bottom, 8)
@@ -150,19 +133,5 @@ struct PlanButton: View {
             LineItem(title: plan.title, note: plan.note, value: plan.price, mark: plan.mark)
         }
         .buttonStyle(.press)
-    }
-}
-
-/// 새 기록을 추가하는 메뉴.
-struct AddMenu: View {
-    @Environment(Router.self) private var router
-
-    var body: some View {
-        Menu("기록 추가", systemImage: "plus") {
-            Button { router.sheet = .expense(nil) } label: { Label("정기지출", image: Icon.receipt.name) }
-            Button { router.sheet = .cancel(nil) } label: { Label("해지 신청", image: Icon.subs.name) }
-            Button { router.sheet = .plan(nil) } label: { Label("입출금 일정", image: Icon.bank.name) }
-            Button { router.sheet = .asset(nil) } label: { Label("자산", image: Icon.savings.name) }
-        }
     }
 }

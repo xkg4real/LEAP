@@ -35,6 +35,11 @@ actor LedgerFile {
     /// `expected`는 화면이 마지막으로 읽은 내용이다. 파일이 그와 다르면 쓰지 않는다.
     func write(_ next: Data, replacing expected: Data?) throws {
         guard try read() == expected else { throw Problem.changed }
+        try overwrite(next)
+    }
+
+    /// 지금 파일의 내용을 보지 않고 바꾼다. 사용자가 확인한 되살리기와 모두 지우기에만 쓴다.
+    func overwrite(_ next: Data) throws {
         // 만들 때 등급을 주면 새로 생긴 상위 폴더에도 붙으므로 만든 뒤에 이 폴더에만 준다.
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: folder.path(percentEncoded: false))

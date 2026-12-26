@@ -2,8 +2,8 @@ import SwiftUI
 
 /// 아이콘. 안드로이드와 같은 Lucide 그림이다.
 enum Icon: String, CaseIterable {
-    case bank, calendar, chat, done, folder, goal, help, home, insurance, lock, mobile, next, power
-    case receipt, salary, savings, send, subs
+    case bank, bell, calendar, chat, check, done, down, external, eye, fixed, folder, gift, goal, help, history, home
+    case insurance, lock, mobile, more, next, power, receipt, salary, savings, send, shield, subs
 
     var name: String { "icon-\(rawValue)" }
 }
@@ -68,8 +68,9 @@ struct Mark: View {
 
     private var tone: Color {
         switch Icon(rawValue: name) {
-        case .done, .insurance, .salary: Palette.mint
-        case .power, .folder, .savings: Palette.amber
+        case .check, .done, .insurance, .salary, .shield: Palette.mint
+        case .bell, .folder, .power, .savings: Palette.amber
+        case .gift: Palette.danger
         default: Palette.blue
         }
     }

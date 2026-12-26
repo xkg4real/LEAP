@@ -13,7 +13,7 @@ fun FollowUp.caption(today: Long): String {
 }
 
 /** 목록의 오른쪽에 짧게 적는 상태나 할 일. */
-val Stage.short get() = when (this) {
+val Stage.chip get() = when (this) {
     Stage.DUE -> "확인"
     Stage.CHARGED -> "문의 초안"
     Stage.UPCOMING -> "확인 예정"

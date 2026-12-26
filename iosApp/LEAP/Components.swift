@@ -21,6 +21,42 @@ struct Page<Content: View>: View {
             }
         }
         .background { Backdrop(isQuiet: isQuiet) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { SnackBar() }
+    }
+}
+
+/// 방금 한 일을 알리는 말. 탭 막대와 아래에 붙인 단추 위에 잠깐 보인다.
+private struct SnackBar: View {
+    @Environment(Router.self) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            // 입력 화면이 떠 있으면 닫힌 뒤에 뒤의 화면이 보여 준다.
+            if let snack = router.snack, router.sheet == nil {
+                HStack(spacing: 12) {
+                    Text(snack.text)
+                        .textStyle(.label, Palette.paper)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let undo = snack.undo {
+                        Button("되돌리기") {
+                            router.dismiss(snack)
+                            Task { if let problem = await undo() { router.say(problem) } }
+                        }
+                        .buttonStyle(TextActionStyle(color: Palette.paper))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, snack.undo == nil ? 12 : 4)
+                .background(Palette.ink, in: .rect(cornerRadius: 14))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+                .frame(maxWidth: 600)
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(.easeOut(duration: 0.18), value: router.snack?.id)
     }
 }
 
@@ -47,10 +83,60 @@ struct Rule: View {
     var body: some View { Palette.line.frame(height: 1).accessibilityHidden(true) }
 }
 
+/// 화면의 큰 제목.
+struct PageTitle: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .textStyle(.title)
+            .accessibilityAddTraits(.isHeader)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// 제목 아래와 카드 안의 설명.
+struct Note: View {
+    let text: String
+    var color: Color?
+
+    init(_ text: String, _ color: Color? = nil) {
+        self.text = text
+        self.color = color
+    }
+
+    var body: some View { Text(text).textStyle(.note, color ?? Palette.muted) }
+}
+
 extension View {
-    /// 화면 위쪽 가운데의 이름. 시스템 글꼴 대신 앱의 글꼴로 적는다.
-    func barTitle(_ title: String) -> some View {
-        navigationTitle(title)
+    /// 화면 위쪽 가운데의 이름. 시스템 글꼴 대신 앱의 글꼴로 적는다. 예시를 보는 동안에는 오른쪽에 "예시"를 붙인다.
+    func barTitle(_ title: String) -> some View { modifier(BarTitle(title: title, actions: nil)) }
+
+    /// 공간 탭의 하위 화면. 이름과 함께 종을, `asks`면 LEAP AI로 가는 단추도 둔다.
+    func spaceBar(_ title: String, asks: Bool = false) -> some View { modifier(BarTitle(title: title, actions: BarActions(asks: asks))) }
+
+    /// 탭의 첫 화면에는 화면 이름 대신 앱의 이름을 둔다. 오른쪽에는 종을, `asks`면 LEAP AI로 가는 단추도 둔다.
+    func brandBar(asks: Bool = false) -> some View {
+        navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { BrandTitle() }
+                    .sharedBackgroundVisibility(.hidden)
+                BarActions(asks: asks)
+            }
+    }
+}
+
+private struct BarTitle: ViewModifier {
+    let title: String
+    let actions: BarActions?
+
+    @Environment(LedgerModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -60,16 +146,71 @@ extension View {
                         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                         .accessibilityAddTraits(.isHeader)
                 }
+                if let actions {
+                    actions
+                } else if model.isExample {
+                    ToolbarItem(placement: .topBarTrailing) { ExampleTag(text: "예시") }
+                        .sharedBackgroundVisibility(.hidden)
+                }
             }
     }
+}
 
-    /// 탭의 첫 화면에는 화면 이름 대신 앱의 이름을 둔다.
-    func brandBar() -> some View {
-        navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { BrandTitle() }
-                    .sharedBackgroundVisibility(.hidden)
+/// 위쪽 막대의 오른쪽 단추. 예시를 보는 동안에는 LEAP AI 대신 예시의 날짜를 보여 준다.
+struct BarActions: ToolbarContent {
+    let asks: Bool
+
+    @Environment(LedgerModel.self) private var model
+    @Environment(Router.self) private var router
+    @Environment(Reminders.self) private var reminders
+
+    var body: some ToolbarContent {
+        // 빈 항목을 남기면 종 옆에 빈 유리 단추가 보인다.
+        if model.isExample {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { router.open(.scenarios) } label: { ExampleTag(text: "12.20 · 예시") }
+                    .accessibilityHint("체험 시나리오를 골라요")
             }
+        } else if asks {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { router.open(.assistant(scope: "")) } label: {
+                    HStack(spacing: 5) {
+                        Symbol(.chat, 18, Palette.blue)
+                        Text("AI에게 묻기").textStyle(.note, Palette.blue)
+                    }
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                }
+            }
+        }
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        ToolbarItem(placement: .topBarTrailing) {
+            let isNew = model.book.hasReminder && reminders.isOn(model)
+            Button { router.open(.notices) } label: {
+                Symbol(.bell, 22)
+                    .overlay(alignment: .topTrailing) {
+                        if isNew {
+                            Circle()
+                                .fill(Palette.danger)
+                                .frame(width: 9, height: 9)
+                                .overlay { Circle().strokeBorder(Palette.base) }
+                        }
+                    }
+            }
+            .accessibilityLabel("알림")
+            .accessibilityValue(isNew ? "새 알림 있음" : "")
+        }
+    }
+}
+
+private struct ExampleTag: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .textStyle(.label, Palette.blue)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .lineLimit(1)
+            .fixedSize()
     }
 }
 
@@ -280,6 +421,64 @@ struct SwitchRow: View {
     }
 }
 
+/// 여럿 가운데 하나만 고르는 줄.
+struct RadioRow: View {
+    let title: String
+    var note: String?
+    let isSelected: Bool
+    let select: @MainActor () -> Void
+
+    var body: some View {
+        Button(action: select) {
+            HStack(spacing: 12) {
+                ChoiceText(title: title, note: note)
+                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(isSelected ? Palette.blue : Palette.muted)
+                    .accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(.press)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// 여러 개를 함께 고를 수 있는 줄.
+struct TickRow: View {
+    let title: String
+    var note: String?
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button { isOn.toggle() } label: {
+            HStack(spacing: 12) {
+                ChoiceText(title: title, note: note)
+                Image(systemName: isOn ? "checkmark.square.fill" : "square")
+                    .font(.title2)
+                    .foregroundStyle(isOn ? Palette.blue : Palette.muted)
+                    .accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(.press)
+        .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+    }
+}
+
+private struct ChoiceText: View {
+    let title: String
+    let note: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).textStyle(.item)
+            if let note { Text(note).textStyle(.note, Palette.muted) }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+    }
+}
+
 /// 누르면 고를 수 있는 값의 목록이 펼쳐지는 행.
 struct MenuRow<Value: Hashable, Options: View>: View {
     let title: String
@@ -398,38 +597,62 @@ struct FieldNote: View {
     }
 }
 
-/// 날짜를 고르는 행. 고르기 전에는 짐작한 날짜를 채우지 않고, 누르면 달력을 펼친다.
+/// 날짜를 고르는 행. 달력에서 확인을 눌러야 날짜가 들어가고, 고르기 전에는 짐작한 날짜를 채우지 않는다.
 struct DateRow: View {
     let title: String
     @Binding var day: Int64?
-    /// 처음 펼칠 때 달력이 가리킬 날.
+    /// 아직 고르지 않았을 때 달력이 처음 가리킬 날.
     let start: Int64
 
     @State private var isOpen = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button { isOpen = true } label: {
+            LineItem(title: title, note: day.map(LocalDay.text) ?? "날짜 선택", mark: Icon.calendar.rawValue)
+        }
+        .buttonStyle(.press)
+        .accessibilityHint("달력을 열어요")
+        .sheet(isPresented: $isOpen) { DatePage(title: title, start: day ?? start) { day = $0 } }
+    }
+}
+
+private struct DatePage: View {
+    let title: String
+    let choose: (Int64) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var date: Date
 
     /// 2000년 1월 1일부터 2099년 12월 31일까지.
     private static let range = LocalDay.date(of: 10_957)...LocalDay.date(of: 47_481)
 
+    init(title: String, start: Int64, choose: @escaping (Int64) -> Void) {
+        self.title = title
+        self.choose = choose
+        _date = State(initialValue: LocalDay.date(of: start))
+    }
+
     var body: some View {
-        Button {
-            if day == nil { day = start }
-            withAnimation(reduceMotion ? nil : .default) { isOpen.toggle() }
-        } label: {
-            LineItem(title: title, note: day.map(LocalDay.text) ?? "날짜 선택", mark: Icon.calendar.rawValue)
+        NavigationStack {
+            ScrollView {
+                DatePicker(title, selection: $date, in: Self.range, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                    .padding(.horizontal, 20)
+            }
+            .background { Palette.paper.ignoresSafeArea() }
+            .barTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("확인") {
+                        choose(LocalDay.day(of: date))
+                        dismiss()
+                    }
+                }
+            }
         }
-        .buttonStyle(.press)
-        .accessibilityHint(isOpen ? "달력을 접어요" : "달력을 펼쳐요")
-        if isOpen {
-            DatePicker(
-                title,
-                selection: Binding { LocalDay.date(of: day ?? start) } set: { day = LocalDay.day(of: $0) },
-                in: Self.range,
-                displayedComponents: .date
-            )
-            .datePickerStyle(.graphical)
-            .labelsHidden()
-        }
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -443,9 +666,9 @@ struct FormPage<Content: View>: View {
     let isChanged: Bool
     /// 앞 화면에서 들어왔으면 취소 대신 뒤로 가기가 보인다.
     var canCancel = true
-    /// 저장한 뒤에 보여 줄 목록. 오늘 화면에 나오지 않는 기록에 쓴다.
-    var landing: Screen?
     let save: () async -> String?
+    /// 저장하고 화면을 닫은 뒤에 할 일. 갈 화면을 열거나 알리는 말을 띄운다.
+    var saved: () -> Void = {}
     @ViewBuilder let content: Content
 
     @Environment(LedgerModel.self) private var model
@@ -456,10 +679,8 @@ struct FormPage<Content: View>: View {
     var body: some View {
         Page(isQuiet: true) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(title)
-                    .textStyle(.title)
-                    .accessibilityAddTraits(.isHeader)
-                Text(note).textStyle(.note, Palette.muted)
+                PageTitle(title)
+                if !note.isEmpty { Note(note) }
             }
             .padding(.bottom, 8)
             content
@@ -488,7 +709,7 @@ struct FormPage<Content: View>: View {
             problem = await save()
             guard problem == nil else { return }
             router.sheet = nil
-            if let landing { router.show(landing) }
+            saved()
         }
     }
 }

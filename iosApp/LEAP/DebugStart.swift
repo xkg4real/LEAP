@@ -14,39 +14,69 @@ enum DebugStart {
         LedgerFile(folder: .temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory))
     }
 
-    static func prepare(_ model: LedgerModel, _ router: Router, _ conversation: Conversation) async {
+    /// 대화 화면이 처음에 스스로 물을 말.
+    static var firstQuestion: String?
+
+    static func prepare(_ model: LedgerModel, _ router: Router) async {
         if usesSample { await fill(model) }
+        if let example = UserDefaults.standard.string(forKey: "example") { model.startExample(example) }
         switch UserDefaults.standard.string(forKey: "screen") {
-        case "records": router.tab = .records
-        case "expenses": router.show(.expenses)
-        case "plans": router.show(.plans)
-        case "assets": router.show(.assets)
-        case "cancellations": router.show(.cancellations)
+        case "spaces": router.tab = .spaces
+        case "goals": router.tab = .goals
+        case "more": router.tab = .more
+        case "assistant": router.tab = .assistant
+        case "answer":
+            firstQuestion = "이번 달 정기지출 얼마야?"
+            router.tab = .assistant
+        case "month": router.open(.month)
+        case "subscriptions": router.showSubscriptions(records: false)
+        case "cancellations": router.showSubscriptions(records: true)
+        case "fixed": open(.fixed, in: .spaces, router)
+        case "bank": open(.bank, in: .spaces, router)
+        case "assets": open(.space("asset"), in: .spaces, router)
+        case "expenses": open(.space("expense"), in: .spaces, router)
+        case "savings": open(.space("savings"), in: .spaces, router)
+        case "notices": router.open(.notices)
         case "review-due": show(.due, model, router)
         case "review-charged": show(.charged, model, router)
         case "add-expense": router.sheet = .expense(nil)
         case "calm-today": for id in model.book.records.map(\.id) { _ = await model.deleteRecord(id) }
-        case "licenses": router.show(.licenses)
+        case "licenses": open(.licenses, in: .more, router)
+        case "reminders": open(.reminders, in: .more, router)
+        case "log": open(.log, in: .more, router)
+        case "scenarios": open(.scenarios, in: .more, router)
+        case "data": open(.data, in: .more, router)
+        case "privacy": open(.privacy, in: .more, router)
+        case "policy": open(.policy, in: .more, router)
+        case "perks": open(.perks, in: .more, router)
+        case "backup": router.sheet = .backup
+        case "restore": router.sheet = .restore
         case "edit-expense": router.sheet = .expense("netflix")
         case "edit-plan": router.sheet = .plan(model.book.plans.first?.id)
         case "add-plan": router.sheet = .plan(nil)
         case "edit-asset": router.sheet = .asset(model.book.assets.first?.id)
+        case "goal": router.sheet = .goal(nil)
+        case "task": router.sheet = .task(.new)
+        case "tasks": open(.tasks(nil), in: .goals, router)
+        case "space-form": router.sheet = .customSpace(nil)
+        case "save-plan": router.sheet = .savePlan(.any)
         case "follow-up": router.sheet = model.book.records.first { $0.stage == .due }.map { .followUp($0.id) }
         case "cancel": router.sheet = .cancel(CancelService.all.first)
         case "guide":
             guard let service = CancelService.all.first, let route = service.routes.first else { return }
-            router.show(.guide(service, route))
-        case "assistant": router.tab = .assistant
-        case "answer":
-            router.tab = .assistant
-            conversation.ask("이번 달 정기지출 얼마야?", model)
+            router.open(.guide(service, route))
         default: break
         }
     }
 
+    private static func open(_ screen: Screen, in tab: AppTab, _ router: Router) {
+        router.tab = tab
+        router.open(screen)
+    }
+
     private static func show(_ stage: RecordRow.Stage, _ model: LedgerModel, _ router: Router) {
         guard let record = model.book.records.first(where: { $0.stage == stage }) else { return }
-        router.show(.cancellations, .record(record.id))
+        router.open(.record(record.id))
     }
 
     private static func fill(_ model: LedgerModel) async {

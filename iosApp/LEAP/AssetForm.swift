@@ -31,7 +31,8 @@ private struct AssetForm: View {
             note: isNew ? "금융사 앱에서 본 금액을 그대로 적으세요. 계좌를 연결하지 않고 이 아이폰에만 저장해요."
                 : "저장하면 오늘 확인한 금액으로 기록해요. 지난달까지 적은 금액은 그대로 남아요.",
             action: isNew ? "자산 저장" : "오늘 금액으로 저장",
-            isReady: check.isReady, isChanged: draft != original, landing: isNew ? .assets : nil, save: { await model.save(draft) }
+            isReady: check.isReady, isChanged: draft != original,
+            save: { await model.save(draft) }
         ) {
             ChoiceChips(title: "종류", choices: LedgerModel.assetKinds, selection: $draft.kind)
             EntryField(

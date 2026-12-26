@@ -3,8 +3,8 @@ import Shared
 
 /// 입력 화면과 공용 코어를 잇는다. 입력값이 맞는지와 보여 줄 문구는 안드로이드와 같은 코드가 정한다.
 extension LedgerModel {
-    private static let incomplete = "적은 내용을 다시 확인해 주세요."
-    private var month: YearMonth { YearMonth.companion.from(date: LocalDate.companion.ofEpochDay(epochDay: today)) }
+    static let incomplete = "적은 내용을 다시 확인해 주세요."
+    var month: YearMonth { YearMonth.companion.from(date: LocalDate.companion.ofEpochDay(epochDay: today)) }
 
     static let currencies = Currency.entries.map { Choice(id: $0.name, title: $0.label) }
     static let planKinds = BankKind.entries.map { Choice(id: $0.name, title: $0.title) }
@@ -40,7 +40,8 @@ extension LedgerModel {
             id: item.id, service: item.service, name: item.name, label: item.label, isFixed: item.fixed,
             currency: item.currency.name, amount: item.included ? "" : item.currency.plain(amount: item.amount),
             day: item.included ? "" : "\(item.day)", cycle: item.included ? 0 : Int(item.every),
-            isTrial: item.inTrial(today: today), next: next, shown: next, exclusion: item.exclusion
+            isTrial: item.inTrial(today: today), next: next, shown: next, exclusion: item.exclusion,
+            reminds: item.remind
         )
     }
 
@@ -72,32 +73,34 @@ extension LedgerModel {
     func save(_ draft: ExpenseDraft) async -> String? {
         let existing = ledger.expenses.first { $0.id == draft.id }
         let expense = input(draft).expense(
-            unique: UUID().uuidString.lowercased(), remind: existing?.remind ?? false,
+            unique: UUID().uuidString.lowercased(), remind: draft.reminds,
             excludedFrom: draft.resumes ? nil : existing?.excludedFrom,
             merchant: existing?.merchant ?? "", aliases: existing?.aliases ?? []
         )
         guard let expense else { return Self.incomplete }
-        return await save { try $0.withExpense(expense: expense) }
+        return await save("\(expense.title) 정기지출 저장") { try $0.withExpense(expense: expense) }
     }
 
     func deleteExpense(_ id: String) async -> String? {
-        await save { $0.withoutExpense(id: id) }
+        await save("\(ledger.expenses.first { $0.id == id }?.title ?? "") 정기지출 삭제") { $0.withoutExpense(id: id) }
     }
 
     /// 다음 달부터 합계에서 빼거나 다시 넣는다. 실제 구독에는 영향이 없다.
     func exclude(_ id: String, _ excludes: Bool) async -> String? {
         let from = excludes ? month.plusMonths(count: 1) : nil
-        return await save { $0.excludingExpense(id: id, from: from) }
+        return await save("\(ledger.expenses.first { $0.id == id }?.title ?? "") 정기지출 저장") { $0.excludingExpense(id: id, from: from) }
     }
 
     // MARK: 입출금 일정
 
-    func planDraft(_ id: String?) -> PlanDraft? {
-        guard let id else { return PlanDraft() }
+    /// `kind`는 새 일정의 종류를 미리 고를 때만 넘긴다.
+    func planDraft(_ id: String?, kind: String? = nil) -> PlanDraft? {
+        guard let id else { return PlanDraft(kind: kind ?? BankKind.salary.name) }
         guard let plan = ledger.bankPlans.first(where: { $0.id == id }) else { return nil }
         return PlanDraft(
             id: plan.id, kind: plan.kind.name, label: plan.label == plan.kind.title ? "" : plan.label,
-            amount: "\(plan.amount)", day: "\(plan.day)", isChecked: plan.checkedMonth == String(describing: month)
+            amount: "\(plan.amount)", day: "\(plan.day)", isChecked: plan.checkedMonth == String(describing: month),
+            reminds: plan.remind
         )
     }
 
@@ -118,17 +121,17 @@ extension LedgerModel {
     func save(_ draft: PlanDraft) async -> String? {
         let existing = ledger.bankPlans.first { $0.id == draft.id }
         let plan = input(draft).plan(
-            id: existing?.id ?? UUID().uuidString.lowercased(), remind: existing?.remind ?? false,
+            id: existing?.id ?? UUID().uuidString.lowercased(), remind: draft.reminds,
             eventId: existing?.eventId, checkedMonth: draft.isChecked ? String(describing: month) : nil
         )
         guard let plan else { return Self.incomplete }
         let month = month
-        return await save { $0.withBankPlan(plan: plan, month: month) }
+        return await save("입출금 일정 저장") { $0.withBankPlan(plan: plan, month: month) }
     }
 
     func deletePlan(_ id: String) async -> String? {
         let month = month
-        return await save { $0.withoutBankPlan(id: id, month: month) }
+        return await save("입출금 일정 삭제") { $0.withoutBankPlan(id: id, month: month) }
     }
 
     // MARK: 자산
@@ -138,7 +141,7 @@ extension LedgerModel {
         guard let item = ledger.holdings.first(where: { $0.id == id }) else { return nil }
         return AssetDraft(
             id: item.id, kind: item.kind.name, name: item.name == item.kind.label ? "" : item.name, amount: "\(item.amount)",
-            hasMaturity: item.maturity != nil, maturity: item.maturity?.int64Value
+            hasMaturity: item.maturity != nil, maturity: item.maturity?.int64Value, reminds: item.remind
         )
     }
 
@@ -177,14 +180,13 @@ extension LedgerModel {
 
     /// `day`는 시험과 예시에서 지난달 금액을 적을 때만 넘긴다.
     func save(_ draft: AssetDraft, on day: Int64? = nil) async -> String? {
-        let existing = ledger.holdings.first { $0.id == draft.id }
-        let item = input(draft).holding(id: UUID().uuidString.lowercased(), remind: existing?.remind ?? false, today: day ?? today)
+        let item = input(draft).holding(id: UUID().uuidString.lowercased(), remind: draft.reminds, today: day ?? today)
         guard let item else { return Self.incomplete }
-        return await save { try $0.withHolding(item: item) }
+        return await save("자산 저장") { try $0.withHolding(item: item) }
     }
 
     func deleteAsset(_ id: String) async -> String? {
-        await save { $0.withoutHolding(id: id) }
+        await save("자산 삭제") { $0.withoutHolding(id: id) }
     }
 
     // MARK: 해지 기록
@@ -193,7 +195,7 @@ extension LedgerModel {
         guard let record = ledger.records.first(where: { $0.id == id }) else { return nil }
         return FollowUpDraft(
             id: record.id, service: record.serviceId, channel: record.channel.name,
-            requested: record.requestedDay, due: record.dueDay
+            requested: record.requestedDay, due: record.dueDay, reminds: record.remind
         )
     }
 
@@ -211,9 +213,9 @@ extension LedgerModel {
 
     func save(_ draft: FollowUpDraft) async -> String? {
         let existing = ledger.records.first { $0.id == draft.id }
-        let record = input(draft).record(id: existing?.id ?? UUID().uuidString.lowercased(), remind: existing?.remind ?? false)
+        let record = input(draft).record(id: existing?.id ?? UUID().uuidString.lowercased(), remind: draft.reminds)
         guard let record else { return Self.incomplete }
-        return await save { try $0.withRecord(record: record) }
+        return await save(RecordTextKt.recordEvent(before: existing, after: record)) { try $0.withRecord(record: record) }
     }
 
     /// 사용자가 명세서를 보고 고른 결과를 적는다.
@@ -224,28 +226,31 @@ extension LedgerModel {
         case .resolved: .resolved
         case .undo: .waiting
         }
-        let now = Int64(Date.now.timeIntervalSince1970 * 1000)
-        let record = ledger.records.first { $0.id == id }?.reviewed(result: outcome, today: LocalDay.today, atMillis: now)
+        // 예시의 시각은 그날 정오로 고정한다.
+        let now = isExample ? today * 86_400_000 + 43_200_000 : Int64(Date.now.timeIntervalSince1970 * 1000)
+        let existing = ledger.records.first { $0.id == id }
+        let record = existing?.reviewed(result: outcome, today: isExample ? today : LocalDay.today, atMillis: now)
         guard let record else { return "휴대폰 날짜와 해지 신청일, 결제 예정일을 확인해 주세요." }
-        return await save { try $0.withRecord(record: record) }
+        return await save(RecordTextKt.recordEvent(before: existing, after: record)) { try $0.withRecord(record: record) }
     }
 
     func deleteRecord(_ id: String) async -> String? {
-        await save { $0.withoutRecord(id: id) }
+        await save("\(ledger.records.first { $0.id == id }?.service.name ?? "") 기록 삭제") { $0.withoutRecord(id: id) }
     }
 
     // MARK: 답변
 
-    func assistant() -> LedgerAssistant {
-        LedgerAssistant(ledger: ledger, today: LocalDate.companion.ofEpochDay(epochDay: today))
+    /// `scope`가 비어 있으면 모든 기록으로, 공간이나 목표의 이름이면 그 안에서만 답한다.
+    func assistant(scope: String = "") -> LedgerAssistant {
+        LedgerAssistant(ledger: ledger, today: LocalDate.companion.ofEpochDay(epochDay: today), scope: scope, demo: isExample)
     }
 
     /// 붙여 넣은 "1,200,000"의 쉼표를 뺀다. 소수점을 쉼표로 적는 지역에서는 숫자판의 쉼표가 소수점이다.
     /// 다른 글자는 그대로 두어 문제로 알려 준다.
-    private func number(_ text: String, in currency: Currency = .krw) -> String {
+    func number(_ text: String, in currency: Currency = .krw) -> String {
         let isPoint = currency.digits > 0 && Locale.current.decimalSeparator == ","
         return text.replacing(",", with: isPoint ? "." : "")
     }
 
-    private func boxed(_ day: Int64?) -> KotlinLong? { day.map { KotlinLong(value: $0) } }
+    func boxed(_ day: Int64?) -> KotlinLong? { day.map { KotlinLong(value: $0) } }
 }

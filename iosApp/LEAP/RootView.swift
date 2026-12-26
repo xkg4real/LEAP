@@ -4,12 +4,14 @@ import UIKit
 struct RootView: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
-    @Environment(Conversation.self) private var conversation
     @Environment(\.scenePhase) private var scenePhase
     @State private var cover = PrivacyCover()
 
     var body: some View {
         content
+            .modifier(ReminderHost())
+            .tint(Palette.blue)
+            .onAppear { Theme.shared.applyToWindows() }
             .task { await start() }
             .onChange(of: scenePhase) { _, phase in
                 cover.isShown = phase != .active
@@ -32,11 +34,7 @@ struct RootView: View {
         case .locked:
             Page { EmptyPanel(title: "휴대폰 잠금을 풀어 주세요", note: "기록은 잠금을 푼 동안에만 열 수 있어요.") {} }
         case .unreadable:
-            Page {
-                EmptyPanel(title: "기록을 읽지 못했어요", note: "파일은 지우거나 바꾸지 않았어요. 앱을 업데이트한 뒤에 다시 읽어 보세요.") {
-                    Button("다시 읽기", action: reload).buttonStyle(.primary)
-                }
-            }
+            UnreadableView()
         case .ready:
             MainTabs()
         }
@@ -45,7 +43,7 @@ struct RootView: View {
     private func start() async {
         await model.reload()
         #if DEBUG
-        await DebugStart.prepare(model, router, conversation)
+        await DebugStart.prepare(model, router)
         #endif
     }
 
@@ -56,24 +54,92 @@ struct RootView: View {
 
 private struct MainTabs: View {
     @Environment(Router.self) private var router
+    @Environment(\.accessibilityVoiceOverEnabled) private var isReading
 
     var body: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
-            Tab("오늘", image: Icon.home.name, value: AppTab.today) { TodayView() }
-            Tab("공간", image: Icon.subs.name, value: AppTab.records) { RecordsView() }
-            Tab("LEAP AI", image: Icon.chat.name, value: AppTab.assistant) { AssistantView() }
+            Tab("오늘", image: Icon.home.name, value: AppTab.today) { stack(.today) { TodayView() } }
+            Tab("공간", image: Icon.subs.name, value: AppTab.spaces) { stack(.spaces) { SpacesView() } }
+            Tab("LEAP AI", image: Icon.chat.name, value: AppTab.assistant) { stack(.assistant) { AssistantView(scope: nil) } }
+            Tab("목표", image: Icon.goal.name, value: AppTab.goals) { stack(.goals) { GoalsView() } }
+            Tab("내 정보", image: Icon.more.name, value: AppTab.more) { stack(.more) { MoreView() } }
         }
         .sheet(item: $router.sheet) { sheet in
-            NavigationStack {
-                switch sheet {
-                case .expense(let id): ExpenseSheet(id: id)
-                case .plan(let id): PlanSheet(id: id)
-                case .asset(let id): AssetSheet(id: id)
-                case .cancel(let service): CancelSheet(service: service)
-                case .followUp(let id): FollowUpSheet(id: id)
-                }
-            }
+            NavigationStack { SheetContent(sheet: sheet) }
+        }
+        .sensoryFeedback(.success, trigger: router.snack?.id) { _, shown in shown != nil }
+        .task(id: router.snack?.id) { await showSnack() }
+    }
+
+    /// 방금 한 일을 소리로도 알리고 잠시 뒤에 지운다. 되돌릴 수 있거나 화면을 읽는 중이면 더 오래 둔다.
+    private func showSnack() async {
+        guard let snack = router.snack else { return }
+        AccessibilityNotification.Announcement(snack.text).post()
+        let seconds = isReading ? 20 : snack.undo == nil ? 4 : 10
+        guard (try? await Task.sleep(for: .seconds(seconds))) != nil else { return }
+        router.dismiss(snack)
+    }
+
+    private func stack(_ tab: AppTab, @ViewBuilder root: () -> some View) -> some View {
+        @Bindable var router = router
+        return NavigationStack(path: $router[path: tab]) {
+            root().navigationDestination(for: Screen.self) { ScreenContent(screen: $0) }
+        }
+    }
+}
+
+private struct ScreenContent: View {
+    let screen: Screen
+
+    var body: some View {
+        switch screen {
+        case .notices: NoticesView()
+        case .space(let key): SpaceDetail(key: key)
+        case .customSpace(let id): CustomSpaceDetail(id: id)
+        case .month: MonthView()
+        case .subscriptions(let records): SubscriptionsView(showsRecords: records)
+        case .fixed: FixedView()
+        case .bank: BankView()
+        case .record(let id): ReviewView(id: id)
+        case .guide(let service, let route): GuideView(service: service, route: route)
+        case .goal(let id): GoalReview(id: id)
+        case .goalPicker: GoalPicker()
+        case .tasks(let id): TasksView(first: id)
+        case .assistant(let scope): AssistantView(scope: scope)
+        case .reminders: ReminderSettings()
+        case .log: ActivityLog()
+        case .scenarios: ScenariosView()
+        case .data: DataView()
+        case .privacy: PrivacyView()
+        case .policy: PolicyView()
+        case .perks: PerksView()
+        case .perksInfo: PerksInfo()
+        case .benefit(let id): BenefitDetail(id: id)
+        case .licenses: LicenseList()
+        case .license(let name): LicenseText(name: name)
+        case .subscription(let id): SubscriptionDetail(id: id)
+        case .bill(let id): BillDetail(id: id)
+        }
+    }
+}
+
+private struct SheetContent: View {
+    let sheet: Sheet
+
+    var body: some View {
+        switch sheet {
+        case .expense(let id): ExpenseSheet(id: id)
+        case .plan(let id, let kind): PlanSheet(id: id, kind: kind)
+        case .asset(let id): AssetSheet(id: id)
+        case .cancel(let service): CancelSheet(service: service)
+        case .followUp(let id): FollowUpSheet(id: id)
+        case .goal(let id, let forPlan): GoalSheet(id: id, forPlan: forPlan)
+        case .task(let start): TaskSheet(start: start)
+        case .customSpace(let id): SpaceSheet(id: id)
+        case .savePlan(let target): SavePlanSheet(target: target)
+        case .backup: BackupSheet()
+        case .restore: RestoreSheet()
         }
     }
 }
@@ -96,6 +162,7 @@ private final class PrivacyCover {
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert + 1
         window.isUserInteractionEnabled = false
+        window.overrideUserInterfaceStyle = Theme.shared.style
         window.rootViewController = UIHostingController(rootView: Backdrop()
             .overlay { BrandTitle() }
             .accessibilityHidden(true))

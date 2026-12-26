@@ -166,7 +166,7 @@ private struct FollowUpForm: View {
             title: isNew ? "언제 해지를\n신청했나요?" : "해지 날짜를\n고쳐요",
             note: "결제 예정일이 되면 오늘 화면의 확인할 일에 보여 드려요. 아이폰 알림은 아직 보내지 않아요.",
             action: isNew ? "기록 저장" : "수정 저장",
-            isReady: check.isReady, isChanged: draft != original, canCancel: canCancel, landing: isNew ? .cancellations : nil,
+            isReady: check.isReady, isChanged: draft != original, canCancel: canCancel,
             save: { await model.save(draft) }
         ) {
             VStack(alignment: .leading, spacing: 0) {
@@ -180,39 +180,6 @@ private struct FollowUpForm: View {
             }
             FieldNote(problem: check.problem, hint: "해지 전에 예정돼 있던 다음 결제일을 선택해 주세요. 지난 날짜도 선택할 수 있어요.")
         }
-    }
-}
-
-struct CancellationList: View {
-    @Environment(LedgerModel.self) private var model
-    @Environment(Router.self) private var router
-
-    var body: some View {
-        let rows = model.book.records
-        Page {
-            if rows.isEmpty {
-                EmptyPanel(title: "해지 기록이 없어요", note: "해지를 신청한 날과 다음 결제일을 적으면, 그 뒤에 또 결제됐는지 확인할 때를 알려 드려요.") {
-                    Button("해지할 구독 찾기") { router.sheet = .cancel(nil) }.buttonStyle(.primary)
-                }
-            } else {
-                Panel(top: 8, bottom: 14) {
-                    ForEach(rows) { row in
-                        if row.id != rows.first?.id { Rule() }
-                        NavigationLink(value: Screen.record(row.id)) {
-                            LineItem(title: row.service.name, note: row.note, value: row.status, mark: row.service.id, ending: .pill(row.stage.tone))
-                        }
-                        .buttonStyle(.press)
-                    }
-                    Text("직접 적은 기록이에요. 해지가 됐는지는 결제처와 명세서에서 확인하세요.")
-                        .textStyle(.note, Palette.muted)
-                        .padding(.top, 8)
-                }
-                Button("해지할 구독 찾기") { router.sheet = .cancel(nil) }
-                    .buttonStyle(.secondary)
-                    .padding(.top, 4)
-            }
-        }
-        .barTitle("해지 기록")
     }
 }
 
@@ -303,7 +270,7 @@ struct ReviewView: View {
             DeleteButton(
                 title: "기록 삭제", question: "기록을 삭제할까요?",
                 message: "\(record.service.name)의 이 기록만 지워요. 실제 구독에는 영향이 없어요.",
-                delete: { await model.deleteRecord(id) }, done: { router.path.removeAll { $0 == .record(id) } }
+                delete: { await model.deleteRecord(id) }, done: { router.close(.record(id)) }
             )
         }
         .padding(.top, 8)
@@ -314,9 +281,10 @@ struct ReviewView: View {
     }
 }
 
+@MainActor
 extension RecordRow.Stage {
     /// 확인이 필요하면 파랑, 또 결제됐으면 빨강, 마쳤으면 초록.
-    fileprivate var tone: Color {
+    var tone: Color {
         switch self {
         case .due: Palette.blue
         case .upcoming: Palette.muted

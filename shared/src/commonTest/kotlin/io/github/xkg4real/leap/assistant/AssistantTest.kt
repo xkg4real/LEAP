@@ -226,8 +226,6 @@ class AssistantTest {
         assertFalse(engine.answer("이번 달 결제 내역").detail.contains("넷플릭스"))
         assertFalse(engine.answer("티빙 결제 경로 알려줘").detail.contains("넷플릭스"))
         assertFalse(engine.answer("모르는상점 결제처 알려줘").detail.contains("9,900"))
-        val bank = Assistant(emptyList(), today, null, scope = AssistantScope.BANK, receipts = receipts)
-        assertFalse(bank.answer("최근 어디서 결제했어?").detail.contains("9,900"))
     }
 
     @Test fun onlySupportedScopesCanReturnAmounts() {
@@ -288,7 +286,9 @@ class AssistantTest {
             assertEquals("예정 금액이 큰 항목부터 살펴보세요", reply.title, text)
             assertTrue(reply.detail.contains("통신비 월 42,000원") && !reply.detail.contains("디즈니"), text)
         }
-        for (text in listOf("통신비 결제일 알려줘", "통신비 언제 내야 해", "디즈니플러스 결제일 언제야")) assertTrue(ask(text).title.startsWith("12월 남은 결제 예정"), text)
+        // 한 항목의 날짜만 물었으면 다른 항목까지 늘어놓지 않는다.
+        for (text in listOf("통신비 결제일 알려줘", "통신비 언제 내야 해")) assertEquals("통신비 결제일 · 매월 26일", ask(text).title, text)
+        assertEquals("디즈니+ 결제일 · 매월 25일", ask("디즈니플러스 결제일 언제야").title)
         for (text in listOf("디즈니플러스 결제됐어", "통신비 이미 나갔어", "통신비 벌써 냈나")) assertEquals("실제 결제 여부는 알 수 없어요", ask(text).title, text)
         assertEquals("디즈니+ 해지 방법", ask("디즈니플러스 어떻게 끊어").title)
         // 모르는 낱말이 섞이면 아는 낱말만 보고 답하지 않는다.

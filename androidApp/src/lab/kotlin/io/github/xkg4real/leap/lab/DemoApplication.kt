@@ -37,7 +37,7 @@ internal class DemoApplication : Application(), SyntheticDemo, OutsideAi {
     private val real by lazy { VendorClient(spec) }
     /** Tests replace the network and nothing else. It is looked up for every request, so none can slip past. */
     var fake: VendorClient? = null
-    val ai by lazy { LabAi({ fake ?: real }, spec.questions, SystemClock::elapsedRealtime) { LoggedRouter(it, sent) } }
+    val ai by lazy { LabAi({ fake ?: real }, spec.questions, spec.sentences, SystemClock::elapsedRealtime) { LoggedRouter(it, sent) } }
     override val sent by lazy { SentLog(this) }
     override val router get() = ai.router
 

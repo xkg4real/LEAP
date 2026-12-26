@@ -325,7 +325,7 @@ private fun More(c: Concept) {
         }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
         if (synthetic) {
-            LineItem("AI 모델 체험", "가상 월급과 구독료로 질문하기", icon = "income") { c.open(Page.AI_DEMO) }
+            LineItem("AI 모델 체험", "예시 내역으로 묻고 기록해 보기", icon = "income") { c.open(Page.AI_DEMO) }
         }
         if ((!c.state.demo && !synthetic) || c.state.scenario == Scenario.DETECTION) {
             LineItem("결제 자동 감지", detectionSummary(c), icon = "receipt") { c.open(Page.INSIGHTS) }
@@ -532,7 +532,7 @@ private fun Privacy(c: Concept) {
         Gap(24)
         Section("AI 모델 체험은 예시만 사용해요")
         Gap(8)
-        Note("기본은 기기 계산이에요. 본인 API 키를 연결하면 예시 내역으로 대화하다가 보내기를 누른 문장, 연결을 확인하는 문장 하나와 앱에 든 시험 문제만 고른 회사에 바로 보내요. 키는 저장하지 않아요. 이전 시험 방식은 고정된 주제와 선택지만 Mistral이나 개발용 PC에 보내요. 직접 입력한 기록은 보내지 않고, 이 앱은 금융 앱 알림을 읽지 않아요.")
+        Note("기본은 기기 계산이에요. 본인 API 키를 연결하면 예시 내역으로 대화하다가 보내기를 누른 문장, 연결을 확인하는 문장 하나와 앱에 든 시험 문제만 고른 회사에 바로 보내요. 말로 기록할 때는 금액과 날짜를 번호로 가려요. 키는 저장하지 않아요. 이전 시험 방식은 고정된 주제와 선택지만 Mistral이나 개발용 PC에 보내요. 직접 입력한 기록은 보내지 않고, 이 앱은 금융 앱 알림을 읽지 않아요.")
     } else if (outside) {
         Gap(24)
         Section("외부 AI에는 직접 보낸 문장만 전달해요")

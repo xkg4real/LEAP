@@ -268,9 +268,7 @@ internal fun ExpenseEntry(c: Concept) {
         Primary(if (existing == null) "지출 저장" else "수정 저장", enabled = !saving && ready) {
             if (!ready || amount == null || day == null || c.vm.saving) return@Primary
             focus.clearFocus()
-            // The first charge of a service keeps the catalog ID. Older records already use it.
-            val id = existing?.id ?: service.takeIf { !custom && c.state.expenses.none { item -> item.id == it } }
-                ?: "$service-${UUID.randomUUID()}"
+            val id = existing?.id ?: c.state.newExpenseId(service)
             // 말일 보정은 표시할 달에만 적용한다. 등록한 일자는 그대로 보존한다.
             val expense = Expense(
                 id, title, amount, day, fixed = bill, remind = remind && !bundled,

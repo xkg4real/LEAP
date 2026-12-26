@@ -7,6 +7,7 @@ import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.date.LocalDate
@@ -17,6 +18,10 @@ internal class FormDraft {
     var bank: BankDraft? = null
     var expense: ExpenseDraft? = null
     var asset: AssetDraft? = null
+    /** 대화에서 읽은 값으로 채워 여는 목표 화면. */
+    var goal: Entry.Goal? = null
+    /** 대화에서 읽은 다음 결제일. */
+    var due: Long? = null
     val receipts = mutableStateOf(ReceiptFilter())
 }
 

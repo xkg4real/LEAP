@@ -28,8 +28,8 @@ android {
         applicationId = "io.github.xkg4real.leap"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 22
-        versionName = "0.9.9"
+        versionCode = 23
+        versionName = "0.10.0"
     }
 
     signingConfigs {
@@ -94,6 +94,9 @@ android {
             matchingFallbacks += "release"
         }
     }
+
+    // 말로 기록하기의 채점기. 공용 코어의 시험과 같은 파일이고 Lab에만 들어간다.
+    sourceSets.getByName("lab") { kotlin.srcDir("../shared/src/exam/kotlin") }
 
     testOptions {
         unitTests.isIncludeAndroidResources = true

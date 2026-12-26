@@ -79,13 +79,19 @@ class BankAnswersTest {
         for (question in listOf(
             "지난달 월급 얼마야?", "다음 달 적금 납입일", "오늘 CMA 이체 얼마야?", "농협 적금 납입일",
             "월급이랑 적금 얼마야?", "월급에서 정기지출 빼고 이체해 줘", "월급 입금됐어?",
-            "적금 추천해줘", "적금 해지해줘", "CMA 이체", "정기이체 등록해줘", "정기이체 일정 변경해줘",
+            "적금 추천해줘", "적금 해지해줘", "CMA 이체",
             "월급 얼마야?".padEnd(IntentModel.MAX_LENGTH + 1),
         )) {
             val answer = live.answer(question)
             assertNull(answer.link, question)
             assertNull(answer.draft, question)
             assertFalse((answer.title + answer.detail).any { it.isDigit() }, question)
+        }
+        // 등록해 달라는 말에는 말하는 방법을 알려 준다. 적어 둔 금액은 꺼내지 않는다.
+        for ((question, title) in listOf("정기이체 등록해줘" to "무엇을 어떻게 바꿀지 알려 주세요", "정기이체 일정 변경해줘" to "무엇을 어떻게 바꿀지 알려 주세요")) {
+            val answer = live.answer(question)
+            assertEquals(title, answer.title)
+            for (plan in plans) assertFalse(won(plan.amount) in answer.detail, question)
         }
         // A balance is not a transfer plan. Without a recorded amount the answer has no number.
         val balance = live.answer("CMA 잔액 얼마야?")

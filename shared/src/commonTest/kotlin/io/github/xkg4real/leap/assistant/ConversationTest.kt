@@ -22,7 +22,7 @@ class ConversationTest {
 
     @Test fun recurringExpensesCanBeNarrowedBeforeAnnualizingSubscriptions() {
         val all = charges + SampleCharge("power", "전기요금", 35_000, 10, true, 35_000)
-        val expenses = Assistant(emptyList(), 20_000, all, demo = false, scope = AssistantScope.EXPENSE)
+        val expenses = Assistant(emptyList(), 20_000, all, demo = false)
         val start = expenses.respond("이번 달 정기지출 얼마야?", null)
         assertEquals(Topic.Expenses, start.topic)
         assertTrue(expenses.respond("고정비는 얼마야?", start.topic).reply.title.contains("35,000원"))
@@ -54,13 +54,20 @@ class ConversationTest {
         val all = engine.respond(YEAR_QUESTION, previous)
         assertEquals(Topic.Fees, all.topic)
         assertTrue(all.reply.title.contains("270,000원"))
-        for (raw in listOf("그거 해지해 줘", "이체해 줘", "그럼 OTP 1234", "지난달 얼마였어?",
-            "넷플릭스랑 클로드 얼마야?", "그거 1년이면?".padEnd(IntentModel.MAX_LENGTH + 1))) {
+        for (raw in listOf("이체해 줘", "그럼 OTP 1234", "지난달 얼마였어?",
+            "그거 1년이면?".padEnd(IntentModel.MAX_LENGTH + 1))) {
             val result = engine.respond(raw, previous)
             assertNull(result.topic, raw)
             assertFalse((result.reply.title + result.reply.detail).contains("13,500"), raw)
             assertNull(engine.respond("얼마야?", result.topic).topic, raw)
         }
+        // 두 가지를 함께 물으면 앞의 주제가 아니라 말한 두 가지만 더한다.
+        val both = engine.respond("넷플릭스랑 클로드 얼마야?", previous).reply
+        assertTrue(both.title.contains("22,500원") && both.detail.contains("넷플릭스 · 월 13,500원"), both.title)
+        // 가리키는 말만 있으면 앞의 서비스로 안내한다. 해지는 대신 하지 않는다.
+        val stop = engine.respond("그거 해지해 줘", previous).reply
+        assertEquals(AssistantLink.Guide("netflix"), stop.link)
+        assertTrue(stop.detail.contains("대신 해지할 수는 없어요"))
     }
 
     @Test fun planAndItsExplanationAreDerivedFromTheCurrentSnapshot() {
@@ -77,46 +84,50 @@ class ConversationTest {
         assertFalse(detail.reply.detail.contains("여행 적금"))
     }
 
-    @Test fun scopedFollowUpsDoNotBroadenAccess() {
-        val savings = Assistant(emptyList(), 20_000, charges, false, bankPlans = plans, scope = AssistantScope.SAVINGS)
-        val start = savings.respond("적금 납입일 알려줘", null)
+    @Test fun bankFollowUpsStayOnTheirSchedule() {
+        val start = engine.respond("적금 납입일 알려줘", null)
         assertEquals(Topic.Bank(BankTopic.SAVINGS), start.topic)
-        assertTrue(savings.respond("그럼 얼마야?", start.topic).reply.title.contains("500,000원"))
-        assertNull(savings.respond("월급은 얼마야?", start.topic).topic)
-        assertNull(savings.respond("1년이면?", Topic.Service("netflix")).topic)
-        assertNull(savings.respond("어떻게 계산했어?", Topic.Allocation).reply.plan)
-        val goal = Assistant(emptyList(), 20_000, null, scope = AssistantScope.GOAL, goal = "여행" to "45만 원 남음")
-        val progress = goal.respond("목표 진행 상황 보여줘", null)
-        assertEquals(Topic.Goal, progress.topic)
-        assertEquals("45만 원 남음", goal.respond("얼마 남았어?", progress.topic).reply.detail)
-        assertTrue(goal.respond("어떻게 계산했어?", progress.topic).reply.title.contains("목표 종류"))
-        val removed = Assistant(emptyList(), 20_000, null, scope = AssistantScope.GOAL)
-        assertNull(removed.respond("얼마 남았어?", progress.topic).topic)
+        assertTrue(engine.respond("그럼 얼마야?", start.topic).reply.title.contains("500,000원"))
+        assertEquals(Topic.Bank(BankTopic.SALARY), engine.respond("월급은 얼마야?", start.topic).topic)
     }
 
-    @Test fun checkRequestsRequireAnAllowedScopeAndNeverExecuteAnInstruction() {
-        val scoped = Assistant(emptyList(), 20_000, null, scope = AssistantScope.GOAL, goal = "여행" to "45만 원 남음")
+    private val trip = GoalView("g1", "여행 경비", "확인한 금액 520,000원\n45만 원 남음")
+    private val house = GoalView("g2", "전세 보증금", "2,000만 원 남음")
+    private fun withGoals(vararg goals: GoalView) = Assistant(emptyList(), 20_000, charges, demo = false, bankPlans = plans, goals = goals.toList())
+
+    @Test fun oneConversationAnswersForTheGoalThatWasNamed() {
+        val one = withGoals(trip)
+        val progress = one.respond("목표 진행 상황 보여줘", null)
+        assertEquals(Topic.Goal("g1"), progress.topic)
+        assertEquals(Reply(trip.title, trip.detail, AssistantLink.Goal("g1")), progress.reply)
+        assertEquals(trip.detail, one.respond("얼마 남았어?", progress.topic).reply.detail)
+        assertTrue(one.respond("어떻게 계산했어?", progress.topic).reply.title.contains("목표 종류"))
+        assertEquals(trip.detail, one.respond("목표 금액을 달성하려면 매월 얼마를 저축해야 해?", null).reply.detail)
+        val two = withGoals(trip, house)
+        val which = two.respond("목표 진행 상황 보여줘", null)
+        // 여러 목표 가운데 하나를 대신 고르지 않는다.
+        assertNull(which.topic)
+        assertEquals(listOf("여행 경비 목표 얼마나 남았어?", "전세 보증금 목표 얼마나 남았어?"), which.reply.choices)
+        for ((question, goal) in which.reply.choices.zip(listOf(trip, house))) assertEquals(Topic.Goal(goal.id), two.respond(question, null).topic)
+        assertEquals("2,000만 원 남음", two.respond("전세 보증금 얼마 남았어?", null).reply.detail)
+        assertEquals(house.detail, two.respond("얼마 남았어?", Topic.Goal("g2")).reply.detail)
+        val none = withGoals().respond("목표 진행 상황 보여줘", Topic.Goal("g1"))
+        assertEquals("아직 정한 목표가 없어요", none.reply.title)
+        assertNull(none.topic)
+        assertTrue(withGoals(GoalView("x", "PIN 5445", "금액")).respond("목표 진행 상황 보여줘", null).reply.title.contains("없어요"))
+    }
+
+    @Test fun checkRequestsNeverExecuteAnInstruction() {
+        val goals = withGoals(trip)
         val request = "그럼 다음 점검 예약해 줘"
-        assertEquals(AssistantLink.CheckSchedule(true), scoped.respond(request, Topic.Goal).reply.link)
-        assertEquals(AssistantLink.CheckSchedule(false), engine.respond(request, null).reply.link)
+        assertEquals(AssistantLink.CheckSchedule("g1"), goals.respond(request, Topic.Goal("g1")).reply.link)
+        assertEquals(AssistantLink.CheckSchedule(), engine.respond(request, null).reply.link)
+        assertEquals(AssistantLink.CheckSchedule(), engine.respond(request, Topic.Goal("gone")).reply.link)
         for (invalid in listOf("점검 예약하고 3만 원 이체해", "점검 예약해 줘 123456", "다음주 수요일 점검 예약")) {
-            assertNull(scoped.respond(invalid, Topic.Goal).reply.link)
+            val reply = goals.respond(invalid, Topic.Goal("g1")).reply
+            assertNull(reply.link, invalid)
+            assertTrue(reply.cards.isEmpty(), invalid)
         }
-        val missing = Assistant(emptyList(), 20_000, null, scope = AssistantScope.GOAL)
-        assertNull(missing.respond(request, Topic.Goal).reply.link)
-    }
-
-    @Test fun topicIsBoundToOneRouteScopeDayAndMode() {
-        val session = AssistantSession()
-        val topic = Topic.Service("netflix")
-        session.rememberTopic("expense", 20_000, false, topic)
-        assertEquals(topic, session.current("expense", 20_000, false))
-        assertNull(AssistantSession().current("expense", 20_000, false))
-        assertNull(session.current("savings", 20_000, false))
-        assertNull(session.current("expense", 20_001, false))
-        assertNull(session.current("expense", 20_000, true))
-        session.clear()
-        assertNull(session.current("expense", 20_000, false))
     }
 
     @Test fun everyListedServiceCanBeAskedByNameAndFollowedUp() {

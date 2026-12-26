@@ -221,9 +221,12 @@ internal fun SpaceDetail(c: Concept) {
             Space.ASSET -> "이번 달 직접 확인한 CMA 이체만 더했어요. 잔액과 평가액은 은행이나 증권사에서 확인하세요."
         })
         Gap(8)
-        LineItem("AI에게 묻기", "${space.title} 공간에서만 답변", icon = "chat", accent = true) {
-            c.open(Page.ASSISTANT, space.key)
-        }
+        LineItem("AI에게 묻기", when (space) {
+            Space.EXPENSE -> "이번 달 정기지출 얼마야?"
+            Space.BANK -> "월급 300만원 25일"
+            Space.SAVINGS -> "적금 납입일 알려줘"
+            Space.ASSET -> "예금 500만원 있어"
+        }, icon = "chat", accent = true) { c.open(Page.ASSISTANT) }
     }
     if (metric) Gap(12)
     Panel(top = 8, bottom = 8) {

@@ -219,7 +219,7 @@ Preview와 Debug에는 인터넷 권한이 없습니다. 사용자가 공식 링
 | `server/` | 로컬 FastAPI 서버, 합성 데이터와 교체 가능한 안내 선택기 |
 | [`ml/`](ml/README.md) | 0.9.0용 한국 금융 합성 데이터 생성기와 검증 도구. 학습용 3,400건, 검증용 544건, 평가용 1,020건. 외부 모델 4종의 [질문 해석 비교 도구](ml/README.md#외부-모델-비교) 포함 |
 | [`web/`](web/README.md) | 공개용 처리방침 페이지와 스토어 이미지 생성기 |
-| `iosApp/` | 향후 아이폰 앱을 위한 문서 |
+| [`iosApp/`](iosApp/README.md) | 아이폰 앱 뼈대. 지어낸 알림을 공용 코어로 읽어 보여 주는 개발용 화면만 있음 |
 
 ## 빌드와 시험
 
@@ -239,6 +239,8 @@ python3 ml/generate.py --check
 사용자용 APK는 `androidApp/build/outputs/apk/preview/androidApp-preview.apk`입니다. AI Lab은 `androidApp/build/outputs/apk/lab/androidApp-lab.apk`입니다. [개발 PC 서버 시험](server/README.md)에만 Python 3.11 이상이 필요합니다.
 
 개발자용 [알림 수집 시험](docs/collect-test.md)이 필요하면 `./gradlew :androidApp:assembleDebug`로 빌드하고 **내 정보 → 수집 시험**을 엽니다. 디버그 앱은 별도 식별자로 설치되며 사용자용 앱의 기록을 공유하지 않습니다.
+
+아이폰 앱은 맥에서만 빌드합니다. 맥이 없으면 GitHub의 맥 러너로 [빌드하고 시험합니다](iosApp/README.md#맥-없이-빌드하기).
 
 ## 시험 범위와 한계
 

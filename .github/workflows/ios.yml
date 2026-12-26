@@ -1,0 +1,121 @@
+name: iOS
+
+# 맥 러너는 분당 요금이 붙으므로 필요할 때만 직접 실행합니다.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: 공용 코어 시험과 아이폰 빌드
+    runs-on: xcode-27
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: actions/cache@v5
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      # 켜지는 데 시간이 걸려 컴파일하는 동안 미리 켜 둡니다.
+      - name: 시뮬레이터 고르고 켜기
+        run: |
+          xcodebuild -version
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          found = []
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              version = re.search(r"iOS-(\d+)-(\d+)", runtime)
+              for d in devices if version else []:
+                  if d["name"].startswith("iPhone"):
+                      found.append((tuple(map(int, version.groups())), d["name"], d["udid"]))
+          version = max(f[0] for f in found)
+          names = sorted(f[1:] for f in found if f[0] == version)
+          name, udid = next((n for n in names if re.fullmatch(r"iPhone \d+", n[0])), names[0])
+          print("iOS %d.%d" % version, name, file=sys.stderr)
+          print(udid)')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+
+      - name: 공용 코어 시험 (아이폰 시뮬레이터)
+        run: |
+          status=0
+          ./gradlew --configure-on-demand :shared:iosSimulatorArm64Test --console=plain || status=$?
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          cases = [c for p in glob.glob("shared/build/test-results/iosSimulatorArm64Test/*.xml") for c in ET.parse(p).getroot().iter("testcase")]
+          failed = [c for c in cases if c.find("failure") is not None]
+          for c in failed:
+              print("실패", c.get("name"), (c.find("failure").get("message") or "")[:500])
+          for c in sorted(cases, key=lambda c: -float(c.get("time")))[:3]:
+              print("오래 걸린 시험", c.get("name"), c.get("time"), "초")
+          print("공용 코어", len(cases), "건 가운데", len(failed), "건 실패")
+          assert cases
+          PY
+          exit $status
+
+      - name: 앱 빌드와 Swift 시험
+        id: app
+        if: ${{ !cancelled() }}
+        run: |
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcodebuild test -project iosApp/LEAP.xcodeproj -scheme LEAP \
+            -destination "id=$UDID" -parallel-testing-enabled NO \
+            -derivedDataPath build/ios -resultBundlePath build/ios-test.xcresult | tail -n 150
+          xcrun xcresulttool get test-results summary --path build/ios-test.xcresult --compact
+
+      - name: 화면 찍기
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: |
+          mkdir -p build/ios-screens
+          app=build/ios/Build/Products/Debug-iphonesimulator/LEAP.app
+          id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          xcrun simctl install "$UDID" "$app"
+          shot() {
+            xcrun simctl launch --terminate-running-process "$UDID" "$id"
+            sleep 5
+            xcrun simctl io "$UDID" screenshot "build/ios-screens/$1.png"
+          }
+          shot light
+          xcrun simctl ui "$UDID" appearance dark
+          shot dark
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl ui "$UDID" content_size accessibility-extra-large
+          shot large-text
+
+      # 서명하지 않습니다. 실제 아이폰에 설치하려면 Apple 개발자 계정이 필요합니다.
+      - name: 실기기용 빌드 확인
+        if: ${{ !cancelled() }}
+        run: |
+          xcodebuild build -project iosApp/LEAP.xcodeproj -scheme LEAP -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO | tail -n 60
+          app=build/ios/Build/Products/Release-iphoneos/LEAP.app
+          lipo -archs "$app/LEAP"
+          du -sh "$app"
+
+      - name: 화면과 시험 결과 보관
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: leap-ios
+          path: |
+            build/ios-screens/*.png
+            shared/build/test-results/iosSimulatorArm64Test/*.xml
+          retention-days: 14
+          if-no-files-found: warn

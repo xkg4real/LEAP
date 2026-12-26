@@ -54,7 +54,7 @@ object PaymentParser {
     private val otherAmount = Regex("(?:(?<![0-9])(?<![0-9] )원 ?(?:승인|거래|결제) ?(?:금액)?(?: ?[0-9]{1,2}/[0-9]{1,2})?|(?:최초|당초) ?(?:결제|승인) ?(?:금액)?(?: ?[0-9]{1,2}/[0-9]{1,2})?|(?:출금|이체|사용|이용|결제) ?가능 ?(?:금액|액)|취소 ?후 ?(?:승인 ?)?(?:잔액|금액)|잔여 ?(?:결제 ?)?(?:금액|액)|남은 ?[가-힣]{0,8}(?: ?[가-힣]{0,6})?|원화 ?환산 ?(?:참고 ?)?금액) ?[:：]? ?$MONEY(?:이에요|이예요|입니다)?[.]?|\\(?(?:결제|승인) ?(?:금액 ?)?$MONEY 중\\)?")
     private val orderAmount = Regex("주문 ?금액 ?[:：]? ?$MONEY")
     // "포인트 적립 135P"는 결제가 끝났다는 안내이지 조건이 아니다.
-    private val earned = Regex("(?:(?<![^\\n])| ?[·/|,] )[^\\n·/|,]{0,10}(?:적립|캐시백)(?: ?예정)?(?: ?포인트)? ?[:：|]? ?[0-9][0-9,]{0,9} ?(?:P|원|포인트|점)(?: ?받았어요)?(?=\\n|$| ?[·/|])" +
+    private val earned = Regex("(?:^|(?<=\\n)| ?[·/|,] )[^\\n·/|,]{0,10}(?:적립|캐시백)(?: ?예정)?(?: ?포인트)? ?[:：|]? ?[0-9][0-9,]{0,9} ?(?:P|원|포인트|점)(?: ?받았어요)?(?=\\n|$| ?[·/|])" +
         "|(?:포인트|적립금|캐시백|POINT) ?[0-9][0-9,]{0,9} ?(?:P|원|점)?(?:을|를)? ?(?:적립|지급|받았어요)(?: ?예정)?[.]?|\\([^()\\n]{0,20}(?:포인트|POINT|적립)[^()\\n]{0,20}\\)" +
         "| ?[·/|] ?[0-9][0-9,]{0,9} ?(?:P|원|포인트) ?적립(?=\\n|$| ?[·/|])")
     private val lumpSum = Regex("할부 ?[:：]? ?일시불")
@@ -64,7 +64,7 @@ object PaymentParser {
     private val refundLabel = Regex("(?<!승인|결제|부분|일부|전체|전액)(?:취소|환불)(금액|일시|일자|시각|가맹점|수단|상품)|환불(?=[0-9])")
     private val cancelledCard = Regex("((?:\\([0-9*]{3,9}\\)|[0-9][0-9*]{3}|카드(?= ?취소(?: ?입금|\\n|$)))) ?취소(?: ?입금)?(?![가-힣])")
     // "현대카드 M 취소", "136,000원 취소"처럼 취소로 끝난 줄.
-    private val cancelledLine = Regex("(?<=^|\\n)([^\\n]{0,24}(?:$ISSUER ?(?:카드|체크)|$MONEY)[^\\n가-힣]{0,12}) 취소(?=\\n|$)")
+    private val cancelledLine = Regex("(?:^|(?<=\\n))([^\\n]{0,24}(?:$ISSUER ?(?:카드|체크)|$MONEY)[^\\n가-힣]{0,12}) 취소(?=\\n|$)")
     // 은행 앱은 체크카드 결제도 출금이라고만 적는다. 받는 쪽이 아는 상점이나 지점일 때만 결제로 읽는다.
     private val withdrawn = Regex("출금 ?$MONEY")
     // 인증번호가 아닌 거래 번호와 거래 시각. 승인이라는 말이 따로 있어야 끝난 결제로 본다.
@@ -87,11 +87,11 @@ object PaymentParser {
     }
 
     /** "승인이네분식", "한도초과포차"처럼 업종이 드러나는 상호 안의 글자는 상태나 금액 설명이 아니다. */
-    private fun withoutTradeName(text: String): String =
-        MerchantName.find(text)?.takeIf(MerchantName::isMisleading)?.let { text.replace(it, "가게") } ?: text
+    private fun withoutTradeName(text: String, shop: String?): String =
+        shop?.takeIf(MerchantName::isMisleading)?.let { text.replace(it, "가게") } ?: text
 
-    private fun spaced(text: String): String {
-        val named = withoutTradeName(text)
+    private fun spaced(text: String, shop: String?): String {
+        val named = withoutTradeName(text, shop)
         // 등록할 수 있는 정기지출은 매달 같은 금액이어야 하므로 할부를 그대로 거부한다.
         val plain = if (known(text).isEmpty()) instalment.replace(named, " ") else named
         // 저장할 수 있는 상호일 때만 예외를 둔다. "스타벅스승인대기"는 상태 문구로 본다.
@@ -120,7 +120,8 @@ object PaymentParser {
         if (id.isBlank()) return null
         val text = prepare(raw) ?: return null
         if (text.hasSeveralTransactions() || text.hasOneTimeCode() || apiUsage.containsMatchIn(text)) return null
-        val spaced = spaced(text)
+        val found = MerchantName.find(text)
+        val spaced = spaced(text, found)
         val spoken = statusWords(spaced)
         val partial = partialReversal.containsMatchIn(spoken)
         // 원래 결제액이 먼저 적힌 알림에서는 어느 금액을 돌려받았는지 알 수 없다.
@@ -131,7 +132,7 @@ object PaymentParser {
         val cancelled = isReversal(text, words, partial) ?: return null
         val matches = known(text)
         if (matches.size > 1 || (matches.isEmpty() && !includeShops)) return null
-        val shop = if (matches.isEmpty() || includeShops) MerchantName.find(text) else null
+        val shop = found.takeIf { matches.isEmpty() || includeShops }
         // 구독에는 지점이 없다. "멜론 빙수 강남점"은 구독 이름이 들어간 가게다.
         val branch = matches.isNotEmpty() && shop != null && shop.contains(' ') && MerchantName.hasTrade(shop)
         val merchant = matches.singleOrNull().takeUnless { branch }
@@ -141,7 +142,7 @@ object PaymentParser {
             val atShop = shop != null && MerchantName.isPlace(shop) && withdrawn.containsMatchIn(text)
             if (!cancelled && !isPaid(text, words) && !atShop) return null
         }
-        val priced = withoutTradeName(text)
+        val priced = withoutTradeName(text, found)
         val first = priced.payment(foreign) ?: priced.takeIf { "결제완료" in words || "결제가완료" in words }?.let(::orderTotal) ?: return null
         val prefix = priced.substring(0, first.start).trimEnd()
         // A trailing "+" belongs to some product names. Preserve the signed-amount guard.
@@ -197,7 +198,8 @@ object PaymentParser {
         if (parse(raw, "check", 0L, includeShops) != null) return null
         val text = prepare(raw) ?: return null
         if (apiUsage.containsMatchIn(text) || text.hasOneTimeCode()) return null
-        val spaced = spaced(text)
+        val found = MerchantName.find(text)
+        val spaced = spaced(text, found)
         val words = statusWords(spaced)
         if (notCompleted.any { spaced.says(it, words) }) return null
         val reversed = "취소" in words || "환불" in words
@@ -207,13 +209,13 @@ object PaymentParser {
         if (!reversed && approvals.none { it in words } && !isPaid(text, words) && !debited.containsMatchIn(text)) return null
         val foreign = "외화" in words || text.isForeign()
         if (if (foreign) text.none(Char::isDigit) else !moneyLike.containsMatchIn(text)) return null
-        val amount = withoutTradeName(text).payment(foreign)
+        val amount = withoutTradeName(text, found).payment(foreign)
         return when {
             text.hasSeveralTransactions() -> MissReason.SEVERAL
             partial.any { spaced.says(it, words) } -> MissReason.INSTALLMENT
             benefits.any { spaced.says(it, words) } -> MissReason.BENEFIT
             unclearStatus.any { it in words } || isReversal(text, words, partial = false) == null -> MissReason.STATUS
-            amount != null && (known > 1 || known == 0 && MerchantName.find(text) == null) -> MissReason.SHOP
+            amount != null && (known > 1 || known == 0 && found == null) -> MissReason.SHOP
             foreign -> MissReason.FOREIGN
             else -> MissReason.AMOUNT
         }

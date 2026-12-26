@@ -115,7 +115,8 @@ private struct EmptyToday: View {
             .padding(.horizontal, 32)
             .frame(maxWidth: .infinity)
         }
-        .defaultScrollAnchor(.center)
+        // 넘치면 맨 위부터 보여 주고, 남을 때만 가운데에 놓는다.
+        .defaultScrollAnchor(.center, for: .alignment)
     }
 }
 

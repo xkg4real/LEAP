@@ -160,6 +160,13 @@ struct FormActions: ViewModifier {
                     Button("저장", action: finish)
                         .disabled(!isReady || model.isSaving)
                 }
+                // 숫자 자판에는 닫는 키가 없고, 입력란 아래의 안내를 가린다.
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("완료") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                }
             }
             .problemAlert($problem)
     }

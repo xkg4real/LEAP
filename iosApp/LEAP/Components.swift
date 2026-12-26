@@ -9,16 +9,23 @@ struct Page<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) { content }
-                .padding(.horizontal, isQuiet ? 20 : 12)
-                .padding(.top, 6)
-                .padding(.bottom, 24)
-                .frame(maxWidth: 600)
-                .frame(maxWidth: .infinity)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) { content }
+                    .padding(.horizontal, isQuiet ? 20 : 12)
+                    .padding(.top, 6)
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: 600)
+                    .frame(maxWidth: .infinity)
+                    .environment(\.scroller, proxy)
+            }
         }
         .background { Backdrop(isQuiet: isQuiet) }
     }
+}
+
+extension EnvironmentValues {
+    @Entry fileprivate var scroller: ScrollViewProxy?
 }
 
 struct Panel<Content: View>: View {
@@ -330,7 +337,10 @@ struct EntryField: View {
     var problem: String?
     var hint: String?
 
+    @Environment(\.scroller) private var scroller
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isFocused: Bool
+    @State private var id = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -361,6 +371,12 @@ struct EntryField: View {
             .contentShape(.rect)
             .onTapGesture { isFocused = true }
             FieldNote(problem: problem, hint: hint)
+        }
+        .id(id)
+        .task(id: isFocused) {
+            // 시스템은 글자만 보이게 밀어서 테두리와 아래 안내가 저장 단추에 가린다. 자판이 다 올라온 뒤에 맞춘다.
+            guard isFocused, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroller?.scrollTo(id, anchor: .center) }
         }
     }
 

@@ -35,7 +35,12 @@ final class FlowTests: XCTestCase {
 
     private func tap(_ matches: XCUIElementQuery, _ name: String, _ file: StaticString, _ line: UInt) {
         XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 8), "‘\(name)’ 단추가 없어요", file: file, line: line)
-        (matches.allElementsBoundByIndex.first { $0.isHittable } ?? matches.firstMatch).tap()
+        // 아래에 붙인 단추 뒤에 있으면 사람처럼 화면을 밀어 올려 찾는다.
+        for _ in 0..<4 {
+            if let target = matches.allElementsBoundByIndex.first(where: \.isHittable) { return target.tap() }
+            app.swipeUp()
+        }
+        XCTFail("‘\(name)’ 단추를 누를 수 없어요", file: file, line: line)
     }
 
     private func type(_ text: String, into field: String) {

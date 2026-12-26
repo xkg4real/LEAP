@@ -20,6 +20,7 @@ import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.tapTab
+import io.github.xkg4real.leap.date.YearMonth
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -36,12 +37,11 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.LocalDate
-import java.time.YearMonth
 
 private val today = LocalDate.now()
 private const val SECRET = "우리집 비상금 2026"
 private val kept = Ledger(emptyList(), listOf(Expense("netflix", "넷플릭스", 13_500, 12)), holdings = listOf(
-    Holding("safe", AssetKind.SAVINGS, "비상금", mapOf(YearMonth.from(today) to 3_000_000L), today.toEpochDay())))
+    Holding("safe", AssetKind.SAVINGS, "비상금", mapOf(YearMonth.parse("$today".take(7)) to 3_000_000L), today.toEpochDay())))
 private fun payment(id: String, shop: String, daysAgo: Long) = Payment(id, SHOP, 4_500, today.toEpochDay() - daysAgo,
     System.currentTimeMillis() - daysAgo * 86_400_000, false, shop = shop)
 private val event = BankEvent("salary", "com.kakaobank.channel", BankKind.SALARY, 3_000_000, today.toEpochDay() - 3, 1, incoming = true)

@@ -6,17 +6,17 @@ import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.automation.bankSources
 import io.github.xkg4real.leap.automation.paymentSources
+import io.github.xkg4real.leap.date.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
-import java.time.LocalDate
 
 class ReceiptSearchTest {
     private val today = LocalDate.of(2027, 1, 10)
     private var next = 0
     private fun pay(shop: String, amount: Long, day: String, source: String = "KB Pay", minute: Int = 600, cancelled: Boolean = false,
         merchant: String = SHOP, currency: Currency = Currency.KRW): Payment {
-        val date = LocalDate.parse(day).toEpochDay()
+        val date = java.time.LocalDate.parse(day).toEpochDay()
         return Payment("p${next++}", merchant, amount, date, date * 86_400_000L + minute * 60_000L, cancelled, source = source,
             shop = shop.takeIf { merchant == SHOP }, currency = currency)
     }

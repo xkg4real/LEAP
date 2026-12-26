@@ -1,8 +1,8 @@
 package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.assistant.PrivateInput
-import java.time.LocalDate
-import java.time.YearMonth
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 
 /** A review is independent of any transfer or confirmed payment. Only explicit reviews enter history. */
 internal data class CheckTask(

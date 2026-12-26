@@ -3,13 +3,13 @@ package io.github.xkg4real.leap.concept
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind.*
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
-import java.time.YearMonth
 
 class BankHistoryTest {
     private fun day(date: String) = LocalDate.parse(date).toEpochDay()

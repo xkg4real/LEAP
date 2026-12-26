@@ -23,10 +23,19 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(element(text).waitForExistence(timeout: 8), "‘\(text)’이(가) 보이지 않아요", file: file, line: line)
     }
 
+    /// 입력 화면 뒤에 같은 이름의 단추가 있을 수 있어, 누를 수 있는 것을 고른다.
     private func tap(_ button: String, file: StaticString = #filePath, line: UInt = #line) {
-        let target = app.buttons[button].firstMatch
-        XCTAssertTrue(target.waitForExistence(timeout: 8), "‘\(button)’ 단추가 없어요", file: file, line: line)
-        target.tap()
+        tap(app.buttons.matching(identifier: button), button, file, line)
+    }
+
+    /// 이름과 금액을 함께 읽는 행을 이름의 일부로 찾아 누른다.
+    private func tap(row text: String, file: StaticString = #filePath, line: UInt = #line) {
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)), text, file, line)
+    }
+
+    private func tap(_ matches: XCUIElementQuery, _ name: String, _ file: StaticString, _ line: UInt) {
+        XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 8), "‘\(name)’ 단추가 없어요", file: file, line: line)
+        (matches.allElementsBoundByIndex.first { $0.isHittable } ?? matches.firstMatch).tap()
     }
 
     private func type(_ text: String, into field: String) {
@@ -51,11 +60,13 @@ final class FlowTests: XCTestCase {
         search.tap()
         search.typeText("넷플")
         tap("넷플릭스")
-        let save = app.buttons["저장"].firstMatch
+        let save = app.buttons["지출 저장"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 8))
         XCTAssertFalse(save.isEnabled)
 
         type("17000", into: "월 금액, 원")
+        shot("flow-typing-amount")
+        tap("완료")
         type("32", into: "매월 결제일, 일")
         XCTAssertFalse(save.isEnabled)
         tap("완료")
@@ -71,15 +82,15 @@ final class FlowTests: XCTestCase {
         expect("17,000원")
 
         // 고친 내용은 확인한 뒤에만 버린다.
-        app.tabBars.buttons["기록"].firstMatch.tap()
-        element("정기지출").tap()
-        element("넷플릭스").tap()
+        app.tabBars.buttons["공간"].firstMatch.tap()
+        tap(row: "구독·고정비")
+        tap(row: "넷플릭스")
         type("0", into: "월 금액, 원")
         tap("취소")
         tap("버리기")
         expect("17,000원")
 
-        element("넷플릭스").tap()
+        tap(row: "넷플릭스")
         tap("지출 삭제")
         expect("실제 구독이나 자동이체는 유지돼요")
         shot("flow-delete")
@@ -89,21 +100,21 @@ final class FlowTests: XCTestCase {
 
     func testRecordingACancellationAndAnExtraCharge() {
         launch("-empty")
-        tap("구독 해지 방법 찾기")
+        tap("해지 방법 찾기")
         tap("넷플릭스")
         tap("서비스 직접 결제")
         tap("해지 신청 기록하기")
-        let save = app.buttons["저장"].firstMatch
+        let save = app.buttons["기록 저장"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 8))
         XCTAssertFalse(save.isEnabled)
-        element("다음 결제 예정일").tap()
+        tap(row: "다음 결제 예정일")
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 8))
         shot("flow-calendar")
         save.tap()
 
         // 저장하면 해지 기록 목록으로 간다. 오늘이 예정일이라 바로 확인할 수 있다.
         expect("명세서 확인 필요")
-        element("명세서 확인 필요").tap()
+        tap(row: "명세서 확인 필요")
         tap("결제 내역이 있어요")
         tap("문구 복사하기")
         expect("복사했어요")
@@ -117,7 +128,7 @@ final class FlowTests: XCTestCase {
 
     func testAskingAQuestion() {
         launch("-sample", "-screen", "assistant")
-        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@", "질문 입력")).firstMatch
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "질문")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         field.tap()
         field.typeText("넷플릭스 해지 방법 알려줘")
@@ -127,17 +138,17 @@ final class FlowTests: XCTestCase {
         expect("어디에서 결제했나요?")
         tap("닫기")
         tap("대화 지우기")
-        expect("이 아이폰 안에서 답해요")
+        expect("무엇이 궁금하세요?")
     }
 
     /// 앱 전환 화면에 금액이 보이면 안 된다. 시스템이 찍은 그림이라 사진으로만 확인한다.
     func testAppSwitcherHidesTheScreen() {
         launch("-sample")
-        expect("정기지출 예정")
+        expect("이번 달 정기지출")
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.998))
         bottom.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)), withVelocity: .slow, thenHoldForDuration: 1.5)
         shot("flow-app-switcher")
         app.activate()
-        expect("정기지출 예정")
+        expect("이번 달 정기지출")
     }
 }

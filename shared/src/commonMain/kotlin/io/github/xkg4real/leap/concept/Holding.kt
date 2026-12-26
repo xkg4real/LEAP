@@ -100,6 +100,20 @@ fun List<Holding>.overview(month: YearMonth): HoldingTotal {
     )
 }
 
+/** 자산 종류 하나의 합계와 비율. 대출은 넣지 않는다. */
+data class AssetShare(val kind: AssetKind, val amount: Long, val share: String)
+
+/** 금액이 있는 종류만 정해진 순서로 돌려준다. 다른 자산이 남아 있으면 반올림해도 100%라고 쓰지 않는다. */
+fun List<Holding>.shares(): List<AssetShare> {
+    val parts = AssetKind.entries.filterNot { it.debt }
+        .map { kind -> kind to filter { it.kind == kind }.sumOf { it.amount } }.filter { it.second > 0 }
+    val total = parts.sumOf { it.second }
+    return parts.map { (kind, amount) ->
+        val share = ((amount * 1000 + total / 2) / total).coerceAtMost(if (amount < total) 999 else 1000)
+        AssetShare(kind, amount, if (share == 0L) "0.1% 미만" else "${share / 10}.${share % 10}%")
+    }
+}
+
 /** Net worth of up to [count] months ending in [month], oldest first. Months without any record are left out. */
 fun List<Holding>.months(month: YearMonth, count: Int): List<Pair<YearMonth, Long>> =
     (count - 1 downTo 0).map { month.minusMonths(it.toLong()) }.mapNotNull { m -> net(m)?.let { m to it } }

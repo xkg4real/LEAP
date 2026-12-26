@@ -143,12 +143,12 @@ extension LedgerModel {
     }
 
     /// 지난달까지 적은 금액. 최근 달부터 보여 준다.
-    func assetHistory(_ id: String) -> [MonthAmount] {
+    func assetHistory(_ id: String) -> [NamedAmount] {
         guard let item = ledger.holdings.first(where: { $0.id == id }) else { return [] }
         return (Int64(1)...11).compactMap { count in
             let month = month.minusMonths(count: count)
             return item.at(month: month).map {
-                MonthAmount(
+                NamedAmount(
                     id: String(describing: month), title: "\(month.year)년 \(month.monthValue)월",
                     price: Currency.krw.format(amount: $0.int64Value)
                 )
@@ -175,9 +175,10 @@ extension LedgerModel {
         )
     }
 
-    func save(_ draft: AssetDraft) async -> String? {
+    /// `day`는 시험과 예시에서 지난달 금액을 적을 때만 넘긴다.
+    func save(_ draft: AssetDraft, on day: Int64? = nil) async -> String? {
         let existing = ledger.holdings.first { $0.id == draft.id }
-        let item = input(draft).holding(id: UUID().uuidString.lowercased(), remind: existing?.remind ?? false, today: today)
+        let item = input(draft).holding(id: UUID().uuidString.lowercased(), remind: existing?.remind ?? false, today: day ?? today)
         guard let item else { return Self.incomplete }
         return await save { try $0.withHolding(item: item) }
     }

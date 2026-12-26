@@ -6,6 +6,13 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		1EA900000000000000000081 /* pretendard.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 1EA900000000000000000080 /* pretendard.ttf */; };
+		1EA900000000000000000083 /* Apache-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1EA900000000000000000082 /* Apache-LICENSE.txt */; };
+		1EA900000000000000000085 /* Lucide-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1EA900000000000000000084 /* Lucide-LICENSE.txt */; };
+		1EA900000000000000000087 /* Pretendard-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1EA900000000000000000086 /* Pretendard-LICENSE.txt */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		1EA900000000000000000040 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -27,6 +34,10 @@
 		1EA900000000000000000030 /* LEAP.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LEAP.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1EA900000000000000000031 /* LEAPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LEAPTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1EA900000000000000000071 /* LEAPUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LEAPUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1EA900000000000000000080 /* pretendard.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "pretendard.ttf"; path = "../androidApp/src/main/res/font/pretendard.ttf"; sourceTree = "<group>"; };
+		1EA900000000000000000082 /* Apache-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Apache-LICENSE.txt"; path = "../androidApp/src/main/assets/Apache-LICENSE.txt"; sourceTree = "<group>"; };
+		1EA900000000000000000084 /* Lucide-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Lucide-LICENSE.txt"; path = "../androidApp/src/main/assets/Lucide-LICENSE.txt"; sourceTree = "<group>"; };
+		1EA900000000000000000086 /* Pretendard-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Pretendard-LICENSE.txt"; path = "../androidApp/src/main/assets/Pretendard-LICENSE.txt"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -78,6 +89,7 @@
 				1EA900000000000000000032 /* LEAP */,
 				1EA900000000000000000033 /* LEAPTests */,
 				1EA900000000000000000072 /* LEAPUITests */,
+				1EA900000000000000000088 /* 안드로이드와 함께 쓰는 파일 */,
 				1EA900000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -90,6 +102,17 @@
 				1EA900000000000000000071 /* LEAPUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		1EA900000000000000000088 /* 안드로이드와 함께 쓰는 파일 */ = {
+			isa = PBXGroup;
+			children = (
+				1EA900000000000000000080 /* pretendard.ttf */,
+				1EA900000000000000000082 /* Apache-LICENSE.txt */,
+				1EA900000000000000000084 /* Lucide-LICENSE.txt */,
+				1EA900000000000000000086 /* Pretendard-LICENSE.txt */,
+			);
+			name = "안드로이드와 함께 쓰는 파일";
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -207,6 +230,10 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1EA900000000000000000081 /* pretendard.ttf in Resources */,
+				1EA900000000000000000083 /* Apache-LICENSE.txt in Resources */,
+				1EA900000000000000000085 /* Lucide-LICENSE.txt in Resources */,
+				1EA900000000000000000087 /* Pretendard-LICENSE.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

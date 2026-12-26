@@ -9,6 +9,7 @@ enum Screen: Hashable, Sendable {
     case expenses, cancellations, plans, assets
     case record(String)
     case guide(CancelService, CancelRoute)
+    case licenses, license(String)
 }
 
 /// 위로 올라오는 입력 화면. 식별자가 없으면 새로 추가한다.

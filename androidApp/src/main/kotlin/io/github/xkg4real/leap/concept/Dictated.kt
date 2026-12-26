@@ -7,7 +7,7 @@ import io.github.xkg4real.leap.assistant.Shelf
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.followup.FollowUp
-import java.time.LocalDate
+import io.github.xkg4real.leap.date.LocalDate
 import java.util.UUID
 
 /** 저장할 수 없는 까닭. 대화 카드에 그대로 보여 준다. */

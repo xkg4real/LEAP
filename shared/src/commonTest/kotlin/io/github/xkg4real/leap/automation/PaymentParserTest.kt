@@ -213,7 +213,8 @@ class PaymentParserTest {
         for (part in listOf("가 ", "결제 ", "신한 ", "12/", "1,", "(", "국민카드 A", "님 ", "가나다라 마바사 ")) {
             val started = kotlin.time.TimeSource.Monotonic.markNow()
             shop("새봄공방 4,500원 승인\n" + part.repeat(4_000 / part.length))
-            assertTrue(started.elapsedNow().inWholeMilliseconds < 2_000, part)
+            val spent = started.elapsedNow().inWholeMilliseconds
+            assertTrue(spent < 2_000, "$part ${spent}ms")
         }
     }
 

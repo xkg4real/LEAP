@@ -23,8 +23,8 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.text
+import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.*
-import java.time.LocalDate
 
 private fun ConceptUiState.past(item: Expense) = if (demo) item.day <= dayOfMonth else item.day < dayOfMonth
 private val ConceptUiState.upcoming get() = thisMonth.filterNot { past(it) }.sortedBy { it.day }
@@ -284,7 +284,7 @@ private fun OtherPanel(c: Concept, items: List<Expense>) {
     Panel {
         Section("이번 달에 나가지 않는 항목")
         Gap(8)
-        items.sortedBy { it.nextCharge(LocalDate.ofEpochDay(c.state.today)) ?: LocalDate.MAX }.forEach { OtherRow(c, it) }
+        items.sortedBy { it.nextCharge(LocalDate.ofEpochDay(c.state.today))?.toEpochDay() ?: Long.MAX_VALUE }.forEach { OtherRow(c, it) }
     }
 }
 

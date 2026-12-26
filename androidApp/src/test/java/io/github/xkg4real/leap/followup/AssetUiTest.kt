@@ -8,6 +8,7 @@ import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.tapTab
+import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -19,7 +20,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.LocalDate
-import java.time.YearMonth
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
@@ -27,7 +27,7 @@ import java.time.YearMonth
 class AssetUiTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val today = LocalDate.now()
-    private val month = YearMonth.from(today)
+    private val month = YearMonth.parse("$today".take(7))
     private fun ledger() = FollowUpStore.read(context)
 
     @get:Rule(order = 0)

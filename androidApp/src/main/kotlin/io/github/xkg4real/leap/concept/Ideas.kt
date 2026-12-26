@@ -109,7 +109,7 @@ internal fun ConceptUiState.ideas(
             else -> "$day 만기예요. 자동 연장 여부와 금리를 확인하세요"
         }
         add(Idea(Priority.DUE, "${item.name} 만기", reason, "확인하기", "savings", Page.ASSET_FORM, item.id,
-            item.maturity - today, item.amount))
+            item.maturity!! - today, item.amount))
     }
     val stale = holdings.count { it.stale(today) && !it.ended(today) }
     if (stale > 0) add(Idea(Priority.PLAN, "자산 금액 확인", "한 달 넘게 확인하지 않은 금액이 ${stale}개 있어요", "확인하기", "bank",

@@ -17,6 +17,7 @@ import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.DisplayMode
 import io.github.xkg4real.leap.concept.bottomTab
 import io.github.xkg4real.leap.concept.tapTab
+import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,7 +34,6 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.LocalDate
-import java.time.YearMonth
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
@@ -496,7 +496,7 @@ class FollowUpUiTest {
         tap("다시 선택")
         tap("다음 달부터 제외")
         await("일정 다시 포함")
-        assertEquals(original.copy(excludedFrom = YearMonth.now().plusMonths(1)), ledger().expenses.single())
+        assertEquals(original.copy(excludedFrom = YearMonth.parse("${java.time.YearMonth.now()}").plusMonths(1)), ledger().expenses.single())
         tap("일정 다시 포함")
         await("다음 달부터 제외")
         assertEquals(original, ledger().expenses.single())

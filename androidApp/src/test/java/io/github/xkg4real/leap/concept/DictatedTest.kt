@@ -9,8 +9,8 @@ import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.followup.BillingChannel
-import java.time.LocalDate
-import java.time.YearMonth
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.*
 import org.junit.Test
 

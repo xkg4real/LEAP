@@ -5,7 +5,7 @@ import io.github.xkg4real.leap.extract.AmountCandidate
 import io.github.xkg4real.leap.extract.AmountExtractor
 
 private val horizontalSpace = Regex("[ \t\u00A0\u202F]+")
-private val timeBeforeWon = Regex("(?<=[0-9]:[0-9]{2}) (?=원[가-힣])")
+private val timeBeforeWon = Regex(" (?=원[가-힣])(?<=[0-9]:[0-9]{2} )")
 private val multipleTransactions = Regex("(?:외 *1|[2-9]|[0-9]{2}) *건")
 internal val nonReceiptTerms = listOf(
     "인증", "비밀번호", "본인확인", "로그인", "보안코드", "일회용번호", "확인코드",
@@ -48,15 +48,15 @@ internal fun RawNotification.completeText(): String? {
 private const val PLAIN = "[0-9]{1,3}(?:,[0-9]{3})*(?![0-9,.])"
 private val plainBalance = Regex("잔액 ?[:：]? ?$PLAIN(?! ?원)")
 private val anyUnit = Regex("[0-9] ?원|[₩￦$€¥￥£]|(?<![A-Z])(?:KRW|$CODES)(?![A-Z])")
-private val plainAmount = Regex("(잔액 ?[:：]? ?|금액 ?[:：]? ?|(?:출금|입금|결제|승인) ?)($PLAIN)(?=\\s|$)|(?<![^\\n])([-+]?[0-9]{1,3}(?:,[0-9]{3})+)(?![^\\n])")
+private val plainAmount = Regex("(잔액 ?[:：]? ?|금액 ?[:：]? ?|(?:출금|입금|결제|승인) ?)($PLAIN)(?=\\s|$)|(?:^|(?<=\\n))([-+]?[0-9]{1,3}(?:,[0-9]{3})+)(?![^\\n])")
 
 /** "체크카드출금\n6,500\n잔액318,204"처럼 단위를 적지 않는 은행 문자. 잔액이라는 말이 있고 다른 단위가 하나도 없을 때만 원으로 읽는다. */
 private fun String.withWonUnits(): String =
     if (!plainBalance.containsMatchIn(this) || anyUnit.containsMatchIn(this)) this else plainAmount.replace(this) { it.value + "원" }
 
-private const val NUMBER = "([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:[.]([0-9]{2}))?(?![0-9]|[.,][0-9])"
+private const val NUMBER = "(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:[.][0-9]{2})?(?![0-9]|[.,][0-9])"
 private val foreignMoney = Regex(
-    "(?<![A-Z0-9])($CODES) ?$NUMBER|(?<![0-9A-Z.,:/])$NUMBER ?((?:$CODES)(?![A-Z])|$UNITS)"
+    "(?<![A-Z0-9])(?:$CODES) ?$NUMBER|(?<![0-9A-Z.,:/])$NUMBER ?(?:(?:$CODES)(?![A-Z])|$UNITS)"
 )
 private val words = mapOf("달러" to Currency.USD, "유로" to Currency.EUR, "엔" to Currency.JPY,
     "위안" to Currency.CNY, "파운드" to Currency.GBP)
@@ -81,11 +81,13 @@ internal fun String.withCurrencyCodes(): String = replace(Regex("달러 ?\\((?:U
 internal fun String.foreignAmount(max: Long, summaries: List<String>): ForeignAmount? {
     if (any { it in "¥￥$" }) return null
     val match = foreignMoney.findAll(this).take(2).toList().singleOrNull() ?: return null
-    val (code, whole, cents, wholeAfter, centsAfter, unit) = match.destructured
-    val currency = Currency.entries.find { it.name == code || it.name == unit } ?: words.getValue(unit)
-    val fraction = cents + centsAfter
+    // 아이폰의 정규식은 실패한 후보에서 잡은 그룹을 지우지 않아 "03:12 USD 45.20"의 0이 금액에 섞인다. 찾은 글자에서 바로 읽는다.
+    val unit = match.value.filter(Char::isLetter)
+    val currency = Currency.entries.find { it.name == unit } ?: words.getValue(unit)
+    val number = match.value.filter { it.isDigit() || it == '.' }
+    val fraction = number.substringAfter('.', "")
     if (fraction.length > currency.digits) return null
-    val amount = ((whole + wholeAfter).replace(",", "") + fraction.padEnd(currency.digits, '0')).toLongOrNull()
+    val amount = (number.substringBefore('.') + fraction.padEnd(currency.digits, '0')).toLongOrNull()
     if (amount == null || amount !in 1..max) return null
     if (summaries.any { it in substring(0, match.range.first).compact() }) return null
     // 다른 통화 코드가 남아 있으면 어느 금액이 청구액인지 알 수 없다.

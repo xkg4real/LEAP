@@ -10,8 +10,8 @@ import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
-import java.time.LocalDate
-import java.time.YearMonth
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 
 // Each navigation entry owns its draft. Keep only editable values, never a receipt, activity or Bundle.
 internal class FormDraft {

@@ -9,6 +9,7 @@ import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.tapTab
+import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -20,7 +21,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.time.YearMonth
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
@@ -110,7 +110,7 @@ class GoalUiTest {
         tap("수정 저장")
         await(hasText("50% 달성", substring = true))
         val checked = ledger()
-        assertEquals(mapOf(YearMonth.now() to plan.amount), checked.goals.single().history)
+        assertEquals(mapOf(YearMonth.parse("${java.time.YearMonth.now()}") to plan.amount), checked.goals.single().history)
 
         rule.activityRule.scenario.close()
         ActivityScenario.launch(MainActivity::class.java).use {

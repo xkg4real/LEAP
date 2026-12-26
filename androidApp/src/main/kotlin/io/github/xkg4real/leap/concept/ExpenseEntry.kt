@@ -24,10 +24,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.subscriptionServices
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.YearMonth
 import java.util.UUID
 
 private data class ExpenseOption(val service: String, val name: String, val fixed: Boolean = false)

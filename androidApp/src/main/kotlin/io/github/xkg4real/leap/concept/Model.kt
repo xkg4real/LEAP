@@ -2,7 +2,9 @@ package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.assistant.PrivateInput
+import io.github.xkg4real.leap.assistant.Recorded
 import io.github.xkg4real.leap.assistant.SampleCharge
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -456,8 +458,8 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     private fun ConceptUiState.ledger() = Ledger(records, expenses, bankPlans, goals, tasks, spaces, ideaPauses, holdings)
 
     // Do not navigate, announce success or publish AI input before the atomic write completes.
-    private fun commit(next: ConceptUiState, event: String, done: () -> Unit) {
-        if (loading || saving || loadFailed) return
+    private fun commit(next: ConceptUiState, event: String, failed: () -> Unit = {}, done: () -> Unit) {
+        if (loading || saving || loadFailed) return failed()
         if (state.demo) {
             update(next, event)
             done()
@@ -481,12 +483,14 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                     saving = false
                     error = "다른 창에서 기록이 바뀌어 최신 내역을 불러왔어요. 확인 후 다시 시도해 주세요."
                     load()
+                    failed()
                     return@launch
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 error = "변경 사항을 저장하지 못했어요. 기기 잠금과 저장 공간을 확인해 주세요."
+                failed()
                 return@launch
             } finally {
                 saving = false
@@ -502,27 +506,46 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             error = "같은 이름의 공간이 있어요. 다른 이름을 사용해 주세요."
             return
         }
-        commit(state.withSpace(space), "맞춤 공간 저장", done)
+        commit(state.withSpace(space), "맞춤 공간 저장", done = done)
     }
 
     fun deleteSpace(id: String, done: () -> Unit) =
-        commit(state.copy(spaces = state.spaces.filterNot { it.id == id }), "맞춤 공간 삭제", done)
+        commit(state.copy(spaces = state.spaces.filterNot { it.id == id }), "맞춤 공간 삭제", done = done)
 
     fun saveHolding(item: Holding, done: () -> Unit) {
-        val others = state.holdings.filterNot { it.id == item.id }
-        if (others.any { it.name == item.name }) {
-            error = "같은 이름의 자산이 있어요. 구분할 이름을 붙여 주세요."
-            return
+        commit(allowed { withHolding(item) } ?: return, "자산 저장", done = done)
+    }
+
+    /** 저장할 수 없으면 까닭을 알리고 null을 돌려준다. */
+    private fun allowed(change: ConceptUiState.() -> ConceptUiState): ConceptUiState? = try {
+        state.change()
+    } catch (e: Refused) {
+        error = e.reason
+        null
+    }
+
+    /**
+     * 대화에서 확인받은 기록을 한 번에 저장한다. 예시에서는 예시 내역만 바뀐다.
+     * 되돌리기는 그 뒤에 다른 기록이 바뀌지 않았을 때만 된다. 나중에 적은 내용을 지우지 않기 위해서다.
+     */
+    fun record(entries: List<Entry>, done: (Recorded) -> Unit) {
+        val before = state
+        val after = try {
+            before.with(entries)
+        } catch (e: Refused) {
+            return done(Recorded.Failed(e.reason))
         }
-        if (others.size >= MAX_HOLDINGS) {
-            error = "자산은 ${MAX_HOLDINGS}개까지 적을 수 있어요."
-            return
+        commit(after, "대화로 기록", failed = { done(Recorded.Failed("저장하지 못했어요. 잠시 뒤 다시 말해 주세요.")) }) {
+            done(Recorded.Done { result ->
+                if (state.ledger() != after.ledger() || state.demo != before.demo || state.currentMonth != before.currentMonth) result(false)
+                else commit(state.copy(records = before.records, expenses = before.expenses, bankPlans = before.bankPlans, goals = before.goals,
+                    tasks = before.tasks, spaces = before.spaces, holdings = before.holdings), "대화 기록 되돌리기", failed = { result(false) }) { result(true) }
+            })
         }
-        commit(state.copy(holdings = (others + item).sortedWith(compareBy({ it.kind }, { -it.amount }))), "자산 저장", done)
     }
 
     fun deleteHolding(id: String, done: () -> Unit) =
-        commit(state.copy(holdings = state.holdings.filterNot { it.id == id }), "자산 삭제", done)
+        commit(state.copy(holdings = state.holdings.filterNot { it.id == id }), "자산 삭제", done = done)
 
     fun saveTask(task: CheckTask, savePlan: Boolean = false, done: () -> Unit) {
         if (task.goalId != null && state.goals.none { it.id == task.goalId }) {
@@ -544,16 +567,16 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             error = "자금 계획을 다시 확인해 주세요."
             return
         }
-        commit(state.withTask(task, savePlan), if (savePlan) "점검과 자금 계획 저장" else "점검 저장", done)
+        commit(state.withTask(task, savePlan), if (savePlan) "점검과 자금 계획 저장" else "점검 저장", done = done)
     }
 
     fun deleteTask(id: String, done: () -> Unit) =
-        commit(state.copy(tasks = state.tasks.filterNot { it.id == id }), "점검 취소", done)
+        commit(state.copy(tasks = state.tasks.filterNot { it.id == id }), "점검 취소", done = done)
 
     fun pauseIdea(key: String?, done: () -> Unit) {
         val pauses = if (key == null) emptyMap()
             else state.ideaPauses.filterValues { it > state.today } + (key to state.today + 1)
-        commit(state.copy(ideaPauses = pauses), if (key == null) "제안 다시 보기" else "제안 내일까지 보류", done)
+        commit(state.copy(ideaPauses = pauses), if (key == null) "제안 다시 보기" else "제안 내일까지 보류", done = done)
     }
 
     fun saveGoal(goal: Goal, done: (undo: () -> Unit) -> Unit) {
@@ -587,14 +610,6 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         }
     }
 
-    private fun withPlans(plans: List<BankPlan>): ConceptUiState {
-        val kept = plans.mapTo(mutableSetOf()) { it.id }
-        return state.copy(
-            bankPlans = plans, goals = state.goals.map { it.reconcile(state.currentMonth, plans) },
-            spaces = state.spaces.map { it.copy(planIds = it.planIds.intersect(kept)) },
-        )
-    }
-
     fun saveBankPlan(plan: BankPlan, done: () -> Unit) {
         if (plan.eventId != null && state.bankPlans.none { it.id == plan.id && it.eventId == plan.eventId }) {
             val row = bankRows.find { it.event.id == plan.eventId }
@@ -604,26 +619,16 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             }
         }
         val plans = state.bankPlans.filterNot { it.id == plan.id } + plan
-        commit(withPlans(plans.sortedBy { it.day }), "입출금 일정 저장", done)
+        commit(state.withPlans(plans.sortedBy { it.day }), "입출금 일정 저장", done = done)
     }
 
     fun deleteBankPlan(id: String, done: () -> Unit) {
-        commit(withPlans(state.bankPlans.filterNot { it.id == id }), "입출금 일정 삭제", done)
+        commit(state.withPlans(state.bankPlans.filterNot { it.id == id }), "입출금 일정 삭제", done = done)
     }
 
     fun saveExpense(expense: Expense, done: () -> Unit) {
         if (state.demo && state.scenario != Scenario.DETECTION) return
-        val others = state.expenses.filterNot { it.id == expense.id }
-        // Two rows with the same name cannot be told apart in a total, a reminder or an answer.
-        if (others.any { it.title == expense.title }) {
-            error = "같은 이름의 정기지출이 있어요. 구분할 이름을 붙여 주세요."
-            return
-        }
-        if (others.size >= MAX_EXPENSES) {
-            error = "정기지출은 ${MAX_EXPENSES}건까지 등록할 수 있어요."
-            return
-        }
-        commit(state.copy(expenses = (others + expense).sortedBy { it.day }), "${expense.title} 정기지출 저장", done)
+        commit(allowed { withExpense(expense) } ?: return, "${expense.title} 정기지출 저장", done = done)
     }
 
     /** Later charges under [shop] belong to this item. A shop name is linked to one item only. */
@@ -638,13 +643,13 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             val others = it.aliases.filterNot { alias -> sameShop(alias, shop) }.toSet()
             it.copy(aliases = if (it.id == id) others + shop else others)
         }
-        commit(state.copy(expenses = expenses), "${item.title} 결제처 연결", done)
+        commit(state.copy(expenses = expenses), "${item.title} 결제처 연결", done = done)
     }
 
     fun deleteExpense(id: String, done: () -> Unit) {
         if (state.demo) return
         val item = state.expenses.find { it.id == id } ?: return
-        commit(state.copy(expenses = state.expenses - item), "${item.title} 정기지출 삭제", done)
+        commit(state.copy(expenses = state.expenses - item), "${item.title} 정기지출 삭제", done = done)
     }
 
     fun track() {
@@ -681,12 +686,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     fun save(record: FollowUp, done: () -> Unit = {}): Boolean {
         if (saving || loading || loadFailed) return false
         val current = state.records
-        // Cancelling two accounts of one service on the same day needs two records.
-        val accounts = state.expenses.count { it.service == record.serviceId }.coerceAtLeast(1)
-        if (current.count {
-                it.id != record.id && it.serviceId == record.serviceId && it.channel == record.channel &&
-                    it.requestedDay == record.requestedDay && it.dueDay == record.dueDay
-            } >= accounts) return false
+        if (state.repeats(record)) return false
         val previous = current.find { it.id == record.id }
         val next = if (previous == null) listOf(record) + current else current.map { if (it.id == record.id) record else it }
         val action = when (record.outcome) {
@@ -699,13 +699,13 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             Outcome.NO_CHARGE -> "확인 시점까지 청구 없음"
             Outcome.RESOLVED -> "문의 해결"
         }
-        commit(state.copy(records = next), "${record.service.name} · $action", done)
+        commit(state.copy(records = next), "${record.service.name} · $action", done = done)
         return true
     }
 
     fun delete(id: String, done: () -> Unit = {}) {
         val item = state.records.find { it.id == id } ?: return
-        commit(state.copy(records = state.records - item), "${item.service.name} 기록 삭제", done)
+        commit(state.copy(records = state.records - item), "${item.service.name} 기록 삭제", done = done)
     }
 
     fun setMode(mode: DisplayMode) {

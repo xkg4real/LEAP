@@ -44,7 +44,7 @@ class ContractAnswersTest {
         val both = ask("넷플릭스 구독료 얼마야?")
         assertEquals("12월 구독료 예정 30,500원", both.title)
         assertTrue(both.detail.contains("20일  넷플릭스 · 부모님 · 17,000원"))
-        assertEquals("12월 구독료 예정 17,000원", ask("부모님 넷플릭스 구독료 얼마야?").title)
+        assertEquals("넷플릭스 · 부모님 월 17,000원", ask("부모님 넷플릭스 구독료 얼마야?").title)
         val stop = ask("넷플릭스 해지하면 얼마 아껴?")
         assertEquals("넷플릭스 2건을 모두 해지하면 월 30,500원 줄어요", stop.title)
         assertTrue(stop.detail.contains("넷플릭스 · 부모님 · 월 17,000원") && stop.detail.contains("366,000원"))
@@ -56,11 +56,11 @@ class ContractAnswersTest {
             assertEquals(question, "12월 구독료 예정 55,000원", ask(question).title)
         }
         assertEquals("12월 월세 예정 700,000원", ask("월세 얼마야?").title)
-        assertTrue(ask("한빛헬스장 결제일이 언제야?").detail.contains("25일  한빛헬스장 · 55,000원"))
+        assertEquals("한빛헬스장 결제일 · 매월 25일", ask("한빛헬스장 결제일이 언제야?").title)
         assertEquals("한빛헬스장 해지 시 월 55,000원 줄어요", ask("한빛헬스장 해지하면 얼마 아껴?").title)
         assertEquals("한빛헬스장 구독료가 같다면 1년에 660,000원이에요", ask("한빛헬스장 구독료 1년이면 얼마야?").title)
         assertEquals("결제처에서 해지 방법을 확인해 주세요", ask("한빛헬스장 해지 방법 알려줘").title)
-        assertEquals("항목을 하나씩 알려주세요", ask("한빛헬스장이랑 넷플릭스 구독료 얼마야?").title)
+        assertEquals("넷플릭스, 한빛헬스장 합계 월 85,500원", ask("한빛헬스장이랑 넷플릭스 구독료 얼마야?").title)
         // 등록하지 않은 이름은 전체 합계로 바꿔 답하지 않는다.
         assertFalse(ask("새봄요가 구독료 얼마야?").title.contains("원"))
         assertFalse(ask("한빛헬스장 구독료 얼마야?", listOf(mine)).title.contains("원"))

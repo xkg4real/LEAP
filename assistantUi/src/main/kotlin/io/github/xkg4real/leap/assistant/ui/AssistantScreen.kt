@@ -67,13 +67,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 // 처음 보낼 때는 앱 확인, 세션과 해석까지 세 번 오갈 수 있다.
 private const val SEND_TIMEOUT = 20_000L
 
-// Each turn owns its draft selection, even if the same question is repeated.
-private class Turn(
-    val question: String, val reply: Reply, val snapshot: Any, val previous: Topic?,
-    /** 바깥에서 해석한 답이면 그 회사와, 어떤 질문으로 읽었는지. 답하지 않는 주제로 읽었으면 [readAs]가 없다. */
-    val provider: String? = null, val readAs: String? = null,
-)
-
 private fun AssistantLink.label() = when (this) {
     is AssistantLink.Guide -> "해지 방법 보기"
     is AssistantLink.Review -> "기록 확인하기"
@@ -83,7 +76,8 @@ private fun AssistantLink.label() = when (this) {
     AssistantLink.AddExpense -> "정기지출 추가하기"
     is AssistantLink.CheckSchedule -> "점검 일정 열기"
     AssistantLink.BankPlans -> "입출금 일정 보기"
-    AssistantLink.Goals -> "목표 보기"
+    AssistantLink.Goals, is AssistantLink.Goal -> "목표 보기"
+    is AssistantLink.Suggestion -> "$title 열기"
     AssistantLink.Assets -> "자산 보기"
     AssistantLink.Compare -> "지난달과 비교 보기"
     AssistantLink.Subscriptions -> "구독 보기"
@@ -101,7 +95,10 @@ private fun AssistantLink.label() = when (this) {
     }
 }
 
-/** Host owns navigation and insets. Messages are scoped to this screen, never saved in a Bundle. */
+/**
+ * 앱에 하나뿐인 대화. 묻는 말에 답하고, 말한 내용은 확인을 받은 뒤 [onRecord]로 넘겨 저장한다.
+ * Host owns navigation and insets. [session] keeps the messages in memory, never in a Bundle.
+ */
 @Composable
 fun AssistantScreen(
     records: List<FollowUp>,
@@ -116,71 +113,116 @@ fun AssistantScreen(
     hiddenSignals: List<Signal> = emptyList(),
     bankPlans: List<BankPlan> = emptyList(),
     onTryDemo: (() -> Unit)? = null,
-    initialScope: String = "",
-    goalContext: Pair<String, String>? = null,
+    goals: List<GoalView> = emptyList(),
+    advice: List<Advice> = emptyList(),
+    /** 확인받은 기록을 저장한다. 없으면 대화로 기록할 수 없다. */
+    onRecord: ((List<Entry>, (Recorded) -> Unit) -> Unit)? = null,
+    /** 읽은 내용을 채운 입력 화면을 연다. */
+    onEdit: ((Entry) -> Unit)? = null,
     onGoal: () -> Unit = {},
     goalActionLabel: String = "목표 설정",
     onSavePlan: (() -> Unit)? = null,
     session: AssistantSession? = null,
-    openPlan: Boolean = false,
+    /** 자금 계획을 물으면서 여는 화면의 이름. 같은 이름으로는 한 번만 묻는다. */
+    openPlan: String? = null,
     receipts: List<Payment> = emptyList(),
     router: QuestionRouter? = null,
     assets: List<AssetBalance> = emptyList(),
 ) {
     val conversation = session ?: remember { AssistantSession() }
-    var selected by remember(initialScope) { mutableStateOf(initialScope) }
-    val context = remember(selected, records, samples, signals, access, hiddenSignals, bankPlans, goalContext, receipts, assets) {
-        AssistantContext(AssistantScope.from(selected), records, samples, signals, access, hiddenSignals, bankPlans, goalContext, receipts, assets)
-    }
+    remember(conversation, today, demo) { conversation.enter(today, demo) }
     val localCheck by produceState<Boolean?>(null) {
         value = withContext(Dispatchers.Default) { localAssistantCheck() }
     }
     val colors = MaterialTheme.colorScheme
-    val spending = context.samples != null
-    val snapshot = remember(context.signals, context.access, context.hiddenSignals, context.receipts) { Any() }
-    val bankQuestions = remember(context.plans) { bankPrompts(context.plans) }
-    val comparePay = !context.samples.isNullOrEmpty() && context.plans.any { it.kind == BankKind.SALARY }
-    val engine = remember(context, today, demo) { context.engine(today, demo) }
-    var generation by remember { mutableIntStateOf(0) }
-    // A new receipt must not erase a question in progress. Each send captures the
-    // latest engine. Clearing, changing modes or replacing the ledger resets the chat.
-    key(conversation, selected, context.records, today, context.samples, demo, context.plans, context.goal, context.assets, generation) {
-        var topic by remember { mutableStateOf(conversation.current(selected, today, demo)) }
+    val spending = samples != null
+    val seen = remember(records, today, samples, bankPlans, assets, goals, signals, access, hiddenSignals, receipts) {
+        Seen(listOf(records, today, samples, bankPlans, assets, goals), listOf(signals, access, hiddenSignals, receipts))
+    }
+    val bankQuestions = remember(bankPlans) { bankPrompts(bankPlans) }
+    val comparePay = !samples.isNullOrEmpty() && bankPlans.any { it.kind == BankKind.SALARY }
+    val engine = remember(seen, demo, advice) {
+        Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans, receipts, assets, goals, advice)
+    }
+    // Each send captures the latest engine. Only clearing the conversation or changing modes resets it.
+    key(conversation, conversation.generation) {
+        val history = conversation.history
+        val topic = conversation.topic
         var editing by remember { mutableStateOf<Turn?>(null) }
-        var input by remember { mutableStateOf("") }
+        var input by conversation::input
         var pending by remember { mutableStateOf(false) }
         var blocked by remember { mutableStateOf(false) }
         var outside by remember { mutableStateOf(false) }
-        // 답을 받지 못했어도 문장은 나갔을 수 있다. 이 대화에서는 더 이상 기기에서만 처리했다고 표시하지 않는다.
-        var sentOut by remember { mutableStateOf(false) }
         var routeProblem by remember { mutableStateOf<RouteResult?>(null) }
-        val history = remember { mutableStateListOf<Turn>() }
         val scope = rememberCoroutineScope()
         val focus = LocalFocusManager.current
         val inputFocus = remember { FocusRequester() }
         val scroll = rememberScrollState()
+        /** 카드에 보여 준 내용만 넘긴다. [spoken]은 버튼 대신 "응"이라고 답했을 때의 말이다. */
+        fun record(turn: Turn, spoken: String? = null) {
+            val save = onRecord ?: return
+            if (turn.state != CardState.WAITING || turn.seen.ledger != seen.ledger) return
+            turn.state = CardState.SAVING
+            val generation = conversation.generation
+            save(turn.reply.cards.map { it.entry }) { result ->
+                when (result) {
+                    is Recorded.Done -> {
+                        turn.undo = result.undo
+                        turn.state = CardState.SAVED
+                        if (conversation.generation == generation) conversation.topic = Topic.Recorded
+                    }
+                    is Recorded.Failed -> {
+                        turn.problem = result.reason
+                        turn.state = CardState.FAILED
+                        conversation.topic = null
+                    }
+                }
+                if (spoken != null && conversation.generation == generation) conversation.add(Turn(spoken, if (result is Recorded.Done) Reply("기록했어요", "잘못 적었으면 ‘되돌려줘’라고 말해 주세요.")
+                    else Reply("기록하지 못했어요", turn.problem.orEmpty()), seen, null))
+            }
+        }
+        fun undo(turn: Turn, spoken: String? = null) {
+            val back = turn.undo ?: return
+            if (turn.state != CardState.SAVED) return
+            back { done ->
+                if (done) turn.state = CardState.UNDONE else turn.problem = "그 뒤에 기록이 또 바뀌어 되돌리지 못했어요. 해당 화면에서 고쳐 주세요."
+                turn.undo = null
+                conversation.topic = null
+                if (spoken != null) conversation.add(Turn(spoken, if (done) Reply("되돌렸어요", "기록하기 전 내용으로 돌아갔어요.")
+                    else Reply("되돌리지 못했어요", turn.problem.orEmpty()), seen, null))
+            }
+        }
         fun ask(raw: String, previous: Topic?) {
             val question = raw.trim()
             if (question.isEmpty() || pending || raw.length > IntentModel.MAX_LENGTH) return
             input = ""
             focus.clearFocus()
             // Keep sensitive text out of Turn, the edit button and the background task.
-            blocked = PrivateInput.mayContainSecret(question)
+            blocked = mayHoldSecret(question, (previous as? Topic.Talk)?.slot == Slot.AMOUNT)
             editing = null
             routeProblem = null
             if (blocked) {
-                topic = null
-                conversation.clear()
+                if (previous !is Topic.Talk) conversation.topic = null
                 return
             }
             pending = true
+            val generation = conversation.generation
             scope.launch {
                 try {
                     val result = withContext(Dispatchers.Default) { engine.respond(question, previous) }
-                    topic = result.topic
-                    conversation.rememberTopic(selected, today, demo, result.topic)
-                    if (history.size >= 20) history.removeAt(0)
-                    history.add(Turn(question, result.reply, snapshot, previous))
+                    if (conversation.generation != generation) return@launch
+                    val waiting = history.lastOrNull { it.reply.cards.isNotEmpty() }?.takeIf { it.state == CardState.WAITING }
+                    when (result.act) {
+                        Act.ACCEPT -> if (waiting != null && onRecord != null && waiting.seen.ledger == seen.ledger) record(waiting, question)
+                            else conversation.add(Turn(question, Reply("다시 말해 주세요", "그 사이에 기록이 바뀌어 저장하지 않았어요."), seen, null))
+                        Act.UNDO -> history.lastOrNull { it.state == CardState.SAVED }?.let { undo(it, question) }
+                        else -> {
+                            if (result.act == Act.DECLINE) waiting?.state = CardState.DECLINED
+                            if (result.act == Act.REVISE) waiting?.state = CardState.REPLACED
+                            conversation.topic = result.topic
+                            conversation.add(Turn(question, result.reply, seen, previous))
+                        }
+                    }
                 } finally {
                     pending = false
                 }
@@ -192,7 +234,7 @@ fun AssistantScreen(
             if (pending || !engine.maySend(turn.question, service.trial)) return
             pending = true
             outside = true
-            sentOut = true
+            conversation.sentOut = true
             routeProblem = null
             scope.launch {
                 try {
@@ -209,11 +251,12 @@ fun AssistantScreen(
                     }
                     val readAs = routedQuestion(found)
                     val result = readAs?.let { withContext(Dispatchers.Default) { engine.respond(it, null) } }
-                    topic = result?.topic
-                    conversation.rememberTopic(selected, today, demo, result?.topic)
+                    // 기다리는 사이 대화를 지웠으면 답을 놓을 자리가 없다.
+                    if (history.lastOrNull() !== turn) return@launch
+                    conversation.topic = result?.topic
                     val reply = result?.reply ?: Reply("아직 답할 수 없는 질문이에요",
                         "정기지출, 구독, 고정비, 지난달과의 비교와 입출금 일정을 물어보세요.")
-                    history[history.lastIndex] = Turn(turn.question, reply, snapshot, turn.previous, service.provider, readAs)
+                    history[history.lastIndex] = Turn(turn.question, reply, seen, turn.previous, service.provider, readAs)
                 } finally {
                     pending = false
                     outside = false
@@ -222,13 +265,13 @@ fun AssistantScreen(
         }
         fun send(raw: String) = ask(raw, if (editing != null) editing?.previous else topic)
         LaunchedEffect(openPlan) {
-            if (openPlan && initialScope.isEmpty() && context.scope == AssistantScope.ALL && !conversation.openedPlan) {
-                conversation.openedPlan = true
+            if (openPlan != null && conversation.openedPlan != openPlan) {
+                conversation.openedPlan = openPlan
                 ask(PLAN_QUESTION, null)
             }
         }
         val last = history.lastOrNull()
-        val charged = context.records.any { it.outcome == Outcome.CHARGED }
+        val charged = records.any { it.outcome == Outcome.CHARGED }
         var latestHeight by remember { mutableIntStateOf(0) }
         // Include the scroll container's bottom padding and leave breathing room above the question.
         val turnPadding = with(LocalDensity.current) { 18.dp.roundToPx() }
@@ -247,26 +290,10 @@ fun AssistantScreen(
                 Text("LEAP AI", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold, color = colors.onSurface, textAlign = TextAlign.Center)
                 if (history.isNotEmpty() || topic != null || pending || input.isNotEmpty() || blocked) {
-                    TextButton(onClick = { conversation.clear(); generation++ }, modifier = Modifier.semantics {
+                    TextButton(onClick = { conversation.clear() }, modifier = Modifier.semantics {
                         contentDescription = "대화 지우기"
                     }) { Text("지우기") }
                 } else Spacer(Modifier.width(48.dp))
-            }
-            if (context.scope == AssistantScope.ALL) {
-                Text(context.label, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
-                    style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-            } else {
-                FilledTonalButton(onClick = { conversation.clear(); selected = "" },
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 20.dp)
-                        .heightIn(min = 48.dp).semantics { contentDescription = "${context.label} 해제하고 전체 재정 보기" },
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
-                    )) {
-                    Text(context.label, Modifier.weight(1f, fill = false), maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Spacer(Modifier.width(10.dp))
-                    Text("×", style = MaterialTheme.typography.titleLarge)
-                }
             }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -274,8 +301,8 @@ fun AssistantScreen(
                     if (history.isEmpty()) Alignment.CenterVertically else Alignment.Bottom),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    if (!sentOut) Symbol(Mark.Lock)
-                    Text((if (demo) "예시 내역" else "내 기록") + if (sentOut) " · 보낸 문장만 외부에서 해석" else " · 기기에서만 처리",
+                    if (!conversation.sentOut) Symbol(Mark.Lock)
+                    Text((if (demo) "예시 내역" else "내 기록") + if (conversation.sentOut) " · 보낸 문장만 외부에서 해석" else " · 기기에서만 처리",
                         style = MaterialTheme.typography.labelLarge.copy(
                             lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
                         ), textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
@@ -288,11 +315,11 @@ fun AssistantScreen(
                         false -> "질문 처리 점검 실패 · 금액을 직접 확인하세요"
                     }, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
                         color = if (localCheck == false) colors.error else colors.onSurfaceVariant)
-                    if (context.receipts.isNotEmpty()) {
+                    if (receipts.isNotEmpty()) {
                         TextButton(onClick = { send("최근 어디서 결제했어?") }) { Text("최근 어디서 결제했어?") }
                     }
                 }
-                if (context.scope == AssistantScope.ALL && onTryDemo != null && history.isEmpty() && !pending && input.isEmpty()) {
+                if (onTryDemo != null && history.isEmpty() && !pending && input.isEmpty()) {
                     FilledTonalButton(onClick = onTryDemo, shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
@@ -302,8 +329,35 @@ fun AssistantScreen(
                         Arrow()
                     }
                 }
-                if (history.isEmpty()) Welcome(context, spending, charged, demo, context.signals.isNotEmpty(),
-                    bankQuestions.isNotEmpty(), comparePay, topic, ::send)
+                if (history.isEmpty()) Welcome(buildList {
+                    val blank = spending && !demo && signals.isEmpty() && bankPlans.isEmpty() && !charged && records.isEmpty() &&
+                        samples.isNullOrEmpty() && receipts.isEmpty() && assets.isEmpty()
+                    if (blank) {
+                        // 기록이 하나도 없으면 기록 없이도 답할 수 있는 질문을 먼저 보여 준다.
+                        add(Mark.Guide to GUIDE_QUESTION)
+                        add(Mark.Message to CHARGED_QUESTION)
+                        return@buildList
+                    }
+                    if (charged) add(Mark.Message to "재결제 문의 문구 써줘")
+                    if (advice.isNotEmpty()) add(Mark.Check to FIRST_QUESTION)
+                    if (signals.isNotEmpty()) add(Mark.Chart to "지출을 줄이려면?")
+                    if (spending) add(Mark.Wallet to "이번 달 정기지출 얼마야?")
+                    if (spending && !demo) add(Mark.Chart to PLAN_QUESTION)
+                    if (assets.isNotEmpty()) add(Mark.Wallet to ASSET_QUESTION)
+                    if (goals.isNotEmpty()) add(Mark.Chart to "목표 진행 상황 보여줘")
+                    if (spending && receipts.isNotEmpty()) add(Mark.Chart to COMPARE_QUESTION)
+                    if (spending) add(Mark.Calendar to "다음 결제는 언제야?")
+                    if (comparePay) add(Mark.Chart to PAY_QUESTION)
+                    if (bankPlans.isNotEmpty()) add(Mark.Calendar to BANK_QUESTION)
+                    if (signals.isEmpty() && spending && !demo) add(Mark.Chart to "지출을 줄이려면?")
+                    if (spending) add(Mark.Chart to fixedQuestion(demo))
+                    add(Mark.Check to "오늘 확인할 구독은?")
+                    add(Mark.Guide to GUIDE_QUESTION)
+                    if (!spending && !charged) add(Mark.Message to CHARGED_QUESTION)
+                }, if (onRecord != null && spending) listOf("넷플릭스 17,000원 매달 5일", "월급 300만원 25일", "예금 500만원 있어") else emptyList(), ::send) {
+                    input = it
+                    inputFocus.requestFocus()
+                }
                 history.forEachIndexed { index, turn ->
                     key(turn) {
                         val latest = index == history.lastIndex
@@ -326,7 +380,8 @@ fun AssistantScreen(
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                     style = MaterialTheme.typography.bodyLarge, color = colors.onPrimaryContainer)
                             }
-                            if (turn.reply.usesDetection && turn.snapshot !== snapshot) {
+                            val moved = turn.seen.ledger != seen.ledger
+                            if (turn.reply.usesDetection && turn.seen.detected != seen.detected) {
                                 Text("감지 내역이나 접근 상태가 변경됐어요.", color = colors.onSurfaceVariant)
                                 TextButton(onClick = { ask(turn.readAs ?: turn.question, turn.previous) }, enabled = !pending && input.isEmpty()) {
                                     Text("다시 물어보기")
@@ -336,19 +391,41 @@ fun AssistantScreen(
                                     "외부 AI(${turn.provider})가 " + (turn.readAs?.let { "‘$it’로 해석했어요. 답은 이 휴대폰에서 계산했어요." }
                                         ?: "앱이 답하지 않는 주제로 해석했어요."),
                                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                                else turn.reply.readAs?.let {
+                                    Text("‘$it’로 읽었어요.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                if (moved && turn.reply.fromLedger) Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("이 답 뒤에 기록이 바뀌었어요.", Modifier.weight(1f), color = colors.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodyMedium)
+                                    if (latest) TextButton(onClick = { ask(turn.readAs ?: turn.question, turn.previous) }, enabled = !pending && input.isEmpty()) {
+                                        Text("다시 물어보기")
+                                    }
+                                }
                                 Answer(turn.reply, latest, onOpen, onGoal, goalActionLabel, onSavePlan)
+                                if (turn.reply.cards.isNotEmpty()) Cards(turn, moved, onRecord != null && !pending,
+                                    record = { record(turn) }, undo = { undo(turn) },
+                                    decline = {
+                                        turn.state = CardState.DECLINED
+                                        if (latest) conversation.topic = null
+                                    }, again = { ask(turn.question, turn.previous) },
+                                    edit = turn.reply.cards.singleOrNull()?.entry?.takeIf { it.editable }?.let { entry -> onEdit?.let { open -> { open(entry) } } })
+                                if (latest && !pending && turn.reply.choices.isNotEmpty()) FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    turn.reply.choices.forEach { choice -> Choice(choice) { send(choice) } }
+                                }
                                 if (router != null && latest && !pending && turn.provider == null && !turn.reply.understood &&
-                                    context.scope in setOf(AssistantScope.ALL, AssistantScope.EXPENSE) && engine.maySend(turn.question, router.trial)
+                                    engine.maySend(turn.question, router.trial)
                                 ) RouteOffer(turn.question, router, routeProblem) { sendOutside(turn) }
-                                if (latest && !pending && turn.reply.draft == null && input.isEmpty() && context.scope != AssistantScope.UNAVAILABLE) {
-                                    Related(turn, spending, charged, demo, bankQuestions, context.prompts, topic, ::send)
+                                if (latest && !pending && turn.reply.draft == null && turn.reply.choices.isEmpty() && turn.reply.cards.isEmpty() &&
+                                    input.isEmpty() && topic !is Topic.Talk) {
+                                    Related(turn, spending, charged, demo, bankQuestions, topic, ::send)
                                 }
                             }
                         }
                     }
                 }
                 if (pending) {
-                    Text(if (outside) "보낸 문장의 뜻을 확인하고 있어요" else "등록한 내용을 기기에서 확인하고 있어요", style = MaterialTheme.typography.bodySmall,
+                    Text(if (outside) "보낸 문장의 뜻을 확인하고 있어요" else "기기에서 확인하고 있어요", style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -357,7 +434,7 @@ fun AssistantScreen(
             if (tooLong) Text("질문은 ${IntentModel.MAX_LENGTH}자까지 입력할 수 있어요.",
                 modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodySmall, color = colors.error)
-            if (blocked) Text("민감한 정보가 포함될 수 있어 입력을 지웠어요. 번호와 이메일을 빼고 물어보세요.",
+            if (blocked) Text("번호나 이메일처럼 보이는 내용이 있어 입력을 지웠어요. 금액이면 ‘17,000원’처럼 ‘원’을 붙여 주세요.",
                 modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodySmall, color = colors.error)
             CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
@@ -440,70 +517,24 @@ private const val GUIDE_QUESTION = "넷플릭스 해지 방법 알려줘"
 private const val CHARGED_QUESTION = "해지했는데 또 결제됐어"
 
 @Composable
-private fun Welcome(
-    context: AssistantContext,
-    spending: Boolean, charged: Boolean, demo: Boolean, hasSignals: Boolean,
-    hasBankPlans: Boolean, comparePay: Boolean, topic: Topic?, send: (String) -> Unit,
-) {
+private fun Welcome(prompts: List<Pair<Mark, String>>, examples: List<String>, send: (String) -> Unit, fill: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val prompts = if (topic != null) {
-        topic.suggestions.mapIndexed { index, question ->
-            val mark = when (index) {
-                0 -> Mark.Chart
-                1 -> Mark.Calendar
-                else -> Mark.Guide
-            }
-            mark to question
+    Text(if (examples.isEmpty()) "무엇이 궁금하세요?" else "묻거나, 말로 기록하세요", Modifier.semantics { heading() },
+        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = colors.onSurface, style = MaterialTheme.typography.headlineMedium)
+    if (examples.isNotEmpty()) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("이렇게 말하면 확인한 뒤 기록해요", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 예시 금액을 그대로 기록하지 않게 보내지 않고 입력란에만 넣는다.
+            examples.forEach { example -> Choice(example, label = "$example 입력란에 넣기") { fill(example) } }
         }
-    } else if (context.scope != AssistantScope.ALL) {
-        context.prompts.mapIndexed { index, question -> (if (index == 0) Mark.Chart else Mark.Calendar) to question }
-    } else if (spending && !demo && !hasSignals && !hasBankPlans && !charged && context.records.isEmpty() &&
-        context.samples.isNullOrEmpty() && context.receipts.isEmpty() && context.assets.isEmpty()) {
-        // 기록이 하나도 없으면 기록 없이도 답할 수 있는 질문을 먼저 보여 준다.
-        listOf(Mark.Guide to GUIDE_QUESTION, Mark.Message to CHARGED_QUESTION, Mark.Wallet to "이번 달 정기지출 얼마야?")
-    } else buildList {
-        if (charged) add(Mark.Message to "재결제 문의 문구 써줘")
-        if (spending) add(Mark.Wallet to "이번 달 정기지출 얼마야?")
-        if (hasBankPlans) add(Mark.Calendar to BANK_QUESTION)
-        if (comparePay) add(Mark.Chart to PAY_QUESTION)
-        if (spending && !demo) add(Mark.Chart to PLAN_QUESTION)
-        if (context.assets.isNotEmpty()) add(Mark.Wallet to ASSET_QUESTION)
-        if (spending && context.receipts.isNotEmpty()) add(Mark.Chart to COMPARE_QUESTION)
-        if (hasSignals || (spending && !demo)) add(Mark.Chart to "지출을 줄이려면?")
-        if (spending) {
-            add(Mark.Calendar to "다음 결제는 언제야?")
-            add(Mark.Chart to fixedQuestion(demo))
-        }
-        add(Mark.Check to "오늘 확인할 구독은?")
-        add(Mark.Guide to GUIDE_QUESTION)
-        if (!spending && !charged) add(Mark.Message to CHARGED_QUESTION)
     }
-    Column(Modifier.semantics(mergeDescendants = true) { heading() },
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(when {
-            topic != null -> "${topic.label},"
-            context.scope == AssistantScope.SAVINGS && context.plans.isEmpty() && context.assets.any { it.amount > 0 } ->
-                "직접 적은 예·적금 ${context.assets.count { it.amount > 0 }}개,"
-            context.scope == AssistantScope.SAVINGS -> "적금 납입 일정 ${context.plans.size}건,"
-            context.scope == AssistantScope.ASSET && context.assets.isNotEmpty() -> "직접 적은 자산 ${context.assets.size}개,"
-            context.scope == AssistantScope.ASSET -> "CMA 이체 일정 ${context.plans.size}건,"
-            context.scope == AssistantScope.BANK -> "이번 달 수입·이체 일정,"
-            context.scope == AssistantScope.GOAL -> "선택한 목표에 대해"
-            context.scope == AssistantScope.UNAVAILABLE -> "위의 범위를 해제해 주세요."
-            hasBankPlans -> "이번 달 지출과 입출금,"
-            spending -> "이번 달 지출과 구독,"
-            else -> "구독 해지 후,"
-        },
-            textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = colors.primary,
-            style = MaterialTheme.typography.headlineMedium)
-        if (prompts.isNotEmpty()) Text("무엇이 궁금하세요?", fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center, color = colors.onSurface, style = MaterialTheme.typography.headlineMedium)
-    }
-    if (prompts.isNotEmpty()) Suggestions(if (topic == null) "추천 질문" else "이어서 묻기") {
+    var all by remember { mutableStateOf(false) }
+    if (prompts.isNotEmpty()) Suggestions("추천 질문") {
         val shape = RoundedCornerShape(24.dp)
         Column(Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .86f))
             .border(1.dp, colors.outlineVariant.copy(alpha = .8f), shape)) {
-            prompts.forEachIndexed { index, (mark, prompt) ->
+            (if (all) prompts else prompts.take(SHOWN_PROMPTS)).forEachIndexed { index, (mark, prompt) ->
                 if (index > 0) HorizontalDivider(Modifier.padding(start = 52.dp, end = 18.dp),
                     color = colors.outlineVariant.copy(alpha = .66f))
                 Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { send(prompt) }
@@ -515,22 +546,100 @@ private fun Welcome(
                     Arrow()
                 }
             }
+            if (!all && prompts.size > SHOWN_PROMPTS) TextButton(onClick = { all = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("질문 ${prompts.size - SHOWN_PROMPTS}개 더 보기")
+            }
         }
     }
-    Text("대화 내용은 저장하지 않아요. 화면을 옮기면 비워져요.\n계좌번호나 카드번호는 입력하지 마세요.",
+    Text("대화는 저장하지 않아요. 앱을 닫으면 사라져요.\n계좌번호나 카드번호는 입력하지 마세요.",
         textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 }
+
+private const val SHOWN_PROMPTS = 5
+
+@Composable
+private fun Choice(text: String, label: String? = null, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Box(Modifier.clip(shape).background(colors.primaryContainer.copy(alpha = .72f))
+        .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+        .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = colors.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** 저장할 내용을 모두 보여 주고 한 번 확인받는다. 저장한 뒤에는 같은 자리에서 되돌릴 수 있다. */
+@Composable
+private fun Cards(
+    turn: Turn, moved: Boolean, enabled: Boolean, record: () -> Unit, undo: () -> Unit, decline: () -> Unit, again: () -> Unit, edit: (() -> Unit)?,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(24.dp)
+    val cards = turn.reply.cards
+    Column(Modifier.fillMaxWidth().background(colors.surface.copy(alpha = .86f), shape)
+        .border(1.dp, colors.outlineVariant, shape).padding(18.dp).testTag("record-card"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        cards.forEachIndexed { index, card ->
+            if (index > 0) HorizontalDivider(color = colors.outlineVariant.copy(alpha = .66f))
+            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(card.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                for ((label, value) in card.rows) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(label, Modifier.padding(end = 12.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                    Text(value, color = colors.onSurface, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        when (turn.state) {
+            CardState.WAITING -> if (moved) {
+                Text("그 사이에 기록이 바뀌었어요.", status, color = colors.onSurfaceVariant)
+                FilledTonalButton(onClick = again, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("다시 읽기") }
+            } else {
+                Button(onClick = record, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Text(when {
+                        cards.all { it.entry is Entry.Remove } -> if (cards.size > 1) "${cards.size}건 지우기" else "지우기"
+                        cards.size > 1 -> "${cards.size}건 기록하기"
+                        else -> "기록하기"
+                    })
+                }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = decline, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("안 할래요") }
+                    if (edit != null) TextButton(onClick = edit, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("화면에서 고치기") }
+                }
+            }
+            CardState.SAVING -> Text("저장하고 있어요", status, color = colors.onSurfaceVariant)
+            CardState.SAVED -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Symbol(Mark.Check)
+                Text(turn.problem ?: if (cards.all { it.entry is Entry.Remove }) "지웠어요" else "기록했어요", status.weight(1f), color = colors.onSurface, fontWeight = FontWeight.SemiBold)
+                if (turn.undo != null) TextButton(onClick = undo, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("되돌리기") }
+            }
+            CardState.UNDONE -> Text("되돌렸어요", status, color = colors.onSurfaceVariant)
+            CardState.DECLINED -> Text("기록하지 않았어요", status, color = colors.onSurfaceVariant)
+            CardState.REPLACED -> Text("아래에서 고친 내용을 확인해 주세요", color = colors.onSurfaceVariant)
+            CardState.FAILED -> {
+                Text(turn.problem.orEmpty(), status, color = colors.error)
+                FilledTonalButton(onClick = again, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("다시 읽기") }
+            }
+        }
+    }
+}
+
+/** 입력 화면이 있는 기록. 확인 표시와 삭제는 고칠 값이 없다. */
+private val Entry.editable get() = this is Entry.Charge || this is Entry.Plan || this is Entry.Asset || this is Entry.Stop
+
+/** 저장한 기록에서 계산한 답. 기록이 바뀌면 숫자가 달라질 수 있다. */
+private val Reply.fromLedger get() = cards.isEmpty() && (plan != null || link != null && link !is AssistantLink.Guide &&
+    link != AssistantLink.Services && link != AssistantLink.AddExpense && (title + detail).any { it.isDigit() })
 
 @Composable
 private fun Related(
     turn: Turn, spending: Boolean, charged: Boolean, demo: Boolean,
-    bankQuestions: List<String>, scopedQuestions: List<String>, topic: Topic?, send: (String) -> Unit,
+    bankQuestions: List<String>, topic: Topic?, send: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val review = if (charged) "재결제 문의 문구 써줘" else "해지 방법 알려줘"
     val suggestions = when {
-        topic != null -> topic.suggestions.toList()
-        scopedQuestions.isNotEmpty() -> scopedQuestions
+        topic != null && topic.suggestions.isNotEmpty() -> topic.suggestions.toList()
         turn.reply.link == AssistantLink.BankPlans && bankQuestions.isNotEmpty() ->
             bankQuestions + listOf(BANK_QUESTION, "이번 달 정기지출 얼마야?")
         turn.reply.link == AssistantLink.Monthly && bankQuestions.isNotEmpty() ->
@@ -597,7 +706,7 @@ private fun Answer(
             PlanCard(reply.plan, reply.detail, goalActionLabel, onGoal, onSavePlan)
             return@Column
         }
-        Text(reply.detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
+        if (reply.detail.isNotEmpty()) Text(reply.detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
             lineHeight = 26.sp)
         reply.inquiry?.let { Draft(it) }
         reply.link?.let { link ->
@@ -763,7 +872,8 @@ private fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, 
             keyboardActions = KeyboardActions(onSend = { submit() }),
             decorationBox = { inner ->
                 Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text("질문을 입력하세요", color = colors.onSurfaceVariant)
+                    if (value.isEmpty()) Text("묻거나 기록할 내용을 적어 주세요", color = colors.onSurfaceVariant, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     inner()
                 }
             })

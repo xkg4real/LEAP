@@ -45,6 +45,13 @@ private fun apple(item: String) = CancelRoute(
     linkLabel = "Apple 구독 관리 열기",
 )
 
+/** 서비스를 몰라도 스토어 결제라면 같은 순서로 해지한다. */
+fun storeRoute(channel: BillingChannel, item: String): CancelRoute = when (channel) {
+    BillingChannel.GOOGLE_PLAY -> googlePlay(item)
+    BillingChannel.APPLE -> apple(item)
+    else -> throw IllegalArgumentException("스토어 결제만 안내해요")
+}
+
 private fun identifyBiller(hint: String, helpUrl: String) = CancelRoute(
     channel = BillingChannel.UNKNOWN,
     steps = listOf(

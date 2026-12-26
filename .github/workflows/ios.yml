@@ -3,10 +3,6 @@ name: iOS
 # 맥 러너는 분당 요금이 붙으므로 필요할 때만 직접 실행합니다.
 on:
   workflow_dispatch:
-  # 1단계를 만드는 동안만 이 브랜치에서 실행합니다. 확인이 끝나면 지웁니다.
-  push:
-    branches: [claude/serene-bardeen-io5yeq]
-    paths: ['iosApp/**', 'shared/**', '.github/workflows/ios.yml']
 
 permissions:
   contents: read

@@ -674,13 +674,22 @@ internal class Dictation(
         val every = mutableListOf<Int>()
         repeat(16) {
             val time = timing(rest, now)
-            time.everyAt?.let { at ->
+            // "3개월 20만원에"는 금액을 지운 자리까지 한 덩어리로 읽힌다. 이미 가린 자리(빈칸 둘 이상) 앞까지만 가린다.
+            var before = rest
+            fun IntRange.clipped() = first until first + before.substring(this).substringBefore("  ").trimEnd().length
+            time.everyAt?.let { whole ->
                 every += time.every!!
+                val at = whole.clipped()
+                val split = before.substring(whole).trimEnd().contains("  ")
+                before = before.blank(listOf(whole))
                 // "3개월마다"의 숫자는 말로 바꾼다. "매달"처럼 숫자가 없는 말은 그대로 둔다.
-                if (at.first == at.last || text.substring(at).any { it.isDigit() }) pieces += Piece(at, "", cycleWords.getValue(time.every))
+                if (at.first == at.last || text.substring(at).any { it.isDigit() }) pieces += Piece(at, "", (if (split) spanWords else cycleWords).getValue(time.every))
             }
-            time.dayAt?.let { pieces += Piece(it, "날짜", Moment(time.day, time.date)) }
-            time.monthAt?.let { pieces += Piece(it, "날짜", Moment(month = time.month)) }
+            time.dayAt?.let {
+                pieces += Piece(it.clipped(), "날짜", Moment(time.day, time.date))
+                before = before.blank(listOf(it))
+            }
+            time.monthAt?.let { pieces += Piece(it.clipped(), "날짜", Moment(month = time.month)) }
             rest = time.rest
         }
         for (name in ownWords) Regex(name.toList().joinToString("\\s?") { Regex.escape(it.toString()) }).findAll(text).forEach { found ->

@@ -13,7 +13,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.automation.Currency
-import java.time.LocalDate
+import io.github.xkg4real.leap.date.LocalDate
 
 /** Each step is a scheduled debit. There is no interpolated spending between payment days. */
 @Composable

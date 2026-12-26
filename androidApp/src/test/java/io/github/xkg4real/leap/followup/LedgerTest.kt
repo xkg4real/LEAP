@@ -12,6 +12,8 @@ import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.MAX_ASSET
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -25,8 +27,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
-import java.time.LocalDate
-import java.time.YearMonth
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 35], qualifiers = "ko-rKR")
@@ -204,7 +204,7 @@ class LedgerTest {
         assertEquals(33_300, after.total)
         assertEquals(12_300, after.subscriptions)
         assertFalse(after.hasReminder)
-        assertEquals(33_300, state(next.plusYears(1), saved).total)
+        assertEquals(33_300, state(next.plusMonths(12), saved).total)
     }
 
     @Test fun cyclesTrialsIncludedItemsAndLinkedShopsSurviveReopening() {

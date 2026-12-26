@@ -20,9 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import io.github.xkg4real.leap.BuildConfig
 import io.github.xkg4real.leap.automation.text
+import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.CollectionLab
 import io.github.xkg4real.leap.outside.OutsideAi
-import java.time.LocalDate
 import kotlin.math.abs
 
 @Composable

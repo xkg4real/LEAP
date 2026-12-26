@@ -28,7 +28,7 @@ git diff --check 09a01b93b5a1cebf25f306ee253299da4e6b59cb HEAD
 
 - [MobileMistral.kt](../androidApp/src/lab/kotlin/io/github/xkg4real/leap/lab/MobileMistral.kt)
 - [MobileMistralTest.kt](../androidApp/src/testLab/java/io/github/xkg4real/leap/lab/MobileMistralTest.kt)
-- [ReceiptAnswers.kt](../assistantUi/src/main/kotlin/io/github/xkg4real/leap/assistant/ReceiptAnswers.kt)
+- [ReceiptAnswers.kt](../shared/src/commonMain/kotlin/io/github/xkg4real/leap/assistant/ReceiptAnswers.kt)
 
 ## 2. 제품이 해결하려는 문제
 
@@ -148,7 +148,7 @@ JDK 17, Android SDK 37, Python 3.11 이상을 사용한다. Android 최소 API�
 ```bash
 python3 -m pip install -r server/requirements.txt
 python3 -m unittest discover -s server -v
-./gradlew :shared:jvmTest :assistantUi:testDebugUnitTest :androidApp:testDebugUnitTest
+./gradlew :shared:jvmTest :androidApp:testDebugUnitTest
 export LEAP_TEST_PYTHON="$(command -v python3)"
 ./gradlew :androidApp:testLabUnitTest --tests 'io.github.xkg4real.leap.lab.*'
 ./gradlew :androidApp:assemblePreview :androidApp:assembleLab :androidApp:lintPreview :androidApp:lintLab :assistantUi:lintDebug

@@ -24,7 +24,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.assistant.STALE_DAYS
-import java.time.YearMonth
+import io.github.xkg4real.leap.date.YearMonth
 import java.util.UUID
 import kotlin.math.abs
 

@@ -7,8 +7,8 @@ import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
-import java.time.LocalDate
-import java.time.YearMonth
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 
 /** 현금 금액은 며칠만 지나도 달라진다. 이보다 오래된 금액으로는 부족하다고 말하지 않는다. */
 internal const val CASH_DAYS = 7L

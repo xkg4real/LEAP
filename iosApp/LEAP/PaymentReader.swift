@@ -39,17 +39,11 @@ enum PaymentReader {
         guard let payment = PaymentParser.shared.parse(
             raw: raw,
             id: UUID().uuidString,
-            day: localDay(date, in: timeZone),
+            day: LocalDay.day(of: date, in: timeZone),
             includeShops: true
         ) else { return nil }
 
         let kind: Reading.Kind = payment.partial ? .partlyCancelled : payment.cancelled ? .cancelled : .paid
         return Reading(merchant: payment.displayMerchant, price: payment.price, kind: kind)
-    }
-
-    /// 1970년 1월 1일부터 센 날짜. 공용 코어의 `Payment.day`와 같은 기준으로, 기기의 시간대를 따른다.
-    static func localDay(_ date: Date, in timeZone: TimeZone) -> Int64 {
-        let seconds = date.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: date))
-        return Int64((seconds / 86_400).rounded(.down))
     }
 }

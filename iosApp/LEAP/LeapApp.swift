@@ -2,9 +2,24 @@ import SwiftUI
 
 @main
 struct LeapApp: App {
+    @State private var model: LedgerModel
+    @State private var router = Router()
+    @State private var conversation = Conversation()
+
+    init() {
+        #if DEBUG
+        _model = State(initialValue: DebugStart.usesSample ? LedgerModel(file: DebugStart.temporaryFile()) : LedgerModel())
+        #else
+        _model = State(initialValue: LedgerModel())
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            ReadingCheckView()
+            RootView()
+                .environment(model)
+                .environment(router)
+                .environment(conversation)
         }
     }
 }

@@ -158,7 +158,8 @@ class RouteOfferTest {
         assertEquals(listOf(unclear, unclear), router.sent)
     }
 
-    @Test fun aRecordLeavesMaskedAndOnlyFromTheExamples() {
+    // 아래 탭과 글자판을 뺀 만큼 작은 화면에서도 보낼 문장이 가려지지 않아야 한다.
+    @Test @Config(qualifiers = "ko-rKR-w360dp-h620dp-xhdpi") fun aRecordLeavesMaskedAndOnlyFromTheExamples() {
         val (watcha, tving) = listOf("왓챠", "티빙").map { RecordCode.of("add", "subscription", it, "금액1", "set", "날짜1", "month", false)!! }
         val router = FakeRouter(RouteResult.Records(listOf(watcha)), RouteResult.Records(emptyList()),
             RouteResult.Records(listOf(tving)), trial = true, records = true)
@@ -174,6 +175,9 @@ class RouteOfferTest {
             rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
             rule.onNodeWithText("잘못 읽었나요? 외부 AI로 읽기").performScrollTo().performClick()
             await("“$masked”")
+            // 보낼 문장과 버튼이 스크롤 없이 보여야 한다.
+            rule.onNodeWithText("이 문장 보내기").assertIsDisplayed()
+            rule.onNodeWithText("“$masked”").assertIsDisplayed()
             send()
             await(shown)
         }

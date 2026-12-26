@@ -291,9 +291,13 @@ fun AssistantScreen(
         var latestHeight by remember { mutableIntStateOf(0) }
         // Include the scroll container's bottom padding and leave breathing room above the question.
         val turnPadding = with(LocalDensity.current) { 18.dp.roundToPx() }
-        LaunchedEffect(last, scroll.maxValue, latestHeight, turnPadding) {
+        // "외부 AI로 읽기"를 누르면 보낼 문장과 버튼이 가려지지 않게 끌어올린다.
+        var reread by remember(last) { mutableStateOf(false) }
+        var offerHeight by remember(last) { mutableIntStateOf(0) }
+        val shownHeight = if (reread) offerHeight else latestHeight
+        LaunchedEffect(last, scroll.maxValue, shownHeight, turnPadding) {
             if (last != null && scroll.maxValue != Int.MAX_VALUE) {
-                val overflow = (latestHeight + turnPadding - scroll.viewportSize).coerceAtLeast(0)
+                val overflow = (shownHeight + turnPadding - scroll.viewportSize).coerceAtLeast(0)
                 scroll.scrollTo((scroll.maxValue - overflow).coerceAtLeast(0))
             }
         }
@@ -436,9 +440,8 @@ fun AssistantScreen(
                                     // 가리지 못한 숫자가 있으면 질문으로도 내보내지 않는다.
                                     val sendable = engine.maySend(turn.question, router.trial) && (!mayRecord || whole != null)
                                     val masked = whole?.takeIf { it.hasFigures || !sendable }
-                                    var reread by remember(turn) { mutableStateOf(false) }
                                     when {
-                                        masked != null && (reread || !turn.reply.understood) -> RouteOffer(masked.text, router, routeProblem, record = true) { sendOutside(turn, masked) }
+                                        masked != null && (reread || !turn.reply.understood) -> RouteOffer(masked.text, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }, record = true) { sendOutside(turn, masked) }
                                         masked != null -> TextButton(onClick = { reread = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("잘못 읽었나요? 외부 AI로 읽기") }
                                         !turn.reply.understood && sendable -> RouteOffer(turn.question, router, routeProblem) { sendOutside(turn, null) }
                                         !turn.reply.understood && mayRecord -> Text("가리지 못한 숫자나 표현이 있어 외부 AI에 보낼 수 없어요. 금액에 ‘원’을 붙이고 번호는 빼 주세요.",
@@ -446,7 +449,7 @@ fun AssistantScreen(
                                     }
                                 }
                                 if (latest && !pending && turn.reply.draft == null && turn.reply.choices.isEmpty() && turn.reply.cards.isEmpty() &&
-                                    input.isEmpty() && topic !is Topic.Talk) {
+                                    input.isEmpty() && topic !is Topic.Talk && !reread) {
                                     Related(turn, spending, charged, demo, bankQuestions, topic, ::send)
                                 }
                             }
@@ -755,14 +758,14 @@ private fun Answer(
 
 /** 보낼 문장을 그대로 보여 주고 한 번씩 허락받는다. 계속 허용하는 선택은 두지 않는다. 처음에는 받는 곳과 조건에 먼저 동의를 받는다. */
 @Composable
-private fun RouteOffer(question: String, router: QuestionRouter, problem: RouteResult?, record: Boolean = false, onSend: () -> Unit) {
+private fun RouteOffer(question: String, router: QuestionRouter, problem: RouteResult?, modifier: Modifier = Modifier, record: Boolean = false, onSend: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
     var first by remember { mutableStateOf(router.needsConsent) }
     var details by remember { mutableStateOf(first) }
     // 동의하기 전에는 정상 앱 확인도 시작하지 않는다.
     LaunchedEffect(Unit) { if (!first) router.prepare() }
-    Column(Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .84f))
+    Column(modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .84f))
         .border(1.dp, colors.outlineVariant, shape).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (record) "외부 AI에게 맡겨 볼까요?" else "외부 AI에게 뜻을 물어볼까요?", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold, color = colors.onSurface)

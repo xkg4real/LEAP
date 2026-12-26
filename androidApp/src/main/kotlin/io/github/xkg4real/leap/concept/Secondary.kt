@@ -325,7 +325,7 @@ private fun More(c: Concept) {
         }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
         if (synthetic) {
-            LineItem("AI 모델 체험", "가상 월급과 구독료로 질문하기", icon = "income") { c.open(Page.AI_DEMO) }
+            LineItem("AI 모델 체험", "예시 내역으로 묻고 기록해 보기", icon = "income") { c.open(Page.AI_DEMO) }
         }
         if ((!c.state.demo && !synthetic) || c.state.scenario == Scenario.DETECTION) {
             LineItem("결제 자동 감지", detectionSummary(c), icon = "receipt") { c.open(Page.INSIGHTS) }

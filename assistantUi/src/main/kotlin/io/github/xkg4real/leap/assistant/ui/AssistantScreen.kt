@@ -129,8 +129,9 @@ fun AssistantScreen(
     router: QuestionRouter? = null,
     assets: List<AssetBalance> = emptyList(),
 ) {
-    val conversation = session ?: remember { AssistantSession() }
-    remember(conversation, today, demo) { conversation.enter(today, demo) }
+    val held = session ?: remember { AssistantSession() }
+    // 날짜나 모드가 바뀌면 화면을 그리기 전에 비운다.
+    val conversation = remember(held, today, demo) { held.apply { enter(today, demo) } }
     val localCheck by produceState<Boolean?>(null) {
         value = withContext(Dispatchers.Default) { localAssistantCheck() }
     }
@@ -174,7 +175,7 @@ fun AssistantScreen(
                     is Recorded.Failed -> {
                         turn.problem = result.reason
                         turn.state = CardState.FAILED
-                        conversation.topic = null
+                        if (conversation.generation == generation) conversation.topic = null
                     }
                 }
                 if (spoken != null && conversation.generation == generation) conversation.add(Turn(spoken, if (result is Recorded.Done) Reply("기록했어요", "잘못 적었으면 ‘되돌려줘’라고 말해 주세요.")
@@ -184,9 +185,12 @@ fun AssistantScreen(
         fun undo(turn: Turn, spoken: String? = null) {
             val back = turn.undo ?: return
             if (turn.state != CardState.SAVED) return
+            val generation = conversation.generation
             back { done ->
                 if (done) turn.state = CardState.UNDONE else turn.problem = "그 뒤에 기록이 또 바뀌어 되돌리지 못했어요. 해당 화면에서 고쳐 주세요."
                 turn.undo = null
+                // 기다리는 사이 대화를 지웠으면 새 대화에 답을 붙이지 않는다.
+                if (conversation.generation != generation) return@back
                 conversation.topic = null
                 if (spoken != null) conversation.add(Turn(spoken, if (done) Reply("되돌렸어요", "기록하기 전 내용으로 돌아갔어요.")
                     else Reply("되돌리지 못했어요", turn.problem.orEmpty()), seen, null))

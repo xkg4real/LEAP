@@ -110,7 +110,7 @@ internal fun Goals(c: Concept) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextAction(if (details) "내역 닫기" else "진행 내역") { details = !details }
                 TextAction("AI에게 묻기", accessibilityLabel = "${goal.title}에 대해 AI에게 묻기") {
-                    c.open(Page.ASSISTANT, "goal:" + goal.id)
+                    c.open(Page.ASSISTANT)
                 }
             }
             if (details) {
@@ -223,15 +223,16 @@ internal fun GoalForm(c: Concept) {
     val start = existing?.start ?: month
     val allowedMonths = ChronoUnit.MONTHS.between(month, start.plusMonths(120))
     // Private drafts stay in memory, never in the activity saved-state bundle.
-    var title by remember(existing) { mutableStateOf(existing?.title.orEmpty()) }
+    val spoken = c.route.draft.goal.takeIf { existing == null }
+    var title by remember(existing) { mutableStateOf(existing?.title ?: spoken?.title.orEmpty()) }
     var kind by remember(existing) { mutableStateOf(existing?.kind ?: GoalKind.COMBINED) }
-    var input by remember(existing) { mutableStateOf(existing?.target?.toString().orEmpty()) }
+    var input by remember(existing) { mutableStateOf((existing?.target ?: spoken?.target)?.toString().orEmpty()) }
     var duration by remember(existing, month) {
-        mutableStateOf(existing?.let { (ChronoUnit.MONTHS.between(month, it.deadline) + 1).coerceAtLeast(0).toString() } ?: "12")
+        mutableStateOf((existing?.deadline ?: spoken?.deadline)?.let { (ChronoUnit.MONTHS.between(month, it) + 1).coerceAtLeast(0).toString() } ?: "12")
     }
     var selected by remember(existing) {
         val initial = if (fromPlan) s.bankPlans.filter(GoalKind.COMBINED::accepts).map { it.id }.toSet()
-            else existing?.planIds.orEmpty()
+            else existing?.planIds ?: spoken?.planIds.orEmpty()
         mutableStateOf(initial)
     }
     var deleting by remember(existing) { mutableStateOf(false) }

@@ -187,7 +187,7 @@ internal fun FormScreen(c: Concept) {
     val today = c.state.today
     val id = rememberSaveable(c.route.id, channel) { existing?.id ?: UUID.randomUUID().toString() }
     var requested by rememberSaveable(id) { mutableLongStateOf(existing?.requestedDay ?: today) }
-    var due by rememberSaveable(id) { mutableStateOf(existing?.dueDay) }
+    var due by rememberSaveable(id) { mutableStateOf(existing?.dueDay ?: c.route.draft.due) }
     var remind by rememberSaveable(id) { mutableStateOf(existing?.remind ?: false) }
     val error = when {
         requested > today -> "신청일은 오늘까지 선택할 수 있어요."

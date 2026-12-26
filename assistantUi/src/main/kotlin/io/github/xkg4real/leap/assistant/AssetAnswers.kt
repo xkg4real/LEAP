@@ -85,7 +85,7 @@ internal fun assetReply(
         if (!asksBalance && (selected.isEmpty() || ownItems)) continue
         if (selected.isEmpty()) return Reply("기록한 ${kind.label} 금액이 없어요",
             "자산 공간에 금액을 적어 두면 합계와 변화를 알려드려요. 계좌 잔액은 자동으로 읽지 않아요.", AssistantLink.Assets)
-        return Reply("${kind.label} ${won(selected.sumOf { it.amount })}", lines(selected) + "\n" + basis(selected, today), AssistantLink.Assets)
+        return heldReply(kind.label, selected, today)
     }
     return null
 }
@@ -103,6 +103,9 @@ private fun basis(items: List<AssetBalance>, today: Long): String {
     return "직접 적은 금액이에요. " + if (today - oldest >= STALE_DAYS) "${date(oldest)}에 확인한 금액이 있으니 금융사 앱에서 다시 확인해 주세요."
         else "실제 잔액과 평가액은 금융사 앱에서 확인해 주세요."
 }
+
+internal fun heldReply(title: String, items: List<AssetBalance>, today: Long) =
+    Reply("$title ${won(items.sumOf { it.amount })}", lines(items) + "\n" + basis(items, today), AssistantLink.Assets)
 
 private fun totalReply(assets: List<AssetBalance>, today: Long): Reply {
     val owned = assets.filterNot { it.kind.debt }.sumOf { it.amount }
@@ -139,7 +142,7 @@ private fun days(day: Long, today: Long) = when (val left = ChronoUnit.DAYS.betw
     else -> "${-left}일 지남"
 }
 
-private fun maturityReply(items: List<AssetBalance>, today: Long, name: String = ""): Reply {
+internal fun maturityReply(items: List<AssetBalance>, today: Long, name: String = ""): Reply {
     val dated = items.filter { it.maturity != null && it.amount > 0 }.sortedBy { it.maturity }
     val what = if (name.isEmpty()) "" else "$name "
     if (dated.isEmpty()) return Reply("기록한 ${what}만기일이 없어요",

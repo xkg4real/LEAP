@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.assistant
 
+import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
@@ -7,6 +8,7 @@ import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
 import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.automation.text
+import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.InquiryDraft
 import io.github.xkg4real.leap.followup.Outcome
@@ -19,9 +21,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 
-/** Answers can only open a screen. They never submit, update or delete a record. */
+/** A link only opens a screen. Records change through a confirmed [Card] and never through a link. */
 sealed interface AssistantLink {
-    data class Guide(val serviceId: String) : AssistantLink
+    data class Guide(val serviceId: String, val channel: BillingChannel? = null) : AssistantLink
     data class Review(val recordId: String) : AssistantLink
     data object Records : AssistantLink
     data object Services : AssistantLink
@@ -29,9 +31,12 @@ sealed interface AssistantLink {
     data object AddExpense : AssistantLink
     data object BankPlans : AssistantLink
     data object Goals : AssistantLink
+    data class Goal(val goalId: String) : AssistantLink
+    /** 오늘 화면의 제안을 연다. */
+    data class Suggestion(val id: String, val title: String) : AssistantLink
     data object Assets : AssistantLink
     data object Compare : AssistantLink
-    data class CheckSchedule(val forGoal: Boolean) : AssistantLink
+    data class CheckSchedule(val goalId: String? = null) : AssistantLink
     data object Fixed : AssistantLink
     data object Subscriptions : AssistantLink
     sealed interface Detection : AssistantLink
@@ -97,6 +102,12 @@ internal data class Reply(
     val plan: MonthlyPlan? = null,
     /** 질문의 뜻이나 대상을 알아보지 못한 답. 지원하지 않는 기간처럼 뜻을 알고 거절한 답은 true다. */
     val understood: Boolean = true,
+    /** 물은 말을 다르게 읽었을 때 그 질문. 답 위에 보여 준다. */
+    val readAs: String? = null,
+    /** 눌러서 바로 보낼 수 있는 말. */
+    val choices: List<String> = emptyList(),
+    /** 확인을 기다리는 기록. 비어 있지 않아도 사용자가 누르거나 "응"이라고 답하기 전에는 저장하지 않는다. */
+    val cards: List<Card> = emptyList(),
 ) {
     val draft: String? get() = inquiry?.original
 }
@@ -147,28 +158,29 @@ internal enum class QueryPeriod(val label: String) {
 /** Classify the question locally, then derive all figures, dates and destinations from this snapshot. */
 internal class Assistant(
     private val records: List<FollowUp>,
-    private val today: Long,
-    private val samples: List<SampleCharge>?,
+    internal val today: Long,
+    internal val samples: List<SampleCharge>?,
     private val demo: Boolean = samples != null,
     private val signals: List<Signal> = emptyList(),
-    private val access: DetectionAccess = DetectionAccess.READY,
+    internal val access: DetectionAccess = DetectionAccess.READY,
     private val hiddenSignals: List<Signal> = emptyList(),
-    private val bankPlans: List<BankPlan> = emptyList(),
-    internal val scope: AssistantScope = AssistantScope.ALL,
-    private val goal: Pair<String, String>? = null,
-    private val receipts: List<Payment> = emptyList(),
-    private val assets: List<AssetBalance> = emptyList(),
+    bankPlans: List<BankPlan> = emptyList(),
+    internal val receipts: List<Payment> = emptyList(),
+    internal val assets: List<AssetBalance> = emptyList(),
+    goals: List<GoalView> = emptyList(),
+    internal val advice: List<Advice> = emptyList(),
 ) {
-    internal val hasGoal get() = goal != null
+    internal val goals = goals.filterNot { PrivateInput.mayContainSecret(it.title) }
     internal val names = OwnNames(samples.orEmpty())
-    private val now = LocalDate.ofEpochDay(today)
+    internal val now: LocalDate = LocalDate.ofEpochDay(today)
+    internal val plans = bankPlans
+    internal val dictation = Dictation(now, samples.orEmpty(), plans, assets, records, goals)
     private val noAmounts = Reply("결제 금액은 기록하지 않아요",
         "이 앱에는 직접 기록한 해지 신청일과 확인 예정일만 있어요. ‘오늘 확인할 구독은?’이라고 물어보세요.",
         AssistantLink.Records)
 
     /** "전기세"를 "전기요금"으로 읽는다. 사용자가 직접 붙인 이름이 있으면 그 이름을 그대로 둔다. */
-    internal fun everyday(question: String) =
-        if (names.spoken.any { it in IntentModel.compactQuery(question) }) question else IntentModel.everyday(question)
+    internal fun everyday(question: String) = everydayKeeping(question, names.spoken)
 
     /**
      * 기기 밖으로 보내도 되는 문장인지. 사용자가 직접 붙인 이름이 들어 있으면 보내지 않는다. 바깥에서는 그 이름의 뜻도 알 수 없다.
@@ -177,30 +189,32 @@ internal class Assistant(
      */
     internal fun maySend(question: String, trial: Boolean = false): Boolean {
         val text = IntentModel.compactQuery(question)
+        // 금액을 말한 문장은 뜻을 몰라도 내보내지 않는다.
         return demo == trial && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
-            (names.spoken + (bankPlans.map { it.label } + assets.map { it.name }).map(IntentModel::compactQuery)).none { it.isNotEmpty() && it in text }
+            question.lowercase().money().isEmpty() &&
+            (names.spoken + (plans.map { it.label } + assets.map { it.name }).map(IntentModel::compactQuery)).none { it.isNotEmpty() && it in text }
+    }
+
+    /** 문장 전체가 정해진 형식에 맞을 때의 답. 비슷한 말로 짐작하지 않는다. */
+    internal fun exact(question: String): Reply? {
+        val text = IntentModel.compactQuery(question)
+        assetReply(text, assets, now, names.mentioned(text).names.isNotEmpty())?.let { return it }
+        receiptReply(text, receipts, access, now)?.let { return it }
+        // The walkthrough without notifications still compares the previous amounts in its sample.
+        if (samples != null && !(demo && receipts.isEmpty())) {
+            compareReply(question, receipts, samples, names, access, now)?.let { return it }
+        }
+        if (samples != null) planReply(text, samples, plans)?.let { return it }
+        return namedPlanReply(text, now, plans) ?: bankReply(text, now, plans)
     }
 
     fun answer(asked: String): Reply {
         if (asked.length > IntentModel.MAX_LENGTH) return Reply("질문이 너무 길어요", "질문을 짧게 적어 주세요.")
-        if (PrivateInput.mayContainSecret(asked)) return Reply("민감한 정보는 입력하지 마세요",
+        if (mayHoldSecret(asked)) return Reply("민감한 정보는 입력하지 마세요",
             "계좌번호, 카드번호, 인증번호 없이 다시 물어보세요.")
         val question = everyday(asked)
         val text = IntentModel.compactQuery(question)
-        scope.scopedReply(text, now, bankPlans, goal, assets)?.let { return it }
-        if (scope == AssistantScope.ALL && goalPace.matches(text)) return Reply("어떤 목표인지 먼저 골라 주세요",
-            "목표를 열고 ‘AI에게 묻기’를 누르면 남은 금액과 기한으로 월 목표액을 계산해요. 목표가 없다면 금액과 기한부터 정해 주세요.",
-            AssistantLink.Goals)
-        if (scope == AssistantScope.ALL) assetReply(text, assets, now, names.mentioned(text).names.isNotEmpty())?.let { return it }
-        if (scope == AssistantScope.ALL || scope == AssistantScope.EXPENSE) {
-            receiptReply(text, receipts, access, now)?.let { return it }
-            // The walkthrough without notifications still compares the previous amounts in its sample.
-            if (samples != null && !(demo && receipts.isEmpty())) {
-                compareReply(question, receipts, samples, names, access, now)?.let { return it }
-            }
-        }
-        if (samples != null) planReply(text, samples, bankPlans)?.let { return it }
-        if (scope == AssistantScope.ALL) bankReply(text, now, bankPlans)?.let { return it }
+        exact(question)?.let { return it }
         val own = names.mentioned(text)
         val intent = IntentModel.predict(question, names.spoken)
         val matches = aliases.filterValues { names -> names.any { it in text } }.keys
@@ -210,8 +224,8 @@ internal class Assistant(
         val service = subscriptionServices.find { it.id == id }
         if (!demo && samples != null) {
             editGuide(text, id)?.let { return it }
-            if (editRequest.containsMatchIn(text)) return Reply("직접 등록하거나 수정해 주세요",
-                "대화에서는 정기지출을 변경할 수 없어요. ‘정기지출 수정 방법’이라고 물어보세요.")
+            if (editRequest.containsMatchIn(text)) return Reply("무엇을 어떻게 바꿀지 알려 주세요",
+                "이름과 바꿀 내용을 함께 말하면 확인한 뒤 바꿔 드려요. 예를 들면 ‘넷플릭스 17,000원으로 바꿔줘’예요.")
         }
         val duplicate = text.isDuplicate()
         val draft = text.includes("문의", "초안", "문구", "고객센터", "환불")
@@ -251,17 +265,15 @@ internal class Assistant(
             insightReply(intent, text, id, now, signals, hiddenSignals, access, period, own.merchants)?.let { return it }
         }
         return when (intent) {
-            QuestionIntent.HELP -> Reply("기록한 일정에 관해 물어보세요", when {
-                assets.isNotEmpty() -> "정기지출과 입출금 일정, 직접 적은 자산을 안내해요. ‘$ASSET_QUESTION’처럼 물어보세요."
-                bankPlans.isNotEmpty() -> "구독과 정기지출, 이번 달 입출금 예정일과 금액을 안내해요. ‘$BANK_QUESTION’처럼 물어보세요."
+            QuestionIntent.HELP -> Reply("묻거나, 말로 기록하면 돼요", when {
                 samples == null -> "내 기록에서 확인할 구독을 찾거나 결제처별 해지 방법과 재청구 문의를 안내해요."
-                demo -> "예시 내역으로 이달 지출과 다음 결제일을 알려드려요. 해지 방법과 재청구 문의도 도와드려요."
-                else -> "직접 등록한 일정과 저장한 결제 알림을 살펴봐요. ‘지출을 줄이려면?’ 또는 ‘중복 결제 있어?’라고 물어보세요."
+                demo -> "예시 내역으로 이달 지출과 다음 결제일, 해지 방법을 알려드려요. ‘넷플릭스 17,000원으로 바꿔줘’처럼 말하면 확인한 뒤 바꿔요."
+                else -> "정기지출, 월급과 적금, 자산, 목표를 물어보세요. ‘넷플릭스 17,000원 매달 5일’처럼 말하면 확인한 뒤 기록해요. 해지 방법과 먼저 챙길 일도 알려드려요."
             })
             QuestionIntent.INSIGHTS -> Reply("감지 내역은 내 기록에서 확인할 수 있어요",
                 "저장한 결제 알림으로 가격 인상이나 정기결제 후보를 찾아요. 실제 내역은 명세서에서 확인해 주세요.")
             QuestionIntent.UNKNOWN -> Reply("그 질문은 답하기 어려워요",
-                "구독과 이번 달 결제·입출금 일정을 안내해요. 실제 거래나 계좌 잔액은 은행에서 확인해 주세요.", understood = false)
+                "구독과 고정비, 월급과 저축, 자산, 목표에 대해 답해요. 실제 계좌 잔액과 거래는 은행에서 확인해 주세요.", understood = false)
             QuestionIntent.CANCEL -> if (service == null) {
                 Reply("어떤 구독인지 선택해 주세요", "영수증에서 결제처를 확인하면 해지할 곳을 찾을 수 있어요.", AssistantLink.Services)
             } else {
@@ -295,6 +307,31 @@ internal class Assistant(
             }
             else -> spending(intent, id, text)
         }
+    }
+
+    /** 기록한 결제처가 하나뿐일 때만 그 결제처로 안내한다. */
+    internal fun recorded(service: String) = records.filter { it.serviceId == service }.map { it.channel }.distinct().singleOrNull()
+
+    internal val planned get() = monthlyPlan(samples.orEmpty(), plans)
+    internal val heaviest get() = samples.orEmpty().filterNot { it.fixed || it.included }.bySize().firstOrNull()
+
+    /** 등록한 기록을 한 줄씩. 적지 않은 것은 쓰지 않는다. */
+    internal fun overview(): List<String> = buildList {
+        val month = "${now.monthValue}월"
+        val billed = samples.orEmpty().filter { it.billed }
+        if (billed.isNotEmpty()) {
+            val left = billed.filter { if (demo) it.day > now.dayOfMonth else it.day >= now.dayOfMonth }
+            add("$month 정기지출 ${billed.sums().text()}" + if (left.isEmpty()) "" else " · 남은 결제 ${left.sums().text()}")
+        }
+        val plan = planned
+        if (plan != null) add("월급 ${won(plan.salary)}에서 등록한 지출과 저축을 빼면 " +
+            if (plan.unallocated < 0) "${won(-plan.unallocated)} 모자라요" else "${won(plan.unallocated)} 남아요. 생활비는 빼지 않았어요")
+        else plans.filter { it.kind == BankKind.SALARY }.takeIf { it.isNotEmpty() }?.let { add("월급 ${won(it.sumOf { plan -> plan.amount })}") }
+        if (assets.any { it.amount > 0 }) {
+            val owed = assets.filter { it.kind.debt }.sumOf { it.amount }
+            add((if (owed > 0) "순자산 " else "자산 ") + won(assets.filterNot { it.kind.debt }.sumOf { it.amount } - owed))
+        }
+        goals.take(2).forEach { add("${it.title} 목표 · ${it.detail.substringAfterLast("\n")}") }
     }
 
     private fun inquiry(selected: List<FollowUp>): Reply {
@@ -468,7 +505,7 @@ internal class Assistant(
         if (serviceId == null && match.groups[1] == null && match.groups[2] == null) return null
         val fixed = topic.startsWith("고정비") || fixedBills.keys.any { topic.startsWith(it) }
         val section = if (fixed) "고정비" else if (serviceId != null || topic.startsWith("구독")) "구독" else "구독 또는 고정비"
-        return Reply("정기지출 수정 방법", "$section 화면에서 등록한 항목을 선택해 금액이나 결제일을 수정하세요.",
+        return Reply("정기지출 수정 방법", "여기에 ‘넷플릭스 17,000원으로 바꿔줘’처럼 말해도 돼요. $section 화면에서 등록한 항목을 눌러 직접 고칠 수도 있어요.",
             if (fixed) AssistantLink.Fixed else AssistantLink.Subscriptions)
     }
 

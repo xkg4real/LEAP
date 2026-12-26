@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import io.github.xkg4real.leap.assistant.Advice
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.AssistantSession
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
@@ -81,7 +82,6 @@ internal data class Route(
 ) {
     // Kept only while this route is reachable in the navigation ViewModel.
     val draft by lazy { FormDraft() }
-    val assistantSession by lazy { AssistantSession() }
     val key get() = "${page.name}-${visit}"
 }
 
@@ -96,6 +96,8 @@ internal class Navigation : ViewModel() {
     var epoch by mutableIntStateOf(0)
         private set
     private var visit = 0
+    /** 앱에 하나뿐인 대화. 어느 화면에서 열어도 이어지고 기기에 저장하지 않는다. */
+    val assistant = AssistantSession()
     val current get() = stack.last()
     val previous get() = stack.dropLast(1).lastOrNull()
 
@@ -129,10 +131,10 @@ internal class Navigation : ViewModel() {
     fun select(page: Page) {
         stack = if (page == Page.HOME) listOf(Route(page)) else listOf(Route(Page.HOME), Route(page))
     }
-    fun push(page: Page, id: String, channel: BillingChannel?) {
+    fun push(page: Page, id: String, channel: BillingChannel?, fill: FormDraft.() -> Unit = {}) {
         // An AI shortcut keeps its originating space or form on the back stack.
         if (page.isTab && page != Page.ASSISTANT && id.isEmpty()) return select(page)
-        stack = stack + Route(page, id, channel, ++visit)
+        stack = stack + Route(page, id, channel, ++visit).also { it.draft.fill() }
     }
     fun pop() { if (stack.size > 1) stack = stack.dropLast(1) }
     fun saved(id: String) {
@@ -145,6 +147,7 @@ internal class Navigation : ViewModel() {
     }
     fun restart() {
         select(Page.HOME)
+        assistant.clear()
         epoch++
     }
 }
@@ -155,8 +158,10 @@ internal class Concept(
     val fromReview: Boolean, private val notify: (String, (() -> Unit)?) -> Unit,
 ) {
     val state get() = vm.state
-    fun open(page: Page, id: String = "", channel: BillingChannel? = null) {
-        if (nav.current == route) nav.push(page, id, channel)
+    val assistant get() = nav.assistant
+    /** [fill] puts values into the form before it is shown. */
+    fun open(page: Page, id: String = "", channel: BillingChannel? = null, fill: FormDraft.() -> Unit = {}) {
+        if (nav.current == route) nav.push(page, id, channel, fill)
     }
     fun replace(page: Page, id: String = "") {
         if (nav.current == route) {
@@ -316,7 +321,8 @@ private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> U
                 val duration = 280
                 when {
                     targetState.page.isTab && initialState.page.isTab ->
-                        fadeIn(tween(160)) togetherWith fadeOut(tween(110))
+                        // Without a size animation nothing is clipped, so the page keeps painting under the status bar.
+                        (fadeIn(tween(160)) togetherWith fadeOut(tween(110))).using(null)
                     detail == Page.CANDIDATE || detail == Page.REVIEW || detail == Page.SUB ||
                         (initialState.page == Page.CANDIDATE && targetState.page == Page.SUBS) -> {
                         // The service mark and name settle before detailed amounts appear beneath them.
@@ -368,18 +374,25 @@ private fun PageBody(c: Concept, active: Boolean) {
         Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN,
     )
     val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width > PAGE_WIDTH.roundToPx() }
-    val background = if (LocalGlass.current) Modifier.glassBackground(grouped, wide)
-        else Modifier.background(if (grouped) backdrop else paper)
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val above = bars.getTop(LocalDensity.current)
+    // The tab bar fills the space below a tab page.
+    val below = if (route.page.tab == null) bars.getBottom(LocalDensity.current) else 0
+    val background = if (LocalGlass.current) Modifier.glassBackground(grouped, wide, above, below)
+        else Modifier.plainBackground(if (grouped) backdrop else paper, above, below)
     if (route.page == Page.ASSISTANT) {
         val state = c.state
+        val ideas = c.vm.ideas()
         AssistantScreen(
             onTryDemo = if (LocalContext.current.applicationContext is SyntheticDemo) {
                 { c.open(Page.AI_DEMO) }
             } else null,
-            initialScope = route.id.takeUnless { it == OPEN_PLAN }.orEmpty(),
-            openPlan = route.id == OPEN_PLAN,
-            session = route.assistantSession,
-            goalContext = if (route.id.startsWith("goal:")) state.goalContext(route.id.removePrefix("goal:")) else null,
+            openPlan = route.key.takeIf { route.id == OPEN_PLAN },
+            session = c.assistant,
+            goals = state.goalViews(),
+            advice = ideas.map { Advice(it.key, it.title, it.reason, it.action) },
+            onRecord = c.vm::record,
+            onEdit = c::edit,
             onGoal = c::openPlanGoal,
             goalActionLabel = state.planGoalLabel(),
             onSavePlan = { c.open(Page.SAVE_PLAN) },
@@ -388,7 +401,8 @@ private fun PageBody(c: Concept, active: Boolean) {
             onBack = c::back,
             onOpen = { link ->
                 when (link) {
-                    is AssistantLink.Guide -> c.open(Page.SERVICES, link.serviceId)
+                    is AssistantLink.Guide -> if (link.channel == null) c.open(Page.SERVICES, link.serviceId)
+                        else c.open(Page.GUIDE, link.serviceId, link.channel)
                     is AssistantLink.Review -> c.open(Page.REVIEW, link.recordId)
                     AssistantLink.Services -> c.open(Page.SERVICES)
                     AssistantLink.Subscriptions -> c.showSubscriptions(records = false)
@@ -400,10 +414,11 @@ private fun PageBody(c: Concept, active: Boolean) {
                     AssistantLink.Compare -> c.open(Page.COMPARE)
                     AssistantLink.Monthly -> c.open(Page.MONEY)
                     AssistantLink.AddExpense -> c.open(Page.EXPENSE)
+                    is AssistantLink.Goal -> c.open(Page.GOAL_REVIEW, link.goalId)
+                    is AssistantLink.Suggestion -> ideas.find { it.key == link.id }?.let { c.open(it.page, it.id) }
                     is AssistantLink.CheckSchedule -> {
-                        if (link.forGoal) {
-                            state.goals.find { route.id == "goal:${it.id}" }?.let(c::openGoalCheck)
-                        } else c.open(Page.TASK_FORM)
+                        val goal = state.goals.find { it.id == link.goalId }
+                        if (goal != null) c.openGoalCheck(goal) else c.open(Page.TASK_FORM)
                     }
                     AssistantLink.Insights, AssistantLink.RestoreDetection -> c.open(Page.INSIGHTS)
                     is AssistantLink.SignalDetail -> c.open(Page.INSIGHTS, link.signalId)

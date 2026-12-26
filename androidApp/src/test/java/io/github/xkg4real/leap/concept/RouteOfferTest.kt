@@ -46,7 +46,7 @@ class RouteOfferTest {
     }
 
     private val today = LocalDate.of(2026, 12, 24)
-    private val unclear = "넷플에 저번에 얼마나 줬는지 궁금하네"
+    private val unclear = "넷플에 저번에 얼마나 뜯긴 거려나"
     private val netflix = RouteResult.Found("SUBSCRIPTIONS", "netflix", "last_month")
 
     private fun show(router: QuestionRouter?, demo: Boolean = false) {
@@ -117,19 +117,19 @@ class RouteOfferTest {
     @Test fun nothingIsOfferedWithoutARouterInTheWalkthroughOrForAnUnderstoodQuestion() {
         show(null)
         ask(unclear)
-        await("조회할 대상을 확인하지 못했어요")
+        await("이렇게 물어보신 건가요?")
         rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
         val router = FakeRouter(netflix)
         show(router, demo = true)
         ask(unclear)
-        await("조회할 대상을 확인하지 못했어요")
+        await("이렇게 물어보신 건가요?")
         rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
         show(router)
         ask("넷플릭스 요금 얼마야?")
         await("구독료 예정")
         rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
         ask("계좌번호 1234 5678 뭐였지")
-        await("민감한 정보")
+        await("입력을 지웠어요")
         rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
         assertTrue(router.sent.isEmpty())
     }
@@ -138,7 +138,7 @@ class RouteOfferTest {
         val router = FakeRouter(RouteResult.Failed("키가 맞지 않아요."), netflix, trial = true)
         show(router)
         ask(unclear)
-        await("조회할 대상을 확인하지 못했어요")
+        await("이렇게 물어보신 건가요?")
         rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
         assertEquals(0, router.prepared)
         show(router, demo = true)
@@ -164,7 +164,7 @@ class RouteOfferTest {
         send()
         await("지금은 확인하지 못했어요.")
         assertLabelTellsTheSentenceLeft()
-        rule.onNodeWithText("조회할 대상을 확인하지 못했어요").assertExists()
+        rule.onNodeWithText("이렇게 물어보신 건가요?").assertExists()
         assertEquals(1, router.sent.size)
         send()
         await("오늘 보낼 수 있는 횟수를 모두 썼어요.")

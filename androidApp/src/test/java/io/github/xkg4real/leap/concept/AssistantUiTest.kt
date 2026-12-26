@@ -93,7 +93,8 @@ class AssistantUiTest {
         rule.onNodeWithContentDescription("96,000원").assertIsDisplayed()
         back()
         rule.onNodeWithTag("assistant-input").assertIsDisplayed()
-        rule.onNodeWithText("12월 정기지출 96,000원").assertDoesNotExist()
+        // 다른 화면에 다녀와도 하던 대화가 남아 있다.
+        rule.onNodeWithText("12월 정기지출 96,000원").assertExists()
         back()
         rule.onNode(bottomTab("내 정보")).assertIsSelected()
 
@@ -101,6 +102,7 @@ class AssistantUiTest {
         tap("Spotify Premium")
         tap("추적하기")
         openAssistant()
+        awaitReply("이 답 뒤에 기록이 바뀌었어요.")
         ask(question)
         awaitReply("12월 정기지출 106,900원")
     }
@@ -118,7 +120,7 @@ class AssistantUiTest {
     @Test fun aGoalQuestionWithoutASelectedGoalOpensTheGoalTab() {
         openAssistant()
         ask("목표 금액을 달성하려면 매월 얼마를 저축해야 해?")
-        awaitReply("어떤 목표인지 먼저 골라 주세요")
+        awaitReply("아직 정한 목표가 없어요")
         tap("목표 보기")
         rule.onNode(bottomTab("목표")).assertIsSelected()
     }

@@ -59,16 +59,24 @@ jobs:
 
       - name: 공용 코어 시험 (아이폰 시뮬레이터)
         run: |
-          ./gradlew --configure-on-demand :shared:iosSimulatorArm64Test --console=plain
+          status=0
+          ./gradlew --configure-on-demand :shared:iosSimulatorArm64Test --console=plain || status=$?
           python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
-          suites = [ET.parse(p).getroot() for p in glob.glob("shared/build/test-results/iosSimulatorArm64Test/*.xml")]
-          count = {k: sum(int(s.get(k, 0)) for s in suites) for k in ("tests", "failures", "errors", "skipped")}
-          print("공용 코어", count)
-          assert count["tests"] > 0
+          cases = [c for p in glob.glob("shared/build/test-results/iosSimulatorArm64Test/*.xml") for c in ET.parse(p).getroot().iter("testcase")]
+          failed = [c for c in cases if c.find("failure") is not None]
+          for c in failed:
+              print("실패", c.get("name"), (c.find("failure").get("message") or "")[:500])
+          for c in sorted(cases, key=lambda c: -float(c.get("time")))[:3]:
+              print("오래 걸린 시험", c.get("name"), c.get("time"), "초")
+          print("공용 코어", len(cases), "건 가운데", len(failed), "건 실패")
+          assert cases
           PY
+          exit $status
 
       - name: 앱 빌드와 Swift 시험
+        id: app
+        if: ${{ !cancelled() }}
         run: |
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           xcodebuild test -project iosApp/LEAP.xcodeproj -scheme LEAP \
@@ -77,6 +85,7 @@ jobs:
           xcrun xcresulttool get test-results summary --path build/ios-test.xcresult --compact
 
       - name: 화면 찍기
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: |
           mkdir -p build/ios-screens
           app=build/ios/Build/Products/Debug-iphonesimulator/LEAP.app
@@ -95,7 +104,19 @@ jobs:
           shot large-text
 
       # 서명하지 않습니다. 실제 아이폰에 설치하려면 Apple 개발자 계정이 필요합니다.
+      # 1단계 확인용. 작업 공간에서 보관 파일을 받을 수 없어 화면을 로그로 봅니다. 확인이 끝나면 지웁니다.
+      - name: 화면을 로그에 남기기
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: |
+          for f in build/ios-screens/*.png; do
+            sips -s format jpeg -s formatOptions 70 -Z 1400 "$f" --out "${f%.png}.jpg" > /dev/null
+            echo "SHOT-BEGIN $(basename "$f" .png)"
+            base64 -i "${f%.png}.jpg" | fold -w 2000 | sed 's/^/SHOT /'
+            echo "SHOT-END"
+          done
+
       - name: 실기기용 빌드 확인
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild build -project iosApp/LEAP.xcodeproj -scheme LEAP -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO | tail -n 60

@@ -7,7 +7,9 @@ import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
 import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.automation.text
+import io.github.xkg4real.leap.concept.absence
 import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.InquiryDraft
 import io.github.xkg4real.leap.followup.Outcome
@@ -42,11 +44,16 @@ sealed interface AssistantLink {
 enum class DetectionAccess(internal val stopped: String? = null) {
     READY, LOADING, FAILED,
     PERMISSION("알림 접근 권한이 없어 감지가 중지됐어요"),
-    PAUSED("자동 감지가 꺼져 있어요");
+    PAUSED("자동 감지가 꺼져 있어요"),
+    /** 결제 알림을 읽는 기능이 없는 앱. 없는 설정으로 보내지 않는다. */
+    NONE;
 
-    internal fun settingsPrompt() = stopped?.let {
-        Reply(it, "새 결제 알림을 읽을 수 없어요. 설정에서 알림 접근과 자동 감지를 확인해 주세요.",
+    internal fun settingsPrompt() = when {
+        this == NONE -> Reply("아직 결제 알림을 읽지 않아요",
+            "직접 등록한 일정으로만 답해요. 실제로 결제된 금액과 중복 결제는 카드나 계좌 명세서에서 확인해 주세요.")
+        stopped != null -> Reply(stopped, "새 결제 알림을 읽을 수 없어요. 설정에서 알림 접근과 자동 감지를 확인해 주세요.",
             AssistantLink.DetectionSettings)
+        else -> null
     }
 }
 
@@ -113,7 +120,7 @@ private fun SampleCharge.absence() = title + when {
     trial -> " · 무료 체험 중 · ${date(next)}부터 $rate"
     else -> " · $rate · 다음 결제 ${date(next)}"
 }
-internal fun date(day: Long) = LocalDate.ofEpochDay(day).run { "${year}년 ${monthValue}월 ${dayOfMonth}일" }
+internal fun date(day: Long) = fullDate(day)
 private val aliases = IntentModel.serviceAliases
 internal val fixedBills = mapOf("통신비" to "mobile", "전기요금" to "power", "보험료" to "insurance")
 internal fun String.includes(vararg terms: String) = terms.any { it in this }
@@ -156,6 +163,8 @@ class Assistant(
     private val assets: List<AssetBalance> = emptyList(),
 ) {
     internal val hasGoal get() = goal != null
+    // 알림을 읽지 않는 앱은 아직 미리 알려 주지도 않는다.
+    private val reminders = access != DetectionAccess.NONE
     internal val names = OwnNames(samples.orEmpty())
     private val now = LocalDate.ofEpochDay(today)
     private val noAmounts = Reply("결제 금액은 기록하지 않아요",
@@ -187,7 +196,7 @@ class Assistant(
         if (scope == AssistantScope.ALL && goalPace.matches(text)) return Reply("어떤 목표인지 먼저 골라 주세요",
             "목표를 열고 ‘AI에게 묻기’를 누르면 남은 금액과 기한으로 월 목표액을 계산해요. 목표가 없다면 금액과 기한부터 정해 주세요.",
             AssistantLink.Goals)
-        if (scope == AssistantScope.ALL) assetReply(text, assets, now, names.mentioned(text).names.isNotEmpty())?.let { return it }
+        if (scope == AssistantScope.ALL) assetReply(text, assets, now, names.mentioned(text).names.isNotEmpty(), reminders)?.let { return it }
         if (scope == AssistantScope.ALL || scope == AssistantScope.EXPENSE) {
             receiptReply(text, receipts, access, now)?.let { return it }
             // The walkthrough without notifications still compares the previous amounts in its sample.
@@ -195,7 +204,7 @@ class Assistant(
                 compareReply(question, receipts, samples, names, access, now)?.let { return it }
             }
         }
-        if (samples != null) planReply(text, samples, bankPlans)?.let { return it }
+        if (samples != null) planReply(text, samples, bankPlans, reminders)?.let { return it }
         if (scope == AssistantScope.ALL) bankReply(text, now, bankPlans)?.let { return it }
         val own = names.mentioned(text)
         val intent = IntentModel.predict(question, names.spoken)
@@ -222,7 +231,8 @@ class Assistant(
             QueryPeriod.LAST_MONTH -> detection || (demo && intent == QuestionIntent.FIXED && "지난달보다" in text)
         }
         if (!supportsPeriod && (intent != QuestionIntent.UNKNOWN || text.includes("지출", "구독", "고정비", "결제", "감지"))) {
-            return Reply("그 기간은 조회할 수 없어요", "정기지출은 이번 달 기준이에요. 감지 내역은 오늘, 이번 달 또는 지난달로 물어보세요.")
+            return Reply("그 기간은 조회할 수 없어요", if (access == DetectionAccess.NONE) "정기지출은 이번 달 기준으로만 계산해요."
+                else "정기지출은 이번 달 기준이에요. 감지 내역은 오늘, 이번 달 또는 지난달로 물어보세요.")
         }
         if (intent != QuestionIntent.UNKNOWN && intent != QuestionIntent.HELP) {
             if (!IntentModel.supportsScope(question, names.spoken)) return Reply("조회할 대상을 확인하지 못했어요",
@@ -231,7 +241,8 @@ class Assistant(
                 "직접 추가한 항목은 해지 안내가 없어요. 영수증에 적힌 결제처에 문의해 주세요.", AssistantLink.Subscriptions)
             if (own.names.isNotEmpty() && !detection && intent in listOf(QuestionIntent.INQUIRY, QuestionIntent.REVIEW)) {
                 return Reply("직접 추가한 항목은 해지 기록이 없어요",
-                    "등록한 금액과 날짜, 저장한 결제 알림만 알려드려요. 실제 청구 내역은 명세서에서 확인해 주세요.", AssistantLink.Monthly)
+                    (if (access == DetectionAccess.NONE) "등록한 금액과 날짜만 알려드려요." else "등록한 금액과 날짜, 저장한 결제 알림만 알려드려요.") +
+                        " 실제 청구 내역은 명세서에서 확인해 주세요.", AssistantLink.Monthly)
             }
             if (duplicate && recharge) return Reply("어떤 결제인지 알려주세요", "중복 결제와 해지 후 재청구를 나눠서 물어보세요.")
             if (intent == QuestionIntent.INQUIRY && draft && !duplicate && !recharge) {
@@ -252,6 +263,7 @@ class Assistant(
                 bankPlans.isNotEmpty() -> "구독과 정기지출, 이번 달 입출금 예정일과 금액을 안내해요. ‘$BANK_QUESTION’처럼 물어보세요."
                 samples == null -> "내 기록에서 확인할 구독을 찾거나 결제처별 해지 방법과 재청구 문의를 안내해요."
                 demo -> "예시 내역으로 이달 지출과 다음 결제일을 알려드려요. 해지 방법과 재청구 문의도 도와드려요."
+                access == DetectionAccess.NONE -> "직접 등록한 일정으로 답해요. ‘이번 달 정기지출 얼마야?’ 또는 ‘지출을 줄이려면?’이라고 물어보세요."
                 else -> "직접 등록한 일정과 저장한 결제 알림을 살펴봐요. ‘지출을 줄이려면?’ 또는 ‘중복 결제 있어?’라고 물어보세요."
             })
             QuestionIntent.INSIGHTS -> Reply("감지 내역은 내 기록에서 확인할 수 있어요",
@@ -343,7 +355,7 @@ class Assistant(
         if (id != null && items.isEmpty()) {
             if (intent == QuestionIntent.SAVINGS) access.settingsPrompt()?.let { return it }
             val name = subscriptionServices.first { it.id == id }.name
-            return Reply("등록한 $name 일정이 없어요", "구독 → 정기지출 추가에서 금액과 결제일을 등록해 주세요.",
+            return Reply("등록한 $name 일정이 없어요", "${path("구독")}정기지출 추가에서 금액과 결제일을 등록해 주세요.",
                 AssistantLink.Subscriptions)
         }
         val absent = items.filterNot { it.billed }
@@ -397,6 +409,9 @@ class Assistant(
         }
     }
 
+    /** 정기지출 추가로 가는 길. 구독과 고정비 화면이 따로 없는 앱에서는 적지 않는다. */
+    private fun path(section: String) = if (access == DetectionAccess.NONE) "" else "$section → "
+
     // Manual schedules say nothing about whether a debit succeeded, even after the due date.
     private fun schedule(intent: QuestionIntent, items: List<SampleCharge>, absent: List<SampleCharge>, text: String): Reply {
         val bills = fixedBills.filterKeys { it in text }
@@ -420,13 +435,12 @@ class Assistant(
         if (selected.isEmpty()) {
             // 처음 쓰는 사람에게는 다른 화면을 거치지 않고 바로 등록하는 길을 보여 준다.
             if (samples.isNullOrEmpty()) return if (intent == QuestionIntent.SAVINGS) Reply("아직 살펴볼 지출이 없어요",
-                "정기지출을 등록하거나 결제 자동 감지를 켜면 먼저 확인할 항목을 알려드려요.", AssistantLink.AddExpense)
+                "정기지출을 등록하${if (access == DetectionAccess.NONE) "면" else "거나 결제 자동 감지를 켜면"} 먼저 확인할 항목을 알려드려요.", AssistantLink.AddExpense)
             else Reply("등록한 정기지출이 없어요",
                 "정기지출 추가에서 금액과 결제일을 등록하면 이번 달 합계와 다음 결제일을 알려드려요.", AssistantLink.AddExpense)
             if (intent == QuestionIntent.SAVINGS) access.settingsPrompt()?.let { return it }
             return Reply("등록한 정기지출이 없어요",
-                if (fixed) "고정비 → 정기지출 추가에서 금액과 결제일을 등록해 주세요."
-                else "구독 또는 고정비 → 정기지출 추가에서 금액과 결제일을 등록해 주세요.", link)
+                "${path(if (fixed) "고정비" else "구독 또는 고정비")}정기지출 추가에서 금액과 결제일을 등록해 주세요.", link)
         }
 
         val month = "${now.monthValue}월"
@@ -464,7 +478,7 @@ class Assistant(
         if (serviceId == null && match.groups[1] == null && match.groups[2] == null) return null
         val fixed = topic.startsWith("고정비") || fixedBills.keys.any { topic.startsWith(it) }
         val section = if (fixed) "고정비" else if (serviceId != null || topic.startsWith("구독")) "구독" else "구독 또는 고정비"
-        return Reply("정기지출 수정 방법", "$section 화면에서 등록한 항목을 선택해 금액이나 결제일을 수정하세요.",
+        return Reply("정기지출 수정 방법", "$section ${if (access == DetectionAccess.NONE) "목록" else "화면"}에서 등록한 항목을 선택해 금액이나 결제일을 수정하세요.",
             if (fixed) AssistantLink.Fixed else AssistantLink.Subscriptions)
     }
 

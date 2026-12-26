@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.date.shortDate
 import io.github.xkg4real.leap.R
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -33,8 +34,6 @@ import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.followup.Stage
 import kotlinx.coroutines.flow.first
 import java.text.NumberFormat
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val light = lightColorScheme(
@@ -151,11 +150,7 @@ internal val chartOrange: Color @Composable get() =
     if (paper == gray.surface) Color(0xFFAC5905) else Color(0xFFF1A039)
 
 internal fun won(amount: Long) = NumberFormat.getIntegerInstance(Locale.KOREA).format(amount) + "원"
-private val koreanDate = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREA)
-/** The year is left out only when it is the same as [today]'s. */
-internal fun date(day: Long, today: Long): String = LocalDate.ofEpochDay(day).let {
-    if (it.year == LocalDate.ofEpochDay(today).year) it.format(koreanDate) else "${it.year}년 ${it.format(koreanDate)}"
-}
+internal fun date(day: Long, today: Long) = shortDate(day, today)
 
 @Composable
 internal fun Title(text: String, modifier: Modifier = Modifier) {

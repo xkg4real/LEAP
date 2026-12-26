@@ -17,10 +17,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import io.github.xkg4real.leap.assistant.PrivateInput
 import io.github.xkg4real.leap.automation.BankKind
-import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.bankSources
+import io.github.xkg4real.leap.entry.BankPlanInput
 import java.util.UUID
 
 @Composable
@@ -52,9 +51,7 @@ internal fun BankForm(c: Concept) {
     var remind by draft.remind
     var deleting by draft.deleting
     val linked = existing != null && c.state.goals.any { existing.id in it.planIds && c.state.currentMonth in it.start..it.deadline }
-    val amount = amountText.toLongOrNull()?.takeIf { it in 1L..9_999_999_999L }
-    val day = dayText.toIntOrNull()?.takeIf { it in 1..31 }
-    val sensitiveLabel = PrivateInput.mayContainSecret(label)
+    val input = BankPlanInput(kind, label, amountText, dayText)
     val saving = c.vm.saving
     val focus = LocalFocusManager.current
     val requestPermission = rememberNotificationRequest(c)
@@ -98,26 +95,28 @@ internal fun BankForm(c: Concept) {
     Gap(16)
     CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
         OutlinedTextField(
-            value = label, isError = sensitiveLabel, onValueChange = { if (it.length <= 24) label = it },
+            value = label, isError = input.labelProblem != null, onValueChange = { if (it.length <= 24) label = it },
             label = { Text("일정 이름 (선택)") }, placeholder = { Text(kind.title) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), singleLine = true, enabled = !saving,
             shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().testTag("bankLabel"),
         )
     }
     Gap(6)
-    if (sensitiveLabel) Text("번호와 이메일을 빼고 일정 이름을 적어 주세요.", color = MaterialTheme.colorScheme.error)
+    val labelProblem = input.labelProblem
+    if (labelProblem != null) Text(labelProblem, color = MaterialTheme.colorScheme.error)
     else Note("계좌번호나 실명은 입력하지 마세요.")
     Gap(12)
     ExpenseNumber("예정 금액", "원", "bankAmount", amountText, !saving, ImeAction.Next,
-        if (amountText.isNotEmpty() && amount == null) "1원부터 9,999,999,999원까지 숫자로 입력하세요." else null,
+        input.amountProblem,
     ) { amountText = it }
     Gap(12)
     ExpenseNumber("매월 날짜", "일", "bankDay", dayText, !saving, ImeAction.Done,
-        if (dayText.isNotEmpty() && day == null) "1일부터 31일 사이로 입력하세요." else null,
+        input.dayProblem,
     ) { dayText = it }
     Gap(12)
-    if (amount != null && day != null) Note("매월 ${day}일 · ${bankWon(amount)}", color = blue)
-    if (day != null && day >= 29) Note("해당 날짜가 없는 달에는 그달 마지막 날로 표시해요.")
+    val summary = input.summary
+    if (summary != null) Note(summary, color = blue)
+    if ((input.day ?: 0) >= 29) Note("해당 날짜가 없는 달에는 그달 마지막 날로 표시해요.")
     Gap(10)
     ToggleRow("이번 달 확인 완료", "직접 확인하면 이번 달 알림은 건너뛰어요.", checked) {
         focus.clearFocus()
@@ -150,11 +149,10 @@ internal fun BankForm(c: Concept) {
     }
     Gap(24)
     FixedAction {
-        Primary(if (existing == null) "일정 저장" else "수정 저장", enabled = !saving && !sensitiveLabel && amount != null && day != null) {
+        Primary(if (existing == null) "일정 저장" else "수정 저장", enabled = !saving && input.ready) {
             focus.clearFocus()
-            val plan = BankPlan(existing?.id ?: UUID.randomUUID().toString(), kind, label.trim().ifEmpty { kind.title },
-                amount ?: return@Primary, day ?: return@Primary, remind, existing?.eventId ?: event?.id,
-                if (checked) month else null)
+            val plan = input.plan(existing?.id ?: UUID.randomUUID().toString(), remind, existing?.eventId ?: event?.id,
+                if (checked) month else null) ?: return@Primary
             c.vm.saveBankPlan(plan) { c.back() }
         }
     }

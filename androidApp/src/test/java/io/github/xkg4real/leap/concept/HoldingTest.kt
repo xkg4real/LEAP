@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.entry.koreanAmount
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.*

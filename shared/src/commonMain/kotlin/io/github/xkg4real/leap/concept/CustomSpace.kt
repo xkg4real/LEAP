@@ -1,12 +1,11 @@
 package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.assistant.PrivateInput
-import io.github.xkg4real.leap.assistant.monthlyPlan
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 
 /** A personal collection of references. Its links and snapshots never contribute to totals. */
-internal data class CustomSpace(
+data class CustomSpace(
     val id: String,
     val title: String,
     val goalIds: Set<String> = emptySet(),
@@ -27,7 +26,7 @@ internal data class CustomSpace(
 }
 
 /** One full monthly calculation, deliberately omitting chat, individual records and source names. */
-internal data class PlanSnapshot(
+data class PlanSnapshot(
     val day: Long,
     val salary: Long,
     val expenses: Long,
@@ -46,9 +45,4 @@ internal data class PlanSnapshot(
 
     fun matches(current: PlanSnapshot?) =
         current != null && month == current.month && copy(day = current.day) == current
-}
-
-internal fun ConceptUiState.planSnapshot(): PlanSnapshot? {
-    val plan = monthlyPlan(charges, bankPlans) ?: return null
-    return PlanSnapshot(today, plan.salary, plan.expenses, plan.savings, plan.cma)
 }

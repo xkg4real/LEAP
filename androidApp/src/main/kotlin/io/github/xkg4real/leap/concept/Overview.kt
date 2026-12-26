@@ -259,14 +259,7 @@ private fun ExpenseRow(c: Concept, item: Expense, dayMarker: (@Composable () -> 
 /** An item that is not charged this month. The caption says why and when it is. */
 @Composable
 internal fun OtherRow(c: Concept, item: Expense) {
-    val today = c.state.today
-    val next = item.nextCharge(LocalDate.ofEpochDay(today))?.toEpochDay()
-    LineItem(item.title, when {
-        item.included -> "다른 요금에 포함"
-        next == null -> "예정된 결제 없음"
-        item.inTrial(today) -> "무료 체험 중 · ${date(next, today)}부터 결제"
-        else -> "${cycleName(item.every)} · 다음 결제 ${date(next, today)}"
-    }, if (item.included) null else item.price, item.service) { c.openExpense(item) }
+    LineItem(item.title, item.absence(c.state.today), if (item.included) null else item.price, item.service) { c.openExpense(item) }
 }
 
 /** "월평균 12,300원". Shown only when a monthly total alone would mislead. */

@@ -23,8 +23,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.AssetKind
-import io.github.xkg4real.leap.assistant.STALE_DAYS
 import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.entry.HoldingInput
+import io.github.xkg4real.leap.entry.koreanAmount
 import java.util.UUID
 import kotlin.math.abs
 
@@ -119,11 +120,7 @@ internal fun Assets(c: Concept) {
 
 @Composable
 private fun HoldingRow(c: Concept, item: Holding) {
-    val today = c.state.today
-    val maturity = item.maturity?.takeIf { item.amount > 0 }?.let { if (it < today) "만기 지남" else "만기 ${date(it, today)}" }
-    val checked = if (item.stale(today)) "${date(item.checkedDay, today)} 뒤로 확인 안 함" else "${date(item.checkedDay, today)} 확인"
-    LineItem(item.name, listOfNotNull(item.kind.label.takeIf { it != item.name }, maturity, checked).joinToString(" · "),
-        bankWon(if (item.kind.debt) -item.amount else item.amount), item.kind.icon()) { c.open(Page.ASSET_FORM, item.id) }
+    LineItem(item.name, item.summary(c.state.today), bankWon(if (item.kind.debt) -item.amount else item.amount), item.kind.icon()) { c.open(Page.ASSET_FORM, item.id) }
 }
 
 /** Share of each kind. The rows under the bar name every segment, so colour is never the only key. */
@@ -222,10 +219,8 @@ internal fun AssetForm(c: Concept) {
     val saving = c.vm.saving
     val focus = LocalFocusManager.current
     val requestPermission = rememberNotificationRequest(c)
-    val title = name.trim().ifEmpty { kind.label }
-    val amount = amountText.toLongOrNull()?.takeIf { it in (if (existing == null) 1L else 0L)..MAX_ASSET }
-    val duplicate = c.state.holdings.any { it.id != existing?.id && it.name == title }
-    val end = maturity.takeIf { dated && kind.matures }
+    val input = HoldingInput(kind, name, amountText, dated, maturity, existing, c.state.holdings)
+    val amount = input.amount
 
     Title(if (existing == null) "지금 금액을 적어 주세요" else "금액을 확인하고 고쳐요")
     Gap(8)
@@ -244,11 +239,7 @@ internal fun AssetForm(c: Concept) {
         }
     }
     Gap(16)
-    val nameProblem = when {
-        name.isNotBlank() && !validAssetName(title) -> "24자 이내로 적어 주세요. 계좌번호는 적지 마세요."
-        duplicate -> "같은 이름의 자산이 있어요. 구분할 이름을 적어 주세요."
-        else -> null
-    }
+    val nameProblem = input.nameProblem
     CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
         OutlinedTextField(
             value = name, isError = nameProblem != null, onValueChange = { name = it.take(40) },
@@ -261,8 +252,7 @@ internal fun AssetForm(c: Concept) {
     Note(nameProblem ?: "예: 청년 적금, 비상금. 계좌번호는 적지 마세요.", color = if (nameProblem != null) danger else muted)
     Gap(12)
     ExpenseNumber(if (kind.debt) "남은 대출금" else if (kind == AssetKind.INVEST) "평가액" else "잔액", "원", "assetAmount", amountText, !saving, ImeAction.Done,
-        if (amountText.isEmpty() || amount != null) null
-        else if (existing == null) "1원부터 1조 원 미만까지 숫자로 적어 주세요." else "0원부터 1조 원 미만까지 숫자로 적어 주세요.",
+        input.amountProblem,
     ) { amountText = it }
     Gap(6)
     if (amount != null && amount > 0) Note(listOfNotNull(koreanAmount(amount), existing?.let { item ->
@@ -310,23 +300,12 @@ internal fun AssetForm(c: Concept) {
         )
     }
     Gap(24)
-    val ready = amount != null && nameProblem == null && (!dated || !kind.matures || maturity != null)
     FixedAction {
-        Primary(if (existing == null) "자산 저장" else "오늘 금액으로 저장", enabled = !saving && ready) {
-            if (!ready || amount == null || c.vm.saving) return@Primary
+        Primary(if (existing == null) "자산 저장" else "오늘 금액으로 저장", enabled = !saving && input.ready) {
+            if (c.vm.saving) return@Primary
             focus.clearFocus()
-            val today = c.state.today
-            val base = existing ?: Holding(UUID.randomUUID().toString(), kind, title, mapOf(c.state.currentMonth to amount), today)
-            c.vm.saveHolding(base.copy(kind = kind, name = title, maturity = end, remind = remind && end != null).record(amount, today)) { c.back() }
+            val item = input.holding(UUID.randomUUID().toString(), remind, c.state.today) ?: return@Primary
+            c.vm.saveHolding(item) { c.back() }
         }
     }
-}
-
-/** Large balances are easy to mistype by a digit. "1억 2,000만 원" is easier to check than zeros. */
-internal fun koreanAmount(amount: Long): String {
-    val eok = amount / 100_000_000
-    val man = amount % 100_000_000 / 10_000
-    val rest = amount % 10_000
-    val parts = listOfNotNull("%,d억".format(eok).takeIf { eok > 0 }, "%,d만".format(man).takeIf { man > 0 }, "%,d".format(rest).takeIf { rest > 0 })
-    return parts.joinToString(" ").ifEmpty { "0" } + if (rest > 0) "원" else " 원"
 }

@@ -26,15 +26,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal val BankKind.title get() = when (this) {
-    BankKind.SALARY -> "월급"
-    BankKind.SAVINGS -> "적금"
-    BankKind.CMA -> "CMA"
-    BankKind.TRANSFER -> "정기이체"
-    BankKind.DEPOSIT -> "기타 입금"
-    BankKind.WITHDRAWAL -> "기타 출금"
-}
-
 internal val BankKind.icon get() = when (this) {
     BankKind.SALARY, BankKind.DEPOSIT -> "income"
     BankKind.SAVINGS -> "savings"
@@ -105,7 +96,7 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                         Section(if (state.demo) "예시 입출금 알림" else when (access) {
                             DetectionAccess.FAILED -> "감지 기록 확인이 필요해요"
                             DetectionAccess.LOADING -> detectionSummary(c)
-                            DetectionAccess.PAUSED -> "입출금 감지가 꺼져 있어요"
+                            DetectionAccess.PAUSED, DetectionAccess.NONE -> "입출금 감지가 꺼져 있어요"
                             DetectionAccess.PERMISSION -> "알림 접근을 기다리고 있어요"
                             DetectionAccess.READY -> "선택한 앱 ${c.vm.journal.bankApps.size}개의 새 알림"
                         })

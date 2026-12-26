@@ -18,9 +18,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.PrivateInput
+import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.Stage
-import java.time.YearMonth
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 private fun YearMonth.label() = "${year}년 ${monthValue}월"
@@ -221,13 +220,13 @@ internal fun GoalForm(c: Concept) {
     val focus = LocalFocusManager.current
     val month = s.currentMonth
     val start = existing?.start ?: month
-    val allowedMonths = ChronoUnit.MONTHS.between(month, start.plusMonths(120))
+    val allowedMonths = month.monthsUntil(start.plusMonths(120))
     // Private drafts stay in memory, never in the activity saved-state bundle.
     var title by remember(existing) { mutableStateOf(existing?.title.orEmpty()) }
     var kind by remember(existing) { mutableStateOf(existing?.kind ?: GoalKind.COMBINED) }
     var input by remember(existing) { mutableStateOf(existing?.target?.toString().orEmpty()) }
     var duration by remember(existing, month) {
-        mutableStateOf(existing?.let { (ChronoUnit.MONTHS.between(month, it.deadline) + 1).coerceAtLeast(0).toString() } ?: "12")
+        mutableStateOf(existing?.let { (month.monthsUntil(it.deadline) + 1).coerceAtLeast(0).toString() } ?: "12")
     }
     var selected by remember(existing) {
         val initial = if (fromPlan) s.bankPlans.filter(GoalKind.COMBINED::accepts).map { it.id }.toSet()

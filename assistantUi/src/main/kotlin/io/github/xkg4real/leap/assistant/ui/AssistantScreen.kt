@@ -593,8 +593,9 @@ private fun Answer(
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(reply.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold, color = colors.onSurface)
-        if (reply.plan != null) {
-            PlanCard(reply.plan, reply.detail, goalActionLabel, onGoal, onSavePlan)
+        val plan = reply.plan
+        if (plan != null) {
+            PlanCard(plan, reply.detail, goalActionLabel, onGoal, onSavePlan)
             return@Column
         }
         Text(reply.detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,

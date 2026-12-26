@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.Holding
+import io.github.xkg4real.leap.date.YearMonth
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -18,7 +19,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)

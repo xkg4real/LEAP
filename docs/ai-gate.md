@@ -30,7 +30,7 @@ AI Lab은 서버를 거치지 않고 본인 키로 회사에 바로 보냅니다
 | [online 빌드](../androidApp/src/online/kotlin/io/github/xkg4real/leap/online/OnlineApplication.kt) | 인터넷 권한과 결제 알림을 함께 갖는 유일한 앱. 서버 주소 없이 빌드하면 보내기 기능이 없습니다. CI가 만들고 검사만 합니다. |
 | [SentLog.kt](../androidApp/src/main/kotlin/io/github/xkg4real/leap/outside/SentLog.kt) | 보낸 문장을 휴대폰에 암호화해 기록합니다. 최근 100건, 최대 90일 |
 | [aiGate/](../aiGate/src/main/kotlin/io/github/xkg4real/leap/gate/AiGate.kt) | 네트워크로 나가는 유일한 앱 모듈. 다른 모듈에 의존하지 않아 금액이나 기록의 자료형을 받을 수 없습니다. |
-| [RoutedQuestion.kt](../assistantUi/src/main/kotlin/io/github/xkg4real/leap/assistant/RoutedQuestion.kt) | 받은 코드를 휴대폰이 아는 질문으로 바꿉니다. |
+| [RoutedQuestion.kt](../shared/src/commonMain/kotlin/io/github/xkg4real/leap/assistant/RoutedQuestion.kt) | 받은 코드를 휴대폰이 아는 질문으로 바꿉니다. |
 
 ## 반례로 검토한 내용
 

@@ -5,9 +5,9 @@ import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.CustomSpace
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.PlanSnapshot
+import io.github.xkg4real.leap.date.YearMonth
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.YearMonth
 
 // Part of the encrypted ledger. No assistant transcript, notification text or bank credentials.
 internal fun JSONObject.putPlanning(ledger: Ledger): JSONObject {

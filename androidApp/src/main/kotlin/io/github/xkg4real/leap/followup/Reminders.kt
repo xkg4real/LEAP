@@ -21,10 +21,10 @@ import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.MATURITY_LEAD
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import java.security.MessageDigest
 import java.time.Instant
-import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 import kotlin.concurrent.thread
 
@@ -92,7 +92,8 @@ object Reminders {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return false
         val active = enabled(context)
         val zone = ZoneId.systemDefault()
-        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val here = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val today = LocalDate.ofEpochDay(here.toEpochDay())
         val month = YearMonth.from(today)
         val pending = if (active) items.filter { it.remind && it.checkedDay == null } else emptyList()
         val recurring = if (active) expenses.filter { it.remind && it.nextCharge(today) != null } else emptyList()
@@ -101,7 +102,7 @@ object Reminders {
         val maturing = if (active) holdings.filter { it.remind && it.amount > 0 && it.maturity!! >= today.toEpochDay() } else emptyList()
         val hasReminders = maturing.isNotEmpty() || pending.isNotEmpty() || recurring.isNotEmpty() || plans.isNotEmpty() || checks.isNotEmpty()
         val canNotify = hasReminders && allowed(context)
-        fun LocalDate.atNine() = atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        fun LocalDate.atNine() = java.time.LocalDate.ofEpochDay(toEpochDay()).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
         val due = mutableSetOf<String>()
         var singleRecordId: String? = null
         var next = Long.MAX_VALUE
@@ -207,7 +208,7 @@ object Reminders {
                 if (!openActivity && singleRecordId != null) open.putExtra(EXTRA_RECORD_ID, singleRecordId)
                 // 매월 일정만 담긴 알림은 오늘이 지나면 자동으로 닫는다.
                 val timeout = if (hasPendingReview) 0L
-                    else today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - now
+                    else here.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - now
                 post(context, notifications, open, reduced, timeout)
             }
         }

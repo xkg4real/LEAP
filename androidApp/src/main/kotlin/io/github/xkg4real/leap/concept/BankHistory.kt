@@ -3,8 +3,8 @@ package io.github.xkg4real.leap.concept
 import io.github.xkg4real.leap.automation.*
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
-import java.time.LocalDate
-import java.time.YearMonth
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import java.time.ZoneId
 import kotlin.math.abs
 
@@ -63,7 +63,7 @@ internal fun bankExample(today: Long): DetectionState {
     val brokerage = "com.miraeasset.trade"
     fun sample(offset: Long, minute: Long, source: String, message: String): BankEvent {
         val day = today + offset
-        val millis = LocalDate.ofEpochDay(day).atTime(9, 0).plusMinutes(minute)
+        val millis = java.time.LocalDate.ofEpochDay(day).atTime(9, 0).plusMinutes(minute)
             .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val raw = RawNotification(Platform.ANDROID, source, millis, text = message)
         return requireNotNull(BankParser.parse(raw, "example-bank-$millis", day))

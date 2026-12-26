@@ -19,7 +19,7 @@ import io.github.xkg4real.leap.assistant.SpendingReport
 import io.github.xkg4real.leap.assistant.changeText
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.text
-import java.time.LocalDate
+import io.github.xkg4real.leap.date.LocalDate
 
 /** 이번 달과 지난달의 같은 기간을 비교한다. 결제 알림만 더하고, 등록한 예정 금액은 섞지 않는다. */
 @Composable

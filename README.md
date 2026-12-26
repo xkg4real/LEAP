@@ -213,8 +213,8 @@ Preview와 Debug에는 인터넷 권한이 없습니다. 사용자가 공식 링
 | [`deploy/`](deploy/README.md) | 서버 이미지, HTTPS 프록시와 배포 절차. 아직 실행하지 않음 |
 | `androidApp/src/main/` | 오늘·공간·LEAP AI·목표·내 정보 화면, 암호화 저장소, 결제 자동 감지, 일정 알림, 체험 시나리오, [서비스 표시와 서체](docs/brand-services.md) |
 | `androidApp/src/debug/` | 개발자용 알림 수집 시험 |
-| `assistantUi/` | 대화 화면, 지출과 감지 내역 안내, 선택적 문의 문장 다듬기 |
-| `shared/` | Kotlin Multiplatform 공용 코어. 질문 분류, 해지 확인, 결제·입출금 알림 해석과 검토 후보 선별 |
+| `assistantUi/` | AI에게 묻기의 안드로이드 화면. 답변은 `shared`가 만듦 |
+| `shared/` | 안드로이드와 아이폰이 함께 쓰는 Kotlin Multiplatform 공용 코어. 결제·입출금 알림 해석과 검토 후보 선별, 해지 확인, 질문 분류와 답변, 목표·자산·결제 주기 계산 |
 | `androidApp/src/lab/` | AI Lab 전용 화면. 본인 키로 실제 AI를 시험하는 클라이언트 |
 | `server/` | 로컬 FastAPI 서버, 합성 데이터와 교체 가능한 안내 선택기 |
 | [`ml/`](ml/README.md) | 0.9.0용 한국 금융 합성 데이터 생성기와 검증 도구. 학습용 3,400건, 검증용 544건, 평가용 1,020건. 외부 모델 4종의 [질문 해석 비교 도구](ml/README.md#외부-모델-비교) 포함 |
@@ -227,7 +227,7 @@ JDK 17 이상과 Android SDK 37이 필요합니다. 윈도우에서는 `./gradle
 
 ```sh
 ./gradlew :androidApp:assemblePreview :androidApp:assembleLab
-./gradlew :shared:jvmTest :assistantUi:testDebugUnitTest :androidApp:testDebugUnitTest
+./gradlew :shared:jvmTest :androidApp:testDebugUnitTest
 ./gradlew :androidApp:testLabUnitTest --tests 'io.github.xkg4real.leap.lab.*'
 ./gradlew :androidApp:testOnlineUnitTest --tests 'io.github.xkg4real.leap.online.*'
 python3 -m unittest discover -s ml -v

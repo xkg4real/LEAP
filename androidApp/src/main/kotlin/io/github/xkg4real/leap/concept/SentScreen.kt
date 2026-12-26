@@ -42,7 +42,7 @@ internal fun SentScreen(c: Concept) {
     }
     Title(SENT_TITLE)
     Gap(12)
-    Note("LEAP이 뜻을 몰라 직접 보내기를 누른 문장이에요. 이 목록은 휴대폰에만 암호화해 최근 ${SentLog.MAX_COUNT}개, ${SentLog.MAX_DAYS}일까지 보관해요.")
+    Note("외부 AI가 읽도록 직접 보내기를 누른 문장이에요. 이 목록은 휴대폰에만 암호화해 최근 ${SentLog.MAX_COUNT}개, ${SentLog.MAX_DAYS}일까지 보관해요.")
     Gap(20)
     val loaded = entries ?: return
     val list = loaded.getOrNull()

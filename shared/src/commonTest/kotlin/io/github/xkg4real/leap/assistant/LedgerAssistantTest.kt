@@ -67,7 +67,7 @@ class LedgerAssistantTest {
     @Test
     fun goalsAndChecksOpenTheirOwnScreens() {
         assertEquals(AnswerScreen.GOALS, full.ask("목표 달성하려면 매월 얼마 저축해야 해?").screen)
-        assertEquals(AnswerScreen.NEW_TASK to null, full.ask("다음 점검 예약해 줘").let { it.screen to it.target })
+        assertEquals(AnswerScreen.ADD_TASK to null, full.ask("다음 점검 예약해 줘").let { it.screen to it.target })
         val plan = assertNotNull(full.ask(PLAN_QUESTION).plan)
         assertEquals(2_928_000, plan.unallocated)
     }
@@ -82,7 +82,7 @@ class LedgerAssistantTest {
         for (ask in assistant.welcome(null).asks) assertTrue(assistant.ask(ask.question, null).understood, ask.question)
         assertTrue("1,200,000원" in assistant.ask("목표 진행 상황 보여줘", null).detail)
         // 예약한 점검이 없으면 새로 정하고, 있으면 그 점검을 연다.
-        assertEquals(AnswerScreen.NEW_TASK to "trip", assistant.ask("다음 점검 예약해 줘", null).let { it.screen to it.target })
+        assertEquals(AnswerScreen.ADD_TASK to "trip", assistant.ask("다음 점검 예약해 줘", null).let { it.screen to it.target })
         val booked = LedgerAssistant(ledger.copy(tasks = listOf(CheckTask("t", "여행 점검", now + 9, goalId = "trip"))), today, "goal:trip")
         assertEquals(AnswerScreen.TASK to "t", booked.ask("다음 점검 예약해 줘", null).let { it.screen to it.target })
         // 다른 공간의 금액은 답하지 않는다.

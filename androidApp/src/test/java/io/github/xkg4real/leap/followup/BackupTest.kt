@@ -86,6 +86,22 @@ class BackupTest {
         assertEquals(kept, BackupFile.open(BackupFile.seal(Backup(1, kept), composed), apart).ledger)
     }
 
+    /** 아이폰 앱의 `BackupTests`가 같은 바이트를 만든다. 형식을 바꾸면 두 시험이 함께 실패한다. */
+    @Test fun opensTheFileTheIphoneAppMakes() {
+        val opened = BackupFile.open(java.util.Base64.getMimeDecoder().decode("""
+            TEVBUEJLMDEACSfAAAECAwQFBgcICQoLDA0ODyAhIiMkJSYnKCkqK1lTp5CtLdoZ84sesyhUAYJdjZO+8sqBwFyUAVA3HfNk+8LE3xr7nmHlDXiiNnbIAFSa
+            ZoMF0LXqpXZeWDcSPNmdwRuC1ILHXZAqG7gkjbVADeJEr1QH0Yht5hAu0puJEflG2Sx4Ea7XM38SS5/Sk+jUgQl6jnXAMy61WtRiLl1Fdtep5cV5dqQArpHp
+            oUpCGp28WhRoe3JZh7snSKdS4q0dQkHssTc66SgpaqJsGexf+Xf937YKFwbr/Et98/NU41ivmErVDzNZwxM0KnRjQ+EQNqgyc3wpBG5/OP83Cji0CjQAGvln
+            Gp7Fag4LjVz+dFY2KCA56V97bMGEv2CmvkF4YtKb82A8kzauzQgf5H7U6P3tN8IzR9MYGV0uimZk9Ix59WWEWHWG217BFZJLArkvKw/DolPArE0nYRpa+aIk
+            29jnx8Jzdg0qExkR2cYjzNr+L6mM8FaYYXAteIkHuZpY6JaZlK7claPhpxrWLWd4rHBD+aE95BsOTt9O/XG8pSsxo/ZtALCoTa3moUMufWi9tyW7d/Gjhi5X
+            b7BauJOKPYbKLX9e1d+0DDIa6lWeRv8IPdhi
+        """), SECRET)
+        assertEquals(1_797_000_000_000, opened.madeAt)
+        assertNull(opened.detected)
+        assertEquals(listOf(Expense("netflix", "넷플릭스", 13_500, 12)), opened.ledger.expenses)
+        assertEquals(listOf(Holding("safe", AssetKind.SAVINGS, "비상금", mapOf(YearMonth.of(2026, 12) to 3_000_000L), 20_813)), opened.ledger.holdings)
+    }
+
     @Test fun replacingWorksEvenWhenTheOldFileCannotBeOpened() {
         FollowUpStore.write(context, Ledger(emptyList(), listOf(Expense("melon", "멜론", 7_900, 1))))
         FollowUpStore.replace(context, kept)

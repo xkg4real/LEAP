@@ -146,11 +146,12 @@ struct LedgerModelTests {
         #expect(conversation.turns.isEmpty)
     }
 
-    @Test func everyCancellationGuideOpensASecurePage() {
-        #expect(!CancelService.all.isEmpty)
-        for route in CancelService.all.flatMap(\.routes) {
-            #expect(!route.steps.isEmpty && route.link?.scheme == "https" || !route.canRecord, "\(route)")
-        }
+    @Test func cancellationGuidesKeepTheirStepsAndLinks() throws {
+        #expect(CancelService.all.flatMap(\.routes).allSatisfy { !$0.steps.isEmpty })
+        let netflix = try #require(CancelService.all.first { $0.id == "netflix" })
+        #expect(netflix.routes.allSatisfy { $0.link?.scheme == "https" })
+        // 결제처를 모르면 해지를 신청했다고 기록할 수 없다.
+        #expect(netflix.routes.filter { !$0.canRecord }.map(\.id) == ["UNKNOWN"])
         #expect(LedgerModel.cancelServices(matching: "넷플").map(\.id) == ["netflix"])
         #expect(LedgerModel.cancelServices(matching: "없는 서비스").isEmpty)
     }

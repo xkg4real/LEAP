@@ -59,7 +59,7 @@ internal object BackupFile {
         val salt = ByteArray(SALT).also(random::nextBytes)
         val iv = ByteArray(IV).also(random::nextBytes)
         val header = ByteBuffer.allocate(HEADER).put(MARK).putInt(ITERATIONS).put(salt).put(iv).array()
-        val content = JSONObject().put("version", VERSION).put("made", backup.madeAt).put("ledger", FollowUpStore.encode(backup.ledger))
+        val content = JSONObject().put("version", VERSION).put("made", backup.madeAt).put("ledger", LedgerFormat.encode(backup.ledger))
         backup.detected?.let {
             content.put("detected", DetectionStore.encode(DetectionState(payments = it.payments, bankEvents = it.bankEvents, dismissed = it.dismissed)))
         }
@@ -89,7 +89,7 @@ internal object BackupFile {
         return try {
             val content = JSONObject(plain.decodeToString(throwOnInvalidSequence = true))
             check(content.getInt("version") == VERSION)
-            Backup(content.getLong("made"), FollowUpStore.decode(content.getString("ledger")),
+            Backup(content.getLong("made"), LedgerFormat.decode(content.getString("ledger")),
                 if (content.has("detected")) DetectionStore.decode(content.getJSONObject("detected")) else null)
         } catch (_: Exception) {
             throw BackupException(BackupProblem.NEWER)

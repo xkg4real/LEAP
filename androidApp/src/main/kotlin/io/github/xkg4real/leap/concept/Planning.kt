@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.assistant.PrivateInput
+import io.github.xkg4real.leap.assistant.monthlyPlan
 import java.util.UUID
 
 /** Candidate selection is deterministic. Never silently pick one of several savings goals. */
@@ -75,4 +76,9 @@ internal fun ConceptUiState.withGoals(updated: List<Goal>): ConceptUiState {
         tasks = tasks.map { if (it.goalId == null || it.goalId in kept) it else it.copy(goalId = null) },
         spaces = spaces.map { it.copy(goalIds = it.goalIds.intersect(kept)) },
     )
+}
+
+internal fun ConceptUiState.planSnapshot(): PlanSnapshot? {
+    val plan = monthlyPlan(charges, bankPlans) ?: return null
+    return PlanSnapshot(today, plan.salary, plan.expenses, plan.savings, plan.cma)
 }

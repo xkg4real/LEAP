@@ -5,7 +5,7 @@ import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 
 /** A review is independent of any transfer or confirmed payment. Only explicit reviews enter history. */
-internal data class CheckTask(
+data class CheckTask(
     val id: String,
     val title: String,
     val dueDay: Long,
@@ -59,5 +59,5 @@ internal data class CheckTask(
     }
 }
 
-internal fun validTaskTitle(title: String) =
+fun validTaskTitle(title: String) =
     title.isNotBlank() && title.length <= 32 && !title.any { it.isISOControl() } && !PrivateInput.mayContainSecret(title)

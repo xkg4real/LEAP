@@ -113,10 +113,10 @@ private fun usageReply(charges: List<SampleCharge>): Reply {
         "앱 사용 기록은 읽지 않아요. 금액이 큰 구독부터 최근 한 달 동안 썼는지 확인해 보세요.\n$lines$more", AssistantLink.Subscriptions)
 }
 
-private fun trialReply(charges: List<SampleCharge>): Reply {
+private fun trialReply(charges: List<SampleCharge>, reminders: Boolean): Reply {
     val trials = charges.filter { it.trial && it.next != null }.sortedBy { it.next }
     val first = trials.firstOrNull() ?: return Reply("등록한 무료 체험이 없어요",
-        "정기지출 추가에서 ‘무료 체험 중’을 켜고 첫 결제일을 적으면 결제되기 전에 알려드려요.", AssistantLink.Subscriptions)
+        "정기지출 추가에서 ‘무료 체험 중’을 켜고 첫 결제일을 적으면 ${if (reminders) "결제되기 전에" else "언제부터 얼마가 나가는지"} 알려드려요.", AssistantLink.Subscriptions)
     return Reply("${first.title} 무료 체험은 ${date(first.next!!)}에 결제로 바뀌어요",
         trials.joinToString("\n") { "${it.title} · ${date(it.next!!)}부터 ${it.rate}" } +
             "\n계속 쓰지 않을 구독은 그 전에 결제처에서 해지하세요. 해지 마감 시각은 결제처마다 달라요.", AssistantLink.Subscriptions)
@@ -133,10 +133,10 @@ private fun longCycleReply(charges: List<SampleCharge>): Reply {
 }
 
 // A full match is required for each calculation. Never derive a scope from a fuzzy topic match.
-internal fun planReply(text: String, charges: List<SampleCharge>, plans: List<BankPlan>): Reply? {
+internal fun planReply(text: String, charges: List<SampleCharge>, plans: List<BankPlan>, reminders: Boolean = true): Reply? {
     if (allocationQuestion.matches(text)) return allocationReply(charges, plans)
     if (unusedQuestion.matches(text)) return usageReply(charges)
-    if (trialQuestion.matches(text)) return trialReply(charges)
+    if (trialQuestion.matches(text)) return trialReply(charges, reminders)
     if (longCycleQuestion.matches(text)) return longCycleReply(charges)
     val fixedOnly = fixedPayQuestion.matches(text)
     if (fixedOnly || payQuestion.matches(text)) {

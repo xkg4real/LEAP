@@ -53,7 +53,7 @@ internal fun detectionSummary(c: Concept, count: Int = c.vm.signals.size, linked
         DetectionAccess.LOADING -> if (c.vm.detection.stopping) "중지 확인 중" else "감지 기록 확인 중"
         DetectionAccess.FAILED -> if (c.vm.detection.stopFailed) "감지 중지 확인 필요" else "감지 기록 확인 필요"
         DetectionAccess.PERMISSION -> "알림 접근 필요$previous"
-        DetectionAccess.PAUSED -> if (count == 0 && c.vm.journal.payments.isEmpty()) "카드 알림으로 반복 지출 찾기"
+        DetectionAccess.PAUSED, DetectionAccess.NONE -> if (count == 0 && c.vm.journal.payments.isEmpty()) "카드 알림으로 반복 지출 찾기"
             else "감지 중지$previous"
         DetectionAccess.READY -> when {
             c.state.demo -> "예시 알림 · $candidates"
@@ -190,7 +190,7 @@ private fun DetectionHeader(c: Concept, access: DetectionAccess) {
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val status = when (access) {
-                    DetectionAccess.PAUSED -> "결제 알림 감지 꺼짐"
+                    DetectionAccess.PAUSED, DetectionAccess.NONE -> "결제 알림 감지 꺼짐"
                     DetectionAccess.PERMISSION -> "알림 접근 꺼짐"
                     DetectionAccess.READY -> "금융 앱 ${journal.sources.size}개 선택"
                     else -> detectionSummary(c)

@@ -52,9 +52,10 @@ private val AssetBalance.signed get() = if (kind.debt) -amount else amount
 /**
  * Complete questions about recorded balances. Null means the text asks something else.
  * [ownItems] are recurring charges named in the question. A bare "대출 얼마야" then means that charge.
+ * [reminders] is false in an app that cannot send notifications yet.
  */
 internal fun assetReply(
-    text: String, assets: List<AssetBalance>, now: LocalDate, ownItems: Boolean = false,
+    text: String, assets: List<AssetBalance>, now: LocalDate, ownItems: Boolean = false, reminders: Boolean = true,
 ): Reply? {
     val today = now.toEpochDay()
     if (total.matches(text) && ("자산" in text || "재산" in text)) return if (assets.isEmpty()) noAssets else totalReply(assets, today)
@@ -67,30 +68,30 @@ internal fun assetReply(
     }.let { found -> found.filter { item -> found.none { it.name.length > item.name.length } } }
     if (named.size == 1 && !ownItems && named.single().name != named.single().kind.label) {
         val item = named.single()
-        return if ("만기" in text) maturityReply(listOf(item), today, item.name)
+        return if ("만기" in text) maturityReply(listOf(item), today, reminders, item.name)
             else Reply("${item.name} ${won(item.amount)}", listOfNotNull(
                 item.kind.label + if (item.kind.debt) " 남은 금액" else "",
                 item.maturity?.let { "만기 ${date(it)} · ${days(it, today)}" }, basis(listOf(item), today)).joinToString("\n"), AssistantLink.Assets)
     }
-    if (maturity.matches(text)) return maturityReply(assets, today)
+    if (maturity.matches(text)) return maturityReply(assets, today, reminders)
     for ((kind, subject) in subjects) {
         val found = subject.matchAt(text, 0) ?: continue
         val rest = text.removePrefix(found.value)
         val selected = assets.filter { it.kind == kind && it.amount > 0 }
-        if (kind.matures && maturity.matches(rest)) return maturityReply(selected, today, kind.label)
+        if (kind.matures && maturity.matches(rest)) return maturityReply(selected, today, reminders, kind.label)
         val asksBalance = balance.matches(rest)
         if (!asksBalance && (!plain.matches(rest) || kind == AssetKind.SAVINGS || kind == AssetKind.CMA)) continue
         // Without a record or an explicit balance word, let the other answers have the question.
         if (!asksBalance && (selected.isEmpty() || ownItems)) continue
         if (selected.isEmpty()) return Reply("기록한 ${kind.label} 금액이 없어요",
-            "자산 공간에 금액을 적어 두면 합계와 변화를 알려드려요. 계좌 잔액은 자동으로 읽지 않아요.", AssistantLink.Assets)
+            "자산에 금액을 적어 두면 합계와 변화를 알려드려요. 계좌 잔액은 자동으로 읽지 않아요.", AssistantLink.Assets)
         return Reply("${kind.label} ${won(selected.sumOf { it.amount })}", lines(selected) + "\n" + basis(selected, today), AssistantLink.Assets)
     }
     return null
 }
 
 private val noAssets = Reply("기록한 자산이 없어요",
-    "자산 공간에 예금, 적금, 투자, 대출 금액을 직접 적으면 합계와 변화를 알려드려요. 계좌 잔액은 자동으로 읽지 않아요.", AssistantLink.Assets)
+    "자산에 예금, 적금, 투자, 대출 금액을 직접 적으면 합계와 변화를 알려드려요. 계좌 잔액은 자동으로 읽지 않아요.", AssistantLink.Assets)
 
 private fun lines(items: List<AssetBalance>) = items.sortedByDescending { it.amount }.let { sorted ->
     sorted.take(5).joinToString("\n") { "${it.name} · ${won(it.amount)}" } + if (sorted.size > 5) "\n외 ${sorted.size - 5}개" else ""
@@ -138,11 +139,11 @@ private fun days(day: Long, today: Long) = when (val left = day - today) {
     else -> "${-left}일 지남"
 }
 
-private fun maturityReply(items: List<AssetBalance>, today: Long, name: String = ""): Reply {
+private fun maturityReply(items: List<AssetBalance>, today: Long, reminders: Boolean, name: String = ""): Reply {
     val dated = items.filter { it.maturity != null && it.amount > 0 }.sortedBy { it.maturity }
     val what = if (name.isEmpty()) "" else "$name "
     if (dated.isEmpty()) return Reply("기록한 ${what}만기일이 없어요",
-        "자산 공간에서 예금이나 적금에 만기일을 적으면 일주일 전과 당일에 알려드릴 수 있어요.", AssistantLink.Assets)
+        "${if (reminders) "자산 공간에서 예금이나" else "예금이나"} 적금에 만기일을 적으면 ${if (reminders) "일주일 전과 당일에 알려드릴 수 있어요." else "며칠 남았는지 알려드려요."}", AssistantLink.Assets)
     val next = dated.firstOrNull { it.maturity!! >= today } ?: dated.last()
     val heading = "${next.name} 만기 ${date(next.maturity!!)}"
     val rows = (listOf(next) + (dated - next)).take(5).map { "${it.name} · ${date(it.maturity!!)} · ${days(it.maturity, today)}" }

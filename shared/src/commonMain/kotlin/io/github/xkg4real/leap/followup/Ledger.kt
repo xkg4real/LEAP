@@ -1,0 +1,49 @@
+package io.github.xkg4real.leap.followup
+
+import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.concept.CheckTask
+import io.github.xkg4real.leap.concept.CustomSpace
+import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.Goal
+import io.github.xkg4real.leap.concept.Holding
+import io.github.xkg4real.leap.concept.MAX_EXPENSES
+import io.github.xkg4real.leap.concept.MAX_HOLDINGS
+import io.github.xkg4real.leap.concept.MAX_PRICE
+
+private val bankMonth = Regex("[0-9]{4}-(0[1-9]|1[0-2])")
+
+/** 사용자가 직접 적은 모든 기록. 두 앱이 [LedgerFormat]으로 읽고 쓴다. */
+data class Ledger(
+    val records: List<FollowUp>,
+    val expenses: List<Expense>,
+    val bankPlans: List<BankPlan> = emptyList(),
+    val goals: List<Goal> = emptyList(),
+    val tasks: List<CheckTask> = emptyList(),
+    val spaces: List<CustomSpace> = emptyList(),
+    val ideaPauses: Map<String, Long> = emptyMap(),
+    val holdings: List<Holding> = emptyList(),
+) {
+    init {
+        require(records.distinctBy { it.id }.size == records.size)
+        require(expenses.distinctBy { it.id }.size == expenses.size)
+        require(expenses.size <= MAX_EXPENSES && expenses.all { it.amount in 0..MAX_PRICE && it.day in 1..31 })
+        require(holdings.size <= MAX_HOLDINGS && holdings.distinctBy { it.id }.size == holdings.size)
+        val goalIds = goals.map { it.id }.toSet()
+        require(goalIds.size == goals.size)
+        require(tasks.distinctBy { it.id }.size == tasks.size)
+        require(tasks.all { it.goalId == null || it.goalId in goalIds })
+        require(spaces.distinctBy { it.id }.size == spaces.size)
+        val byId = bankPlans.associateBy { it.id }
+        require(spaces.all { goalIds.containsAll(it.goalIds) && byId.keys.containsAll(it.planIds) })
+        for (goal in goals) {
+            require(goal.planIds.all { byId[it]?.let(goal.kind::accepts) == true })
+        }
+        val ids = mutableSetOf<String>()
+        val events = mutableSetOf<String>()
+        for (plan in bankPlans) {
+            require(ids.add(plan.id))
+            plan.eventId?.let { require(it.isNotBlank() && events.add(it)) }
+            plan.checkedMonth?.let { require(bankMonth.matches(it)) }
+        }
+    }
+}

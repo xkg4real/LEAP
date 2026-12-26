@@ -26,6 +26,7 @@ import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
+import io.github.xkg4real.leap.followup.LedgerProblem
 import io.github.xkg4real.leap.followup.Reminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,11 @@ import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
 import io.github.xkg4real.leap.followup.Stage
+import io.github.xkg4real.leap.followup.withBankPlan
+import io.github.xkg4real.leap.followup.withExpense
+import io.github.xkg4real.leap.followup.withHolding
+import io.github.xkg4real.leap.followup.withRecord
+import io.github.xkg4real.leap.followup.withoutBankPlan
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -78,29 +84,21 @@ internal data class ConceptUiState(
     val holdings: List<Holding> = emptyList(),
 ) {
     private val date = LocalDate.ofEpochDay(today)
-    // 원장에는 제외한 일정과 원래 알림 선택도 남긴다. 해지 기록만으로 일정을 바꾸지 않는다.
-    val currentMonth = YearMonth.from(date)
-    val activeExpenses = expenses.filter { it.activeIn(currentMonth) }
+    private val schedule = MonthSchedule(expenses, date)
+    val currentMonth = schedule.month
+    val activeExpenses = schedule.active
     val dayOfMonth = date.dayOfMonth
     val month = date.monthValue
-    // Store a 31st unchanged even in February. A date passing does not confirm a payment.
-    val thisMonth = activeExpenses.filter { it.billedIn(currentMonth) }.map { it.copy(day = it.day.coerceAtMost(date.lengthOfMonth())) }
-    /** 몇 달에 한 번 내거나 무료 체험 중이거나 다른 요금에 포함돼 이번 달 합계에 없는 항목. */
-    val notThisMonth = activeExpenses.filterNot { it.billedIn(currentMonth) }
-    val total = thisMonth.wonTotal()
-    val foreign = thisMonth.foreign()
-    val charges = activeExpenses.map { it.charge(date) }
-    /** 오늘 미리 알릴 결제. 무료 체험이 끝나거나 여섯 달 넘게 쓴 구독이 갱신되기 전이다. */
-    val renewals: List<Pair<Expense, Long>> = activeExpenses.mapNotNull { item ->
-        val charge = item.nextCharge(date) ?: return@mapNotNull null
-        val warns = item.warnsOn(charge) ?: return@mapNotNull null
-        (item to charge.toEpochDay()).takeIf { date >= warns && date < charge }
-    }.sortedBy { it.second }
+    val thisMonth = schedule.billed
+    val notThisMonth = schedule.absent
+    val total = schedule.total
+    val foreign = schedule.foreign
+    val charges = schedule.charges
+    val renewals = schedule.renewals
     val paid = thisMonth.filter { it.day < dayOfMonth || demo && it.day == dayOfMonth }.wonTotal()
     val bankToday = bankPlans.filter { it.day.coerceAtMost(date.lengthOfMonth()) == date.dayOfMonth &&
         it.checkedMonth != currentMonth.toString() }
-    /** What the assistant may read. An account closed this month still explains the change. */
-    val balances = holdings.map { it.balance(date) }.filter { it.amount > 0 || (it.before ?: 0) > 0 }
+    val balances = holdings.balances(date)
     /** Balances with a maturity date in the coming week, nearest first. */
     val maturing = holdings.filter { it.endsSoon(today) }.sortedBy { it.maturity }
     val hasReminder = reminders && (
@@ -341,6 +339,14 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     private fun ConceptUiState.ledger() = Ledger(records, expenses, bankPlans, goals, tasks, spaces, ideaPauses, holdings)
 
+    /** 두 앱이 함께 쓰는 규칙으로 고친 원장. 고칠 수 없으면 까닭을 화면에 알리고 null을 돌려준다. */
+    private fun edited(change: Ledger.() -> Ledger): Ledger? = try {
+        state.ledger().change()
+    } catch (e: LedgerProblem) {
+        error = e.message
+        null
+    }
+
     // Do not navigate, announce success or publish AI input before the atomic write completes.
     private fun commit(next: ConceptUiState, event: String, done: () -> Unit) {
         if (loading || saving || loadFailed) return
@@ -395,16 +401,8 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         commit(state.copy(spaces = state.spaces.filterNot { it.id == id }), "맞춤 공간 삭제", done)
 
     fun saveHolding(item: Holding, done: () -> Unit) {
-        val others = state.holdings.filterNot { it.id == item.id }
-        if (others.any { it.name == item.name }) {
-            error = "같은 이름의 자산이 있어요. 구분할 이름을 붙여 주세요."
-            return
-        }
-        if (others.size >= MAX_HOLDINGS) {
-            error = "자산은 ${MAX_HOLDINGS}개까지 적을 수 있어요."
-            return
-        }
-        commit(state.copy(holdings = (others + item).sortedWith(compareBy({ it.kind }, { -it.amount }))), "자산 저장", done)
+        val next = edited { withHolding(item) } ?: return
+        commit(state.copy(holdings = next.holdings), "자산 저장", done)
     }
 
     fun deleteHolding(id: String, done: () -> Unit) =
@@ -473,13 +471,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         }
     }
 
-    private fun withPlans(plans: List<BankPlan>): ConceptUiState {
-        val kept = plans.mapTo(mutableSetOf()) { it.id }
-        return state.copy(
-            bankPlans = plans, goals = state.goals.map { it.reconcile(state.currentMonth, plans) },
-            spaces = state.spaces.map { it.copy(planIds = it.planIds.intersect(kept)) },
-        )
-    }
+    private fun ConceptUiState.withPlans(next: Ledger) = copy(bankPlans = next.bankPlans, goals = next.goals, spaces = next.spaces)
 
     fun saveBankPlan(plan: BankPlan, done: () -> Unit) {
         if (plan.eventId != null && state.bankPlans.none { it.id == plan.id && it.eventId == plan.eventId }) {
@@ -489,27 +481,17 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                 return
             }
         }
-        val plans = state.bankPlans.filterNot { it.id == plan.id } + plan
-        commit(withPlans(plans.sortedBy { it.day }), "입출금 일정 저장", done)
+        commit(state.withPlans(state.ledger().withBankPlan(plan, state.currentMonth)), "입출금 일정 저장", done)
     }
 
     fun deleteBankPlan(id: String, done: () -> Unit) {
-        commit(withPlans(state.bankPlans.filterNot { it.id == id }), "입출금 일정 삭제", done)
+        commit(state.withPlans(state.ledger().withoutBankPlan(id, state.currentMonth)), "입출금 일정 삭제", done)
     }
 
     fun saveExpense(expense: Expense, done: () -> Unit) {
         if (state.demo && state.scenario != Scenario.DETECTION) return
-        val others = state.expenses.filterNot { it.id == expense.id }
-        // Two rows with the same name cannot be told apart in a total, a reminder or an answer.
-        if (others.any { it.title == expense.title }) {
-            error = "같은 이름의 정기지출이 있어요. 구분할 이름을 붙여 주세요."
-            return
-        }
-        if (others.size >= MAX_EXPENSES) {
-            error = "정기지출은 ${MAX_EXPENSES}건까지 등록할 수 있어요."
-            return
-        }
-        commit(state.copy(expenses = (others + expense).sortedBy { it.day }), "${expense.title} 정기지출 저장", done)
+        val next = edited { withExpense(expense) } ?: return
+        commit(state.copy(expenses = next.expenses), "${expense.title} 정기지출 저장", done)
     }
 
     /** Later charges under [shop] belong to this item. A shop name is linked to one item only. */
@@ -558,23 +540,13 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         // 날짜와 시각은 한 번에 읽는다. 체험은 예시 알림이 도착한 뒤인 정오로 고정한다.
         val now = if (state.demo) java.time.LocalDate.ofEpochDay(state.today).atTime(12, 0).atZone(ZoneId.systemDefault())
             else ZonedDateTime.now()
-        val today = now.toLocalDate().toEpochDay()
-        if (outcome != Outcome.WAITING && today < record.requestedDay) return null
-        if (outcome == Outcome.NO_CHARGE && today < record.dueDay) return null
-        return record.recordResult(outcome, today, now.toInstant().toEpochMilli())
+        return record.reviewed(outcome, now.toLocalDate().toEpochDay(), now.toInstant().toEpochMilli())
     }
 
     fun save(record: FollowUp, done: () -> Unit = {}): Boolean {
         if (saving || loading || loadFailed) return false
-        val current = state.records
-        // Cancelling two accounts of one service on the same day needs two records.
-        val accounts = state.expenses.count { it.service == record.serviceId }.coerceAtLeast(1)
-        if (current.count {
-                it.id != record.id && it.serviceId == record.serviceId && it.channel == record.channel &&
-                    it.requestedDay == record.requestedDay && it.dueDay == record.dueDay
-            } >= accounts) return false
-        val previous = current.find { it.id == record.id }
-        val next = if (previous == null) listOf(record) + current else current.map { if (it.id == record.id) record else it }
+        val next = try { state.ledger().withRecord(record) } catch (_: LedgerProblem) { return false }
+        val previous = state.records.find { it.id == record.id }
         val action = when (record.outcome) {
             Outcome.WAITING -> when {
                 previous == null -> "해지 신청 기록"
@@ -585,7 +557,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             Outcome.NO_CHARGE -> "확인 시점까지 청구 없음"
             Outcome.RESOLVED -> "문의 해결"
         }
-        commit(state.copy(records = next), "${record.service.name} · $action", done)
+        commit(state.copy(records = next.records), "${record.service.name} · $action", done)
         return true
     }
 

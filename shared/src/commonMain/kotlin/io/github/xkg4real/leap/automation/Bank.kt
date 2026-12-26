@@ -1,6 +1,8 @@
 package io.github.xkg4real.leap.automation
 
-enum class BankKind { SALARY, SAVINGS, CMA, TRANSFER, DEPOSIT, WITHDRAWAL }
+enum class BankKind(val title: String) {
+    SALARY("월급"), SAVINGS("적금"), CMA("CMA"), TRANSFER("정기이체"), DEPOSIT("기타 입금"), WITHDRAWAL("기타 출금"),
+}
 
 internal const val MAX_BANK_AMOUNT = 9_999_999_999L
 

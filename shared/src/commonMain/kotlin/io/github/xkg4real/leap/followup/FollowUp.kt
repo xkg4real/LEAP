@@ -3,7 +3,9 @@ package io.github.xkg4real.leap.followup
 /** 결과 변경은 사용자가 명세서를 대조하고 직접 선택한 경우에만 가능하다. */
 enum class Outcome { WAITING, NO_CHARGE, CHARGED, RESOLVED }
 
-enum class Stage { DUE, CHARGED, UPCOMING, NO_CHARGE, RESOLVED }
+enum class Stage(val label: String) {
+    DUE("명세서 확인 필요"), CHARGED("추가 결제 확인"), UPCOMING("확인 예정"), NO_CHARGE("확인 시점까지 청구 없음"), RESOLVED("문의 해결"),
+}
 
 /**
  * 날짜는 기기의 현지 달력 날짜를 1970-01-01부터의 일수로 저장한다.
@@ -46,6 +48,14 @@ data class FollowUp(
         require(result != Outcome.RESOLVED || outcome == Outcome.CHARGED)
         return if (result == Outcome.WAITING) copy(outcome = result, checkedDay = null, checkedAtMillis = null)
         else copy(outcome = result, checkedDay = today, checkedAtMillis = checkedAtMillis)
+    }
+
+    /** 명세서를 보고 고른 결과. 기기 날짜가 신청일보다 앞서거나, 예정일 전에 청구가 없다고 고르거나, 추가 결제 없이 해결됐다고 고르면 null이다. */
+    fun reviewed(result: Outcome, today: Long, atMillis: Long): FollowUp? = when {
+        result != Outcome.WAITING && today < requestedDay -> null
+        result == Outcome.NO_CHARGE && today < dueDay -> null
+        result == Outcome.RESOLVED && outcome != Outcome.CHARGED -> null
+        else -> recordResult(result, today, atMillis)
     }
 
     fun inquiry(dateText: (Long) -> String): String = inquiryDraft(dateText).original

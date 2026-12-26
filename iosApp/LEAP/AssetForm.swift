@@ -34,27 +34,36 @@ private struct AssetForm: View {
             isReady: check.isReady, isChanged: draft != original,
             save: { await model.save(draft) }
         ) {
+            if model.isExample { Note("예시에만 반영돼요.", Palette.blue) }
             ChoiceChips(title: "종류", choices: LedgerModel.assetKinds, selection: $draft.kind)
             EntryField(
                 title: "이름 (선택)", prompt: check.title, text: $draft.name, problem: check.nameProblem,
                 hint: "예: 청년 적금, 비상금. 계좌번호는 적지 마세요."
             )
-            EntryField(
-                title: check.amountTitle, unit: "원", keyboard: .numberPad, text: $draft.amount, problem: check.amountProblem,
-                hint: check.reading ?? "외화 자산은 원화로 바꿔 적어 주세요."
-            )
+            VStack(alignment: .leading, spacing: 6) {
+                EntryField(
+                    title: check.amountTitle, unit: "원", keyboard: .numberPad, text: $draft.amount, problem: check.amountProblem,
+                    hint: check.reading == nil ? check.hint : nil
+                )
+                if let reading = check.reading { Note(reading, Palette.blue) }
+            }
             if check.canMature {
                 VStack(alignment: .leading, spacing: 0) {
-                    SwitchRow(title: "만기일 적기", note: "만기 일주일 전부터 오늘 화면에 보여 드려요.", isOn: $draft.hasMaturity)
-                    if draft.hasMaturity { DateRow(title: "만기일", day: $draft.maturity, start: model.today) }
+                    SwitchRow(title: "만기일 적기", note: check.maturityNote, isOn: $draft.hasMaturity)
+                    if draft.hasMaturity {
+                        DateRow(title: "만기일", day: $draft.maturity, start: model.today)
+                        if !model.isExample {
+                            ReminderSwitch(title: "만기 알림", note: "일주일 전과 만기일 오전 9시 무렵에 알려드려요.", isOn: $draft.reminds)
+                        }
+                    }
                 }
             }
-            if let id = original.id { existing(id, check) }
+            if let id = original.id { existing(id) }
         }
     }
 
     @ViewBuilder
-    private func existing(_ id: String, _ check: AssetCheck) -> some View {
+    private func existing(_ id: String) -> some View {
         let history = model.assetHistory(id)
         if !history.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
@@ -63,7 +72,7 @@ private struct AssetForm: View {
             }
         }
         DeleteButton(
-            title: "자산 삭제", question: "\(original.name.isEmpty ? check.title : original.name) 항목을 삭제할까요?",
+            title: "자산 삭제", question: "\(original.name.isEmpty ? model.check(original).title : original.name) 항목을 삭제할까요?",
             message: "지난 기록도 함께 지워져서 월별 금액이 다시 계산돼요. 통장을 해지했다면 삭제하지 말고 금액을 0원으로 저장하세요.",
             delete: { await model.deleteAsset(id) }, done: { router.sheet = nil }
         )

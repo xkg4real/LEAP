@@ -33,24 +33,38 @@ private struct PlanForm: View {
             action: isNew ? "일정 저장" : "수정 저장",
             isReady: check.isReady, isChanged: draft != original, save: { await model.save(draft) }
         ) {
+            if model.isExample { Note("예시에만 반영돼요. 실제 알림을 보내지 않아요.", Palette.blue) }
             ChoiceChips(title: "종류", choices: LedgerModel.planKinds, selection: $draft.kind)
             EntryField(
                 title: "일정 이름 (선택)", prompt: check.title, text: $draft.label, problem: check.labelProblem,
-                hint: "계좌번호나 실명은 적지 마세요."
+                hint: "계좌번호나 실명은 입력하지 마세요."
             )
             EntryField(title: "예정 금액", unit: "원", keyboard: .numberPad, text: $draft.amount, problem: check.amountProblem)
-            EntryField(
-                title: "매월 날짜", unit: "일", keyboard: .numberPad, text: $draft.day, problem: check.dayProblem,
-                hint: check.isMonthEnd ? "해당 날짜가 없는 달에는 그달 마지막 날로 표시해요." : nil
-            )
-            if let summary = check.summary {
-                Text("\(draft.label.isEmpty ? check.title : draft.label) · \(summary)").textStyle(.label, Palette.blue)
+            EntryField(title: "매월 날짜", unit: "일", keyboard: .numberPad, text: $draft.day, problem: check.dayProblem)
+            if check.summary != nil || check.isMonthEnd {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let summary = check.summary { Text(summary).textStyle(.label, Palette.blue) }
+                    if check.isMonthEnd { Note("해당 날짜가 없는 달에는 그달 마지막 날로 표시해요.") }
+                }
             }
-            SwitchRow(title: "이번 달 확인 완료", note: "은행 앱에서 이번 달 거래를 확인했으면 켜세요. 다음 달에는 다시 꺼져요.", isOn: $draft.isChecked)
+            VStack(alignment: .leading, spacing: 0) {
+                SwitchRow(title: "이번 달 확인 완료", note: "직접 확인하면 이번 달 알림은 건너뛰어요.", isOn: $draft.isChecked)
+                if check.isLinked {
+                    Note("금액이나 확인 상태를 바꾸면 연결한 목표의 이번 달 납입액도 다시 계산해요. 지난달까지의 기록은 유지돼요.")
+                }
+            }
+            if !model.isExample {
+                ReminderSwitch(
+                    title: "매월 일정 알림", note: "예정일 오전 9시 무렵에 알려드려요.", offNote: "내 정보에서 결제 알림을 켜세요.",
+                    isOn: $draft.reminds
+                )
+            }
             if let id = original.id {
                 DeleteButton(
                     title: "일정 삭제", question: "매월 일정을 삭제할까요?",
-                    message: "이 일정만 지워요. 실제 자동이체는 그대로예요.",
+                    message: check.isLinked
+                        ? "일정과 알림 예약을 삭제하고 연결한 목표의 이번 달 납입액을 다시 계산해요. 지난달까지의 기록과 실제 자동이체는 그대로예요."
+                        : "일정과 알림 예약만 삭제해요. 실제 자동이체는 그대로예요.",
                     delete: { await model.deletePlan(id) }, done: { router.sheet = nil }
                 )
             }

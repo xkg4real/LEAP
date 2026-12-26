@@ -4,30 +4,39 @@ import Foundation
 /// 화면을 찍거나 UI 시험을 할 때만 쓰는 시작 방법. 배포 빌드에는 들어가지 않는다.
 ///
 /// `-empty`는 빈 임시 폴더로 시작한다. `-sample`은 거기에 지어낸 기록을 저장한다. 둘 다 실제 기록 파일은 열지 않는다.
-/// `-screen <이름>`은 그 화면을 연다.
+/// `-broken`은 읽을 수 없는 기록 파일로 시작한다. `-example <이름>`은 그 예시를, `-screen <이름>`은 그 화면을 연다.
 @MainActor
 enum DebugStart {
-    private static var usesSample: Bool { ProcessInfo.processInfo.arguments.contains("-sample") }
-    static var usesTemporaryFile: Bool { usesSample || ProcessInfo.processInfo.arguments.contains("-empty") }
+    private static let tripSpace = "trip"
+
+    private static func has(_ argument: String) -> Bool { ProcessInfo.processInfo.arguments.contains(argument) }
+    static var usesTemporaryFile: Bool { has("-sample") || has("-empty") || has("-broken") }
 
     static func temporaryFile() -> LedgerFile {
-        LedgerFile(folder: .temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory))
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        if has("-broken") {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? Data("{".utf8).write(to: folder.appending(path: LedgerFile.name))
+        }
+        return LedgerFile(folder: folder)
     }
 
     /// 대화 화면이 처음에 스스로 물을 말.
     static var firstQuestion: String?
 
     static func prepare(_ model: LedgerModel, _ router: Router) async {
-        if usesSample { await fill(model) }
+        if has("-sample") { await fill(model) }
         if let example = UserDefaults.standard.string(forKey: "example") { model.startExample(example) }
         switch UserDefaults.standard.string(forKey: "screen") {
-        case "spaces": router.tab = .spaces
+        case "spaces", "space-edit": router.tab = .spaces
+        case "custom-space": open(.customSpace(tripSpace), in: .spaces, router)
         case "goals": router.tab = .goals
         case "more": router.tab = .more
         case "assistant": router.tab = .assistant
         case "answer":
             firstQuestion = "이번 달 정기지출 얼마야?"
             router.tab = .assistant
+        case "plan-answer": router.open(.openPlan)
         case "month": router.open(.month)
         case "subscriptions": router.showSubscriptions(records: false)
         case "cancellations": router.showSubscriptions(records: true)
@@ -49,6 +58,9 @@ enum DebugStart {
         case "privacy": open(.privacy, in: .more, router)
         case "policy": open(.policy, in: .more, router)
         case "perks": open(.perks, in: .more, router)
+        case "benefit": open(.benefit(ExampleBenefit.id), in: .more, router)
+        case "subscription": open(.subscription("youtube"), in: .spaces, router)
+        case "bill": open(.bill("power"), in: .spaces, router)
         case "backup": router.sheet = .backup
         case "restore": router.sheet = .restore
         case "edit-expense": router.sheet = .expense("netflix")
@@ -56,6 +68,9 @@ enum DebugStart {
         case "add-plan": router.sheet = .plan(nil)
         case "edit-asset": router.sheet = .asset(model.book.assets.first?.id)
         case "goal": router.sheet = .goal(nil)
+        case "goal-review":
+            guard let goal = model.book.goals.goals.first else { return }
+            open(.goal(goal.id), in: .goals, router)
         case "task": router.sheet = .task(.new)
         case "tasks": open(.tasks(nil), in: .goals, router)
         case "space-form": router.sheet = .customSpace(nil)
@@ -108,6 +123,13 @@ enum DebugStart {
         if let record = model.book.records.first(where: { $0.service.id == "spotify" }) {
             problems.append(await model.review(record.id, .charged))
         }
+        let plans = Set(model.book.plans.filter { $0.title == "여행 적금" }.map(\.id))
+        let goal = await model.save(GoalDraft(title: "가족 여행", amount: "1250000", months: "4", plans: plans))
+        problems.append(goal.problem)
+        problems.append(await model.save(TaskDraft(title: "가족 여행 점검", due: today, isMonthly: true, goalID: goal.id)))
+        problems.append(await model.save(SpaceDraft(title: "가족 여행", goals: Set([goal.id].compactMap(\.self)), plans: plans), newID: tripSpace))
+        guard let plan = model.savePlanDraft(.space(tripSpace)) else { preconditionFailure("자금 계획을 계산하지 못했어요.") }
+        problems.append(await model.save(plan, newID: tripSpace))
         // 예시가 조용히 빠지면 빈 화면을 찍고도 모르므로 멈춘다.
         precondition(problems.allSatisfy { $0 == nil }, "예시를 저장하지 못했어요: \(problems.compactMap(\.self))")
     }

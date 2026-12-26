@@ -14,13 +14,22 @@ extension LedgerModel {
 
     // MARK: 정기지출
 
-    /// 고를 수 있는 구독과 고정비. `id`는 `ExpenseDraft.service`에 넣는 값이다.
-    static func expenseOptions(matching query: String) -> (subscriptions: [Choice], fixed: [Choice]) {
+    /// 고를 수 있는 구독과 고정비. 합계에서 빼 둔 일정은 새로 추가하지 않고 그 일정을 되살리거나 지우게 한다.
+    func expenseChoices(matching query: String) -> (subscriptions: [ExpensePick], fixed: [ExpensePick]) {
         let found = ExpenseInputKt.searchExpenseOptions(query: query)
-        func choices(_ fixed: Bool) -> [Choice] {
-            found.filter { $0.fixed == fixed }.map { Choice(id: $0.service, title: $0.name) }
-        }
+        func choices(_ fixed: Bool) -> [ExpensePick] { found.filter { $0.fixed == fixed }.flatMap(choices(for:)) }
         return (choices(false), choices(true))
+    }
+
+    private func choices(for option: ExpenseOption) -> [ExpensePick] {
+        let same = ledger.expenses.filter { $0.service == option.service }
+        let active = same.count { $0.activeIn(month: month) }
+        let excluded = same.filter { !$0.activeIn(month: month) }.compactMap { item in
+            expenseDraft(item.id).map { ExpensePick(title: item.title, note: "제외한 일정 · 복원 또는 삭제", draft: $0) }
+        }
+        if active == 0, !excluded.isEmpty { return excluded }
+        let note = active == 0 ? nil : "\(active)건 등록됨 · 다른 계정 추가"
+        return excluded + [ExpensePick(title: option.name, note: note, draft: ExpenseDraft(service: option.service))]
     }
 
     /// 해지 방법을 볼 수 있는 구독. 영문 이름 같은 다른 이름으로도 찾는다.
@@ -40,8 +49,9 @@ extension LedgerModel {
             id: item.id, service: item.service, name: item.name, label: item.label, isFixed: item.fixed,
             currency: item.currency.name, amount: item.included ? "" : item.currency.plain(amount: item.amount),
             day: item.included ? "" : "\(item.day)", cycle: item.included ? 0 : Int(item.every),
-            isTrial: item.inTrial(today: today), next: next, shown: next, exclusion: item.exclusion,
-            reminds: item.remind
+            isTrial: item.inTrial(today: today), next: next, shown: next,
+            exclusion: item.excludedFrom.map { "\($0.year)년 \($0.monthValue)월부터 제외돼요." },
+            reminds: item.remind, aliases: item.aliases
         )
     }
 
@@ -60,14 +70,29 @@ extension LedgerModel {
     func check(_ draft: ExpenseDraft) -> ExpenseCheck {
         let input = input(draft)
         let currency = currency(draft)
+        // 이미 제외한 일정은 다시 포함해야 저장할 수 있다. 저장해도 보이지 않는 항목이 되지 않게 한다.
+        let isExcluded = !draft.resumes && ledger.expenses.contains { $0.id == draft.id && !$0.activeIn(month: month) }
         return ExpenseCheck(
-            title: input.title, isCustom: input.custom, isFixed: input.bill, isIncluded: input.bundled, isOnTrial: input.onTrial,
+            title: input.title, fullTitle: input.fullTitle, isCustom: input.custom, isFixed: input.bill, isIncluded: input.bundled, isOnTrial: input.onTrial,
             needsDate: input.dated, needsLabel: input.sameService,
             unit: currency == .krw ? "원" : currency.name, usesDecimals: currency.digits > 0,
             nameProblem: input.nameProblem, labelProblem: input.labelProblem, amountProblem: input.amountProblem,
             dayProblem: input.dateProblem ?? input.dayProblem, summary: input.summary,
-            isMonthEnd: !input.bundled && (input.day?.int32Value ?? 0) >= 29, isReady: input.ready
+            isMonthEnd: !input.bundled && (input.day?.int32Value ?? 0) >= 29,
+            reminder: input.bundled || isExcluded ? nil : ExpenseCheck.Reminder(
+                title: input.dated ? "결제 전 알림" : "매월 결제일 알림", note: Self.reminderNote(isOnTrial: input.onTrial, isLong: draft.cycle >= 6)
+            ),
+            isReady: input.ready && !isExcluded
         )
+    }
+
+    private static func reminderNote(isOnTrial: Bool, isLong: Bool) -> String {
+        switch (isOnTrial, isLong) {
+        case (true, true): "첫 결제 이틀 전과 결제일 오전 9시 무렵에 알려드려요. 다음 갱신부터는 일주일 전에 알려드려요."
+        case (true, false): "첫 결제 이틀 전과 결제일 오전 9시 무렵에 알려드려요."
+        case (false, true): "결제 일주일 전과 결제일 오전 9시 무렵에 알려드려요."
+        case (false, false): "결제 예정일 오전 9시 무렵에 알려드려요."
+        }
     }
 
     func save(_ draft: ExpenseDraft) async -> String? {
@@ -75,7 +100,7 @@ extension LedgerModel {
         let expense = input(draft).expense(
             unique: UUID().uuidString.lowercased(), remind: draft.reminds,
             excludedFrom: draft.resumes ? nil : existing?.excludedFrom,
-            merchant: existing?.merchant ?? "", aliases: existing?.aliases ?? []
+            merchant: existing?.merchant ?? "", aliases: draft.aliases
         )
         guard let expense else { return Self.incomplete }
         return await save("\(expense.title) 정기지출 저장") { try $0.withExpense(expense: expense) }
@@ -114,7 +139,12 @@ extension LedgerModel {
         return PlanCheck(
             title: kind(draft).title, labelProblem: input.labelProblem, amountProblem: input.amountProblem,
             dayProblem: input.dayProblem, summary: input.summary,
-            isMonthEnd: (input.day?.int32Value ?? 0) >= 29, isReady: input.ready
+            isMonthEnd: (input.day?.int32Value ?? 0) >= 29,
+            isLinked: ledger.goals.contains { goal in
+                draft.id.map(goal.planIds.contains) == true
+                    && goal.start.monthsUntil(other: month) >= 0 && month.monthsUntil(other: goal.deadline) >= 0
+            },
+            isReady: input.ready
         )
     }
 
@@ -171,10 +201,19 @@ extension LedgerModel {
         let kind = kind(draft)
         let input = input(draft)
         let amountTitle: String = if kind.debt { "남은 대출금" } else if kind == .invest { "평가액" } else { "잔액" }
+        let amount = input.amount?.int64Value ?? 0
+        let change = ledger.holdings.first { $0.id == draft.id }.map { amount - $0.amount } ?? 0
+        let reading = [
+            RecordInputsKt.koreanAmount(amount: amount),
+            change == 0 ? nil : "적어 둔 금액보다 \(change > 0 ? "+" : "−")\(Currency.krw.format(amount: abs(change)))",
+        ]
         return AssetCheck(
-            title: kind.label, amountTitle: amountTitle, canMature: kind.matures, nameProblem: input.nameProblem,
-            amountProblem: input.amountProblem,
-            reading: input.amount.map { RecordInputsKt.koreanAmount(amount: $0.int64Value) }, isReady: input.ready
+            title: kind.label, amountTitle: amountTitle, canMature: kind.matures,
+            maturityNote: kind.debt ? "연장이나 상환을 준비할 수 있게 알려드려요." : "만기 뒤에는 이자가 줄 수 있어 미리 알려요.",
+            nameProblem: input.nameProblem, amountProblem: input.amountProblem,
+            reading: amount == 0 ? nil : reading.compactMap(\.self).joined(separator: " · "),
+            hint: input.amount == nil ? "외화 자산은 원화로 바꿔 적어 주세요." : "정리한 항목으로 옮기고 지난 기록은 남겨요.",
+            isReady: input.ready
         )
     }
 
@@ -227,7 +266,7 @@ extension LedgerModel {
         case .undo: .waiting
         }
         // 예시의 시각은 그날 정오로 고정한다.
-        let now = isExample ? today * 86_400_000 + 43_200_000 : Int64(Date.now.timeIntervalSince1970 * 1000)
+        let now = isExample ? Int64(LocalDay.date(of: today).timeIntervalSince1970 * 1000) : Int64(Date.now.timeIntervalSince1970 * 1000)
         let existing = ledger.records.first { $0.id == id }
         let record = existing?.reviewed(result: outcome, today: isExample ? today : LocalDay.today, atMillis: now)
         guard let record else { return "휴대폰 날짜와 해지 신청일, 결제 예정일을 확인해 주세요." }
@@ -253,4 +292,12 @@ extension LedgerModel {
     }
 
     func boxed(_ day: Int64?) -> KotlinLong? { day.map { KotlinLong(value: $0) } }
+}
+
+extension ExpenseDraft {
+    /// 결제 주기를 바꾼다. 날짜를 고르던 항목을 매월로 바꾸면 고른 날짜의 일을 이어서 쓴다.
+    mutating func pay(every cycle: Int) {
+        self.cycle = cycle
+        if cycle == 1, day.isEmpty, let next { day = "\(LocalDate.companion.ofEpochDay(epochDay: next).dayOfMonth)" }
+    }
 }

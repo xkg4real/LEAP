@@ -8,6 +8,7 @@ struct LeapApp: App {
 
     init() {
         Pretendard.register()
+        ReminderTap.shared.listen()
         #if DEBUG
         _model = State(initialValue: DebugStart.usesTemporaryFile ? LedgerModel(file: DebugStart.temporaryFile()) : LedgerModel())
         #else

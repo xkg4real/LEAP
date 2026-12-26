@@ -1,0 +1,168 @@
+import Foundation
+import Testing
+@testable import LEAP
+
+/// 목표의 계산과 점검 날짜의 규칙은 `shared`의 시험이 확인한다. 여기서는 화면까지 넘어온 값과 저장, 되돌리기, 이동을 본다.
+@MainActor
+struct GoalTests {
+    private let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+
+    private func open(example: String? = nil) async -> LedgerModel {
+        let model = LedgerModel(file: LedgerFile(folder: folder))
+        await model.reload()
+        if let example { model.startExample(example) }
+        return model
+    }
+
+    @Test func showsTheGoalOfTheTripExample() async throws {
+        let model = await open(example: "TRIP")
+        let book = model.book.goals
+        let trip = try #require(book.goals.first)
+        #expect(book.goals.count == 1 && book.planGoals == ["trip"] && book.planLabel == "가족 여행 목표 검토")
+        #expect(trip.summary == "800,000원 / 1,250,000원  ·  64% 달성" && trip.progress == 0.64 && !trip.isOver && !trip.isCap)
+        #expect(trip.caption == "통합 저축 · 2027년 3월까지")
+        #expect(trip.status == "남은 450,000원 · 이번 달 포함 4개월\n월초 기준 월 목표 312,500원")
+        #expect(trip.confirmed == "800,000원" && trip.missingPlan == nil)
+        #expect(trip.plans.map(\.note) == ["적금 · 500,000원", "CMA · 300,000원"] && trip.plans.allSatisfy(\.isChecked))
+        #expect(trip.months.map(\.title) == ["2026년 12월"] && trip.months.map(\.price) == ["800,000원"])
+        #expect(book.openPlans.isEmpty && book.tasks.isEmpty && book.checked.isEmpty)
+    }
+
+    @Test func countsOnlyThePlansTheUserChecked() async throws {
+        let model = await open()
+        #expect(await model.save(PlanDraft(kind: "SAVINGS", label: "휴가 적금", amount: "500000", day: "1")) == nil)
+        let plan = try #require(model.book.plans.first?.id)
+        #expect(await model.save(GoalDraft(title: " 가족 여행 ", amount: "1,000,000", plans: [plan])).problem == nil)
+        var goal: GoalRow? { model.book.goals.goals.first }
+        #expect(goal?.title == "가족 여행" && goal?.summary == "0원 / 1,000,000원  ·  0% 달성" && goal?.confirmed == "0원")
+        #expect(goal?.months.isEmpty == true && goal?.plans.first?.isChecked == false)
+        #expect(model.book.goals.openPlans.map(\.note) == ["1일 · 500,000원"])
+
+        var draft = try #require(model.planDraft(plan))
+        draft.isChecked = true
+        #expect(await model.save(draft) == nil)
+        #expect(goal?.summary == "500,000원 / 1,000,000원  ·  50% 달성" && goal?.confirmed == "500,000원" && goal?.months.count == 1)
+        #expect(goal?.plans.first?.isChecked == true && model.book.goals.openPlans.isEmpty)
+        #expect(await open().book == model.book)
+    }
+
+    @Test func checksTheGoalFormWithTheSharedRules() async throws {
+        let model = await open(example: "TRIP")
+        var draft = try #require(model.goalDraft(nil, forPlan: true))
+        #expect(draft.plans == ["savings", "cma"] && draft.months == "12")
+        #expect(model.check(draft).plans.map(\.note) == ["적금 · 매월 500,000원", "CMA · 매월 300,000원"])
+        #expect(model.check(draft).until == "2027년 11월 말까지" && !model.check(draft).isReady)
+        draft.title = "교육비"
+        draft.amount = "1000000"
+        #expect(model.check(draft).isReady)
+
+        // 원과 개를 오갈 때만 금액을 비우고, 앞서 고른 일정은 언제나 비운다.
+        draft.choose("CMA")
+        #expect(draft.amount == "1000000" && draft.plans.isEmpty && model.check(draft).plans.map(\.id) == ["cma"])
+        draft.choose("SUBSCRIPTION_CAP")
+        #expect(draft.amount.isEmpty && model.check(draft).isCap && model.check(draft).plans.isEmpty)
+        draft.amount = "100"
+        #expect(model.check(draft).amountProblem == "1~99개로 입력하세요." && !model.check(draft).isReady)
+        draft.amount = "2"
+        draft.title = "010-1234-5678"
+        #expect(model.check(draft).titleProblem == "번호와 이메일을 빼고 입력하세요.")
+        #expect(await model.save(draft).problem != nil)
+        draft.title = "구독 줄이기"
+        #expect(await model.save(draft).problem == nil)
+        // 예시의 구독은 YouTube Premium과 Claude다.
+        #expect(model.book.goals.goals.map(\.summary).first == "2개 / 2개  ·  100% 사용" && model.book.goals.goals.first?.countsSubscriptions == true)
+        #expect(model.goalDraft("없는 목표") == nil)
+    }
+
+    @Test func undoesAGoalOnlyWhenNothingElseChanged() async throws {
+        let model = await open()
+        let made = await model.save(GoalDraft(title: "여행", amount: "1000"))
+        let id = try #require(made.id)
+        #expect(await model.save(TaskDraft(title: "여행 점검", due: model.today + 3, goalID: id)) == nil)
+        let before = model.book
+        let removed = await model.deleteGoal(id)
+        #expect(removed.problem == nil && model.book.goals.goals.isEmpty)
+        // 예약한 점검은 남기고 연결만 푼다.
+        #expect(model.book.goals.tasks.map(\.title) == ["여행 점검"] && model.book.goals.tasks.first?.goalID == nil)
+        #expect(await removed.undo?() == nil)
+        #expect(model.book == before && model.events.first == "목표 변경 되돌리기")
+        // 목표를 만든 뒤에 점검을 예약했으므로 만들기는 되돌리지 않는다.
+        #expect(await made.undo?() != nil)
+        #expect(model.book == before)
+    }
+
+    @Test func openingAFormAndSavingChangesNothing() async throws {
+        let model = await open(example: "TRIP")
+        #expect(await model.save(TaskDraft(title: "월말 확인", due: model.today + 11, isMonthly: true)) == nil)
+        let before = model.book
+        let goal = try #require(model.goalDraft("trip"))
+        #expect(goal.months == "4" && goal.amount == "1250000")
+        #expect(await model.save(goal).problem == nil)
+        let task = try #require(model.taskDraft(.edit(before.goals.tasks[0].id)))
+        #expect(model.check(task).frequency == "매월 31일에 확인해요. 해당 날짜가 없으면 말일로 조정해요.")
+        #expect(await model.save(task) == nil)
+        #expect(model.book == before && model.events == ["점검 저장"])
+    }
+
+    @Test func recordsAReviewOnlyWhenTheDayHasCome() async throws {
+        let model = await open()
+        #expect(model.check(TaskDraft(title: "정산", due: model.today - 1)).dateProblem != nil)
+        #expect(await model.save(TaskDraft(title: "월말 정산", due: model.today)) == nil)
+        let once = try #require(model.book.goals.tasks.first)
+        #expect(once.isDue && once.when == "오늘 · 한 번" && once.next == nil && !once.reminds)
+        #expect(await model.completeTask(once.id) == nil)
+        #expect(model.book.goals.tasks.isEmpty && model.book.goals.checked.map(\.taskID) == [once.id])
+        #expect(model.finishedTask(once.id)?.title == "월말 정산" && model.finishedTask(once.id)?.days.count == 1)
+        #expect(await model.deleteTask(once.id) == nil)
+        #expect(model.book.goals == GoalBook())
+
+        #expect(await model.save(TaskDraft(title: "명세서 확인", due: model.today, isMonthly: true)) == nil)
+        let monthly = try #require(model.book.goals.tasks.first)
+        #expect(await model.completeTask(monthly.id) == nil)
+        let next = try #require(model.book.goals.tasks.first)
+        #expect(!next.isDue && next.day == monthly.next && next.id == monthly.id)
+        #expect(model.book.goals.checked.count == 1 && model.finishedTask(monthly.id) == nil)
+        #expect(await open().book == model.book)
+    }
+
+    @Test func keepsThePlanWithTheCheckOfAGoal() async throws {
+        let model = await open(example: "TRIP")
+        let router = Router()
+        router.openPlanGoal(model.book)
+        #expect(router[path: .today] == [.goal("trip")])
+        router.openGoalCheck("trip", model.book)
+        #expect(router.sheet == .task(.goal("trip")))
+
+        var draft = try #require(model.taskDraft(.goal("trip")))
+        let check = model.check(draft)
+        #expect(draft.title == "가족 여행 점검" && draft.due == model.today + 16 && check.day == "2027년 1월 5일")
+        #expect(check.goal == "가족 여행" && check.space == "가족 여행" && check.isReady)
+        draft.keepsPlan = true
+        #expect(await model.save(draft) == nil)
+        #expect(model.book.spaces.custom.map(\.title) == ["가족 여행"] && model.events.first == "점검과 자금 계획 저장")
+        let task = try #require(model.book.goals.tasks.first)
+        #expect(task.when == "2027년 1월 5일 · 한 번" && task.goalID == "trip")
+        #expect(await model.save(draft) == "이미 같은 점검이 있어요. 점검 일정에서 수정해 주세요.")
+        router.openGoalCheck("trip", model.book)
+        #expect(router[path: .today] == [.goal("trip"), .tasks(task.id)])
+    }
+
+    /// 저장한 제안의 이름은 안드로이드와 같아야 한다. `ASSISTANT:PLAN:open-plan`에서 만든 값이다.
+    @Test func findsTheSuggestionThatMadeACheck() async throws {
+        let model = await open(example: "TRIP")
+        let key = "dbb3b94a-cbc7-31b8-966f-30f910d81084"
+        let draft = try #require(model.taskDraft(.idea(key)))
+        #expect(draft.title == "자금 계획 확인" && draft.due == model.today + 1 && draft.goalID == nil && model.check(draft).space == nil)
+        #expect(await model.save(draft) == nil)
+        var source: TaskSource? { model.sources(of: model.book.goals.tasks)[key] }
+        #expect(source?.title == "이번 달 자금 계획" && source?.action == "계획 보기" && source?.place == .screen(.openPlan))
+
+        // 계획을 보관하면 그 제안은 사라진다.
+        var check = try #require(model.taskDraft(.goal("trip")))
+        check.keepsPlan = true
+        #expect(await model.save(check) == nil)
+        #expect(source == nil && model.book.goals.tasks.count == 2)
+        #expect(model.taskDraft(.idea("없는 제안"))?.title == "제안 다시 확인")
+        #expect(model.taskDraft(.goal("없는 목표")) == nil && model.taskDraft(.edit("없는 점검")) == nil)
+    }
+}

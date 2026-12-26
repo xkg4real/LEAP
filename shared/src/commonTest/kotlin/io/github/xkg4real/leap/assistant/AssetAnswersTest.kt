@@ -18,8 +18,8 @@ class AssetAnswersTest {
         AssetBalance("주식", AssetKind.INVEST, 4_800_000, today - 1, 5_000_000),
         AssetBalance("전세 대출", AssetKind.LOAN, 6_000_000, today - 2, 6_300_000),
     )
-    private fun engine(items: List<AssetBalance> = assets, scope: AssistantScope = AssistantScope.ALL, charges: List<SampleCharge> = emptyList()) =
-        Assistant(emptyList(), today, charges, demo = false, scope = scope, assets = items,
+    private fun engine(items: List<AssetBalance> = assets, charges: List<SampleCharge> = emptyList()) =
+        Assistant(emptyList(), today, charges, demo = false, assets = items,
             bankPlans = listOf(BankPlan("s", BankKind.SAVINGS, "적금", 500_000, 25), BankPlan("c", BankKind.CMA, "CMA", 200_000, 3)))
     private fun ask(question: String, items: List<AssetBalance> = assets) = engine(items).answer(question)
 
@@ -86,32 +86,6 @@ class AssetAnswersTest {
         for (question in listOf("투자 뭐 할까?", "어디에 투자해야 돼?", "대출 받아도 돼?", "자산 늘리는 방법", "주식 추천해줘", "예금 금리 얼마야?", "아빠 자산 얼마야?")) {
             assertNull(assetReply(IntentModel.compactQuery(question), assets, now), question)
         }
-    }
-
-    @Test fun scopesOnlySeeTheirOwnBalances() {
-        fun context(key: String) = AssistantContext(AssistantScope.from(key), emptyList(), emptyList(), emptyList(), DetectionAccess.READY,
-            emptyList(), emptyList(), null, assets = assets)
-        assertEquals(4, context("asset").assets.size)
-        assertEquals(listOf("정기예금", "청년 적금"), context("savings").assets.map { it.name })
-        assertTrue(context("expense").assets.isEmpty() && context("bank").assets.isEmpty())
-        assertEquals("선택한 범위에서 답하기 어려워요", context("expense").engine(today, false).answer(ASSET_QUESTION).title)
-        assertTrue(ASSET_QUESTION in context("asset").prompts && MATURITY_QUESTION in context("savings").prompts)
-    }
-
-    @Test fun savingsSpaceSuggestsOnlyQuestionsItCanAnswer() {
-        fun context(plans: List<BankPlan>, items: List<AssetBalance>) = AssistantContext(AssistantScope.SAVINGS, emptyList(),
-            emptyList(), emptyList(), DetectionAccess.READY, emptyList(), plans, null, assets = items)
-        val typed = context(emptyList(), assets)
-        assertEquals(listOf("예금 얼마 있어?", "적금 얼마 있어?", MATURITY_QUESTION), typed.prompts)
-        for (question in typed.prompts) {
-            val reply = typed.engine(today, false).answer(question)
-            assertEquals(AssistantLink.Assets, reply.link, question)
-            assertFalse("없어요" in reply.title, question)
-        }
-        val plan = BankPlan("s", BankKind.SAVINGS, "적금", 500_000, 25)
-        assertEquals("이번 달 적금 납입액은 얼마야?", context(listOf(plan), assets).prompts.first())
-        // 아무것도 없으면 전처럼 납입 일정부터 안내한다.
-        assertEquals(listOf("이번 달 적금 납입액은 얼마야?", "적금 납입일 알려줘"), context(emptyList(), emptyList()).prompts)
     }
 
     @Test fun followUpsStayOnAssets() {

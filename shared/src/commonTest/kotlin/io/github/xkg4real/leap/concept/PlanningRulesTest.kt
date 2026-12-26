@@ -105,7 +105,7 @@ class PlanningRulesTest {
     fun ideasComeFromWrittenRecordsAndCanWaitADay() {
         val ideas = ledger.ideas()
         assertEquals(listOf(IdeaPage.BANK_FORM to "plan:saving", IdeaPage.ASSISTANT to OPEN_PLAN), ideas.map { it.page to it.id })
-        assertEquals("500,000원 일정 미확인", ideas.first().reason)
+        assertEquals("20일 500,000원 일정이에요. 넣었으면 확인해 주세요", ideas.first().reason)
         val paused = ledger.pausingIdea(ideas.first().key, now)
         assertEquals(listOf(OPEN_PLAN), paused.ideas().map { it.id })
         assertTrue(paused.hasPausedIdeas(now))

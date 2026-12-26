@@ -8,6 +8,9 @@ extension TodayBook {
         let board = TodayBoard(book: ledger, today: date, linked: [], demo: isExample)
         let schedule = MonthSchedule(expenses: ledger.expenses, today: date)
 
+        let ideas = LedgerIdeasKt.ideas(ledger, today: today, signals: [], rows: [], demo: isExample, includePaused: false, payments: [])
+            .filter { Destination($0) != nil }
+
         func row(_ record: FollowUp) -> RecordRow { RecordRow(record, expenses: ledger.expenses, today: today) }
         func line(_ item: Shared.Expense, _ note: String) -> Line {
             // 예시의 기록은 고치지 않고 상세만 보여 준다.
@@ -22,6 +25,7 @@ extension TodayBook {
         }
 
         self.init(
+            picks: LedgerIdeasKt.picks(ideas, count: 3).compactMap { Idea($0, in: ledger) },
             headline: Headline(board.headline),
             isUrgent: board.urgent,
             due: board.due.map(row),
@@ -32,8 +36,7 @@ extension TodayBook {
             absent: schedule.absent.map { line($0, $0.absence(today: today)) },
             later: Set(board.later.map(\.id)),
             reviewLater: board.reviewLater.map(row),
-            ideas: LedgerIdeasKt.ideas(ledger, today: today, signals: [], rows: [], demo: isExample, includePaused: false)
-                .compactMap { Idea($0, in: ledger) },
+            ideas: ideas.compactMap { Idea($0, in: ledger) },
             hasPausedIdeas: LedgerIdeasKt.hasPausedIdeas(ledger, today: today),
             plans: TodayBoardKt.bankToday(ledger, today: date).map {
                 Line(
@@ -89,7 +92,11 @@ extension Destination {
         switch idea.page {
         case .expense: self = .sheet(.expense(idea.id))
         case .assetForm: self = .sheet(.asset(idea.id))
+        case .bankForm where idea.id.hasPrefix("new:"): self = .sheet(.plan(nil, kind: String(idea.id.dropFirst(4))))
         case .bankForm: self = .sheet(.plan(String(idea.id.trimmingPrefix("plan:"))))
+        case .bank: self = .screen(.bank)
+        case .money: self = .screen(.month)
+        case .subs: self = .screen(.subscriptions(records: false))
         case .spaceDetail: self = .screen(.space(idea.id))
         case .assistant: self = .screen(.openPlan)
         case .goalReview: self = .screen(.goal(idea.id))
@@ -143,11 +150,13 @@ extension LedgerModel {
         return undoable(problem, to: before, event ?? "")
     }
 
-    /// `event`는 되돌린 뒤에 활동 기록에 적는 말이다.
-    private func undoable(_ problem: String?, to before: Ledger, _ event: String) -> Undoable {
+    /// `event`는 되돌린 뒤에 활동 기록에 적는 말, `tooLate`는 그사이 기록이 또 바뀌었을 때 하는 말이다.
+    func undoable(
+        _ problem: String?, to before: Ledger, _ event: String, tooLate: String = "그사이 기록이 바뀌어 되돌리지 않았어요."
+    ) -> Undoable {
         let after = ledger
         return Undoable(problem: problem) {
-            guard self.ledger == after else { return "그사이 기록이 바뀌어 되돌리지 않았어요." }
+            guard self.ledger == after else { return tooLate }
             return await self.save(event) { _ in before }
         }
     }

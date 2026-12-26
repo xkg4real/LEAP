@@ -88,7 +88,7 @@ internal fun Assets(c: Concept) {
         Note(if (stale > 0) "한 달 넘게 확인하지 않은 금액이 ${stale}개 있어요. 금융사 앱에서 확인하고 고쳐 주세요."
             else "직접 적은 금액이에요. 실제 잔액과 평가액은 금융사 앱에서 확인하세요.", color = if (stale > 0) amber else muted)
         Gap(6)
-        LineItem("AI에게 묻기", "자산 공간에서만 답변", icon = "chat", accent = true) { c.open(Page.ASSISTANT, Space.ASSET.key) }
+        LineItem("AI에게 묻기", "예금 500만원으로 바꿔줘", icon = "chat", accent = true) { c.open(Page.ASSISTANT) }
     }
     Gap(12)
     Composition(items)

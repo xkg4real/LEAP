@@ -19,6 +19,8 @@ struct SpaceRow: Identifiable, Equatable, Sendable {
     let hint: String
     /// 공간을 열었을 때 금액 아래에 적는 설명.
     let basis: String
+    /// 대화에 묻거나 적을 말의 예.
+    let prompt: String
     /// 이 공간의 입출금 일정. 이번 달 날짜 순서다.
     let plans: [SpacePlanRow]
     /// 이 공간에서 새로 만드는 일정의 종류. 정기지출에는 없다.

@@ -18,9 +18,11 @@ import kotlin.test.assertTrue
 class LedgerAssistantCorpusTest {
     private val today = LocalDate.of(2026, 12, 26)
     private val now = today.toEpochDay()
-    private val questions = (File("../ml/questions.tsv").readLines().drop(1).map { it.split("\t")[5] } +
-        File("src/jvmTest/data/compare-questions.tsv").readLines().drop(1).map { it.split("\t")[2] } +
-        listOf("routing-092", "routing-097").flatMap { file -> File("src/jvmTest/data/$file.tsv").readLines().drop(1).map { it.split("\t")[4] } }).distinct()
+    private fun column(file: String, index: Int) = File(file).readLines().drop(1).map { it.split("\t")[index] }
+    private val questions = (column("../ml/questions.tsv", 5) + column("src/jvmTest/data/compare-questions.tsv", 2) +
+        listOf("routing-092", "routing-097").flatMap { column("src/jvmTest/data/$it.tsv", 4) } +
+        listOf("questions", "records", "controls").flatMap { column("src/jvmTest/data/talk-$it.tsv", 2) } +
+        column("src/jvmTest/data/talk-dialogs.tsv", 4)).distinct()
     private val ledgers = listOf(
         Ledger(emptyList(), emptyList()),
         Ledger(emptyList(), listOf(Expense("mobile", "통신비", 55_000, 27, fixed = true))),
@@ -35,16 +37,19 @@ class LedgerAssistantCorpusTest {
     @Test
     fun neverMentionsOrSuggestsWhatTheAppDoesNotHave() {
         assertTrue(questions.size > 1_000)
-        val missing = Regex("감지|알림 접근|저장된 알림|저장한 결제 알림|비교 화면")
+        val missing = Regex("감지|알림 접근|저장된 알림|저장한 결제 알림|미등록 결제 알림|비교 화면|지난달 기록으로")
+        // 직접 물으면 이렇게 답하지만, 앱이 먼저 권한 질문의 답이면 안 된다.
+        val refusal = "결제 알림을 읽지 않아요"
         val leaks = sortedSetOf<String>()
         for (ledger in ledgers) {
             val assistant = LedgerAssistant(ledger, today)
             for (question in questions) {
-                val reply = assistant.ask(question, null)
+                val answer = assistant.ask(question, null)
+                val reply = answer.reply
                 if (missing.containsMatchIn(reply.title + reply.detail)) leaks += "${reply.title} | ${reply.detail}"
-                // 이어서 권한 질문에도 이 앱이 할 수 있는 답이 나와야 한다.
-                for (next in reply.related) assistant.ask(next, reply.topic).let {
-                    if (!it.understood || missing.containsMatchIn(it.title + it.detail)) leaks += "$question → $next | ${it.title}"
+                // 이어서 권하거나 고르게 한 질문에도 이 앱이 할 수 있는 답이 나와야 한다.
+                for (next in answer.related + reply.choices) assistant.ask(next, answer.topic).reply.let {
+                    if (!it.understood || refusal in it.title || missing.containsMatchIn(it.title + it.detail)) leaks += "$question → $next | ${it.title}"
                 }
             }
         }

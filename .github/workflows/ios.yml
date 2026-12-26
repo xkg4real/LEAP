@@ -130,7 +130,7 @@ jobs:
           shot light-empty
           shot light-today -sample
           for screen in calm-today notices spaces space-edit month subscriptions cancellations fixed bank expenses savings assets \
-            custom-space space-form save-plan goals goal goal-review tasks task assistant answer plan-answer more reminders log data \
+            custom-space space-form save-plan goals goal goal-review tasks task assistant answer record plan-answer more reminders log data \
             backup restore privacy policy scenarios licenses review-due review-charged follow-up cancel guide \
             add-expense edit-expense add-plan edit-plan edit-asset; do
             shot "light-$screen" -sample -screen "$screen"
@@ -146,7 +146,7 @@ jobs:
           shot plain-today -sample -mode LIGHT
           xcrun simctl ui "$UDID" content_size accessibility-extra-large
           shot large-empty
-          for screen in today notices spaces month assets goals tasks more edit-expense review-due answer; do
+          for screen in today notices spaces month assets goals tasks more edit-expense review-due answer record; do
             shot "large-$screen" -sample -screen "$screen"
           done
 

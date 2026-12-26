@@ -8,6 +8,7 @@ import io.github.xkg4real.leap.concept.MAX_PRICE
 import io.github.xkg4real.leap.concept.cycleName
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.followup.newId
 import io.github.xkg4real.leap.followup.subscriptionServices
 
 data class ExpenseOption(val service: String, val name: String, val fixed: Boolean = false)
@@ -104,8 +105,7 @@ class ExpenseInput(
     /** [unique]는 새 항목의 식별자에 쓴다. 적은 내용에 문제가 있으면 null이다. */
     fun expense(unique: String, remind: Boolean, excludedFrom: YearMonth?, merchant: String, aliases: Set<String>): Expense? {
         if (!ready || amount == null || day == null) return null
-        // The first charge of a service keeps the catalog ID. Older records already use it.
-        val id = existing?.id ?: service.takeIf { !custom && expenses.none { item -> item.id == it } } ?: "$service-$unique"
+        val id = existing?.id ?: expenses.newId(service, unique)
         // 말일 보정은 표시할 달에만 적용한다. 등록한 일자는 그대로 보존한다.
         return Expense(
             id, title, amount, day, fixed = bill, remind = remind && !bundled, excludedFrom = excludedFrom, service = service, label = tag,

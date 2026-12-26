@@ -7,10 +7,13 @@ import io.github.xkg4real.leap.followup.Outcome
 /** 추천 질문 앞의 그림. */
 enum class AskMark { WALLET, CALENDAR, CHART, CHECK, GUIDE, MESSAGE }
 
-data class Ask(val mark: AskMark, val question: String)
+data class Prompt(val mark: AskMark, val question: String)
 
-/** 대화를 시작할 때 보여 줄 말과 질문. */
-data class Welcome(val headline: String, val title: String, val asks: List<Ask>)
+/** 대화를 시작할 때 보여 줄 말과 질문. [examples]는 말로 적을 수 있는 기록의 예다. 금액을 그대로 적지 않게 입력란에만 넣는다. */
+data class Welcome(val headline: String, val asks: List<Prompt>, val examples: List<String>)
+
+/** 처음에 펼쳐 두는 추천 질문의 수. */
+const val SHOWN_ASKS = 5
 
 private fun fixedQuestion(demo: Boolean) = if (demo) "고정비가 왜 늘었어?" else "이번 달 고정비 얼마야?"
 
@@ -22,67 +25,49 @@ private const val INQUIRY_QUESTION = "재결제 문의 문구 써줘"
 private const val GUIDE_QUESTION = "넷플릭스 해지 방법 알려줘"
 private const val CHARGED_QUESTION = "해지했는데 또 결제됐어"
 
-private val AssistantContext.charged get() = records.any { it.outcome == Outcome.CHARGED }
-private val AssistantContext.spending get() = samples != null
+private val Assistant.charged get() = records.any { it.outcome == Outcome.CHARGED }
+private val Assistant.spending get() = samples != null
 
-/** [topic]은 답에서 다른 화면에 다녀왔을 때 이어서 물을 주제다. */
-fun AssistantContext.welcome(topic: Topic?, demo: Boolean): Welcome = Welcome(
-    headline = when {
-        topic != null -> "${topic.label},"
-        scope == AssistantScope.SAVINGS && plans.isEmpty() && assets.any { it.amount > 0 } -> "직접 적은 예·적금 ${assets.count { it.amount > 0 }}개,"
-        scope == AssistantScope.SAVINGS -> "적금 납입 일정 ${plans.size}건,"
-        scope == AssistantScope.ASSET && assets.isNotEmpty() -> "직접 적은 자산 ${assets.size}개,"
-        scope == AssistantScope.ASSET -> "CMA 이체 일정 ${plans.size}건,"
-        scope == AssistantScope.BANK -> "이번 달 수입·이체 일정,"
-        scope == AssistantScope.GOAL -> "선택한 목표에 대해"
-        scope == AssistantScope.UNAVAILABLE -> "위의 범위를 해제해 주세요."
-        bankPrompts(plans).isNotEmpty() -> "이번 달 지출과 입출금,"
-        spending -> "이번 달 지출과 구독,"
-        else -> "구독 해지 후,"
-    },
-    title = if (topic == null) "추천 질문" else "이어서 묻기",
-    asks = asks(topic, demo),
-)
-
-private fun AssistantContext.asks(topic: Topic?, demo: Boolean): List<Ask> = when {
-    topic != null -> topic.suggestions.mapIndexed { index, question ->
-        Ask(when (index) {
-            0 -> AskMark.CHART
-            1 -> AskMark.CALENDAR
-            else -> AskMark.GUIDE
-        }, question)
-    }
-    scope != AssistantScope.ALL -> prompts.mapIndexed { index, question -> Ask(if (index == 0) AskMark.CHART else AskMark.CALENDAR, question) }
-    // 기록이 하나도 없으면 기록 없이도 답할 수 있는 질문을 먼저 보여 준다.
-    spending && !demo && signals.isEmpty() && bankPrompts(plans).isEmpty() && records.isEmpty() && samples.isNullOrEmpty() &&
-        receipts.isEmpty() && assets.isEmpty() ->
-        listOf(Ask(AskMark.GUIDE, GUIDE_QUESTION), Ask(AskMark.MESSAGE, CHARGED_QUESTION), Ask(AskMark.WALLET, TOTAL_QUESTION))
-    else -> buildList {
-        if (charged) add(Ask(AskMark.MESSAGE, INQUIRY_QUESTION))
-        if (spending) add(Ask(AskMark.WALLET, TOTAL_QUESTION))
-        if (bankPrompts(plans).isNotEmpty()) add(Ask(AskMark.CALENDAR, BANK_QUESTION))
-        if (!samples.isNullOrEmpty() && plans.any { it.kind == BankKind.SALARY }) add(Ask(AskMark.CHART, PAY_QUESTION))
-        if (spending && !demo) add(Ask(AskMark.CHART, PLAN_QUESTION))
-        if (assets.isNotEmpty()) add(Ask(AskMark.WALLET, ASSET_QUESTION))
-        if (spending && receipts.isNotEmpty()) add(Ask(AskMark.CHART, COMPARE_QUESTION))
-        if (signals.isNotEmpty() || spending && !demo) add(Ask(AskMark.CHART, SAVE_QUESTION))
-        if (spending) {
-            add(Ask(AskMark.CALENDAR, NEXT_QUESTION))
-            add(Ask(AskMark.CHART, fixedQuestion(demo)))
-        }
-        add(Ask(AskMark.CHECK, REVIEW_QUESTION))
-        add(Ask(AskMark.GUIDE, GUIDE_QUESTION))
-        if (!spending && !charged) add(Ask(AskMark.MESSAGE, CHARGED_QUESTION))
-    }
+/** [writes]는 이 화면에서 말로 기록할 수 있는지다. */
+fun Assistant.welcome(writes: Boolean): Welcome {
+    val examples = if (writes && spending) listOf("넷플릭스 17,000원 매달 5일", "월급 300만원 25일", "예금 500만원 있어") else emptyList()
+    return Welcome(if (examples.isEmpty()) "무엇이 궁금하세요?" else "묻거나, 말로 기록하세요", asks(), examples)
 }
 
-/** [question]에 [reply]로 답한 뒤 이어서 물을 만한 질문 두 개. */
-fun AssistantContext.related(question: String, reply: Reply, topic: Topic?, demo: Boolean): List<String> {
+private fun Assistant.asks(): List<Prompt> = buildList {
+    val blank = spending && !demo && signals.isEmpty() && plans.isEmpty() && records.isEmpty() && samples.isNullOrEmpty() &&
+        receipts.isEmpty() && assets.isEmpty()
+    if (blank) {
+        // 기록이 하나도 없으면 기록 없이도 답할 수 있는 질문을 먼저 보여 준다.
+        add(Prompt(AskMark.GUIDE, GUIDE_QUESTION))
+        add(Prompt(AskMark.MESSAGE, CHARGED_QUESTION))
+        return@buildList
+    }
+    if (charged) add(Prompt(AskMark.MESSAGE, INQUIRY_QUESTION))
+    if (advice.isNotEmpty()) add(Prompt(AskMark.CHECK, FIRST_QUESTION))
+    if (signals.isNotEmpty()) add(Prompt(AskMark.CHART, SAVE_QUESTION))
+    if (spending) add(Prompt(AskMark.WALLET, TOTAL_QUESTION))
+    if (spending && !demo) add(Prompt(AskMark.CHART, PLAN_QUESTION))
+    if (assets.isNotEmpty()) add(Prompt(AskMark.WALLET, ASSET_QUESTION))
+    if (goals.isNotEmpty()) add(Prompt(AskMark.CHART, "목표 진행 상황 보여줘"))
+    if (spending && receipts.isNotEmpty()) add(Prompt(AskMark.CHART, COMPARE_QUESTION))
+    if (spending) add(Prompt(AskMark.CALENDAR, NEXT_QUESTION))
+    if (!samples.isNullOrEmpty() && plans.any { it.kind == BankKind.SALARY }) add(Prompt(AskMark.CHART, PAY_QUESTION))
+    if (plans.isNotEmpty()) add(Prompt(AskMark.CALENDAR, BANK_QUESTION))
+    if (signals.isEmpty() && spending && !demo) add(Prompt(AskMark.CHART, SAVE_QUESTION))
+    if (spending) add(Prompt(AskMark.CHART, fixedQuestion(demo)))
+    add(Prompt(AskMark.CHECK, REVIEW_QUESTION))
+    add(Prompt(AskMark.GUIDE, GUIDE_QUESTION))
+    if (!spending && !charged) add(Prompt(AskMark.MESSAGE, CHARGED_QUESTION))
+}
+
+/** [question]에 [reply]로 답한 뒤 이어서 물을 만한 질문 두 개. 초안을 쓰거나 고를 것이 남은 답 뒤에는 권하지 않는다. */
+fun Assistant.related(question: String, reply: Reply, topic: Topic?): List<String> {
+    if (reply.draft != null || reply.choices.isNotEmpty() || reply.cards.isNotEmpty() || topic is Topic.Talk) return emptyList()
     val bank = bankPrompts(plans)
     val review = if (charged) INQUIRY_QUESTION else "해지 방법 알려줘"
     val next = when {
-        topic != null -> topic.suggestions.toList()
-        prompts.isNotEmpty() -> prompts
+        topic != null && topic.suggestions.isNotEmpty() -> topic.suggestions.toList()
         reply.link == AssistantLink.BankPlans && bank.isNotEmpty() -> bank + listOf(BANK_QUESTION, TOTAL_QUESTION)
         reply.link == AssistantLink.Monthly && bank.isNotEmpty() -> listOf(NEXT_QUESTION, BANK_QUESTION, SAVE_QUESTION)
         reply.link == AssistantLink.AddExpense -> listOf(GUIDE_QUESTION, CHARGED_QUESTION)
@@ -98,6 +83,32 @@ fun AssistantContext.related(question: String, reply: Reply, topic: Topic?, demo
     return next.filterNot { it == question }.take(2)
 }
 
+/** 이어서 물을 질문 위에 적는 말. */
+val Topic?.relatedTitle get() = this?.let { "${it.label} 이어서 묻기" } ?: "관련 질문"
+
+/** 저장한 기록에서 계산한 답. 기록이 바뀌면 숫자가 달라질 수 있다. */
+val Reply.fromLedger get() = cards.isEmpty() && (plan != null || link != null && link !is AssistantLink.Guide &&
+    link != AssistantLink.Services && link != AssistantLink.AddExpense && (title + detail).any { it.isDigit() })
+
+/** 입력 화면이 있는 기록. 확인 표시와 삭제는 고칠 값이 없다. */
+val Entry.editable get() = this is Entry.Charge || this is Entry.Plan || this is Entry.Asset || this is Entry.Stop
+
+private val List<Card>.removes get() = all { it.entry is Entry.Remove }
+
+/** 확인 카드의 단추에 적는 말. */
+val List<Card>.confirmLabel get() = (if (size > 1) "${size}건 " else "") + if (removes) "지우기" else "기록하기"
+/** 저장한 뒤 단추가 있던 자리에 적는 말. */
+val List<Card>.savedLabel get() = if (removes) "지웠어요" else "기록했어요"
+
+/** 카드의 단추 대신 말로 확인했을 때의 답. [problem]은 저장하지 못한 까닭이다. */
+fun recordedReply(problem: String?) = if (problem == null) Reply("기록했어요", "잘못 적었으면 ‘되돌려줘’라고 말해 주세요.")
+    else Reply("기록하지 못했어요", problem)
+fun undoneReply(problem: String?) = if (problem == null) Reply("되돌렸어요", "기록하기 전 내용으로 돌아갔어요.")
+    else Reply("되돌리지 못했어요", problem)
+/** 확인을 기다리는 사이에 기록이 바뀌었다. */
+val expiredReply get() = Reply("다시 말해 주세요", "그 사이에 기록이 바뀌어 저장하지 않았어요.")
+const val UNDO_TOO_LATE = "그 뒤에 기록이 또 바뀌어 되돌리지 못했어요. 해당 화면에서 고쳐 주세요."
+
 /** 답 아래의 단추에 적는 말. */
 val AssistantLink.label get() = when (this) {
     is AssistantLink.Guide -> "해지 방법 보기"
@@ -108,7 +119,8 @@ val AssistantLink.label get() = when (this) {
     AssistantLink.AddExpense -> "정기지출 추가하기"
     is AssistantLink.CheckSchedule -> "점검 일정 열기"
     AssistantLink.BankPlans -> "입출금 일정 보기"
-    AssistantLink.Goals -> "목표 보기"
+    AssistantLink.Goals, is AssistantLink.Goal -> "목표 보기"
+    is AssistantLink.Suggestion -> "$title 열기"
     AssistantLink.Assets -> "자산 보기"
     AssistantLink.Compare -> "지난달과 비교 보기"
     AssistantLink.Subscriptions -> "구독 보기"

@@ -1,10 +1,10 @@
 package io.github.xkg4real.leap.concept
 
-import io.github.xkg4real.leap.assistant.AssetKind
+import io.github.xkg4real.leap.assistant.Entry
+import io.github.xkg4real.leap.assistant.Recorded
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import io.github.xkg4real.leap.automation.DetectionState
-import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.Contract
@@ -34,10 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
-import io.github.xkg4real.leap.followup.Stage
 import io.github.xkg4real.leap.followup.withBankPlan
 import io.github.xkg4real.leap.followup.withExpense
 import io.github.xkg4real.leap.followup.withHolding
@@ -50,6 +48,7 @@ import io.github.xkg4real.leap.followup.withTask
 import io.github.xkg4real.leap.followup.withSpace
 import io.github.xkg4real.leap.followup.withGoal
 import io.github.xkg4real.leap.followup.pausingIdea
+import io.github.xkg4real.leap.followup.recording
 import io.github.xkg4real.leap.followup.recordEvent
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -303,8 +302,8 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     }
 
     // Do not navigate, announce success or publish AI input before the atomic write completes.
-    private fun commit(next: ConceptUiState, event: String, done: () -> Unit) {
-        if (loading || saving || loadFailed) return
+    private fun commit(next: ConceptUiState, event: String, failed: () -> Unit = {}, done: () -> Unit) {
+        if (loading || saving || loadFailed) return failed()
         if (state.demo) {
             update(next, event)
             done()
@@ -328,12 +327,14 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                     saving = false
                     error = "다른 창에서 기록이 바뀌어 최신 내역을 불러왔어요. 확인 후 다시 시도해 주세요."
                     load()
+                    failed()
                     return@launch
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 error = "변경 사항을 저장하지 못했어요. 기기 잠금과 저장 공간을 확인해 주세요."
+                failed()
                 return@launch
             } finally {
                 saving = false
@@ -346,31 +347,50 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     fun saveSpace(space: CustomSpace, done: () -> Unit) {
         val next = edited { withSpace(space) } ?: return
-        commit(state.withPlans(next), "맞춤 공간 저장", done)
+        commit(state.withLedger(next), "맞춤 공간 저장", done = done)
     }
 
     fun deleteSpace(id: String, done: () -> Unit) =
-        commit(state.withPlans(state.ledger().withoutSpace(id)), "맞춤 공간 삭제", done)
+        commit(state.withLedger(state.ledger().withoutSpace(id)), "맞춤 공간 삭제", done = done)
 
     fun saveHolding(item: Holding, done: () -> Unit) {
         val next = edited { withHolding(item) } ?: return
-        commit(state.copy(holdings = next.holdings), "자산 저장", done)
+        commit(state.withLedger(next), "자산 저장", done = done)
+    }
+
+    /**
+     * 대화에서 확인받은 기록을 한 번에 저장한다. 예시에서는 예시 내역만 바뀐다.
+     * 되돌리기는 그 뒤에 다른 기록이 바뀌지 않았을 때만 된다. 나중에 적은 내용을 지우지 않기 위해서다.
+     */
+    fun record(entries: List<Entry>, done: (Recorded) -> Unit) {
+        val before = state
+        val after = try {
+            before.withLedger(before.ledger().recording(entries, before.today, before.reminders) { UUID.randomUUID().toString() })
+        } catch (e: LedgerProblem) {
+            return done(Recorded.Failed(e.message))
+        }
+        commit(after, "대화로 기록", failed = { done(Recorded.Failed("저장하지 못했어요. 잠시 뒤 다시 말해 주세요.")) }) {
+            done(Recorded.Done { result ->
+                if (state.ledger() != after.ledger() || state.demo != before.demo || state.currentMonth != before.currentMonth) result(false)
+                else commit(state.withLedger(before.ledger()), "대화 기록 되돌리기", failed = { result(false) }) { result(true) }
+            })
+        }
     }
 
     fun deleteHolding(id: String, done: () -> Unit) =
-        commit(state.copy(holdings = state.holdings.filterNot { it.id == id }), "자산 삭제", done)
+        commit(state.copy(holdings = state.holdings.filterNot { it.id == id }), "자산 삭제", done = done)
 
     fun saveTask(task: CheckTask, savePlan: Boolean = false, done: () -> Unit) {
         val next = edited { withTask(task, savePlan, state.today, UUID.randomUUID().toString()) } ?: return
-        commit(state.withPlans(next), if (savePlan) "점검과 자금 계획 저장" else "점검 저장", done)
+        commit(state.withLedger(next), if (savePlan) "점검과 자금 계획 저장" else "점검 저장", done = done)
     }
 
     fun deleteTask(id: String, done: () -> Unit) =
-        commit(state.withPlans(state.ledger().withoutTask(id)), "점검 취소", done)
+        commit(state.withLedger(state.ledger().withoutTask(id)), "점검 취소", done = done)
 
     fun pauseIdea(key: String?, done: () -> Unit) =
-        commit(state.copy(ideaPauses = state.ledger().pausingIdea(key, state.today).ideaPauses),
-            if (key == null) "제안 다시 보기" else "제안 내일까지 보류", done)
+        commit(state.withLedger(state.ledger().pausingIdea(key, state.today)),
+            if (key == null) "제안 다시 보기" else "제안 내일까지 보류", done = done)
 
     fun saveGoal(goal: Goal, done: (undo: () -> Unit) -> Unit) {
         changeGoals(edited { withGoal(goal, state.currentMonth) } ?: return, "목표 저장", done)
@@ -381,7 +401,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     private fun changeGoals(next: Ledger, event: String, done: (undo: () -> Unit) -> Unit) {
         val before = state
-        val after = before.withPlans(next)
+        val after = before.withLedger(next)
         commit(after, event) {
             done {
                 // Discard stale snackbar actions after a reload, another write or a demo switch.
@@ -393,7 +413,8 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         }
     }
 
-    private fun ConceptUiState.withPlans(next: Ledger) = copy(bankPlans = next.bankPlans, goals = next.goals, tasks = next.tasks, spaces = next.spaces)
+    private fun ConceptUiState.withLedger(next: Ledger) = copy(records = next.records, expenses = next.expenses, bankPlans = next.bankPlans,
+        goals = next.goals, tasks = next.tasks, spaces = next.spaces, ideaPauses = next.ideaPauses, holdings = next.holdings)
 
     fun saveBankPlan(plan: BankPlan, done: () -> Unit) {
         if (plan.eventId != null && state.bankPlans.none { it.id == plan.id && it.eventId == plan.eventId }) {
@@ -403,17 +424,17 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                 return
             }
         }
-        commit(state.withPlans(state.ledger().withBankPlan(plan, state.currentMonth)), "입출금 일정 저장", done)
+        commit(state.withLedger(state.ledger().withBankPlan(plan, state.currentMonth)), "입출금 일정 저장", done = done)
     }
 
     fun deleteBankPlan(id: String, done: () -> Unit) {
-        commit(state.withPlans(state.ledger().withoutBankPlan(id, state.currentMonth)), "입출금 일정 삭제", done)
+        commit(state.withLedger(state.ledger().withoutBankPlan(id, state.currentMonth)), "입출금 일정 삭제", done = done)
     }
 
     fun saveExpense(expense: Expense, done: () -> Unit) {
         if (state.demo && state.scenario != Scenario.DETECTION) return
         val next = edited { withExpense(expense) } ?: return
-        commit(state.copy(expenses = next.expenses), "${expense.title} 정기지출 저장", done)
+        commit(state.withLedger(next), "${expense.title} 정기지출 저장", done = done)
     }
 
     /** Later charges under [shop] belong to this item. A shop name is linked to one item only. */
@@ -428,13 +449,13 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             val others = it.aliases.filterNot { alias -> sameShop(alias, shop) }.toSet()
             it.copy(aliases = if (it.id == id) others + shop else others)
         }
-        commit(state.copy(expenses = expenses), "${item.title} 결제처 연결", done)
+        commit(state.copy(expenses = expenses), "${item.title} 결제처 연결", done = done)
     }
 
     fun deleteExpense(id: String, done: () -> Unit) {
         if (state.demo) return
         val item = state.expenses.find { it.id == id } ?: return
-        commit(state.copy(expenses = state.expenses - item), "${item.title} 정기지출 삭제", done)
+        commit(state.copy(expenses = state.expenses - item), "${item.title} 정기지출 삭제", done = done)
     }
 
     fun track() {
@@ -469,13 +490,13 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         if (saving || loading || loadFailed) return false
         val next = try { state.ledger().withRecord(record) } catch (_: LedgerProblem) { return false }
         val previous = state.records.find { it.id == record.id }
-        commit(state.copy(records = next.records), recordEvent(previous, record), done)
+        commit(state.withLedger(next), recordEvent(previous, record), done = done)
         return true
     }
 
     fun delete(id: String, done: () -> Unit = {}) {
         val item = state.records.find { it.id == id } ?: return
-        commit(state.copy(records = state.records - item), "${item.service.name} 기록 삭제", done)
+        commit(state.copy(records = state.records - item), "${item.service.name} 기록 삭제", done = done)
     }
 
     fun setMode(mode: DisplayMode) {

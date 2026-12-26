@@ -142,9 +142,7 @@ internal fun SpaceDetail(c: Concept) {
         Gap(12)
         Note(space.basis(state, state.today))
         Gap(8)
-        LineItem("AI에게 묻기", "${space.title} 공간에서만 답변", icon = "chat", accent = true) {
-            c.open(Page.ASSISTANT, space.key)
-        }
+        LineItem("AI에게 묻기", space.prompt, icon = "chat", accent = true) { c.open(Page.ASSISTANT) }
     }
     if (metric) Gap(12)
     Panel(top = 8, bottom = 8) {

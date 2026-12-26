@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.followup
 
+import io.github.xkg4real.leap.assistant.won
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.CustomSpace
@@ -8,6 +9,7 @@ import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.MAX_EXPENSES
 import io.github.xkg4real.leap.concept.MAX_HOLDINGS
+import io.github.xkg4real.leap.concept.MAX_PRICE
 import io.github.xkg4real.leap.concept.linkedSpace
 import io.github.xkg4real.leap.concept.planSnapshot
 import io.github.xkg4real.leap.concept.targetSpaceTitle
@@ -22,6 +24,7 @@ fun Ledger.withExpense(expense: Expense): Ledger {
     // Two rows with the same name cannot be told apart in a total, a reminder or an answer.
     if (others.any { it.title == expense.title }) throw LedgerProblem("같은 이름의 정기지출이 있어요. 구분할 이름을 붙여 주세요.")
     if (others.size >= MAX_EXPENSES) throw LedgerProblem("정기지출은 ${MAX_EXPENSES}건까지 등록할 수 있어요.")
+    if (expense.amount !in 0..MAX_PRICE) throw LedgerProblem("금액은 ${won(MAX_PRICE)}까지 적을 수 있어요.")
     return copy(expenses = (others + expense).sortedBy { it.day })
 }
 
@@ -47,7 +50,7 @@ fun Ledger.withBankPlan(plan: BankPlan, month: YearMonth) =
 
 fun Ledger.withoutBankPlan(id: String, month: YearMonth) = withPlans(bankPlans.filterNot { it.id == id }, month)
 
-private fun Ledger.withPlans(plans: List<BankPlan>, month: YearMonth): Ledger {
+internal fun Ledger.withPlans(plans: List<BankPlan>, month: YearMonth): Ledger {
     val kept = plans.mapTo(mutableSetOf()) { it.id }
     return copy(bankPlans = plans, goals = goals.map { it.reconcile(month, plans) },
         spaces = spaces.map { it.copy(planIds = it.planIds.intersect(kept)) })
@@ -61,7 +64,7 @@ fun Ledger.withRecord(record: FollowUp): Ledger {
         it.id != record.id && it.serviceId == record.serviceId && it.channel == record.channel &&
             it.requestedDay == record.requestedDay && it.dueDay == record.dueDay
     }
-    if (same >= accounts) throw LedgerProblem("같은 서비스와 결제처에 같은 날짜로 남긴 기록이 있어요.")
+    if (same >= accounts) throw LedgerProblem("같은 서비스와 결제처에 같은 날짜로 남긴 해지 기록이 있어요.")
     return copy(records = if (records.none { it.id == record.id }) listOf(record) + records
         else records.map { if (it.id == record.id) record else it })
 }

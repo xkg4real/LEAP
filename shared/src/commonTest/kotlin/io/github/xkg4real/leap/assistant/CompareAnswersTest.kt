@@ -106,11 +106,12 @@ class CompareAnswersTest {
 
     @Test fun lastMonthIsNotAnsweredForAnotherSubjectOrPeriod() {
         for (text in listOf("지난달 배달비 얼마였지", "지지난달 구독료 얼마였지", "저저번달 고정비 얼마였어", "작년 구독료 얼마였어", "지난달 편의점에서 얼마 썼어",
-            "지난달 월급 얼마였지", "지난달 어디에 가장 많이 썼지", "지난달 분류별로 얼마 썼어", "지난달 구독 해지한 거 있어?", "지난달 넷플릭스랑 티빙 얼마였어")) {
+            "지난달 월급 얼마였지", "지난달 분류별로 얼마 썼어", "지난달 구독 해지한 거 있어?", "지난달 넷플릭스랑 티빙 얼마였어")) {
             val asked = CompareQuestion.read(text, IntentModel.serviceAliases.values.flatten() + CompareQuestion.spoken.keys, today)
             assertTrue(asked == null || asked == Comparison.Unclear, "$text $asked")
             assertFalse(ask(text).title.contains("11월"), text)
         }
+        assertEquals("11월에는 푸른서점에 가장 많이 썼어요", ask("지난달 어디에 가장 많이 썼지").title)
         // 감지 내역을 묻는 말은 지금처럼 감지 내역에서 답한다.
         assertEquals("해당하는 감지 내역이 없어요", ask("저번달 중복 결제 있었어?").title)
     }

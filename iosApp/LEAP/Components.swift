@@ -202,7 +202,7 @@ struct BarActions: ToolbarContent {
             }
         } else if asks {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { router.open(.assistant(scope: "")) } label: {
+                Button { router.open(.assistant) } label: {
                     HStack(spacing: 5) {
                         Symbol(.chat, 18, Palette.blue)
                         Text("AI에게 묻기").textStyle(.note, Palette.blue)

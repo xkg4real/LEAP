@@ -10,7 +10,7 @@ struct AssetSheet: View {
     }
 }
 
-private struct AssetForm: View {
+struct AssetForm: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @State private var draft: AssetDraft

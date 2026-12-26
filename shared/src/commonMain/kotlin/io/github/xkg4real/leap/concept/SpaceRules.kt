@@ -10,11 +10,15 @@ import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.LedgerView
 
 /** 앱이 처음부터 보여 주는 네 공간. [preset]은 이 공간에서 새로 만드는 일정의 종류다. */
-enum class Space(val key: String, val title: String, val icon: String, val preset: BankKind?) {
-    EXPENSE("expense", "정기지출", "receipt", null),
-    BANK("bank", "수입·이체", "income", BankKind.SALARY),
-    SAVINGS("savings", "예·적금", "savings", BankKind.SAVINGS),
-    ASSET("asset", "자산", "bank", BankKind.CMA);
+enum class Space(
+    val key: String, val title: String, val icon: String, val preset: BankKind?,
+    /** 대화에 묻거나 적을 말의 예. */
+    val prompt: String,
+) {
+    EXPENSE("expense", "정기지출", "receipt", null, "이번 달 정기지출 얼마야?"),
+    BANK("bank", "수입·이체", "income", BankKind.SALARY, "월급 300만원 25일"),
+    SAVINGS("savings", "예·적금", "savings", BankKind.SAVINGS, "적금 납입일 알려줘"),
+    ASSET("asset", "자산", "bank", BankKind.CMA, "예금 500만원 있어");
 
     fun plans(book: LedgerView): List<BankPlan> = book.bankPlans.filter {
         when (it.kind) {

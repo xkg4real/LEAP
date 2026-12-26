@@ -40,9 +40,9 @@ class PlanInputsTest {
     @Test
     fun editingAGoalKeepsWhenItStarted() {
         val old = Goal("g", "여행", GoalKind.SAVINGS, 100, month.minusMonths(6), month.plusMonths(2))
-        assertEquals("3", GoalInput.shownMonths(old, month))
+        assertEquals("3", GoalInput.shownMonths(old.deadline, month))
         assertEquals("12", GoalInput.shownMonths(null, month))
-        assertEquals("0", GoalInput.shownMonths(old, month.plusMonths(9)))
+        assertEquals("0", GoalInput.shownMonths(old.deadline, month.plusMonths(9)))
         assertEquals(old, goal(amount = "100", months = "3", existing = old).goal("other", emptySet()))
         // 시작한 때부터 120개월까지만 늘릴 수 있다.
         assertEquals("1~114개월로 입력하세요.", goal(months = "115", existing = old).monthsProblem)

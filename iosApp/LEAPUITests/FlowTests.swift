@@ -65,7 +65,7 @@ final class FlowTests: XCTestCase {
     func testEveryTabOpensItsScreen() {
         launch("-sample")
         for (tab, title) in [
-            ("공간", "나의 공간"), ("LEAP AI", "무엇이 궁금하세요?"), ("목표", "나의 목표"), ("내 정보", "내 정보와 설정"), ("오늘", "이번 달 정기지출"),
+            ("공간", "나의 공간"), ("LEAP AI", "묻거나, 말로 기록하세요"), ("목표", "나의 목표"), ("내 정보", "내 정보와 설정"), ("오늘", "이번 달 정기지출"),
         ] {
             select(tab)
             expect(title)
@@ -153,7 +153,7 @@ final class FlowTests: XCTestCase {
 
     func testAskingAQuestion() {
         launch("-sample", "-screen", "assistant")
-        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "질문")).firstMatch
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "묻거나")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         field.tap()
         field.typeText("넷플릭스 해지 방법 알려줘")
@@ -163,7 +163,36 @@ final class FlowTests: XCTestCase {
         expect("어디에서 결제했나요?")
         tap("닫기")
         tap("대화 지우기")
-        expect("무엇이 궁금하세요?")
+        expect("묻거나, 말로 기록하세요")
+    }
+
+    /// 대화에서 결제처를 말했으면 그 순서를 바로 열고, 거기서 해지 기록으로 이어진다.
+    func testOpeningTheGuideOfAChannel() {
+        launch("-empty", "-screen", "assistant")
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "묻거나")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText("챗GPT 해지하고 싶어")
+        tap("보내기")
+        tap("App Store에서 결제했어")
+        tap("해지 방법 보기")
+        expect("해지 신청 기록하기")
+    }
+
+    /// 말한 내용은 확인을 눌러야 저장하고, 같은 자리에서 되돌린다.
+    func testRecordingByChat() {
+        launch("-empty", "-screen", "assistant")
+        tap("넷플릭스 17,000원 매달 5일")
+        tap("보내기")
+        expect("이렇게 기록할까요?")
+        shot("flow-record")
+        tap("기록하기")
+        tap("되돌리기")
+        expect("되돌렸어요")
+        // 다른 탭을 다녀와도 대화는 남는다.
+        select("오늘")
+        select("LEAP AI")
+        expect("되돌렸어요")
     }
 
     func testMakingAGoalAndACheck() {

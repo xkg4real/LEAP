@@ -1,59 +1,70 @@
 import SwiftUI
 
-/// LEAP AI와의 대화. 답은 이 아이폰 안에서만 만들고, 화면을 옮기면 비운다.
+/// LEAP AI와의 대화. 답은 이 아이폰 안에서만 만든다. 어디에서 열어도 같은 대화를 이어서 보여 준다.
 struct AssistantView: View {
+    /// 열면서 자금 계획을 묻는다.
+    var asksPlan = false
+
+    @Environment(Conversation.self) private var conversation
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(Reminders.self) private var reminders
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var conversation: Conversation
-    /// 이 화면의 자리. 탭의 첫 화면이면 `nil`이다.
-    private let screen: Screen?
+    /// 다른 탭에 같은 대화가 열려 있어도 보고 있는 화면에서만 소리 내어 알린다.
+    @State private var isVisible = false
+    @State private var hasAsked = false
     @FocusState private var isAsking: Bool
 
-    /// `scope`는 답할 범위다. 탭의 첫 화면이면 `nil`이다.
-    init(scope: String?) {
-        screen = scope.map { .assistant(scope: $0) }
-        _conversation = State(initialValue: Conversation(scope: scope ?? ""))
-    }
-
     var body: some View {
-        VStack(spacing: 0) {
-            // 아주 큰 글자에서는 대화가 보일 자리를 남기려고 대화와 함께 밀려 올라가게 한다.
-            if !typeSize.isAccessibilitySize { scopeLine.padding(.horizontal, 20) }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 20) {
-                        if typeSize.isAccessibilitySize { scopeLine }
-                        promise
-                        if conversation.turns.isEmpty, let welcome = conversation.welcome { WelcomeView(welcome: welcome, ask: ask) }
-                        ForEach(conversation.turns) { turn in
-                            TurnView(turn: turn, conversation: conversation, ask: ask) {
-                                conversation.edit(turn)
-                                isAsking = true
-                            }
-                            .id(turn.id)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 20) {
+                    promise
+                    if conversation.turns.isEmpty, let welcome = conversation.welcome {
+                        WelcomeView(welcome: welcome, ask: ask) {
+                            conversation.question = $0
+                            isAsking = true
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: 600)
-                    .frame(maxWidth: .infinity)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                // 처음 화면은 가운데에, 짧은 답은 입력란 가까이에 놓는다. 넘치면 맨 위부터 보여 준다.
-                .defaultScrollAnchor(conversation.turns.isEmpty ? UnitPoint.center : UnitPoint.bottom, for: .alignment)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    VStack(spacing: 0) {
-                        SnackBar()
-                        field
+                    ForEach(conversation.turns) { turn in
+                        TurnView(turn: turn, ask: ask) {
+                            conversation.edit(turn)
+                            isAsking = true
+                        }
+                        .id(turn.id)
                     }
                 }
-                .onChange(of: conversation.turns.last?.id) {
-                    guard let turn = conversation.turns.last else { return }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            // 처음 화면은 가운데에, 짧은 답은 입력란 가까이에 놓는다. 넘치면 맨 위부터 보여 준다.
+            .defaultScrollAnchor(conversation.turns.isEmpty ? UnitPoint.center : UnitPoint.bottom, for: .alignment)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    SnackBar()
+                    field
+                }
+            }
+            .onAppear {
+                // 이어서 볼 때는 마지막에 나눈 말부터 보여 준다.
+                if !isVisible, let last = conversation.turns.last { proxy.scrollTo(last.id, anchor: .top) }
+                isVisible = true
+                start()
+            }
+            .onChange(of: conversation.turns) { old, turns in
+                guard isVisible, let turn = turns.last else { return }
+                if turn.id != old.last?.id {
                     // 답이 길어도 질문부터 읽을 수 있게 질문을 맨 위에 맞춘다.
                     withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(turn.id, anchor: .top) }
-                    AccessibilityNotification.Announcement(turn.spoken).post()
+                    announce(turn.spoken)
+                } else {
+                    // 새 답이 같은 내용을 말할 때는 카드의 말까지 겹쳐 읽지 않는다.
+                    let before = Dictionary(uniqueKeysWithValues: old.map { ($0.id, $0.recordStatus) })
+                    announce(turns.filter { before[$0.id] != $0.recordStatus }.compactMap(\.recordStatus).last)
                 }
             }
         }
@@ -67,42 +78,11 @@ struct AssistantView: View {
                 }
             }
         }
-        .onAppear(perform: start)
-        .onDisappear { conversation.leave() }
-        .onChange(of: router.sheet) { _, sheet in
-            if sheet == nil, router[path: router.tab].last == screen { conversation.stay() }
-        }
+        .onDisappear { isVisible = false }
         .task { await conversation.inspect() }
         .onChange(of: model.book) { conversation.refresh(model) }
         .onChange(of: model.today) { conversation.refresh(model) }
-        .onChange(of: conversation.problem) { _, problem in
-            if let problem { AccessibilityNotification.Announcement(problem).post() }
-        }
-    }
-
-    /// 지금 답하는 범위. 공간이나 목표로 좁혔으면 눌러서 모든 기록으로 넓힌다.
-    private var scopeLine: some View {
-        Group {
-            if conversation.isScoped {
-                Button { conversation.release(model) } label: {
-                    HStack(spacing: 10) {
-                        Text(conversation.label)
-                            .textStyle(.label, Palette.onSky)
-                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                            .multilineTextAlignment(.leading)
-                        Text("×").textStyle(.heading, Palette.onSky)
-                    }
-                    .padding(.horizontal, 20)
-                    .frame(minHeight: 48)
-                    .background(Palette.sky, in: .rect(cornerRadius: 24))
-                }
-                .buttonStyle(.press)
-                .accessibilityLabel("\(conversation.label) 해제하고 전체 재정 보기")
-            } else {
-                Text(conversation.label).textStyle(.label, Palette.muted)
-            }
-        }
-        .padding(.bottom, 8)
+        .onChange(of: conversation.problem) { _, problem in announce(problem) }
     }
 
     /// 답을 어디에서 만드는지. 대화를 시작하기 전에는 계산을 점검한 결과도 알린다.
@@ -123,13 +103,14 @@ struct AssistantView: View {
     }
 
     private var field: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        @Bindable var conversation = conversation
+        return VStack(alignment: .leading, spacing: 8) {
             if let problem = conversation.problem { FieldNote(problem: problem).padding(.horizontal, 8) }
             HStack(alignment: .bottom, spacing: 8) {
                 // 아주 큰 글자에서는 짧게 적어 잘리지 않게 한다.
                 TextField(
                     "질문", text: $conversation.question,
-                    prompt: Text(typeSize.isAccessibilitySize ? "질문 입력" : "질문을 입력하세요").foregroundStyle(Palette.muted), axis: .vertical
+                    prompt: Text(typeSize.isAccessibilitySize ? "내용 입력" : "묻거나 기록할 내용을 적어 주세요").foregroundStyle(Palette.muted), axis: .vertical
                 )
                 .typeface(.body)
                 .lineLimit(1...4)
@@ -138,7 +119,8 @@ struct AssistantView: View {
                 .focused($isAsking)
                 .accessibilityLabel("질문 입력")
                 .onChange(of: conversation.question) { old, text in
-                    guard text.contains(where: \.isNewline) else { return }
+                    // 다른 탭에 열려 있는 같은 대화가 한 번 더 보내지 않게 한다.
+                    guard isVisible, text.contains(where: \.isNewline) else { return }
                     // 여러 줄 입력란은 보내기 키를 줄바꿈으로 넣는다. 붙여 넣은 글의 줄바꿈은 빈칸으로 바꾸기만 한다.
                     let isSending = text.utf16.count == old.utf16.count + 1
                     conversation.question = isSending ? old : text.split(whereSeparator: \.isNewline).joined(separator: " ")
@@ -168,8 +150,16 @@ struct AssistantView: View {
         .background { BottomFade() }
     }
 
+    private func announce(_ text: String?) {
+        if isVisible, let text { AccessibilityNotification.Announcement(text).post() }
+    }
+
     private func start() {
-        conversation.start(model)
+        conversation.refresh(model)
+        if asksPlan, !hasAsked {
+            hasAsked = true
+            Task { await conversation.askPlan(model) }
+        }
         #if DEBUG
         if let question = DebugStart.firstQuestion {
             DebugStart.firstQuestion = nil
@@ -184,53 +174,104 @@ struct AssistantView: View {
 
     private func ask(_ question: String) {
         isAsking = false
-        conversation.ask(question, model)
+        Task { await conversation.ask(question, model, reminds: reminders.isOn(model)) }
     }
 }
 
 private struct WelcomeView: View {
     let welcome: Conversation.Welcome
     let ask: (String) -> Void
+    /// 예시 금액을 그대로 기록하지 않게 보내지 않고 입력란에만 넣는다.
+    let fill: (String) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var showsAll = false
 
     var body: some View {
-        // 아주 큰 글자에서는 그림을 빼고 질문을 넓게 적는다.
-        let hasSymbol = !typeSize.isAccessibilitySize
-        VStack(spacing: 0) {
-            Text(welcome.headline).textStyle(.title, Palette.blue)
-            if !welcome.asks.isEmpty { Text("무엇이 궁금하세요?").textStyle(.title) }
+        Text(welcome.headline)
+            .textStyle(.title)
+            .multilineTextAlignment(.center)
+            .accessibilityAddTraits(.isHeader)
+        if !welcome.examples.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("이렇게 말하면 확인한 뒤 기록해요").textStyle(.label, Palette.muted).padding(.horizontal, 4)
+                Pills(texts: welcome.examples, isStrong: true, hint: "입력란에 넣기", action: fill)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
         if !welcome.asks.isEmpty {
-            Suggestions(title: welcome.title) {
+            Suggestions(title: "추천 질문") {
+                let shown = showsAll ? welcome.asks : Array(welcome.asks.prefix(Conversation.shownAsks))
                 VStack(spacing: 0) {
-                    ForEach(Array(welcome.asks.enumerated()), id: \.element.question) { index, item in
+                    ForEach(Array(shown.enumerated()), id: \.element.question) { index, item in
                         if index > 0 { Rule().padding(.leading, hasSymbol ? 52 : 18).padding(.trailing, 18) }
-                        Button { ask(item.question) } label: {
-                            HStack(spacing: 12) {
-                                if hasSymbol { AskSymbol(mark: item.mark) }
-                                Text(item.question)
-                                    .textStyle(.body)
-                                    .multilineTextAlignment(.leading)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                Symbol(.next, 17, Palette.blue)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .frame(minHeight: 56)
+                        row(item)
+                    }
+                    if shown.count < welcome.asks.count {
+                        Button { showsAll = true } label: {
+                            Text("질문 \(welcome.asks.count - shown.count)개 더 보기").frame(maxWidth: .infinity, minHeight: 48)
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.textAction)
                     }
                 }
                 .background { CardSurface() }
             }
         }
-        Text("대화 내용은 저장하지 않아요. 화면을 옮기면 비워져요.\n계좌번호나 카드번호는 입력하지 마세요.")
+        Text("대화는 저장하지 않아요. 앱을 닫으면 사라져요.\n계좌번호나 카드번호는 입력하지 마세요.")
             .textStyle(.caption, Palette.muted)
             .multilineTextAlignment(.center)
+    }
+
+    /// 아주 큰 글자에서는 그림을 빼고 질문을 넓게 적는다.
+    private var hasSymbol: Bool { !typeSize.isAccessibilitySize }
+
+    private func row(_ item: Conversation.Ask) -> some View {
+        Button { ask(item.question) } label: {
+            HStack(spacing: 12) {
+                if hasSymbol { AskSymbol(mark: item.mark) }
+                Text(item.question)
+                    .textStyle(.body)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Symbol(.next, 17, Palette.blue)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(minHeight: 56)
+        }
+        .buttonStyle(.press)
+    }
+}
+
+/// 눌러서 바로 보내거나 입력란에 넣는 말. 한 줄에 다 들어가지 않으면 아래로 쌓는다.
+private struct Pills: View {
+    let texts: [String]
+    /// 권하는 질문보다 먼저 눈에 띄게 한다.
+    var isStrong = false
+    var hint = ""
+    let action: (String) -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { pills }
+            VStack(alignment: .leading, spacing: 8) { pills }
+        }
+    }
+
+    private var pills: some View {
+        ForEach(texts, id: \.self) { text in
+            Button { action(text) } label: {
+                Text(text)
+                    .textStyle(.label, isStrong ? Palette.onSky : Palette.ink)
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 44)
+                    .background(isStrong ? Palette.sky : Palette.wash, in: .rect(cornerRadius: 22))
+            }
+            .buttonStyle(.press)
+            .accessibilityHint(hint)
+        }
     }
 }
 
@@ -267,26 +308,36 @@ private struct Suggestions<Content: View>: View {
 /// 질문 하나와 그 답.
 private struct TurnView: View {
     let turn: Conversation.Turn
-    let conversation: Conversation
     let ask: (String) -> Void
     let edit: @MainActor () -> Void
 
+    @Environment(Conversation.self) private var conversation
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(Reminders.self) private var reminders
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isShown = false
 
     var body: some View {
         // 새 질문을 적는 동안에는 다른 질문을 권하거나 앞의 질문을 불러오지 않는다.
-        let isIdle = conversation.question.isEmpty
+        let isIdle = conversation.question.isEmpty && !conversation.isSaving
+        let isLatest = turn.id == conversation.turns.last?.id
         VStack(alignment: .leading, spacing: 18) {
             question(canEdit: isIdle)
-            answer
-                .opacity(isShown ? 1 : 0)
-                .offset(y: isShown || reduceMotion ? 0 : 6)
-                .onAppear { withAnimation(.easeOut(duration: 0.18)) { isShown = true } }
-            if isIdle, turn.id == conversation.turns.last?.id, turn.draft == nil, !turn.related.isEmpty { related }
+            VStack(alignment: .leading, spacing: 18) {
+                if let readAs = turn.readAs { Note("‘\(readAs)’로 읽었어요.") }
+                if turn.isStale, turn.isFromLedger { stale(canAsk: isLatest && isIdle) }
+                answer
+                if let record = turn.record { RecordPanel(turn: turn, record: record, again: again) }
+                if isLatest, !turn.choices.isEmpty { Pills(texts: turn.choices, isStrong: true, action: ask) }
+            }
+            .opacity(isShown ? 1 : 0)
+            .offset(y: isShown || reduceMotion ? 0 : 6)
+            .onAppear { withAnimation(.easeOut(duration: 0.18)) { isShown = true } }
+            if isIdle, isLatest, !turn.related.isEmpty {
+                Suggestions(title: turn.relatedTitle) { Pills(texts: turn.related, action: ask) }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -311,6 +362,18 @@ private struct TurnView: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
+    /// 앞의 답은 지우지 않고, 그때의 기록으로 계산했다고 알린다.
+    private func stale(canAsk: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Note("이 답 뒤에 기록이 바뀌었어요.")
+            if canAsk { Button("다시 물어보기", action: again).buttonStyle(.textAction) }
+        }
+    }
+
+    private func again() {
+        Task { await conversation.askAgain(turn, model, reminds: reminders.isOn(model)) }
+    }
+
     private var answer: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(turn.title)
@@ -319,11 +382,13 @@ private struct TurnView: View {
                 .textSelection(.enabled)
             // 자금 계획은 카드에 갈 곳이 있어 화면을 여는 단추를 따로 두지 않는다.
             if let plan = turn.plan {
-                PlanCard(plan: plan, limits: turn.detail) { conversation.keepTopic() }
+                PlanCard(plan: plan, limits: turn.detail)
             } else {
-                Text(turn.detail)
-                    .textStyle(.body, Palette.muted)
-                    .textSelection(.enabled)
+                if !turn.detail.isEmpty {
+                    Text(turn.detail)
+                        .textStyle(.body, Palette.muted)
+                        .textSelection(.enabled)
+                }
                 if let draft = turn.draft { DraftCard(draft: draft) }
                 if let action = turn.action { link(action) }
             }
@@ -331,10 +396,7 @@ private struct TurnView: View {
     }
 
     private func link(_ action: Conversation.Action) -> some View {
-        Button {
-            conversation.keepTopic()
-            router.open(action, model.book)
-        } label: {
+        Button { open(action) } label: {
             HStack {
                 Text(turn.actionTitle).textStyle(.item, Palette.blue).frame(maxWidth: .infinity, alignment: .leading)
                 Symbol(.next, 18, Palette.blue)
@@ -350,28 +412,86 @@ private struct TurnView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var related: some View {
-        Suggestions(title: turn.relatedTitle) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { pills }
-                VStack(alignment: .leading, spacing: 8) { pills }
+    private func open(_ action: Conversation.Action) {
+        // 자금 계획도 이 대화에서 답하므로 화면을 새로 열지 않고 바로 묻는다.
+        if case .idea(let key) = action, model.book.board.ideas.first(where: { $0.id == key })?.target == .screen(.openPlan) {
+            Task { await conversation.askPlan(model) }
+        } else {
+            router.open(action, model.book)
+        }
+    }
+}
+
+/// 말한 내용을 저장하기 전에 보여 주는 카드. 저장한 뒤에는 같은 자리에서 되돌릴 수 있다.
+private struct RecordPanel: View {
+    let turn: Conversation.Turn
+    let record: Conversation.RecordCard
+    let again: @MainActor () -> Void
+
+    @Environment(Conversation.self) private var conversation
+    @Environment(LedgerModel.self) private var model
+    @Environment(Router.self) private var router
+    @Environment(Reminders.self) private var reminders
+
+    var body: some View {
+        Panel {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(record.items) { item in
+                    if item.id > 0 { Rule() }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(item.title).textStyle(.item)
+                        ForEach(item.rows) { ValueRow(title: $0.title, value: $0.value) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                status
             }
         }
     }
 
-    private var pills: some View {
-        ForEach(turn.related, id: \.self) { question in
-            Button { ask(question) } label: {
-                Text(question)
-                    .textStyle(.label)
-                    .multilineTextAlignment(.leading)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .frame(minHeight: 44)
-                    .background(Palette.wash, in: .rect(cornerRadius: 22))
+    @ViewBuilder
+    private var status: some View {
+        if let status = turn.recordStatus { Text(status).textStyle(.body, tone) }
+        switch record.state {
+        case .waiting where !turn.isStale:
+            Button(record.confirmTitle) {
+                Task { await conversation.record(turn.id, model, reminds: reminders.isOn(model)) }
             }
-            .buttonStyle(.press)
+            .buttonStyle(.primary)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    decline
+                    Spacer(minLength: 0)
+                    fix
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    decline
+                    fix
+                }
+            }
+            .buttonStyle(.textAction)
+        case .waiting, .failed:
+            Button("다시 읽기", action: again).buttonStyle(.secondary)
+        case .saved where record.canUndo:
+            Button("되돌리기") { Task { await conversation.undo(turn.id, model) } }.buttonStyle(.textAction)
+        default:
+            EmptyView()
         }
+    }
+
+    private var tone: Color {
+        switch record.state {
+        case .failed: Palette.danger
+        case .saved: record.problem == nil ? Palette.mint : Palette.ink
+        default: Palette.muted
+        }
+    }
+
+    private var decline: some View { Button("안 할래요") { conversation.decline(turn.id) } }
+
+    @ViewBuilder
+    private var fix: some View {
+        if let form = record.form { Button("화면에서 고치기") { router.sheet = .spoken(form) } }
     }
 }
 
@@ -380,8 +500,6 @@ private struct PlanCard: View {
     let plan: PlanValues
     /// 계산에 넣지 않은 것.
     let limits: String
-    /// 다른 화면을 열기 전에 부른다.
-    let willOpen: () -> Void
 
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
@@ -396,11 +514,7 @@ private struct PlanCard: View {
                 }
                 amount(plan.leftTitle, plan.left, .amount, plan.isShort ? Palette.danger : Palette.ink)
                 Note(limits)
-                Button(model.book.goals.planLabel) {
-                    willOpen()
-                    router.openPlanGoal(model.book)
-                }
-                .buttonStyle(.primary)
+                Button(model.book.goals.planLabel) { router.openPlanGoal(model.book) }.buttonStyle(.primary)
                 Button(isOpen ? "계산 근거 접기" : "계산 근거 보기") { isOpen.toggle() }
                     .buttonStyle(.secondary)
                 if isOpen {
@@ -412,11 +526,7 @@ private struct PlanCard: View {
                         }
                     }
                 }
-                Button("공간에 계산 저장") {
-                    willOpen()
-                    router.sheet = .savePlan(.any)
-                }
-                .buttonStyle(.textAction)
+                Button("공간에 계산 저장") { router.sheet = .savePlan(.any) }.buttonStyle(.textAction)
             }
         }
     }
@@ -521,11 +631,27 @@ extension PlanValues {
 }
 
 extension Conversation.Turn {
+    /// 확인 카드에서 단추 대신 적는 말. 바뀌면 소리로도 알린다.
+    fileprivate var recordStatus: String? {
+        guard let record else { return nil }
+        return switch record.state {
+        case .waiting: isStale ? "그 사이에 기록이 바뀌었어요." : nil
+        case .saving: "저장하고 있어요"
+        case .saved: record.problem ?? record.savedTitle
+        case .undone: "되돌렸어요"
+        case .declined: "기록하지 않았어요"
+        case .replaced: "아래에서 고친 내용을 확인해 주세요"
+        case .failed: record.problem
+        }
+    }
+
     /// 답이 나왔을 때 소리로 알릴 말.
     fileprivate var spoken: String {
         let amounts = plan.map { plan in
             [plan.reserved.map { "적금·CMA에 배정한 금액 \($0)" }, "\(plan.leftTitle) \(plan.left)"].compactMap(\.self)
         } ?? []
-        return ([title] + amounts + [detail]).joined(separator: ". ")
+        // 저장하기 전에 무엇을 적는지 모두 들을 수 있게 한다.
+        let entries = record?.items.flatMap { item in [item.title] + item.rows.map { "\($0.title) \($0.value)" } } ?? []
+        return ([title] + amounts + [detail] + entries).filter { !$0.isEmpty }.joined(separator: ". ")
     }
 }

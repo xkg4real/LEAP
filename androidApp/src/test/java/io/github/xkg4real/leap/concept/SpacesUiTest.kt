@@ -2,7 +2,11 @@ package io.github.xkg4real.leap.concept
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.automation.BankKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -41,65 +45,52 @@ class SpacesUiTest {
         rule.waitForIdle()
     }
 
-    private fun openChat(space: String) {
-        click(hasText("AI에게 묻기") and hasText("$space 공간에서만 답변"))
-        rule.onNode(bottomTab("LEAP AI")).assertIsSelected()
-        rule.onNodeWithText("$space 공간").assertIsDisplayed()
-        rule.onNodeWithText("전체 재정").assertDoesNotExist()
+    private fun ask(question: String) {
+        rule.onNodeWithTag("assistant-input").performTextReplacement(question)
+        click(hasContentDescription("보내기"))
     }
 
-    private fun release(space: String) {
-        click(hasContentDescription("$space 공간 해제하고 전체 재정 보기"))
-        rule.onNodeWithText("$space 공간").assertDoesNotExist()
-        rule.onNodeWithText("전체 재정").assertIsDisplayed()
-        rule.onNodeWithText("추천 질문").assertExists()
-    }
-
-    @Test fun expenseChatReturnsFromTheLedgerWithItsScopeAndBackOpensTheOriginalSpace() {
+    @Test fun everySpaceOpensTheSameChatAndBackReturnsToThatSpace() {
         tap("정기지출")
-        openChat("정기지출")
-        rule.onNodeWithText("오늘 확인할 구독은?").assertDoesNotExist()
+        tap("AI에게 묻기")
+        rule.onNode(bottomTab("LEAP AI")).assertIsSelected()
+        rule.onNodeWithText("공간에서만", substring = true).assertDoesNotExist()
         tap("이번 달 정기지출 얼마야?")
         awaitReply("12월 정기지출 96,000원")
         tap("정기지출 보기")
         rule.onNodeWithText("지출 구성").assertExists()
         back()
-        rule.onNodeWithText("정기지출 공간").assertIsDisplayed()
-        release("정기지출")
-        rule.onNodeWithText("오늘 확인할 구독은?").assertExists()
+        rule.onNodeWithText("12월 정기지출 96,000원").assertExists()
         back()
         rule.onNode(bottomTab("공간")).assertIsSelected()
         rule.onNodeWithText("이번 달 등록한 구독료와 고정비의 합계예요.").assertExists()
         back()
-        rule.onNodeWithText("나의 공간").assertIsDisplayed()
-    }
-
-    @Test fun savingsChatShowsOnlyItsPlanUntilTheScopeIsExplicitlyReleased() {
+        // 다른 공간에서 열어도 하던 대화가 이어지고, 지출도 저축도 한곳에서 묻는다.
         tap("예·적금")
-        tap("예·적금 일정 추가")
-        rule.onNode(hasText("적금") and isSelected()).assertExists()
-        rule.onNodeWithTag("bankLabel").performTextInput("여행 적금")
-        rule.onNodeWithTag("bankAmount").performTextInput("500000")
-        rule.onNodeWithTag("bankDay").performTextInput("7")
-        tap("일정 저장")
-        rule.onNodeWithText("여행 적금").assertExists()
-        openChat("예·적금")
-        val expenses = "이번 달 정기지출 얼마야?"
-        rule.onNodeWithText(expenses).assertDoesNotExist()
-        tap("이번 달 적금 납입액은 얼마야?")
-        awaitReply("12월 적금 납입 예정 500,000원")
-        rule.onNodeWithTag("assistant-input").performTextInput(expenses)
-        click(hasContentDescription("보내기"))
-        awaitReply("선택한 범위에서 답하기 어려워요")
-        rule.onNodeWithText("96,000원", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("정기지출 보기").assertDoesNotExist()
-
-        release("예·적금")
-        rule.onNodeWithText("12월 적금 납입 예정 500,000원").assertDoesNotExist()
-        rule.onNodeWithText("선택한 범위에서 답하기 어려워요").assertDoesNotExist()
-        tap(expenses)
-        awaitReply("12월 정기지출 96,000원")
+        tap("AI에게 묻기")
+        rule.onNodeWithText("12월 정기지출 96,000원").assertExists()
+        ask("구독료는 얼마야?")
+        awaitReply("12월 구독료 27,000원")
     }
+
+    @Test fun aSpokenPlanIsSavedOnlyAfterItsCardIsConfirmedAndCanBeUndone() {
+        tap("예·적금")
+        tap("AI에게 묻기")
+        ask("여행 적금 50만원 매달 7일")
+        awaitReply("기록하기")
+        assertTrue(state().bankPlans.none { it.label == "여행 적금" })
+        tap("기록하기")
+        awaitReply("되돌리기")
+        val plan = state().bankPlans.single { it.label == "여행 적금" }
+        assertEquals(Triple(BankKind.SAVINGS, 500_000L, 7), Triple(plan.kind, plan.amount, plan.day))
+        ask("이번 달 적금 납입액은 얼마야?")
+        awaitReply("12월 적금 납입 예정 500,000원")
+        rule.onNodeWithTag("assistant-input").performTextReplacement("")
+        tap("되돌리기")
+        rule.waitUntil(6_000) { state().bankPlans.none { it.label == "여행 적금" } }
+    }
+
+    private fun state() = rule.runOnIdle { ViewModelProvider(rule.activity)[ConceptModel::class.java].state }
 
     private fun assertCardOrder(vararg titles: String) {
         val builtIn = hasText("정기지출") or hasText("수입·이체") or hasText("예·적금") or hasText("자산")

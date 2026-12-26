@@ -1,0 +1,61 @@
+package io.github.xkg4real.leap.concept
+
+import io.github.xkg4real.leap.assistant.Entry
+import io.github.xkg4real.leap.assistant.Shelf
+import io.github.xkg4real.leap.automation.Currency
+
+/** 읽은 내용을 채운 입력 화면. 저장은 사용자가 그 화면에서 한다. */
+internal fun Concept.edit(entry: Entry) {
+    val s = state
+    when (entry) {
+        is Entry.Charge -> open(Page.EXPENSE, entry.id.orEmpty()) {
+            expense = ExpenseDraft("", s.expenses.find { it.id == entry.id }, null, s.today).apply {
+                service.value = entry.service
+                if (entry.id == null) {
+                    name.value = entry.name
+                    label.value = entry.label
+                    fixed.value = entry.fixed
+                }
+                entry.amount?.let {
+                    included.value = it == 0L
+                    currency.value = entry.currency ?: Currency.KRW
+                    amount.value = if (it == 0L) "" else currency.value.plain(it)
+                }
+                entry.day?.let { day.value = it.toString() }
+                entry.every?.let { every.value = it }
+                entry.first?.let { next.value = it }
+                if (entry.trial) trial.value = true
+            }
+        }
+        is Entry.Plan -> open(Page.BANK_FORM, entry.id?.let { "plan:$it" }.orEmpty()) {
+            bank = BankDraft(s.bankPlans.find { it.id == entry.id }, null, entry.kind).apply {
+                if (entry.id == null) label.value = entry.label
+                entry.amount?.let { amount.value = it.toString() }
+                entry.day?.let { day.value = it.toString() }
+            }
+        }
+        is Entry.Asset -> {
+            val old = s.holdings.find { it.name == entry.before }
+            open(Page.ASSET_FORM, old?.id.orEmpty()) {
+                asset = AssetDraft(old).apply {
+                    kind.value = entry.kind
+                    name.value = entry.name
+                    entry.amount?.let { amount.value = it.toString() }
+                    entry.maturity?.let {
+                        dated.value = true
+                        maturity.value = it
+                    }
+                }
+            }
+        }
+        is Entry.Goal -> entry.id?.let { open(Page.GOAL_REVIEW, it) } ?: open(Page.GOAL_FORM) { goal = entry }
+        is Entry.Check -> open(Page.BANK_FORM, "plan:${entry.planId}")
+        is Entry.Stop -> open(Page.FORM, entry.service, entry.channel) { due = entry.due }
+        is Entry.Remove -> when (entry.shelf) {
+            Shelf.CHARGE -> open(Page.EXPENSE, entry.id)
+            Shelf.PLAN -> open(Page.BANK_FORM, "plan:${entry.id}")
+            Shelf.ASSET -> s.holdings.find { it.name == entry.id }?.let { open(Page.ASSET_FORM, it.id) }
+            Shelf.GOAL -> open(Page.GOAL_REVIEW, entry.id)
+        }
+    }
+}

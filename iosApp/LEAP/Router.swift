@@ -25,16 +25,14 @@ enum Screen: Hashable, Sendable {
     case goal(String), goalPicker
     /// 점검 일정. 먼저 보여 줄 점검을 알면 넘긴다.
     case tasks(String?)
-    /// 공간이나 목표 하나에 대해서만 묻는 대화. `openPlan`이면 자금 계획을 바로 묻는다.
-    case assistant(scope: String)
+    /// 앱에 하나뿐인 대화. `openPlan`은 열면서 자금 계획을 묻는다.
+    case assistant, openPlan
     // 내 정보
     case reminders, log, scenarios, data, privacy, policy
     case perks, perksInfo, benefit
     case licenses, license(String)
     /// 예시에만 있는 구독과 고정비의 상세.
     case subscription(String), bill(String)
-
-    static let openPlan = Screen.assistant(scope: "open-plan")
 }
 
 /// 위로 올라오는 입력 화면. 식별자가 없으면 새로 추가한다.
@@ -43,13 +41,15 @@ enum Sheet: Hashable, Identifiable, Sendable {
     /// 새 일정이면 종류(`BankKind`의 이름)를 미리 고를 수 있다.
     case plan(String?, kind: String? = nil)
     /// 해지할 서비스를 고르는 것부터. 서비스를 알면 결제처부터 고른다.
-    case cancel(CancelService?)
+    case cancel(CancelService?, CancelRoute? = nil)
     case followUp(String)
     /// `forPlan`이면 자금 계획에서 왔으므로 저장한 뒤에 그 목표를 검토한다.
     case goal(String?, forPlan: Bool = false)
     case task(TaskStart)
     case customSpace(String?)
     case savePlan(PlanTarget)
+    /// 대화에서 읽은 값을 채운 입력 화면.
+    case spoken(SpokenDraft)
     case backup, restore
 
     var id: Self { self }
@@ -103,7 +103,14 @@ final class Router {
     /// 보고 있는 탭 위에 화면을 연다. 입력 화면이 떠 있으면 먼저 닫는다.
     func open(_ screen: Screen) {
         sheet = nil
-        self[path: tab].append(screen)
+        // 대화는 하나뿐이므로 지나온 화면에 있으면 새로 쌓지 않고 그리로 돌아간다.
+        if screen == .assistant, let index = self[path: tab].lastIndex(where: { $0 == .assistant || $0 == .openPlan }) {
+            self[path: tab] = Array(self[path: tab][...index])
+        } else if screen == .assistant, tab == .assistant {
+            self[path: tab] = []
+        } else {
+            self[path: tab].append(screen)
+        }
     }
 
     func open(_ destination: Destination) {
@@ -180,10 +187,12 @@ final class Router {
         if let task = book.goals.tasks.first(where: { $0.goalID == goal }) { open(.tasks(task.id)) } else { sheet = .task(.goal(goal)) }
     }
 
-    /// 답에서 고른 화면. 답은 기록을 바꾸지 않는다.
+    /// 답에서 고른 화면. 여는 것만으로는 기록이 바뀌지 않는다.
     func open(_ action: Conversation.Action, _ book: RecordBook) {
         switch action {
-        case .guide(let id): sheet = .cancel(CancelService.all.first { $0.id == id })
+        case .guide(let id, let channel):
+            let service = CancelService.all.first { $0.id == id }
+            sheet = .cancel(service, service?.routes.first { $0.id == channel })
         case .record(let id): open(.record(id))
         case .records: showSubscriptions(records: true)
         case .services: sheet = .cancel(nil)
@@ -194,6 +203,13 @@ final class Router {
         case .bank: open(.bank)
         case .assets: open(.space("asset"))
         case .goals: select(.goals)
+        case .goal(let id): open(.goal(id))
+        case .idea(let key):
+            if let idea = book.board.ideas.first(where: { $0.id == key }) {
+                open(idea.target)
+            } else {
+                say("이미 처리했거나 숨긴 제안이에요")
+            }
         case .task(let id): open(.tasks(id))
         case .addTask(let goal): sheet = .task(goal.map { .goal($0) } ?? .new)
         }

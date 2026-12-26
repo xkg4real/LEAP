@@ -83,7 +83,7 @@ struct TodayView: View {
         .padding(.top, 4)
         if model.isExample {
             Panel(top: 4, bottom: 4) {
-                Button { router.open(.assistant(scope: "")) } label: {
+                Button { router.open(.assistant) } label: {
                     LineItem(title: "AI에게 묻기", note: "이번 달 정기지출 얼마야?", mark: Icon.chat.rawValue)
                 }
                 .buttonStyle(.press)
@@ -183,8 +183,9 @@ private struct IdeaPanel: View {
                     }
                 }
                 .padding(.bottom, 6)
-                ForEach(isExpanded || isManaging ? board.ideas : Array(board.ideas.prefix(3))) { idea in
-                    if idea.id != board.ideas.first?.id { Rule() }
+                let shown = isExpanded || isManaging ? board.ideas : board.picks
+                ForEach(shown) { idea in
+                    if idea.id != shown.first?.id { Rule() }
                     Button { router.open(idea.target) } label: {
                         LineItem(
                             title: idea.title, note: idea.reason, value: idea.action, mark: idea.mark,
@@ -194,7 +195,7 @@ private struct IdeaPanel: View {
                     .buttonStyle(.press)
                     if isManaging { choices(idea) }
                 }
-                if !isManaging, board.ideas.count > 3 {
+                if !isManaging, board.ideas.count > board.picks.count {
                     Button { isExpanded.toggle() } label: {
                         Text(isExpanded ? "접기" : "전체 \(board.ideas.count)건").frame(minWidth: 44, alignment: .leading)
                     }

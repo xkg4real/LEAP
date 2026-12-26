@@ -5,13 +5,16 @@ import androidx.compose.foundation.border
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -24,8 +27,13 @@ internal val glassBase = whiteWash.compositeOver(fieldBase)
 /**
  * Keep the light field fixed behind the scrolling surfaces. The colour transitions
  * are soft at source, so text and logos never pass through a blur layer.
+ * [above] and [below] are pixels of system bar the page also paints, so no edge shows where the content starts.
  */
-internal fun Modifier.glassBackground(grouped: Boolean, wide: Boolean = false) = drawWithCache {
+internal fun Modifier.glassBackground(grouped: Boolean, wide: Boolean = false, above: Int = 0, below: Int = 0) = drawWithCache {
+    val start = Offset(0f, -above.toFloat())
+    val area = Size(size.width, size.height + above + below)
+    fun DrawScope.fill(brush: Brush, alpha: Float = 1f) = drawRect(brush, start, area, alpha)
+    fun DrawScope.fill(color: Color) = drawRect(color, start, area)
     val w = size.width
     val h = size.height
     val field = Brush.verticalGradient(
@@ -52,19 +60,24 @@ internal fun Modifier.glassBackground(grouped: Boolean, wide: Boolean = false) =
         0f to glassBase, .14f to glassBase.copy(alpha = 0f), .86f to glassBase.copy(alpha = 0f), 1f to glassBase,
     )
     onDrawBehind {
-        drawRect(field)
+        fill(field)
         if (grouped) {
-            drawRect(ice)
-            drawRect(sea)
-            drawRect(reflection)
+            fill(ice)
+            fill(sea)
+            fill(reflection)
         } else {
-            drawRect(ice, alpha = .4f)
-            drawRect(Color.White.copy(alpha = .56f))
+            fill(ice, alpha = .4f)
+            fill(Color.White.copy(alpha = .56f))
         }
         // Lighten the original blue and mint together, below all content.
-        drawRect(whiteWash)
-        if (edges != null) drawRect(edges)
+        fill(whiteWash)
+        if (edges != null) fill(edges)
     }
+}
+
+/** A plain page colour that also covers the system bars. */
+internal fun Modifier.plainBackground(color: Color, above: Int, below: Int) = drawBehind {
+    drawRect(color, Offset(0f, -above.toFloat()), Size(size.width, size.height + above + below))
 }
 
 private val frost = Brush.linearGradient(

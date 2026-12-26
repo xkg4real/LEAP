@@ -33,6 +33,8 @@ struct TodayBook: Equatable, Sendable {
         let taskID: String?
     }
 
+    /// 접었을 때 보여 줄 제안. 같은 종류만 나오지 않게 고른다.
+    var picks: [Idea] = []
     var headline = Headline.start
     /// 확인할 구독이나 추가 결제가 있어 제안보다 먼저 보여 준다.
     var isUrgent = false

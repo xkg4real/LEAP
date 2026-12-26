@@ -8,7 +8,7 @@ struct LeapApp: App {
 
     init() {
         #if DEBUG
-        _model = State(initialValue: DebugStart.usesSample ? LedgerModel(file: DebugStart.temporaryFile()) : LedgerModel())
+        _model = State(initialValue: DebugStart.usesTemporaryFile ? LedgerModel(file: DebugStart.temporaryFile()) : LedgerModel())
         #else
         _model = State(initialValue: LedgerModel())
         #endif

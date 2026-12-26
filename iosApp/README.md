@@ -34,6 +34,7 @@
 | `LedgerModel+Core`, `RecordBook+Core`, `Conversation`, `PaymentReader` (다리) | 입력, 목록, 답변, 알림 해석을 공용 코어와 이음. `PaymentReader`는 4단계에서 씀 |
 | `DebugStart` | 화면을 찍을 때 쓰는 지어낸 기록. 배포 빌드에는 들어가지 않음 |
 | `LEAPTests/` | 저장과, 값이 공용 코어와 화면 사이를 그대로 오가는지 확인 |
+| `LEAPUITests/` | 정기지출 추가와 삭제, 해지 기록, 질문을 시뮬레이터에서 실제로 눌러 확인 |
 
 최소 버전은 iOS 26입니다. 결제 알림을 넘겨받을 단축어 알림 자동화는 iOS 27부터 있습니다. 앱 식별자 `io.github.xkg4real.leap.dev`는 개발용이며, 스토어용 식별자는 Apple 계정을 만들 때 정합니다.
 

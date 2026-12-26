@@ -1,12 +1,14 @@
 #if DEBUG
 import Foundation
 
-/// 화면을 찍을 때만 쓰는 시작 방법. 배포 빌드에는 들어가지 않는다.
+/// 화면을 찍거나 UI 시험을 할 때만 쓰는 시작 방법. 배포 빌드에는 들어가지 않는다.
 ///
-/// `-sample`은 지어낸 기록을 임시 폴더에 저장하고, `-screen <이름>`은 그 화면을 연다. 실제 기록 파일은 열지 않는다.
+/// `-empty`는 빈 임시 폴더로 시작한다. `-sample`은 거기에 지어낸 기록을 저장한다. 둘 다 실제 기록 파일은 열지 않는다.
+/// `-screen <이름>`은 그 화면을 연다.
 @MainActor
 enum DebugStart {
-    static var usesSample: Bool { ProcessInfo.processInfo.arguments.contains("-sample") }
+    private static var usesSample: Bool { ProcessInfo.processInfo.arguments.contains("-sample") }
+    static var usesTemporaryFile: Bool { usesSample || ProcessInfo.processInfo.arguments.contains("-empty") }
 
     static func temporaryFile() -> LedgerFile {
         LedgerFile(folder: .temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory))

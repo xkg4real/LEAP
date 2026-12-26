@@ -91,7 +91,20 @@ jobs:
             -destination "id=$UDID" -parallel-testing-enabled NO \
             -derivedDataPath build/ios -resultBundlePath build/ios-test.xcresult > build/ios-test.log 2>&1 || status=$?
           grep -E '(error|warning): ' build/ios-test.log | sort -u | head -n 80 || true
-          tail -n 60 build/ios-test.log
+          grep -E "Test Case .*(passed|failed)|✔|✘" build/ios-test.log | tail -n 80 || true
+          [ $status -eq 0 ] || tail -n 60 build/ios-test.log
+          # UI 시험이 찍은 화면을 꺼냅니다.
+          mkdir -p build/ios-screens
+          xcrun xcresulttool export attachments --path build/ios-test.xcresult --output-path build/ios-attachments || true
+          python3 - <<'PY'
+          import json, pathlib, shutil
+          folder = pathlib.Path("build/ios-attachments")
+          for test in json.loads((folder / "manifest.json").read_text()) if (folder / "manifest.json").exists() else []:
+              for item in test["attachments"]:
+                  if item["exportedFileName"].endswith(".png"):
+                      name = item["suggestedHumanReadableName"].split("_")[0].removesuffix(".png")
+                      shutil.copy(folder / item["exportedFileName"], f"build/ios-screens/{name}.png")
+          PY
           xcrun xcresulttool get test-results summary --path build/ios-test.xcresult --compact || true
           exit $status
 
@@ -126,8 +139,9 @@ jobs:
           for screen in records assets edit-expense review-due answer; do shot "large-$screen" -sample -screen "$screen"; done
 
       - name: 화면을 작업 기록에 남기기
-        if: ${{ !cancelled() && inputs.screens_in_log && steps.app.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.screens_in_log }}
         run: |
+          shopt -s nullglob
           for png in build/ios-screens/*.png; do
             sips -Z 1100 -s format jpeg -s formatOptions 55 "$png" --out build/shot.jpg > /dev/null
             echo "SHOT $(basename "$png" .png)"

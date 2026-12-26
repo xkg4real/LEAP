@@ -50,12 +50,19 @@ private struct IndexRow: View {
         self.note = note
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         NavigationLink(value: screen) {
-            Label {
+            // 아주 큰 글자에서는 긴 설명이 아이콘 밑으로 흘러 글자만 보여 준다.
+            if typeSize.isAccessibilitySize {
                 ValueRow(title: title, note: note ?? "아직 없음")
-            } icon: {
-                Image(systemName: symbol)
+            } else {
+                Label {
+                    ValueRow(title: title, note: note ?? "아직 없음")
+                } icon: {
+                    Image(systemName: symbol)
+                }
             }
         }
     }

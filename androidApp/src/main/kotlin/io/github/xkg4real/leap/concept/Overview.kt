@@ -217,7 +217,7 @@ private fun ReviewRow(c: Concept, record: FollowUp) {
     val stage = record.stage(state.today)
     val recheck = stage == Stage.NO_CHARGE && c.vm.signals.any { it.reviewId == record.id }
     CompositionLocalProvider(LocalMarkKey provides "review-${record.id}") {
-        LineItem(record.service.name, record.caption(state.today), if (recheck) "재확인" else stage.short, record.serviceId, accent = true,
+        LineItem(record.service.name, record.caption(state.today), if (recheck) "재확인" else stage.chip, record.serviceId, accent = true,
             valueColor = if (recheck) blue else stage.tone()) {
             c.open(Page.REVIEW, record.id)
         }

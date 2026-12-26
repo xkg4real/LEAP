@@ -2,11 +2,13 @@ import SwiftUI
 
 struct PlanSheet: View {
     let id: String?
+    /// 새 일정이면 미리 골라 둘 종류.
+    let kind: String?
 
     @Environment(LedgerModel.self) private var model
 
     var body: some View {
-        if let draft = model.planDraft(id) { PlanForm(draft) } else { MissingRecord() }
+        if let draft = model.planDraft(id, kind: kind) { PlanForm(draft) } else { MissingRecord() }
     }
 }
 

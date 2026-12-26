@@ -3,24 +3,25 @@ import Shared
 
 extension RecordBook {
     /// 공용 코어가 계산한 값을 화면이 보는 값으로 옮긴다. 금액과 날짜의 규칙은 여기에 두지 않는다.
-    init(_ ledger: Ledger, today: Int64) {
+    init(_ ledger: Ledger, today: Int64, isExample: Bool = false) {
         self.init()
         let date = LocalDate.companion.ofEpochDay(epochDay: today)
         let schedule = MonthSchedule(expenses: ledger.expenses, today: date)
-        let left = schedule.billed.filter { $0.day >= date.dayOfMonth }
+        // 예시에서는 오늘 날짜의 결제도 끝난 것으로 본다.
+        func isPast(_ item: Shared.Expense) -> Bool { isExample ? item.day <= date.dayOfMonth : item.day < date.dayOfMonth }
+        let left = schedule.billed.filter { !isPast($0) }
         month = Month(
             number: Int(date.monthValue),
             day: Int(date.dayOfMonth),
             count: schedule.billed.count,
             total: Won(schedule.total),
             foreign: schedule.foreign.isEmpty ? nil : CurrencyKt.text(schedule.foreign),
-            past: Won(schedule.billed.filter { $0.day < date.dayOfMonth }),
+            past: Won(schedule.billed.filter(isPast)),
             rest: Won(left),
             subscriptions: Won(schedule.billed.filter { !$0.fixed }),
             fixed: Won(schedule.billed.filter(\.fixed)),
             average: schedule.active.contains { $0.every > 1 } ? CurrencyKt.text(ExpenseKt.monthlyAverage(schedule.active)) : nil
         )
-        checks = ledger.checks(today: date).map { CheckRow($0, in: ledger) }
 
         let billed = Dictionary(uniqueKeysWithValues: schedule.billed.map { ($0.id, $0.day) })
         let absent = Set(schedule.absent.map { $0.id })
@@ -43,24 +44,16 @@ extension RecordBook {
             }
             return ExpenseRow(
                 id: item.id, title: item.title, price: item.included ? nil : item.price,
-                note: note, group: group, day: day, isPast: (billed[item.id] ?? date.dayOfMonth) < date.dayOfMonth, mark: item.service
+                note: note, group: group, day: day, isPast: schedule.billed.contains { $0.id == item.id && isPast($0) }, mark: item.service,
+                isFixed: item.fixed
             )
         }
         let rows = Dictionary(uniqueKeysWithValues: expenses.map { ($0.id, $0) })
         upcoming = left.sorted { $0.day < $1.day }.compactMap { rows[$0.id] }
-        passed = schedule.billed.filter { $0.day < date.dayOfMonth }.sorted { $0.day > $1.day }.compactMap { rows[$0.id] }
+        passed = schedule.billed.filter(isPast).sorted { $0.day > $1.day }.compactMap { rows[$0.id] }
 
         func isChecked(_ plan: BankPlan) -> Bool { plan.checkedMonth == String(describing: schedule.month) }
-        plans = ledger.bankPlans.map { plan in
-            let isIncome = plan.kind == .salary || plan.kind == .deposit
-            return PlanRow(
-                id: plan.id, title: plan.label,
-                price: isIncome ? "+" + Currency.krw.format(amount: plan.amount) : Currency.krw.format(amount: -plan.amount),
-                note: ["매월 \(plan.day)일", plan.label == plan.kind.title ? nil : plan.kind.title, isChecked(plan) ? "확인 완료" : nil]
-                    .compactMap(\.self).joined(separator: " · "),
-                isChecked: isChecked(plan), mark: plan.kind.mark
-            )
-        }
+        plans = ledger.bankPlans.map { PlanRow($0, isChecked: isChecked($0)) }
         planTotal = PlanTotal(
             left: ledger.bankPlans.count { !isChecked($0) },
             sums: BankKind.entries.compactMap { kind in
@@ -68,28 +61,48 @@ extension RecordBook {
                 return plans.isEmpty ? nil : NamedAmount(id: kind.name, title: kind.title, price: Won(plans.reduce(0) { $0 + $1.amount }).text)
             }
         )
-        assets = ledger.holdings.map { item in
-            AssetRow(
-                id: item.id, name: item.name, price: Currency.krw.format(amount: item.kind.debt ? -item.amount : item.amount),
-                note: item.summary(today: today), mark: item.kind.mark
-            )
-        }
+        assets = ledger.holdings.map { AssetRow($0, today: today) }
         assetTotal = AssetTotal(ledger.holdings, month: schedule.month, today: today)
         records = FollowUpKt.forReview(ledger.records, today: today).map { record in
             RecordRow(record, expenses: ledger.expenses, today: today)
         }
-        suggestions = LedgerAssistant(ledger: ledger, today: date).suggestions
+        goals = GoalBook(ledger, today: today)
+        spaces = SpaceBook(ledger, today: today)
+        board = TodayBook(ledger, today: today, isExample: isExample)
+        hasReminder = TodayBoardKt.hasReminder(ledger, today: date, demo: isExample)
+    }
+}
+
+extension PlanRow {
+    init(_ plan: BankPlan, isChecked: Bool) {
+        let isIncome = plan.kind == .salary || plan.kind == .deposit
+        self.init(
+            id: plan.id, title: plan.label,
+            price: isIncome ? "+" + Currency.krw.format(amount: plan.amount) : Currency.krw.format(amount: -plan.amount),
+            note: ["매월 \(plan.day)일", plan.label == plan.kind.title ? nil : plan.kind.title, isChecked ? "확인 완료" : nil]
+                .compactMap(\.self).joined(separator: " · "),
+            isChecked: isChecked, mark: plan.kind.mark
+        )
+    }
+}
+
+extension AssetRow {
+    init(_ item: Holding, today: Int64) {
+        self.init(
+            id: item.id, name: item.name, price: Currency.krw.format(amount: item.kind.debt ? -item.amount : item.amount),
+            note: item.summary(today: today), mark: item.kind.mark
+        )
     }
 }
 
 extension Won {
-    fileprivate init(_ amount: Int64) { self.init(amount: amount, text: Currency.krw.format(amount: amount)) }
+    init(_ amount: Int64) { self.init(amount: amount, text: Currency.krw.format(amount: amount)) }
     /// 외화를 뺀 원화의 합계.
-    fileprivate init(_ expenses: [Shared.Expense]) { self.init(ExpenseKt.wonTotal(expenses)) }
+    init(_ expenses: [Shared.Expense]) { self.init(ExpenseKt.wonTotal(expenses)) }
 }
 
 extension BankKind {
-    fileprivate var mark: String {
+    var mark: String {
         switch self {
         case .salary, .deposit: "salary"
         case .savings: "savings"
@@ -99,7 +112,7 @@ extension BankKind {
 }
 
 extension AssetKind {
-    fileprivate var mark: String {
+    var mark: String {
         switch self {
         case .deposit, .savings: "savings"
         case .invest: "goal"
@@ -140,22 +153,6 @@ extension AssetTotal {
     }
 }
 
-extension CheckRow {
-    fileprivate init(_ check: LedgerCheck, in ledger: Ledger) {
-        let kind: Kind = switch check.kind {
-        case .expense: .expense
-        case .asset: .asset
-        default: .record
-        }
-        let mark = switch kind {
-        case .record: ledger.records.first { $0.id == check.id }?.serviceId
-        case .expense: ledger.expenses.first { $0.id == check.id }?.service
-        case .asset: ledger.holdings.first { $0.id == check.id }?.kind.mark
-        }
-        self.init(kind: kind, recordID: check.id, title: check.title, detail: check.detail, mark: mark ?? "")
-    }
-}
-
 extension Shared.Expense {
     /// 합계에서 빠지는 달. 빼지 않았으면 `nil`이다.
     var exclusion: String? {
@@ -164,7 +161,7 @@ extension Shared.Expense {
 }
 
 extension RecordRow {
-    fileprivate init(_ record: FollowUp, expenses: [Shared.Expense], today: Int64) {
+    init(_ record: FollowUp, expenses: [Shared.Expense], today: Int64) {
         let service = CancelService(record.service)
         let stage = record.stage(today: today)
         self.init(
@@ -173,6 +170,8 @@ extension RecordRow {
             channel: service.routes.first { $0.id == record.channel.name } ?? CancelRoute.unknown,
             stage: Stage(stage),
             status: stage.label,
+            chip: stage.chip,
+            caption: record.caption(today: today),
             note: "\(record.channel.label) · 결제 예정일 \(DateTextKt.shortDate(day: record.dueDay, today: today))",
             requested: DateTextKt.fullDate(day: record.requestedDay),
             due: DateTextKt.fullDate(day: record.dueDay),
@@ -186,7 +185,7 @@ extension RecordRow {
 }
 
 extension RecordRow.Stage {
-    fileprivate init(_ stage: Shared.Stage) {
+    init(_ stage: Shared.Stage) {
         self = switch stage {
         case .due: .due
         case .charged: .charged

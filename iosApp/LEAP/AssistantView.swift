@@ -1,15 +1,17 @@
 import SwiftUI
 
 struct AssistantView: View {
+    /// 답할 범위. 탭의 첫 화면이면 `nil`이다.
+    let scope: String?
+
     @Environment(LedgerModel.self) private var model
-    @Environment(Conversation.self) private var conversation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var conversation = Conversation()
     @State private var question = ""
     @FocusState private var isAsking: Bool
 
     var body: some View {
-        NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 28) {
@@ -30,8 +32,8 @@ struct AssistantView: View {
                 // 처음 화면은 가운데에 놓고, 넘치면 맨 위부터 보여 준다.
                 .defaultScrollAnchor(conversation.turns.isEmpty ? UnitPoint.center : UnitPoint.top, for: .alignment)
                 // 답이 길어도 질문부터 읽을 수 있게 질문을 맨 위에 맞춘다.
-                .onChange(of: conversation.turns.count) { _, count in
-                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(count - 1, anchor: .top) }
+                .onChange(of: conversation.turns.count) {
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(conversation.turns.last?.id, anchor: .top) }
                 }
             }
             .background { Backdrop() }
@@ -45,7 +47,6 @@ struct AssistantView: View {
                     }
                 }
             }
-        }
     }
 
     private var field: some View {
@@ -97,7 +98,7 @@ struct AssistantView: View {
 
     private func ask(_ text: String) {
         isAsking = false
-        conversation.ask(text, model)
+        conversation.ask(text, model, scope: scope ?? "")
         if let answer = conversation.turns.last { AccessibilityNotification.Announcement("\(answer.title). \(answer.detail)").post() }
     }
 }
@@ -116,7 +117,7 @@ private struct Welcome: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
-                let questions = model.book.suggestions
+                let questions = [String]()
                 ForEach(Array(questions.enumerated()), id: \.element) { index, question in
                     if index > 0 { Rule().padding(.leading, 52).padding(.trailing, 18) }
                     Button { ask(question) } label: {
@@ -148,6 +149,7 @@ private struct TurnView: View {
     let isLast: Bool
     let ask: (String) -> Void
 
+    @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isShown = false
@@ -182,9 +184,9 @@ private struct TurnView: View {
                 .textSelection(.enabled)
             if let draft = turn.draft { Panel(bottom: 20) { InquiryDraft(text: draft) } }
             if let action = turn.action {
-                Button { router.open(action) } label: {
+                Button { router.open(action, model.book) } label: {
                     HStack {
-                        Text(action.title).textStyle(.item, Palette.blue).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(turn.actionTitle).textStyle(.item, Palette.blue).frame(maxWidth: .infinity, alignment: .leading)
                         Symbol(.next, 18, Palette.blue)
                     }
                     .multilineTextAlignment(.leading)
@@ -219,21 +221,5 @@ private struct TurnView: View {
             }
         }
         .padding(.top, 8)
-    }
-}
-
-extension Conversation.Action {
-    fileprivate var title: String {
-        switch self {
-        case .guide: "해지 방법 보기"
-        case .record: "기록 보기"
-        case .cancellations: "해지 기록 보기"
-        case .services: "해지할 구독 찾기"
-        case .month: "오늘 화면 보기"
-        case .addExpense: "정기지출 추가"
-        case .expenses: "정기지출 보기"
-        case .plans: "입출금 일정 보기"
-        case .assets: "자산 보기"
-        }
     }
 }

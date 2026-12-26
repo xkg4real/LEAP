@@ -18,6 +18,7 @@ struct ExpenseDraft: Hashable, Sendable {
     /// 합계에서 뺀 항목이면 그 안내.
     var exclusion: String?
     var resumes = false
+    var reminds = false
 }
 
 struct ExpenseCheck: Equatable, Sendable {
@@ -54,6 +55,7 @@ struct PlanDraft: Equatable, Sendable {
     var amount = ""
     var day = ""
     var isChecked = false
+    var reminds = false
 }
 
 struct PlanCheck: Equatable, Sendable {
@@ -73,6 +75,7 @@ struct AssetDraft: Equatable, Sendable {
     var amount = ""
     var hasMaturity = false
     var maturity: Int64?
+    var reminds = false
 }
 
 struct AssetCheck: Equatable, Sendable {
@@ -92,6 +95,7 @@ struct FollowUpDraft: Equatable, Sendable {
     let channel: String
     var requested: Int64
     var due: Int64?
+    var reminds = false
 }
 
 struct FollowUpCheck: Equatable, Sendable {

@@ -30,7 +30,6 @@ struct RecordBook: Equatable, Sendable {
     }
 
     var month = Month()
-    var checks: [CheckRow] = []
     var expenses: [ExpenseRow] = []
     /// 오늘부터 말일까지 나갈 정기지출. 날짜 순서다.
     var upcoming: [ExpenseRow] = []
@@ -41,8 +40,12 @@ struct RecordBook: Equatable, Sendable {
     var assets: [AssetRow] = []
     var assetTotal = AssetTotal()
     var records: [RecordRow] = []
-    /// LEAP AI에 물을 만한 질문.
-    var suggestions: [String] = []
+    var goals = GoalBook()
+    var spaces = SpaceBook()
+    /// 오늘 화면과 알림 목록.
+    var board = TodayBook()
+    /// 알림을 켜 둔 기록 가운데 오늘 볼 것이 있다.
+    var hasReminder = false
 
     var isEmpty: Bool { expenses.isEmpty && plans.isEmpty && assets.isEmpty && records.isEmpty }
 }
@@ -58,28 +61,6 @@ struct NamedAmount: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
     let price: String
-}
-
-/// 직접 확인해야 할 일.
-struct CheckRow: Identifiable, Equatable, Sendable {
-    enum Kind: Sendable { case record, expense, asset }
-
-    let kind: Kind
-    let recordID: String
-    let title: String
-    let detail: String
-    /// 색 타일에 넣을 서비스나 아이콘의 이름.
-    let mark: String
-
-    var action: String {
-        switch kind {
-        case .record: "확인"
-        case .expense: "일정 확인"
-        case .asset: "확인하기"
-        }
-    }
-
-    var id: String { "\(kind)-\(recordID)" }
 }
 
 struct ExpenseRow: Identifiable, Equatable, Sendable {
@@ -104,9 +85,10 @@ struct ExpenseRow: Identifiable, Equatable, Sendable {
     let group: Group
     /// 이번 달에 나가는 날. "오늘" 또는 "28일".
     let day: String?
-    /// 예정일이 어제보다 앞이다.
+    /// 예정일이 지났다. 예시에서는 오늘 것도 결제가 끝난 것으로 본다.
     let isPast: Bool
     let mark: String
+    let isFixed: Bool
 }
 
 struct PlanRow: Identifiable, Equatable, Sendable {
@@ -182,6 +164,10 @@ struct RecordRow: Identifiable, Equatable, Sendable {
     let channel: CancelRoute
     let stage: Stage
     let status: String
+    /// 목록의 오른쪽에 짧게 적는 상태나 할 일.
+    let chip: String
+    /// 목록에서 이름 아래에 적는 확인일과 결제처. "어제 · 직접 결제"
+    let caption: String
     /// 목록에서 이름 아래에 적는 설명.
     let note: String
     let requested: String

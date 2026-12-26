@@ -2,50 +2,6 @@ import CoreText
 import SwiftUI
 import UIKit
 
-/// 색. 안드로이드의 `concept/Design.kt`에서 옮겼으므로 한쪽을 바꾸면 다른 쪽도 바꾼다.
-/// 밝은 화면은 안드로이드의 기본인 유리 모드, 어두운 화면은 어두운 모드와 같다.
-enum Palette {
-    static let ink = color(0x12243B, 0xF4F5F7)
-    static let muted = color(0x465872, 0xA7ACB8)
-    static let blue = color(0x1055BF, 0x75AEFF)
-    static let onBlue = color(0xFFFFFF, 0x071933)
-    static let sky = color(0xD6E9FF, 0x212F49)
-    static let onSky = color(0x124C9E, 0xABCFFF)
-    static let mint = color(0x006B59, 0x54D9B4)
-    static let amber = color(0xA45C00, 0xFFBC62)
-    static let danger = color(0xAE2F44, 0xFF7886)
-    static let paper = color(0xFFFFFF, 0x1C1D21)
-    static let wash = color(0xE4EDF6, 0x2B2D34)
-    static let line = color(0xD4E1EE, 0x33363C)
-    static let outline = color(0x818C99, 0x8C929D)
-    static let base = color(0xF4F8FC, 0x101114)
-
-    static let chartBlue = Color(argb: 0xFF4287F8)
-    static let chartMint = Color(argb: 0xFF34C5A2)
-    static let chartOrange = Color(argb: 0xFFF1A039)
-
-    /// 자산 종류의 색. 금액 순서가 바뀌어도 같은 종류는 같은 색이다.
-    static let assets = [
-        color(0x257DE0, 0x338CED), color(0xF47230, 0xE76624), color(0x00B894, 0x00A888), color(0xF2A600, 0xD28E05),
-        color(0xEE7FAC, 0xE24D8B), muted,
-    ]
-
-    static func color(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(uiColor: UIColor { traits in
-            let rgb = traits.userInterfaceStyle == .dark ? dark : light
-            func part(_ shift: UInt32) -> CGFloat { CGFloat(rgb >> shift & 0xFF) / 255 }
-            return UIColor(red: part(16), green: part(8), blue: part(0), alpha: 1)
-        })
-    }
-}
-
-extension Color {
-    init(argb: UInt32) {
-        func part(_ shift: UInt32) -> Double { Double(argb >> shift & 0xFF) / 255 }
-        self.init(.sRGB, red: part(16), green: part(8), blue: part(0), opacity: part(24))
-    }
-}
-
 /// Pretendard. 안드로이드와 같은 글꼴 파일을 쓴다.
 enum Pretendard: String, CaseIterable {
     case regular = "Regular", medium = "Medium", semibold = "SemiBold", bold = "Bold", heavy = "ExtraBold"
@@ -121,7 +77,7 @@ extension View {
     }
 }
 
-/// 화면 전체에 까는 바탕. 카드가 없는 화면은 색을 옅게 해 글이 잘 읽히게 한다.
+/// 화면 전체에 까는 바탕. 카드가 없는 화면은 글이 잘 읽히게 유리 모드에서는 색을 옅게, 나머지에서는 카드와 같은 색으로 칠한다.
 struct Backdrop: View {
     var isQuiet = false
 
@@ -129,7 +85,11 @@ struct Backdrop: View {
 
     var body: some View {
         Group {
-            if scheme == .dark { Palette.base } else { Canvas(opaque: true) { [isQuiet] in Self.paint(&$0, $1, isQuiet) } }
+            if Theme.shared.look(scheme) == .glass {
+                Canvas(opaque: true) { [isQuiet] in Self.paint(&$0, $1, isQuiet) }
+            } else {
+                isQuiet ? Palette.paper : Palette.base
+            }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
@@ -166,7 +126,7 @@ struct Backdrop: View {
     }
 }
 
-/// 카드의 바탕. 밝은 화면에서는 뒤의 색이 옅게 비친다.
+/// 카드의 바탕. 유리 모드에서는 뒤의 색이 옅게 비친다.
 struct CardSurface: View {
     var radius: CGFloat = 24
 
@@ -179,9 +139,12 @@ struct CardSurface: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius)
-        if scheme == .dark || isOpaque || contrast == .increased {
+        let look = Theme.shared.look(scheme)
+        if look != .glass || isOpaque || contrast == .increased {
+            // 바탕과 카드의 색이 다른 모드에서는 테두리를 긋지 않는다.
+            let hasLine = look == .glass || look == .light
             shape.fill(Palette.paper)
-                .overlay { shape.strokeBorder(contrast == .increased ? Palette.outline : scheme == .dark ? .clear : Palette.line) }
+                .overlay { shape.strokeBorder(contrast == .increased ? Palette.outline : hasLine ? Palette.line : .clear) }
         } else {
             shape.fill(Self.frost)
                 .shadow(color: Color(argb: 0x2042_6A91), radius: 5, y: 4)
@@ -205,7 +168,7 @@ struct TintSurface: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius)
-        if scheme == .dark {
+        if Theme.shared.look(scheme) != .glass {
             shape.fill(Palette.sky)
         } else {
             shape.fill(LinearGradient(colors: [Color(argb: 0xE1E3_F3FF), Color(argb: 0xDBC1_DEFF)], startPoint: .top, endPoint: .bottom))

@@ -33,7 +33,7 @@ struct LedgerModelTests {
         #expect(book.expenses.first { $0.id == "youtube" }?.price == nil)
         #expect(book.plans.map(\.price) == ["+3,000,000원"])
         #expect(book.assets.map(\.price) == ["-5,000원"] && book.assetTotal.title == "순자산")
-        #expect(book.checks.map(\.kind) == [.record])
+        #expect(book.hasReminder)
         #expect(await open().book == book)
     }
 

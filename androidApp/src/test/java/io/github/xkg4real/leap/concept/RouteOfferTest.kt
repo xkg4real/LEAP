@@ -6,6 +6,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.assistant.QuestionRouter
+import io.github.xkg4real.leap.assistant.RecordCode
 import io.github.xkg4real.leap.assistant.RouteResult
 import io.github.xkg4real.leap.assistant.SampleCharge
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
@@ -28,7 +29,7 @@ import java.time.LocalDate
 class RouteOfferTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private class FakeRouter(vararg answers: RouteResult, override val trial: Boolean = false) : QuestionRouter {
+    private class FakeRouter(vararg answers: RouteResult, override val trial: Boolean = false, override val records: Boolean = false) : QuestionRouter {
         override val provider = "OpenAI"
         override val terms = listOf("받는 곳" to "OpenAI(미국)")
         var prepared = 0
@@ -38,6 +39,7 @@ class RouteOfferTest {
         val sent = mutableListOf<String>()
         val answers = ArrayDeque(answers.toList())
         var gate: CompletableDeferred<Unit>? = null
+        override suspend fun record(masked: String) = route(masked)
         override suspend fun route(question: String): RouteResult {
             sent += question
             gate?.await()
@@ -154,6 +156,34 @@ class RouteOfferTest {
         send()
         await("11월 넷플릭스 13,500원")
         assertEquals(listOf(unclear, unclear), router.sent)
+    }
+
+    @Test fun aRecordLeavesMaskedAndOnlyFromTheExamples() {
+        val (watcha, tving) = listOf("왓챠", "티빙").map { RecordCode.of("add", "subscription", it, "금액1", "set", "날짜1", "month", false)!! }
+        val router = FakeRouter(RouteResult.Records(listOf(watcha)), RouteResult.Records(emptyList()),
+            RouteResult.Records(listOf(tving)), trial = true, records = true)
+        val said = "왓챠를 요새 본다고 매달 3일에 9900원"
+        val masked = "왓챠를 요새 본다고 매달 [날짜1]에 [금액1]"
+        // 내 기록에서는 기록을 맡기는 버튼이 없다.
+        show(router)
+        ask(said)
+        rule.onNodeWithText("외부 AI로 읽기", substring = true).assertDoesNotExist()
+        for (shown in listOf("금액과 날짜는 이 휴대폰에서 채웠어요.", "기록할 내용이 없다고 읽었어요", "외부 AI의 답을 쓰지 않았어요")) {
+            show(router, demo = true)
+            ask(said)
+            rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+            rule.onNodeWithText("잘못 읽었나요? 외부 AI로 읽기").performScrollTo().performClick()
+            await("“$masked”")
+            send()
+            await(shown)
+        }
+        assertEquals(List(3) { masked }, router.sent)
+        // 가리지 못한 숫자가 있으면 버튼 대신 이유를 보여 준다.
+        show(router, demo = true)
+        ask("회원 12345번 그거 뭐더라")
+        await("가리지 못한 숫자나 표현이 있어 외부 AI에 보낼 수 없어요.")
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        assertEquals(3, router.sent.size)
     }
 
     @Test fun aFailureKeepsTheAnswerAndTheUserDecidesWhetherToSendAgain() {

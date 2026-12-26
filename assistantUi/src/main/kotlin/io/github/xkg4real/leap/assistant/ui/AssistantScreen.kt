@@ -432,9 +432,10 @@ fun AssistantScreen(
                                 if (router != null && latest && !pending && turn.provider == null && turn.state == CardState.WAITING) {
                                     // 되묻는 말에 답한 것은 앞에서 말한 기록에 딸린 말이라 따로 맡기지 않는다.
                                     val mayRecord = router.records && router.trial == demo && turn.previous !is Topic.Talk
-                                    val sendable = engine.maySend(turn.question, router.trial)
-                                    val masked = remember(turn, engine, mayRecord) { if (mayRecord) engine.mask(turn.question, router.trial) else null }
-                                        ?.takeIf { it.hasFigures || !sendable }
+                                    val whole = remember(turn, engine, mayRecord) { if (mayRecord) engine.mask(turn.question, router.trial) else null }
+                                    // 가리지 못한 숫자가 있으면 질문으로도 내보내지 않는다.
+                                    val sendable = engine.maySend(turn.question, router.trial) && (!mayRecord || whole != null)
+                                    val masked = whole?.takeIf { it.hasFigures || !sendable }
                                     var reread by remember(turn) { mutableStateOf(false) }
                                     when {
                                         masked != null && (reread || !turn.reply.understood) -> RouteOffer(masked.text, router, routeProblem, record = true) { sendOutside(turn, masked) }
@@ -453,7 +454,7 @@ fun AssistantScreen(
                     }
                 }
                 if (pending) {
-                    Text(if (outside) "보낸 문장을 외부 AI가 읽고 있어요" else "기기에서 확인하고 있어요", style = MaterialTheme.typography.bodySmall,
+                    Text(if (outside) "보낸 문장의 뜻을 확인하고 있어요" else "기기에서 확인하고 있어요", style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }

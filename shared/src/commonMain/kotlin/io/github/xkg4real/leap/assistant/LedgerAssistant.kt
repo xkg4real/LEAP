@@ -9,11 +9,11 @@ import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.InquiryDraft
 import io.github.xkg4real.leap.followup.Ledger
 
-/** 답에서 바로 열 수 있는 화면. TASK는 이미 있는 점검, NEW_TASK는 새 점검을 정하는 화면이다. */
-enum class AnswerScreen { GUIDE, RECORD, RECORDS, SERVICES, MONTH, ADD_EXPENSE, SUBSCRIPTIONS, FIXED, PLANS, ASSETS, GOALS, TASK, NEW_TASK }
+/** 답에서 바로 열 수 있는 화면. TASK는 이미 있는 점검, ADD_TASK는 새 점검을 정하는 화면이다. */
+enum class AnswerScreen { GUIDE, RECORD, RECORDS, SERVICES, MONTH, ADD_EXPENSE, SUBSCRIPTIONS, FIXED, PLANS, ASSETS, GOALS, TASK, ADD_TASK }
 
 /**
- * 답 하나와 다음에 할 수 있는 일. [target]은 [screen]이 여는 서비스나 기록의 식별자다. NEW_TASK에서는 연결할 목표다.
+ * 답 하나와 다음에 할 수 있는 일. [target]은 [screen]이 여는 서비스나 기록의 식별자다. ADD_TASK에서는 연결할 목표다.
  * [plan]은 이번 달 자금 계획을 물었을 때만 있고, 화면은 항목별 금액을 카드로 보여 준다.
  */
 data class LedgerAnswer(
@@ -63,7 +63,7 @@ class LedgerAssistant(private val ledger: Ledger, today: LocalDate, scope: Strin
             AssistantLink.BankPlans -> AnswerScreen.PLANS
             AssistantLink.Assets -> AnswerScreen.ASSETS
             AssistantLink.Goals -> AnswerScreen.GOALS
-            is AssistantLink.CheckSchedule -> if (link.forGoal && check != null) AnswerScreen.TASK else AnswerScreen.NEW_TASK
+            is AssistantLink.CheckSchedule -> if (link.forGoal && check != null) AnswerScreen.TASK else AnswerScreen.ADD_TASK
             null, AssistantLink.Compare, is AssistantLink.Detection -> null
         }
         val target = when (link) {

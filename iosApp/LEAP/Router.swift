@@ -195,7 +195,7 @@ final class Router {
         case .assets: open(.space("asset"))
         case .goals: select(.goals)
         case .task(let id): open(.tasks(id))
-        case .newTask(let goal): sheet = .task(goal.map { .goal($0) } ?? .new)
+        case .addTask(let goal): sheet = .task(goal.map { .goal($0) } ?? .new)
         }
     }
 }

@@ -34,7 +34,7 @@ final class Conversation {
         /// 이미 있는 점검.
         case task(String)
         /// 새 점검. 목표에서 물었으면 그 목표에 연결한다.
-        case newTask(goal: String?)
+        case addTask(goal: String?)
     }
 
     /// 대화를 시작할 때 보여 줄 말과 추천 질문.
@@ -237,7 +237,7 @@ extension Conversation.Action {
         case .task:
             guard let task = answer.target else { return nil }
             self = .task(task)
-        case .newTask: self = .newTask(goal: answer.target)
+        case .addTask: self = .addTask(goal: answer.target)
         default: return nil
         }
     }

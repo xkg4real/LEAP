@@ -144,7 +144,7 @@ struct AssistantTests {
         let conversation = start(model, scope: "goal:trip")
         #expect(conversation.isScoped && conversation.label == "목표 · 가족 여행")
         conversation.ask("다음 점검 예약해 줘", model)
-        #expect(conversation.turns.last?.action == .newTask(goal: "trip") && conversation.turns.last?.actionTitle == "점검 일정 열기")
+        #expect(conversation.turns.last?.action == .addTask(goal: "trip") && conversation.turns.last?.actionTitle == "점검 일정 열기")
         conversation.ask(total, model)
         #expect(conversation.turns.last?.title == "선택한 범위에서 답하기 어려워요")
         conversation.release(model)

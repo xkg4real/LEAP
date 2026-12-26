@@ -8,6 +8,7 @@ import io.github.xkg4real.leap.assistant.won
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.date.shortDate
+import kotlin.math.abs
 
 const val MAX_ASSET = 999_999_999_999L
 const val MAX_HOLDINGS = 100
@@ -83,6 +84,9 @@ fun List<Holding>.change(month: YearMonth): NetChange? {
     return NetChange(known.sumOf { it.signed(it.at(month)!!) - it.signed(it.at(month.minusMonths(1))!!) }, added.size)
 }
 
+/** 달라진 금액. 늘었으면 +, 줄었으면 −를 붙인다. */
+fun signedWon(amount: Long) = (if (amount > 0) "+" else if (amount < 0) "−" else "") + won(abs(amount))
+
 /** 자산 목록 맨 위에 보여 주는 합계. [change]는 견줄 지난달 금액이 있을 때만 있다. */
 data class HoldingTotal(val title: String, val amount: String, val change: String?)
 
@@ -90,13 +94,7 @@ fun List<Holding>.overview(month: YearMonth): HoldingTotal {
     val before = "${month.minusMonths(1).monthValue}월 말"
     return HoldingTotal(
         if (any { it.kind.debt && it.amount > 0 }) "순자산" else "자산 합계", won(net(month) ?: 0L),
-        change(month)?.amount?.let {
-            when {
-                it > 0 -> "${before}보다 ${won(it)} 늘었어요"
-                it < 0 -> "${before}보다 ${won(-it)} 줄었어요"
-                else -> "${before}과 같아요"
-            }
-        },
+        change(month)?.amount?.let { if (it == 0L) "${before}과 같아요" else "${before}보다 ${signedWon(it)}" },
     )
 }
 

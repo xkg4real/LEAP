@@ -38,7 +38,7 @@ class TodayBoard(book: LedgerView, today: LocalDate, linked: Set<String> = empty
     private val now = today.toEpochDay()
     private val schedule = MonthSchedule(book.expenses, today)
     /** 이번 달에 남은 결제. 날짜 순서다. */
-    val upcoming = schedule.billed.filter { it.day > today.dayOfMonth || !demo && it.day == today.dayOfMonth }.sortedBy { it.day }
+    val upcoming = schedule.billed.filterNot { it.past(today, demo) }.sortedBy { it.day }
     val due = book.records.filter { it.stage(now) == Stage.DUE || it.id in linked }.sortedByDescending { it.dueDay }
     val charged = book.records.filter { it.outcome == Outcome.CHARGED }
     val nextReview = book.records.filter { it.stage(now) == Stage.UPCOMING && it.id !in linked }.minByOrNull { it.dueDay }
@@ -64,7 +64,7 @@ class TodayBoard(book: LedgerView, today: LocalDate, linked: Set<String> = empty
 /** 오늘이 예정일이고 이번 달 거래를 아직 확인하지 않은 입출금 일정. */
 fun LedgerView.bankToday(today: LocalDate): List<BankPlan> {
     val month = MonthSchedule(expenses, today).month
-    return bankPlans.filter { it.on(month) == today.dayOfMonth && it.checkedMonth != month.toString() }
+    return bankPlans.filter { it.on(month) == today.dayOfMonth && !it.confirmed(month) }
 }
 
 /** 이레 안에 만기가 오는 자산. 가까운 날부터다. */

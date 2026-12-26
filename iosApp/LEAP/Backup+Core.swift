@@ -77,8 +77,7 @@ extension LedgerModel {
 
     /// 기록과 설정을 모두 지운다. 다른 곳에 저장한 백업 파일은 남는다. `settings`는 시험에서만 넘긴다.
     func eraseEverything(settings: UserDefaults = .standard) async -> Bool {
-        let empty = Ledger(records: [], expenses: [], bankPlans: [], goals: [], tasks: [], spaces: [], ideaPauses: [:], holdings: [])
-        guard await replaceEverything(with: empty) else { return false }
+        guard await replaceEverything(with: Self.empty) else { return false }
         BackupFile.discard()
         for key in settings.dictionaryRepresentation().keys { settings.removeObject(forKey: key) }
         return true

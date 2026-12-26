@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.assistant.won
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.date.shortDate
@@ -23,6 +24,23 @@ class MonthSchedule(expenses: List<Expense>, val today: LocalDate) {
         val warns = item.warnsOn(charge) ?: return@mapNotNull null
         (item to charge.toEpochDay()).takeIf { today >= warns && today < charge }
     }.sortedBy { it.second }
+}
+
+/** 이번 달 예정일이 지났는지. 예시([demo])에서는 오늘 날짜의 결제도 끝난 것으로 본다. */
+fun Expense.past(today: LocalDate, demo: Boolean = false) = day < today.dayOfMonth || demo && day == today.dayOfMonth
+
+/** 이번 달 일정의 상태. 내 기록은 예정일이 지났다는 것만 알고 실제로 결제됐는지는 모른다. */
+fun Expense.status(today: LocalDate, demo: Boolean = false) = if (!past(today, demo)) "예정" else if (demo) "결제" else "일정 지남"
+
+/** 고정비 목록에서 이름 아래에 적는 날짜와 상태. 지난달 금액은 예시에만 있다. */
+fun Expense.billNote(today: LocalDate, demo: Boolean = false): String {
+    if (!demo) return "${day}일 · " + if (day == today.dayOfMonth) "오늘" else status(today)
+    val change = when {
+        amount == previous -> "변동 없음"
+        amount > previous -> "${won(amount - previous)} 증가"
+        else -> "${won(previous - amount)} 감소"
+    }
+    return "${day}일 ${if (past(today, demo)) "납부 완료" else "납부 예정"} · $change"
 }
 
 /** 이번 달 합계에 없는 까닭과 다음 결제일. */

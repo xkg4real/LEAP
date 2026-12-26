@@ -25,9 +25,9 @@ extension SpaceRow {
             id: space.key, title: space.title, icon: space.mark, amount: metric.value, hint: metric.hint,
             basis: space.basis(book: ledger, today: today),
             plans: space.plans(book: ledger).inOrder(month).map { plan in
-                let day = plan.on(month: month)
-                let status = plan.checkedMonth == String(describing: month) ? "확인 완료" : day <= date.dayOfMonth ? "미확인" : "예정"
-                return SpacePlanRow(plan, note: "\(day)일 · \(plan.kind.title) · \(status)", mark: space.mark.rawValue)
+                SpacePlanRow(
+                    plan, note: "\(plan.on(month: month))일 · \(plan.kind.title) · \(plan.status(today: date))", mark: space.mark.rawValue
+                )
             },
             planKind: space.preset?.name
         )

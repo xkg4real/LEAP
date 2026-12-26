@@ -26,7 +26,7 @@ import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.*
 
-private fun ConceptUiState.past(item: Expense) = if (demo) item.day <= dayOfMonth else item.day < dayOfMonth
+private fun ConceptUiState.past(item: Expense) = item.past(LocalDate.ofEpochDay(today), demo)
 private val ConceptUiState.upcoming get() = thisMonth.filterNot { past(it) }.sortedBy { it.day }
 private val ConceptUiState.tracked get() = thisMonth.filterNot { it.fixed }.sortedBy { it.day }
 private fun Concept.openExpense(item: Expense) = open(
@@ -227,13 +227,11 @@ private fun ReviewRow(c: Concept, record: FollowUp) {
 @Composable
 private fun ExpenseRow(c: Concept, item: Expense, dayMarker: (@Composable () -> Unit)? = null) {
     val showDay = dayMarker == null
-    val past = c.state.past(item)
     val caption = buildList {
         if (showDay) add("${c.state.month}월 ${item.day}일")
         add(item.autoDebit?.takeIf { c.state.demo }?.let { "${it.label} 자동이체" } ?: when {
             !showDay -> if (item.fixed) "고정비" else "구독료"
-            past -> if (c.state.demo) "결제" else "일정 지남"
-            else -> "예정"
+            else -> item.status(LocalDate.ofEpochDay(c.state.today), c.state.demo)
         })
     }.joinToString(" · ")
     LineItem(item.title, caption, item.price, item.autoDebit?.id ?: item.service, leading = dayMarker) { c.openExpense(item) }

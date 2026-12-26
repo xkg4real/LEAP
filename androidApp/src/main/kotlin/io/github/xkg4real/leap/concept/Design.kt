@@ -66,7 +66,7 @@ private val gray = lightColorScheme(
     surfaceContainerLow = Color(0xFFA1ABB7), surfaceContainerHigh = Color(0xFFCFD6DF),
     surfaceContainerHighest = Color(0xFFB0BAC7),
     background = Color(0xFFA1ABB7), onBackground = Color(0xFF151E2A),
-    error = Color(0xFF861D32), tertiary = Color(0xFF6A3800),
+    error = Color(0xFF75162A), tertiary = Color(0xFF6A3800),
 )
 private val dark = darkColorScheme(
     primary = Color(0xFF75AEFF), onPrimary = Color(0xFF071933),

@@ -52,7 +52,7 @@ internal fun Goals(c: Concept) {
         Gap(12)
     }
     val reviews = s.records.filter { it.stage(s.today) == Stage.DUE || it.stage(s.today) == Stage.CHARGED }
-    val plans = s.bankPlans.filter { it.checkedMonth != s.currentMonth.toString() }
+    val plans = s.bankPlans.filterNot { it.confirmed(s.currentMonth) }
     if (c.route.id.isEmpty() && (reviews.isNotEmpty() || plans.isNotEmpty())) {
         Panel {
             Section("이번 달 확인할 일")
@@ -125,7 +125,7 @@ internal fun Goals(c: Concept) {
                     Gap(12)
                     Note("연결한 일정에서 직접 확인한 금액만 더해요. 다른 목표와 같은 일정을 공유할 수 있어요.")
                     for (plan in s.bankPlans.filter { it.id in goal.planIds }) {
-                        val checked = plan.checkedMonth == s.currentMonth.toString()
+                        val checked = plan.confirmed(s.currentMonth)
                         LineItem(plan.label, "${plan.kind.title} · ${bankWon(plan.amount)}",
                             if (checked) "확인 완료" else "미확인", icon = if (checked) "check" else "calendar") {
                             c.open(Page.BANK_FORM, "plan:${plan.id}")

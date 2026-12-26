@@ -100,7 +100,7 @@ internal data class ConceptUiState(
     val foreign = schedule.foreign
     val charges = schedule.charges
     val renewals = schedule.renewals
-    val paid = thisMonth.filter { it.day < dayOfMonth || demo && it.day == dayOfMonth }.wonTotal()
+    val paid = thisMonth.filter { it.past(date, demo) }.wonTotal()
     val bankToday = bankToday(date)
     val balances = holdings.balances(date)
     val maturing = maturing(today)

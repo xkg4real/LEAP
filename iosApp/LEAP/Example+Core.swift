@@ -36,14 +36,11 @@ struct ExampleBill: Equatable, Sendable {
     let bank: String?
 
     var change: Int64 { current.amount.amount - previous.amount.amount }
-    var changeNote: String {
-        if change == 0 { "지난달과 같아요" } else { "지난달보다 \(Won(abs(change)).text) \(change > 0 ? "늘었어요" : "줄었어요")" }
-    }
+    var changeNote: String { ExpenseKt.monthChange(amount: current.amount.amount, previous: previous.amount.amount) }
 }
 
 /// 예시에서 신청해 보는 혜택. 실제로 있는 지원 제도가 아니다.
 enum ExampleBenefit {
-    static let id = "transit"
     static let title = "대중교통비 지원"
     static let documents = ["이용 내역서", "주소 확인서", "본인 명의 통장 사본"]
 }

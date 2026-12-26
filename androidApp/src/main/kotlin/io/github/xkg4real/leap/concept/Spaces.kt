@@ -20,6 +20,7 @@ import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.text
+import io.github.xkg4real.leap.date.LocalDate
 
 internal val Space.color get() = when (this) {
     Space.EXPENSE -> Color(0xFF3978DE)
@@ -153,8 +154,7 @@ internal fun SpaceDetail(c: Concept) {
             LineItem("이번 달 정기지출", icon = "calendar") { c.open(Page.MONEY) }
         } else {
             plans.sortedBy { it.on(state.currentMonth) }.forEach { plan ->
-                val status = if (plan.checkedMonth == state.currentMonth.toString()) "확인 완료"
-                    else if (plan.on(state.currentMonth) <= state.dayOfMonth) "미확인" else "예정"
+                val status = plan.status(LocalDate.ofEpochDay(state.today))
                 LineItem(plan.label, "${plan.on(state.currentMonth)}일 · ${plan.kind.title} · $status",
                     bankWon(plan.amount), space.icon) { c.open(Page.BANK_FORM, "plan:${plan.id}") }
             }

@@ -65,7 +65,7 @@ struct NoticesView: View {
 
     private var status: String {
         if !reminders.isOn(model) { return "결제 알림이 꺼져 있어요." }
-        if reminders.access == .blocked { return "기기에서 알림을 허용해 주세요." }
+        if reminders.access != .allowed { return "기기에서 알림을 허용해 주세요." }
         return "점검 일정, 입출금, 정기지출, 해지 기록에서 알림을 켜면 예정일 오전 9시 무렵에 알려드려요."
     }
 

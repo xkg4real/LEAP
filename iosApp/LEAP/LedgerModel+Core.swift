@@ -1,10 +1,12 @@
 import Foundation
 import Shared
 
-/// 입력 화면과 공용 코어를 잇는다. 입력값이 맞는지와 보여 줄 문구는 안드로이드와 같은 코드가 정한다.
+/// 입력 화면과 공용 코어를 잇는다. 입력값이 맞는지와 문제 문구, 요약은 안드로이드와 같은 코드가 정한다.
 extension LedgerModel {
     static let incomplete = "적은 내용을 다시 확인해 주세요."
     var month: YearMonth { YearMonth.companion.from(date: LocalDate.companion.ofEpochDay(epochDay: today)) }
+    /// 달이 바뀐 것을 화면이 알아차리는 데 쓴다.
+    var monthKey: String { String(describing: month) }
 
     static let currencies = Currency.entries.map { Choice(id: $0.name, title: $0.label) }
     static let planKinds = BankKind.entries.map { Choice(id: $0.name, title: $0.title) }
@@ -80,19 +82,10 @@ extension LedgerModel {
             dayProblem: input.dateProblem ?? input.dayProblem, summary: input.summary,
             isMonthEnd: !input.bundled && (input.day?.int32Value ?? 0) >= 29,
             reminder: input.bundled || isExcluded ? nil : ExpenseCheck.Reminder(
-                title: input.dated ? "결제 전 알림" : "매월 결제일 알림", note: Self.reminderNote(isOnTrial: input.onTrial, isLong: draft.cycle >= 6)
+                title: input.dated ? "결제 전 알림" : "매월 결제일 알림", note: input.reminderNote
             ),
             isReady: input.ready && !isExcluded
         )
-    }
-
-    private static func reminderNote(isOnTrial: Bool, isLong: Bool) -> String {
-        switch (isOnTrial, isLong) {
-        case (true, true): "첫 결제 이틀 전과 결제일 오전 9시 무렵에 알려드려요. 다음 갱신부터는 일주일 전에 알려드려요."
-        case (true, false): "첫 결제 이틀 전과 결제일 오전 9시 무렵에 알려드려요."
-        case (false, true): "결제 일주일 전과 결제일 오전 9시 무렵에 알려드려요."
-        case (false, false): "결제 예정일 오전 9시 무렵에 알려드려요."
-        }
     }
 
     func save(_ draft: ExpenseDraft) async -> String? {
@@ -124,7 +117,7 @@ extension LedgerModel {
         guard let plan = ledger.bankPlans.first(where: { $0.id == id }) else { return nil }
         return PlanDraft(
             id: plan.id, kind: plan.kind.name, label: plan.label == plan.kind.title ? "" : plan.label,
-            amount: "\(plan.amount)", day: "\(plan.day)", isChecked: plan.checkedMonth == String(describing: month),
+            amount: "\(plan.amount)", day: "\(plan.day)", isChecked: plan.confirmed(month: month),
             reminds: plan.remind
         )
     }
@@ -152,7 +145,7 @@ extension LedgerModel {
         let existing = ledger.bankPlans.first { $0.id == draft.id }
         let plan = input(draft).plan(
             id: existing?.id ?? UUID().uuidString.lowercased(), remind: draft.reminds,
-            eventId: existing?.eventId, checkedMonth: draft.isChecked ? String(describing: month) : nil
+            eventId: existing?.eventId, checkedMonth: draft.isChecked ? monthKey : nil
         )
         guard let plan else { return Self.incomplete }
         let month = month
@@ -205,7 +198,7 @@ extension LedgerModel {
         let change = ledger.holdings.first { $0.id == draft.id }.map { amount - $0.amount } ?? 0
         let reading = [
             RecordInputsKt.koreanAmount(amount: amount),
-            change == 0 ? nil : "적어 둔 금액보다 \(change > 0 ? "+" : "−")\(Currency.krw.format(amount: abs(change)))",
+            change == 0 ? nil : "적어 둔 금액보다 \(Won.signed(change))",
         ]
         return AssetCheck(
             title: kind.label, amountTitle: amountTitle, canMature: kind.matures,

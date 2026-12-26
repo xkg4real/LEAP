@@ -203,10 +203,7 @@ internal fun ExpenseEntry(c: Concept) {
     }
     if (!c.state.demo && !bundled && (!inactive || resume)) ToggleRow(if (dated) "결제 전 알림" else "매월 결제일 알림", when {
         remind && !c.state.reminders -> "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요."
-        onTrial && every >= 6 -> "첫 결제 이틀 전과 결제일 오전 9시 무렵에 알려드려요. 다음 갱신부터는 일주일 전에 알려드려요."
-        onTrial -> "첫 결제 이틀 전과 결제일 오전 9시 무렵에 알려드려요."
-        every >= 6 -> "결제 일주일 전과 결제일 오전 9시 무렵에 알려드려요."
-        else -> "결제 예정일 오전 9시 무렵에 알려드려요."
+        else -> input.reminderNote
     }, remind) {
         focus.clearFocus()
         remind = it

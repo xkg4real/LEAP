@@ -25,13 +25,13 @@ struct LedgerModelTests {
         #expect(await model.save(ExpenseDraft(service: "youtube", cycle: 0)) == nil)
         #expect(await model.save(PlanDraft(kind: "SALARY", amount: "3000000", day: "25")) == nil)
         #expect(await model.save(AssetDraft(kind: "LOAN", name: "전세대출", amount: "5000", hasMaturity: true, maturity: model.today + 90)) == nil)
-        #expect(await model.save(FollowUpDraft(service: "netflix", channel: "WEB", requested: model.today - 3, due: model.today)) == nil)
+        #expect(await model.save(FollowUpDraft(service: "netflix", channel: "WEB", requested: model.today - 3, due: model.today, reminds: true)) == nil)
 
         let book = model.book
         #expect(book.month.total.text == "517,000원" && book.month.foreign == "USD 20.00")
         #expect(book.expenses.first { $0.title == "월세" }?.group == .fixed)
         #expect(book.expenses.first { $0.id == "youtube" }?.price == nil)
-        #expect(book.plans.map(\.price) == ["+3,000,000원"])
+        #expect(book.plans.map(\.price) == ["3,000,000원"])
         #expect(book.assets.map(\.price) == ["-5,000원"] && book.assetTotal.title == "순자산")
         #expect(book.hasReminder)
         #expect(await open().book == book)

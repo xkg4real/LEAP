@@ -3,10 +3,12 @@ package io.github.xkg4real.leap.assistant
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.CheckTask
+import io.github.xkg4real.leap.concept.Examples
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
 import io.github.xkg4real.leap.concept.Holding
+import io.github.xkg4real.leap.concept.Scenario
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.BillingChannel
@@ -15,6 +17,7 @@ import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.Outcome
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -50,8 +53,12 @@ class LedgerAssistantTest {
             for (question in questions) {
                 val answer = assistant.ask(question, null)
                 assertTrue(answer.understood, question)
+                // 권하는 질문이 못 하는 일을 설명하는 답으로 끝나지 않게 한다.
+                assertNotEquals("아직 결제 알림을 읽지 않아요", answer.title, question)
                 for (next in answer.related) {
-                    assertTrue(assistant.ask(next, answer.topic).understood, "$question → $next")
+                    val follow = assistant.ask(next, answer.topic)
+                    assertTrue(follow.understood, "$question → $next")
+                    assertNotEquals("아직 결제 알림을 읽지 않아요", follow.title, "$question → $next")
                 }
             }
         }
@@ -62,6 +69,21 @@ class LedgerAssistantTest {
         assertEquals("아직 결제 알림을 읽지 않아요", full.ask("중복 결제 있어?").title)
         assertEquals("아직 결제 알림을 읽지 않아요", full.ask(COMPARE_QUESTION).title)
         assertNull(full.ask("어디서 결제했어?").screen)
+        for (scenario in listOf(Scenario.FIRST, Scenario.NORMAL)) {
+            val example = LedgerAssistant(Examples.ledger(scenario), LocalDate.ofEpochDay(Examples.today), demo = true)
+            assertEquals("아직 결제 알림을 읽지 않아요", example.ask("가격 인상된 구독 있어?", null).title)
+            assertTrue("후보" !in example.ask("이번 달 정기지출 얼마야?", null).detail)
+        }
+    }
+
+    @Test
+    fun aChargeAfterCancellingIsAnsweredFromTheRecords() {
+        assertEquals(AnswerScreen.RECORDS, empty.ask("해지했는데 또 결제됐어").screen)
+        val charged = full.ask("해지했는데 또 결제됐어")
+        assertEquals(AnswerScreen.RECORD to "r", charged.screen to charged.target)
+        assertNotNull(charged.draft)
+        // 해지 기록이 없는 고정비를 다른 구독의 문의 초안으로 답하지 않는다.
+        assertNull(full.ask("통신비 해지했는데 또 결제됐어").draft)
     }
 
     @Test

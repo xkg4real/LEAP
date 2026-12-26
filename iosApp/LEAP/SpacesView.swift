@@ -35,7 +35,8 @@ struct SpacesView: View {
             }
         }
         .brandBar()
-        .onChange(of: model.scenario) {
+        // 같은 예시를 다시 시작해도 처음으로 돌아가게 횟수를 본다.
+        .onChange(of: model.exampleRun) {
             example = ""
             isEditing = false
         }
@@ -44,7 +45,7 @@ struct SpacesView: View {
     private var shortcuts: some View {
         let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         return row {
-            ForEach([("구독", Screen.subscriptions(records: false)), ("고정비", .fixed), ("입출금", .bank)], id: \.0) { title, screen in
+            ForEach([("구독", Screen.subscriptions(records: nil)), ("고정비", .fixed), ("입출금", .bank)], id: \.0) { title, screen in
                 Button { router.open(screen) } label: { Text(title).frame(maxWidth: .infinity) }
                     .buttonStyle(.textAction)
             }
@@ -64,6 +65,8 @@ struct SpacesView: View {
                     HStack(spacing: 24) {
                         Button(item.isPinned ? "고정 해제" : "맨 앞에 고정") { change(order, to: order.pinning(item.id, !item.isPinned)) }
                             .accessibilityLabel(item.title + (item.isPinned ? " 고정 해제" : " 고정"))
+                            // 음성 명령은 화면에 보이는 말로 단추를 찾는다.
+                            .accessibilityInputLabels([Text(item.isPinned ? "고정 해제" : "맨 앞에 고정")])
                         if item.canMoveUp {
                             Button("위로") { change(order, to: order.movingUp(item.id)) }
                                 .accessibilityLabel("\(item.title) 위로")
@@ -87,20 +90,15 @@ struct SpacesView: View {
     }
 }
 
-/// 화면의 큰 제목과 그 옆의 글자 단추. 아주 큰 글자에서는 단추를 아래로 내린다.
+/// 화면의 큰 제목과 그 옆의 글자 단추.
 struct TitleRow: View {
     let title: String
     let action: String
     let perform: @MainActor () -> Void
 
-    @Environment(\.dynamicTypeSize) private var typeSize
-
     var body: some View {
-        let row = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
-        row {
-            PageTitle(title)
-            Button(action, action: perform)
+        SplitRow { PageTitle(title) } trailing: {
+            Button(action: perform) { Text(action).frame(minWidth: 44, alignment: .trailing) }
                 .buttonStyle(.textAction)
                 .fixedSize()
         }
@@ -277,7 +275,7 @@ struct SpaceDetail: View {
     @ViewBuilder
     private var expenses: some View {
         let excluded = model.book.expenses.count { $0.group == .excluded }
-        row("구독", value: model.book.spaces.subscriptions, icon: .subs) { router.open(.subscriptions(records: false)) }
+        row("구독", value: model.book.spaces.subscriptions, icon: .subs) { router.open(.subscriptions(records: nil)) }
         row("고정비", value: model.book.spaces.fixed, icon: .fixed) { router.open(.fixed) }
         // 제외한 항목은 어느 합계에도 없으므로 다시 볼 수 있는 화면을 알려 준다.
         let note = excluded == 0 ? nil : "합계에서 제외한 항목 \(excluded)개도 볼 수 있어요."

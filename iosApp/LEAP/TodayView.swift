@@ -16,12 +16,12 @@ struct TodayView: View {
             if !board.isUrgent { IdeaPanel(board: board) }
             if board.headline == .start {
                 plans(book)
-                FirstDay(day: book.month.day) { bankStart(book) }
+                FirstDay(day: book.month.day) { BankStart() }
             } else {
                 HeadlinePanel(book: book)
                 if board.isUrgent { IdeaPanel(board: board) }
                 plans(book)
-                bankStart(book)
+                BankStart()
                 later(book)
             }
         }
@@ -48,19 +48,6 @@ struct TodayView: View {
                         title: "월급과 정기이체",
                         note: "\(book.month.number)월 일정 \(book.plans.count)건 · 미확인 \(book.planTotal.left)건", mark: Icon.bank.rawValue
                     )
-                }
-                .buttonStyle(.press)
-            }
-        }
-    }
-
-    /// 입출금 일정을 아직 적지 않은 사람에게 적을 곳을 알린다.
-    @ViewBuilder
-    private func bankStart(_ book: RecordBook) -> some View {
-        if book.plans.isEmpty, !model.isExample {
-            Panel(top: 8, bottom: 8) {
-                Button { router.open(.bank) } label: {
-                    LineItem(title: "월급과 정기이체", note: "월급일, 적금 납입일, CMA 이체일 관리", mark: Icon.salary.rawValue)
                 }
                 .buttonStyle(.press)
             }
@@ -189,7 +176,10 @@ private struct IdeaPanel: View {
                 HStack(spacing: 12) {
                     SectionTitle("LEAP의 제안").frame(maxWidth: .infinity, alignment: .leading)
                     if !board.ideas.isEmpty {
-                        Button(isManaging ? "닫기" : "제안 관리") { isManaging.toggle() }.buttonStyle(.textAction)
+                        Button { isManaging.toggle() } label: {
+                            Text(isManaging ? "닫기" : "제안 관리").frame(minWidth: 44, alignment: .trailing)
+                        }
+                        .buttonStyle(.textAction)
                     }
                 }
                 .padding(.bottom, 6)
@@ -205,7 +195,10 @@ private struct IdeaPanel: View {
                     if isManaging { choices(idea) }
                 }
                 if !isManaging, board.ideas.count > 3 {
-                    Button(isExpanded ? "접기" : "전체 \(board.ideas.count)건") { isExpanded.toggle() }.buttonStyle(.textAction)
+                    Button { isExpanded.toggle() } label: {
+                        Text(isExpanded ? "접기" : "전체 \(board.ideas.count)건").frame(minWidth: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.textAction)
                 }
                 if board.hasPausedIdeas {
                     Button("오늘 숨긴 제안 다시 보기") { pause(nil) }.buttonStyle(.textAction)

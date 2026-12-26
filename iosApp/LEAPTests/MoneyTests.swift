@@ -46,7 +46,7 @@ struct MoneyTests {
         #expect(await model.save(PlanDraft(kind: "SALARY", amount: "3000000", day: "1", isChecked: true)) == nil)
         #expect(await model.save(PlanDraft(kind: "TRANSFER", label: "월세 이체", amount: "500000", day: "1")) == nil)
         #expect(await model.save(PlanDraft(kind: "CMA", amount: "100000", day: "\(day)")) == nil)
-        var cards: [BankPlanRow] { model.book.monthPlans }
+        var cards: [BankPlanRow] { model.book.plans }
         #expect(cards.map(\.note) == ["1일 · 월급 · 확인 완료", "1일 · 정기이체 · \(day == 1 ? "오늘" : "미확인")", "\(day)일 · CMA · 오늘"])
         #expect(cards.map(\.price) == ["3,000,000원", "500,000원", "100,000원"])
         #expect(cards.map(\.isChecked) == [true, false, false] && model.book.planTotal.left == 2)
@@ -60,18 +60,20 @@ struct MoneyTests {
     /// 처음 고르는 갈래도 함께 본다. 볼 것이 있는 쪽을 먼저 보여 준다.
     @Test func recordsMoveToCompleteAfterTheReview() async throws {
         let model = await open()
-        func filter(_ showsRecords: Bool) -> SubscriptionFilter { SubscriptionFilter(model.book, showsRecords: showsRecords) }
-        #expect(filter(false) == .using && filter(true) == .reviewing)
+        func filter(_ showsRecords: Bool?) -> SubscriptionFilter { SubscriptionFilter(model.book, showsRecords: showsRecords) }
+        #expect(filter(nil) == .using && filter(true) == .reviewing)
         #expect(await model.save(FollowUpDraft(service: "netflix", channel: "WEB", requested: model.today - 9, due: model.today)) == nil)
         #expect(model.book.reviewing.map(\.caption) == ["오늘 · 직접 결제"] && model.book.reviewed.isEmpty)
-        #expect(filter(false) == .reviewing && filter(true) == .reviewing)
+        #expect(filter(nil) == .reviewing && filter(true) == .reviewing)
+        // 답에서 구독을 보러 왔으면 해지 기록만 있어도 이용 중을 보여 준다.
+        #expect(filter(false) == .using)
 
         let id = try #require(model.book.records.first?.id)
         #expect(await model.review(id, .charged) == nil)
         #expect(model.book.reviewing.map(\.chip) == ["문의 초안"])
         #expect(await model.review(id, .resolved) == nil)
         #expect(model.book.reviewing.isEmpty && model.book.reviewed.map(\.id) == [id])
-        #expect(filter(false) == .using && filter(true) == .complete)
+        #expect(filter(nil) == .using && filter(true) == .complete)
     }
 
     @Test func assetsCompareWithLastMonthAndKeepClosedItemsApart() async throws {
@@ -118,7 +120,7 @@ struct MoneyTests {
     /// 입출금 화면의 "예시 입출금 보기"가 여는 예시다.
     @Test func theTripExampleFillsTheBankAndAssetScreens() async {
         let book = await open(example: "TRIP").book
-        #expect(book.monthPlans.map(\.note) == ["10일 · 월급 · 확인 완료", "14일 · 적금 · 확인 완료", "16일 · CMA · 확인 완료"])
+        #expect(book.plans.map(\.note) == ["10일 · 월급 · 확인 완료", "14일 · 적금 · 확인 완료", "16일 · CMA · 확인 완료"])
         #expect(book.assetTotal.title == "순자산" && book.assetTotal.amount == "8,200,000원")
         #expect(book.assetTotal.change == "11월 말보다 +1,000,000원" && book.assetTotal.months.count == 6)
         #expect(book.assetTotal.months.last?.fullTitle == "2026년 12월" && book.assetTotal.parts.count == 3)

@@ -69,5 +69,7 @@ private struct PlanForm: View {
                 )
             }
         }
+        // 화면을 연 채 달이 바뀌어도 지난달에 확인한 표시를 새 달의 확인으로 저장하지 않는다.
+        .onChange(of: model.monthKey) { draft.isChecked = false }
     }
 }

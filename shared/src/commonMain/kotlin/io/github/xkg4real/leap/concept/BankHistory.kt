@@ -19,6 +19,21 @@ data class BankRow(
 /** [month]에 이 일정이 돌아오는 날. 없는 날짜는 말일로 맞춘다. */
 fun BankPlan.on(month: YearMonth): Int = day.coerceAtMost(month.lengthOfMonth())
 
+/** [month]의 거래를 사용자가 직접 확인했는지. */
+fun BankPlan.confirmed(month: YearMonth) = checkedMonth == month.toString()
+
+/** 이번 달 일정의 상태. 확인하기 전에는 거래가 됐다고 하지 않는다. */
+fun BankPlan.status(today: LocalDate): String {
+    val month = YearMonth.from(today)
+    val day = on(month)
+    return when {
+        confirmed(month) -> "확인 완료"
+        day < today.dayOfMonth -> "미확인"
+        day == today.dayOfMonth -> "오늘"
+        else -> "예정"
+    }
+}
+
 // These comparisons are hints. No transfer is inferred to be income, a completed
 // plan, or a confirmed intra-account transfer merely from its amount or timing.
 fun bankHistory(events: List<BankEvent>, plans: List<BankPlan>, hidden: Set<String> = emptySet()): List<BankRow> {

@@ -249,10 +249,9 @@ private struct FollowUpForm: View {
         }
     }
 
-    /// 새로 적었으면 그 기록을 보여 주고, 돌아가면 구독의 해지 진행이 나온다. 고쳤으면 보던 기록에 남는다.
+    /// 새로 적었으면 보던 화면 위에 그 기록을 연다. 고쳤으면 보던 기록에 남는다.
     private func saved() {
         guard original.id == nil else { return router.say("확인 일정을 수정했어요.") }
-        router.showSubscriptions(records: true)
         if let id = model.newestRecord { router.open(.record(id)) }
         router.say("해지 신청을 기록했어요.")
     }
@@ -416,7 +415,7 @@ private struct ExclusionChoice: View {
                 Note("제외하면 다음 달부터 LEAP의 합계와 결제일 알림에서 빠져요. 이번 달 일정과 실제 구독은 그대로예요.")
                     .padding(.bottom, 12)
                 Button("다음 달부터 제외") { exclude(true, "다음 달부터 \(expense.title) 일정을 제외해요.") }.buttonStyle(.secondary)
-                Button("유지") { isKept = true }.buttonStyle(.textAction)
+                Button { isKept = true } label: { Text("유지").frame(minWidth: 44, alignment: .leading) }.buttonStyle(.textAction)
             }
         }
     }

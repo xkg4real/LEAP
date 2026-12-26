@@ -4,7 +4,7 @@ import Shared
 
 /// 앱이 쥔 기록. 파일에 쓰는 데 성공한 뒤에만 화면을 바꾼다.
 ///
-/// 공용 코어의 타입은 이 파일과 이름에 `Core`가 붙은 파일에서만 다룬다.
+/// 공용 코어의 타입은 이 파일, 이름에 `Core`가 붙은 파일, `Conversation`, `PaymentReader`에서만 다룬다.
 @MainActor
 @Observable
 final class LedgerModel {
@@ -23,6 +23,8 @@ final class LedgerModel {
     /// 둘러보는 예시의 이름(`Scenario`). 없으면 내 기록이다.
     private(set) var scenario: String?
     var isExample: Bool { scenario != nil }
+    /// 예시를 시작하거나 끝낸 횟수. 같은 예시를 다시 시작한 것도 화면이 알 수 있게 한다.
+    private(set) var exampleRun = 0
     /// 앱을 켠 뒤에 바꾼 일. 최근 것부터 50건까지이고 파일에는 남기지 않는다.
     private(set) var events: [String] = []
     /// 내 기록이나 날짜가 바뀔 때마다 커진다. 알림을 다시 예약할 때 쓴다.
@@ -37,7 +39,7 @@ final class LedgerModel {
     @ObservationIgnored private var saved: Data?
     @ObservationIgnored private let file: LedgerFile
 
-    private static var empty: Ledger {
+    static var empty: Ledger {
         Ledger(records: [], expenses: [], bankPlans: [], goals: [], tasks: [], spaces: [], ideaPauses: [:], holdings: [])
     }
 
@@ -144,6 +146,7 @@ final class LedgerModel {
     }
 
     private func clearExample() {
+        exampleRun += 1
         events = []
         exampleReminders = true
         documents = []

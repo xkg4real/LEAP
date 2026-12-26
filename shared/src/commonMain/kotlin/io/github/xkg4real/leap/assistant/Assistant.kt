@@ -8,6 +8,7 @@ import io.github.xkg4real.leap.automation.SignalKind
 import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.concept.absence
+import io.github.xkg4real.leap.concept.monthChange
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.followup.FollowUp
@@ -16,7 +17,6 @@ import io.github.xkg4real.leap.followup.Outcome
 import io.github.xkg4real.leap.followup.Stage
 import io.github.xkg4real.leap.followup.forReview
 import io.github.xkg4real.leap.followup.subscriptionServices
-import kotlin.math.abs
 
 /** Answers can only open a screen. They never submit, update or delete a record. */
 sealed interface AssistantLink {
@@ -219,8 +219,11 @@ class Assistant(
         val duplicate = text.isDuplicate()
         val draft = text.includes("문의", "초안", "문구", "고객센터", "환불")
         val recharge = text.includes("해지", "재결제", "재청구", "추가결제")
-        val detection = intent == QuestionIntent.INSIGHTS || (intent == QuestionIntent.INQUIRY && (duplicate || !draft))
         val period = QueryPeriod.requested(text)
+        // 알림을 읽지 않는 앱은 해지한 뒤의 재청구를 직접 적은 해지 기록으로 답한다.
+        val fromRecords = access == DetectionAccess.NONE && period == QueryPeriod.DEFAULT
+        val detection = intent == QuestionIntent.INSIGHTS ||
+            (intent == QuestionIntent.INQUIRY && (duplicate || !draft && !fromRecords))
         val supportsPeriod = when (period) {
             QueryPeriod.DEFAULT -> true
             QueryPeriod.UNSUPPORTED -> false
@@ -264,7 +267,7 @@ class Assistant(
                 access == DetectionAccess.NONE -> "직접 등록한 일정으로 답해요. ‘이번 달 정기지출 얼마야?’ 또는 ‘지출을 줄이려면?’이라고 물어보세요."
                 else -> "직접 등록한 일정과 저장한 결제 알림을 살펴봐요. ‘지출을 줄이려면?’ 또는 ‘중복 결제 있어?’라고 물어보세요."
             })
-            QuestionIntent.INSIGHTS -> Reply("감지 내역은 내 기록에서 확인할 수 있어요",
+            QuestionIntent.INSIGHTS -> access.takeIf { it == DetectionAccess.NONE }?.settingsPrompt() ?: Reply("감지 내역은 내 기록에서 확인할 수 있어요",
                 "저장한 결제 알림으로 가격 인상이나 정기결제 후보를 찾아요. 실제 내역은 명세서에서 확인해 주세요.")
             QuestionIntent.UNKNOWN -> Reply("그 질문은 답하기 어려워요",
                 "구독과 이번 달 결제·입출금 일정을 안내해요. 실제 거래나 계좌 잔액은 은행에서 확인해 주세요.", understood = false)
@@ -370,7 +373,8 @@ class Assistant(
     private fun spending(intent: QuestionIntent, items: List<SampleCharge>, absent: List<SampleCharge>, text: String): Reply {
         if (!demo) return schedule(intent, items, absent, text)
         if (items.isEmpty()) return Reply("추적 중인 지출이 없어요",
-            "아직 추적하지 않은 후보와 금액이 없는 해지 기록은 합계에서 제외해요.", AssistantLink.Subscriptions)
+            (if (access == DetectionAccess.NONE) "" else "아직 추적하지 않은 후보와 ") + "금액이 없는 해지 기록은 합계에서 제외해요.",
+            AssistantLink.Subscriptions)
         val month = "${now.monthValue}월"
         val paid = items.filter { it.day <= now.dayOfMonth }
         val planned = items.filter { it.day > now.dayOfMonth }.sortedBy { it.day }
@@ -388,15 +392,10 @@ class Assistant(
             QuestionIntent.FIXED -> {
                 val selected = items.filter { it.fixed }
                 if (selected.isEmpty()) return Reply("고정비 항목이 없어요", "등록한 고정비를 확인해 주세요.", AssistantLink.Fixed)
-                val change = selected.sumOf { it.amount - it.previous }
                 val reason = selected.filter { it.amount != it.previous }.joinToString("\n") {
                     "${it.name}  ${won(it.previous)} → ${won(it.amount)}"
                 }
-                val delta = when {
-                    change > 0 -> "지난달보다 ${won(change)} 늘었어요."
-                    change < 0 -> "지난달보다 ${won(abs(change))} 줄었어요."
-                    else -> "지난달과 같아요."
-                }
+                val delta = monthChange(selected.sumOf { it.amount }, selected.sumOf { it.previous }) + "."
                 Reply("$month ${selected.singleOrNull()?.name ?: "고정비"} ${selected.total()}",
                     listOf(delta, reason).filter { it.isNotEmpty() }.joinToString("\n"), AssistantLink.Fixed)
             }

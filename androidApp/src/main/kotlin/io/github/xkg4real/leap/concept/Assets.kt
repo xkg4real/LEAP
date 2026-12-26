@@ -27,7 +27,6 @@ import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.entry.HoldingInput
 import io.github.xkg4real.leap.entry.koreanAmount
 import java.util.UUID
-import kotlin.math.abs
 
 // 색은 종류마다 고정한다. 금액 순서가 바뀌어도 같은 종류는 같은 색이다. 네 화면 모드의 표면 색에서 구별되는지 계산으로 확인했다.
 private val lightKinds = listOf(0xFF257DE0, 0xFFF47230, 0xFF00B894, 0xFFF2A600, 0xFFEE7FAC)
@@ -47,8 +46,6 @@ private fun AssetKind.icon() = when (this) {
     AssetKind.OTHER -> "folder"
     else -> "bank"
 }
-
-internal fun signedWon(amount: Long) = (if (amount > 0) "+" else if (amount < 0) "−" else "") + bankWon(abs(amount))
 
 @Composable
 internal fun Assets(c: Concept) {
@@ -74,8 +71,7 @@ internal fun Assets(c: Concept) {
         val change = items.change(month)
         if (change != null) {
             Gap(4)
-            val before = "${month.minusMonths(1).monthValue}월 말"
-            Note(if (change.amount == 0L) "${before}과 같아요" else "${before}보다 ${signedWon(change.amount)}", color = ink)
+            Note(items.overview(month).change.orEmpty(), color = ink)
             if (change.added > 0) Note("이번 달에 처음 적은 ${change.added}개는 비교에서 뺐어요.")
         }
         if (owed > 0) {

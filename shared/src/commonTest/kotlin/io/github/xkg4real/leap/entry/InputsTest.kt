@@ -64,6 +64,18 @@ class InputsTest {
         assertNull(input(CUSTOM_SERVICE, "월세", existing = rent, expenses = listOf(rent)).nameProblem)
     }
 
+    /** 날짜를 그대로 두고 체험만 켜도 화면에 보인 날이 첫 결제일이다. */
+    @Test
+    fun startingATrialUsesTheDateOnScreen() {
+        for (every in listOf(1, 12)) {
+            val item = Expense("netflix", "넷플릭스", 17_000, 10, every = every, first = LocalDate.of(2026, 3, 10).toEpochDay())
+            val shown = assertNotNull(ExpenseInput.shownDate(item, today))
+            val saved = assertNotNull(input(every = every, trial = true, next = shown, existing = item, expenses = listOf(item)).saved())
+            assertEquals(shown, saved.first)
+            assertTrue(saved.inTrial(today))
+        }
+    }
+
     @Test
     fun longCyclesAndTrialsNeedADate() {
         assertFalse(input(every = 12).ready)

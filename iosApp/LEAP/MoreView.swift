@@ -33,7 +33,9 @@ struct MoreView: View {
                 let isOn = reminders.isOn(model)
                 // 앱에서 켰어도 휴대폰에서 막혀 있으면 울리지 않는다.
                 let isBlocked = isOn && !model.isExample && reminders.access != .allowed
-                row("결제 알림", isBlocked ? "휴대폰에서 LEAP 알림이 꺼져 있어요" : nil, .bell, value: isOn && !isBlocked ? "켬" : "끔", to: .reminders)
+                // 한 번도 묻지 않았으면 휴대폰에서 끈 것이 아니다.
+                let reason = reminders.access == .unknown ? "LEAP 알림을 아직 허용하지 않았어요" : "휴대폰에서 LEAP 알림이 꺼져 있어요"
+                row("결제 알림", isBlocked ? reason : nil, .bell, value: isOn && !isBlocked ? "켬" : "끔", to: .reminders)
                 if !model.isExample { row("데이터 관리", "백업, 되살리기, 모두 지우기", .folder, to: .data) }
                 row("개인정보 보호", nil, .shield, to: .privacy)
             }

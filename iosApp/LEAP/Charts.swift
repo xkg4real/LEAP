@@ -37,6 +37,7 @@ struct SpendSummary: View {
     let month: RecordBook.Month
     var isLink = false
 
+    @Environment(LedgerModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -46,23 +47,22 @@ struct SpendSummary: View {
                 if isLink { Symbol(.next, 19, Palette.muted) }
             }
             HeroAmount(text: month.total.text).padding(.top, 4)
-            if let foreign = month.foreign {
-                Text("+ \(foreign)").textStyle(.amount).padding(.top, 4)
-                Text("외화는 환산하지 않고 따로 합산해요.").textStyle(.note, Palette.muted)
-            }
+            ForeignTotal(text: month.foreign)
             SplitBar(parts: [(month.past.amount, Palette.chartBlue), (month.rest.amount, Palette.chartMint)])
                 .padding(.top, 16)
                 .padding(.bottom, 12)
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
-                Legend(color: Palette.chartBlue, title: "지난 일정", value: month.past.text)
+                Legend(color: Palette.chartBlue, title: model.isExample ? "결제" : "지난 일정", value: month.past.text)
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                Legend(color: Palette.chartMint, title: "오늘부터", value: month.rest.text)
+                Legend(color: Palette.chartMint, title: model.isExample ? "예정" : "오늘부터", value: month.rest.text)
             }
-            Text("직접 등록한 일정이에요. 실제 결제 여부는 명세서에서 확인해 주세요.")
-                .textStyle(.note, Palette.muted)
-                .padding(.top, 10)
+            if !model.isExample {
+                Text("직접 등록한 일정이에요. 실제 결제 여부는 명세서에서 확인해 주세요.")
+                    .textStyle(.note, Palette.muted)
+                    .padding(.top, 10)
+            }
         }
         .multilineTextAlignment(.leading)
         .accessibilityElement(children: .combine)
@@ -79,6 +79,27 @@ struct HeroAmount: View {
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .contentTransition(.numericText())
+    }
+}
+
+/// 원화 합계 바로 아래에 둔다. 환율을 조회하지 않으므로 더하지 않았다는 사실을 함께 알린다.
+struct ForeignTotal: View {
+    let text: String?
+
+    var body: some View {
+        if let text {
+            Text("+ \(text)").textStyle(.amount).padding(.top, 4)
+            Text("외화는 환산하지 않고 따로 합산해요.").textStyle(.note, Palette.muted)
+        }
+    }
+}
+
+/// 몇 달에 한 번 내는 항목이 있어 이번 달 합계만으로는 오해하기 쉬울 때만 보인다.
+struct AverageNote: View {
+    let average: String?
+
+    var body: some View {
+        if let average { Note("연간·분기 결제까지 나누면 월평균 \(average)이에요.").padding(.top, 8) }
     }
 }
 
@@ -116,6 +137,7 @@ private struct Legend: View {
 struct SpendShare: View {
     let month: RecordBook.Month
 
+    @Environment(LedgerModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -131,14 +153,11 @@ struct SpendShare: View {
                     values
                 }
             }
-            Text("구독료와 고정비를 합산했어요. 항목을 누르면 금액이나 결제일을 수정할 수 있어요." + (month.foreign == nil ? "" : " 외화는 이 비율에서 빠져 있어요."))
-                .textStyle(.note, Palette.muted)
+            Note(model.isExample ? "추적 중인 구독과 고정비만 합산했어요. 수기 해지 기록은 빠져 있어요."
+                : "구독료와 고정비를 합산했어요. 항목을 누르면 금액이나 결제일을 수정할 수 있어요."
+                    + (month.foreign == nil ? "" : " 외화는 이 비율에서 빠져 있어요."))
                 .padding(.top, 10)
-            if let average = month.average {
-                Text("연간·분기 결제까지 나누면 월평균 \(average)이에요.")
-                    .textStyle(.note, Palette.muted)
-                    .padding(.top, 8)
-            }
+            AverageNote(average: month.average)
         }
     }
 
@@ -279,8 +298,89 @@ struct MonthBars: View {
             .padding(.vertical, 4)
         }
         .buttonStyle(.press)
-        .accessibilityLabel("\(month.title), \(month.price)")
+        .accessibilityLabel("\(month.fullTitle), \(month.price)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// 고정비가 날짜마다 쌓이는 모양을 지난달과 견준다. 결제일 사이의 지출은 짐작하지 않으므로 계단으로 그린다.
+struct BillTrendChart: View {
+    let trend: BillTrend
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Canvas { [trend, blue = Palette.blue, muted = Palette.muted, line = Palette.line] context, size in
+                trend.draw(&context, CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 10), blue, muted, line)
+            }
+            .frame(height: 112)
+            .accessibilityElement()
+            .accessibilityLabel(
+                "누적 고정비. \(trend.lastMonth)월 \(trend.before.text), \(trend.month)월 \(trend.day)일까지 \(trend.paid.text) 납부, 남은 예정액 \(trend.left.text)"
+            )
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    before
+                    Spacer(minLength: 0)
+                    paid
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    before
+                    paid
+                }
+            }
+            Note("점선은 남은 납부 예정액 \(trend.left.text)을 포함해요.")
+        }
+    }
+
+    private var before: some View { Note("\(trend.lastMonth)월 전체  \(trend.before.text)") }
+    private var paid: some View { Note("\(trend.month)월 \(trend.day)일까지  \(trend.paid.text)", Palette.blue) }
+}
+
+extension BillTrend {
+    fileprivate nonisolated func draw(_ context: inout GraphicsContext, _ box: CGRect, _ blue: Color, _ muted: Color, _ line: Color) {
+        let scale = CGFloat(max(before.amount, paid.amount + left.amount, 1))
+        func point(_ day: Int, _ amount: Int64) -> CGPoint {
+            CGPoint(x: box.minX + box.width * CGFloat(day - 1) / CGFloat(days - 1), y: box.maxY - box.height * CGFloat(amount) / scale)
+        }
+        /// `start`일에 쌓인 금액에서 `end`일까지의 결제를 더해 간다.
+        func stairs(_ start: Int, _ end: Int, from base: Int64, _ steps: [(day: Int, amount: Int64)]) -> Path {
+            var amount = base
+            var path = Path()
+            path.move(to: point(start, amount))
+            for step in steps {
+                path.addLine(to: point(step.day, amount))
+                amount += step.amount
+                path.addLine(to: point(step.day, amount))
+            }
+            path.addLine(to: point(end, amount))
+            return path
+        }
+        let bills = steps.map { (day: $0.day, amount: $0.amount) }
+        let now = point(day, paid.amount)
+
+        var guides = Path()
+        guides.addLines([point(1, 0), point(days, 0)])
+        guides.addLines([CGPoint(x: now.x, y: box.minY), CGPoint(x: now.x, y: box.maxY)])
+        context.stroke(guides, with: .color(line), lineWidth: 1)
+
+        let past = stairs(1, days, from: 0, steps.map { (day: $0.day, amount: $0.before) })
+        context.stroke(past, with: .color(muted.opacity(0.65)), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+
+        let actual = stairs(1, day, from: 0, bills.filter { $0.day <= day })
+        var area = actual
+        area.addLine(to: point(day, 0))
+        area.addLine(to: point(1, 0))
+        area.closeSubpath()
+        context.fill(area, with: .color(blue.opacity(0.09)))
+        context.stroke(actual, with: .color(blue), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+
+        let planned = stairs(day, days, from: paid.amount, bills.filter { $0.day > day })
+        context.stroke(planned, with: .color(blue), style: StrokeStyle(lineWidth: 2.5, lineJoin: .round, dash: [5, 4]))
+
+        for (radius, opacity) in [(CGFloat(10), 0.19), (5, 1)] {
+            let dot = Path(ellipseIn: CGRect(x: now.x - radius, y: now.y - radius, width: radius * 2, height: radius * 2))
+            context.fill(dot, with: .color(blue.opacity(opacity)))
+        }
     }
 }
 
@@ -301,22 +401,32 @@ struct Schedule: View {
     let title: String
     let rows: [ExpenseRow]
 
-    @Environment(Router.self) private var router
-
     var body: some View {
         Panel {
             SectionTitle(title).padding(.bottom, 8)
             ForEach(rows) { row in
-                Button { router.sheet = .expense(row.id) } label: {
-                    LineItem(
-                        title: row.title, note: row.note, value: row.price, mark: row.mark,
-                        stop: LineItem.Stop(
-                            day: row.day ?? "", isPast: row.isPast, isFirst: row.id == rows.first?.id, isLast: row.id == rows.last?.id
-                        )
-                    )
-                }
-                .buttonStyle(.press)
+                ExpenseButton(row: row, stop: LineItem.Stop(
+                    day: row.day ?? "", isPast: row.isPast, isFirst: row.id == rows.first?.id, isLast: row.id == rows.last?.id
+                ))
             }
         }
+    }
+}
+
+/// 정기지출 한 줄. 누르면 고치는 화면을, 예시에서는 상세를 연다.
+struct ExpenseButton: View {
+    let row: ExpenseRow
+    var stop: LineItem.Stop?
+
+    @Environment(LedgerModel.self) private var model
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        Button {
+            if model.isExample { router.open(row.isFixed ? .bill(row.id) : .subscription(row.id)) } else { router.sheet = .expense(row.id) }
+        } label: {
+            LineItem(title: row.title, note: row.note, value: row.price, mark: row.mark, stop: stop)
+        }
+        .buttonStyle(.press)
     }
 }

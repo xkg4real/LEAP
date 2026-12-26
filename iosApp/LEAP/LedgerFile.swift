@@ -11,6 +11,7 @@ actor LedgerFile {
         case changed
     }
 
+    static let name = "ledger.json"
     static let standardFolder = URL.applicationSupportDirectory.appending(path: "Records", directoryHint: .isDirectory)
 
     private let folder: URL
@@ -18,7 +19,7 @@ actor LedgerFile {
 
     init(folder: URL = LedgerFile.standardFolder) {
         self.folder = folder
-        file = folder.appending(path: "ledger.json", directoryHint: .notDirectory)
+        file = folder.appending(path: Self.name, directoryHint: .notDirectory)
     }
 
     /// 저장한 적이 없으면 `nil`이다. 읽지 못한 것과 없는 것을 구분해야 기록을 빈 파일로 덮지 않는다.

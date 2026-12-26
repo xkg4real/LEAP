@@ -15,14 +15,33 @@ struct ExpenseDraft: Hashable, Sendable {
     var next: Int64?
     /// 화면을 열 때 보여 준 결제일. 바꾸지 않으면 처음 적은 날짜를 그대로 둔다.
     var shown: Int64?
-    /// 합계에서 뺀 항목이면 그 안내.
+    /// 합계에서 뺀 항목이면 언제부터 빠지는지.
     var exclusion: String?
     var resumes = false
     var reminds = false
+    /// 안드로이드에서 이 항목에 연결한 결제처의 이름.
+    var aliases: Set<String> = []
+}
+
+/// 새로 추가할 항목이나, 합계에서 빼 둔 일정.
+struct ExpensePick: Identifiable, Equatable, Sendable {
+    let title: String
+    let note: String?
+    /// 고르면 열 입력 화면의 처음 값.
+    let draft: ExpenseDraft
+    var id: ExpenseDraft { draft }
 }
 
 struct ExpenseCheck: Equatable, Sendable {
+    /// 알림 스위치의 이름과 설명.
+    struct Reminder: Equatable, Sendable {
+        let title: String
+        let note: String
+    }
+
     let title: String
+    /// 구분 이름까지 붙인 이름.
+    let fullTitle: String
     let isCustom: Bool
     let isFixed: Bool
     let isIncluded: Bool
@@ -39,6 +58,8 @@ struct ExpenseCheck: Equatable, Sendable {
     let dayProblem: String?
     let summary: String?
     let isMonthEnd: Bool
+    /// 따로 내지 않거나 이미 제외한 일정은 알릴 것이 없다.
+    let reminder: Reminder?
     let isReady: Bool
 }
 
@@ -65,6 +86,8 @@ struct PlanCheck: Equatable, Sendable {
     let dayProblem: String?
     let summary: String?
     let isMonthEnd: Bool
+    /// 이번 달이 기간 안에 있는 목표에 연결했다.
+    let isLinked: Bool
     let isReady: Bool
 }
 
@@ -82,10 +105,14 @@ struct AssetCheck: Equatable, Sendable {
     let title: String
     let amountTitle: String
     let canMature: Bool
+    /// 만기일을 적으면 좋은 까닭.
+    let maturityNote: String
     let nameProblem: String?
     let amountProblem: String?
-    /// "1억 2,000만 원"처럼 자릿수를 확인하기 쉽게 읽은 금액.
+    /// "1억 2,000만 원"처럼 자릿수를 확인하기 쉽게 읽은 금액과, 적어 둔 금액에서 달라진 만큼.
     let reading: String?
+    /// 읽어 줄 금액이 없을 때의 안내.
+    let hint: String
     let isReady: Bool
 }
 

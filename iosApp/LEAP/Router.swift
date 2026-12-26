@@ -55,6 +55,11 @@ enum Sheet: Hashable, Identifiable, Sendable {
     var id: Self { self }
 }
 
+/// 누르면 여는 곳. 목록과 상세는 쌓고, 입력 화면은 위로 올린다.
+enum Destination: Hashable, Sendable {
+    case screen(Screen), sheet(Sheet)
+}
+
 /// 점검 일정을 무엇에서 시작하는지. 제안은 `Idea.key`로 찾는다.
 enum TaskStart: Hashable, Sendable {
     case new, edit(String), goal(String), idea(String)
@@ -80,6 +85,8 @@ final class Router {
     var sheet: Sheet?
     /// 목표 탭에서 먼저 보여 줄 목표. 목표 화면이 보여 준 뒤에 비운다.
     var focusedGoal: String?
+    /// 해지 기록을 보러 온 횟수. 이미 열려 있는 구독 화면도 해지 기록으로 바꾸는 데 쓴다.
+    private(set) var recordsVisit = 0
     private(set) var snack: Snack?
     private var paths: [AppTab: [Screen]] = [:]
 
@@ -97,6 +104,13 @@ final class Router {
     func open(_ screen: Screen) {
         sheet = nil
         self[path: tab].append(screen)
+    }
+
+    func open(_ destination: Destination) {
+        switch destination {
+        case .screen(let screen): open(screen)
+        case .sheet(let next): sheet = next
+        }
     }
 
     /// 보고 있는 화면을 닫고 그 자리에 연다.
@@ -120,6 +134,7 @@ final class Router {
     func showSubscriptions(records: Bool) {
         select(.spaces)
         self[path: .spaces] = [.subscriptions(records: records)]
+        if records { recordsVisit += 1 }
     }
 
     func showGoal(_ id: String) {

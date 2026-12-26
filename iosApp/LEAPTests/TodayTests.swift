@@ -1,0 +1,157 @@
+import Foundation
+import Testing
+@testable import LEAP
+
+/// 무엇을 먼저 보여 줄지는 `shared`의 시험이 확인한다. 여기서는 그 결과가 화면의 값과 갈 곳으로 옮겨지는지를 본다.
+@MainActor
+struct TodayTests {
+    private let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+
+    private func open() async -> LedgerModel {
+        let model = LedgerModel(file: LedgerFile(folder: folder))
+        await model.reload()
+        return model
+    }
+
+    private func netflix(_ model: LedgerModel, due: Int64 = 0, reminds: Bool = false) -> FollowUpDraft {
+        FollowUpDraft(service: "netflix", channel: "WEB", requested: model.today - 9, due: model.today + due, reminds: reminds)
+    }
+
+    // MARK: 오늘 화면
+
+    @Test func startsWithTheGuideAndThenShowsWhatIsNext() async throws {
+        let model = await open()
+        #expect(model.book.board == TodayBook())
+
+        let day = model.book.month.day
+        #expect(await model.save(ExpenseDraft(service: "netflix", amount: "17000", day: "\(day)")) == nil)
+        let board = model.book.board
+        let next = try #require(board.next)
+        #expect(board.headline == .next && board.later.isEmpty && !board.isUrgent)
+        #expect(next.note == "\(model.book.month.number)월 \(day)일 · 예정" && next.price == "17,000원")
+        #expect(next.target == .sheet(.expense("netflix")) && board.payments == [next])
+    }
+
+    @Test func putsTheRecordToCheckFirst() async throws {
+        let model = await open()
+        #expect(await model.save(netflix(model, due: 5)) == nil)
+        #expect(model.book.board.headline == .review && !model.book.board.isUrgent)
+        #expect(model.book.board.nextReview?.service.id == "netflix" && model.book.board.reviewLater == nil)
+        #expect(!model.book.board.nextReviewDay.isEmpty)
+
+        #expect(await model.save(FollowUpDraft(service: "spotify", channel: "WEB", requested: model.today - 3, due: model.today)) == nil)
+        let board = model.book.board
+        #expect(board.headline == .due && board.isUrgent && board.due.map(\.service.id) == ["spotify"])
+        #expect(board.reviewLater?.service.id == "netflix")
+        #expect(model.newestRecord == board.due.first?.id)
+    }
+
+    @Test func saysWhyNothingIsPaidThisMonth() async throws {
+        let model = await open()
+        // 매년 내는 항목의 다음 결제는 열한 달쯤 뒤다.
+        #expect(await model.save(ExpenseDraft(service: "custom", name: "도메인", amount: "33000", cycle: 12, next: model.today - 400)) == nil)
+        let board = model.book.board
+        #expect(board.headline == .noneThisMonth && board.next == nil)
+        #expect(board.absent.map(\.title) == ["도메인"] && board.absent.first?.note.hasPrefix("매년 · 다음 결제") == true)
+    }
+
+    @Test func examplesOpenDetailsInsteadOfForms() async {
+        let model = await open()
+        model.startExample("NORMAL")
+        let board = model.book.board
+        #expect(board.headline == .next && board.later == ["claude"] && board.reviewLater?.service.id == "chatgpt")
+        #expect(board.next == TodayBook.Line(
+            id: "power", title: "전기요금", note: "12월 22일 · 하나은행 자동이체", price: "30,000원", mark: "hana", target: .screen(.bill("power"))
+        ))
+        #expect(board.ideas.map(\.title) == ["전기요금 변동"] && board.ideas.first?.target == .screen(.bill("power")))
+
+        model.startExample("CHARGED")
+        #expect(model.book.board.headline == .charged && model.book.board.later == ["power", "claude"])
+        model.startExample("FIRST")
+        #expect(model.book.board.headline == .explore)
+        model.startExample("TRIP")
+        #expect(model.book.board.ideas.contains { $0.target == .screen(.openPlan) })
+    }
+
+    // MARK: 제안
+
+    @Test func anIdeaOpensItsRecordAndCanWaitUntilTomorrow() async throws {
+        let model = await open()
+        let day = model.book.month.day
+        #expect(await model.save(PlanDraft(kind: "SAVINGS", label: "여행 적금", amount: "300000", day: "\(day)")) == nil)
+        let plan = try #require(model.book.plans.first?.id)
+        let idea = try #require(model.book.board.ideas.first)
+        #expect(model.book.board.ideas.count == 1 && idea.reason == "300,000원 일정 미확인" && !idea.isBilling)
+        #expect(idea.target == .sheet(.plan(plan)) && idea.start == .idea(idea.id) && idea.taskID == nil)
+
+        let hidden = await model.pauseIdea(idea.id)
+        #expect(hidden.problem == nil && model.book.board.ideas.isEmpty && model.book.board.hasPausedIdeas)
+        #expect(await hidden.undo() == nil)
+        #expect(model.book.board.ideas == [idea] && !model.book.board.hasPausedIdeas)
+
+        #expect(await model.pauseIdea(idea.id).problem == nil)
+        #expect(await open().book.board.hasPausedIdeas)
+        #expect(await model.pauseIdea(nil).problem == nil)
+        #expect(model.book.board.ideas == [idea])
+    }
+
+    /// 되돌리기가 그 뒤에 적은 기록을 지우면 안 된다.
+    @Test func undoNeverErasesALaterRecord() async throws {
+        let model = await open()
+        #expect(await model.save(PlanDraft(kind: "SALARY", amount: "3000000", day: "\(model.book.month.day)")) == nil)
+        let hidden = await model.pauseIdea(try #require(model.book.board.ideas.first?.id))
+        #expect(await model.save(netflix(model)) == nil)
+        #expect(await hidden.undo() != nil)
+        #expect(model.book.records.count == 1 && model.book.board.hasPausedIdeas)
+    }
+
+    // MARK: 해지 확인
+
+    @Test func undoBringsBackTheEarlierResult() async throws {
+        let model = await open()
+        #expect(await model.save(netflix(model)) == nil)
+        let id = try #require(model.newestRecord)
+        #expect(model.checkedTime(id) == nil)
+
+        let charged = await model.recordResult(id, .charged)
+        let checked = try #require(model.checkedTime(id))
+        #expect(model.book.board.headline == .charged && checked.hasPrefix("\(LocalDay.text(model.today)) "))
+        let resolved = await model.recordResult(id, .resolved)
+        #expect(model.book.board.headline == .reviewed)
+
+        #expect(await resolved.undo() == nil)
+        #expect(model.book.records.first?.stage == .charged && model.checkedTime(id) == checked)
+        #expect(await charged.undo() == nil)
+        #expect(model.book.records.first?.stage == .due && model.checkedTime(id) == nil)
+        // 확인할 날이 아니면 까닭만 알리고 기록은 그대로 둔다.
+        #expect(await model.recordResult(id, .resolved).problem != nil)
+        #expect(model.book.records.first?.stage == .due)
+    }
+
+    // MARK: 알림 목록
+
+    @Test func listsOnlyWhatIsDueToday() async throws {
+        let model = await open()
+        let day = model.book.month.day
+        #expect(await model.save(PlanDraft(kind: "SAVINGS", label: "여행 적금", amount: "300000", day: "\(day)")) == nil)
+        #expect(await model.save(ExpenseDraft(service: "claude", currency: "USD", amount: "20.00", isTrial: true, next: model.today + 1)) == nil)
+        #expect(await model.save(AssetDraft(kind: "DEPOSIT", name: "예금", amount: "1000000", hasMaturity: true, maturity: model.today + 3)) == nil)
+        #expect(await model.save(AssetDraft(kind: "SAVINGS", name: "적금", amount: "1000000", hasMaturity: true, maturity: model.today + 90)) == nil)
+        let board = model.book.board
+        #expect(board.plans.map(\.title) == ["여행 적금"] && board.plans.first?.price == "300,000원" && board.plans.first?.note == "적금")
+        #expect(board.renewals.map(\.id) == ["claude"] && board.renewals.first?.price == "USD 20.00")
+        #expect(board.maturing.map(\.title) == ["예금"] && board.maturing.first?.note.hasSuffix(" 만기") == true)
+        #expect(board.payments.isEmpty)
+    }
+
+    /// 알림을 끈 해지 기록은 오늘 화면에만 나온다.
+    @Test func listsOnlyRecordsWithAReminder() async throws {
+        let model = await open()
+        #expect(await model.save(netflix(model)) == nil)
+        #expect(model.book.board.due.count == 1 && model.book.board.reviews.isEmpty && !model.book.hasReminder)
+        var draft = try #require(model.followUpDraft(try #require(model.newestRecord)))
+        draft.reminds = true
+        #expect(await model.save(draft) == nil)
+        #expect(model.book.board.reviews.count == 1 && model.book.hasReminder)
+    }
+}

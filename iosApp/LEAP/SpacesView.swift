@@ -1,10 +1,322 @@
 import SwiftUI
 
+/// 네 공간의 카드와 직접 만든 공간. 카드의 순서를 바꾸거나 숨길 수 있다.
 struct SpacesView: View {
-    var body: some View { Page {}.brandBar() }
+    @Environment(LedgerModel.self) private var model
+    @Environment(Router.self) private var router
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// 네 공간의 이름과 순서만 담긴 글이라 기록 파일과 따로 둔다.
+    @AppStorage("spaces.layout") private var saved = ""
+    /// 예시에서 바꾼 배치. 저장하지 않는다.
+    @State private var example = ""
+    #if DEBUG
+    /// 화면을 찍을 때 `-screen space-edit`이면 편집하는 모습으로 연다.
+    @State private var isEditing = UserDefaults.standard.string(forKey: "screen") == "space-edit"
+    #else
+    @State private var isEditing = false
+    #endif
+
+    private var layout: String {
+        get { model.isExample ? example : saved }
+        nonmutating set { if model.isExample { example = newValue } else { saved = newValue } }
+    }
+
+    var body: some View {
+        let order = SpaceOrder(layout)
+        Page {
+            TitleRow(title: "나의 공간", action: isEditing ? "완료" : "편집") { isEditing.toggle() }
+                .padding(.horizontal, 12)
+            if isEditing {
+                editor(order)
+            } else {
+                SpaceTiles(items: order.items.filter(\.isShown))
+                Panel(top: 4, bottom: 4) { shortcuts }
+                CustomSpaces()
+            }
+        }
+        .brandBar()
+        .onChange(of: model.scenario) {
+            example = ""
+            isEditing = false
+        }
+    }
+
+    private var shortcuts: some View {
+        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        return row {
+            ForEach([("구독", Screen.subscriptions(records: false)), ("고정비", .fixed), ("입출금", .bank)], id: \.0) { title, screen in
+                Button { router.open(screen) } label: { Text(title).frame(maxWidth: .infinity) }
+                    .buttonStyle(.textAction)
+            }
+        }
+    }
+
+    private func editor(_ order: SpaceOrder) -> some View {
+        Panel {
+            SectionTitle("공간 표시 순서")
+            Note("한 공간을 맨 앞에 고정할 수 있어요. 숨겨도 기록과 계산에는 영향을 주지 않아요.").padding(.top, 6)
+            ForEach(order.items) { item in
+                SwitchRow(
+                    title: item.title, note: item.isPinned ? "맨 앞에 고정" : nil,
+                    isOn: Binding { item.isShown } set: { _ in change(order, to: order.toggling(item.id)) }
+                )
+                if item.isShown {
+                    HStack(spacing: 24) {
+                        Button(item.isPinned ? "고정 해제" : "맨 앞에 고정") { change(order, to: order.pinning(item.id, !item.isPinned)) }
+                            .accessibilityLabel(item.title + (item.isPinned ? " 고정 해제" : " 고정"))
+                        if item.canMoveUp {
+                            Button("위로") { change(order, to: order.movingUp(item.id)) }
+                                .accessibilityLabel("\(item.title) 위로")
+                        }
+                    }
+                    .buttonStyle(.textAction)
+                }
+            }
+        }
+    }
+
+    /// 바꾸는 대로 저장하고, 바꾸기 전으로 되돌릴 수 있게 한다.
+    private func change(_ order: SpaceOrder, to next: SpaceOrder) {
+        guard next != order else { return router.say("공간을 하나 이상 표시해 주세요.") }
+        let before = layout
+        layout = next.text
+        router.say("공간 배치를 바꿨어요") {
+            layout = before
+            return nil
+        }
+    }
 }
 
+/// 화면의 큰 제목과 그 옆의 글자 단추. 아주 큰 글자에서는 단추를 아래로 내린다.
+struct TitleRow: View {
+    let title: String
+    let action: String
+    let perform: @MainActor () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let row = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
+        row {
+            PageTitle(title)
+            Button(action, action: perform)
+                .buttonStyle(.textAction)
+                .fixedSize()
+        }
+    }
+}
+
+private struct SpaceTiles: View {
+    let items: [SpaceOrder.Item]
+
+    @Environment(LedgerModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        // 글자를 키우면 반쪽 카드에서 이름과 금액이 잘리므로 한 줄에 하나씩 놓는다.
+        if typeSize > .large {
+            ForEach(items) { tile($0) }
+        } else {
+            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { start in
+                    GridRow {
+                        tile(items[start])
+                        if start + 1 < items.count { tile(items[start + 1]) } else { Color.clear.frame(height: 0) }
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private func tile(_ item: SpaceOrder.Item) -> some View {
+        if let space = model.book.spaces.presets.first(where: { $0.id == item.id }) { SpaceTile(space: space, isPinned: item.isPinned) }
+    }
+}
+
+private struct SpaceTile: View {
+    let space: SpaceRow
+    let isPinned: Bool
+
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        Button { router.open(.space(space.id)) } label: {
+            SpaceAmount(space: space, isPinned: isPinned, opens: true)
+                .padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background { CardSurface() }
+                .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.press)
+    }
+}
+
+/// 공간의 이름과 금액, 금액의 뜻.
+private struct SpaceAmount: View {
+    let space: SpaceRow
+    var isPinned = false
+    var opens = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(tint.opacity(0.12))
+                    .frame(width: 34, height: 34)
+                    .overlay { Image(space.icon.name).resizable().frame(width: 20, height: 20).foregroundStyle(tint) }
+                    .accessibilityHidden(true)
+                Text(space.title).textStyle(.label).frame(maxWidth: .infinity, alignment: .leading)
+                if opens { Symbol(.next, 16, Palette.muted) }
+            }
+            .padding(.bottom, 14)
+            // 외화가 섞여 길어지면 작게 적고 띄어쓰기에서 줄을 바꾼다.
+            let isLong = space.amount.count > 10
+            Text(space.amount)
+                .textStyle(isLong ? .label : .amount)
+                .lineLimit(isLong ? nil : 1)
+                .minimumScaleFactor(0.6)
+            Note(isPinned ? "고정 · \(space.hint)" : space.hint).padding(.top, 4)
+        }
+        .multilineTextAlignment(.leading)
+    }
+
+    private var tint: Color {
+        let color: UInt32 = switch space.id {
+        case "expense": 0x3978DE
+        case "bank": 0x16866B
+        case "savings": 0x168A92
+        default: 0x425B86
+        }
+        // 어두운 화면에서는 공간마다의 색이 묻히므로 파란색 하나로 통일한다.
+        return Palette.tone(glass: color, light: color, gray: color, dark: 0x75AEFF)
+    }
+}
+
+/// 직접 만든 공간의 목록과, 아직 어느 공간에도 담지 않은 목표.
+private struct CustomSpaces: View {
+    @Environment(LedgerModel.self) private var model
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        let spaces = model.book.spaces.custom
+        Panel {
+            SectionTitle("맞춤 공간")
+            if spaces.isEmpty { Note("일정과 목표, 자금 계획을 한곳에 모아 보세요. 목표 없이 시작해도 돼요.").padding(.top, 8) }
+            ForEach(spaces) { space in
+                Button { router.open(.customSpace(space.id)) } label: { LineItem(title: space.title, note: space.note, mark: Icon.folder.rawValue) }
+                    .buttonStyle(.press)
+            }
+            Button("새로운 공간 만들기") { router.sheet = .customSpace(nil) }.buttonStyle(.textAction)
+        }
+        let others = model.book.goals.goals.filter { goal in !spaces.contains { $0.goals.contains(goal.id) } }
+        if !others.isEmpty {
+            Panel(bottom: 18) {
+                SectionTitle("공간에 담지 않은 목표")
+                ForEach(others) { GoalLine(goal: $0).padding(.bottom, 8) }
+            }
+        }
+    }
+}
+
+/// 목표 탭으로 가는 행과 그 목표의 막대.
+struct GoalLine: View {
+    let goal: GoalRow
+
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { router.showGoal(goal.id) } label: { LineItem(title: goal.title, note: goal.kind, mark: Icon.goal.rawValue) }
+                .buttonStyle(.press)
+            GoalBar(goal: goal)
+        }
+    }
+}
+
+// MARK: 공간 상세
+
 struct SpaceDetail: View {
+    /// 공용 코어의 `Space.key`.
     let key: String
-    var body: some View { Page {}.spaceBar("공간") }
+
+    @Environment(LedgerModel.self) private var model
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        if let space = model.book.spaces.presets.first(where: { $0.id == key }) {
+            Page {
+                if key == "asset" { AssetSpace() }
+                // 금액을 적은 뒤에는 이번 달 이체가 자산의 일부일 뿐이다. 둘 다 없으면 첫 자산을 적으라는 말로 충분하다.
+                if key != "asset" || model.book.assets.isEmpty && !space.plans.isEmpty { summary(space) }
+                Panel(top: 8, bottom: 8) {
+                    if key == "expense" { expenses } else { plans(space) }
+                }
+                add(space).padding(.top, 2)
+            }
+            .spaceBar(space.title)
+        } else {
+            MissingRecord()
+        }
+    }
+
+    private func summary(_ space: SpaceRow) -> some View {
+        Panel {
+            SpaceAmount(space: space).accessibilityElement(children: .combine)
+            Note(space.basis).padding(.top, 12)
+            Button { router.open(.assistant(scope: key)) } label: {
+                LineItem(title: "AI에게 묻기", note: "\(space.title) 공간에서만 답변", mark: Icon.chat.rawValue)
+            }
+            .buttonStyle(.press)
+            .padding(.top, 8)
+        }
+    }
+
+    @ViewBuilder
+    private var expenses: some View {
+        let excluded = model.book.expenses.count { $0.group == .excluded }
+        row("구독", value: model.book.spaces.subscriptions, icon: .subs) { router.open(.subscriptions(records: false)) }
+        row("고정비", value: model.book.spaces.fixed, icon: .fixed) { router.open(.fixed) }
+        // 제외한 항목은 어느 합계에도 없으므로 다시 볼 수 있는 화면을 알려 준다.
+        let note = excluded == 0 ? nil : "합계에서 제외한 항목 \(excluded)개도 볼 수 있어요."
+        row("이번 달 정기지출", note: note, icon: .calendar) { router.open(.month) }
+    }
+
+    @ViewBuilder
+    private func plans(_ space: SpaceRow) -> some View {
+        ForEach(space.plans) { PlanLine(plan: $0) }
+        if key == "savings" {
+            row("예금·적금 잔액과 만기", note: "자산 공간에 적은 금액이에요.", icon: .bank) { router.open(.space("asset")) }
+        }
+        row("입출금 전체 보기", note: "다른 일정도 함께 확인", icon: .history) { router.open(.bank) }
+    }
+
+    @ViewBuilder
+    private func add(_ space: SpaceRow) -> some View {
+        if key == "asset" {
+            Button("CMA 이체 일정 추가") { router.sheet = .plan(nil, kind: space.planKind) }.buttonStyle(.secondary)
+        } else if let kind = space.planKind {
+            Button("\(space.title) 일정 추가") { router.sheet = .plan(nil, kind: kind) }.buttonStyle(.primary)
+        } else if !model.isExample {
+            Button("정기지출 추가") { router.sheet = .expense(nil) }.buttonStyle(.primary)
+        }
+    }
+
+    private func row(_ title: String, note: String? = nil, value: String? = nil, icon: Icon, open: @escaping @MainActor () -> Void) -> some View {
+        Button(action: open) { LineItem(title: title, note: note, value: value, mark: icon.rawValue) }.buttonStyle(.press)
+    }
+}
+
+/// 입출금 일정을 고치러 가는 행.
+struct PlanLine: View {
+    let plan: SpacePlanRow
+
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        Button { router.sheet = .plan(plan.id) } label: { LineItem(title: plan.title, note: plan.note, value: plan.price, mark: plan.mark) }
+            .buttonStyle(.press)
+    }
 }

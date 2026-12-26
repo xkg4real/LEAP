@@ -121,24 +121,32 @@ jobs:
           shot() {
             local name=$1; shift
             xcrun simctl launch --terminate-running-process "$UDID" "$id" "$@" > /dev/null
-            sleep 4
+            sleep 3
             xcrun simctl io "$UDID" screenshot "build/ios-screens/$name.png" 2> /dev/null
           }
           shot warm-up; rm build/ios-screens/warm-up.png
           shot light-empty
           shot light-today -sample
-          for screen in calm-today records expenses plans assets cancellations review-due review-charged add-expense \
-            edit-expense add-plan edit-plan edit-asset cancel guide follow-up licenses assistant answer; do
+          for screen in calm-today notices spaces space-edit month subscriptions cancellations fixed bank expenses savings assets \
+            custom-space space-form save-plan goals goal goal-review tasks task assistant answer plan-answer more reminders log data \
+            backup restore privacy policy scenarios licenses review-due review-charged follow-up cancel guide \
+            add-expense edit-expense add-plan edit-plan edit-asset; do
             shot "light-$screen" -sample -screen "$screen"
           done
-          xcrun simctl ui "$UDID" appearance dark
-          shot dark-today -sample
-          for screen in records expenses assets edit-expense review-charged assistant answer; do shot "dark-$screen" -sample -screen "$screen"; done
-          xcrun simctl ui "$UDID" appearance light
+          # 내 기록 없이 둘러보는 예시.
+          for screen in today notices subscriptions fixed subscription bill perks benefit goals more; do
+            shot "example-$screen" -empty -example NORMAL -screen "$screen"
+          done
+          for screen in today spaces assets goals tasks more edit-expense review-charged answer; do
+            shot "dark-$screen" -sample -mode DARK -screen "$screen"
+          done
+          for screen in today spaces; do shot "gray-$screen" -sample -mode GRAY -screen "$screen"; done
+          shot plain-today -sample -mode LIGHT
           xcrun simctl ui "$UDID" content_size accessibility-extra-large
           shot large-empty
-          shot large-today -sample
-          for screen in records expenses assets edit-expense review-due answer; do shot "large-$screen" -sample -screen "$screen"; done
+          for screen in today notices spaces month assets goals tasks more edit-expense review-due answer; do
+            shot "large-$screen" -sample -screen "$screen"
+          done
 
       - name: 화면을 작업 기록에 남기기
         if: ${{ !cancelled() && inputs.screens_in_log }}

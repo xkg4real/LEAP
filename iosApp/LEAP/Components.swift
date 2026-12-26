@@ -26,7 +26,7 @@ struct Page<Content: View>: View {
 }
 
 /// 방금 한 일을 알리는 말. 탭 막대와 아래에 붙인 단추 위에 잠깐 보인다.
-private struct SnackBar: View {
+struct SnackBar: View {
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -303,6 +303,8 @@ struct LineItem: View {
     var mark: String?
     var ending = Ending.arrow
     var stop: Stop?
+    /// 상태를 알리는 금액의 색. 상태는 글로도 적는다.
+    var tint: Color?
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -334,7 +336,7 @@ struct LineItem: View {
                             .padding(.vertical, 6)
                             .background { if color == Palette.blue { TintSurface() } else { RoundedRectangle(cornerRadius: 12).fill(color.opacity(0.12)) } }
                     } else {
-                        Text(value).textStyle(.item)
+                        Text(value).textStyle(.item, valueColor)
                     }
                 }
                 .lineLimit(1)
@@ -350,7 +352,7 @@ struct LineItem: View {
     }
 
     private var valueColor: Color {
-        if case .pill(let color) = ending { color } else { Palette.ink }
+        if case .pill(let color) = ending { color } else { tint ?? Palette.ink }
     }
 }
 
@@ -479,24 +481,6 @@ private struct ChoiceText: View {
     }
 }
 
-/// 누르면 고를 수 있는 값의 목록이 펼쳐지는 행.
-struct MenuRow<Value: Hashable, Options: View>: View {
-    let title: String
-    let current: String
-    @Binding var selection: Value
-    @ViewBuilder let options: Options
-
-    var body: some View {
-        Menu {
-            Picker(title, selection: $selection) { options }
-                .pickerStyle(.inline)
-        } label: {
-            LineItem(title: title, note: current, value: "변경", ending: .pill(Palette.blue))
-        }
-        .buttonStyle(.press)
-    }
-}
-
 /// 여러 종류 가운데 하나를 고르는 단추 묶음.
 struct ChoiceChips: View {
     let title: String
@@ -527,6 +511,29 @@ struct ChoiceChips: View {
 
 // MARK: 입력
 
+/// 적는 동안 입력란을 자판 위로 올린다.
+private struct FocusScroll: ViewModifier {
+    let isFocused: Bool
+
+    @Environment(\.scroller) private var scroller
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .id(id)
+            .task(id: isFocused) {
+                // 시스템은 글자만 보이게 밀어서 테두리와 아래 안내가 저장 단추에 가린다. 자판이 다 올라온 뒤에 맞춘다.
+                guard isFocused, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroller?.scrollTo(id, anchor: .center) }
+            }
+    }
+}
+
+extension View {
+    func scrollsIntoView(_ isFocused: Bool) -> some View { modifier(FocusScroll(isFocused: isFocused)) }
+}
+
 /// 이름이 안에 적힌 둥근 입력란. 고칠 것이 있으면 안내 대신 그 까닭을 아래에 보여 준다.
 struct EntryField: View {
     let title: String
@@ -537,10 +544,7 @@ struct EntryField: View {
     var problem: String?
     var hint: String?
 
-    @Environment(\.scroller) private var scroller
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isFocused: Bool
-    @State private var id = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -572,12 +576,7 @@ struct EntryField: View {
             .onTapGesture { isFocused = true }
             FieldNote(problem: problem, hint: hint)
         }
-        .id(id)
-        .task(id: isFocused) {
-            // 시스템은 글자만 보이게 밀어서 테두리와 아래 안내가 저장 단추에 가린다. 자판이 다 올라온 뒤에 맞춘다.
-            guard isFocused, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroller?.scrollTo(id, anchor: .center) }
-        }
+        .scrollsIntoView(isFocused)
     }
 
     private var border: Color? { problem != nil ? Palette.danger : isFocused ? Palette.blue : nil }
@@ -845,8 +844,14 @@ struct EmptyPanel<Action: View>: View {
 
 /// 화면을 여는 사이에 지워진 기록.
 struct MissingRecord: View {
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
-        Page(isQuiet: true) { EmptyPanel(title: "기록을 찾을 수 없어요", note: "이미 지운 기록이에요.") {} }
+        Page(isQuiet: true) {
+            EmptyPanel(title: "기록을 찾을 수 없어요", note: "이미 지운 기록이에요.") {
+                Button("돌아가기") { dismiss() }.buttonStyle(.secondary)
+            }
+        }
     }
 }
 
@@ -861,8 +866,4 @@ extension View {
             Text(problem.wrappedValue ?? "")
         }
     }
-}
-
-enum Notice {
-    static let storage = "기록은 이 아이폰에만 저장해요. iCloud와 컴퓨터 백업에도 넣지 않아서, 휴대폰을 잃어버리거나 앱을 지우면 되살릴 수 없어요."
 }

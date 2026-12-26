@@ -87,11 +87,11 @@ object PaymentParser {
     }
 
     /** "승인이네분식", "한도초과포차"처럼 업종이 드러나는 상호 안의 글자는 상태나 금액 설명이 아니다. */
-    private fun withoutTradeName(text: String): String =
-        MerchantName.find(text)?.takeIf(MerchantName::isMisleading)?.let { text.replace(it, "가게") } ?: text
+    private fun withoutTradeName(text: String, shop: String?): String =
+        shop?.takeIf(MerchantName::isMisleading)?.let { text.replace(it, "가게") } ?: text
 
-    private fun spaced(text: String): String {
-        val named = withoutTradeName(text)
+    private fun spaced(text: String, shop: String?): String {
+        val named = withoutTradeName(text, shop)
         // 등록할 수 있는 정기지출은 매달 같은 금액이어야 하므로 할부를 그대로 거부한다.
         val plain = if (known(text).isEmpty()) instalment.replace(named, " ") else named
         // 저장할 수 있는 상호일 때만 예외를 둔다. "스타벅스승인대기"는 상태 문구로 본다.
@@ -120,7 +120,8 @@ object PaymentParser {
         if (id.isBlank()) return null
         val text = prepare(raw) ?: return null
         if (text.hasSeveralTransactions() || text.hasOneTimeCode() || apiUsage.containsMatchIn(text)) return null
-        val spaced = spaced(text)
+        val found = MerchantName.find(text)
+        val spaced = spaced(text, found)
         val spoken = statusWords(spaced)
         val partial = partialReversal.containsMatchIn(spoken)
         // 원래 결제액이 먼저 적힌 알림에서는 어느 금액을 돌려받았는지 알 수 없다.
@@ -131,7 +132,7 @@ object PaymentParser {
         val cancelled = isReversal(text, words, partial) ?: return null
         val matches = known(text)
         if (matches.size > 1 || (matches.isEmpty() && !includeShops)) return null
-        val shop = if (matches.isEmpty() || includeShops) MerchantName.find(text) else null
+        val shop = found.takeIf { matches.isEmpty() || includeShops }
         // 구독에는 지점이 없다. "멜론 빙수 강남점"은 구독 이름이 들어간 가게다.
         val branch = matches.isNotEmpty() && shop != null && shop.contains(' ') && MerchantName.hasTrade(shop)
         val merchant = matches.singleOrNull().takeUnless { branch }
@@ -141,7 +142,7 @@ object PaymentParser {
             val atShop = shop != null && MerchantName.isPlace(shop) && withdrawn.containsMatchIn(text)
             if (!cancelled && !isPaid(text, words) && !atShop) return null
         }
-        val priced = withoutTradeName(text)
+        val priced = withoutTradeName(text, found)
         val first = priced.payment(foreign) ?: priced.takeIf { "결제완료" in words || "결제가완료" in words }?.let(::orderTotal) ?: return null
         val prefix = priced.substring(0, first.start).trimEnd()
         // A trailing "+" belongs to some product names. Preserve the signed-amount guard.
@@ -197,7 +198,8 @@ object PaymentParser {
         if (parse(raw, "check", 0L, includeShops) != null) return null
         val text = prepare(raw) ?: return null
         if (apiUsage.containsMatchIn(text) || text.hasOneTimeCode()) return null
-        val spaced = spaced(text)
+        val found = MerchantName.find(text)
+        val spaced = spaced(text, found)
         val words = statusWords(spaced)
         if (notCompleted.any { spaced.says(it, words) }) return null
         val reversed = "취소" in words || "환불" in words
@@ -207,13 +209,13 @@ object PaymentParser {
         if (!reversed && approvals.none { it in words } && !isPaid(text, words) && !debited.containsMatchIn(text)) return null
         val foreign = "외화" in words || text.isForeign()
         if (if (foreign) text.none(Char::isDigit) else !moneyLike.containsMatchIn(text)) return null
-        val amount = withoutTradeName(text).payment(foreign)
+        val amount = withoutTradeName(text, found).payment(foreign)
         return when {
             text.hasSeveralTransactions() -> MissReason.SEVERAL
             partial.any { spaced.says(it, words) } -> MissReason.INSTALLMENT
             benefits.any { spaced.says(it, words) } -> MissReason.BENEFIT
             unclearStatus.any { it in words } || isReversal(text, words, partial = false) == null -> MissReason.STATUS
-            amount != null && (known > 1 || known == 0 && MerchantName.find(text) == null) -> MissReason.SHOP
+            amount != null && (known > 1 || known == 0 && found == null) -> MissReason.SHOP
             foreign -> MissReason.FOREIGN
             else -> MissReason.AMOUNT
         }

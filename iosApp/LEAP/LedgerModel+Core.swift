@@ -23,7 +23,7 @@ extension LedgerModel {
         return (choices(false), choices(true))
     }
 
-    /// 해지 방법을 볼 수 있는 구독. "디플"처럼 줄여 부르는 이름으로도 찾는다.
+    /// 해지 방법을 볼 수 있는 구독. 영문 이름 같은 다른 이름으로도 찾는다.
     static func cancelServices(matching query: String) -> [CancelService] {
         let found = Set(ExpenseInputKt.searchExpenseOptions(query: query).map(\.service))
         return CancelService.all.filter { found.contains($0.id) }

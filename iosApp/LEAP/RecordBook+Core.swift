@@ -30,7 +30,8 @@ extension RecordBook {
             let note = switch group {
             case .notThisMonth: item.absence(today: today)
             case .excluded: item.exclusion ?? ""
-            case .subscription, .fixed: item.cycle
+            // 이번 달까지만 내는 항목이면 그 사실을 함께 보여 준다.
+            case .subscription, .fixed: [item.cycle, item.exclusion].compactMap(\.self).joined(separator: " · ")
             }
             return ExpenseRow(
                 id: item.id, title: item.title, price: item.included ? nil : item.price,
@@ -92,6 +93,7 @@ extension RecordRow {
             channel: service.routes.first { $0.id == record.channel.name } ?? CancelRoute.unknown,
             stage: Stage(stage),
             status: stage.label,
+            note: "\(record.channel.label) · 결제 예정일 \(DateTextKt.shortDate(day: record.dueDay, today: today))",
             requested: DateTextKt.fullDate(day: record.requestedDay),
             due: DateTextKt.fullDate(day: record.dueDay),
             checked: record.checkedDay.map { DateTextKt.fullDate(day: $0.int64Value) },

@@ -168,7 +168,7 @@ struct CancellationList: View {
                 Section {
                     ForEach(rows) { row in
                         NavigationLink(value: Screen.record(row.id)) {
-                            ValueRow(title: row.service.name, note: "\(row.channel.name) · 결제 예정일 \(row.due)", value: row.status)
+                            ValueRow(title: row.service.name, note: row.note, value: row.status)
                         }
                     }
                 } footer: {

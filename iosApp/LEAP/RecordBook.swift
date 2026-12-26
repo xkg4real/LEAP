@@ -104,6 +104,8 @@ struct RecordRow: Identifiable, Equatable, Sendable {
     let channel: CancelRoute
     let stage: Stage
     let status: String
+    /// 목록에서 이름 아래에 적는 설명.
+    let note: String
     let requested: String
     let due: String
     let checked: String?

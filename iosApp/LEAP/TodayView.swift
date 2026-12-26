@@ -7,31 +7,36 @@ struct TodayView: View {
     var body: some View {
         let book = model.book
         NavigationStack {
-            List {
-                if !book.expenses.isEmpty {
-                    Section { MonthTotal(month: book.month) }
-                }
-                if !book.isEmpty { checks(book.checks) }
-                if !book.upcoming.isEmpty {
-                    Section("남은 결제 예정") {
-                        ForEach(book.upcoming) { row in
-                            Button { router.sheet = .expense(row.id) } label: {
-                                ValueRow(title: row.title, note: row.day, value: row.price)
-                            }
-                        }
-                    }
-                }
-                let plans = book.plans.filter { !$0.isChecked }
-                if !plans.isEmpty {
-                    Section("이번 달 입출금 예정") {
-                        ForEach(plans) { PlanButton(plan: $0) }
-                    }
-                }
+            Group {
+                if book.isEmpty { EmptyToday() } else { list(book) }
             }
-            .overlay { if book.isEmpty { EmptyToday() } }
             .navigationTitle("오늘")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) { AddMenu() }
+            }
+        }
+    }
+
+    private func list(_ book: RecordBook) -> some View {
+        List {
+            if !book.expenses.isEmpty {
+                Section { MonthTotal(month: book.month) }
+            }
+            checks(book.checks)
+            if !book.upcoming.isEmpty {
+                Section("남은 결제 예정") {
+                    ForEach(book.upcoming) { row in
+                        Button { router.sheet = .expense(row.id) } label: {
+                            ValueRow(title: row.title, note: row.day, value: row.price)
+                        }
+                    }
+                }
+            }
+            let plans = book.plans.filter { !$0.isChecked }
+            if !plans.isEmpty {
+                Section("이번 달 입출금 예정") {
+                    ForEach(plans) { PlanButton(plan: $0) }
+                }
             }
         }
     }
@@ -83,20 +88,32 @@ private struct EmptyToday: View {
 
     var body: some View {
         ScrollView {
-            ContentUnavailableView {
-                Label("매달 나가는 돈부터 적어 보세요", systemImage: "calendar.badge.plus")
-            } description: {
+            VStack(spacing: 12) {
+                Image(systemName: "calendar.badge.plus")
+                    .font(.largeTitle)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text("매달 나가는 돈부터 적어 보세요")
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
                 Text("금액과 결제일을 적으면 이번 달 합계와 다음 결제일을 보여 드려요.")
-            } actions: {
+                    .foregroundStyle(.secondary)
                 Button("정기지출 추가") { router.sheet = .expense(nil) }
                     .buttonStyle(.borderedProminent)
-                Button("구독 해지 방법 찾기") { router.sheet = .cancel(nil) }
+                    .controlSize(.large)
+                    .padding(.top, 8)
+                Button { router.sheet = .cancel(nil) } label: {
+                    Text("구독 해지 방법 찾기")
+                        .frame(minHeight: 44)
+                }
+                Text(Notice.storage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 8)
             }
-            Text(Notice.storage)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 32)
+            .frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(.center)
     }

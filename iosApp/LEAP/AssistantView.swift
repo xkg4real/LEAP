@@ -26,7 +26,7 @@ struct AssistantView: View {
                     withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(count - 1, anchor: .top) }
                 }
             }
-            .safeAreaInset(edge: .bottom) { field }
+            .safeAreaBar(edge: .bottom) { field }
             .navigationTitle("LEAP AI")
             .toolbar {
                 if !conversation.turns.isEmpty {
@@ -55,12 +55,12 @@ struct AssistantView: View {
             Button("보내기", systemImage: "arrow.up.circle.fill", action: send)
                 .labelStyle(.iconOnly)
                 .font(.title)
-                .frame(width: 44, height: 44)
+                .frame(minWidth: 44, minHeight: 44)
                 .disabled(typed.isEmpty)
         }
         .padding(.leading, 16)
         .padding(.trailing, 4)
-        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 22))
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
         .padding(.horizontal)
         .padding(.bottom, 8)
     }

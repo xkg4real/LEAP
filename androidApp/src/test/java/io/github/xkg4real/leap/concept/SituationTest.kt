@@ -88,15 +88,27 @@ class SituationTest {
         val plans = listOf(BankPlan("a", BankKind.SAVINGS, "적금", 400_000, 10), BankPlan("b", BankKind.CMA, "CMA", 100_000, 12), pay)
         val all = state(bill("월세", 700_000, 1), plans = plans, held = listOf(soon, loan, cash(2_000_000)))
             .picked(signals = listOf(Signal(SignalKind.INCREASE, payment, previousAmount = 12_000)))
-        assertEquals(listOf(0, 1, 1, 2), all.take(4).map { it.rank })
-        assertEquals(listOf(Page.INSIGHTS, Page.BANK_FORM, Page.BANK_FORM), all.picks(3).map { it.page })
+        assertEquals(listOf(0, 1, 2), all.take(3).map { it.rank })
+        assertEquals(listOf(Page.INSIGHTS, Page.BANK, Page.ASSET_FORM), all.picks(3).map { it.page })
+        assertEquals("확인할 입출금 2건" to "적금 10일, CMA 12일 일정대로 됐는지 확인해 주세요", all[1].let { it.title to it.reason })
         val deposit = all.single { it.id == "d" }
         assertTrue(deposit.reason, listOf("1,200,000원", "대출 6,000,000원").all { it in deposit.reason })
-        // 확인하지 않은 일정이 셋이면 한 줄로 묶어 다른 제안에 자리를 준다.
+        // 확인하지 않은 일정이 여럿이면 한 줄로 묶어 다른 제안에 자리를 준다.
         val many = state(plans = plans.dropLast(1) + BankPlan("c", BankKind.TRANSFER, "가족", 50_000, 15) + pay, held = listOf(soon)).picked()
         assertEquals("확인할 입출금 3건", many.first().title)
         assertEquals("d", many[1].id)
         assertTrue(many.none { it.page == Page.BANK_FORM })
+        val one = state(plans = listOf(plans[0], pay)).picked().first()
+        assertEquals("적금 납입 확인" to "10일 400,000원 일정이에요. 넣었으면 확인해 주세요", one.title to one.reason)
+    }
+
+    @Test fun missingCashIsNotHiddenBehindScheduleChecks() {
+        val soon = Holding("d", AssetKind.DEPOSIT, "정기예금", mapOf(month to 1_000_000L), today.toEpochDay(), today.plusDays(3).toEpochDay())
+        val plans = listOf(BankPlan("s", BankKind.SAVINGS, "적금", 500_000, 10), BankPlan("c", BankKind.TRANSFER, "가족", 50_000, 15), pay)
+        val all = state(bill("월세", 700_000, 1), plans = plans, held = listOf(soon, cash(200_000))).picked()
+        assertTrue(all.picks(3).joinToString { it.title }, all.picks(3).any { it.id == "cash" })
+        assertEquals(all.toSet(), all.asShown().toSet())
+        assertEquals(all.picks(3), all.asShown().take(3))
     }
 
     @Test fun aMissingSalaryIsAskedForOnlyOnceThereIsSomethingToSubtract() {

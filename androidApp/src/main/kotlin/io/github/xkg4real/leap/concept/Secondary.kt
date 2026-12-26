@@ -417,16 +417,7 @@ private fun Scenarios(c: Concept) {
     Gap(16)
     Column(Modifier.selectableGroup()) {
         for (scenario in Scenario.entries) {
-            val description = when (scenario) {
-                Scenario.FIRST -> "빈 화면에서 직접 구독을 기록해 봐요."
-                Scenario.NORMAL -> "이번 달 지출과 다음 결제일을 살펴봐요."
-                Scenario.CHARGED -> "해지 후 결제된 건의 문의 초안을 확인해요."
-                Scenario.DISCOVERY -> "새로 찾은 구독을 추적할지 정해요."
-                Scenario.TRIP -> "월급에서 남는 돈을 계산하고 여행 목표에 다음 점검을 예약해 봐요."
-                Scenario.BANK -> "은행 알림에서 월급, 적금 납입과 CMA 이체 일정을 찾아 등록해 봐요."
-                Scenario.DETECTION -> "예시 알림으로 정기결제, 인상, 중복, 재청구와 AI 절약 제안을 살펴봐요."
-            }
-            Choice(scenario.label, chosen == scenario, description) { chosen = scenario }
+            Choice(scenario.label, chosen == scenario, scenario.detail) { chosen = scenario }
         }
     }
     Gap(20)

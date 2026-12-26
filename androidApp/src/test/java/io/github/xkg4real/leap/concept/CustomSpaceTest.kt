@@ -2,6 +2,9 @@ package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.followup.Ledger
+import io.github.xkg4real.leap.followup.withTask
+import io.github.xkg4real.leap.followup.withoutGoal
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
@@ -71,17 +74,17 @@ class CustomSpaceTest {
         val goal = Goal("journey", "여행12345", GoalKind.SAVINGS, 800_000, state.currentMonth,
             planIds = setOf(savings.id))
         val unrelated = CustomSpace("other", goal.title)
-        val before = state.copy(goals = listOf(goal), spaces = listOf(unrelated))
+        val before = Ledger(emptyList(), state.expenses, state.bankPlans, listOf(goal), spaces = listOf(unrelated))
         val task = CheckTask("check", "저축 점검", day, goalId = goal.id)
-        assertEquals(before.spaces, before.withTask(task, savePlan = false).spaces)
-        val after = before.withTask(task, savePlan = true)
+        assertEquals(before.spaces, before.withTask(task, savePlan = false, day, "new").spaces)
+        val after = before.withTask(task, savePlan = true, day, "new")
         assertTrue(unrelated in after.spaces)
         val linked = after.spaces.single { goal.id in it.goalIds }
         assertNotEquals(unrelated.title, linked.title)
         assertEquals(goal.planIds, linked.planIds)
-        assertEquals(before.planSnapshot(), linked.snapshots.single())
-        assertEquals(after, after.withTask(task, savePlan = true))
-        val removed = after.withGoals(emptyList())
+        assertEquals(before.planSnapshot(day), linked.snapshots.single())
+        assertEquals(after, after.withTask(task, savePlan = true, day, "another"))
+        val removed = after.withoutGoal(goal.id)
         assertNull(removed.tasks.single().goalId)
         assertEquals(linked.copy(goalIds = emptySet()), removed.spaces.single { it.id == linked.id })
     }

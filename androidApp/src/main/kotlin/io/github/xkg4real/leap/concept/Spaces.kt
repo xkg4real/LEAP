@@ -21,61 +21,14 @@ import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.text
 
-internal enum class Space(val key: String, val title: String, val icon: String, val color: Color, val preset: BankKind?) {
-    EXPENSE("expense", "정기지출", "receipt", Color(0xFF3978DE), null),
-    BANK("bank", "수입·이체", "income", Color(0xFF16866B), BankKind.SALARY),
-    SAVINGS("savings", "예·적금", "savings", Color(0xFF168A92), BankKind.SAVINGS),
-    ASSET("asset", "자산", "bank", Color(0xFF425B86), BankKind.CMA);
-
-    fun plans(state: ConceptUiState) = state.bankPlans.filter {
-        when (it.kind) {
-            BankKind.SAVINGS -> this == SAVINGS
-            BankKind.CMA -> this == ASSET
-            else -> this == BANK
-        }
-    }
+internal val Space.color get() = when (this) {
+    Space.EXPENSE -> Color(0xFF3978DE)
+    Space.BANK -> Color(0xFF16866B)
+    Space.SAVINGS -> Color(0xFF168A92)
+    Space.ASSET -> Color(0xFF425B86)
 }
 
-// Only the four built-in keys are eligible for plain display preferences. No user labels or amounts.
-internal data class SpaceLayout(
-    val order: List<Space> = Space.entries,
-    val hidden: Set<Space> = emptySet(),
-    val pinned: Space? = null,
-) {
-    val visible get() = (listOfNotNull(pinned) + order).distinct().filterNot { it in hidden }
-
-    fun toggle(item: Space) = when {
-        item in hidden -> copy(hidden = hidden - item)
-        visible.size == 1 -> this
-        else -> copy(hidden = hidden + item, pinned = pinned?.takeUnless { it == item })
-    }
-
-    fun moveUp(item: Space): SpaceLayout {
-        val previous = visible.getOrNull(visible.indexOf(item) - 1) ?: return this
-        if (previous == pinned) return this
-        return copy(order = order.toMutableList().apply {
-            remove(item)
-            add(indexOf(previous), item)
-        })
-    }
-
-    fun encode() = order.joinToString(",") {
-        (if (it == pinned) "+" else if (it in hidden) "-" else "") + it.key
-    }
-
-    companion object {
-        fun decode(value: String): SpaceLayout {
-            val keys = value.split(",")
-            val items = keys.map { key ->
-                Space.entries.find { it.key == key.trimStart('+', '-') } ?: return SpaceLayout()
-            }
-            if (items.size != Space.entries.size || items.toSet().size != items.size) return SpaceLayout()
-            val hidden = items.filterIndexed { index, _ -> keys[index].startsWith("-") }.toSet()
-            if (hidden.size == items.size) return SpaceLayout()
-            return SpaceLayout(items, hidden, items.getOrNull(keys.indexOfFirst { it.startsWith("+") }))
-        }
-    }
-}
+internal fun Space.metric(state: ConceptUiState) = metric(state, state.today).let { it.value to it.hint }
 
 @Composable
 internal fun Spaces(c: Concept) {
@@ -140,39 +93,13 @@ private fun EditSpaces(layout: SpaceLayout, change: (SpaceLayout) -> Unit) {
             ToggleRow(item.title, if (pinned) "맨 앞에 고정" else null, visible) { change(layout.toggle(item)) }
             if (visible) Row {
                 TextAction(if (pinned) "고정 해제" else "맨 앞에 고정", accessibilityLabel = item.title + if (pinned) " 고정 해제" else " 고정") {
-                    change(layout.copy(pinned = if (pinned) null else item))
+                    change(layout.pin(item.takeUnless { pinned }))
                 }
                 if (layout.moveUp(item) != layout) {
                     TextAction("위로", accessibilityLabel = "${item.title} 위로") { change(layout.moveUp(item)) }
                 }
             }
         }
-    }
-}
-
-private fun BankPlan.income() = kind == BankKind.SALARY || kind == BankKind.DEPOSIT
-
-/** Deposits and savings typed into 자산. Null when none are held, so the card falls back to this month's payments. */
-internal fun ConceptUiState.savingsBalance() = holdings
-    .filter { it.amount > 0 && (it.kind == AssetKind.DEPOSIT || it.kind == AssetKind.SAVINGS) }
-    .takeIf { it.isNotEmpty() }?.sumOf { it.amount }
-
-internal fun Space.metric(state: ConceptUiState): Pair<String, String> {
-    val plans = plans(state)
-    val checked = plans.filter { it.checkedMonth == state.currentMonth.toString() }
-    return when (this) {
-        Space.EXPENSE -> state.thisMonth.sums().text() to
-            if (state.expenses.isEmpty()) "등록한 지출이 없어요" else "이번 달 일정 ${state.thisMonth.size}건"
-        Space.BANK -> bankWon(plans.filter { it.income() }.sumOf { it.amount }) to
-            if (plans.isEmpty()) "등록한 일정이 없어요" else "입금 예정액 · 전체 ${plans.size}건"
-        Space.SAVINGS -> {
-            val paid = "납입 확인 ${checked.size}/${plans.size}건".takeIf { plans.isNotEmpty() }
-            state.savingsBalance()?.let { bankWon(it) to listOfNotNull("직접 적은 금액", paid).joinToString(" · ") }
-                ?: (bankWon(checked.sumOf { it.amount }) to (paid ?: "등록한 일정이 없어요"))
-        }
-        Space.ASSET -> state.holdings.net(state.currentMonth)?.let { net ->
-            bankWon(net) to if (state.holdings.any { it.kind.debt && it.amount > 0 }) "직접 적은 순자산" else "직접 적은 자산 합계"
-        } ?: (bankWon(checked.sumOf { it.amount }) to if (plans.isEmpty()) "적은 자산이 없어요" else "CMA 이체 확인 ${checked.size}건")
     }
 }
 
@@ -201,7 +128,7 @@ internal fun SpaceDetail(c: Concept) {
     val space = Space.entries.firstOrNull { it.key == c.route.id } ?: return
     val state = c.state
     val plans = space.plans(state)
-    val balance = state.savingsBalance()
+    val preset = space.preset
     Gap(6)
     if (space == Space.ASSET) {
         Assets(c)
@@ -212,14 +139,7 @@ internal fun SpaceDetail(c: Concept) {
     if (metric) Panel {
         SpaceMetric(state, space, pinned = false, opens = false)
         Gap(12)
-        Note(when (space) {
-            Space.EXPENSE -> "이번 달 등록한 구독료와 고정비의 합계예요."
-            Space.BANK -> "월급과 기타 입금 일정만 더했어요. 이체와 출금은 따로 확인하세요."
-            Space.SAVINGS -> if (balance == null) "이번 달 적금 일정 중 직접 납입을 확인한 금액이에요."
-                else "자산에 직접 적은 예금과 적금의 합계예요." + if (plans.isEmpty()) "" else " 이번 달에 확인한 납입액은 " +
-                    "${bankWon(plans.filter { it.checkedMonth == state.currentMonth.toString() }.sumOf { it.amount })}이에요."
-            Space.ASSET -> "이번 달 직접 확인한 CMA 이체만 더했어요. 잔액과 평가액은 은행이나 증권사에서 확인하세요."
-        })
+        Note(space.basis(state, state.today))
         Gap(8)
         LineItem("AI에게 묻기", "${space.title} 공간에서만 답변", icon = "chat", accent = true) {
             c.open(Page.ASSISTANT, space.key)
@@ -246,7 +166,7 @@ internal fun SpaceDetail(c: Concept) {
     }
     Gap(14)
     if (space == Space.ASSET) Secondary("CMA 이체 일정 추가") { c.open(Page.BANK_FORM, "new:${BankKind.CMA.name}") }
-    else if (space.preset != null) Primary("${space.title} 일정 추가") { c.open(Page.BANK_FORM, "new:${space.preset.name}") }
+    else if (preset != null) Primary("${space.title} 일정 추가") { c.open(Page.BANK_FORM, "new:${preset.name}") }
     else if (!state.demo) Primary("정기지출 추가") { c.open(Page.EXPENSE) }
     Gap(18)
 }

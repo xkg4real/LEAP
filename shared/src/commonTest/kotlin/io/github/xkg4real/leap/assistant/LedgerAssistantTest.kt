@@ -2,7 +2,10 @@ package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.Goal
+import io.github.xkg4real.leap.concept.GoalKind
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
@@ -42,8 +45,9 @@ class LedgerAssistantTest {
     fun everySuggestedQuestionHasAnAnswer() {
         for (ledger in listOf(empty, full, full.copy(records = emptyList()), empty.copy(holdings = full.holdings), empty.copy(bankPlans = full.bankPlans))) {
             val assistant = LedgerAssistant(ledger, today)
-            assertTrue(assistant.suggestions.size in 2..5 && assistant.suggestions.distinct() == assistant.suggestions)
-            for (question in assistant.suggestions) {
+            val questions = assistant.welcome(null).asks.map { it.question }
+            assertTrue(questions.size >= 3 && questions.distinct() == questions)
+            for (question in questions) {
                 val answer = assistant.ask(question, null)
                 assertTrue(answer.understood, question)
                 for (next in answer.related) {
@@ -58,10 +62,34 @@ class LedgerAssistantTest {
         assertEquals("아직 결제 알림을 읽지 않아요", full.ask("중복 결제 있어?").title)
         assertEquals("아직 결제 알림을 읽지 않아요", full.ask(COMPARE_QUESTION).title)
         assertNull(full.ask("어디서 결제했어?").screen)
-        for (question in listOf("목표 달성하려면 매월 얼마 저축해야 해?", "다음 점검 예약해 줘")) {
-            assertEquals("목표와 점검 일정은 아직 없어요", full.ask(question).title)
-            assertNull(full.ask(question).screen)
-        }
+    }
+
+    @Test
+    fun goalsAndChecksOpenTheirOwnScreens() {
+        assertEquals(AnswerScreen.GOALS, full.ask("목표 달성하려면 매월 얼마 저축해야 해?").screen)
+        assertEquals(AnswerScreen.NEW_TASK to null, full.ask("다음 점검 예약해 줘").let { it.screen to it.target })
+        val plan = assertNotNull(full.ask(PLAN_QUESTION).plan)
+        assertEquals(2_928_000, plan.unallocated)
+    }
+
+    @Test
+    fun aScopedAnswerSeesOnlyThatScope() {
+        val month = YearMonth.from(today)
+        val goal = Goal("trip", "가족 여행", GoalKind.SAVINGS, 1_200_000, month, month.plusMonths(3))
+        val ledger = full.copy(goals = listOf(goal))
+        val assistant = LedgerAssistant(ledger, today, "goal:trip")
+        assertEquals("목표 · 가족 여행", assistant.label)
+        for (ask in assistant.welcome(null).asks) assertTrue(assistant.ask(ask.question, null).understood, ask.question)
+        assertTrue("1,200,000원" in assistant.ask("목표 진행 상황 보여줘", null).detail)
+        // 예약한 점검이 없으면 새로 정하고, 있으면 그 점검을 연다.
+        assertEquals(AnswerScreen.NEW_TASK to "trip", assistant.ask("다음 점검 예약해 줘", null).let { it.screen to it.target })
+        val booked = LedgerAssistant(ledger.copy(tasks = listOf(CheckTask("t", "여행 점검", now + 9, goalId = "trip"))), today, "goal:trip")
+        assertEquals(AnswerScreen.TASK to "t", booked.ask("다음 점검 예약해 줘", null).let { it.screen to it.target })
+        // 다른 공간의 금액은 답하지 않는다.
+        val savings = LedgerAssistant(ledger, today, "savings")
+        assertEquals("예·적금 공간", savings.label)
+        assertTrue("72,000" !in savings.ask("이번 달 정기지출 얼마야?", null).let { it.title + it.detail })
+        assertEquals("목표를 찾을 수 없어요", LedgerAssistant(full, today, "goal:gone").ask("목표 진행 상황 보여줘", null).title)
     }
 
     @Test
@@ -71,5 +99,8 @@ class LedgerAssistantTest {
         assertNotNull(first.topic)
         assertEquals(assistant.ask("넷플릭스 다음 결제일은 언제야?", null).detail, assistant.ask("언제야?", first.topic).detail)
         assertNotNull(full.ask("재결제 문의 문구 써줘").draft)
+        // 다른 화면에 다녀와도 묻던 주제부터 이어서 권한다.
+        val again = assistant.welcome(first.topic)
+        assertEquals("이어서 묻기" to first.topic?.suggestions?.toList(), again.title to again.asks.map { it.question })
     }
 }

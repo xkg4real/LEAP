@@ -45,4 +45,12 @@ data class PlanSnapshot(
 
     fun matches(current: PlanSnapshot?) =
         current != null && month == current.month && copy(day = current.day) == current
+
+    /** 보관한 계산이 지금 등록한 금액과 같은지. */
+    fun status(current: PlanSnapshot?, thisMonth: YearMonth) = when {
+        month != thisMonth -> "다른 달의 계산이에요"
+        current == null -> "월급과 정기지출이 있어야 비교할 수 있어요"
+        !matches(current) -> "현재 등록액과 달라요"
+        else -> "현재 등록액과 같아요"
+    }
 }

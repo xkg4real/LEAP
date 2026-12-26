@@ -32,6 +32,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.followup.RecordCount
+import io.github.xkg4real.leap.followup.counts
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BackupFile
 import io.github.xkg4real.leap.outside.OutsideAi
@@ -55,11 +57,7 @@ internal fun DataScreen(c: Concept) {
     Gap(24)
     Section("저장한 내용")
     Gap(8)
-    val saved = listOf(
-        "구독과 고정비" to s.expenses.size, "입출금 일정" to s.bankPlans.size, "자산" to s.holdings.size, "목표" to s.goals.size,
-        "점검 일정" to s.tasks.size, "맞춤 공간" to s.spaces.size, "해지 신청 기록" to s.records.size,
-        "감지한 결제와 입출금" to journal.payments.size + journal.bankEvents.size,
-    ).filter { it.second > 0 }
+    val saved = s.counts(RecordCount("감지한 결제와 입출금", journal.payments.size + journal.bankEvents.size))
     if (saved.isEmpty()) Note("아직 저장한 기록이 없어요.")
     for ((name, count) in saved) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
@@ -196,10 +194,8 @@ private fun RestoreSteps(vm: ConceptModel, warning: String?, restore: (Backup) -
             val ledger = opened.ledger
             Section("${madeOn.format(Instant.ofEpochMilli(opened.madeAt).atZone(ZoneId.systemDefault()))}에 만든 백업")
             Gap(8)
-            Note(listOf("구독과 고정비" to ledger.expenses.size, "입출금 일정" to ledger.bankPlans.size, "자산" to ledger.holdings.size, "목표" to ledger.goals.size,
-                "점검 일정" to ledger.tasks.size, "맞춤 공간" to ledger.spaces.size, "해지 신청 기록" to ledger.records.size,
-                "감지한 내역" to (opened.detected?.let { it.payments.size + it.bankEvents.size } ?: 0),
-            ).filter { it.second > 0 }.joinToString(" · ") { "${it.first} ${it.second}건" }.ifEmpty { "담긴 기록이 없어요." })
+            Note(ledger.counts(RecordCount("감지한 내역", opened.detected?.let { it.payments.size + it.bankEvents.size } ?: 0))
+                .joinToString(" · ") { "${it.name} ${it.count}건" }.ifEmpty { "담긴 기록이 없어요." })
             Gap(16)
             if (warning != null) {
                 Note(warning, color = danger)

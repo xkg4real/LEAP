@@ -89,7 +89,7 @@ class AndroidFollowUpTest {
         val tomorrow = LocalDate.now().plusDays(1)
         val soon = item.copy(dueDay = tomorrow.toEpochDay())
         val later = item.copy(id = "second", dueDay = today + 10)
-        val inputs = listOf(later, soon, item.copy(remind = false), item.recordResult(Outcome.CHARGED, today))
+        val inputs = listOf(later, soon, item.copy(id = "off", remind = false), item.copy(id = "checked").recordResult(Outcome.CHARGED, today))
         assertTrue(Reminders.sync(context, inputs))
         assertTrue(Reminders.sync(context, inputs))
         assertEquals(1, alarms.scheduledAlarms.size)

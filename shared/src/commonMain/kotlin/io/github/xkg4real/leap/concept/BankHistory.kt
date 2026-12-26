@@ -1,14 +1,14 @@
 package io.github.xkg4real.leap.concept
 
-import io.github.xkg4real.leap.automation.*
-import io.github.xkg4real.leap.collect.Platform
-import io.github.xkg4real.leap.collect.RawNotification
+import io.github.xkg4real.leap.automation.BankEvent
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
-import java.time.ZoneId
 import kotlin.math.abs
 
-internal data class BankRow(
+/** 입출금 알림 하나와 견줄 만한 기록. */
+data class BankRow(
     val event: BankEvent,
     val previous: BankEvent?,
     val opposite: BankEvent?,
@@ -16,11 +16,12 @@ internal data class BankRow(
     val similar: BankPlan?,
 )
 
-internal fun BankPlan.on(month: YearMonth): Int = day.coerceAtMost(month.lengthOfMonth())
+/** [month]에 이 일정이 돌아오는 날. 없는 날짜는 말일로 맞춘다. */
+fun BankPlan.on(month: YearMonth): Int = day.coerceAtMost(month.lengthOfMonth())
 
 // These comparisons are hints. No transfer is inferred to be income, a completed
 // plan, or a confirmed intra-account transfer merely from its amount or timing.
-internal fun bankHistory(events: List<BankEvent>, plans: List<BankPlan>, hidden: Set<String> = emptySet()): List<BankRow> {
+fun bankHistory(events: List<BankEvent>, plans: List<BankPlan>, hidden: Set<String> = emptySet()): List<BankRow> {
     val ordered = events.sortedByDescending { it.atMillis }
     val byId = ordered.associateBy { it.id }
     val byAmount = ordered.groupBy { it.amount }
@@ -56,25 +57,4 @@ internal fun bankHistory(events: List<BankEvent>, plans: List<BankPlan>, hidden:
         }
         BankRow(event, previous, opposite?.takeUnless { "bank:${it.id}" in hidden }, linked, similar)
     }
-}
-
-internal fun bankExample(today: Long): DetectionState {
-    val bank = "com.hanabank.oqf"
-    val brokerage = "com.miraeasset.trade"
-    fun sample(offset: Long, minute: Long, source: String, message: String): BankEvent {
-        val day = today + offset
-        val millis = java.time.LocalDate.ofEpochDay(day).atTime(9, 0).plusMinutes(minute)
-            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val raw = RawNotification(Platform.ANDROID, source, millis, text = message)
-        return requireNotNull(BankParser.parse(raw, "example-bank-$millis", day))
-    }
-    return DetectionState(bankEvents = listOf(
-        sample(-35, 0, bank, "급여 3,150,000원 입금"),
-        sample(-34, 0, bank, "적금 자동이체 500,000원"),
-        sample(-33, 0, brokerage, "CMA 입금 300,000원"),
-        sample(-5, 0, bank, "월급 입금 3,210,000원"),
-        sample(-4, 0, bank, "적금 자동이체 500,000원"),
-        sample(-3, 0, bank, "자동이체 300,000원 출금"),
-        sample(-3, 1, brokerage, "CMA 입금 300,000원"),
-    ))
 }

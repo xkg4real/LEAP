@@ -78,23 +78,4 @@ class LedgerEditsTest {
         assertEquals(record, charged?.reviewed(Outcome.WAITING, now, 9))
         assertEquals(Outcome.NO_CHARGE, record.reviewed(Outcome.NO_CHARGE, now + 3, 0)?.outcome)
     }
-
-    @Test
-    fun checksListOnlyWhatNeedsTheUser() {
-        val record = FollowUp("due", "netflix", BillingChannel.WEB, now - 9, now, false)
-        fun held(id: String, checked: Long, maturity: Long? = null, amount: Long = 1_000) =
-            Holding(id, AssetKind.DEPOSIT, id, mapOf(YearMonth.from(LocalDate.ofEpochDay(checked)) to amount), checked, maturity)
-        val ledger = Ledger(
-            listOf(record, record.copy(id = "later", dueDay = now + 1), record.copy(id = "charged").recordResult(Outcome.CHARGED, now),
-                record.copy(id = "done").recordResult(Outcome.NO_CHARGE, now)),
-            listOf(Expense("trial", "체험", 9_900, 28, first = now + 2, trial = true), Expense("year", "연간", 120_000, 2, every = 12, first = LocalDate.of(2026, 1, 2).toEpochDay()),
-                expense("monthly", "매월", 27)),
-            holdings = listOf(held("ended", now - 5, now - 1), held("soon", now, now + 7), held("stale", now - 60), held("fine", now), held("closed", now - 60, amount = 0)),
-        )
-        val checks = ledger.checks(today)
-        assertEquals(listOf("due", "charged", "trial", "year", "ended", "soon", "stale"), checks.map { it.id })
-        assertEquals("무료 체험이 끝나고 12월 28일부터 9,900원 결제돼요. 계속 쓸지 확인해 주세요.", checks[2].detail)
-        assertEquals("2027년 1월 2일에 120,000원 갱신돼요. 계속 쓸지 확인해 주세요.", checks[3].detail)
-        assertEquals(emptyList(), empty.checks(today))
-    }
 }

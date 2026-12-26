@@ -1,10 +1,16 @@
 package io.github.xkg4real.leap.followup
 
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.concept.CheckTask
+import io.github.xkg4real.leap.concept.CustomSpace
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.MAX_EXPENSES
 import io.github.xkg4real.leap.concept.MAX_HOLDINGS
+import io.github.xkg4real.leap.concept.linkedSpace
+import io.github.xkg4real.leap.concept.planSnapshot
+import io.github.xkg4real.leap.concept.targetSpaceTitle
 import io.github.xkg4real.leap.date.YearMonth
 
 /** 기록을 고치지 못한 까닭. 화면에 그대로 보여 준다. 아래 함수의 `@Throws`는 Swift가 예외를 받아 앱이 꺼지지 않게 한다. */
@@ -61,3 +67,61 @@ fun Ledger.withRecord(record: FollowUp): Ledger {
 }
 
 fun Ledger.withoutRecord(id: String) = copy(records = records.filterNot { it.id == id })
+
+/** 새 목표는 맨 앞에 둔다. 확인해 둔 월별 납입액은 [goal]에 적힌 값이 아니라 저장된 값을 이어 쓴다. */
+@Throws(Exception::class)
+fun Ledger.withGoal(goal: Goal, month: YearMonth): Ledger {
+    val old = goals.find { it.id == goal.id }
+    if (goal.start != (old?.start ?: month) || old != null && (old.kind != goal.kind || old.history.keys.any { it > goal.deadline })) {
+        throw LedgerProblem("기간과 기존 납입 기록을 확인해 주세요.")
+    }
+    val updated = goal.copy(history = old?.history.orEmpty()).reconcile(month, bankPlans)
+    return copy(goals = if (old == null) listOf(updated) + goals else goals.map { if (it.id == goal.id) updated else it })
+}
+
+/** 목표만 지우고 연결은 푼다. 보관한 계산과 예약한 점검은 사용자의 것이므로 남긴다. */
+fun Ledger.withoutGoal(id: String) = copy(
+    goals = goals.filterNot { it.id == id },
+    tasks = tasks.map { if (it.goalId == id) it.copy(goalId = null) else it },
+    spaces = spaces.map { it.copy(goalIds = it.goalIds - id) },
+)
+
+/** 목표를 바꾸기 [before]로 되돌린다. [after] 뒤에 목표나 점검, 공간을 또 고쳤다면 그 내용을 덮지 않고 null을 돌려준다. */
+fun Ledger.undoingGoals(before: Ledger, after: Ledger): Ledger? =
+    if (goals != after.goals || tasks != after.tasks || spaces != after.spaces || bankPlans != after.bankPlans) null
+    else copy(goals = before.goals, tasks = before.tasks, spaces = before.spaces)
+
+@Throws(Exception::class)
+fun Ledger.withSpace(space: CustomSpace): Ledger {
+    if (spaces.any { it.id != space.id && it.title == space.title }) throw LedgerProblem("같은 이름의 공간이 있어요. 다른 이름을 사용해 주세요.")
+    return copy(spaces = if (spaces.any { it.id == space.id }) spaces.map { if (it.id == space.id) space else it } else listOf(space) + spaces)
+}
+
+fun Ledger.withoutSpace(id: String) = copy(spaces = spaces.filterNot { it.id == id })
+
+/** [savePlan]이면 이번 달 자금 계획도 목표가 담긴 공간에 보관한다. 그런 공간이 없으면 [spaceId]로 새로 만든다. */
+@Throws(Exception::class)
+fun Ledger.withTask(task: CheckTask, savePlan: Boolean, today: Long, spaceId: String): Ledger {
+    if (task.goalId != null && goals.none { it.id == task.goalId }) throw LedgerProblem("연결할 목표가 없어졌어요. 목록을 다시 확인해 주세요.")
+    val previous = tasks.firstOrNull { it.id == task.id }
+    val completing = previous != null && previous != task && previous.complete(today) == task
+    if (!completing && !task.done && tasks.any { old ->
+        old.id != task.id && !old.done && (
+            task.ideaKey != null && old.ideaKey == task.ideaKey ||
+            task.goalId != null && old.goalId == task.goalId && old.nextDue(today) == task.nextDue(today)
+        )
+    }) throw LedgerProblem("이미 같은 점검이 있어요. 점검 일정에서 수정해 주세요.")
+    val next = copy(tasks = tasks.filterNot { it.id == task.id } + task)
+    if (!savePlan) return next
+    val snapshot = planSnapshot(today)
+    val goal = goals.find { it.id == task.goalId }
+    if (snapshot == null || goal == null) throw LedgerProblem("자금 계획을 다시 확인해 주세요.")
+    val space = linkedSpace(goal.id) ?: CustomSpace(spaceId, targetSpaceTitle(goal.id), setOf(goal.id), goal.planIds)
+    return next.withSpace(space.withSnapshot(snapshot))
+}
+
+fun Ledger.withoutTask(id: String) = copy(tasks = tasks.filterNot { it.id == id })
+
+/** 제안을 내일까지 숨긴다. [key]가 null이면 숨긴 제안을 모두 다시 보여 준다. */
+fun Ledger.pausingIdea(key: String?, today: Long) =
+    copy(ideaPauses = if (key == null) emptyMap() else ideaPauses.filterValues { it > today } + (key to today + 1))

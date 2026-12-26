@@ -12,17 +12,30 @@ import io.github.xkg4real.leap.concept.MAX_PRICE
 
 private val bankMonth = Regex("[0-9]{4}-(0[1-9]|1[0-2])")
 
+/** 기록을 읽기만 하는 계산이 쓰는 목록. 저장하는 [Ledger]와 안드로이드의 화면 상태가 같은 계산을 쓴다. */
+interface LedgerView {
+    val records: List<FollowUp>
+    val expenses: List<Expense>
+    val bankPlans: List<BankPlan>
+    val goals: List<Goal>
+    val tasks: List<CheckTask>
+    val spaces: List<CustomSpace>
+    /** 숨긴 제안과 다시 보여 줄 날. */
+    val ideaPauses: Map<String, Long>
+    val holdings: List<Holding>
+}
+
 /** 사용자가 직접 적은 모든 기록. 두 앱이 [LedgerFormat]으로 읽고 쓴다. */
 data class Ledger(
-    val records: List<FollowUp>,
-    val expenses: List<Expense>,
-    val bankPlans: List<BankPlan> = emptyList(),
-    val goals: List<Goal> = emptyList(),
-    val tasks: List<CheckTask> = emptyList(),
-    val spaces: List<CustomSpace> = emptyList(),
-    val ideaPauses: Map<String, Long> = emptyMap(),
-    val holdings: List<Holding> = emptyList(),
-) {
+    override val records: List<FollowUp>,
+    override val expenses: List<Expense>,
+    override val bankPlans: List<BankPlan> = emptyList(),
+    override val goals: List<Goal> = emptyList(),
+    override val tasks: List<CheckTask> = emptyList(),
+    override val spaces: List<CustomSpace> = emptyList(),
+    override val ideaPauses: Map<String, Long> = emptyMap(),
+    override val holdings: List<Holding> = emptyList(),
+) : LedgerView {
     init {
         require(records.distinctBy { it.id }.size == records.size)
         require(expenses.distinctBy { it.id }.size == expenses.size)

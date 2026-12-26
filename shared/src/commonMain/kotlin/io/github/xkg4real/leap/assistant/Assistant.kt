@@ -163,8 +163,6 @@ class Assistant(
     private val assets: List<AssetBalance> = emptyList(),
 ) {
     internal val hasGoal get() = goal != null
-    // 알림을 읽지 않는 앱은 아직 미리 알려 주지도 않는다.
-    private val reminders = access != DetectionAccess.NONE
     internal val names = OwnNames(samples.orEmpty())
     private val now = LocalDate.ofEpochDay(today)
     private val noAmounts = Reply("결제 금액은 기록하지 않아요",
@@ -196,7 +194,7 @@ class Assistant(
         if (scope == AssistantScope.ALL && goalPace.matches(text)) return Reply("어떤 목표인지 먼저 골라 주세요",
             "목표를 열고 ‘AI에게 묻기’를 누르면 남은 금액과 기한으로 월 목표액을 계산해요. 목표가 없다면 금액과 기한부터 정해 주세요.",
             AssistantLink.Goals)
-        if (scope == AssistantScope.ALL) assetReply(text, assets, now, names.mentioned(text).names.isNotEmpty(), reminders)?.let { return it }
+        if (scope == AssistantScope.ALL) assetReply(text, assets, now, names.mentioned(text).names.isNotEmpty())?.let { return it }
         if (scope == AssistantScope.ALL || scope == AssistantScope.EXPENSE) {
             receiptReply(text, receipts, access, now)?.let { return it }
             // The walkthrough without notifications still compares the previous amounts in its sample.
@@ -204,7 +202,7 @@ class Assistant(
                 compareReply(question, receipts, samples, names, access, now)?.let { return it }
             }
         }
-        if (samples != null) planReply(text, samples, bankPlans, reminders)?.let { return it }
+        if (samples != null) planReply(text, samples, bankPlans)?.let { return it }
         if (scope == AssistantScope.ALL) bankReply(text, now, bankPlans)?.let { return it }
         val own = names.mentioned(text)
         val intent = IntentModel.predict(question, names.spoken)
@@ -355,7 +353,7 @@ class Assistant(
         if (id != null && items.isEmpty()) {
             if (intent == QuestionIntent.SAVINGS) access.settingsPrompt()?.let { return it }
             val name = subscriptionServices.first { it.id == id }.name
-            return Reply("등록한 $name 일정이 없어요", "${path("구독")}정기지출 추가에서 금액과 결제일을 등록해 주세요.",
+            return Reply("등록한 $name 일정이 없어요", "구독 → 정기지출 추가에서 금액과 결제일을 등록해 주세요.",
                 AssistantLink.Subscriptions)
         }
         val absent = items.filterNot { it.billed }
@@ -409,9 +407,6 @@ class Assistant(
         }
     }
 
-    /** 정기지출 추가로 가는 길. 구독과 고정비 화면이 따로 없는 앱에서는 적지 않는다. */
-    private fun path(section: String) = if (access == DetectionAccess.NONE) "" else "$section → "
-
     // Manual schedules say nothing about whether a debit succeeded, even after the due date.
     private fun schedule(intent: QuestionIntent, items: List<SampleCharge>, absent: List<SampleCharge>, text: String): Reply {
         val bills = fixedBills.filterKeys { it in text }
@@ -440,7 +435,7 @@ class Assistant(
                 "정기지출 추가에서 금액과 결제일을 등록하면 이번 달 합계와 다음 결제일을 알려드려요.", AssistantLink.AddExpense)
             if (intent == QuestionIntent.SAVINGS) access.settingsPrompt()?.let { return it }
             return Reply("등록한 정기지출이 없어요",
-                "${path(if (fixed) "고정비" else "구독 또는 고정비")}정기지출 추가에서 금액과 결제일을 등록해 주세요.", link)
+                "${if (fixed) "고정비" else "구독 또는 고정비"} → 정기지출 추가에서 금액과 결제일을 등록해 주세요.", link)
         }
 
         val month = "${now.monthValue}월"
@@ -478,7 +473,7 @@ class Assistant(
         if (serviceId == null && match.groups[1] == null && match.groups[2] == null) return null
         val fixed = topic.startsWith("고정비") || fixedBills.keys.any { topic.startsWith(it) }
         val section = if (fixed) "고정비" else if (serviceId != null || topic.startsWith("구독")) "구독" else "구독 또는 고정비"
-        return Reply("정기지출 수정 방법", "$section ${if (access == DetectionAccess.NONE) "목록" else "화면"}에서 등록한 항목을 선택해 금액이나 결제일을 수정하세요.",
+        return Reply("정기지출 수정 방법", "$section 화면에서 등록한 항목을 선택해 금액이나 결제일을 수정하세요.",
             if (fixed) AssistantLink.Fixed else AssistantLink.Subscriptions)
     }
 

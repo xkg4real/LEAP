@@ -1,6 +1,6 @@
 package io.github.xkg4real.leap.concept
 
-import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.entry.TaskInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,17 +17,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import java.util.UUID
 
-private fun ConceptUiState.pendingTasks() = tasks.filterNot { it.done }.sortedBy { it.nextDue(today) }
-
-private fun CheckTask.whenLabel(today: Long): String {
-    val day = nextDue(today)
-    val whenDue = when {
-        day == today -> "오늘"
-        day < today -> "${date(day, today)} · 미확인"
-        else -> date(day, today)
-    }
-    return "$whenDue · " + if (monthly) "매월 ${anchorDay}일" else "한 번"
-}
+private fun ConceptUiState.pendingTasks() = pendingTasks(today)
 
 @Composable
 internal fun TaskPreview(c: Concept) {
@@ -121,7 +111,7 @@ private fun PendingTask(c: Concept, task: CheckTask, source: Idea?) {
         if (goal != null) LineItem(goal.title, "연결한 목표 보기", icon = "goal") { c.open(Page.GOALS, goal.id) }
         if (source != null) {
             LineItem(source.title, source.reason, source.action, source.icon, accent = true) {
-                c.open(source.page, source.id)
+                c.open(source.route, source.id)
             }
         } else if (task.ideaKey != null) {
             Note("기록이 바뀌어 원래 제안은 더 이상 표시되지 않아요.")
@@ -165,11 +155,7 @@ internal fun TaskForm(c: Concept) {
     }
     val goalName = goal?.let { "${it.title} 점검" }
     val ideaName = idea?.substringAfter(':', "")?.takeIf(::validTaskTitle) ?: if (ideaKey != null) "제안 다시 확인" else ""
-    val originalDay = existing?.nextDue(s.today) ?: when {
-        goal != null -> s.currentMonth.plusMonths(1).atDay(5).toEpochDay()
-        ideaKey != null -> s.today + 1
-        else -> s.today
-    }
+    val originalDay = existing?.nextDue(s.today) ?: TaskInput.firstDay(goal != null, ideaKey != null, s.today)
     val saving = c.vm.saving
     val focus = LocalFocusManager.current
     val askPermission = rememberNotificationRequest(c)
@@ -181,16 +167,12 @@ internal fun TaskForm(c: Concept) {
     var deleting by remember(existing) { mutableStateOf(false) }
     val canSavePlan = existing == null && goalId != null && s.planSnapshot() != null
     val completed = existing?.done == true
-    val anchor = if (existing?.monthly == true && due == originalDay) existing.anchorDay
-        else LocalDate.ofEpochDay(due).dayOfMonth
-    val history = existing?.completedDays.orEmpty()
-    val invalidDay = (due < s.today && (existing == null || due != originalDay)) || history.any { it >= due }
-    val validName = validTaskTitle(title)
+    val typed = TaskInput(title, due, monthly, existing, s.today)
     if (completed) {
         Title(requireNotNull(existing).title)
         Gap(10)
         Note("검토 완료 · 납입액과 목표 달성률은 바뀌지 않았어요.")
-        for (day in history) LineItem(date(day, c.state.today), "검토 완료", icon = "check")
+        for (day in existing.completedDays) LineItem(date(day, c.state.today), "검토 완료", icon = "check")
         if (goal != null) LineItem(goal.title, "연결한 목표 보기", icon = "goal") { c.open(Page.GOALS, goal.id) }
     } else {
         Title(if (existing == null) "점검 추가" else "점검 수정")
@@ -201,21 +183,15 @@ internal fun TaskForm(c: Concept) {
         CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
             OutlinedTextField(title, { if (it.length <= 32 && !it.any { ch -> ch.isISOControl() }) title = it },
                 label = { Text("점검 이름") }, placeholder = { Text("카드 명세서 확인") },
-                enabled = !saving, singleLine = true, isError = title.isNotEmpty() && !validName,
+                enabled = !saving, singleLine = true, isError = typed.titleProblem != null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().testTag("taskTitle"))
         }
         Gap(8)
-        if (title.isNotEmpty() && !validName) Note("번호와 이메일을 빼고 이름을 입력해 주세요.", color = danger)
-        else Note("실명이나 계좌번호를 빼고 32자 이내로 입력하세요.")
+        typed.titleProblem?.let { Note(it, color = danger) } ?: Note("실명이나 계좌번호를 빼고 32자 이내로 입력하세요.")
         DateField("다음 점검일", due, s.today) { due = it }
-        if (invalidDay) Note("오늘 이후, 마지막 점검보다 늦은 날짜를 선택하세요.", color = danger)
-        val frequency = when {
-            !monthly -> "선택한 날짜에 한 번만 확인해요."
-            anchor > 28 -> "매월 ${anchor}일에 확인해요. 해당 날짜가 없으면 말일로 조정해요."
-            else -> "매월 ${anchor}일에 확인해요."
-        }
-        ToggleRow("매월 반복", frequency, monthly) { monthly = it }
+        typed.dateProblem?.let { Note(it, color = danger) }
+        ToggleRow("매월 반복", typed.frequency, monthly) { monthly = it }
         if (s.demo) Note("예시 내역에만 저장해요. 실제 알림을 보내지 않아요.", color = blue)
         else {
             ToggleRow("점검 알림", if (remind && !s.reminders) "내 정보에서 결제 알림을 켜세요."
@@ -231,10 +207,9 @@ internal fun TaskForm(c: Concept) {
             if (savePlan) Note("월급·정기지출·적금·CMA 합계와 기준일만 기기에 저장해요. 같은 날 보관한 계산은 교체돼요.")
         }
         FixedAction {
-            Primary(if (existing == null) "점검 저장" else "수정 저장", enabled = !saving && validName && !invalidDay) {
+            Primary(if (existing == null) "점검 저장" else "수정 저장", enabled = !saving && typed.ready) {
                 focus.clearFocus()
-                val task = CheckTask(existing?.id ?: UUID.randomUUID().toString(), title.trim(), due,
-                    monthly, remind, goalId, anchor, history, ideaKey)
+                val task = typed.task(UUID.randomUUID().toString(), remind, goalId, ideaKey) ?: return@Primary
                 val storePlan = canSavePlan && savePlan
                 c.vm.saveTask(task, savePlan = storePlan) {
                     c.back()

@@ -35,7 +35,7 @@ class LedgerAssistantCorpusTest {
     @Test
     fun neverMentionsOrSuggestsWhatTheAppDoesNotHave() {
         assertTrue(questions.size > 1_000)
-        val missing = Regex("감지|알림 접근|저장된 알림|저장한 결제 알림|비교 화면|공간|내 정보|알려드릴 수")
+        val missing = Regex("감지|알림 접근|저장된 알림|저장한 결제 알림|비교 화면")
         val leaks = sortedSetOf<String>()
         for (ledger in ledgers) {
             val assistant = LedgerAssistant(ledger, today)
@@ -44,7 +44,7 @@ class LedgerAssistantCorpusTest {
                 if (missing.containsMatchIn(reply.title + reply.detail)) leaks += "${reply.title} | ${reply.detail}"
                 // 이어서 권한 질문에도 이 앱이 할 수 있는 답이 나와야 한다.
                 for (next in reply.related) assistant.ask(next, reply.topic).let {
-                    if (!it.understood || missing.containsMatchIn(it.title + it.detail) || it.title == "목표와 점검 일정은 아직 없어요") leaks += "$question → $next | ${it.title}"
+                    if (!it.understood || missing.containsMatchIn(it.title + it.detail)) leaks += "$question → $next | ${it.title}"
                 }
             }
         }

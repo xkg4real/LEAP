@@ -28,13 +28,13 @@ class HoldingTest {
         val state = state(soon)
         assertEquals(listOf(soon), state.maturing)
         val idea = state.ideas(emptyList(), emptyList()).single()
-        assertEquals("정기예금 만기" to Page.ASSET_FORM, idea.title to idea.page)
+        assertEquals("정기예금 만기" to IdeaPage.ASSET_FORM, idea.title to idea.page)
         val after = state(soon, day = today + 6).ideas(emptyList(), emptyList()).single()
         assertTrue(after.reason, after.reason.startsWith("만기가 지났어요"))
         // Confirming the amount after the end date closes the suggestion.
         assertTrue(state(soon.record(1_010, today + 6), day = today + 6).ideas(emptyList(), emptyList()).isEmpty())
         val stale = state(item("주식", AssetKind.INVEST, 1_000), day = today + 31).ideas(emptyList(), emptyList()).single()
-        assertEquals("자산 금액 확인" to Page.SPACE_DETAIL, stale.title to stale.page)
+        assertEquals("자산 금액 확인" to IdeaPage.SPACE_DETAIL, stale.title to stale.page)
         assertTrue(state(item("주식", AssetKind.INVEST, 1_000), day = today + 30).ideas(emptyList(), emptyList()).isEmpty())
     }
 

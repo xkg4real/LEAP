@@ -50,14 +50,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.xkg4real.leap.assistant.*
-import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
-import io.github.xkg4real.leap.automation.SignalKind
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.InquiryDraft
-import io.github.xkg4real.leap.followup.Outcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -73,33 +70,6 @@ private class Turn(
     /** 바깥에서 해석한 답이면 그 회사와, 어떤 질문으로 읽었는지. 답하지 않는 주제로 읽었으면 [readAs]가 없다. */
     val provider: String? = null, val readAs: String? = null,
 )
-
-private fun AssistantLink.label() = when (this) {
-    is AssistantLink.Guide -> "해지 방법 보기"
-    is AssistantLink.Review -> "기록 확인하기"
-    AssistantLink.Services -> "서비스 선택하기"
-    AssistantLink.Records -> "내 기록 보기"
-    AssistantLink.Monthly -> "정기지출 보기"
-    AssistantLink.AddExpense -> "정기지출 추가하기"
-    is AssistantLink.CheckSchedule -> "점검 일정 열기"
-    AssistantLink.BankPlans -> "입출금 일정 보기"
-    AssistantLink.Goals -> "목표 보기"
-    AssistantLink.Assets -> "자산 보기"
-    AssistantLink.Compare -> "지난달과 비교 보기"
-    AssistantLink.Subscriptions -> "구독 보기"
-    AssistantLink.Fixed -> "고정비 보기"
-    AssistantLink.Insights -> "감지 내역 보기"
-    AssistantLink.DetectionSettings -> "자동 감지 설정 보기"
-    AssistantLink.RetryDetection -> "감지 기록 다시 읽기"
-    AssistantLink.RestoreDetection -> "숨긴 내역 복원하기"
-    is AssistantLink.SignalDetail -> when (kind) {
-        SignalKind.RECHARGE -> "$name 재청구 확인하기"
-        SignalKind.DUPLICATE -> "$name 중복 결제 확인하기"
-        SignalKind.SEPARATE -> "$name 따로 결제 확인하기"
-        SignalKind.INCREASE -> "$name 가격 인상 확인하기"
-        SignalKind.RECURRING -> "$name 정기결제 확인하기"
-    }
-}
 
 /** Host owns navigation and insets. Messages are scoped to this screen, never saved in a Bundle. */
 @Composable
@@ -136,10 +106,7 @@ fun AssistantScreen(
         value = withContext(Dispatchers.Default) { localAssistantCheck() }
     }
     val colors = MaterialTheme.colorScheme
-    val spending = context.samples != null
     val snapshot = remember(context.signals, context.access, context.hiddenSignals, context.receipts) { Any() }
-    val bankQuestions = remember(context.plans) { bankPrompts(context.plans) }
-    val comparePay = !context.samples.isNullOrEmpty() && context.plans.any { it.kind == BankKind.SALARY }
     val engine = remember(context, today, demo) { context.engine(today, demo) }
     var generation by remember { mutableIntStateOf(0) }
     // A new receipt must not erase a question in progress. Each send captures the
@@ -228,7 +195,6 @@ fun AssistantScreen(
             }
         }
         val last = history.lastOrNull()
-        val charged = context.records.any { it.outcome == Outcome.CHARGED }
         var latestHeight by remember { mutableIntStateOf(0) }
         // Include the scroll container's bottom padding and leave breathing room above the question.
         val turnPadding = with(LocalDensity.current) { 18.dp.roundToPx() }
@@ -274,7 +240,7 @@ fun AssistantScreen(
                     if (history.isEmpty()) Alignment.CenterVertically else Alignment.Bottom),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    if (!sentOut) Symbol(Mark.Lock)
+                    if (!sentOut) Symbol(null)
                     Text((if (demo) "예시 내역" else "내 기록") + if (sentOut) " · 보낸 문장만 외부에서 해석" else " · 기기에서만 처리",
                         style = MaterialTheme.typography.labelLarge.copy(
                             lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
@@ -302,8 +268,7 @@ fun AssistantScreen(
                         Arrow()
                     }
                 }
-                if (history.isEmpty()) Welcome(context, spending, charged, demo, context.signals.isNotEmpty(),
-                    bankQuestions.isNotEmpty(), comparePay, topic, ::send)
+                if (history.isEmpty()) Welcome(context.welcome(topic, demo), ::send)
                 history.forEachIndexed { index, turn ->
                     key(turn) {
                         val latest = index == history.lastIndex
@@ -341,7 +306,7 @@ fun AssistantScreen(
                                     context.scope in setOf(AssistantScope.ALL, AssistantScope.EXPENSE) && engine.maySend(turn.question, router.trial)
                                 ) RouteOffer(turn.question, router, routeProblem) { sendOutside(turn) }
                                 if (latest && !pending && turn.reply.draft == null && input.isEmpty() && context.scope != AssistantScope.UNAVAILABLE) {
-                                    Related(turn, spending, charged, demo, bankQuestions, context.prompts, topic, ::send)
+                                    Related(context.related(turn.question, turn.reply, topic, demo), topic, ::send)
                                 }
                             }
                         }
@@ -371,17 +336,15 @@ fun AssistantScreen(
     }
 }
 
-private enum class Mark { Lock, Wallet, Calendar, Chart, Check, Guide, Message }
-
 @Composable
-private fun Symbol(mark: Mark) {
+private fun Symbol(mark: AskMark?) {
     val colors = MaterialTheme.colorScheme
     val color = when (mark) {
-        Mark.Lock -> colors.onSurfaceVariant
-        Mark.Check, Mark.Chart -> colors.secondary
+        null -> colors.onSurfaceVariant
+        AskMark.CHECK, AskMark.CHART -> colors.secondary
         else -> colors.primary
     }
-    Canvas(Modifier.size(if (mark == Mark.Lock) 17.dp else 21.dp)) {
+    Canvas(Modifier.size(if (mark == null) 17.dp else 21.dp)) {
         val unit = size.width / 24f
         val pen = Stroke(1.9f * unit, cap = StrokeCap.Round)
         fun line(x: Int, y: Int, x2: Int, y2: Int) =
@@ -389,43 +352,43 @@ private fun Symbol(mark: Mark) {
         fun box(x: Int, y: Int, w: Int, h: Int) = drawRoundRect(color,
             Offset(x * unit, y * unit), Size(w * unit, h * unit), CornerRadius(2 * unit), style = pen)
         when (mark) {
-            Mark.Lock -> {
+            null -> {
                 box(5, 10, 14, 11)
                 drawArc(color, 180f, 180f, false, Offset(8 * unit, 2 * unit), Size(8 * unit, 12 * unit), style = pen)
                 line(8, 8, 8, 10)
                 line(16, 8, 16, 10)
                 line(12, 15, 12, 16)
             }
-            Mark.Wallet -> {
+            AskMark.WALLET -> {
                 box(3, 6, 18, 14)
                 line(5, 4, 17, 3)
                 line(16, 13, 18, 13)
             }
-            Mark.Calendar -> {
+            AskMark.CALENDAR -> {
                 box(3, 5, 18, 16)
                 line(8, 3, 8, 7)
                 line(16, 3, 16, 7)
                 line(3, 10, 21, 10)
                 drawCircle(color, 1.6f * unit, Offset(9 * unit, 15 * unit))
             }
-            Mark.Chart -> {
+            AskMark.CHART -> {
                 line(3, 21, 21, 21)
                 line(6, 16, 6, 13)
                 line(12, 16, 12, 9)
                 line(18, 16, 18, 4)
             }
-            Mark.Check -> {
+            AskMark.CHECK -> {
                 drawCircle(color, 9 * unit, style = pen)
                 line(8, 12, 11, 15)
                 line(11, 15, 16, 9)
             }
-            Mark.Guide -> {
+            AskMark.GUIDE -> {
                 box(5, 3, 14, 18)
                 line(9, 8, 15, 8)
                 line(9, 12, 15, 12)
                 line(9, 16, 12, 16)
             }
-            Mark.Message -> {
+            AskMark.MESSAGE -> {
                 box(3, 5, 18, 14)
                 line(4, 7, 12, 13)
                 line(12, 13, 20, 7)
@@ -434,76 +397,22 @@ private fun Symbol(mark: Mark) {
     }
 }
 
-private fun fixedQuestion(demo: Boolean) = if (demo) "고정비가 왜 늘었어?" else "이번 달 고정비 얼마야?"
-
-private const val GUIDE_QUESTION = "넷플릭스 해지 방법 알려줘"
-private const val CHARGED_QUESTION = "해지했는데 또 결제됐어"
-
 @Composable
-private fun Welcome(
-    context: AssistantContext,
-    spending: Boolean, charged: Boolean, demo: Boolean, hasSignals: Boolean,
-    hasBankPlans: Boolean, comparePay: Boolean, topic: Topic?, send: (String) -> Unit,
-) {
+private fun Welcome(welcome: Welcome, send: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val prompts = if (topic != null) {
-        topic.suggestions.mapIndexed { index, question ->
-            val mark = when (index) {
-                0 -> Mark.Chart
-                1 -> Mark.Calendar
-                else -> Mark.Guide
-            }
-            mark to question
-        }
-    } else if (context.scope != AssistantScope.ALL) {
-        context.prompts.mapIndexed { index, question -> (if (index == 0) Mark.Chart else Mark.Calendar) to question }
-    } else if (spending && !demo && !hasSignals && !hasBankPlans && !charged && context.records.isEmpty() &&
-        context.samples.isNullOrEmpty() && context.receipts.isEmpty() && context.assets.isEmpty()) {
-        // 기록이 하나도 없으면 기록 없이도 답할 수 있는 질문을 먼저 보여 준다.
-        listOf(Mark.Guide to GUIDE_QUESTION, Mark.Message to CHARGED_QUESTION, Mark.Wallet to "이번 달 정기지출 얼마야?")
-    } else buildList {
-        if (charged) add(Mark.Message to "재결제 문의 문구 써줘")
-        if (spending) add(Mark.Wallet to "이번 달 정기지출 얼마야?")
-        if (hasBankPlans) add(Mark.Calendar to BANK_QUESTION)
-        if (comparePay) add(Mark.Chart to PAY_QUESTION)
-        if (spending && !demo) add(Mark.Chart to PLAN_QUESTION)
-        if (context.assets.isNotEmpty()) add(Mark.Wallet to ASSET_QUESTION)
-        if (spending && context.receipts.isNotEmpty()) add(Mark.Chart to COMPARE_QUESTION)
-        if (hasSignals || (spending && !demo)) add(Mark.Chart to "지출을 줄이려면?")
-        if (spending) {
-            add(Mark.Calendar to "다음 결제는 언제야?")
-            add(Mark.Chart to fixedQuestion(demo))
-        }
-        add(Mark.Check to "오늘 확인할 구독은?")
-        add(Mark.Guide to GUIDE_QUESTION)
-        if (!spending && !charged) add(Mark.Message to CHARGED_QUESTION)
-    }
     Column(Modifier.semantics(mergeDescendants = true) { heading() },
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(when {
-            topic != null -> "${topic.label},"
-            context.scope == AssistantScope.SAVINGS && context.plans.isEmpty() && context.assets.any { it.amount > 0 } ->
-                "직접 적은 예·적금 ${context.assets.count { it.amount > 0 }}개,"
-            context.scope == AssistantScope.SAVINGS -> "적금 납입 일정 ${context.plans.size}건,"
-            context.scope == AssistantScope.ASSET && context.assets.isNotEmpty() -> "직접 적은 자산 ${context.assets.size}개,"
-            context.scope == AssistantScope.ASSET -> "CMA 이체 일정 ${context.plans.size}건,"
-            context.scope == AssistantScope.BANK -> "이번 달 수입·이체 일정,"
-            context.scope == AssistantScope.GOAL -> "선택한 목표에 대해"
-            context.scope == AssistantScope.UNAVAILABLE -> "위의 범위를 해제해 주세요."
-            hasBankPlans -> "이번 달 지출과 입출금,"
-            spending -> "이번 달 지출과 구독,"
-            else -> "구독 해지 후,"
-        },
+        Text(welcome.headline,
             textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, color = colors.primary,
             style = MaterialTheme.typography.headlineMedium)
-        if (prompts.isNotEmpty()) Text("무엇이 궁금하세요?", fontWeight = FontWeight.Bold,
+        if (welcome.asks.isNotEmpty()) Text("무엇이 궁금하세요?", fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center, color = colors.onSurface, style = MaterialTheme.typography.headlineMedium)
     }
-    if (prompts.isNotEmpty()) Suggestions(if (topic == null) "추천 질문" else "이어서 묻기") {
+    if (welcome.asks.isNotEmpty()) Suggestions(welcome.title) {
         val shape = RoundedCornerShape(24.dp)
         Column(Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .86f))
             .border(1.dp, colors.outlineVariant.copy(alpha = .8f), shape)) {
-            prompts.forEachIndexed { index, (mark, prompt) ->
+            welcome.asks.forEachIndexed { index, (mark, prompt) ->
                 if (index > 0) HorizontalDivider(Modifier.padding(start = 52.dp, end = 18.dp),
                     color = colors.outlineVariant.copy(alpha = .66f))
                 Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { send(prompt) }
@@ -522,35 +431,11 @@ private fun Welcome(
 }
 
 @Composable
-private fun Related(
-    turn: Turn, spending: Boolean, charged: Boolean, demo: Boolean,
-    bankQuestions: List<String>, scopedQuestions: List<String>, topic: Topic?, send: (String) -> Unit,
-) {
+private fun Related(questions: List<String>, topic: Topic?, send: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val review = if (charged) "재결제 문의 문구 써줘" else "해지 방법 알려줘"
-    val suggestions = when {
-        topic != null -> topic.suggestions.toList()
-        scopedQuestions.isNotEmpty() -> scopedQuestions
-        turn.reply.link == AssistantLink.BankPlans && bankQuestions.isNotEmpty() ->
-            bankQuestions + listOf(BANK_QUESTION, "이번 달 정기지출 얼마야?")
-        turn.reply.link == AssistantLink.Monthly && bankQuestions.isNotEmpty() ->
-            listOf("다음 결제는 언제야?", BANK_QUESTION, "지출을 줄이려면?")
-        turn.reply.link == AssistantLink.AddExpense -> listOf(GUIDE_QUESTION, CHARGED_QUESTION)
-        !spending -> listOf("오늘 확인할 구독은?", review, "내 해지 기록 보여줘")
-        turn.reply.link == AssistantLink.Subscriptions ->
-            listOf(YEAR_QUESTION, "이번 달 정기지출 얼마야?", "지출을 줄이려면?")
-        turn.reply.usesDetection ->
-            listOf("정기결제 감지 내역 보여줘", "가격 인상된 구독 있어?", "중복 결제 있어?")
-        !demo && turn.reply.link == AssistantLink.Monthly ->
-            listOf("다음 결제는 언제야?", YEAR_QUESTION, "지출을 줄이려면?")
-        turn.reply.link == AssistantLink.Monthly -> listOf("다음 결제는 언제야?", fixedQuestion(demo), "구독료는 얼마야?")
-        turn.reply.link == AssistantLink.Records || turn.reply.link is AssistantLink.Review ->
-            listOf(review, "오늘 확인할 구독은?", "다음 결제는 언제야?")
-        else -> listOf("이번 달 정기지출 얼마야?", "오늘 확인할 구독은?", "구독료는 얼마야?")
-    }
     Suggestions(topic?.let { "${it.label} 이어서 묻기" } ?: "관련 질문") {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            suggestions.filterNot { it == turn.question }.take(2).forEach { prompt ->
+            questions.forEach { prompt ->
                 TextButton(onClick = { send(prompt) },
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
                     colors = ButtonDefaults.textButtonColors(containerColor = colors.surfaceVariant.copy(alpha = .68f),
@@ -608,7 +493,7 @@ private fun Answer(
                 .clickable(role = Role.Button) { onOpen(link) }
                 .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(link.label(), Modifier.weight(1f), color = colors.primary, fontWeight = FontWeight.SemiBold)
+                Text(link.label, Modifier.weight(1f), color = colors.primary, fontWeight = FontWeight.SemiBold)
                 Arrow()
             }
         }

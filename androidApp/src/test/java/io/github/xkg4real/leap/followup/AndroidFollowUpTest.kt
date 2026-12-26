@@ -8,6 +8,7 @@ import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.date.YearMonth
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -19,7 +20,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
@@ -279,10 +279,10 @@ class AndroidFollowUpTest {
 
     @Test fun excludedScheduleKeepsLastReminderAndCancelsNextMonthEvenOnRefresh() {
         val february = LocalDate.of(2028, 2, 29)
-        val march = YearMonth.from(february).plusMonths(1)
+        val march = java.time.YearMonth.from(february).plusMonths(1)
         val chat = Expense("chatgpt", "ChatGPT", 20_000, 31, remind = true)
         val original = Ledger(emptyList(), listOf(chat))
-        val scheduled = Ledger(emptyList(), listOf(chat.copy(excludedFrom = march)))
+        val scheduled = Ledger(emptyList(), listOf(chat.copy(excludedFrom = YearMonth.of(2028, 3))))
         FollowUpStore.write(context, scheduled)
         assertTrue(Reminders.refresh(context, february.minusDays(1).localNine()))
         assertEquals(february.localNine(), alarms.scheduledAlarms.single().triggerAtMs)

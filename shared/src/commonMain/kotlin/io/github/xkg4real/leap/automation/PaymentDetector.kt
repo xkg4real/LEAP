@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.automation
 
+import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
 import io.github.xkg4real.leap.followup.subscriptionServices
@@ -267,16 +268,7 @@ object PaymentDetector {
     // 31일과 1일은 하루 차이다.
     private fun dayGap(a: Int, b: Int): Int = abs(a - b).let { minOf(it, 31 - it) }
 
-    /** 1970-01-01부터의 일수에서 날짜만 구한다. 공용 코어에는 달력 라이브러리가 없다. */
-    private fun dayOfMonth(epochDay: Long): Int {
-        val days = epochDay + 719_468
-        val era = (if (days >= 0) days else days - 146_096) / 146_097
-        val dayOfEra = days - era * 146_097
-        val yearOfEra = (dayOfEra - dayOfEra / 1_460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
-        val dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
-        val month = (5 * dayOfYear + 2) / 153
-        return (dayOfYear - (153 * month + 2) / 5 + 1).toInt()
-    }
+    private fun dayOfMonth(epochDay: Long) = LocalDate.ofEpochDay(epochDay).dayOfMonth
 
     private fun monthly(charges: List<Payment>, today: Long): Signal? {
         if (charges.size < 2 || charges.last().day < today - 33) return null

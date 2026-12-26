@@ -7,10 +7,10 @@ import io.github.xkg4real.leap.collect.CollectMode
 import io.github.xkg4real.leap.collect.CollectionPolicy
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import java.security.MessageDigest
 import java.time.Instant
-import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 
 // Explicit package IDs, never a match on the user-visible app name or a substring.

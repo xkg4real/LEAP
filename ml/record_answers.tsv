@@ -1,0 +1,185 @@
+d01	add|savings|비상금 적금|금액1|set|날짜1|month|false
+d02	add|transfer|용돈|금액1|set|none|month|false
+d03	add|have_cash|파킹통장|금액1|set|none|none|false
+d04	
+d05	add|have_invest|주식|금액1|set|none|none|false;add|have_savings|적금|금액2|set|none|none|false
+d06	add|bill|태권도 학원비|금액1|set|날짜1|month|false
+d07	add|bill|휴대폰|금액1|set|날짜1|month|false
+d08	
+d09	
+d10	paid|subscription|[항목1]|none|set|none|none|false
+d11	
+d12	
+d13	change|salary|월급|금액1|set|none|none|false
+d14	add|transfer|엄마|금액1|set|날짜1|month|false
+d15	change|subscription|[항목1]|금액1|up|none|none|false
+d16	add|bill|차 할부금|금액1|set|날짜1|month|false
+d17	change|bill|통신비|금액1|down|none|none|false
+d18	
+d19	add|subscription|정수기 필터|금액1|set|날짜1|quarter|false
+d20	
+d21	paid|salary|월급|none|set|none|none|false
+d22	add|salary|월급|금액1|set|날짜1|month|false;add|savings|적금|금액2|set|날짜1|month|false;add|cma|씨엠에이|금액3|set|날짜1|month|false
+d23	stop|subscription|넷플릭스|none|set|none|none|false;add|subscription|디즈니플러스|금액1|set|날짜1|month|false
+d24	add|subscription|유튜브 프리미엄|금액1|set|날짜1|month|false
+d25	add|subscription|코스트코 연회비|금액1|set|날짜1|year|false
+d26	
+d27	add|subscription|빨래왕자|금액1|set|날짜1|month|false
+d28	
+d29	change|subscription|[항목1]|none|set|날짜1|none|false
+d30	add|subscription|종이신문|금액1|set|날짜1|month|false
+d31	paid|salary|월급|none|set|none|none|false;paid|savings|적금|none|set|none|none|false;paid|bill|통신비|none|set|none|none|false
+d32	add|have_deposit|정기예금|금액1|set|날짜1|none|false
+d33	change|owe|[항목1]|금액1|set|none|none|false
+d34	
+d35	
+d36	add|income|편의점 알바|금액1|set|날짜1|month|false
+d37	add|have_invest|비트코인|금액1|set|none|none|false;add|owe|카드론|금액2|set|none|none|false
+d38	
+d39	add|subscription|밀리의서재|금액1|set|날짜1|none|true
+d40	
+d41	add|goal|전세 보증금|금액1|set|날짜1|none|false
+d42	add|bill|월세|금액1|set|날짜1|none|false;add|bill|관리비|금액2|set|날짜1|none|false
+d43	add|have_cma|cma|금액1|set|none|none|false;add|cma|cma|금액2|set|날짜1|month|false
+d44	add|bill|월세|금액1|set|날짜1|month|false
+d45	add|subscription|클로드 프로|금액1|set|날짜1|month|false
+d46	
+d47	add|subscription|헬스장|금액1|set|none|month|false
+d48	
+d49	add|subscription|웨이브|금액1|set|날짜1|none|false;add|subscription|미드저니|금액2|set|날짜2|none|false
+d50	add|owe|학자금 대출|금액1|set|none|none|false
+d51	remove|bill|통신비|none|set|none|none|false
+d52	change|goal|[항목1]|금액1|set|날짜1|none|false
+d53	add|subscription|[항목1]|금액1|set|날짜1|none|false
+d54	add|subscription|수영장 회원권|none|set|날짜1|month|false
+d55	add|salary|월급|금액1|set|날짜1|month|false
+d56	add|subscription|멜론|금액1|set|날짜1|month|false
+d57	stop|subscription|[항목1]|none|set|none|none|false
+d58	change|subscription|챗지피티|none|set|날짜2|none|false
+d59	add|bill|실비보험|금액1|set|날짜3|month|false
+d60	add|savings|청약|금액1|set|날짜1|month|false
+d61	stop|subscription|챗지피티|none|set|none|none|false
+d62	remove|goal|[항목1]|none|set|none|none|false
+d63	change|subscription|넷플|금액1|set|none|none|false
+d64	stop|subscription|넷플릭스|none|set|none|none|false
+d65	add|transfer|계모임|금액1|set|날짜1|month|false
+t001	stop|subscription|챗지피티|none|set|none|none|false
+t002	change|salary|월급|금액1|set|none|none|false
+t003	add|subscription|원두 정기배송|금액1|set|날짜1|month|false
+t004	add|subscription|쿠팡 와우|금액1|set|날짜1|month|false
+t005	change|subscription|넷플렉스|금액1|up|none|month|false
+t006	change|subscription|[항목1]|none|set|날짜1|month|false
+t007	remove|goal|[항목1]|none|set|none|none|false
+t008	add|transfer|곗돈|금액1|set|날짜1|month|false
+t009	add|savings|새마을금고 적금|금액1|set|날짜1|month|false;add|have_savings|새마을금고 적금|금액2|set|none|none|false
+t010	
+t011	add|owe|트럭 할부|금액1|set|none|none|false
+t012	add|bill|수도|금액1|set|날짜1|two_months|false
+t013	
+t014	add|savings|적금|금액2|set|날짜1|month|false
+t015	
+t016	
+t017	paid|bill|통신비|none|set|none|none|false
+t018	add|subscription|시사 잡지|금액1|set|날짜1|quarter|false
+t019	add|subscription|밀리의서재|금액1|set|날짜1|none|true
+t020	add|bill|운전자보험|금액1|set|none|month|false
+t021	add|have_cash|통장|금액1|set|none|none|false
+t022	
+t023	
+t024	
+t025	
+t026	add|goal|제주도|금액1|set|날짜1|none|false
+t027	
+t028	add|subscription|온라인 연수 이용권|금액1|set|날짜1|half_year|false
+t029	add|income|국민연금|금액1|set|날짜1|month|false
+t030	add|owe|사업자대출|금액1|set|none|none|false;add|bill|사업자대출|금액2|set|날짜1|month|false
+t031	add|income|용돈|금액2|set|날짜1|month|false
+t032	add|goal|종합소득세|금액1|set|날짜1|none|false
+t033	change|subscription|[항목1]|금액1|down|none|none|false
+t034	add|bill|[항목1]|금액1|set|날짜1|month|false
+t035	add|transfer|병원비|금액1|set|날짜1|month|false
+t036	stop|bill|암보험|금액1|set|none|month|false
+t037	add|bill|지입료|금액1|set|날짜1|month|false
+t038	add|bill|할부|금액1|set|날짜1|month|false
+t039	
+t040	add|bill|자동차 보험|금액1|set|날짜1|year|false
+t041	paid|subscription|[항목1]|none|set|none|none|false
+t042	change|savings|아기 적금|금액2|set|날짜1|month|false
+t043	stop|subscription|넷플|none|set|none|none|false;add|subscription|라프텔|금액1|set|날짜1|month|false
+t044	add|subscription|캔바 프로|금액1|set|날짜1|month|true
+t045	paid|salary|월급|none|set|none|none|false;paid|subscription|[항목1]|none|set|none|none|false
+t046	change|subscription|넷플|금액1|set|none|none|false
+t047	add|salary|월급|금액1|set|날짜1|month|false
+t048	change|owe|[항목1]|금액1|set|none|none|false
+t049	add|bill|태권도|금액1|set|날짜1|month|false;add|bill|피아노|금액2|set|날짜1|month|false;add|bill|관리비|금액3|set|날짜2|none|false
+t050	
+t051	add|bill|건강보험료|금액1|set|날짜1|month|false
+t052	add|have_cash|현금|금액1|set|none|none|false;add|have_invest|주식|금액2|set|none|none|false
+t053	add|cma|cma|금액2|set|날짜1|month|false
+t054	
+t055	
+t056	add|bill|화물차할부금|금액1|set|none|month|false
+t057	add|subscription|닌텐도 온라인|금액1|set|날짜1|year|false
+t058	stop|subscription|챗지피티|none|set|none|none|false
+t059	
+t060	add|subscription|노션 플러스|금액1|set|날짜1|month|false
+t061	add|bill|월세|금액1|set|날짜1|month|false;add|bill|관리비|금액2|set|날짜1|month|false
+t062	add|transfer|어무이|금액1|set|날짜1|month|false
+t063	add|owe|카드론|금액1|set|none|none|false;add|owe|마이너스통장|금액2|set|none|none|false
+t064	add|bill|영어학원|금액1|set|날짜1|month|false
+t065	add|income|생활비|금액1|set|날짜1|month|false
+t066	
+t067	add|goal|대학원 등록금|금액1|set|none|none|false
+t068	add|subscription|스포티파이|금액1|set|날짜1|month|false
+t069	
+t070	add|bill|전기세|none|set|날짜1|month|false
+t071	
+t072	add|subscription|그림책|금액1|set|none|month|false
+t073	
+t074	
+t075	
+t076	add|subscription|골프 연습장|금액1|set|none|month|false
+t077	add|savings|주택청약|금액1|set|날짜1|month|false
+t078	
+t079	
+t080	add|subscription|필라테스|금액1|set|날짜1|month|false
+t081	add|subscription|일본 야구 보는 앱|none|set|날짜1|month|false
+t082	
+t083	
+t084	add|bill|화재보험|금액1|set|날짜1|year|false
+t085	change|bill|통신비|none|set|날짜2|none|false
+t086	add|subscription|피그마|금액1|set|none|month|false
+t087	add|income|오피스텔|금액1|set|날짜1|month|false
+t088	add|bill|인터넷|금액1|set|날짜1|month|false
+t089	remove|subscription|chatgpt|none|set|none|none|false
+t090	add|transfer|노조비|금액1|set|none|month|false
+t091	add|bill|실손보험료|금액1|set|날짜1|month|false
+t092	change|subscription|[항목1]|none|set|날짜1|none|false
+t093	stop|subscription|[항목1]|none|set|none|none|false
+t094	add|subscription|르몽드 디지털|금액1|set|날짜1|month|false
+t095	add|income|알바비|금액1|set|날짜1|month|false
+t096	add|cma|cma|금액1|set|날짜1|month|false
+t097	add|have_savings|적금|금액1|set|none|none|false
+t098	add|subscription|번역 메모리 프로그램|금액1|set|날짜1|year|false
+t099	
+t100	add|transfer|공동 생활비|금액1|set|날짜1|month|false
+t101	add|salary|월급|none|set|날짜1|month|false
+t102	change|salary|월급|금액1|up|none|none|false
+t103	add|income|주거 보조금|금액1|set|날짜1|month|false
+t104	add|subscription|티빙|금액1|set|none|month|false
+t105	add|have_deposit|정기예금|금액1|set|날짜1|none|false
+t106	add|goal|오븐|금액1|set|날짜1|none|false
+t107	
+t108	add|subscription|어도비 크리에이티브 클라우드|금액1|set|날짜1|year|false
+t109	add|savings|장기저축|금액1|set|날짜1|month|false
+t110	change|subscription|[항목1]|금액1|down|none|month|false
+t111	remove|subscription|[항목1]|none|set|none|none|false
+t112	
+t113	add|have_invest|주식|금액1|set|none|none|false;add|have_cma|cma|금액2|set|none|none|false
+t114	add|savings|청약통장|금액1|set|날짜1|month|false
+t115	add|goal|대학 등록금|금액1|set|날짜1|none|false
+t116	
+t117	
+t118	change|subscription|[항목1]|none|set|날짜2|none|false
+t119	change|goal|[항목1]|금액1|set|none|none|false
+t120	add|bill|월세|금액1|set|날짜1|month|false

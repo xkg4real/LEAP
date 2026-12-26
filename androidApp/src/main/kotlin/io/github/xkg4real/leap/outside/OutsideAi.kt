@@ -20,14 +20,18 @@ internal interface OutsideAi {
 internal class LoggedRouter(
     private val inner: QuestionRouter, private val sent: SentLog, private val now: () -> Long = System::currentTimeMillis,
 ) : QuestionRouter by inner {
-    override suspend fun route(question: String): RouteResult {
+    override suspend fun route(question: String) = logged(question) { inner.route(question) }
+    /** 가린 문장을 보낸 그대로 남긴다. */
+    override suspend fun record(masked: String) = logged(masked) { inner.record(masked) }
+
+    private suspend fun logged(text: String, send: suspend () -> RouteResult): RouteResult {
         // 취소와 겹쳐도 기록은 끝까지 쓴다.
         val id = withContext(NonCancellable + Dispatchers.IO) {
-            runCatching { sent.start(question, inner.provider, now()) }.getOrNull()
+            runCatching { sent.start(text, inner.provider, now()) }.getOrNull()
         } ?: return RouteResult.Failed("전송 기록을 남기지 못해 문장을 보내지 않았어요. 개인정보 보호의 ‘외부 AI에 보낸 문장’을 확인해 주세요.")
-        val found = inner.route(question)
+        val found = send()
         val result = when (found) {
-            is RouteResult.Found -> SentResult.READ
+            is RouteResult.Found, is RouteResult.Records -> SentResult.READ
             RouteResult.Limit -> SentResult.LIMIT
             else -> SentResult.UNKNOWN
         }

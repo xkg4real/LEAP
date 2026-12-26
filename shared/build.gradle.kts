@@ -28,6 +28,8 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
+        // 말로 기록하기의 채점기. AI Lab도 같은 파일을 쓴다.
+        jvmTest { kotlin.srcDir("src/exam/kotlin") }
     }
 }
 

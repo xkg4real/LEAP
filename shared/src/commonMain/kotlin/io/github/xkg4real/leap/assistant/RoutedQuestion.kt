@@ -3,7 +3,7 @@ package io.github.xkg4real.leap.assistant
 import io.github.xkg4real.leap.followup.subscriptionServices
 
 /**
- * 기기가 이해하지 못한 문장을 정해진 코드로 바꿔 주는 바깥 통로. 넘길 수 있는 것은 문장 하나뿐이다.
+ * 기기가 이해하지 못한 문장을 정해진 코드로 바꿔 주는 바깥 통로. 넘길 수 있는 것은 문장 하나뿐이고, 기록하려는 말은 금액과 날짜를 가린 뒤에만 넘긴다.
  * 인터넷 권한이 없는 앱은 이 통로를 연결하지 않으며, 연결하지 않으면 화면에도 나타나지 않는다.
  */
 interface QuestionRouter {
@@ -26,10 +26,18 @@ interface QuestionRouter {
     suspend fun prepare() {}
 
     suspend fun route(question: String): RouteResult
+
+    /** 참이면 기록하려는 말도 금액과 날짜를 가려 맡길 수 있다. */
+    val records: Boolean get() = false
+
+    /** [masked]는 [MaskedSentence.text]다. 금액, 날짜와 직접 붙인 이름은 번호로 바뀌어 있다. */
+    suspend fun record(masked: String): RouteResult = RouteResult.Unavailable
 }
 
 sealed interface RouteResult {
     data class Found(val intent: String, val service: String, val period: String) : RouteResult
+    /** 문장에서 고른 기록. 기록할 내용이 없는 말이면 비어 있다. */
+    data class Records(val codes: List<RecordCode>) : RouteResult
     data object Limit : RouteResult
     data object Unavailable : RouteResult
 

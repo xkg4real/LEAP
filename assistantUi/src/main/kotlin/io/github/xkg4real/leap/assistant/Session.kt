@@ -17,6 +17,8 @@ internal class Turn(
     val question: String, val reply: Reply, val seen: Seen, val previous: Topic?,
     /** 바깥에서 해석한 답이면 그 회사와, 어떤 질문으로 읽었는지. 답하지 않는 주제로 읽었으면 [readAs]가 없다. */
     val provider: String? = null, val readAs: String? = null,
+    /** 가린 문장을 바깥에 맡긴 답이다. 금액과 날짜는 이 휴대폰에서 채웠다. */
+    val filled: Boolean = false,
 ) {
     var state by mutableStateOf(CardState.WAITING)
     var problem by mutableStateOf<String?>(null)

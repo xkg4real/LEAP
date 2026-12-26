@@ -29,11 +29,29 @@ class MaskingTest {
             "육만 아니다 육만육천원이야 가스비" to "[숫자1] 아니다 [금액1]이야 가스비",
             "월세 오십 육만" to "월세 [금액1] [숫자1]",
             "코웨이 3개월마다 45,000원" to "코웨이 세 달마다 [금액1]",
+            "헬스장 3개월 20만원에 끊었어" to "헬스장 세 달 [금액1]에 끊었어",
+            "클라우드 1년 99,000원에 결제" to "클라우드 일 년 [금액1]에 결제",
+            "5월 30만원 여행" to "[날짜1] [금액1] 여행",
         )) assertEquals(masked, mask(text)?.text, text)
         assertTrue(mask("월급 300만원 매달 25일")!!.hasFigures)
         assertFalse(mask("구독이랑 고정비 정리하고 싶어")!!.hasFigures)
         // 화면에 보여 주는 대괄호를 말 속에 넣어 가린 자리를 흉내 낼 수 없다.
         assertEquals("월급 금액[숫자1] [금액1]", mask("월급 [금액9] 300만원")?.text)
+    }
+
+    @Test fun anyOrderOfAmountsAndDatesIsHidden() {
+        // 금액을 지운 자리와 날짜가 한 덩어리로 읽혀 앱이 멈춘 적이 있다.
+        val amounts = listOf("60,600", "30만원", "만칠천원", "20달러", "$5.99", "1억2천")
+        val dates = listOf("11월", "12월 5일", "3개월", "1년", "한 달", "6개월마다", "매달 5일", "내년 5월", "다음 달 3일", "말일", "2주 뒤", "연말")
+        val marks = Regex("\\[(금액|날짜|숫자)[1-9]]")
+        for (amount in amounts) for (date in dates + "월") for (other in dates) for (text in listOf(
+            "$date $amount $other", "헬스장 $date ${amount}에 $other", "$date$amount", "$amount$date ${other}에", "$date, $amount $amount $other 나가"
+        )) {
+            val masked = runCatching { mask(text)?.text }.getOrElse { fail("$text: $it") }
+            // "60,60011월"처럼 단위 없이 붙으면 어디까지 금액인지 알 수 없으므로 보내지 않는다.
+            if (masked == null) assertTrue(amount.last().isDigit() && "$amount$date" in text, text)
+            else assertFalse(marks.replace(masked, "").any { it.isDigit() }, "$text → $masked")
+        }
     }
 
     @Test fun aSentenceWithAnythingLeftToHideStays() {

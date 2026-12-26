@@ -53,6 +53,8 @@ data class RecordCode private constructor(
 }
 
 internal val cycleWords = mapOf(1 to "매달", 2 to "두 달마다", 3 to "세 달마다", 6 to "여섯 달마다", 12 to "매년")
+/** "3개월 20만원에"처럼 기간만 말했을 때. "마다"라고 하지 않았으므로 되풀이한다는 말을 보태지 않는다. */
+internal val spanWords = mapOf(1 to "한 달", 2 to "두 달", 3 to "세 달", 6 to "여섯 달", 12 to "일 년")
 
 /** "육만 아니다 육만육천원"처럼 말하다 만 금액. 금액으로 읽지 못했어도 숫자이므로 가린다. */
 internal val brokenAmount = Regex("(?<![가-힣])[일이삼사오육칠팔구](십|백|천|만|억)(?![가-힣])")

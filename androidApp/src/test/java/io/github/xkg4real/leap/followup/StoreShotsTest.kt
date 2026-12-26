@@ -12,6 +12,7 @@ import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.automation.*
 import io.github.xkg4real.leap.concept.*
+import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -24,7 +25,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 import kotlin.math.abs
 
@@ -38,7 +38,7 @@ import kotlin.math.abs
 class StoreShotsTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val today = LocalDate.now()
-    private val month = YearMonth.from(today)
+    private val month = YearMonth.parse("$today".take(7))
 
     /** 이번 달과 지난달 같은 날까지의 결제. 달의 어느 날에 만들어도 두 달을 모두 채운다. */
     private fun bought(id: String, name: String, amount: Long, back: Int, date: LocalDate = today): Payment {

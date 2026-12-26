@@ -149,7 +149,8 @@ struct TodayTests {
         let model = await open()
         #expect(await model.save(netflix(model)) == nil)
         #expect(model.book.board.due.count == 1 && model.book.board.reviews.isEmpty && !model.book.hasReminder)
-        var draft = try #require(model.followUpDraft(try #require(model.newestRecord)))
+        let newest = try #require(model.newestRecord)
+        var draft = try #require(model.followUpDraft(newest))
         draft.reminds = true
         #expect(await model.save(draft) == nil)
         #expect(model.book.board.reviews.count == 1 && model.book.hasReminder)

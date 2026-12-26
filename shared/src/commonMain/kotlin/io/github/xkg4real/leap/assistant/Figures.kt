@@ -13,6 +13,8 @@ internal data class Money(val amount: Long, val currency: Currency, val range: I
  */
 internal data class Timing(
     val every: Int?, val day: Int?, val date: LocalDate?, /** "6월까지"처럼 날짜 없이 말한 달 */ val month: YearMonth?, val rest: String,
+    /** 주기, 날짜, 달을 찾은 자리. */
+    val everyAt: IntRange? = null, val dayAt: IntRange? = null, val monthAt: IntRange? = null,
 )
 
 private const val KOREAN = "일이삼사오육칠팔구"
@@ -129,17 +131,18 @@ private val continued = Regex("[0-9][0-9,]{0,5}\\s?(천|백|십|원)|[$KOREAN]?[
 private fun String.moneyContinues(at: Int) = continued.matchesAt(this, at)
 
 private val cycles = listOf(
-    12 to Regex("매년|해마다|연간|(일년|1년)\\s*(에|마다)(\\s*한\\s*번(씩)?)?|년마다|연납|연회비|(?<![가-힣])연(?=\\s*$|\\s{2})"),
+    12 to Regex("매년|해마다|연간|(일|1)\\s*년\\s*(에|마다)(\\s*한\\s*번(씩)?)?|년마다|연납|연회비|(?<![가-힣])연(?=\\s*$|\\s{2})"),
     6 to Regex("(반년|6개월|여섯\\s*달|육개월)\\s*(에|마다)(\\s*한\\s*번(씩)?)?|반기(에|마다|별로?)?(\\s*한\\s*번(씩)?)?"),
     3 to Regex("분기(에|마다|별로?)?(\\s*한\\s*번(씩)?)?|(3개월|삼개월|세\\s*달|석\\s*달)\\s*(에|마다)(\\s*한\\s*번(씩)?)?"),
     2 to Regex("격월(로|마다)?|(2개월|이개월|두\\s*달)\\s*(에|마다)(\\s*한\\s*번(씩)?)?"),
     1 to Regex("매달|매월|다달이|달마다|월마다|(한\\s*달|1개월|월)\\s*(에|마다)(\\s*한\\s*번(씩)?)?|(?<![가-힣0-9])월(?=\\s*$|\\s{2})|월\\s*(?=(정기|요금|이용료|구독료|납입))"),
 )
-private val fullDate = Regex("(?:([0-9]{4}|[0-9]{2})년\\s*|(내년|올해|내후년)\\s*)?([0-9]{1,2})월\\s*([0-9]{1,2})일")
+private val fullDate = Regex("(?:([0-9]{4}|[0-9]{2})년\\s*|(내년|올해|내후년|그해)\\s*)?([0-9]{1,2})월\\s*([0-9]{1,2})일")
 private val near = Regex("(다음|담|이번|요번|지난|저번)\\s*달\\s*([0-9]{1,2})일")
 private val offset = Regex("([0-9]{1,2})\\s*(년|개월|달|주일|주|일)\\s*(뒤|후)")
 private val nearDay = Regex("(글피|모레|내일|오늘|어제|그제|그저께)")
-private val monthOnly = Regex("(?:([0-9]{4}|[0-9]{2})년\\s*|(내년|올해|내후년)\\s*)?([0-9]{1,2})월\\s*(말|초|달)?")
+private val sameYear = Regex("(내년|내후년)(?=.*그해)")
+private val monthOnly = Regex("(?:([0-9]{4}|[0-9]{2})년\\s*|(내년|올해|내후년|그해)\\s*)?([0-9]{1,2})월\\s*(말|초|달)?")
 private val yearEnd = Regex("(내년|올해|내후년)\\s*(말|연말)|연말")
 private val lastDay = Regex("말일(?=[^가-힣]|날|에|마다|이|로|$)|월말(?=[^가-힣]|에|마다|이|로|$)|마지막\\s*날")
 private val monthDay = Regex("(?<![0-9])([0-9]{1,2})일(?!\\s*(전|동안|간|치|이내|째|시불))")
@@ -148,9 +151,14 @@ private val koreanDay = Regex("(?<![가-힣])(이|삼)?십([일이삼사오육�
 /** 금액을 지운 문장에서 주기와 날짜를 찾는다. 연도를 말하지 않은 날짜는 오늘 이후로 읽는다. */
 internal fun timing(blanked: String, today: LocalDate): Timing {
     var text = blanked
+    // "내후년이 결혼기념일이라 그해 5월까지"의 그해는 앞에서 말한 해다.
+    val thatYear = sameYear.find(blanked)?.groupValues?.get(1)
+    var at: IntRange? = null
     fun take(pattern: Regex): MatchResult? = pattern.find(text)?.also { found ->
         text = text.replaceRange(found.range, " ".repeat(found.value.length))
+        at = found.range
     }
+    fun taken(): IntRange? = at.also { at = null }
 
     var every: Int? = null
     for ((months, pattern) in cycles) {
@@ -159,10 +167,11 @@ internal fun timing(blanked: String, today: LocalDate): Timing {
             break
         }
     }
+    val everyAt = taken()
     fun year(digits: String, word: String, month: Int, day: Int): Int = when {
         digits.isNotEmpty() -> digits.toInt().let { if (it < 100) 2000 + it else it }
-        word == "내년" -> today.year + 1
-        word == "내후년" -> today.year + 2
+        word == "내년" || word == "그해" && thatYear == "내년" -> today.year + 1
+        word == "내후년" || word == "그해" && thatYear == "내후년" -> today.year + 2
         word == "올해" -> today.year
         else -> if (month < today.monthValue || month == today.monthValue && day < today.dayOfMonth) today.year + 1 else today.year
     }
@@ -198,6 +207,7 @@ internal fun timing(blanked: String, today: LocalDate): Timing {
     if (date == null && day == null) take(nearDay)?.let { found ->
         date = today.plusDays(when (found.value) { "글피" -> 3L; "모레" -> 2L; "내일" -> 1L; "어제" -> -1L; "그제", "그저께" -> -2L; else -> 0L })
     }
+    val dayAt = taken()
     if (date == null) {
         take(monthOnly)?.let { found ->
             val (digits, word, m) = found.destructured
@@ -206,7 +216,7 @@ internal fun timing(blanked: String, today: LocalDate): Timing {
             month = YearMonth.of(today.year + when (found.groupValues[1]) { "내년" -> 1; "내후년" -> 2; else -> 0 }, 12)
         }
     }
-    return Timing(every, day, date, month, text)
+    return Timing(every, day, date, month, text, everyAt, dayAt, taken())
 }
 
 /** 찾은 금액의 자리를 같은 길이의 빈칸으로 바꾼다. 뒤에서 이름의 자리를 원래 문장과 맞춘다. */

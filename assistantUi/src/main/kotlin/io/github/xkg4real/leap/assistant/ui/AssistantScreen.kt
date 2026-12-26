@@ -66,6 +66,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 // 처음 보낼 때는 앱 확인, 세션과 해석까지 세 번 오갈 수 있다.
 private const val SEND_TIMEOUT = 20_000L
+private val NO_RECORD = ConversationReply(Reply("기록할 내용이 없다고 읽었어요",
+    "묻는 말이나 지난 이야기, 한 번 쓴 돈으로 봤어요. 기록하려면 이름과 금액, 날짜를 함께 말해 주세요."), null)
+private val UNUSED = ConversationReply(Reply("외부 AI의 답을 쓰지 않았어요",
+    "문장에 없는 이름이나 금액을 골라서 버렸어요. 이름과 금액, 날짜를 나눠서 다시 말해 주세요."), null)
 
 private fun AssistantLink.label() = when (this) {
     is AssistantLink.Guide -> "해지 방법 보기"
@@ -232,10 +236,10 @@ fun AssistantScreen(
                 }
             }
         }
-        // 화면에 보여 준 문장 하나만 넘긴다. 답은 받은 코드를 기기가 아는 질문으로 바꿔 여기서 계산한다.
-        fun sendOutside(turn: Turn) {
+        // 화면에 보여 준 문장 하나만 넘긴다. 질문이면 받은 코드를 기기가 아는 질문으로 바꾸고, 기록이면 가려 둔 금액과 날짜를 채워 여기서 답한다.
+        fun sendOutside(turn: Turn, masked: MaskedSentence?) {
             val service = router ?: return
-            if (pending || !engine.maySend(turn.question, service.trial)) return
+            if (pending || masked == null && !engine.maySend(turn.question, service.trial)) return
             pending = true
             outside = true
             conversation.sentOut = true
@@ -243,12 +247,20 @@ fun AssistantScreen(
             scope.launch {
                 try {
                     val found = try {
-                        withTimeoutOrNull(SEND_TIMEOUT) { service.route(turn.question) }
+                        withTimeoutOrNull(SEND_TIMEOUT) { if (masked != null) service.record(masked.text) else service.route(turn.question) }
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
                         null
                     } ?: RouteResult.Unavailable
+                    if (found is RouteResult.Records && masked != null) {
+                        val result = if (found.codes.isEmpty()) NO_RECORD else
+                            withContext(Dispatchers.Default) { engine.fill(masked, found.codes) } ?: UNUSED
+                        if (history.lastOrNull() !== turn) return@launch
+                        conversation.topic = result.topic
+                        history[history.lastIndex] = Turn(turn.question, result.reply, seen, turn.previous, service.provider, filled = true)
+                        return@launch
+                    }
                     if (found !is RouteResult.Found) {
                         routeProblem = found
                         return@launch
@@ -392,7 +404,7 @@ fun AssistantScreen(
                                 }
                             } else {
                                 if (turn.provider != null) Text(
-                                    "외부 AI(${turn.provider})가 " + (turn.readAs?.let { "‘$it’로 해석했어요. 답은 이 휴대폰에서 계산했어요." }
+                                    "외부 AI(${turn.provider})가 " + (if (turn.filled) "문장을 읽었어요. 금액과 날짜는 이 휴대폰에서 채웠어요." else turn.readAs?.let { "‘$it’로 해석했어요. 답은 이 휴대폰에서 계산했어요." }
                                         ?: "앱이 답하지 않는 주제로 해석했어요."),
                                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                 else turn.reply.readAs?.let {
@@ -417,9 +429,21 @@ fun AssistantScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     turn.reply.choices.forEach { choice -> Choice(choice) { send(choice) } }
                                 }
-                                if (router != null && latest && !pending && turn.provider == null && !turn.reply.understood &&
-                                    engine.maySend(turn.question, router.trial)
-                                ) RouteOffer(turn.question, router, routeProblem) { sendOutside(turn) }
+                                if (router != null && latest && !pending && turn.provider == null && turn.state == CardState.WAITING) {
+                                    // 되묻는 말에 답한 것은 앞에서 말한 기록에 딸린 말이라 따로 맡기지 않는다.
+                                    val mayRecord = router.records && router.trial == demo && turn.previous !is Topic.Talk
+                                    val sendable = engine.maySend(turn.question, router.trial)
+                                    val masked = remember(turn, engine, mayRecord) { if (mayRecord) engine.mask(turn.question, router.trial) else null }
+                                        ?.takeIf { it.hasFigures || !sendable }
+                                    var reread by remember(turn) { mutableStateOf(false) }
+                                    when {
+                                        masked != null && (reread || !turn.reply.understood) -> RouteOffer(masked.text, router, routeProblem, record = true) { sendOutside(turn, masked) }
+                                        masked != null -> TextButton(onClick = { reread = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("잘못 읽었나요? 외부 AI로 읽기") }
+                                        !turn.reply.understood && sendable -> RouteOffer(turn.question, router, routeProblem) { sendOutside(turn, null) }
+                                        !turn.reply.understood && mayRecord -> Text("가리지 못한 숫자나 표현이 있어 외부 AI에 보낼 수 없어요. 금액에 ‘원’을 붙이고 번호는 빼 주세요.",
+                                            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
                                 if (latest && !pending && turn.reply.draft == null && turn.reply.choices.isEmpty() && turn.reply.cards.isEmpty() &&
                                     input.isEmpty() && topic !is Topic.Talk) {
                                     Related(turn, spending, charged, demo, bankQuestions, topic, ::send)
@@ -429,7 +453,7 @@ fun AssistantScreen(
                     }
                 }
                 if (pending) {
-                    Text(if (outside) "보낸 문장의 뜻을 확인하고 있어요" else "기기에서 확인하고 있어요", style = MaterialTheme.typography.bodySmall,
+                    Text(if (outside) "보낸 문장을 외부 AI가 읽고 있어요" else "기기에서 확인하고 있어요", style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -730,7 +754,7 @@ private fun Answer(
 
 /** 보낼 문장을 그대로 보여 주고 한 번씩 허락받는다. 계속 허용하는 선택은 두지 않는다. 처음에는 받는 곳과 조건에 먼저 동의를 받는다. */
 @Composable
-private fun RouteOffer(question: String, router: QuestionRouter, problem: RouteResult?, onSend: () -> Unit) {
+private fun RouteOffer(question: String, router: QuestionRouter, problem: RouteResult?, record: Boolean = false, onSend: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
     var first by remember { mutableStateOf(router.needsConsent) }
@@ -739,10 +763,11 @@ private fun RouteOffer(question: String, router: QuestionRouter, problem: RouteR
     LaunchedEffect(Unit) { if (!first) router.prepare() }
     Column(Modifier.fillMaxWidth().clip(shape).background(colors.surface.copy(alpha = .84f))
         .border(1.dp, colors.outlineVariant, shape).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("외부 AI에게 뜻을 물어볼까요?", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+        Text(if (record) "외부 AI에게 맡겨 볼까요?" else "외부 AI에게 뜻을 물어볼까요?", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold, color = colors.onSurface)
         Text((if (router.trial) "아래 문장만 본인 API 키로 ${router.provider}에 바로 보내요. API 요금이 들 수 있어요."
-            else "아래 문장만 LEAP 서버를 거쳐 ${router.provider}에 보내요.") + " 금액과 결제 기록은 보내지 않고, 답은 이 휴대폰에서 계산해요.",
+            else "아래 문장만 LEAP 서버를 거쳐 ${router.provider}에 보내요.") + if (record) " 금액과 날짜는 번호로 바꿨고, 실제 값은 이 휴대폰에서 채워요. 항목 이름은 가려지지 않으니 보내기 전에 확인해 주세요."
+            else " 금액과 결제 기록은 보내지 않고, 답은 이 휴대폰에서 계산해요.",
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         Text("“$question”", style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
         if (details) for ((title, text) in router.terms) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

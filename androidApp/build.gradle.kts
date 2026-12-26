@@ -95,6 +95,9 @@ android {
         }
     }
 
+    // 말로 기록하기의 채점기. 공용 코어의 시험과 같은 파일이고 Lab에만 들어간다.
+    sourceSets.getByName("lab") { kotlin.srcDir("../shared/src/exam/kotlin") }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }

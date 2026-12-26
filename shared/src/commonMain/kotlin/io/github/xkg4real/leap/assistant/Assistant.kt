@@ -191,6 +191,16 @@ class Assistant(
             (names.spoken + (plans.map { it.label } + assets.map { it.name }).map(IntentModel::compactQuery)).none { it.isNotEmpty() && it in text }
     }
 
+    /**
+     * 기록을 바깥에 맡길 때 보낼 문장. 금액, 날짜와 직접 붙인 이름은 번호로 바꾼다. 다 가리지 못하면 null이고 보내지 않는다.
+     * [maySend]처럼 예시와 실제 기록의 통로를 섞지 않고, 보여 준 뒤 한 번씩 허락받는 절차는 화면이 맡는다.
+     */
+    fun mask(sentence: String, trial: Boolean = false): MaskedSentence? =
+        if (demo != trial || samples == null || sentence.length > IntentModel.MAX_LENGTH || mayHoldSecret(sentence)) null else dictation.mask(sentence)
+
+    /** 바깥에서 고른 [codes]로 되묻거나 확인 카드를 만든다. 쓸 수 없는 답이면 null이다. */
+    fun fill(masked: MaskedSentence, codes: List<RecordCode>): ConversationReply? = dictation.fill(masked, codes)
+
     /** 문장 전체가 정해진 형식에 맞을 때의 답. 비슷한 말로 짐작하지 않는다. */
     internal fun exact(question: String): Reply? {
         val text = IntentModel.compactQuery(question)

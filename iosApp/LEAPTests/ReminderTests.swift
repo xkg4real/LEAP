@@ -143,7 +143,8 @@ struct ReminderTests {
 
         let record = try #require(model.book.records.first?.id)
         #expect(await model.review(record, .noCharge) == nil)
-        #expect(await model.deleteAsset(try #require(model.book.assets.first?.id)) == nil)
+        let asset = try #require(model.book.assets.first?.id)
+        #expect(await model.deleteAsset(asset) == nil)
         await sync(reminders, model)
         #expect(await center.waiting.isEmpty)
         #expect(await center.visible.isEmpty)
@@ -254,7 +255,8 @@ struct ReminderTests {
         let noon = LocalDay.date(of: model.today)
         #expect(model.reminderTarget(at: noon) == .list)
         #expect(await model.save(overdue(model)) == nil)
-        #expect(model.reminderTarget(at: noon) == .record(try #require(model.book.records.first?.id)))
+        let record = try #require(model.book.records.first?.id)
+        #expect(model.reminderTarget(at: noon) == .record(record))
         #expect(await model.save(overdue(model, service: "youtube")) == nil)
         #expect(model.reminderTarget(at: noon) == .records)
         #expect(await model.save(AssetDraft(kind: "SAVINGS", amount: "1000", hasMaturity: true, maturity: model.today + 2, reminds: true)) == nil)
@@ -360,9 +362,11 @@ struct ReminderTests {
         #expect(model.check(draft).hint == "외화 자산은 원화로 바꿔 적어 주세요.")
 
         #expect(await model.save(PlanDraft(kind: "SAVINGS", amount: "10000", day: "1")) == nil)
-        #expect(!model.check(try #require(model.planDraft(model.book.plans.first?.id))).isLinked)
+        let single = try #require(model.planDraft(model.book.plans.first?.id))
+        #expect(!model.check(single).isLinked)
         model.startExample("TRIP")
-        #expect(model.check(try #require(model.planDraft("savings"))).isLinked)
+        let linked = try #require(model.planDraft("savings"))
+        #expect(model.check(linked).isLinked)
     }
 }
 

@@ -43,8 +43,13 @@ final class FlowTests: XCTestCase {
         XCTFail("‘\(name)’ 단추를 누를 수 없어요", file: file, line: line)
     }
 
-    private func type(_ text: String, into field: String) {
-        let target = app.textFields[field].firstMatch
+    private func select(_ tab: String) {
+        app.tabBars.buttons[tab].firstMatch.tap()
+    }
+
+    private func type(_ text: String, into field: String) { type(text, into: app.textFields[field].firstMatch, field) }
+
+    private func type(_ text: String, into target: XCUIElement, _ field: String) {
         XCTAssertTrue(target.waitForExistence(timeout: 8), "‘\(field)’ 입력란이 없어요")
         target.tap()
         target.typeText(text)
@@ -55,6 +60,16 @@ final class FlowTests: XCTestCase {
         picture.name = name
         picture.lifetime = .keepAlways
         add(picture)
+    }
+
+    func testEveryTabOpensItsScreen() {
+        launch("-sample")
+        for (tab, title) in [
+            ("공간", "나의 공간"), ("LEAP AI", "무엇이 궁금하세요?"), ("목표", "나의 목표"), ("내 정보", "내 정보와 설정"), ("오늘", "이번 달 정기지출"),
+        ] {
+            select(tab)
+            expect(title)
+        }
     }
 
     func testAddingAndDeletingAnExpense() {
@@ -72,14 +87,14 @@ final class FlowTests: XCTestCase {
         type("17000", into: "월 금액, 원")
         shot("flow-typing-amount")
         tap("완료")
-        type("32", into: "매월 결제일, 일")
+        type("32", into: "결제일, 일")
         XCTAssertFalse(save.isEnabled)
         tap("완료")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
         expect("1일부터 31일 사이의 날짜")
         shot("flow-day-problem")
         // 가운데를 누르면 커서가 숫자 앞으로 가므로 오른쪽 끝을 누른다.
-        let day = app.textFields["매월 결제일, 일"].firstMatch
+        let day = app.textFields["결제일, 일"].firstMatch
         day.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
         day.typeText(XCUIKeyboardKey.delete.rawValue + "1")
         expect("해당 날짜가 없는 달에는")
@@ -87,8 +102,9 @@ final class FlowTests: XCTestCase {
         expect("17,000원")
 
         // 고친 내용은 확인한 뒤에만 버린다.
-        app.tabBars.buttons["공간"].firstMatch.tap()
-        tap(row: "구독·고정비")
+        select("공간")
+        tap(row: "정기지출")
+        tap(row: "이번 달 정기지출")
         tap(row: "넷플릭스")
         type("0", into: "월 금액, 원")
         tap("취소")
@@ -118,11 +134,11 @@ final class FlowTests: XCTestCase {
         tap(row: "다음 결제 예정일")
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 8))
         shot("flow-calendar")
+        tap("확인")
         save.tap()
 
-        // 저장하면 해지 기록 목록으로 간다. 오늘이 예정일이라 바로 확인할 수 있다.
-        expect("명세서 확인 필요")
-        tap(row: "명세서 확인 필요")
+        // 저장하면 그 기록을 연다. 오늘이 예정일이라 바로 확인할 수 있다.
+        expect("추가로 결제된 내역이 있나요?")
         tap("결제 내역이 있어요")
         tap("문구 복사하기")
         expect("복사했어요")
@@ -131,7 +147,7 @@ final class FlowTests: XCTestCase {
         app.swipeUp()
         tap("기록 삭제")
         app.alerts.buttons["삭제"].tap()
-        expect("해지 기록이 없어요")
+        expect("지금 확인할 해지 기록이 없어요")
     }
 
     func testAskingAQuestion() {
@@ -149,9 +165,78 @@ final class FlowTests: XCTestCase {
         expect("무엇이 궁금하세요?")
     }
 
+    func testMakingAGoalAndACheck() {
+        launch("-empty", "-screen", "goals")
+        tap("첫 목표 설정")
+        let save = app.buttons["목표 저장"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 8))
+        XCTAssertFalse(save.isEnabled)
+        type("가족 여행", into: "목표 이름")
+        type("1000000", into: "목표 금액, 원")
+        save.tap()
+        expect("목표를 만들었어요")
+        // 방금 만든 목표를 되돌리면 처음 모습으로 돌아간다.
+        tap("되돌리기")
+        expect("어떤 목표를 세워 볼까요?")
+
+        tap(row: "점검 일정")
+        tap("점검 추가")
+        type("명세서 확인", into: "점검 이름")
+        tap("점검 저장")
+        expect("명세서 확인")
+        shot("flow-task")
+    }
+
+    /// 예시를 둘러보고 돌아와도 내 기록은 그대로다.
+    func testVisitingAnExample() {
+        launch("-empty", "-screen", "scenarios")
+        tap("선택한 상황 체험하기")
+        app.alerts.buttons["다시 시작"].tap()
+        expect("이번 달 정기지출")
+        select("내 정보")
+        tap(row: "내 기록으로 돌아가기")
+        expect("정기지출 추가")
+        XCTAssertFalse(element("이번 달 정기지출").exists)
+    }
+
+    func testBackingUpAndErasing() {
+        launch("-sample", "-screen", "data")
+        tap(row: "백업 파일 만들기")
+        let save = app.buttons["저장할 위치 고르기"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 8))
+        type("synthetic pass", into: app.secureTextFields["비밀번호 (8자 이상)"].firstMatch, "비밀번호")
+        XCTAssertFalse(save.isEnabled)
+        type("synthetic pass", into: app.secureTextFields["비밀번호 확인"].firstMatch, "비밀번호 확인")
+        XCTAssertTrue(save.isEnabled)
+        shot("flow-backup")
+        tap("취소")
+
+        tap("모든 기록 지우기")
+        app.alerts.buttons["취소"].tap()
+        expect("백업 파일 만들기")
+        tap("모든 기록 지우기")
+        shot("flow-erase")
+        app.alerts.buttons["모두 지우기"].tap()
+        expect("모든 기록을 지웠어요")
+        XCTAssertFalse(element("이번 달 정기지출").exists)
+    }
+
+    /// 읽지 못한 기록 파일은 지우지 않고, 되살리거나 새로 시작하는 길을 알려 준다.
+    func testAnUnreadableFile() {
+        launch("-broken")
+        expect("기록을 열 수 없어요")
+        shot("flow-broken")
+        tap("백업에서 되살리기")
+        expect("백업 파일 고르기")
+        tap("취소")
+        tap("모두 지우고 새로 시작")
+        app.alerts.buttons["모두 지우기"].tap()
+        expect("정기지출 추가")
+    }
+
     /// 긴 화면을 끝까지 밀면 마지막 단추가 떠 있는 탭 막대 위로 올라와야 한다.
     func testLongScreensEndAboveTheTabBar() {
-        for (screen, last) in [("today", "해지 방법 찾기"), ("expenses", "정기지출 추가"), ("assets", "자산 추가")] {
+        for (screen, last) in [("today", "해지 방법 찾기"), ("expenses", "정기지출 추가"), ("assets", "CMA 이체 일정 추가")] {
             launch("-sample", "-screen", screen)
             let button = app.buttons[last].firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 8), "\(screen)에 ‘\(last)’ 단추가 없어요")

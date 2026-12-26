@@ -40,7 +40,7 @@
 | 확인할 일 | 통과 기준 | 결과 |
 |---|---|---|
 | 지금 쓰는 체험판 위에 새 APK를 덮어 설치 | 삭제하지 않고 설치된다. 등록한 항목과 합계가 그대로다. | |
-| **내 정보 → 앱 정보**의 버전 | 0.9.9 | |
+| **내 정보 → 앱 정보**의 버전 | 0.9.9 | 통과 (2026-12-26, PC에서 확인) |
 | 구독 목록과 은행 화면의 아이콘 | 다른 회사 로고가 없고 이름의 머리글자나 일반 아이콘만 보인다. 머리글자가 잘리지 않는다. | |
 | 앱 정보 → 권한 | 인터넷이나 문자 권한이 보이지 않는다. | |
 
@@ -48,11 +48,13 @@
 
 ### 휴대폰에서 APK를 눌러 설치하면 막힙니다
 
-2026-12-26에 S23에서 Play Protect 창이 계속 떠서 설치하지 못했습니다. 창의 문구는 확인하지 못했지만, 알림을 읽는 앱을 브라우저나 파일 앱에서 설치할 때 [자동으로 막는 기능](https://developers.google.com/android/play-protect/warning-dev-guidance) 때문으로 봅니다. **Play Protect를 켜 둔 채** PC에 USB로 연결해 설치하니 됐습니다.
+2026-12-26에 S23에서 Play Protect 창이 계속 떠서 설치하지 못했습니다. 창의 문구는 확인하지 못했지만, 알림을 읽는 앱을 브라우저나 파일 앱에서 설치할 때 [자동으로 막는 기능](https://developers.google.com/android/play-protect/warning-dev-guidance) 때문으로 봅니다. **Play Protect를 켜 둔 채** PC에 USB로 연결해 0.8.1 위에 0.9.9를 덮어 설치했고, `versionName=0.9.9`를 확인했습니다.
 
 1. 휴대폰의 **개발자 옵션 → USB 디버깅**을 켜고 PC에 연결합니다.
-2. PC에 Google의 [플랫폼 도구](https://developer.android.com/tools/releases/platform-tools)를 받아 `adb install -r androidApp-preview.apk`를 실행합니다.
-3. `Success`가 나오면 USB 디버깅을 다시 끕니다.
+2. GitHub에서 받은 `leap-preview-apk` 압축을 풉니다. 예전에 받은 파일이 있으면 새 파일 이름에 `(1)`이 붙으니 날짜를 보고 고르세요. 처음에는 예전 파일을 풀어 0.8.1이 설치됐습니다.
+3. PC에 Google의 [플랫폼 도구](https://developer.android.com/tools/releases/platform-tools)를 받아 `adb install -r androidApp-preview.apk`를 실행합니다.
+4. `adb shell dumpsys package io.github.xkg4real.leap.preview`의 `versionName`이 받은 버전과 같은지 봅니다. `Success`만으로는 어떤 버전인지 알 수 없습니다.
+5. USB 디버깅을 다시 끕니다.
 
 시험하는 사람의 기기에만 쓰는 방법입니다. 다른 사람에게는 Play 내부 테스트로 나눠 줍니다.
 

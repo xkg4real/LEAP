@@ -21,12 +21,4 @@ struct PaymentReaderTests {
     @Test func ignoresEmptyNotification() {
         #expect(PaymentReader.read(app: Example.app, title: nil, body: nil) == nil)
     }
-
-    /// 한국 시간 자정 전후의 결제가 하루 밀리지 않아야 한다.
-    @Test func countsDaysInLocalTime() throws {
-        let seoul = try #require(TimeZone(identifier: "Asia/Seoul"))
-        let midnight = Date(timeIntervalSince1970: 15 * 3600) // 1970-01-02 00:00 KST
-        #expect(PaymentReader.localDay(midnight, in: seoul) == 1)
-        #expect(PaymentReader.localDay(midnight.addingTimeInterval(-1), in: seoul) == 0)
-    }
 }

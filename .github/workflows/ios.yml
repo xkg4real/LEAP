@@ -3,6 +3,15 @@ name: iOS
 # 맥 러너는 분당 요금이 붙으므로 필요할 때만 직접 실행합니다.
 on:
   workflow_dispatch:
+    inputs:
+      app_only:
+        description: 앱 빌드와 Swift 시험만 하기 (공용 코어 시험과 실기기용 빌드는 건너뜀)
+        type: boolean
+        default: false
+      screens_in_log:
+        description: 찍은 화면을 작업 기록에도 남기기 (아티팩트를 받을 수 없을 때)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,6 +63,7 @@ jobs:
           xcrun simctl boot "$udid"
 
       - name: 공용 코어 시험 (아이폰 시뮬레이터)
+        if: ${{ !inputs.app_only }}
         run: |
           status=0
           ./gradlew --configure-on-demand :shared:iosSimulatorArm64Test --console=plain || status=$?
@@ -75,10 +85,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           xcrun simctl bootstatus "$UDID" -b > /dev/null
+          mkdir -p build
+          status=0
           xcodebuild test -project iosApp/LEAP.xcodeproj -scheme LEAP \
             -destination "id=$UDID" -parallel-testing-enabled NO \
-            -derivedDataPath build/ios -resultBundlePath build/ios-test.xcresult | tail -n 150
-          xcrun xcresulttool get test-results summary --path build/ios-test.xcresult --compact
+            -derivedDataPath build/ios -resultBundlePath build/ios-test.xcresult > build/ios-test.log 2>&1 || status=$?
+          grep -E '(error|warning): ' build/ios-test.log | sort -u | head -n 80 || true
+          tail -n 60 build/ios-test.log
+          xcrun xcresulttool get test-results summary --path build/ios-test.xcresult --compact || true
+          exit $status
 
       - name: 화면 찍기
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
@@ -87,21 +102,42 @@ jobs:
           app=build/ios/Build/Products/Debug-iphonesimulator/LEAP.app
           id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
           xcrun simctl install "$UDID" "$app"
+          # 지어낸 기록으로 화면을 엽니다. 여는 방법은 iosApp/LEAP/DebugStart.swift에 있습니다.
           shot() {
-            xcrun simctl launch --terminate-running-process "$UDID" "$id"
-            sleep 5
-            xcrun simctl io "$UDID" screenshot "build/ios-screens/$1.png"
+            local name=$1; shift
+            xcrun simctl launch --terminate-running-process "$UDID" "$id" "$@" > /dev/null
+            sleep 4
+            xcrun simctl io "$UDID" screenshot "build/ios-screens/$name.png" 2> /dev/null
           }
-          shot light
+          shot warm-up; rm build/ios-screens/warm-up.png
+          shot light-empty
+          shot light-today -sample
+          for screen in records expenses plans assets cancellations review-due review-charged add-expense \
+            edit-expense edit-plan edit-asset cancel guide assistant answer; do
+            shot "light-$screen" -sample -screen "$screen"
+          done
           xcrun simctl ui "$UDID" appearance dark
-          shot dark
+          shot dark-today -sample
+          for screen in edit-expense review-charged answer; do shot "dark-$screen" -sample -screen "$screen"; done
           xcrun simctl ui "$UDID" appearance light
           xcrun simctl ui "$UDID" content_size accessibility-extra-large
-          shot large-text
+          shot large-empty
+          shot large-today -sample
+          for screen in records assets edit-expense review-due answer; do shot "large-$screen" -sample -screen "$screen"; done
+
+      - name: 화면을 작업 기록에 남기기
+        if: ${{ !cancelled() && inputs.screens_in_log && steps.app.outcome == 'success' }}
+        run: |
+          for png in build/ios-screens/*.png; do
+            sips -Z 1100 -s format jpeg -s formatOptions 55 "$png" --out build/shot.jpg > /dev/null
+            echo "SHOT $(basename "$png" .png)"
+            base64 -b 3000 -i build/shot.jpg
+            echo "SHOT-END"
+          done
 
       # 서명하지 않습니다. 실제 아이폰에 설치하려면 Apple 개발자 계정이 필요합니다.
       - name: 실기기용 빌드 확인
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.app_only }}
         run: |
           xcodebuild build -project iosApp/LEAP.xcodeproj -scheme LEAP -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO | tail -n 60

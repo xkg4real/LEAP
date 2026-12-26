@@ -109,10 +109,12 @@ jobs:
           exit $status
 
       - name: 화면 찍기
-        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        # 시험이 실패해도 앱을 만들었으면 원인을 볼 수 있게 화면을 남깁니다.
+        if: ${{ !cancelled() && steps.app.outcome != 'skipped' }}
         run: |
           mkdir -p build/ios-screens
           app=build/ios/Build/Products/Debug-iphonesimulator/LEAP.app
+          if [ ! -d "$app" ]; then exit 0; fi
           id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
           xcrun simctl install "$UDID" "$app"
           # 지어낸 기록으로 화면을 엽니다. 여는 방법은 iosApp/LEAP/DebugStart.swift에 있습니다.

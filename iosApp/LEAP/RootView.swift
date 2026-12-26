@@ -25,20 +25,17 @@ struct RootView: View {
     private var content: some View {
         switch model.phase {
         case .loading:
-            ProgressView("기록을 여는 중")
+            ProgressView()
+                .accessibilityLabel("기록을 여는 중")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { Backdrop() }
         case .locked:
-            ContentUnavailableView(
-                "휴대폰 잠금을 풀어 주세요", systemImage: "lock",
-                description: Text("기록은 잠금을 푼 동안에만 열 수 있어요.")
-            )
+            Page { EmptyPanel(title: "휴대폰 잠금을 풀어 주세요", note: "기록은 잠금을 푼 동안에만 열 수 있어요.") {} }
         case .unreadable:
-            ContentUnavailableView {
-                Label("기록을 읽지 못했어요", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text("파일은 지우거나 바꾸지 않았어요. 앱을 업데이트한 뒤에 다시 읽어 보세요.")
-            } actions: {
-                Button("다시 읽기", action: reload)
-                    .buttonStyle(.borderedProminent)
+            Page {
+                EmptyPanel(title: "기록을 읽지 못했어요", note: "파일은 지우거나 바꾸지 않았어요. 앱을 업데이트한 뒤에 다시 읽어 보세요.") {
+                    Button("다시 읽기", action: reload).buttonStyle(.primary)
+                }
             }
         case .ready:
             MainTabs()
@@ -63,9 +60,9 @@ private struct MainTabs: View {
     var body: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
-            Tab("오늘", systemImage: "calendar", value: AppTab.today) { TodayView() }
-            Tab("기록", systemImage: "list.bullet.rectangle", value: AppTab.records) { RecordsView() }
-            Tab("LEAP AI", systemImage: "bubble.left.and.text.bubble.right", value: AppTab.assistant) { AssistantView() }
+            Tab("오늘", image: Icon.home.name, value: AppTab.today) { TodayView() }
+            Tab("공간", image: Icon.subs.name, value: AppTab.records) { RecordsView() }
+            Tab("LEAP AI", image: Icon.chat.name, value: AppTab.assistant) { AssistantView() }
         }
         .sheet(item: $router.sheet) { sheet in
             NavigationStack {
@@ -99,9 +96,8 @@ private final class PrivacyCover {
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert + 1
         window.isUserInteractionEnabled = false
-        window.rootViewController = UIHostingController(rootView: Color(uiColor: .systemBackground)
-            .overlay { Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(.secondary) }
-            .ignoresSafeArea()
+        window.rootViewController = UIHostingController(rootView: Backdrop()
+            .overlay { BrandTitle() }
             .accessibilityHidden(true))
         window.isHidden = false
         return window

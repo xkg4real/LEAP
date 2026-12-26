@@ -63,4 +63,12 @@ class HoldingTest {
         assertNull(listOf(item("예금", AssetKind.DEPOSIT, 300)).overview(dec).change)
         assertEquals("0원", emptyList<Holding>().overview(dec).amount)
     }
+
+    @Test fun sharesFollowTheKindOrderAndNeverRoundUpToTheWhole() {
+        val items = listOf(item("주식", AssetKind.INVEST, 1), item("예금", AssetKind.DEPOSIT, 9_999), item("비상금", AssetKind.DEPOSIT, 1),
+            item("현금", AssetKind.CASH, 0), item("대출", AssetKind.LOAN, 5_000))
+        assertEquals(listOf(AssetShare(AssetKind.DEPOSIT, 10_000, "99.9%"), AssetShare(AssetKind.INVEST, 1, "0.1% 미만")), items.shares())
+        assertEquals(listOf(AssetShare(AssetKind.INVEST, 1, "100.0%")), items.take(1).shares())
+        assertEquals(emptyList(), items.takeLast(2).shares())
+    }
 }

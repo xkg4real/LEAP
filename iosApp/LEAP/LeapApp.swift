@@ -7,6 +7,7 @@ struct LeapApp: App {
     @State private var conversation = Conversation()
 
     init() {
+        Pretendard.register()
         #if DEBUG
         _model = State(initialValue: DebugStart.usesTemporaryFile ? LedgerModel(file: DebugStart.temporaryFile()) : LedgerModel())
         #else
@@ -20,6 +21,7 @@ struct LeapApp: App {
                 .environment(model)
                 .environment(router)
                 .environment(conversation)
+                .tint(Palette.blue)
         }
     }
 }

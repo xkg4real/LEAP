@@ -126,9 +126,9 @@ private fun HoldingRow(c: Concept, item: Holding) {
 /** Share of each kind. The rows under the bar name every segment, so colour is never the only key. */
 @Composable
 private fun Composition(items: List<Holding>) {
-    val parts = AssetKind.entries.filterNot { it.debt }.map { kind -> kind to items.filter { it.kind == kind }.sumOf { it.amount } }.filter { it.second > 0 }
+    val parts = items.shares()
     if (parts.size < 2) return
-    val total = parts.sumOf { it.second }
+    val total = parts.sumOf { it.amount }
     Panel(bottom = 14) {
         Section("자산 구성")
         Gap(14)
@@ -137,9 +137,7 @@ private fun Composition(items: List<Holding>) {
             for ((kind, amount) in parts) Box(Modifier.weight((amount.toFloat() / total).coerceAtLeast(.012f)).fillMaxHeight().background(kind.color))
         }
         Gap(8)
-        for ((kind, amount) in parts) {
-            // 반올림한다. 다른 자산이 남아 있으면 100%라고 쓰지 않는다.
-            val share = ((amount * 1000 + total / 2) / total).coerceAtMost(if (amount < total) 999 else 1000)
+        for ((kind, amount, share) in parts) {
             FlowRow(Modifier.fillMaxWidth().padding(vertical = 7.dp).semantics(mergeDescendants = true) {},
                 horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -147,7 +145,7 @@ private fun Composition(items: List<Holding>) {
                     Gap(8)
                     Text(kind.label, color = ink, style = MaterialTheme.typography.titleSmall)
                     Gap(6)
-                    Note(if (share == 0L) "0.1% 미만" else "${share / 10}.${share % 10}%")
+                    Note(share)
                 }
                 Text(bankWon(amount), color = ink, style = MaterialTheme.typography.titleSmall)
             }

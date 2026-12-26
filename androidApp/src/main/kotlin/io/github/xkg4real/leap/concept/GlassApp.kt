@@ -243,6 +243,10 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     LaunchedEffect(nav.current) {
         if (feedbackRoute != nav.current) snackbar.currentSnackbarData?.dismiss()
     }
+    // 글자판이 떠 있는 동안에는 탭을 감춰 대화와 입력란에 자리를 준다.
+    val density = LocalDensity.current
+    val keyboard = WindowInsets.ime
+    val typing by remember(density, keyboard) { derivedStateOf { keyboard.getBottom(density) > 0 } }
     Surface(Modifier.fillMaxSize(), color = backdrop) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize()) {
@@ -251,7 +255,7 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
                         key(nav.epoch) { Screens(model, nav, notify) }
                     }
                 }
-                nav.current.page.tab?.let { TabBar(nav, it) }
+                nav.current.page.tab?.takeUnless { typing }?.let { TabBar(nav, it) }
             }
             if (model.saving || model.detection.busy || model.backup.busy) {
                 BackHandler { }
@@ -390,7 +394,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             openPlan = route.key.takeIf { route.id == OPEN_PLAN },
             session = c.assistant,
             goals = state.goalViews(),
-            advice = ideas.map { Advice(it.key, it.title, it.reason, it.action) },
+            advice = ideas.asShown().map { Advice(it.key, it.title, it.reason, it.action) },
             onRecord = c.vm::record,
             onEdit = c::edit,
             onGoal = c::openPlanGoal,

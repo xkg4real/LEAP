@@ -64,6 +64,9 @@ internal fun List<Idea>.picks(count: Int): List<Idea> {
     return taken + filterNot { it in taken }.take(count - taken.size)
 }
 
+/** 오늘 화면에서 먼저 보이는 것이 앞에 오는 순서. 대화도 이 순서로 답한다. */
+internal fun List<Idea>.asShown(): List<Idea> = picks(3).let { first -> first + filterNot { it in first } }
+
 /** 앱에 보이는 모든 제안. 읽지 못한 결제 내역으로는 지출이 늘었다고 말하지 않는다. */
 internal fun ConceptModel.ideas(includePaused: Boolean = false) = state.ideas(signals, bankRows, includePaused,
     if (!state.demo && (detection.failed || detection.stopping || detection.loading)) emptyList() else payments)
@@ -102,7 +105,7 @@ internal fun ConceptUiState.ideas(
         val reason = when {
             item.ended(today) -> "만기가 지났어요. ${if (item.kind.debt) "연장하거나 갚은" else "옮기거나 연장한"} 뒤 금액을 새로 적어 주세요"
             item.kind.debt -> "$day 만기예요. 연장이나 상환 조건을 확인하세요"
-            debt > 0 -> "$day 만기예요. 적어 둔 대출 ${bankWon(debt)}의 금리와 견줘 갚을지 다시 맡길지 정해 보세요"
+            debt > 0 -> "$day 만기예요. 대출 ${bankWon(debt)}을 갚을지 다시 맡길지 정해 보세요"
             else -> "$day 만기예요. 자동 연장 여부와 금리를 확인하세요"
         }
         add(Idea(Priority.DUE, "${item.name} 만기", reason, "확인하기", "savings", Page.ASSET_FORM, item.id,
@@ -114,20 +117,25 @@ internal fun ConceptUiState.ideas(
     val month = currentMonth.toString()
     val waiting = bankPlans.filter { it.checkedMonth != month && it.on(currentMonth) <= dayOfMonth }.sortedBy { it.on(currentMonth) }
     // 하나씩 늘어놓으면 다른 제안이 밀려난다.
-    if (waiting.size >= 3) add(Idea(Priority.DUE, "확인할 입출금 ${waiting.size}건",
-        "${waiting.take(2).joinToString(", ") { "${it.label} ${it.on(currentMonth)}일" }} 등 날짜가 된 일정을 아직 확인하지 않았어요",
+    if (waiting.size >= 2) add(Idea(Priority.DUE, "확인할 입출금 ${waiting.size}건",
+        "${waiting.take(2).joinToString(", ") { "${it.label} ${it.on(currentMonth)}일" }}${if (waiting.size > 2) " 등" else ""} 일정대로 됐는지 확인해 주세요",
         "일정 확인", "bank", Page.BANK, "waiting", 0, waiting.maxOf { it.amount }))
     else for (plan in waiting) {
         val savings = plan.kind == BankKind.SAVINGS
+        val (what, done) = when (plan.kind) {
+            BankKind.SAVINGS -> "납입" to "넣었으면"
+            BankKind.SALARY, BankKind.DEPOSIT -> "입금" to "들어왔으면"
+            else -> "이체" to "보냈으면"
+        }
         val day = plan.on(currentMonth)
-        add(Idea(Priority.DUE, "${plan.label} · ${day}일", "${bankWon(plan.amount)} 일정 미확인",
+        add(Idea(Priority.DUE, "${plan.label} $what 확인", "${day}일 ${bankWon(plan.amount)} 일정이에요. $done 확인해 주세요",
             if (savings) "납입 확인" else "일정 확인", if (savings) "savings" else "bank",
             Page.BANK_FORM, "plan:${plan.id}", (day - dayOfMonth).toLong(), plan.amount))
     }
     val cash = cashOutlook()
     if (cash != null) add(Idea(Priority.DUE, "현금이 모자랄 수 있어요",
-        "적어 둔 현금 ${bankWon(cash.held)}, ${if (cash.payday) "월급 전까지" else "7일 안에"} 나갈 돈 ${bankWon(cash.leaving)}이에요. " +
-            "${date(cash.from, today)}부터 ${bankWon(cash.short)} 모자라요",
+        "${date(cash.from, today)}부터 ${bankWon(cash.short)} 모자라요. 적어 둔 현금 ${bankWon(cash.held)}, " +
+            "${if (cash.payday) "월급 전까지" else "7일 안에"} 나갈 돈 ${bankWon(cash.leaving)}이에요",
         "일정 보기", "bank", if (cash.mostlyBills) Page.MONEY else Page.BANK, "cash", cash.from - today, cash.short))
     else busyWeek()?.let { week ->
         add(Idea(Priority.REVIEW, "7일 안에 결제 ${week.size}건", "${date(week.first().second, today)}부터 합계 ${bankWon(week.sumOf { it.first.amount })} 예정이에요. 통장 잔액을 확인해 두세요",

@@ -276,4 +276,4 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-# 아이폰용 빌드는 맥 러너가 필요해 아직 넣지 않았습니다 (맥 확보 방식 미정).
+# 아이폰용 빌드는 요금이 붙는 맥 러너가 필요해 ios.yml에서 따로 실행합니다.

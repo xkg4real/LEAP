@@ -24,21 +24,30 @@
 | 파일 | 하는 일 |
 |---|---|
 | `LeapApp`, `RootView`, `Router` | 시작, 탭과 입력 화면, 앱 전환 화면 가리기 |
-| `TodayView`, `RecordsView` | 이번 달 합계와 확인할 일, 종류별 목록 |
+| `TodayView`, `RecordsView` | 오늘 탭의 합계와 확인할 일, 공간 탭의 종류별 목록과 라이선스 |
 | `ExpenseForm`, `PlanForm`, `AssetForm`, `CancelViews` | 입력 화면과 해지 흐름 |
 | `AssistantView` | 질문과 답변. 대화는 저장하지 않음 |
-| `Components` | 여러 화면이 함께 쓰는 행, 입력란, 저장과 삭제 단추 |
+| `Design`, `Artwork`, `Components`, `Charts` | 색, 글꼴, 아이콘, 카드, 입력란, 단추, 도표 |
 | `RecordBook`, `Drafts` | 화면이 보는 값과 입력 중인 값 |
 | `LedgerFile` | 기록 파일 하나를 읽고 씀. 내용의 뜻은 모름 |
 | `LedgerModel` (다리) | 앱이 쥔 기록. 파일에 쓰는 데 성공한 뒤에만 화면을 바꿈 |
 | `LedgerModel+Core`, `RecordBook+Core`, `Conversation`, `PaymentReader` (다리) | 입력, 목록, 답변, 알림 해석을 공용 코어와 이음. `PaymentReader`는 4단계에서 씀 |
 | `DebugStart` | 화면을 찍을 때 쓰는 지어낸 기록. 배포 빌드에는 들어가지 않음 |
-| `LEAPTests/` | 저장과, 값이 공용 코어와 화면 사이를 그대로 오가는지 확인 |
+| `LEAPTests/` | 저장과, 값이 공용 코어와 화면 사이를 그대로 오가는지, 글꼴과 아이콘이 앱에 들어갔는지 확인 |
 | `LEAPUITests/` | 정기지출 추가와 삭제, 해지 기록, 질문을 시뮬레이터에서 실제로 눌러 확인 |
 
 최소 버전은 iOS 26입니다. 결제 알림을 넘겨받을 단축어 알림 자동화는 iOS 27부터 있습니다. 앱 식별자 `io.github.xkg4real.leap.dev`는 개발용이며, 스토어용 식별자는 Apple 계정을 만들 때 정합니다.
 
 공용 코어를 부르는 코드를 고칠 때는 두 가지를 지킵니다. Kotlin의 기본 인자는 Swift로 넘어오지 않으므로 모두 적습니다. `@Throws`가 없는 Kotlin 함수에서 예외가 나면 앱이 꺼지므로, Swift가 부르는 함수는 `@Throws`를 붙이거나 `null`을 돌려주게 합니다.
+
+## 디자인
+
+안드로이드 앱과 같은 색, 글꼴, 카드, 도표를 씁니다. 밝은 화면은 안드로이드의 **화이트 글래스**, 어두운 화면은 **다크** 모드에 맞춥니다. 표시 모드를 고르는 설정은 없고 아이폰 설정을 따릅니다.
+
+- 색과 글자 크기의 기준은 안드로이드의 `Design.kt`와 `Glass.kt`입니다. 한쪽을 바꾸면 `Design.swift`도 함께 바꿉니다.
+- Pretendard 글꼴과 라이선스 세 개는 복사하지 않고 `androidApp`의 파일을 Xcode 프로젝트가 직접 가리킵니다. 글꼴 때문에 앱이 6.5MB 커집니다.
+- 아이콘은 안드로이드의 `ic_*.xml`을 SVG로 바꾼 것입니다. 실제 회사 로고는 쓰지 않고 이름의 첫 글자를 색 타일에 넣습니다.
+- 탭 막대, 뒤로 밀기, 시트, 날짜와 선택 메뉴는 iOS 것을 씁니다. 글자 크기, 대비 높이기, 투명도 줄이기, 동작 줄이기 설정도 따릅니다.
 
 ## 기록 저장
 

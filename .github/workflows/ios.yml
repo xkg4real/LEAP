@@ -24,7 +24,8 @@ jobs:
   simulator:
     name: 공용 코어 시험과 아이폰 빌드
     runs-on: xcode-27
-    timeout-minutes: 30
+    # 느린 맥이 걸리면 30분을 넘긴다. 나누어 돌리면 공용 코어를 두 번 빌드하고 맥도 두 대를 기다려야 해서 한 작업으로 둔다.
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash

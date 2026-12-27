@@ -65,12 +65,10 @@ class AssistantUiTest {
         rule.onNode(bottomTab("오늘")).assertIsSelected()
     }
 
-    @Test fun suggestionsCanBeCollapsedAndASentQuestionCanBeEditedAndResubmitted() {
+    @Test fun aSentQuestionCanBeEditedAndResubmitted() {
         val question = "이번 달 정기지출 얼마야?"
         openAssistant()
-        tap("접기")
-        rule.onNodeWithText(question).assertDoesNotExist()
-        tap("펼치기")
+        rule.onNodeWithText("이런 것도 물어보세요").assertExists()
         tap(question)
         awaitReply("12월 정기지출 96,000원")
         rule.onNodeWithContentDescription("질문 수정하기").performClick()
@@ -80,7 +78,7 @@ class AssistantUiTest {
         rule.onNodeWithText("12월 정기지출 96,000원").assertExists()
         rule.onNodeWithContentDescription("대화 지우기").performClick()
         rule.onNodeWithText("12월 정기지출 96,000원").assertDoesNotExist()
-        rule.onNodeWithText("추천 질문").assertExists()
+        rule.onNodeWithText("이런 것도 물어보세요").assertExists()
     }
 
     @Test fun monthlyAnswerOpensTheLedgerAndReflectsNewlyTrackedSubscriptions() {

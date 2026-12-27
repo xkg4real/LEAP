@@ -61,6 +61,8 @@ class LedgerAssistant(private val ledger: Ledger, today: LocalDate, private val 
     fun recorded(question: String, problem: String?) =
         answered(question, recordedReply(problem), if (problem == null) Topic.Recorded else null)
     fun undone(question: String, problem: String?) = answered(question, undoneReply(problem), null)
+    /** [cards]는 되돌린 카드다. 지금 기록이 어떤지까지 말한다. */
+    fun undone(question: String, cards: List<Card>, problem: String?) = answered(question, undoneReply(cards, problem), null)
     /** 확인을 기다리는 사이에 기록이 바뀌었다. 말하던 주제는 그대로 둔다. */
     fun expired(question: String, topic: Topic?) = answered(question, expiredReply, topic)
 

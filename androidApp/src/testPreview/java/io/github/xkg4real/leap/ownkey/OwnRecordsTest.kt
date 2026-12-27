@@ -8,8 +8,11 @@ import io.github.xkg4real.leap.automation.DetectionStore
 import io.github.xkg4real.leap.automation.PaymentIntake
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
+import io.github.xkg4real.leap.concept.CheckTask
+import io.github.xkg4real.leap.concept.CustomSpace
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.tapTab
+import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.TestKeys
@@ -39,7 +42,9 @@ class OwnRecordsTest {
         override fun before() {
             TestKeys.register()
             app.fake = client(vendor)
-            FollowUpStore.write(app, Ledger(emptyList(), listOf(Expense("custom:gym", "한빛피트니스", 88_000, 17), Expense("netflix", "넷플릭스", 13_500, 12))))
+            FollowUpStore.write(app, Ledger(emptyList(), listOf(Expense("custom:gym", "한빛피트니스", 88_000, 17), Expense("netflix", "넷플릭스", 13_500, 12),
+                Expense("custom:old", "달빛 모임비", 30_000, 5, excludedFrom = YearMonth.of(2020, 1))),
+                tasks = listOf(CheckTask("t", "별빛네 서류 떼기", 30_000)), spaces = listOf(CustomSpace("s", "이혼 준비방"))))
             DetectionStore.update(app) { it.copy(enabled = true, sources = setOf(CARD), includeShops = true) }
             // 결제 알림을 실제로 읽는 길로 하나 받아 둔다. 체험판에서도 감지는 전과 같다.
             assertTrue(PaymentIntake.accept(app, CARD) {
@@ -115,6 +120,28 @@ class OwnRecordsTest {
             rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
         }
         assertEquals("연결을 확인한 문장뿐이다", listOf(CHECK_QUESTION), vendor.sent.map { it.question })
+    }
+
+    @Test fun ownNamesStayHiddenWhereverTheyWereWrittenAndInTheExampleToo() {
+        rule.connect(KEYS.getValue("luna"))
+        askAboutOwnNames("내 기록으로 대화하기", "내 기록")
+        rule.openConnect()
+        // 예시를 둘러보는 엔진은 내 기록을 모른다. 그래도 내가 지은 이름이 그대로 나가면 안 된다.
+        askAboutOwnNames("예시 내역으로 연습하기", "예시 내역")
+        assertEquals("연결을 확인한 문장뿐이다", listOf(CHECK_QUESTION), vendor.sent.map { it.question })
+    }
+
+    private fun askAboutOwnNames(button: String, place: String) {
+        rule.tap(button)
+        rule.await("$place · 외부 AI는 보내기를 누를 때만")
+        // 정기지출, 합계에서 뺀 항목, 직접 만든 공간, 확인할 일의 이름이다.
+        for (name in listOf("한빛피트니스", "달빛 모임비", "이혼 준비방", "별빛네 서류 떼기")) {
+            rule.ask("$name 저번에 얼마나 뜯긴 거려나")
+            rule.await("금액이나 날짜, 직접 지은 이름이")
+            rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        }
+        rule.ask("이혼 준비방 이제 그만 볼래")
+        rule.await("[항목1] 이제 그만 볼래")
     }
 
     @Test fun aSentenceThatCannotBeLoggedIsNotSent() {

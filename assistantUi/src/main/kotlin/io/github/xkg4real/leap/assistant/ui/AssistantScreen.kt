@@ -81,6 +81,8 @@ fun AssistantScreen(
     receipts: List<Payment> = emptyList(),
     router: QuestionRouter? = null,
     assets: List<AssetBalance> = emptyList(),
+    /** 답에는 쓰지 않지만 밖으로 보낼 문장에서 가릴 이름. */
+    otherNames: List<String> = emptyList(),
 ) {
     val held = session ?: remember { AssistantSession() }
     // 날짜나 모드가 바뀌면 화면을 그리기 전에 비운다.
@@ -94,8 +96,8 @@ fun AssistantScreen(
     val seen = remember(records, today, samples, bankPlans, assets, goals, signals, access, hiddenSignals, receipts) {
         Seen(listOf(records, today, samples, bankPlans, assets, goals), listOf(signals, access, hiddenSignals, receipts))
     }
-    val engine = remember(seen, demo, advice) {
-        Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans, receipts, assets, goals, advice)
+    val engine = remember(seen, demo, advice, otherNames) {
+        Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans, receipts, assets, goals, advice, otherNames)
     }
     // Each send captures the latest engine. Only clearing the conversation or changing modes resets it.
     // 보내는 동안 기록이 바뀌었는지는 지금 기록으로 확인한다.

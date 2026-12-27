@@ -449,6 +449,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             samples = state.charges,
             assets = state.balances,
             router = outside?.router,
+            otherNames = c.vm.names,
         )
         return
     }

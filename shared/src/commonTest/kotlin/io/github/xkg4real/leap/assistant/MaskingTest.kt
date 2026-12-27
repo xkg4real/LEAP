@@ -39,6 +39,32 @@ class MaskingTest {
         assertEquals("월급 금액[숫자1] [금액1]", mask("월급 [금액9] 300만원")?.text)
     }
 
+    @Test fun numbersSpelledInKoreanAreHiddenLikeDigits() {
+        for ((text, masked) in listOf(
+            "대출이 이억이야" to "대출이 [숫자1]이야",
+            "연봉이 오천으로 올랐어" to "연봉이 [숫자1]으로 올랐어",
+            "용돈 이십으로 올렸다" to "용돈 [숫자1]으로 올렸다",
+            "용돈오만줬어" to "용돈[숫자1]줬어",
+            "대출이억남음" to "대출[숫자1]남음",
+            "오만쯤 새는 거 같아" to "[숫자1]쯤 새는 거 같아",
+            "보증금 오백에 월세 오십" to "보증금 [숫자1]에 월세 [금액1]",
+            "보증금 천에 월세 오십" to "보증금 [숫자1]에 월세 [금액1]",
+            "십구달러 나갔어" to "[숫자1]달러 나갔어",
+            "월급날이 칠일이야" to "월급날이 [날짜1]이야",
+            "오일에 월급 들어와" to "[날짜1]에 월급 들어와",
+            "보험은 유월 육일에 나가" to "보험은 [날짜1]에 나가",
+            "보험은 시월 이십사일에 나가" to "보험은 [날짜1]에 나가",
+            "이십오 일에 통신비 나가" to "[날짜1]에 통신비 나가",
+        )) assertEquals(masked, mask(text)?.text, text)
+        // 바꾼 날짜는 말한 그날이다.
+        val plan = entries("보험 구만원 시월 이십사일에 나가", code("add", "bill", "보험", date = "날짜1"))!!.single() as Entry.Charge
+        assertEquals(90_000L to 24, plan.amount to plan.day)
+        // 숫자가 아닌 말은 그대로 둔다. 가리면 물을 수 있는 말까지 막힌다.
+        for (text in listOf("이만하면 구독이 적당한가", "이만큼이나 나갔나", "오만가지 구독이 다 있네", "친구만 보는 넷플릭스", "모바일천국 요새 어때", "일일이 적기 귀찮아",
+            "엔진 오일 갈 때 됐나", "천천히 봐도 되는 구독 있나", "이 일 저 일로 바빠", "시월드 용돈"))
+            assertFalse(mask(text)?.hides ?: true, text)
+    }
+
     @Test fun anyOrderOfAmountsAndDatesIsHidden() {
         // 금액을 지운 자리와 날짜가 한 덩어리로 읽혀 앱이 멈춘 적이 있다.
         val amounts = listOf("60,600", "30만원", "만칠천원", "20달러", "$5.99", "1억2천")

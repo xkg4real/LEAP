@@ -174,12 +174,14 @@ class Assistant(
     internal val assets: List<AssetBalance> = emptyList(),
     goals: List<GoalView> = emptyList(),
     internal val advice: List<Advice> = emptyList(),
+    /** 답에는 쓰지 않지만 사용자가 직접 지은 이름. 예시를 둘러볼 때 내 기록의 이름처럼, 문장을 밖으로 보낼 때 가리기만 한다. */
+    otherNames: List<String> = emptyList(),
 ) {
     internal val goals = goals.filterNot { PrivateInput.mayContainSecret(it.title) }
     internal val names = OwnNames(samples.orEmpty())
     internal val now: LocalDate = LocalDate.ofEpochDay(today)
     internal val plans = bankPlans
-    internal val dictation = Dictation(now, samples.orEmpty(), plans, assets, records, goals, access != DetectionAccess.NONE)
+    internal val dictation = Dictation(now, samples.orEmpty(), plans, assets, records, goals, access != DetectionAccess.NONE, otherNames)
     private val noAmounts = Reply("결제 금액은 기록하지 않아요",
         "이 앱에는 직접 기록한 해지 신청일과 확인 예정일만 있어요. ‘오늘 확인할 구독은?’이라고 물어보세요.",
         AssistantLink.Records)
@@ -196,7 +198,7 @@ class Assistant(
         val text = IntentModel.compactQuery(question)
         // 금액을 말한 문장은 뜻을 몰라도 내보내지 않는다.
         return reach.covers(demo) && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
-            question.lowercase().money().isEmpty() &&
+            question.lowercase().money().isEmpty() && !dictation.holdsPrivate(question) &&
             (names.spoken + (plans.map { it.label } + assets.map { it.name }).map(IntentModel::compactQuery)).none { it.isNotEmpty() && it in text }
     }
 

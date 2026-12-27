@@ -25,6 +25,8 @@ internal class Dictation(
     private val goals: List<GoalView> = emptyList(),
     /** 결제 알림을 읽는 앱인지. */
     private val detects: Boolean = true,
+    /** 답에는 쓰지 않지만 사용자가 직접 지은 이름. 밖으로 보낼 문장에서 가릴 때만 쓴다. */
+    private val otherNames: List<String> = emptyList(),
 ) {
     private val known by lazy { (charges.map { it.name } + plans.map { it.label } + assets.map { it.name } + IntentModel.serviceAliases.values.flatten()).map { it.lowercase() }
         .filter { name -> name.length >= 3 && name.all { it in '가'..'힣' } }.distinct() }
@@ -687,7 +689,7 @@ internal class Dictation(
     fun mask(raw: String): MaskedSentence? {
         // 대괄호는 가린 자리를 나타내는 데만 쓴다.
         val said = raw.replace('[', ' ').replace(']', ' ').replace(spaces, " ").trim()
-        val text = tenThousands(daysApart(said.lowercase()).replace("마넌", "만원").replace("처넌", "천원"))
+        val text = tenThousands(datesInDigits(daysApart(said.lowercase())).replace("마넌", "만원").replace("처넌", "천원"))
         class Piece(val range: IntRange, val kind: String, val value: Any)
         val pieces = text.money().mapTo(mutableListOf()) { Piece(it.range, "금액", it) }
         var rest = text.blank(pieces.map { it.range })
@@ -712,10 +714,17 @@ internal class Dictation(
             time.monthAt?.let { pieces += Piece(it.clipped(), "날짜", Moment(month = time.month)) }
             rest = time.rest
         }
-        for (name in ownWords) Regex(name.toList().joinToString("\\s?") { Regex.escape(it.toString()) }).findAll(text).forEach { found ->
-            if (pieces.none { it.range.first <= found.range.last && found.range.first <= it.range.last }) pieces += Piece(found.range, "항목", found.value)
+        fun IntRange.meets(other: IntRange) = first <= other.last && other.first <= last
+        for (place in text.places(ownWords)) {
+            val met = pieces.filter { it.range.meets(place) }
+            // "5월 이사 자금"의 "5월"은 날짜가 아니라 이름이다. "적금 2만원"의 "적금 2"처럼 값의 일부만 겹치면 값으로 본다.
+            if (met.any { it.kind == "항목" || it.range.first < place.first || it.range.last > place.last }) continue
+            pieces -= met.toSet()
+            pieces += Piece(place, "항목", text.substring(place))
         }
         val covered = text.blank(pieces.map { it.range })
+        // "오만이천"이나 "공일공"처럼 길게 읽은 숫자는 어디까지가 한 값인지 알 수 없다.
+        if (spokenNumber.containsMatchIn(covered)) return null
         for (found in anyDigits.findAll(covered)) {
             if (found.value.length > 4) return null
             pieces += Piece(found.range, "숫자", found.value)
@@ -739,17 +748,24 @@ internal class Dictation(
         }
         masked.append(text, at, text.length)
         val left = text.blank(pieces.map { it.range })
-        if (left.any { it.isDigit() } || spokenNumber.containsMatchIn(left) || PrivateInput.mayContainSecret(left)) return null
+        if (left.any { it.isDigit() } || PrivateInput.mayContainSecret(left)) return null
         return MaskedSentence(masked.toString(), said, text, values["금액"].orEmpty().map { it as Money }, values["날짜"].orEmpty().map { it as Moment }, every.distinct(), marks)
             .takeIf { it.amounts.size <= RecordCode.MAX && it.days.size <= RecordCode.MAX }
+    }
+
+    /** 직접 지은 이름이나 금액처럼 읽은 숫자가 있는 말인지. */
+    fun holdsPrivate(raw: String): Boolean {
+        val text = raw.lowercase()
+        return text.places(ownWords).isNotEmpty() || spokenNumber.containsMatchIn(text) || brokenAmount.containsMatchIn(text)
     }
 
     /** 사용자가 직접 붙인 이름. 서비스와 고정비의 정해진 이름, "월급"처럼 종류를 뜻하는 말은 누구나 쓰므로 가리지 않는다. */
     private val ownWords by lazy {
         val shared = IntentModel.serviceAliases.values.flatten() + fixedBills.keys + (plainWords + genericWords + commonLabels).map(IntentModel::compactQuery)
-        (charges.flatMap { listOf(it.name, it.label) } + plans.map { it.label } + assets.map { it.name } + goals.map { it.title })
-            .map { name -> name.lowercase().filterNot { it.isWhitespace() } }.distinct()
-            .filter { it.length >= 2 && IntentModel.compactQuery(it) !in shared }.sortedByDescending { it.length }
+        (charges.flatMap { listOf(it.name, it.label) } + plans.map { it.label } + assets.map { it.name } + goals.map { it.title } +
+            otherNames.filterNot { IntentModel.supportsScope(it) })
+            .map(IntentModel::compactQuery).distinct()
+            .filter { name -> name.any { it.isLetter() } && name !in shared }.sortedByDescending { it.length }
     }
 
     /**
@@ -776,7 +792,7 @@ internal class Dictation(
         val said = masked.nameIn(code.name) ?: return null
         val bank = bankKinds[code.kind]
         val asset = assetKinds[code.kind]
-        val run = runs(everydayKeeping(said, ownWords).lowercase()).firstOrNull()
+        val run = runs(everydayKeeping(said, ownWords.filter { it.length > 1 }).lowercase()).firstOrNull()
         // "전세 대출 이자 21만원"은 대출 잔액이 아니라 다른 항목이다.
         val apart = extended(said, masked.said).takeIf { asset == null }
         val subject = if (apart != null) Subject.Custom(apart, false) else run?.let { subject(it, masked.said) }

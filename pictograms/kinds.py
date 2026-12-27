@@ -19,7 +19,7 @@ def savings():
     body = oval(46, 56, 31, 24)
     legs = join(box(24, 68, 12, 20, 4), box(56, 68, 12, 20, 4))
     pig, skin = join(body, legs, box(66, 46, 22, 20, 7), poly((56, 24), (74, 30), (66, 46), (52, 40))), mix(RED, BERRY, .4)
-    return YELLOW, [(oval(42, 22, 11), WHITE), (box(30, 30, 24, 8, 2), YELLOW), (pig, skin), (shade(pig, 66), mix(skin, INK, .24)), (box(31, 33.5, 22, 5, 2.5), INK),
+    return YELLOW, [(keep(oval(42, 22, 11.5), box(0, 0, 96, 34.5)), WHITE), (oval(42, 22, 7.4), mix(YELLOW, ORANGE, .6)), (pig, skin), (shade(pig, 66), mix(skin, INK, .24)), (box(31, 33.5, 22, 5, 2.5), INK),
                     (oval(66, 48, 3.6), INK), (join(oval(79, 53, 1.8), oval(79, 59, 1.8)), INK)]
 
 
@@ -28,7 +28,7 @@ def cma():
     left = curve((48, 58), ((46, 44), (34, 38), (18, 40)), ((20, 54), (32, 62), (48, 58)))
     right = curve((48, 52), ((50, 40), (62, 34), (78, 36)), ((76, 50), (64, 56), (48, 52)))
     return PINK, [(bar((48, 66), (48, 26), 5.5), TEAL), (join(left, right), TEAL), *coin(48, 20, 15),
-                  (pot, INK), (shade(pot, 60), mix(INK, WHITE, .17)), (box(22, 60, 52, 12, 5), INK)]
+                  (pot, BROWN), (shade(pot, 60), mix(BROWN, INK, .35)), (box(22, 60, 52, 12, 5), KRAFT)]
 
 
 def invest():
@@ -88,7 +88,7 @@ def outgoing():
 def goal():
     spin = lambda p: turn(p, ANGLE, 46, 52)
     rings = [oval(46, 52, r) for r in (35, 25, 15, 6)]
-    return SKY, [(rings[0], DEEP), (rings[1], WHITE), (rings[2], ORANGE), (spin(box(43.5, 8, 5, 44, 2)), INK), (spin(poly((46, 22), (37, 14), (37, 2), (46, 9), (55, 2), (55, 14))), RED)]
+    return SKY, [(rings[0], DEEP), (rings[1], WHITE), (rings[2], ORANGE), (spin(box(43.5, 13, 5, 39, 2)), INK), (spin(poly((46, 22), (37, 14), (37, 2), (46, 9), (55, 2), (55, 14))), RED)]
 
 
 def together():
@@ -163,8 +163,8 @@ def lock():
 
 
 def history():
-    face = oval(48, 48, 34)
-    return GRAY, [(face, WHITE), (shade(face, 60), mix(WHITE, GRAY, .26)), (join(bar((48, 50), along(48, 50, 24), 6.5), bar((48, 50), (31, 43), 6.5)), INK), (oval(48, 50, 6), ORANGE)]
+    face = oval(48, 48, 27)
+    return GRAY, [(oval(48, 48, 36), INK), (face, WHITE), (shade(face, 58), mix(WHITE, GRAY, .26)), (join(bar((48, 48), along(48, 48, 18), 6), bar((48, 48), (61, 55), 6)), INK), (oval(48, 48, 5), ORANGE)]
 
 
 def guide():
@@ -187,7 +187,7 @@ def gift():
 def chat():
     back = join(box(38, 44, 50, 36, 15), poly((74, 70), (86, 70), (86, 90)))
     front = join(box(8, 16, 66, 46, 18), poly((14, 46), (34, 58), (13, 74)))
-    return BLUE, [(back, YELLOW), (front, WHITE), (shade(front, 58), mix(WHITE, BLUE, .24)), (join(*(oval(x, 39, 5) for x in (26, 41, 56))), INK)]
+    return BLUE, [(back, MINT), (front, WHITE), (shade(front, 58), mix(WHITE, BLUE, .24)), (join(*(oval(x, 39, 5) for x in (26, 41, 56))), INK)]
 
 
 def space():

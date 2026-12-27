@@ -12,9 +12,9 @@ internal enum class CardState { WAITING, SAVING, SAVED, UNDONE, DECLINED, REPLAC
 /** 답을 만들 때의 기록. 지금 기록과 다르면 화면에서 알려 준다. */
 internal data class Seen(val ledger: List<Any?>, val detected: List<Any?>)
 
-/** Each turn owns its draft selection, even if the same question is repeated. */
+/** Each turn owns its draft selection, even if the same question is repeated. 단추로 되돌린 뒤의 답에는 [question]이 없다. */
 internal class Turn(
-    val question: String, val reply: Reply, val seen: Seen, val previous: Topic?,
+    val question: String?, val reply: Reply, val seen: Seen, val previous: Topic?,
     /** 바깥에서 해석한 답이면 그 회사와, 어떤 질문으로 읽었는지. 답하지 않는 주제로 읽었으면 [readAs]가 없다. */
     val provider: String? = null, val readAs: String? = null,
     /** 가린 문장을 바깥에 맡긴 답이다. 금액과 날짜는 이 휴대폰에서 채웠다. */
@@ -22,7 +22,7 @@ internal class Turn(
 ) {
     var state by mutableStateOf(CardState.WAITING)
     var problem by mutableStateOf<String?>(null)
-    var undo: (((Boolean) -> Unit) -> Unit)? = null
+    var undo by mutableStateOf<(((Boolean) -> Unit) -> Unit)?>(null)
 }
 
 /**

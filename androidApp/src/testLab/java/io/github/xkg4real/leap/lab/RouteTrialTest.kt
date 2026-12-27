@@ -382,6 +382,8 @@ class RouteTrialTest {
         rule.onNodeWithText("내 기록 · 기기에서만 처리").assertExists()
         rule.onNodeWithText("외부 AI는 보내기를 누를 때만 사용", substring = true).assertDoesNotExist()
         ask("넷플에 저번에 얼마나 뜯긴 거려나")
+        // 답이 나오고 고칠 수 있게 된 뒤에 확인한다.
+        rule.waitUntil(6_000) { rule.onAllNodesWithContentDescription("질문 수정하기").fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
         rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
         assertEquals(1, vendor.sent.size)

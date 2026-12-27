@@ -68,6 +68,8 @@ class RouteOfferTest {
     private fun ask(question: String) {
         rule.onNodeWithTag("assistant-input").performTextInput(question)
         rule.onNodeWithContentDescription("보내기").performClick()
+        // 답이 나온 뒤에 확인해야 "없다"는 단언이 뜻을 가진다.
+        rule.waitUntil(6_000) { rule.onAllNodesWithContentDescription("답을 준비하고 있어요").fetchSemanticsNodes().isEmpty() }
         rule.waitForIdle()
     }
 

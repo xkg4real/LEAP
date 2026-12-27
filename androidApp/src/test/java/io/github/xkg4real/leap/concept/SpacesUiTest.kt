@@ -88,6 +88,8 @@ class SpacesUiTest {
         rule.onNodeWithTag("assistant-input").performTextReplacement("")
         tap("되돌리기")
         rule.waitUntil(6_000) { state().bankPlans.none { it.label == "여행 적금" } }
+        awaitReply("여행 적금 기록을 뺐어요.")
+        rule.onNodeWithText("되돌리기").assertDoesNotExist()
     }
 
     private fun state() = rule.runOnIdle { ViewModelProvider(rule.activity)[ConceptModel::class.java].state }

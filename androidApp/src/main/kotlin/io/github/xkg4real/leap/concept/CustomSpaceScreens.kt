@@ -141,7 +141,7 @@ private fun SnapshotValues(plan: PlanSnapshot) {
     Note(if (over) "월급을 초과한 금액" else "생활비 차감 전 남은 금액")
     Text(bankWon(abs(plan.unallocated)), color = if (over) danger else blue, style = MaterialTheme.typography.titleLarge)
     Gap(6)
-    Note("생활비, 변동지출, 기타 이체는 빠져 있어요. 실제 잔액이나 저축 가능액과 달라요.")
+    Note("생활비, 변동지출, 기타 이체, 외화 결제는 빠져 있어요. 실제 잔액이나 저축 가능액과 달라요.")
 }
 
 private val snapshotDate = DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.KOREA)

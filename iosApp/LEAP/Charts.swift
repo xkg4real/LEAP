@@ -99,7 +99,11 @@ struct AverageNote: View {
     let average: String?
 
     var body: some View {
-        if let average { Note("연간·분기 결제까지 나누면 월평균 \(average)이에요.").padding(.top, 8) }
+        if let average {
+            // "USD 20.00"이 두 줄로 갈라지지 않게 한다.
+            let amount = average.replacing(" ", with: "\u{A0}").replacing("\u{A0}+\u{A0}", with: " + ")
+            Note("연간·분기 결제까지 나누면 월평균 \(amount)이에요.").padding(.top, 8)
+        }
     }
 }
 

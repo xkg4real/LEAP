@@ -6,6 +6,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.assistant.QuestionRouter
+import io.github.xkg4real.leap.assistant.Reach
 import io.github.xkg4real.leap.assistant.RecordCode
 import io.github.xkg4real.leap.assistant.RouteResult
 import io.github.xkg4real.leap.assistant.SampleCharge
@@ -29,7 +30,8 @@ import java.time.LocalDate
 class RouteOfferTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private class FakeRouter(vararg answers: RouteResult, override val trial: Boolean = false, override val takesRecords: Boolean = false) : QuestionRouter {
+    private class FakeRouter(vararg answers: RouteResult, override val reach: Reach = Reach.RECORDS, override val takesRecords: Boolean = false,
+        override val ownKey: Boolean = false) : QuestionRouter {
         override val provider = "OpenAI"
         override val terms = listOf("받는 곳" to "OpenAI(미국)")
         var prepared = 0
@@ -138,8 +140,8 @@ class RouteOfferTest {
         assertTrue(router.sent.isEmpty())
     }
 
-    @Test fun aTrialRouterWorksOnlyWithTheExamplesAndExplainsItself() {
-        val router = FakeRouter(RouteResult.Failed("키가 맞지 않아요."), netflix, trial = true)
+    @Test fun aRouterForTheExamplesWorksOnlyThereAndAnOwnKeyExplainsItself() {
+        val router = FakeRouter(RouteResult.Failed("키가 맞지 않아요."), netflix, reach = Reach.EXAMPLES, ownKey = true)
         show(router)
         ask(unclear)
         await("넷플릭스의 무엇이 궁금하세요?")
@@ -161,18 +163,21 @@ class RouteOfferTest {
     }
 
     // 아래 탭과 글자판을 뺀 만큼 작은 화면에서도 보낼 문장이 가려지지 않아야 한다.
-    @Test @Config(qualifiers = "ko-rKR-w360dp-h620dp-xhdpi") fun aRecordLeavesMaskedAndOnlyFromTheExamples() {
+    @Test @Config(qualifiers = "ko-rKR-w360dp-h620dp-xhdpi") fun aRecordLeavesMaskedAndOnlyFromTheServedConversations() {
         val (watcha, tving) = listOf("왓챠", "티빙").map { RecordCode.of("add", "subscription", it, "금액1", "set", "날짜1", "month", false)!! }
         val router = FakeRouter(RouteResult.Records(listOf(watcha)), RouteResult.Records(emptyList()),
-            RouteResult.Records(listOf(tving)), trial = true, takesRecords = true)
+            RouteResult.Records(listOf(tving)), RouteResult.Records(listOf(watcha)), reach = Reach.BOTH, takesRecords = true, ownKey = true)
         val said = "왓챠를 요새 본다고 매달 3일에 9900원"
         val masked = "왓챠를 요새 본다고 매달 [날짜1]에 [금액1]"
-        // 내 기록에서는 기록을 맡기는 버튼이 없다.
-        show(router)
-        ask(said)
-        rule.onNodeWithText("외부 AI로 읽기", substring = true).assertDoesNotExist()
-        for (shown in listOf("금액과 날짜는 이 휴대폰에서 채웠어요.", "기록할 내용이 없다고 읽었어요", "외부 AI의 답을 쓰지 않았어요")) {
-            show(router, demo = true)
+        // 예시만 맡는 통로에는 내 기록에서 맡기는 버튼이 없고, 내 기록만 맡는 통로에는 예시에서 맡기는 버튼이 없다.
+        for ((reach, demo) in listOf(Reach.EXAMPLES to false, Reach.RECORDS to true)) {
+            show(FakeRouter(reach = reach, takesRecords = true), demo)
+            ask(said)
+            rule.onNodeWithText("외부 AI로 읽기", substring = true).assertDoesNotExist()
+        }
+        for ((shown, demo) in listOf("금액과 날짜는 이 휴대폰에서 채웠어요." to true, "기록할 내용이 없다고 읽었어요" to true,
+            "외부 AI의 답을 쓰지 않았어요" to true, "금액과 날짜는 이 휴대폰에서 채웠어요." to false)) {
+            show(router, demo)
             ask(said)
             rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
             rule.onNodeWithText("잘못 읽었나요? 외부 AI로 읽기").performScrollTo().performClick()
@@ -183,13 +188,24 @@ class RouteOfferTest {
             send()
             await(shown)
         }
-        assertEquals(List(3) { masked }, router.sent)
+        assertEquals(List(4) { masked }, router.sent)
         // 가리지 못한 숫자가 있으면 버튼 대신 이유를 보여 준다.
         show(router, demo = true)
         ask("회원 12345번 그거 뭐더라")
         await("가리지 못한 숫자나 표현이 있어 외부 AI에 보낼 수 없어요.")
         rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
-        assertEquals(3, router.sent.size)
+        assertEquals(4, router.sent.size)
+    }
+
+    @Test fun aQuestionWithAnAmountStaysOnThePhoneAndSaysWhy() {
+        val router = FakeRouter(netflix, reach = Reach.BOTH, takesRecords = true, ownKey = true)
+        show(router)
+        rule.onNodeWithText("내 기록 · 외부 AI는 보내기를 누를 때만").assertExists()
+        ask("저번에 13500원 뜯긴 거 뭐려나")
+        await("묻는 말에 금액이나 날짜, 직접 지은 이름이 있으면 외부 AI에 보내지 않아요.")
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        rule.onNodeWithText("외부 AI로 읽기", substring = true).assertDoesNotExist()
+        assertTrue(router.sent.isEmpty())
     }
 
     @Test fun aFailureKeepsTheAnswerAndTheUserDecidesWhetherToSendAgain() {

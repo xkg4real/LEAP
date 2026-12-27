@@ -174,12 +174,14 @@ class Assistant(
     internal val assets: List<AssetBalance> = emptyList(),
     goals: List<GoalView> = emptyList(),
     internal val advice: List<Advice> = emptyList(),
+    /** 답에는 쓰지 않지만 사용자가 직접 지은 이름. 예시를 둘러볼 때 내 기록의 이름처럼, 문장을 밖으로 보낼 때 가리기만 한다. */
+    otherNames: List<String> = emptyList(),
 ) {
     internal val goals = goals.filterNot { PrivateInput.mayContainSecret(it.title) }
     internal val names = OwnNames(samples.orEmpty())
     internal val now: LocalDate = LocalDate.ofEpochDay(today)
     internal val plans = bankPlans
-    internal val dictation = Dictation(now, samples.orEmpty(), plans, assets, records, goals, access != DetectionAccess.NONE)
+    internal val dictation = Dictation(now, samples.orEmpty(), plans, assets, records, goals, access != DetectionAccess.NONE, otherNames)
     private val noAmounts = Reply("결제 금액은 기록하지 않아요",
         "이 앱에는 직접 기록한 해지 신청일과 확인 예정일만 있어요. ‘오늘 확인할 구독은?’이라고 물어보세요.",
         AssistantLink.Records)
@@ -190,22 +192,38 @@ class Assistant(
     /**
      * 기기 밖으로 보내도 되는 문장인지. 사용자가 직접 붙인 이름이 들어 있으면 보내지 않는다. 바깥에서는 그 이름의 뜻도 알 수 없다.
      * 보내기 전에 문장을 그대로 보여 주고 한 번씩 허락받는 절차는 화면이 맡는다.
-     * 둘러보기에서 보낸 문장이 실제 서비스로 나가거나, 시험용 통로로 실제 기록에 관한 문장이 나가지 않게 [trial]과 예시 여부를 맞춘다.
+     * 둘러보기와 내 기록 가운데 통로가 맡는 쪽인지는 [reach]로 확인한다.
      */
-    fun maySend(question: String, trial: Boolean = false): Boolean {
+    fun maySend(question: String, reach: Reach = Reach.RECORDS): Boolean {
         val text = IntentModel.compactQuery(question)
         // 금액을 말한 문장은 뜻을 몰라도 내보내지 않는다.
-        return demo == trial && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
-            question.lowercase().money().isEmpty() &&
+        return reach.covers(demo) && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
+            question.lowercase().money().isEmpty() && !dictation.holdsPrivate(question) &&
             (names.spoken + (plans.map { it.label } + assets.map { it.name }).map(IntentModel::compactQuery)).none { it.isNotEmpty() && it in text }
     }
 
     /**
      * 기록을 바깥에 맡길 때 보낼 문장. 금액, 날짜와 직접 붙인 이름은 번호로 바꾼다. 다 가리지 못하면 null이고 보내지 않는다.
-     * [maySend]처럼 예시와 실제 기록의 통로를 섞지 않고, 보여 준 뒤 한 번씩 허락받는 절차는 화면이 맡는다.
+     * [maySend]처럼 통로가 맡는 대화인지 확인하고, 보여 준 뒤 한 번씩 허락받는 절차는 화면이 맡는다.
      */
-    fun mask(sentence: String, trial: Boolean = false): MaskedSentence? =
-        if (demo != trial || samples == null || sentence.length > IntentModel.MAX_LENGTH || mayHoldSecret(sentence)) null else dictation.mask(sentence)
+    fun mask(sentence: String, reach: Reach = Reach.RECORDS): MaskedSentence? =
+        if (!reach.covers(demo) || samples == null || sentence.length > IntentModel.MAX_LENGTH || mayHoldSecret(sentence)) null else dictation.mask(sentence)
+
+    /**
+     * [said]에서 [router]에 맡길 수 있는 것. 기록도 맡는 통로에서는 묻는 말에 가릴 것이 하나라도 있으면 보내지 않는다.
+     * 되묻는 말에 답한 것([answering])은 앞에서 말한 기록에 딸린 말이라 기록으로 따로 맡기지 않는다.
+     */
+    fun offer(said: String, router: QuestionRouter, answering: Boolean = false): Offer {
+        val plain = maySend(said, router.reach)
+        if (!router.reach.covers(demo) || samples == null || !router.takesRecords) return if (plain) Offer.Question else Offer.None
+        val masked = mask(said, router.reach) ?: return if (answering) Offer.None else Offer.Unmasked
+        return when {
+            plain && !masked.hides -> Offer.Question
+            answering -> Offer.None
+            dictation.asks(said) -> Offer.Private
+            else -> Offer.Record(masked)
+        }
+    }
 
     /** 바깥에서 고른 [codes]로 되묻거나 확인 카드를 만든다. 쓸 수 없는 답이면 null이다. */
     fun fill(masked: MaskedSentence, codes: List<RecordCode>): ConversationReply? = dictation.fill(masked, codes)

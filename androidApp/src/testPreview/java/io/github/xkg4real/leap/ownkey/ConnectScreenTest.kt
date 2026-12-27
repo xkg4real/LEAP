@@ -1,0 +1,258 @@
+package io.github.xkg4real.leap.ownkey
+
+import android.app.Activity
+import android.app.assist.AssistStructure
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.view.WindowManager
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ApplicationProvider
+import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.assistant.Assistant
+import io.github.xkg4real.leap.concept.tapTab
+import io.github.xkg4real.leap.followup.TestKeys
+import io.github.xkg4real.leap.outside.SentResult
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+internal fun ComposeTestRule.await(text: String) {
+    waitUntil(12_000) { onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    waitForIdle()
+}
+internal fun ComposeTestRule.tap(text: String) {
+    await(text)
+    val node = onNode(hasText(text) and hasClickAction())
+    if (!node.isDisplayed()) node.performScrollTo()
+    node.performClick()
+    waitForIdle()
+}
+internal fun ComposeTestRule.openConnect() {
+    tapTab("내 정보")
+    tap("실제 AI 연결")
+}
+internal fun ComposeTestRule.connect(key: String) {
+    openConnect()
+    onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(key)
+    tap("연결하기")
+}
+internal fun ComposeTestRule.ask(question: String) {
+    onNodeWithTag("assistant-input").performTextInput(question)
+    onNodeWithContentDescription("보내기").performClick()
+    waitUntil(6_000) { onAllNodesWithContentDescription("답을 준비하고 있어요").fetchSemanticsNodes().isEmpty() }
+    waitForIdle()
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = OwnKeyApplication::class, qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ConnectScreenTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<OwnKeyApplication>()
+    private val vendor = Vendor()
+
+    @Before fun setUp() {
+        TestKeys.register()
+        app.fake = client(vendor)
+    }
+    @After fun tearDown() = TestKeys.unregister()
+
+    private fun await(text: String) = rule.await(text)
+    private fun tap(text: String) = rule.tap(text)
+    private fun keep() = rule.onNode(hasText("이 휴대폰에 키 보관") and isToggleable())
+    private fun paste() { rule.onNodeWithContentDescription("복사한 키 붙여넣기").performScrollTo().performClick(); rule.waitForIdle() }
+    private fun secure() = rule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+
+    @Test fun theScreenTellsWhatLeavesAndWhatStaysBeforeAKeyIsEntered() {
+        rule.openConnect()
+        for (promise in listOf("보내기를 누른 문장 하나만 나가요", "결제 알림과 저장한 기록은 보내지 않아요", "앞의 대화도 보내지 않아요",
+            "OpenAI나 Anthropic 중 고른 곳에 바로 보내요", "미국 회사예요. LEAP 서버는 거치지 않아요")) await(promise)
+        // 화면의 예는 실제로 가리는 규칙의 결과와 같다.
+        await(EXAMPLE)
+        await(EXAMPLE_MASKED)
+        assertEquals(EXAMPLE_MASKED, Assistant(emptyList(), 0, emptyList(), demo = false).mask(EXAMPLE)?.text)
+        assertTrue(secure())
+        rule.onNodeWithText("연결하기").assertIsNotEnabled()
+        assertTrue(vendor.sent.isEmpty())
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        rule.waitForIdle()
+        assertFalse(secure())
+    }
+
+    @Test fun theUserConnectsAKeyAndSendsOneSentenceFromTheExampleConversation() {
+        rule.connect(KEYS.getValue("luna").repeat(2))
+        await("GPT-6 Luna 연결됨")
+        // 아래쪽에서 키를 넣었어도 연결됐다는 말이 바로 보인다.
+        rule.onNodeWithText("GPT-6 Luna 연결됨").assertIsDisplayed()
+        await("“지난달 넷플릭스 얼마였지?”")
+        await("약 \$0.0001")
+        assertFalse(secure())
+        tap("예시 내역으로 연습하기")
+        await("외부 AI는 보내기를 누를 때만 사용")
+        rule.onNodeWithText("예시 내역 · 외부 AI는 보내기를 누를 때만").assertExists()
+        rule.ask("넷플에 저번에 얼마나 뜯긴 거려나")
+        await("본인 API 키로 OpenAI에 바로 보내요")
+        rule.onNodeWithText("LEAP 서버를 거쳐", substring = true).assertDoesNotExist()
+        assertEquals(1, vendor.sent.size)
+        tap("받는 곳과 보관 기간 보기")
+        await("OpenAI(미국), GPT-6 Luna")
+        tap("이 문장 보내기")
+        await("외부 AI(OpenAI)가 ‘지난달 넷플릭스 얼마였지?’로 해석했어요.")
+        await("11월 넷플릭스 13,500원")
+        rule.onNodeWithText("예시 내역 · 보낸 문장만 외부에서 해석").assertExists()
+        assertEquals("넷플에 저번에 얼마나 뜯긴 거려나", vendor.sent.last().question)
+        assertEquals(2, vendor.sent.size)
+        // 보낸 문장은 개인정보 보호에서 다시 볼 수 있다. 연결 확인 문장은 앱이 정한 문장이라 넣지 않는다.
+        val entry = app.sent.read(System.currentTimeMillis()).single()
+        assertEquals("넷플에 저번에 얼마나 뜯긴 거려나" to SentResult.READ, entry.text to entry.result)
+    }
+
+    @Test fun aSpokenRecordIsMaskedSentAndFilledInOnThePhone() {
+        vendor.text = { if ("왓챠" in it) WATCHA else NETFLIX }
+        rule.connect(KEYS.getValue("luna"))
+        tap("예시 내역으로 연습하기")
+        rule.ask("왓챠를 요새 본다고 매달 3일에 9900원")
+        tap("잘못 읽었나요? 외부 AI로 읽기")
+        await("왓챠를 요새 본다고 매달 [날짜1]에 [금액1]")
+        await("새로 말한 이름은 가려지지 않으니")
+        assertEquals(1, vendor.sent.size)
+        tap("이 문장 보내기")
+        await("금액과 날짜는 이 휴대폰에서 채웠어요.")
+        assertEquals("왓챠를 요새 본다고 매달 [날짜1]에 [금액1]", vendor.sent.last().question)
+        rule.onNodeWithText("9,900원", substring = true).assertExists()
+        // 전송 기록에도 가린 문장만 남는다.
+        assertEquals("왓챠를 요새 본다고 매달 [날짜1]에 [금액1]" to SentResult.READ, app.sent.read(System.currentTimeMillis()).single().let { it.text to it.result })
+        // 카드를 눌러야 저장한다.
+        rule.onNodeWithText("기록했어요").assertDoesNotExist()
+        tap("기록하기")
+        await("기록했어요")
+    }
+
+    @Test fun aWrongKeyIsExplainedAndIsNeverSentWhenItCannotBeRight() {
+        rule.connect("sk-ant-local-synthetic-token-2")
+        assertTrue(secure())
+        await("Anthropic 키예요.")
+        assertTrue(vendor.sent.isEmpty())
+        vendor.status = 401
+        rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
+        tap("연결하기")
+        await("키가 맞지 않아요.")
+        assertNull(app.router)
+        assertEquals(1, vendor.sent.size)
+    }
+
+    @Test fun aCopiedKeyIsPastedWithOneTap() {
+        val clipboard = app.getSystemService(ClipboardManager::class.java)
+        rule.openConnect()
+        paste()
+        await("복사한 글이 없어요.")
+        clipboard.setPrimaryClip(ClipData.newPlainText("", " ${KEYS.getValue("luna")}\n"))
+        paste()
+        rule.onNodeWithText("복사한 글이 없어요", substring = true).assertDoesNotExist()
+        // 붙여 넣은 키는 점으로만 보이고, 화면 읽기에는 비밀번호로 알린다.
+        rule.onNodeWithTag("vendor-key").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+            .assert(SemanticsMatcher("점으로 가린 글자") { node -> node.config[SemanticsProperties.EditableText].text.all { it == '\u2022' } })
+        tap("연결하기")
+        await("GPT-6 Luna 연결됨")
+        assertEquals("Bearer ${KEYS.getValue("luna")}", vendor.sent.single().getRequestProperty("Authorization"))
+    }
+
+    /** Android가 자동 완성 앱에 넘기는 화면 내용을 그대로 만들어 글자를 모은다. */
+    private fun autofilled(): List<String> {
+        fun texts(node: AssistStructure.ViewNode): List<String> =
+            listOfNotNull(node.text?.toString(), node.autofillValue?.takeIf { it.isText }?.textValue?.toString()) + (0 until node.childCount).flatMap { texts(node.getChildAt(it)) }
+        return rule.runOnIdle {
+            val seen = AssistStructure::class.java.getDeclaredConstructor(Activity::class.java, Boolean::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+                .apply { isAccessible = true }.newInstance(rule.activity, true, 0)
+            (0 until seen.windowNodeCount).flatMap { texts(seen.getWindowNodeAt(it).rootViewNode) }.filter { it.isNotEmpty() }
+        }
+    }
+
+    @Test fun aTypedKeyIsNotHandedToTheAutofillApp() {
+        rule.tapTab("LEAP AI")
+        rule.onNodeWithTag("assistant-input").performTextInput("구독료 얼마야")
+        assertTrue("다른 화면의 자동 완성은 그대로다", "구독료 얼마야" in autofilled())
+        rule.onNodeWithTag("assistant-input").performTextClearance()
+        tap("실제 AI 연결")
+        rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
+        assertEquals(emptyList<String>(), autofilled())
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("assistant-input").performTextInput("고정비 얼마야")
+        assertTrue("고정비 얼마야" in autofilled())
+    }
+
+    @Test fun theKeySwitchIsOffByDefaultAndDisconnectingWipesTheKeptKey() {
+        rule.openConnect()
+        keep().performScrollTo().assertIsOff().performClick().assertIsOn()
+        rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
+        tap("연결하기")
+        await("GPT-6 Luna 연결됨")
+        val file = app.noBackupFilesDir.resolve("ai-key.v1")
+        assertTrue(file.exists())
+        keep().performScrollTo().assertIsOn().performClick()
+        rule.waitUntil(6_000) { !app.connection.keeps }
+        assertFalse(file.exists())
+        assertNotNull(app.router)
+        keep().assertIsOff().performClick()
+        rule.waitUntil(6_000) { app.connection.keeps }
+        assertTrue(file.exists())
+        tap("연결 끊기")
+        await("OpenAI API 키")
+        assertFalse(file.exists())
+        assertNull(app.router)
+    }
+
+    @Test fun scoresAreShownPerModelAndDisconnectingStopsSending() {
+        vendor.text = { question -> spec.questions.find { it.text == question }?.expected?.let {
+            """{"intent": "${it.intent}", "service": "${it.service}", "period": "${it.period}"}""" } ?: NETFLIX }
+        rule.connect(KEYS.getValue("luna"))
+        tap("시험 문제로 채점하기")
+        tap("20문장 채점하기")
+        await("틀린 금액으로 만든 카드 0장")
+        await("같은 문장을 AI 없이 휴대폰만으로 읽으면")
+        await("다음 20문장 채점하기")
+        tap("20문제 채점하기")
+        await("맞음 20 · 답하지 않음 0 · 틀림 0")
+        await("다음 20문제 채점하기")
+        await("41번 보냈고")
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        tap("연결 끊기")
+        await("OpenAI API 키")
+        assertNull(app.router)
+        tap("Claude Haiku 5.5")
+        rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("haiku"))
+        tap("연결하기")
+        await("Claude Haiku 5.5 연결됨")
+        tap("시험 문제로 채점하기")
+        await("맞음 20 · 답하지 않음 0 · 틀림 0")
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        await("맞음 20 · 답하지 않음 0 · 틀림 0")
+        assertNotNull(app.router)
+    }
+
+    @Test fun theConversationLeadsToTheConnectionAndBack() {
+        rule.tapTab("LEAP AI")
+        rule.onNodeWithText("내 기록 · 기기에서만 처리").assertExists()
+        tap("실제 AI 연결")
+        rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
+        tap("연결하기")
+        tap("내 기록으로 대화하기")
+        await("내 기록 · 외부 AI는 보내기를 누를 때만")
+        rule.onNodeWithText("실제 AI 연결").assertDoesNotExist()
+        rule.ask("넷플에 저번에 얼마나 뜯긴 거려나")
+        await("이 문장 보내기")
+        assertEquals(1, vendor.sent.size)
+    }
+}

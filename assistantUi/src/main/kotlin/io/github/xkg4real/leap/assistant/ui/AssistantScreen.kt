@@ -64,7 +64,8 @@ fun AssistantScreen(
     access: DetectionAccess = DetectionAccess.READY,
     hiddenSignals: List<Signal> = emptyList(),
     bankPlans: List<BankPlan> = emptyList(),
-    onTryDemo: (() -> Unit)? = null,
+    /** 본인 키로 외부 AI를 연결하는 화면을 연다. 연결할 수 없는 앱이거나 이미 연결했으면 null이다. */
+    onConnect: (() -> Unit)? = null,
     goals: List<GoalView> = emptyList(),
     advice: List<Advice> = emptyList(),
     /** 확인받은 기록을 저장한다. 없으면 대화로 기록할 수 없다. */
@@ -80,6 +81,8 @@ fun AssistantScreen(
     receipts: List<Payment> = emptyList(),
     router: QuestionRouter? = null,
     assets: List<AssetBalance> = emptyList(),
+    /** 답에는 쓰지 않지만 밖으로 보낼 문장에서 가릴 이름. */
+    otherNames: List<String> = emptyList(),
 ) {
     val held = session ?: remember { AssistantSession() }
     // 날짜나 모드가 바뀌면 화면을 그리기 전에 비운다.
@@ -93,8 +96,8 @@ fun AssistantScreen(
     val seen = remember(records, today, samples, bankPlans, assets, goals, signals, access, hiddenSignals, receipts) {
         Seen(listOf(records, today, samples, bankPlans, assets, goals), listOf(signals, access, hiddenSignals, receipts))
     }
-    val engine = remember(seen, demo, advice) {
-        Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans, receipts, assets, goals, advice)
+    val engine = remember(seen, demo, advice, otherNames) {
+        Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans, receipts, assets, goals, advice, otherNames)
     }
     // Each send captures the latest engine. Only clearing the conversation or changing modes resets it.
     // 보내는 동안 기록이 바뀌었는지는 지금 기록으로 확인한다.
@@ -210,7 +213,7 @@ fun AssistantScreen(
         fun sendOutside(turn: Turn, masked: MaskedSentence?) {
             val service = router ?: return
             val question = turn.question ?: return
-            if (pending || masked == null && !engine.maySend(question, service.trial)) return
+            if (pending || masked == null && engine.offer(question, service, answering = turn.previous is Topic.Talk) != Offer.Question) return
             pending = true
             conversation.sentOut = true
             routeProblem = null
@@ -298,8 +301,11 @@ fun AssistantScreen(
                 Column(Modifier.weight(1f).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("LEAP AI", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    LockedText((if (demo) "예시 내역" else "내 기록") + if (conversation.sentOut) " · 보낸 문장만 외부에서 해석" else " · 기기에서만 처리",
-                        locked = !conversation.sentOut)
+                    LockedText((if (demo) "예시 내역" else "내 기록") + when {
+                        conversation.sentOut -> " · 보낸 문장만 외부에서 해석"
+                        router != null && router.ownKey && router.reach.covers(demo) -> " · 외부 AI는 보내기를 누를 때만"
+                        else -> " · 기기에서만 처리"
+                    }, locked = !conversation.sentOut)
                 }
                 if (history.isNotEmpty() || topic != null || pending || input.isNotEmpty() || blocked) {
                     TextButton(onClick = { conversation.clear() }, modifier = Modifier.semantics {
@@ -312,7 +318,7 @@ fun AssistantScreen(
                 val welcome = remember(engine, onRecord != null) { engine.welcome(writes = onRecord != null) }
                 Bubble(welcome.headline, detail = "대화는 저장하지 않아요. 앱을 닫으면 사라져요. 계좌번호나 카드번호는 입력하지 마세요.")
                 if (blank) {
-                    if (onTryDemo != null && input.isEmpty()) Pill("AI 모델 체험", open = true, onClick = onTryDemo)
+                    if (onConnect != null && input.isEmpty()) Pill("실제 AI 연결", open = true, onClick = onConnect)
                     Starters(welcome, "최근 어디서 결제했어?".takeIf { receipts.isNotEmpty() }, ::send) {
                         input = it
                         inputFocus.requestFocus()
@@ -320,7 +326,7 @@ fun AssistantScreen(
                     Caption(when (localCheck) {
                         null -> "질문 처리 점검 중…"
                         true -> "질문 처리 점검 완료 · " +
-                            if (router != null && router.trial == demo) "외부 AI는 보내기를 누를 때만 사용" else "외부 AI를 쓰지 않아요"
+                            if (router != null && router.reach.covers(demo)) "외부 AI는 보내기를 누를 때만 사용" else "외부 AI를 쓰지 않아요"
                         false -> "질문 처리 점검 실패 · 금액을 직접 확인하세요"
                     }, failed = localCheck == false)
                 }
@@ -371,17 +377,14 @@ fun AssistantScreen(
                                 if (latest && !pending && reply.choices.isNotEmpty()) Pills { reply.choices.forEach { choice -> Pill(choice) { send(choice) } } }
                                 val question = turn.question
                                 if (router != null && question != null && latest && !pending && turn.provider == null && turn.state == CardState.WAITING) {
-                                    // 되묻는 말에 답한 것은 앞에서 말한 기록에 딸린 말이라 따로 맡기지 않는다.
-                                    val mayRecord = router.takesRecords && router.trial == demo && turn.previous !is Topic.Talk
-                                    val whole = remember(turn, engine, mayRecord) { if (mayRecord) engine.mask(question, router.trial) else null }
-                                    // 가리지 못한 숫자가 있으면 질문으로도 내보내지 않는다.
-                                    val sendable = engine.maySend(question, router.trial) && (!mayRecord || whole != null)
-                                    val masked = whole?.takeIf { it.hasFigures || !sendable }
-                                    when {
-                                        masked != null && (reread || !reply.understood) -> RouteOffer(masked.text, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }, record = true) { sendOutside(turn, masked) }
-                                        masked != null -> Pill("잘못 읽었나요? 외부 AI로 읽기", plain = true) { reread = true }
-                                        !reply.understood && sendable -> RouteOffer(question, router, routeProblem) { sendOutside(turn, null) }
-                                        !reply.understood && mayRecord -> Caption("가리지 못한 숫자나 표현이 있어 외부 AI에 보낼 수 없어요. 금액에 ‘원’을 붙이고 번호는 빼 주세요.")
+                                    when (val offer = remember(turn, engine, router) { engine.offer(question, router, answering = turn.previous is Topic.Talk) }) {
+                                        is Offer.Record -> if (reread || !reply.understood)
+                                            RouteOffer(offer.masked.text, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }, record = true) { sendOutside(turn, offer.masked) }
+                                        else Pill("잘못 읽었나요? 외부 AI로 읽기", plain = true) { reread = true }
+                                        Offer.Question -> if (!reply.understood) RouteOffer(question, router, routeProblem) { sendOutside(turn, null) }
+                                        Offer.Private -> if (!reply.understood) Caption("묻는 말에 금액이나 날짜, 직접 지은 이름이 있으면 외부 AI에 보내지 않아요. 빼고 다시 물어봐 주세요.")
+                                        Offer.Unmasked -> if (!reply.understood) Caption("가리지 못한 숫자나 표현이 있어 외부 AI에 보낼 수 없어요. 금액에 ‘원’을 붙이고 번호는 빼 주세요.")
+                                        Offer.None -> Unit
                                     }
                                 }
                             }

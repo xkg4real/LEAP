@@ -2,6 +2,13 @@ package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.followup.subscriptionServices
 
+/** 바깥 통로가 맡는 대화. 둘러보는 중에 한 말이 실제 서비스로 나가거나, 예시만 다루는 통로로 내 기록의 말이 나가지 않게 한다. */
+enum class Reach {
+    EXAMPLES, RECORDS, BOTH;
+
+    fun covers(demo: Boolean) = this == BOTH || demo == (this == EXAMPLES)
+}
+
 /**
  * 기기가 이해하지 못한 문장을 정해진 코드로 바꿔 주는 바깥 통로. 넘길 수 있는 것은 문장 하나뿐이고, 기록하려는 말은 금액과 날짜를 가린 뒤에만 넘긴다.
  * 인터넷 권한이 없는 앱은 이 통로를 연결하지 않으며, 연결하지 않으면 화면에도 나타나지 않는다.
@@ -10,8 +17,11 @@ interface QuestionRouter {
     /** 문장을 받는 회사의 이름. 보내기 전에 화면에 표시한다. */
     val provider: String
 
-    /** 시험자의 키로 예시 내역만 시험하는 통로. 참이면 예시에서만, 거짓이면 실제 기록에서만 보내기를 제안한다. */
-    val trial: Boolean get() = false
+    /** 맡을 수 있는 대화. 여기에 없는 대화에서는 보내기를 제안하지 않는다. */
+    val reach: Reach get() = Reach.RECORDS
+
+    /** 사용자가 넣은 API 키로 회사에 바로 보내는 통로. LEAP 서버를 거치지 않고 요금은 키의 주인이 낸다. */
+    val ownKey: Boolean get() = false
 
     /** 보내기 전에 보여 줄 사실. 받는 곳과 나라, 목적, 보관 기간처럼 제목과 내용으로 적는다. */
     val terms: List<Pair<String, String>> get() = emptyList()
@@ -32,6 +42,20 @@ interface QuestionRouter {
 
     /** [masked]는 [MaskedSentence.text]다. 금액, 날짜와 직접 붙인 이름은 번호로 바뀌어 있다. */
     suspend fun record(masked: String): RouteResult = RouteResult.Unavailable
+}
+
+/** 방금 한 말에서 바깥에 맡길 수 있는 것. 무엇이든 화면에 보여 주고 허락받은 뒤에만 보낸다. */
+sealed interface Offer {
+    /** 이 대화를 맡는 통로가 아니거나 보낼 수 없는 말이다. */
+    data object None : Offer
+    /** 묻는 말 그대로. 금액과 직접 지은 이름이 없다. */
+    data object Question : Offer
+    /** 기록하려는 말. 가린 문장만 나간다. */
+    class Record(val masked: MaskedSentence) : Offer
+    /** 묻는 말에 금액, 날짜나 직접 지은 이름이 있다. 가려서도 보내지 않는다. */
+    data object Private : Offer
+    /** 다 가리지 못한 말이다. */
+    data object Unmasked : Offer
 }
 
 sealed interface RouteResult {

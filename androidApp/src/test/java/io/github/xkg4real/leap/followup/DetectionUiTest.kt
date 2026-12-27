@@ -588,6 +588,7 @@ class DetectionUiTest {
         openSettings()
         tap("일반 결제처도 기록")
         rule.waitUntil(6_000) { DetectionStore.read(context).includeShops }
+        await(hasText("일반 결제처도 기록") and isToggleable() and isOn())
         tap("결제 자동 감지")
         await(hasText("결제 알림을\n읽어도 될까요?"))
         rule.onNodeWithText("목록에 없는 결제처의 가맹점명도 저장해요.", substring = true).assertExists()

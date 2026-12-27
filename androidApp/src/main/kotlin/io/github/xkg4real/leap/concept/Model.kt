@@ -28,6 +28,7 @@ import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.LedgerProblem
 import io.github.xkg4real.leap.followup.LedgerView
+import io.github.xkg4real.leap.followup.names
 import io.github.xkg4real.leap.followup.Reminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -156,6 +157,9 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         private set
     var error by mutableStateOf<String?>(null)
     private var lastCandidate: Expense? = null
+    /** 예시를 둘러보는 동안에도 내 기록의 이름은 밖으로 보낼 문장에서 가려야 하므로 이름만 남겨 둔다. */
+    private var liveNames = emptyList<String>()
+    val names get() = state.names() + liveNames
     private var syncVersion = 0
 
     val detection = DetectionController(app, app?.let { viewModelScope })
@@ -284,6 +288,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     fun reset(scenario: Scenario) {
         if (saving || loading || loadFailed) return
         lastCandidate = null
+        if (!state.demo) liveNames = state.names()
         state = exampleState(scenario).copy(mode = state.mode)
     }
 

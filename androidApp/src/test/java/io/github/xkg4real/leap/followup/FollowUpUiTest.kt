@@ -368,7 +368,9 @@ class FollowUpUiTest {
         assertEquals(1, saved.count { it.id == "netflix" })
         assertTrue(saved.all { it.service == "netflix" })
         rule.onNodeWithContentDescription("30,500원").assertExists()
-        tap("넷플릭스 · 부모님")
+        // 오늘 나갈 결제는 달력 아래와 남은 일정에 함께 나온다.
+        rule.onAllNodes(hasText("넷플릭스 · 부모님") and hasClickAction()).assertCountEquals(2).onFirst().performScrollTo().performClick()
+        rule.waitForIdle()
         rule.onNodeWithTag("expenseAmount").performScrollTo().performTextReplacement("18000")
         tap("수정 저장")
         await("이번 달 정기지출")

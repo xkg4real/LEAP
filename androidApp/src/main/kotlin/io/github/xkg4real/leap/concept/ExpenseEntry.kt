@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.automation.payeeMark
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.entry.ExpenseInput
@@ -83,6 +84,8 @@ internal fun ExpenseEntry(c: Concept) {
     val custom = input.custom
     val choice = expenseOptions.find { it.service == service }
     val title = input.title
+    // 알림에서 찾은 결제는 이름을 바꿔도 저장한 뒤와 같은 그림이 나오게 가맹점 이름도 본다.
+    val mark = if (custom) payeeMark(title, draft.merchant) else input.mark
     val fullTitle = input.fullTitle
     val bill = input.bill
     val bundled = input.bundled
@@ -104,9 +107,9 @@ internal fun ExpenseEntry(c: Concept) {
     Panel(top = 4, bottom = 4) {
         val category = if (service.isEmpty()) "구독 또는 고정비"
             else if (custom) "직접 입력" else if (choice?.fixed ?: fixed) "고정비" else "구독"
-        if (existing != null || suggested) LineItem(title.ifEmpty { "직접 입력" }, category, icon = input.mark)
+        if (existing != null || suggested) LineItem(title.ifEmpty { "직접 입력" }, category, icon = mark)
         else LineItem(if (custom) "직접 입력" else choice?.name ?: "항목 선택",
-            if (custom) "목록에 없는 항목" else category, icon = input.mark) {
+            if (custom) "목록에 없는 항목" else category, icon = mark) {
             if (!saving) {
                 focus.clearFocus()
                 choosing = true

@@ -38,6 +38,40 @@ class PayeeCategoryTest {
         check(VIDEO, "웨이브", "넷플릭스서비시스코리아 유한회사")
     }
 
+    @Test fun aBranchWrittenWithoutASpaceIsNotATrade() {
+        check(GROCERY, "이마트제주점", "이마트 제주점", "홈플러스강서점")
+        check(CONVENIENCE, "GS25전주점", "CU파주점", "이마트24청주점")
+        check(CAFE, "스타벅스광주점", "스타벅스강남점")
+        check(BEAUTY, "올리브영강서점")
+        check(HEALTH, "코스트코안경점")
+    }
+
+    @Test fun aTradeWrittenAfterASpaceIsNotABranch() {
+        check(GROCERY, "달빛 정육점", "한우 정육점", "달빛정육점")
+        check(BOOK, "중앙 서점")
+        check(DINING, "달빛 주점", "홍콩 반점")
+        check(CONVENIENCE, "동네 편의점")
+    }
+
+    /** 틀린 그림보다 영수증 그림이 낫다. */
+    @Test fun aWordInsideAnotherWordIsNotRead() {
+        check(OTHER, "경찰청 과태료", "스마트로", "웅진스마트올", "대전시청", "스타일난다", "달빛스타일", "라인프렌즈", "모바일쿠폰", "꽃등심하우스",
+            "한국방송공사", "군인공제회", "조기축구회", "학부모회")
+        check(DINING, "홍익돈가스 강남점", "돈가스", "자갈마당물회", "은행골 신림점")
+        check(BEAUTY, "박준헤어스타일")
+        check(HOME, "카펫", "모던타일", "달빛인테리어공사")
+        check(PET, "펫프렌즈")
+        check(TRANSIT, "한국철도공사", "부산교통공사", "서울교통공사")
+        check(UTILITY, "한국가스공사")
+        check(GIVING, "고교 동문회", "동창회", "산악회", "총동문회")
+        check(BUSINESS, "FACEBOOK ADS")
+        check(EDUCATION, "한빛이러닝")
+        check(CLOUD, "카페24(주)")
+        check(CAFE, "카페24시 강남점")
+        check(VIDEO, "Apple TV+", "YouTube")
+        check(MUSIC, "YouTube Music", "유튜브 뮤직")
+    }
+
     /** 사용자가 상표 대신 쓰임을 적거나 뒤에 말을 덧붙인 이름. */
     @Test fun namesTypedByTheUserAreRead() {
         check(VIDEO, "영상 구독", "넷플릭스 4인 가족", "티빙 연간")

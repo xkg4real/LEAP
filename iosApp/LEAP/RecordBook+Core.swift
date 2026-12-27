@@ -62,7 +62,6 @@ extension RecordBook {
                 rows: items.compactMap { item in
                     guard var row = rows[item.id] else { return nil }
                     row.note = note(item)
-                    row.mark = item.service
                     return row
                 },
                 foreign: Self.foreign(items),

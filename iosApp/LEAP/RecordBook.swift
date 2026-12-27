@@ -108,7 +108,7 @@ struct ExpenseRow: Identifiable, Equatable, Sendable {
     let day: String?
     /// 예정일이 지났다. 예시에서는 오늘 것도 결제가 끝난 것으로 본다.
     let isPast: Bool
-    var mark: String
+    let mark: String
     let isFixed: Bool
 }
 

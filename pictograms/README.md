@@ -51,7 +51,7 @@ Higgsfield로 만든 아이디어 그림 8장은 물건을 고르는 데만 참�
 
 ### 카드 알림의 가맹점명
 
-상표와 업종 끝말은 두 앱이 함께 쓰는 공용 코어의 [`PayeeRules.kt`](../shared/src/commonMain/kotlin/io/github/xkg4real/leap/automation/PayeeRules.kt)에 있고, [`PayeeCategory.kt`](../shared/src/commonMain/kotlin/io/github/xkg4real/leap/automation/PayeeCategory.kt)가 이름을 읽어 그림을 고릅니다. 앱에 직접 적은 이름도 같은 규칙으로 고릅니다. 정답을 먼저 적어 둔 이름 125개에서 처음에 111개(88.8%)를 맞혔고, 11개는 기타로 두었으며, 3개를 다른 업종으로 골랐습니다. 그 뒤 빠진 상표를 채웠고, 지금은 시험용 이름 535개 중 533개를 맞히고 2개를 기타로 둡니다. 이 535개를 보며 규칙을 고쳤으므로 **실제 정확도로 볼 수 없습니다.** 이름은 모두 시험용으로 지어낸 것이라 실제 알림에서는 다를 수 있습니다.
+상표와 업종 끝말은 두 앱이 함께 쓰는 공용 코어의 [`PayeeRules.kt`](../shared/src/commonMain/kotlin/io/github/xkg4real/leap/automation/PayeeRules.kt)에 있고, [`PayeeCategory.kt`](../shared/src/commonMain/kotlin/io/github/xkg4real/leap/automation/PayeeCategory.kt)가 이름을 읽어 그림을 고릅니다. 앱에 직접 적은 이름도 같은 규칙으로 고릅니다. 정답을 먼저 적어 둔 이름 125개에서 처음에 111개(88.8%)를 맞혔고, 11개는 기타로 두었으며, 3개를 다른 업종으로 골랐습니다. 그 뒤 빠진 상표를 채웠고, 지금은 시험용 이름 535개 중 533개를 맞히고 2개를 기타로 둡니다. 이 535개를 보며 규칙을 고쳤으므로 **실제 정확도로 볼 수 없습니다.** 이름은 시험용으로 지어낸 결제 문구에서 가져왔고 실제 상표도 섞여 있습니다. 실제 알림에서는 다를 수 있습니다.
 
 ## 쓰는 법
 

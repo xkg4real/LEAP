@@ -18,9 +18,16 @@
 
 | 회사 | 허락 근거 | 확인일 | 조건 |
 |---|---|---|---|
-| Figma | “You may use the Figma marks to identify Figma or its products so long as you are truthful, fair, and not misleading”([사용 규정](https://www.figma.com/using-the-figma-brand/), [Brand Book](https://static.figma.com/uploads/6645755656177435f83e10b48d9947645b55a033)) | 2026-12-27 | 컬러 아이콘은 흰색이나 검은색 바탕에만 둔다. 색과 모양을 바꾸지 않고 여백을 넉넉히 둔다. LEAP의 표지가 더 크고 눈에 띄어야 하며 제휴로 보이면 안 된다. 회사가 허락을 거둘 수 있다. |
+| Figma | “You may use the Figma marks to identify Figma or its products so long as you are truthful, fair, and not misleading, and you comply with these guidelines, including Figma’s Brand Book.”([사용 규정](https://www.figma.com/using-the-figma-brand/), [Brand Book](https://static.figma.com/uploads/6645755656177435f83e10b48d9947645b55a033)) | 2026-12-27 | 컬러 아이콘은 흰색이나 검은색 바탕에만 둔다. 색과 모양을 바꾸지 않고 여백을 넉넉히 둔다. LEAP의 표지가 더 크고 눈에 띄어야 하며 제휴로 보이면 안 된다. 회사가 허락을 거둘 수 있다. |
 
-Figma 로고 원본은 [`pictograms/logos/figma.svg`](../pictograms/logos/figma.svg)에 있다. 앱에는 원본을 고치지 않고 흰 타일 가운데에 놓는다. 회사가 허락을 거두면 `PayeeCategory.kt`의 `logos`와 두 앱의 그림을 지운다. 그러면 카테고리 그림이 나온다.
+Figma 로고 원본은 [`pictograms/logos/figma.svg`](../pictograms/logos/figma.svg)에 있다. 앱에는 원본을 고치지 않고 흰 타일 가운데에 놓는다. 회사가 허락을 거두면 아래를 지운다. 그러면 카테고리 그림이 나온다.
+
+- 공용 코어: `PayeeCategory.kt`의 `logos`에 있는 항목
+- 원본: `pictograms/logos.json`의 항목과 `pictograms/logos/figma.svg`. 남겨 두면 `build.py`가 두 앱의 그림을 다시 만든다
+- 안드로이드: `Icons.kt`의 `brand-figma`와 `drawable/brand_figma.xml`
+- 아이폰: `Assets.xcassets/Payees/brand-figma.imageset`
+
+그다음 `PayeeCategoryTest`와 `ModelTest`에서 로고를 확인하는 줄을 고치고 `pictograms/preview/app.png`를 다시 찍는다.
 
 아이콘 모음(Simple Icons, LobeHub 등)의 라이선스는 그림 파일의 저작권에 관한 것이며 상표 사용 허락이 아니다. 이전 로고 파일은 커밋 `1cbd983`에 있다.
 

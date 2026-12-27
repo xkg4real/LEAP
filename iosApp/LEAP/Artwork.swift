@@ -6,6 +6,9 @@ enum Icon: String, CaseIterable {
     case lock, more, next, receipt, salary, savings, send, shield, subs
 
     var name: String { "icon-\(rawValue)" }
+
+    /// 공용 코어가 적은 이름으로 찾는다. 월급만 그림의 이름과 다르다.
+    init?(core name: String) { self.init(rawValue: name == "income" ? "salary" : name) }
 }
 
 /// 옆의 글을 되풀이하는 아이콘이므로 화면 읽기에서는 건너뛴다.
@@ -51,7 +54,7 @@ struct Mark: View {
                 shape
                     .fill(tone.opacity(0.13))
                     .overlay {
-                        Image((Icon(rawValue: name) ?? .receipt).name)
+                        Image((Icon(core: name) ?? .receipt).name)
                             .resizable()
                             .frame(width: size * 0.55, height: size * 0.55)
                             .foregroundStyle(tone)
@@ -63,7 +66,7 @@ struct Mark: View {
     }
 
     private var tone: Color {
-        switch Icon(rawValue: name) {
+        switch Icon(core: name) {
         case .check, .done, .salary, .shield: Palette.mint
         case .bell, .folder, .savings: Palette.amber
         case .gift: Palette.danger

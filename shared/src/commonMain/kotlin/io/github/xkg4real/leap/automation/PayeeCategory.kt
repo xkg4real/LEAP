@@ -48,7 +48,8 @@ fun payeeCategory(name: String): PayeeCategory {
     var stem = full
     do {
         val before = stem
-        stem = before.replace(branch, "").trim()
+        // "달빛 정육점"의 정육점은 지점 이름이 아니라 업종이다.
+        stem = before.replace(branch) { if (isTrade(it.value)) it.value else "" }.trim()
     } while (stem != before)
     val whole = squash(stem)
     exact[whole]?.let { return it }
@@ -64,6 +65,8 @@ fun payeeCategory(name: String): PayeeCategory {
             ?: PayeeCategory.OTHER
     }
 }
+
+private fun isTrade(name: String) = squash(name).let { word -> ends.any { it.word == word } }
 
 /** 뒤 낱말부터 하나씩 뗀 이름들. 붙여 쓴다. */
 private fun heads(name: String) = name.split(' ').filter { it.isNotEmpty() }.let { parts ->
@@ -84,7 +87,8 @@ private fun brandOf(name: String): Pair<PayeeCategory?, Boolean> {
         // "CU"가 CURTAIN에, "자라"가 "자라나는"에 걸리지 않게 영문 상표와 두 글자 이하 상표는 뒤가 끊겨야 한다.
         val latin = rule.word.last() in 'A'..'Z'
         val joined = latin && rest.isNotEmpty() && rest[0] < '\u0080' || rule.word.length < 3 && rule.word.last() > '~'
-        if (apart || !joined) return rule.category to apart
+        // "이마트제주점"처럼 지점 이름을 붙여 쓰면 끝말이 "주점"으로 읽히지 않게 상표만 본다.
+        if (apart || !joined) return rule.category to (apart || rest.endsWith("점") && !isTrade(rest))
     }
     return null to false
 }

@@ -4,7 +4,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** 규칙을 고치면 지어낸 가맹점명 535개로 다른 이름이 함께 바뀌지 않았는지 본다. */
+/** 규칙을 고치면 지어낸 문구의 가맹점명 535개로 다른 이름이 함께 바뀌지 않았는지 본다. */
 class PayeeCategoryAccuracyTest {
     @Test fun knownNamesKeepTheirCategory() {
         val rows = File("src/jvmTest/data/payee-categories.tsv").readLines().filterNot { it.isBlank() || it.startsWith("# ") }.map { it.split("\t") }

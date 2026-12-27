@@ -26,5 +26,6 @@ struct DesignTests {
     @Test func everyPayeePictureIsInTheApp() {
         for name in Mark.pictures { #expect(UIImage(named: name) != nil, "\(name)") }
         #expect(CancelService.all.first { $0.id == "netflix" }?.mark == "pay-video")
+        #expect(Icon(core: "income") == .salary && Icon(core: "bank") == .bank && Icon(core: "netflix") == nil)
     }
 }

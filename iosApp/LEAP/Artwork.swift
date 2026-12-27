@@ -3,9 +3,12 @@ import SwiftUI
 /// 아이콘. 안드로이드와 같은 Lucide 그림이다.
 enum Icon: String, CaseIterable {
     case bank, bell, calendar, chat, check, done, fixed, folder, gift, goal, help, history, home
-    case insurance, lock, mobile, more, next, power, receipt, salary, savings, send, shield, subs
+    case lock, more, next, receipt, salary, savings, send, shield, subs
 
     var name: String { "icon-\(rawValue)" }
+
+    /// 공용 코어가 적은 이름으로 찾는다. 월급만 그림의 이름과 다르다.
+    init?(core name: String) { self.init(rawValue: name == "income" ? "salary" : name) }
 }
 
 /// 옆의 글을 되풀이하는 아이콘이므로 화면 읽기에서는 건너뛴다.
@@ -29,47 +32,43 @@ struct Symbol: View {
     }
 }
 
-/// 항목 앞의 색 타일. 서비스는 이름의 첫 글자를, 나머지는 아이콘을 보여 준다.
+/// 항목 앞의 색 타일. 결제처는 그림을, 나머지는 아이콘을 보여 준다.
 /// 허락받지 않은 회사의 로고는 넣지 않는다. 근거는 `docs/brand-services.md`에 있다.
 struct Mark: View {
-    /// 서비스나 아이콘의 이름.
+    /// 공용 코어의 `payeeMark`가 고른 그림이나 아이콘의 이름. 그림의 이름은 에셋의 이름과 같다.
     let name: String
     var size: CGFloat = 42
 
-    /// 첫 글자가 같은 서비스는 두 글자로 구별한다.
-    static let initials: [String: String] = {
-        let names = CancelService.all.map(\.name)
-        return Dictionary(uniqueKeysWithValues: CancelService.all.map { service in
-            let same = names.count { $0.first == service.name.first }
-            return (service.id, String(service.name.prefix(same > 1 ? 2 : 1)))
-        })
-    }()
+    private var isLogo: Bool { name.hasPrefix("brand-") }
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.36)
-            .fill(tone.opacity(0.13))
-            .frame(width: size, height: size)
-            .overlay {
-                if let letters = Self.initials[name] {
-                    // 타일의 크기가 정해져 있어 글자 크기 설정을 따르지 않는다.
-                    Text(letters)
-                        .font(.custom(Pretendard.bold.face, fixedSize: size * (letters.count > 1 ? 0.4 : 0.46)))
-                        .foregroundStyle(tone)
-                        .fixedSize()
-                } else {
-                    Image((Icon(rawValue: name) ?? .receipt).name)
-                        .resizable()
-                        .frame(width: size * 0.55, height: size * 0.55)
-                        .foregroundStyle(tone)
-                }
+        let shape = RoundedRectangle(cornerRadius: size * 0.36)
+        Group {
+            if Self.pictures.contains(name) {
+                Image(name)
+                    .resizable()
+                    .clipShape(shape)
+                    // 흰 바탕의 로고는 밝은 카드에서도 타일이 보이게 테두리를 두른다.
+                    .overlay { if isLogo { shape.strokeBorder(Palette.line, lineWidth: 1) } }
+            } else {
+                shape
+                    .fill(tone.opacity(0.13))
+                    .overlay {
+                        Image((Icon(core: name) ?? .receipt).name)
+                            .resizable()
+                            .frame(width: size * 0.55, height: size * 0.55)
+                            .foregroundStyle(tone)
+                    }
             }
-            .accessibilityHidden(true)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 
     private var tone: Color {
-        switch Icon(rawValue: name) {
-        case .check, .done, .insurance, .salary, .shield: Palette.mint
-        case .bell, .folder, .power, .savings: Palette.amber
+        switch Icon(core: name) {
+        case .check, .done, .salary, .shield: Palette.mint
+        case .bell, .folder, .savings: Palette.amber
         case .gift: Palette.danger
         default: Palette.blue
         }

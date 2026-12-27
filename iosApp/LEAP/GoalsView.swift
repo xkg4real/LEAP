@@ -78,7 +78,7 @@ private struct MonthlyChecks: View {
                 SectionTitle("이번 달 확인할 일")
                 ForEach(records.prefix(Self.limit)) { record in
                     Button { router.open(.record(record.id)) } label: {
-                        LineItem(title: record.service.name, note: record.stage == .due ? "결제 내역 확인" : "재결제 문의 확인", mark: record.service.id)
+                        LineItem(title: record.service.name, note: record.stage == .due ? "결제 내역 확인" : "재결제 문의 확인", mark: record.service.mark)
                     }
                     .buttonStyle(.press)
                 }
@@ -322,7 +322,7 @@ private struct GoalForm: View {
         ) {
             if isNew { kinds } else { Note(check.kind) }
             EntryField(
-                title: "목표 이름", prompt: check.isCap ? "이번 달 지출 관리" : "여행 자금", text: $draft.title, problem: check.titleProblem,
+                title: "목표 이름", prompt: check.isCap ? "예: 이번 달 지출 관리" : "예: 여행 자금", text: $draft.title, problem: check.titleProblem,
                 hint: "24자 이내로 입력하세요. 실명과 계좌번호는 빼 주세요."
             )
             EntryField(

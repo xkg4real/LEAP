@@ -32,6 +32,8 @@ struct AssistantView: View {
                             conversation.edit(turn)
                             isAsking = true
                         }
+                        // 질문을 맨 위에 맞출 때 위 막대에 붙지 않게 한다.
+                        .padding(.top, 8)
                         .id(turn.id)
                     }
                 }

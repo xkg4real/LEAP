@@ -5,6 +5,7 @@ import io.github.xkg4real.leap.assistant.PrivateInput
 import io.github.xkg4real.leap.assistant.SampleCharge
 import io.github.xkg4real.leap.assistant.won
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.automation.payeeMark
 import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
@@ -64,6 +65,8 @@ data class Expense(
     val custom get() = service == CUSTOM_SERVICE
     val title get() = if (label.isEmpty()) name else "$name · $label"
     val price get() = currency.format(amount)
+    /** 이름 앞에 보여 줄 그림. */
+    val mark get() = payeeMark(name, merchant)
     fun activeIn(month: YearMonth) = excludedFrom == null || month < excludedFrom
     val included get() = amount == 0L
     fun inTrial(today: Long) = trial && first != null && today < first

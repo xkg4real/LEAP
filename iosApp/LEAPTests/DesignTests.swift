@@ -23,9 +23,9 @@ struct DesignTests {
         }
     }
 
-    /// 첫 글자가 겹치는 서비스도 타일만 보고 구별할 수 있어야 한다.
-    @Test func serviceTilesAreAllDifferent() {
-        #expect(Set(Mark.initials.values).count == CancelService.all.count)
-        #expect(Mark.initials["netflix"] == "넷")
+    @Test func everyPayeePictureIsInTheApp() {
+        for name in Mark.pictures { #expect(UIImage(named: name) != nil, "\(name)") }
+        #expect(CancelService.all.first { $0.id == "netflix" }?.mark == "pay-video")
+        #expect(Icon(core: "income") == .salary && Icon(core: "bank") == .bank && Icon(core: "netflix") == nil)
     }
 }

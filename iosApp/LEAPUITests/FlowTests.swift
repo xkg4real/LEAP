@@ -33,6 +33,11 @@ final class FlowTests: XCTestCase {
         tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)), text, file, line)
     }
 
+    /// 같은 말로 끝나거나 그 말을 설명에 적은 다른 행이 있으면 이름의 첫머리로 고른다.
+    private func tap(rowStarting text: String, file: StaticString = #filePath, line: UInt = #line) {
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", text)), text, file, line)
+    }
+
     private func tap(_ matches: XCUIElementQuery, _ name: String, _ file: StaticString, _ line: UInt) {
         XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 8), "‘\(name)’ 단추가 없어요", file: file, line: line)
         // 아래에 붙인 단추 뒤에 있으면 사람처럼 화면을 밀어 올려 찾는다.
@@ -104,7 +109,7 @@ final class FlowTests: XCTestCase {
         // 고친 내용은 확인한 뒤에만 버린다.
         select("공간")
         tap(row: "정기지출")
-        tap(row: "이번 달 정기지출")
+        tap(rowStarting: "이번 달 정기지출")
         tap(row: "넷플릭스")
         type("0", into: "월 금액, 원")
         tap("취소")
@@ -159,14 +164,15 @@ final class FlowTests: XCTestCase {
         field.typeText("넷플릭스 해지 방법 알려줘")
         shot("flow-typing")
         tap("보내기")
+        // 예시의 해지 기록에 결제처가 있어 다시 고르지 않고 그 순서를 연다.
         tap("해지 방법 보기")
-        expect("어디에서 결제했나요?")
+        expect("해지 신청 기록하기")
         tap("닫기")
         tap("대화 지우기")
         expect("묻거나, 말로 기록하세요")
     }
 
-    /// 대화에서 결제처를 말했으면 그 순서를 바로 열고, 거기서 해지 기록으로 이어진다.
+    /// 결제처를 모르면 고르게 하고, 대화에서 말했으면 그 순서를 바로 연다. 거기서 해지 기록으로 이어진다.
     func testOpeningTheGuideOfAChannel() {
         launch("-empty", "-screen", "assistant")
         let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "묻거나")).firstMatch
@@ -174,9 +180,16 @@ final class FlowTests: XCTestCase {
         field.tap()
         field.typeText("챗GPT 해지하고 싶어")
         tap("보내기")
-        tap("App Store에서 결제했어")
         tap("해지 방법 보기")
+        expect("어디에서 결제했나요?")
+        tap("닫기")
+        tap("App Store에서 결제했어")
+        // 앞의 답에도 같은 단추가 남아 있어 새 답의 것을 누른다.
+        let latest = app.buttons.matching(identifier: "해지 방법 보기").element(boundBy: 1)
+        XCTAssertTrue(latest.waitForExistence(timeout: 8))
+        latest.tap()
         expect("해지 신청 기록하기")
+        shot("flow-guide")
     }
 
     /// 말한 내용은 확인을 눌러야 저장하고, 같은 자리에서 되돌린다.

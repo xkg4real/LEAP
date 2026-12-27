@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.xkg4real.leap.automation.payeeMark
 import io.github.xkg4real.leap.concept.*
 import io.github.xkg4real.leap.outside.LoggedRouter
 import io.github.xkg4real.leap.outside.OutsideAi
@@ -282,8 +283,8 @@ private fun ScenarioCard() {
         HeroAmount(SALARY)
         Gap(10)
         Rule()
-        LineItem("넷플릭스", value = won(NETFLIX), icon = "netflix")
-        LineItem("통신비", value = won(PHONE), icon = "mobile")
+        LineItem("넷플릭스", value = won(NETFLIX), icon = payeeMark("넷플릭스"))
+        LineItem("통신비", value = won(PHONE), icon = payeeMark("통신비"))
         Note("적금 30만 원과 CMA 이체 20만 원은 정기지출에서 제외해요.")
     }
 }

@@ -66,7 +66,7 @@ private fun FixedCosts(c: Concept) {
                 Gap(16)
                 Rule()
                 for (bill in bills) {
-                    LineItem(bill.title, bill.billNote(today), bill.price, bill.service) {
+                    LineItem(bill.title, bill.billNote(today), bill.price, bill.mark) {
                         c.open(Page.EXPENSE, bill.id)
                     }
                 }
@@ -109,7 +109,7 @@ private fun FixedCosts(c: Concept) {
         Section("납부 내역")
         Gap(8)
         for (bill in bills) {
-            LineItem(bill.title, bill.billNote(today, demo = true), bill.price, bill.service) {
+            LineItem(bill.title, bill.billNote(today, demo = true), bill.price, bill.mark) {
                 c.open(Page.BILL, bill.id)
             }
         }
@@ -138,7 +138,7 @@ private fun BillDetails(c: Concept) {
     }
     val today = LocalDate.ofEpochDay(c.state.today)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Mark(item.service)
+        Mark(item.mark)
         Gap(12)
         Title(item.title)
     }
@@ -357,7 +357,7 @@ private fun More(c: Concept) {
         // 문의할 때 알려 줄 수 있어야 한다.
         LineItem("버전", value = BuildConfig.VERSION_NAME)
         Gap(8)
-        // 이름과 머리글자만 써도 제휴로 보이지 않게 한다. 근거는 docs/logo-decision.md에 있다.
+        // 이름이나 허락받은 로고를 써도 제휴로 보이지 않게 한다. 근거는 docs/brand-services.md에 있다.
         Note("앱에 나오는 서비스 이름과 상표는 각 회사의 것이에요. LEAP은 이 회사들과 제휴하지 않았어요.")
     }
 }

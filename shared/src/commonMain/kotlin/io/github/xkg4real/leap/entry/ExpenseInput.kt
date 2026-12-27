@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.entry
 
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.automation.payeeMark
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.MAX_NAME
 import io.github.xkg4real.leap.concept.MAX_PRICE
@@ -11,7 +12,9 @@ import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.newId
 import io.github.xkg4real.leap.followup.subscriptionServices
 
-data class ExpenseOption(val service: String, val name: String, val fixed: Boolean = false)
+data class ExpenseOption(val service: String, val name: String, val fixed: Boolean = false) {
+    val mark get() = payeeMark(name)
+}
 
 /** 직접 적지 않고 고를 수 있는 정기지출. */
 val expenseOptions = subscriptionServices.map { ExpenseOption(it.id, it.name) } + listOf(
@@ -46,6 +49,8 @@ class ExpenseInput(
     /** 같은 서비스를 이미 등록했다. 다른 계정이라면 구분할 이름이 필요하다. */
     val sameService = !custom && others.any { it.service == service }
     val title = (if (custom) name.trim() else option?.name ?: existing?.name).orEmpty()
+    /** 이름 앞에 보여 줄 그림. 항목을 고르기 전에는 아이콘을 쓴다. */
+    val mark = if (service.isEmpty()) "receipt" else payeeMark(title, existing?.merchant.orEmpty())
     private val tag = label.trim()
     val fullTitle = if (tag.isEmpty()) title else "$title · $tag"
     val nameProblem = when {

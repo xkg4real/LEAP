@@ -66,6 +66,9 @@ class OutlookTest {
         assertTrue("345,000원" in idea.reason && "12월 21일부터" in idea.reason, idea.reason)
         assertNull(state(*items, bill("월세", 1_500_000, 2)).idea("week"))
         assertNull(state(items[0], items[1]).idea("week"))
+        // 날짜가 있는 제안과 없는 제안이 같은 순위여도 순서를 정할 수 있다.
+        val both = state(*items, Expense("chatgpt", "ChatGPT", 29_000, 1), Expense("claude", "Claude", 27_000, 2)).ideas().map { it.id }
+        assertTrue(both.containsAll(listOf("week", "using")), "$both")
         // 현금이 모자란다고 말할 때는 같은 이야기를 두 번 하지 않는다.
         val short = state(*items, held = listOf(cash(10_000)))
         assertNotNull(short.idea("cash"))

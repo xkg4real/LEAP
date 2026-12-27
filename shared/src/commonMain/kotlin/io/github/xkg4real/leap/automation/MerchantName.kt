@@ -50,46 +50,53 @@ internal object MerchantName {
         "쿠페이(?:머니)?|트래블월렛|트래블로그|트래블러스|제로페이|차이|핀크|토스|카카오뱅크|케이뱅크|토스뱅크|카카오톡)"
     private const val COUNTRY = "(?:미국|일본|중국|영국|프랑스|독일|스페인|이탈리아|네덜란드|아일랜드|스위스|캐나다|호주|싱가포르|홍콩|대만|베트남|태국|필리핀|USA?|JPN?|GBR?|FRA?|DEU?|IRL|SGP?)"
 
-    private val noise: List<Pair<Regex, Char>> = listOf(
-        "(?:WEB|웹|국제|국외) ?발신" to KNOWN,
-        "$LEFT(?:$STATUS ?){1,6}[:：]" to STATE,
-        "(?:무이자 ?)?(?:할부 ?)?(?<![0-9])[0-9]{1,2} ?개월(?: ?(?:무이자 ?)?할부)?(?![가-힣])" to STATE,
-        "(?:승인|거래|주문|카드|계좌|결제|예약|관리|회원|고객)번호 ?[:：]? ?[A-Z0-9*.-]+" to KNOWN,
-        "$LEFT(?:$ISSUER(?:카드|은행|뱅크)?|카드|체크|신용)(?: ?체크(?:카드)?| ?신용(?:카드)?)? ?$CARD_NUMBER" to CARD,
+    /** [needs]는 이 규칙에 맞는 글이면 꼭 하나는 들어 있는 글자. 하나도 없으면 정규식을 돌리지 않아 긴 글도 빨리 읽는다. */
+    private class Noise(pattern: String, private val mark: Char, private val needs: String = "") {
+        private val regex = Regex(pattern)
+        fun erase(text: String): String = if (needs.isEmpty() || text.any { it in needs }) regex.replace(text, mark.toString()) else text
+    }
+    private const val DIGITS = "0123456789"
+
+    private val noise = listOf(
+        Noise("(?:WEB|웹|국제|국외) ?발신", KNOWN),
+        Noise("$LEFT(?:$STATUS ?){1,6}[:：]", STATE, ":："),
+        Noise("(?:무이자 ?)?(?:할부 ?)?(?<![0-9])[0-9]{1,2} ?개월(?: ?(?:무이자 ?)?할부)?(?![가-힣])", STATE),
+        Noise("(?:승인|거래|주문|카드|계좌|결제|예약|관리|회원|고객)번호 ?[:：]? ?[A-Z0-9*.-]+", KNOWN),
+        Noise("$LEFT(?:$ISSUER(?:카드|은행|뱅크)?|카드|체크|신용)(?: ?체크(?:카드)?| ?신용(?:카드)?)? ?$CARD_NUMBER", CARD),
         // "NH올바른카드", "KB국민 톡톡(1907)", "하나카드 1Q DAILY+(9*9*)"처럼 상품 이름이 카드 번호 앞에 온다.
-        "$LEFT$ISSUER(?:카드|은행|뱅크)? ?[가-힣A-Z0-9 +:&.]{1,18}? ?(?:\\([0-9*]{3,9}\\)|(?<=[ 가-힣A-Z])[0-9][*][0-9][*])" to CARD,
-        "$START[^$EDGE]{0,12}(?:체크카드|신용카드) ?\\([0-9*]{3,5}\\)" to CARD,
-        "$START(?:$APP|$ISSUER)(?= (?:$STATUS)| ?[,$EDGE]| ?$)" to CARD,
+        Noise("$LEFT$ISSUER(?:카드|은행|뱅크)? ?[가-힣A-Z0-9 +:&.]{1,18}? ?(?:\\([0-9*]{3,9}\\)|(?<=[ 가-힣A-Z])[0-9][*][0-9][*])", CARD, "(*"),
+        Noise("$START[^$EDGE]{0,12}(?:체크카드|신용카드) ?\\([0-9*]{3,5}\\)", CARD, "("),
+        Noise("$START(?:$APP|$ISSUER)(?= (?:$STATUS)| ?[,$EDGE]| ?$)", CARD),
         // 알림 제목으로 오는 은행 앱 이름. "KB스타알림", "NH스마트알림"
-        "$START$ISSUER ?[가-힣A-Z]{0,6}(?:알림|알리미|뱅킹)(?= ?[$EDGE]| ?$)" to CARD,
-        "$LEFT$ISSUER ?(?:[가-힣]{0,3} ?체크카드|신용카드|카드|CARD|은행|뱅크|뱅킹|BANK|체크)(?:(?![가-힣A-Z0-9])|(?=승인|취소|결제|사용))" to CARD,
-        "$LEFT(?:VISA|MASTERCARD|MASTER|AMEX|JCB|UNIONPAY)?(?: ?[•·]{2,4} ?[0-9]{4})(?:\\(으\\)로)?" to CARD,
-        "$LEFT(?:VISA|MASTERCARD|AMEX|UNIONPAY)(?![가-힣A-Z0-9])" to CARD,
+        Noise("$START$ISSUER ?[가-힣A-Z]{0,6}(?:알림|알리미|뱅킹)(?= ?[$EDGE]| ?$)", CARD),
+        Noise("$LEFT$ISSUER ?(?:[가-힣]{0,3} ?체크카드|신용카드|카드|CARD|은행|뱅크|뱅킹|BANK|체크)(?:(?![가-힣A-Z0-9])|(?=승인|취소|결제|사용))", CARD),
+        Noise("$LEFT(?:VISA|MASTERCARD|MASTER|AMEX|JCB|UNIONPAY)?(?: ?[•·]{2,4} ?[0-9]{4})(?:\\(으\\)로)?", CARD, "•·"),
+        Noise("$LEFT(?:VISA|MASTERCARD|AMEX|UNIONPAY)(?![가-힣A-Z0-9])", CARD),
         // "현대카드MX"처럼 상품 이름이 카드 이름에 붙는다.
-        "$LEFT$ISSUER(?:카드|체크|뱅크)[A-Z][A-Z0-9]{0,8}(?![가-힣A-Z0-9])" to CARD,
-        "$LEFT[가-힣A-Z]{1,8}체크(?:카드)?(?:(?![가-힣A-Z0-9])|(?=승인|취소))" to CARD,
-        "$LEFT[0-9*-]{2,}[*][0-9*-]*" to KNOWN,
-        maskedPerson.pattern + "(?: ?\\([0-9*]{3,9}\\))?" to KNOWN,
-        "$LEFT[가-힣]{2,4} ?님(?:의|께서|께|이)?(?![가-힣])" to KNOWN,
-        "$LEFT(?:고객|회원)님?(?:의|께서)?(?![가-힣])" to KNOWN,
+        Noise("$LEFT$ISSUER(?:카드|체크|뱅크)[A-Z][A-Z0-9]{0,8}(?![가-힣A-Z0-9])", CARD),
+        Noise("$LEFT[가-힣A-Z]{1,8}체크(?:카드)?(?:(?![가-힣A-Z0-9])|(?=승인|취소))", CARD),
+        Noise("$LEFT[0-9*-]{2,}[*][0-9*-]*", KNOWN, "*"),
+        Noise(maskedPerson.pattern + "(?: ?\\([0-9*]{3,9}\\))?", KNOWN, "*○●〇"),
+        Noise("$LEFT[가-힣]{2,4} ?님(?:의|께서|께|이)?(?![가-힣])", KNOWN, "님"),
+        Noise("$LEFT(?:고객|회원)님?(?:의|께서)?(?![가-힣])", KNOWN),
         // 뜻을 모르는 항목은 줄째 지운다. 상품명이나 예금주를 결제처로 쓰지 않는다.
-        "$START[가-힣 ]{1,10} ?[:：][^$EDGE]*" to KNOWN,
-        "(?:이용)? ?문의[^\\n]*" to KNOWN,
-        "\\([^()\\n]{0,60}(?:수 있음|기준|참고)[^()\\n]{0,60}\\)" to KNOWN,
-        "\\($COUNTRY\\)" to KNOWN,
-        "\\(?(?<![0-9])[0-9]{2,4}-[0-9]{3,4}(?:-[0-9]{4})?\\)?" to KNOWN,
-        "(?:[가-힣]{0,4}(?:일시|시각|일자|날짜|시간) ?)?$DATE" to KNOWN,
-        TIME to KNOWN,
-        "(?:(?:총|이번 ?달|당월|(?:출금|결제|거래|이용|사용) ?후) ?)?(?:누적|누계|잔액|잔고|한도)(?:액|금액|이용금액|사용액|은)? ?[:：]? ?$MONEY" to KNOWN,
-        "(?:\\(?[가-힣]{0,6} ?금액\\)? ?[:：]? ?)?$MONEY(?:이|을|를)?" to PAID,
+        Noise("$START[가-힣 ]{1,10} ?[:：][^$EDGE]*", KNOWN, ":："),
+        Noise("(?:이용)? ?문의[^\\n]*", KNOWN),
+        Noise("\\([^()\\n]{0,60}(?:수 있음|기준|참고)[^()\\n]{0,60}\\)", KNOWN, "("),
+        Noise("\\($COUNTRY\\)", KNOWN, "("),
+        Noise("\\(?(?<![0-9])[0-9]{2,4}-[0-9]{3,4}(?:-[0-9]{4})?\\)?", KNOWN, "-"),
+        Noise("(?:[가-힣]{0,4}(?:일시|시각|일자|날짜|시간) ?)?$DATE", KNOWN, DIGITS),
+        Noise(TIME, KNOWN, DIGITS),
+        Noise("(?:(?:총|이번 ?달|당월|(?:출금|결제|거래|이용|사용) ?후) ?)?(?:누적|누계|잔액|잔고|한도)(?:액|금액|이용금액|사용액|은)? ?[:：]? ?$MONEY", KNOWN, DIGITS),
+        Noise("(?:\\(?[가-힣]{0,6} ?금액\\)? ?[:：]? ?)?$MONEY(?:이|을|를)?", PAID, DIGITS),
         // "토스머니로 결제했어요", "외화통장에서 결제", "카카오페이머니로 환불되었습니다"
-        "$LEFT[가-힣A-Z]{0,8} ?(?:카드|머니|페이|포인트|계좌|통장)(?:으로|로|에서) ?(?:$VERB|결제|사용|환불)(?![가-힣])" to STATE,
-        "$LEFT[가-힣A-Z]{0,8}(?:카드|머니|페이)로(?![가-힣A-Z0-9])" to KNOWN,
-        "$LEFT[가-힣]{0,8}(?:통장|계좌)(?: ?\\([0-9*]{3,9}\\))?(?![가-힣A-Z0-9])" to KNOWN,
-        "$LEFT(?:승인|결제|구매|주문)(?:이|가)? ?취소되어" to STATE,
-        "$LEFT(?:$VERB|돌려 ?(?:받았|드렸)(?:어요|습니다)[.!~]*)" to STATE,
-        "$LEFT(?:$STATUS ?){1,12}(?![가-힣A-Z])" to STATE,
-    ).map { (pattern, mark) -> Regex(pattern) to mark }
+        Noise("$LEFT[가-힣A-Z]{0,8} ?(?:카드|머니|페이|포인트|계좌|통장)(?:으로|로|에서) ?(?:$VERB|결제|사용|환불)(?![가-힣])", STATE),
+        Noise("$LEFT[가-힣A-Z]{0,8}(?:카드|머니|페이)로(?![가-힣A-Z0-9])", KNOWN),
+        Noise("$LEFT[가-힣]{0,8}(?:통장|계좌)(?: ?\\([0-9*]{3,9}\\))?(?![가-힣A-Z0-9])", KNOWN),
+        Noise("$LEFT(?:승인|결제|구매|주문)(?:이|가)? ?취소되어", STATE),
+        Noise("$LEFT(?:$VERB|돌려 ?(?:받았|드렸)(?:어요|습니다)[.!~]*)", STATE),
+        Noise("$LEFT(?:$STATUS ?){1,12}(?![가-힣A-Z])", STATE),
+    )
 
     // 항목 이름이 두 개인 "가맹점명/금액: 새봄카페/4,500원"도 있다.
     private const val SHOP_LABEL = "(?:(?:이용|승인|취소|사용|결제) ?)?(?:가맹점명?|상점명?|상호명?|가게명|업체명|매장명|교환처|사용처|이용처|결제처|구매처|판매처|판매자명?|(?:판매자 ?)?스토어)"
@@ -101,7 +108,8 @@ internal object MerchantName {
     private val endField = Regex("""[\n\r|,;/]| +(?:승인|취소|해외|일시불|결제|잔액|누적|금액|[₩￦]|$MONEY|(?:KRW|USD|EUR|JPY|CNY|GBP)(?![A-Z]))""")
     // "버거킹 신도림점에서 11,700원 결제했어요", "마켓컬리에서 결제하신 38,640원이 정상 승인되었습니다", "새봄카페에서 KB국민카드로 4,500원을 결제"
     private val paidAt = Regex("""(?:^|\n|\] ?)([^\n\]]{2,40}?)에서 (?:결제하신 |[가-힣A-Z ]{0,10}(?:카드|머니|페이|체크)로 )?(?:$MONEY(?:을|를|이)?|결제한 금액을)(?= |\n|$)""")
-    private val sentence = Regex("(?:니다|어요|해요|세요|예요|에요|네요|군요)[.!~]*$")
+    private val endings = listOf("니다", "어요", "해요", "세요", "예요", "에요", "네요", "군요")
+    private val sentence = Regex("(?:${endings.joinToString("|")})[.!~]*$")
     // 결제처를 말하지 않는 인사와 안내. 지워도 뜻이 달라지지 않는다.
     private val courtesy = Regex("(?:감사합니다|감사해요|바랍니다|확인하세요|확인해 ?(?:주세요|보세요)|문의하세요|알려 ?드려요|알려 ?드립니다|알려드릴게요)[.!~]*$")
     private val afterTime = Regex("""(?<![0-9])[0-9]{1,2}/[0-9]{1,2}[ \n]+[0-9]{1,2}:[0-9]{2}[ \n]+""")
@@ -197,7 +205,7 @@ internal object MerchantName {
     private class Part(val text: String, val afterCard: Boolean, val beforeAmount: Boolean, val beforeState: Boolean)
 
     private fun mark(text: String): String =
-        noise.fold(separator.replace(bracket.replace(tidy(text)) { "$KNOWN${it.groupValues[1]}$KNOWN" }, KNOWN.toString())) { value, (pattern, mark) -> pattern.replace(value, mark.toString()) }
+        noise.fold(separator.replace(bracket.replace(tidy(text)) { "$KNOWN${it.groupValues[1]}$KNOWN" }, KNOWN.toString())) { value, rule -> rule.erase(value) }
 
     /** 아는 요소 사이에 남은 글. 카드 상품이나 앱 이름, 뜻 없는 말, 숫자뿐인 조각은 뺀다. */
     private fun parts(text: String): List<Part> {
@@ -220,7 +228,7 @@ internal object MerchantName {
     private fun leftover(text: String): List<String>? {
         val lines = sentenceEnd.replace(text, "\n").split('\n').map { it.trim() }.filterNot { courtesy.containsMatchIn(it) }
         // 문장에서는 어디까지가 이름인지 알 수 없다. 끝난 결제를 말하는 서술어를 지워도 문장이 남으면 포기한다.
-        if (lines.any { sentence.containsMatchIn(mark(it).trimEnd(' ', '.', PAID, KNOWN, CARD)) }) return null
+        if (lines.any { line -> endings.any { it in line } && sentence.containsMatchIn(mark(line).trimEnd(' ', '.', PAID, KNOWN, CARD)) }) return null
         val all = parts(lines.joinToString("\n"))
         // "현대카드 BOUTIQUE"의 영문은 카드 상품일 수 있다. 바로 뒤에 금액이 오면 상점으로 본다.
         // "신한 미스터라이프"나 "현대카드 제로 승인"처럼 카드사 이름에 이어지면 업종이 드러나는 말만 상점으로 본다.

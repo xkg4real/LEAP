@@ -160,7 +160,7 @@ class AssistantTest {
         val next = manual.answer("다음 결제는 언제야?")
         assertEquals("12월 남은 결제 예정 54,000원", next.title)
         assertEquals("오늘부터 말일까지\n20일  보험료 · 15,000원\n22일  전기요금 · 30,000원\n25일  Claude · 9,000원", next.detail)
-        assertEquals("12월 구독료 예정 9,000원", manual.answer("클로드 구독료는 얼마야?").title)
+        assertEquals("12월 Claude 구독료 예정 9,000원", manual.answer("클로드 구독료는 얼마야?").title)
     }
 
     @Test fun manualScheduleDoesNotInferDebitsOrUsageFromDates() {
@@ -236,7 +236,7 @@ class AssistantTest {
         val live = Assistant(listOf(charged), today, charges, demo = false)
         assertEquals("12월 정기지출 예정 22,500원", live.answer("이번 달 정기지출 합계").title)
         assertEquals("12월 구독료 예정 22,500원", live.answer("전체 구독료 합계").title)
-        assertEquals("12월 구독료 예정 13,500원", live.answer("넷플릭스 구독료 얼마야?").title)
+        assertEquals("12월 넷플릭스 구독료 예정 13,500원", live.answer("넷플릭스 구독료 얼마야?").title)
         assertTrue(live.answer("유튜브 구독료 얼마야?").title.contains("등록한 YouTube Premium 일정이 없어요"))
         for (question in listOf(
             "가상상점 구독료 얼마야?", "넷플릭스랑 티빙 구독료 얼마야?", "Disney Store 구독료 얼마야?", "구독료 얼마야 쿠팡",
@@ -251,7 +251,7 @@ class AssistantTest {
         assertTrue(live.answer("가상상점 구독료 얼마야?").title.contains("대상"))
         assertTrue(live.answer("티빙 구독료 얼마야?").title.contains("등록한 티빙 일정이 없어요"))
         val more = Assistant(emptyList(), today, charges + SampleCharge("disney", "디즈니+", 9900, 2, false, 9900), demo = false)
-        assertEquals("12월 구독료 예정 9,900원", more.answer("Disney+ 구독료 얼마야?").title)
+        assertEquals("12월 디즈니+ 구독료 예정 9,900원", more.answer("Disney+ 구독료 얼마야?").title)
         // 지난달 금액은 저장한 결제 알림에서만 답한다. 등록한 이번 달 금액으로 대신하지 않는다.
         for (question in listOf("지난달 정기지출 합계", "11월 구독료 얼마야?")) {
             val result = live.answer(question)
@@ -278,7 +278,7 @@ class AssistantTest {
         val items = listOf(SampleCharge("disney", "디즈니+", 9_900, 25, false, 9_900), SampleCharge("mobile", "통신비", 42_000, 26, true, 42_000))
         fun ask(text: String) = Assistant(emptyList(), LocalDate.of(2026, 12, 20).toEpochDay(), items, demo = false).respond(text, null).reply
         for (text in listOf("디즈니플러스 요금 알려줘", "디즈니플러스 가격이 얼마야", "디즈니플러스 한 달에 얼마야", "디즈니플러스 요금 얼마야?")) {
-            assertEquals("12월 구독료 예정 9,900원", ask(text).title, text)
+            assertEquals("12월 디즈니+ 구독료 예정 9,900원", ask(text).title, text)
         }
         for (text in listOf("통신비 요금 얼마야", "통신비 한 달에 얼마야")) assertEquals("12월 통신비 예정 42,000원", ask(text).title, text)
         for (text in listOf("통신비 줄이려면 어떻게 해야 해", "통신비 절약하고 싶어", "통신비 낮추는 방법")) {

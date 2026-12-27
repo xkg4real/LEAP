@@ -40,6 +40,8 @@ private val slips = listOf(listOf(0, 2), listOf(4, 6), listOf(8, 12), listOf(13,
 internal fun Assistant.fullNames(said: String): String = samples.orEmpty().map { it.name }.distinct()
     .filter { name -> name.length >= 3 && name.last() in "장비료" && name.all { it in '가'..'힣' } && name !in said }
     .groupBy { it.dropLast(1) }.filterValues { it.size == 1 }.entries.fold(signedUp.replace(said, "등록한")) { text, (short, full) ->
+        // "헬스 회비"와 "헬스비"는 헬스장에 내는 돈이다. "보험 요금"처럼 다른 것일 수 있는 말은 그대로 둔다.
+        if (full.single().endsWith("장")) Regex("(?<![가-힣])$short\\s*(회비|이용료|이용권|회원권|비용|요금|비)(?=(은|는|이|가|도|를|을|랑|이랑|하고|만)?(\\s|[?.!,]|$))").replace(text) { "${full.single()} 회비" }.let { if (it != text) return@fold it }
         Regex("(?<![가-힣])$short(?=(은|는|이|가|도|를|을|랑|이랑|하고|만)?(\\s|[?.!,]|$))(?!\\s*(요금|회비|비|료|값|월세|적금|대출|목표|통장|카드|자금))").replace(text) { full.single() }
     }
 

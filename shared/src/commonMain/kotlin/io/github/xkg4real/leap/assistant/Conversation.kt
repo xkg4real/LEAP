@@ -35,9 +35,16 @@ sealed class Topic(val label: String, vararg val suggestions: String) {
         is About.Held -> arrayOf(ASSET_QUESTION, MATURITY_QUESTION)
         About.Spent -> arrayOf(TOP_QUESTION, COMPARE_QUESTION)
     })
+    /**
+     * [topic]에 무엇을 물었는지([ask]), 어느 묶음에서 몇 번째를 골랐는지([among], [nth], [low]), 앞에서 차례로 말한 항목([with])을 더해 기억한다.
+     * "헬스장은?"은 앞에서 물은 것을, "제일 싼 건?"은 그 묶음을, "둘이 합쳐서"는 차례로 말한 항목을 잇는다. 화면에서는 [topic]과 같다.
+     */
+    @ConsistentCopyVisibility
+    data class Kept internal constructor(val topic: Topic, internal val ask: Ask, internal val among: About.Charges? = null, internal val with: List<About> = emptyList(), internal val nth: Int = 1, internal val low: Boolean = false, internal val sum: Boolean = false) :
+        Topic(topic.label, *topic.suggestions)
 }
 
-private val prefix = Regex("^(그럼|그러면|그런데|그중에서|그중)?(그거|그것|그건|이거|이건|그서비스|그구독)?[은는의]?")
+private val prefix = Regex("^(?:(?:아|어|음|오|흠|엥|아니)(?=그럼|그러면|그런데|근데))?(그럼|그러면|그런데|근데|그중에서|그중)?(그거|그것|그건|이거|이건|그서비스|그구독)?[은는의]?")
 private val amount = Regex("(월|매달|한달|이번달)?((금액|비용|요금|납입액|예정액)[은는이가]?)?얼마(야|죠|지|예요|인가요)?")
 private val whenDue = Regex("((다음)?(결제일|결제|납입일|날짜|일정)[은는이]?)?(언제(야|지|예요|인가요)?|며칠(이야|이지)?)")
 private val how = Regex("왜|왜그래|계산(식|근거|방법)[은는을]?(알려줘|보여줘)?|어떻게계산(해|했어|했지|했나요|한거야|된거야)")
@@ -95,7 +102,7 @@ private fun resolve(text: String, previous: Topic?): String? {
             amount.matches(rest) || rest in setOf("전부얼마야", "다합치면", "다합치면얼마야", "대출빼면") -> ASSET_QUESTION
             else -> null
         }
-        is Topic.Stopping, is Topic.Talk, is Topic.Looked, is Topic.Lost, Topic.Recorded -> null
+        is Topic.Stopping, is Topic.Talk, is Topic.Looked, is Topic.Lost, is Topic.Kept, Topic.Recorded -> null
         is Topic.Bank -> when {
             amount.matches(rest) || whenDue.matches(rest) || rest in setOf("납입일은", "일정은", "금액은") -> previous.kind.prompt
             else -> null
@@ -147,6 +154,51 @@ private val undoRequest = Regex("(방금)?(기록|저장)?(한거|거)?(되돌�
 fun holdsSecret(asked: String, topic: Topic?) = mayHoldSecret(asked, (topic as? Topic.Talk)?.slot == Slot.AMOUNT)
 
 fun Assistant.respond(asked: String, previous: Topic?, reading: Boolean = false): ConversationReply {
+    val kept = previous as? Topic.Kept
+    val calm = asked.replaceFirst(exclaimed, "")
+    // "아이고 이번 달도 거지네"처럼 감탄사까지 읽어야 뜻이 서는 말은 온 문장으로 다시 읽는다.
+    val reply = replied(calm, kept?.topic ?: previous, kept, reading).let { if (calm != asked && !it.reply.understood) replied(asked, kept?.topic ?: previous, kept, reading) else it }
+    return if (reading) reply else reply.copy(topic = kept(asked, previous, reply.topic))
+}
+
+/** 문장 앞의 감탄사. 갈래가 정해져 있어 모두 적는다. 이름이나 묻는 말로 읽지 않는다. */
+private val exclaimed = Regex("^\\s*(워매|오메|옴마|어머나?|어머머|아이고|아이구|아이코|에고|에구|에휴|어휴|하이고|세상에|맙소사|우와|어우|아우|어이구|허걱|헐|헉|아놔|젠장|아차|아참|참나|거참)[.,!~ㅋㅎㅠㅜ]*\\s+(?=\\S)")
+
+/** [topic]에 무엇을 물었는지와 앞에서 말한 항목을 더한다. 기억할 것이 없으면 [topic] 그대로다. */
+private fun Assistant.kept(asked: String, previous: Topic?, topic: Topic?): Topic? {
+    val fresh = topic as? Topic.Kept
+    val plain = fresh?.topic ?: topic
+    if (fresh?.sum == true) return topic
+    // "고정비 얼마야", "구독은?" 다음의 "다 합치면"이나 두 가게를 차례로 물은 뒤의 "둘이 합치면"도 앞에서 말한 것을 더한다.
+    paired(asked, previous, plain)?.let { return it }
+    if (plain !is Topic.Service && plain !is Topic.Bill && plain !is Topic.Looked) return topic
+    val on = focus(plain)?.about as? About.Charges ?: return topic
+    val old = previous as? Topic.Kept
+    val before = focus(previous)?.about as? About.Charges
+    // 앞에서 말한 항목은 하나씩 따로 말했을 때만 잇는다. 합친 답이나 묶음을 물은 뒤에는 새로 센다.
+    val with = if (before == null || before.group || on.group || on.ids.size > 1 && charges(on.ids).map { it.service }.distinct().size > 1) emptyList()
+        else (old?.with.orEmpty().filterIsInstance<About.Charges>().filterNot { it.group } + before).filter { item -> item.ids.none { it in on.ids } }.takeLast(4)
+    val ask = fresh?.ask ?: asksOnly(asked) ?: old?.ask?.takeIf { before != null && IntentModel.compactQuery(asked).length <= 14 } ?: Ask.AMOUNT
+    val among = fresh?.among ?: old?.among?.takeIf { on.ids.all { id -> id in it.ids } && !on.group }
+    if (on.group || plain is Topic.Looked && with.isEmpty() && among == null || with.isEmpty() && among == null && ask == Ask.AMOUNT) return topic
+    return Topic.Kept(plain, ask, among, with, fresh?.nth ?: old?.nth?.takeIf { among != null } ?: 1, fresh?.low ?: (among != null && old?.low == true))
+}
+
+private fun Assistant.paired(asked: String, previous: Topic?, topic: Topic?): Topic? {
+    val here = focus(topic) ?: return null
+    val on = here.about
+    val old = focus(previous) ?: return null
+    val before = old.about
+    val shops = on is About.Shop && before is About.Shop && here.last == old.last
+    // 구독과 고정비처럼 묶음이 끼어 있어도 겹치는 항목이 없으면 더할 수 있다.
+    val bills = on is About.Charges && before is About.Charges && (on.group || before.group) && on.title != before.title
+    if (!shops && !bills) return null
+    val with = ((previous as? Topic.Kept)?.with.orEmpty() + before).filter { it.title != on.title && (if (on is About.Charges) it is About.Charges && it.ids.none { id -> id in on.ids } else it is About.Shop) }.distinctBy { it.title }.takeLast(4)
+    if (with.isEmpty()) return null
+    return Topic.Kept(topic!!, asksOnly(asked) ?: here.ask, with = with)
+}
+
+private fun Assistant.replied(asked: String, previous: Topic?, kept: Topic.Kept?, reading: Boolean): ConversationReply {
     val talk = previous as? Topic.Talk
     if (asked.length > IntentModel.MAX_LENGTH || holdsSecret(asked, previous)) {
         return ConversationReply(answer(asked), null)
@@ -169,7 +221,7 @@ fun Assistant.respond(asked: String, previous: Topic?, reading: Boolean = false)
     val said = if (reading) asked else fullNames(repaired(asked))
     if (previous !is Topic.Stopping && (said == asked || asked.money().isNotEmpty() || asking.containsMatchIn(asked) || !asking.containsMatchIn(said)))
         dictation.hear(asked, (previous as? Topic.Service)?.label ?: (previous as? Topic.Bill)?.name)?.let { return it }
-    val plain = understand(said, previous, reading)
+    val plain = understand(said, kept ?: previous, reading)
     val reply = if (reading) plain.answer else meant(asked, said, previous, plain)
     // 결제 알림을 읽지 않는 앱에서는 결제한 돈을 이어서 묻게 하지 않는다.
     return if (access == DetectionAccess.NONE && (reply.topic as? Topic.Looked)?.focus?.about == About.Spent) reply.copy(topic = null) else reply
@@ -186,6 +238,8 @@ internal enum class Step(
     GREET(null), AGAIN(null),
     /** "그럼 얼마야?"처럼 앞에서 말한 것을 정해진 말로 이어 물었다. */
     FOLLOW(null),
+    /** 기간, 견주기, 순위처럼 셈이 하나로 정해지는 말. 모델에는 이 뜻이 없다. */
+    PRECISE(null),
     COUNT(FIRM), GOAL(FIRM), EXACT(FIRM), TALK(FIRM), OTHERS(SURE),
     LOOK(HALF), CANCEL(HALF), ADVICE(HALF), PERIOD(HALF), CLOSE(HALF), OFF(HALF),
     /** 모르는 낱말을 이름으로 의심했거나 어림잡았거나 못 알아들은 말. */
@@ -202,7 +256,9 @@ private const val CLEAR = 0.9
 internal class Answered(val answer: ConversationReply, val step: Step)
 
 /** 묻는 말에 규칙으로 답한다. [asked]는 오타를 바로잡은 말이라 여기서는 기록을 만들지 않는다. */
-internal fun Assistant.understand(asked: String, before: Topic?, reading: Boolean): Answered {
+internal fun Assistant.understand(asked: String, last: Topic?, reading: Boolean): Answered {
+    val kept = last as? Topic.Kept
+    val before = kept?.topic ?: last
     val question = everyday(asked)
     val text = IntentModel.compactQuery(question)
     fun ConversationReply.by(step: Step) = Answered(this, step)
@@ -210,6 +266,7 @@ internal fun Assistant.understand(asked: String, before: Topic?, reading: Boolea
     val previous = before.takeUnless { upcoming.containsMatchIn(text) && (focus(it)?.about as? About.Charges)?.let { about -> charges(about.ids).map { item -> item.service to item.name }.distinct().size } != 1 }
     if (!reading) {
         greeted(text)?.let { return it.by(Step.GREET) }
+        precise(asked, if (previous == null) null else last)?.let { return it.by(Step.PRECISE) }
         counted(asked, previous)?.let { return it.by(if (it.reply.understood) Step.COUNT else Step.UNCOUNTED) }
     }
     cancelReply(asked, previous)?.let { return it.by(if (it.guessedStop) Step.UNGUIDED else Step.CANCEL) }
@@ -224,7 +281,7 @@ internal fun Assistant.understand(asked: String, before: Topic?, reading: Boolea
     // 물은 말을 고쳐 읽지 않았고 정해진 형식에도 맞지 않으면 대상과 물은 것을 나눠 읽는다.
     if (!reading && resolved == question && (!known || picksOne(asked))) {
         othersReply(asked)?.let { return it.by(Step.OTHERS) }
-        look(asked, previous)?.let { return it.unlessSame(asked).by(Step.LOOK) }
+        look(asked, if (previous == null) null else last)?.let { return it.unlessSame(asked).by(Step.LOOK) }
         offPeriod(asked)?.let { return it.by(Step.PERIOD) }
     }
     val reply = answer(resolved)

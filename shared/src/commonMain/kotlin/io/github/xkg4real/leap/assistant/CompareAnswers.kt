@@ -179,8 +179,10 @@ internal fun compareReply(
     val basis = "저장한 결제 알림만 더하고 취소는 뺐어요. 실제 청구액은 명세서에서 확인해 주세요."
     val since = if (report.partial) "저장된 알림은 ${date(report.since!!.toEpochDay())}부터 있어요. 그 전 결제는 빠져 있을 수 있어요.\n" else ""
     if (report.current.count == 0 && report.previous.count == 0) return access.settingsPrompt() ?: Reply(
-        if (asked is Comparison.Previous || asked is Comparison.PreviousItem) "지난달 결제 알림이 없어요" else "비교할 결제 알림이 없어요",
-        "이번 달과 지난달에 저장된 결제 알림이 없어요. 등록한 예정 금액은 ‘이번 달 정기지출 합계’로 물어보세요.", AssistantLink.Insights)
+        if (asked is Comparison.Previous || asked is Comparison.PreviousItem) "지난달 결제 알림이 없어요"
+        // "이번 달 얼마 썼어"는 견주어 달라는 말이 아니다.
+        else if (asked == Comparison.Categories || asked == Comparison.Places) "저장한 결제 알림이 아직 없어요" else "비교할 결제 알림이 없어요",
+        (if (asked == Comparison.Categories || asked == Comparison.Places) "결제 알림을 받으면 쓴 돈을 더해 드려요. " else "이번 달과 지난달에 저장된 결제 알림이 없어요. ") + "등록한 예정 금액은 ‘이번 달 정기지출 합계’로 물어보세요.", AssistantLink.Insights)
     return when (asked) {
         is Comparison.Item -> itemReply(asked.name, report, charges, stopped, since + basis)
         is Comparison.Months -> monthsReply(asked.kinds, report, stopped, since + basis)

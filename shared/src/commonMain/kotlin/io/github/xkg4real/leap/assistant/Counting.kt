@@ -142,7 +142,7 @@ internal fun Assistant.stops(said: String): ConversationReply {
     val id = dictation.servicesIn(said).singleOrNull()
     val found = records.filter { id == null || it.serviceId == id }.sortedByDescending { it.requestedDay }
     if (found.isEmpty()) return ConversationReply(Reply(if (id == null) "해지했다고 적은 구독은 아직 없어요" else "${subscriptionServices.first { it.id == id }.name} 해지 기록은 아직 없어요",
-        "‘넷플릭스 해지 신청했어’처럼 말하면 적어 두고, 다음 결제일에 또 나갔는지 확인할 날을 알려드려요.", AssistantLink.Services), null)
+        "‘${subscriptionServices.firstOrNull { it.id == id }?.name ?: "넷플릭스"} 해지 신청했어’처럼 말하면 적어 두고, 다음 결제일에 또 나갔는지 확인할 날을 알려드려요.", AssistantLink.Services), null)
     return ConversationReply(Reply("해지했다고 적은 구독은 ${found.size}개예요", found.take(5).joinToString("\n") { "${it.service.name} · ${date(it.requestedDay)} 신청" + if (it.outcome == Outcome.CHARGED) " · 추가 결제 기록" else "" } +
         more(found.size) + "\n직접 적은 해지 기록 기준이에요.", AssistantLink.Records), null)
 }

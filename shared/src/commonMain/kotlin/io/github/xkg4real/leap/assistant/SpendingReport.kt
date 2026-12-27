@@ -52,6 +52,9 @@ class SpendingReport(payments: List<Payment>, charges: List<SampleCharge>, today
     val previous = period(before, start.minusDays(1))
     val same = period(before, before.withDayOfMonth(minOf(today.dayOfMonth, before.lengthOfMonth())))
 
+    /** 두 날 사이에 쓴 돈. "지난주"나 "최근 7일"처럼 달과 맞지 않는 기간에 쓴다. */
+    internal fun within(from: LocalDate, to: LocalDate) = period(from, to)
+
     /** 저장된 첫 결제가 지난달 1일보다 늦으면 그 전 결제를 놓쳤을 수 있다. */
     val since: LocalDate? = payments.minOfOrNull { it.day }?.let { LocalDate.ofEpochDay(it) }
     val partial get() = since != null && since > before && since <= previous.to

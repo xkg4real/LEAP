@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.assistant
 
+import io.github.xkg4real.leap.automation.PayeeCategory
+import io.github.xkg4real.leap.automation.payeeCategory
 import io.github.xkg4real.leap.automation.text
 
 /**
@@ -21,19 +23,26 @@ internal const val TOTAL_ASK = "이번 달 정기지출 얼마야?"
 internal const val COUNT = "내 구독 몇 개야?"
 
 private val season = Regex("(지난|저번|작년|올)\\s*(봄|여름|가을|겨울)")
-private val farTime = Regex("재작년|작년|올해|내년|내후년|지지난\\s*(달|주|해)?|저저번\\s*(달|주)?|(이번|지난|저번)?\\s*(상|하)?반기|(이번|지난|저번)?\\s*분기|그제|그저께|어제|(이번|지난|저번|다음)\\s*주말?|([0-9]+|두|세|석|네|넉|다섯|여섯|몇)\\s*(년|달|개월)\\s*전|(20)?[0-9]{2}\\s*년(?!\\s*(치|간|동안|뒤|후|모|넣|부))|(1[0-2]|[1-9])월|(다음|담)\\s*달|예전|옛날")
+private val farTime = Regex("재작년|작년|올해|내후년|내년|지지난\\s*(달|주|해)?|저저번\\s*(달|주)?|(이번|지난|저번)?\\s*(상|하)?반기|(이번|지난|저번)?\\s*분기|그제|그저께|어제|(이번|지난|저번|다음)\\s*주말?|([0-9]+|두|세|석|네|넉|다섯|여섯|몇)\\s*(년|달|개월)\\s*전|(20)?[0-9]{2}\\s*년(?!\\s*(치|간|동안|뒤|후|모|넣|부))|(1[0-2]|[1-9])월|(다음|담)\\s*달|예전|옛날")
 /** "5년 동안 낸 돈"처럼 지난 몇 해를 모아 달라는 말. 앞으로 낼 돈은 지금 금액으로 계산할 수 있다. */
 private val longPast = Regex("[0-9]+\\s*년\\s*(동안|간|치)?(?=.*(쓴|썼|낸|냈))")
+private val notThen = Regex("(재작년|작년|지난\\s*해|내년|올해)\\s*(거|꺼|건|것)?\\s*(말고|빼고)")
 private val aboutMoney = Regex("얼마|얼만|금액|총|합계|돈|지출|썼|쓴|구독|고정비|결제|냈|나갔|자산|몇")
 
 /** 기록이 닿지 않는 기간을 물은 말. 답할 수 있는 기간을 말하고, 그 기간으로 바꿔 물을 수 있게 한다. */
 internal fun Assistant.offPeriod(asked: String): ConversationReply? {
-    val text = plainly(asked)
+    // "작년 말고 지난달 거"는 지난달을 물은 말이다.
+    val text = plainly(asked).replace(notThen, " ")
     if (timeOf(text) != null && !season.containsMatchIn(text) && !Regex("[0-9]+\\s*(년|달|개월)\\s*전|예전|옛날").containsMatchIn(text) && !longPast.containsMatchIn(text)) return null
-    if (!aboutMoney.containsMatchIn(text) || outsideTopic.containsMatchIn(text) || Regex("만기|까지|해지|취소").containsMatchIn(text)) return null
+    // "2025년 쿠팡"처럼 금액을 묻는 말이 없어도 이름을 함께 말했으면 그때의 기록을 물은 것이다. "어제 월급 들어왔나"는 일정을 묻는다.
+    if (!aboutMoney.containsMatchIn(text) && !Regex("작년|재작년|[0-9]\\s*년").containsMatchIn(text) && subject(text, null).orEmpty().none { it is About.Charges || it is About.Shop } || outsideTopic.containsMatchIn(text) || Regex("만기|(?<!년)까지|해지|취소").containsMatchIn(text)) return null
     if (Regex("(모으|넣으|부으|저축하)면|모을|모아질").containsMatchIn(text)) return null
+    // "넷플 예전 그거"는 언제의 무엇인지 정해지지 않았다. 되물어 고르게 한다.
+    if (!aboutMoney.containsMatchIn(text) && Regex("예전|옛날").containsMatchIn(text)) return null
     val found = season.find(text) ?: farTime.find(text) ?: longPast.find(text) ?: return null
     val named = found.value.trim()
+    // "내년까지 일 년 동안 나갈 돈"은 지금 등록한 금액으로 셀 수 있다.
+    if (named.startsWith("내년") && Regex("(1|일|한)\\s*(년|해)|연간|열두\\s*달|12\\s*(달|개월)").containsMatchIn(text)) return null
     val title = when {
         Regex("올해|반기|분기|올").containsMatchIn(named) -> "$named 전체는 모아 두지 않았어요"
         Regex("내년|내후년|다음|담|주말").containsMatchIn(named) && !Regex("지난|저번").containsMatchIn(named) -> "$named 금액은 아직 알 수 없어요"
@@ -42,7 +51,7 @@ internal fun Assistant.offPeriod(asked: String): ConversationReply? {
         else -> "$named 기록은 가지고 있지 않아요"
     }
     // 기간만 바꿔 다시 물을 수 있게 한다. 두 기간을 견준 말은 바꾸면 뜻이 달라진다.
-    val rest = text.replaceRange(found.range, " ").replace(Regex("^\\s*(에는|에|은|는|엔|의|동안|말에?|초에?)?\\s+"), "").trim().takeIf { farTime.find(it) == null && !Regex("보다|비교|이맘때").containsMatchIn(it) }
+    val rest = text.replaceRange(found.range, " ").replace(Regex("(?<=\\s)(에는|에서|에|은|는|엔|의|동안|말에?|초에?|까지)(?=\\s)"), " ").replace(Regex("\\s+"), " ").trim().takeIf { farTime.find(it) == null && !Regex("보다|비교|이맘때").containsMatchIn(it) }
     val periods = if (rest == null || access == DetectionAccess.NONE) emptyList() else listOf("지난달", "이번 달")
     return ConversationReply(Reply(title, if (access == DetectionAccess.NONE) "정기지출은 이번 달 기준으로만 계산해요. 이번 달로 물어보시면 바로 답할게요."
         else "지난달과 이번 달까지만 볼 수 있어요. 그 안에서 물어보시면 바로 답할게요.", choices = periods.map { "$it $rest" }.filter { answers(it) }.ifEmpty { listOf(TOTAL_ASK) }), null)
@@ -63,6 +72,9 @@ internal fun Assistant.offTopic(asked: String): ConversationReply? {
 /** 기록에 없는 이름의 금액이나 날짜. */
 internal fun Assistant.unrecorded(missing: Missing): ConversationReply {
     val name = missing.name
+    // 이름난 가게는 결제처별로 모은다. 알림이 없었다고 말한다.
+    if (missing.spent && access != DetectionAccess.NONE && payeeCategory(name).let { kind -> kind != PayeeCategory.OTHER && receipts.none { payeeCategory(it.displayMerchant) == kind } }) return ConversationReply(notReady() ?: Reply("$name 결제 알림은 아직 없어요",
+        "알림이 오지 않은 결제는 알 수 없어요. 카드 명세서에서 확인해 주세요.", AssistantLink.Compare, usesDetection = true), null)
     return ConversationReply(if (missing.spent) Reply("‘$name’에 쓴 돈은 따로 모으지 않아요",
         (if (access == DetectionAccess.NONE) "" else "저장한 결제 알림은 결제처별로 볼 수 있어요. ") + "매달 나가는 돈이라면 ‘$name 1만원 매달 5일’처럼 말해 주세요.",
         choices = if (access == DetectionAccess.NONE) listOf(TOTAL_ASK) else listOf(TOP_QUESTION, "이번 달 지출 분류별로 보여줘"))

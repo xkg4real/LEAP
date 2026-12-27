@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.assistant
 
+import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.storeRoute
 import io.github.xkg4real.leap.followup.subscriptionServices
@@ -86,7 +87,7 @@ private val goalPace = Regex(
 private val goalHow = Regex("목표[는은]?어떻게(계산|확인|재)(해|하는거야|돼)?")
 
 private val goalUntil = Regex("언제까지|기한|몇월까지|언제(야|였|지|죠|예요|더라)|마감")
-private val goalTarget = Regex("(총|전부|다해서|원래).{0,6}얼마|얼마(가|를|나)?(목표|모으기로|모으려)|목표(액|금액)[은이]?(얼마|뭐|알려)")
+private val goalTarget = Regex("(총|전부|다해서|원래).{0,6}얼마|얼마(가|를|나)?(목표|모으기로|모으려)|목표(액|금액)[은이]?(얼마|뭐|알려)|목표(가|는|를)?얼마(?!나|남|더|모|채|달|부족|안|만큼)")
 private val goalMore = Regex("언제|기한|더(넣|모|필요|있어야)|남았|남은|모았|모였|모자라|부족|목표액|총얼마|얼마가목표")
 /** 적금이나 예금이라고 하지 않고 모은다고만 말해도 목표를 묻는 말이다. */
 private val gathering = Regex("모으는(거|것|게|중)|모으기로|모으려고|(얼마나?|잘|다|많이)(모았|모였|모이|모은)|모았(어|나|지|냐)|(가려면|사려면|하려면|모으려면|채우려면).*(얼마|더|모자|부족|필요)")
@@ -101,17 +102,59 @@ internal fun Assistant.goalReply(asked: String, previous: Topic?): ConversationR
     val named = goals.filter { goal -> IntentModel.compactQuery(goal.title).let { it.length >= 2 && it in text } }
         .ifEmpty { if ("목표" in text || !saved && gathering.containsMatchIn(text)) goals.filter { goal -> goal.title.split(" ").any { it.length >= 2 && IntentModel.compactQuery(it) in text } } else emptyList() }
         .let { found -> found.filter { goal -> found.none { it !== goal && goal.title in it.title } } }
-    val general = goalProgress.matches(text) || goalPace.matches(text) || "목표" in text && Regex("모자라|부족|얼마(나)?(남|더|모아야|넣어야)|남은").containsMatchIn(text) || "목표" in text && goalUntil.containsMatchIn(text)
+    val general = goalProgress.matches(text) || goalPace.matches(text) || "목표" in text && Regex("모자라|부족|얼마(나)?(남|더|모아야|넣어야)|남은").containsMatchIn(text) || "목표" in text && (goalUntil.containsMatchIn(text) || eachMonth.containsMatchIn(text) && text.money().isNotEmpty())
     val aboutNamed = named.isNotEmpty() && ("목표" in text || Regex("얼마(나)?(남|모았|모였|더)|남은|남았|진행|달성|현황|기한|언제까지|모으기로|모이고|모았|모였|모으는|총얼마|어디까지|더있어야|더필요|모자라|부족|모아야|넣어야|채우려면|멀었|거의다|다모").containsMatchIn(text)) &&
         !names.items.any { it in text }
     // "그게 언제까지였죠?"는 방금 말한 목표를 묻는다.
-    val following = before != null && named.isEmpty() && !saved && goalMore.containsMatchIn(text) && text.length <= 24 && dictation.servicesIn(asked).isEmpty() && names.items.none { it in text }
+    val following = before != null && named.isEmpty() && !saved && (goalMore.containsMatchIn(text) || eachMonth.containsMatchIn(text) && Regex("넣|모으|모아|저축|저금|부으").containsMatchIn(text) || howFar.containsMatchIn(text)) && chargeGroups.none { it.second.containsMatchIn(asked) } && text.length <= 24 && dictation.servicesIn(asked).isEmpty() && names.items.none { it in text }
     if (!general && !aboutNamed && !following) return null
     return goalAnswer(text, named, before)
 }
 
+/** 목표 화면이 적은 남은 금액. 대화가 따로 세지 않고 그 말에서 읽는다. 지출 상한처럼 모으는 목표가 아니면 null이다. */
+internal val GoalView.left: Long? get() = target?.let { goal ->
+    if ("달성했" in detail) 0L else detail.lines().firstNotNullOfOrNull { line -> line.takeIf { "남" in it }?.money()?.firstOrNull()?.amount }?.takeIf { it <= goal } }
+
+private val saved = Regex("모았|모인|모였|모은|모아졌|모음|쌓였|쌓인|지금까지")
+private val eachMonth = Regex("(한달|매달|매월|다달이|달마다|월)에?(얼마|몇|금액)|얼마씩|(한달|매달|매월|다달이|달마다)[가-힣]*(넣|모|저축|저금|부)")
+private val yearMonth = Regex("(20[0-9]{2})-(0[1-9]|1[0-2])(?![0-9-])")
+private val restated = Regex("\\s*(남음|남았어요)?[.\\s]*")
+private val howFar = Regex("몇(퍼|프로|%)|퍼센트|진행률|달성률|진척|어디까지|(절반|반)(은|이나|도|을|정도|쯤)?(넘|모았|모였|채|왔)")
+
+/** 모은 돈, 남은 돈, 달마다 모을 돈 가운데 물은 것을 제목으로 답한다. */
+private fun Assistant.goalFigure(goal: GoalView, text: String, target: Boolean): ConversationReply? {
+    val whole = goal.target ?: return null
+    val left = goal.left ?: return null
+    // "여행 자금 200만원으로 바꾸면 얼마 남아"는 목표액만 바꿔 다시 센다.
+    val other = text.money().singleOrNull()?.amount?.takeIf { Regex("(바꾸|올리|늘리|줄이|낮추|잡으|하|이)면").containsMatchIn(text) }
+    val until = goal.deadline
+    val name = goal.title
+    val months = until?.let { YearMonth.from(now).monthsUntil(it).toInt() + 1 }?.takeIf { it > 0 }
+    // 목표 화면은 이번 달에 확인한 납입을 달마다 모을 돈에서 빼지 않는다. 화면에 적힌 금액이 있으면 그대로 말한다.
+    val pace = goal.detail.lines().firstOrNull { "월 목표" in it }?.money()?.firstOrNull()?.amount ?: months?.let { (left + it - 1) / it }
+    val title = when {
+        other != null && eachMonth.containsMatchIn(text) && months != null && other > whole - left -> "목표를 ${won(other)}으로 하면 달마다 ${won((other - whole + left + months - 1) / months)}씩 모으면 돼요"
+        other != null -> (whole - left).let { if (other > it) "목표를 ${won(other)}으로 하면 ${won(other - it)} 남아요" else "목표를 ${won(other)}으로 하면 이미 다 모았어요" }
+        target || goalTarget.containsMatchIn(text) || goalUntil.containsMatchIn(text) && !eachMonth.containsMatchIn(text) -> return null
+        left == 0L -> "$name${topicMark(name)} 다 모았어요"
+        eachMonth.containsMatchIn(text) && pace != null -> "$name${topicMark(name)} 달마다 ${won(pace)}씩 모으면 돼요"
+        howFar.containsMatchIn(text) -> "$name${topicMark(name)} ${(whole - left) * 100 / whole}% 모았어요"
+        saved.containsMatchIn(text) && !Regex("남|더|모자|부족").containsMatchIn(text) -> "$name${topicMark(name)} ${won(whole - left)} 모았어요"
+        else -> "$name${topicMark(name)} ${won(left)} 남았어요"
+    }
+    // 목표액을 바꿔 셈한 답에 지금 목표의 남은 돈을 붙이면 두 금액이 어긋나 보인다. 제목이 말한 남은 돈만 다시 적은 줄도 뺀다.
+    val shown = if (other != null) "" else goal.detail.lines().filterNot { line -> "남았어요" in title && line.money().let { it.size == 1 && it[0].amount == left && restated.matches(line.blank(listOf(it[0].range))) } }.joinToString("\n") { line ->
+        // 목표 화면의 짧은 표기를 말로 푼다. 금액과 기한은 그대로다.
+        (if ("남았어요" in title) line.removePrefix("남은 ${won(left)} · ") else line).replace("${won(whole - left)} / ${won(whole)}", "모은 돈 ${won(whole - left)} · 목표 ${won(whole)}").replace(yearMonth) { "${it.groupValues[1]}년 ${it.groupValues[2].toInt()}월" } }
+    val facts = listOfNotNull("모은 돈 ${won(whole - left)} · ${if (other != null) "지금 " else ""}목표 ${won(whole)}".takeIf { won(whole) !in shown },
+        until?.let { "${it.year}년 ${it.monthValue}월까지예요" + (if (months != null) ". 이번 달을 넣어 ${months}개월 남았어요." else ".") }?.takeIf { "개월" !in shown && left > 0 },
+        "기록은 바꾸지 않았어요.".takeIf { other != null })
+    return ConversationReply(Reply(title, (listOf(shown) + facts).filter { it.isNotBlank() }.joinToString("\n"), AssistantLink.Goal(goal.id)), Topic.Goal(goal.id))
+}
+
 private fun Assistant.goalAnswer(text: String, named: List<GoalView>, before: Topic.Goal?, target: Boolean = false): ConversationReply {
     val goal = named.singleOrNull() ?: goals.find { it.id == before?.id && named.isEmpty() } ?: goals.singleOrNull()
+    if (goal != null) goalFigure(goal, text, target)?.let { return it }
     if (goal != null && goalUntil.containsMatchIn(text)) return ConversationReply(Reply(goal.deadline?.let { "${goal.title}${topicMark(goal.title)} ${it.year}년 ${it.monthValue}월까지예요" } ?: "${goal.title}${topicMark(goal.title)} 기한을 정하지 않았어요",
         goal.detail, AssistantLink.Goal(goal.id)), Topic.Goal(goal.id))
     if (goal?.target != null && (target || goalTarget.containsMatchIn(text))) return ConversationReply(Reply("${goal.title} 목표는 ${won(goal.target)}이에요",

@@ -256,7 +256,8 @@ private class Scene(private val me: Assistant, private val said: String, private
         Sense.CHAT -> chat().told("")
         Sense.THEN_LAST, Sense.THEN_AMOUNT, Sense.THEN_DATE, Sense.THEN_MAX, Sense.THEN_MORE, Sense.THEN_SUM -> follow(sense)
         Sense.DO_IT -> (if (ending.containsMatchIn(text)) leave() else null) ?: ConversationReply(cannotDo, null).told(sense.question)
-        Sense.RECORD -> ConversationReply(howToRecord, null).told(sense.question)
+        // "넷플릭스 17000원 더 내야 돼?"처럼 묻는 말이면 적는 방법이 아니라 그 항목의 무엇이 궁금한지 되묻는다.
+        Sense.RECORD -> (if (doubting.containsMatchIn(said) || said.trimEnd().endsWith("?")) me.guess(said) else null)?.told("") ?: ConversationReply(howToRecord, null).told(sense.question)
         Sense.OUT -> ConversationReply(notMine, null).told(sense.question)
     }
 
@@ -266,7 +267,8 @@ private class Scene(private val me: Assistant, private val said: String, private
     private fun Tally.told(question: String) = Told(ConversationReply(Reply(said, shown, link), topic), question)
 
     /** 답할 수 없는 기간이면 그렇다고 말한다. */
-    private fun away(): Told? = (me.offPeriod(said) ?: if (time != null) null else ConversationReply(Reply("그때 기록은 가지고 있지 않아요",
+    private fun away(): Told? = (me.offPeriod(said) ?: if (time != null) null else if (Regex("[0-9한두세네]\\s*(년|달|개월|주)\\s*(뒤|후)|나중").containsMatchIn(text)) ConversationReply(Reply("앞으로의 금액은 알 수 없어요",
+        "지금 적힌 금액과 이번 달 일정은 알려드릴 수 있어요.", choices = listOf(TOTAL_ASK, Sense.ASSET_NET.question).filter { me.offers(it) }), null) else ConversationReply(Reply("그때 기록은 가지고 있지 않아요",
         "지난달과 이번 달까지만 볼 수 있어요. 그 안에서 물어보시면 바로 답할게요.", choices = listOf(TOTAL_ASK)), null))?.told("")
 
     private fun amount(name: String): Told? = when {
@@ -330,7 +332,7 @@ private class Scene(private val me: Assistant, private val said: String, private
         if (asks[0].first == asks[1].first) return null
         val found = asks.map { rule(it.second)?.answer?.reply ?: return null }
         val titles = found.indices.map { found[it].title.replace(Regex("^[0-9]+월(에는)? | 결제(?= [0-9])| 예정"), "").replace(Regex("^(구독료|고정비)(?= [0-9])"), asks[it].first) }
-        return ConversationReply(Reply((if (last) "지난달 " else "") + titles.joinToString(", "), found.joinToString("\n") { it.detail.lines().first() }, found.first().link), null)
+        return ConversationReply(Reply((if (last) "지난달 " else "") + titles.joinToString(", "), found.indices.joinToString("\n") { at -> found[at].detail.lines().first().let { if (asks[at].first in it) it else "${asks[at].first} · $it" } }, found.first().link), null)
             .told("$month ${asks[0].first}, ${asks[1].first} 얼마야?")
     }
 
@@ -528,6 +530,8 @@ private class Scene(private val me: Assistant, private val said: String, private
 
     /** 앞 대화 없이 "언제야?"라고만 했을 때. */
     private fun ask(sense: Sense): Told {
+        // 적은 것도 알림도 없으면 고를 것이 없다.
+        if (me.blank && me.receipts.isEmpty()) return ConversationReply(Reply("아직 적어 둔 기록이 없어요", firstRecord.detail), null).told("")
         val (title, choices) = when (sense) {
             Sense.THEN_LAST -> "지난달의 무엇이 궁금하세요?" to listOf("지난달 얼마 썼어?", "지난달 구독료 얼마였지?", "지난달 어디에 가장 많이 썼어?")
             Sense.THEN_DATE -> "무엇의 날짜가 궁금하세요?" to listOf(Sense.NEXT_DUE.question, Sense.PAY_DATE.question, Sense.MATURITY.question)
@@ -580,7 +584,7 @@ private val answered: List<Pair<Regex, Set<Sense>>> = listOf(
 ).map { (words, senses) -> Regex(words) to senses }
 
 /** 규칙의 답이 [sense]에 대한 답인지. 규칙은 "헬스장 빼면"이나 "11월 20일"까지 읽어 더 자세하므로 뜻이 같으면 바꾸지 않는다. */
-internal fun ConversationReply.tells(sense: Sense): Boolean = sense in answered.firstOrNull { it.first.containsMatchIn(reply.title) }?.second.orEmpty() ||
+internal fun ConversationReply.tells(sense: Sense): Boolean = topic is Topic.Goal && (sense == Sense.GOAL_PROGRESS || sense == Sense.GOAL_TARGET && Regex("목표는|까지").containsMatchIn(reply.title)) || sense in answered.firstOrNull { it.first.containsMatchIn(reply.title) }?.second.orEmpty() ||
     sense == Sense.ITEM_AMOUNT && (topic is Topic.Service || topic is Topic.Bill) && Regex("예정| 월 ").containsMatchIn(reply.title)
 
 /** 규칙만으로 답한 것. 모델은 다시 부르지 않는다. */

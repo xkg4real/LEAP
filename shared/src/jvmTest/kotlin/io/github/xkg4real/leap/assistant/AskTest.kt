@@ -6,6 +6,7 @@ import kotlin.test.*
  * 짧게 묻거나 오타가 섞인 질문. ask-questions는 구현을 보지 않은 작성자가 쓴 170개이고, ask-more는 고치면서 새로 지어 확인한 말이다.
  * ask-seen은 또 다른 작성자가 쓴 170개다. 뜻 모델을 붙이기 전에는 답해야 하는 144개 가운데 107개를 맞혔다.
  * ask-fresh는 뜻 모델을 붙인 뒤 새로 지은 120개다. 처음 돌린 점수는 docs/assistant.md에 있다.
+ * ask-tester는 만들지 않은 시험자가 두 번에 나눠 지은 234개다. 처음 돌린 점수도 같은 문서에 있다.
  * 모두 결과를 보고 고쳤으므로 지금 점수는 성능이 아니라 나빠지지 않았는지 보는 기준이다.
  */
 class AskTest {
@@ -64,6 +65,22 @@ class AskTest {
     @Test fun questionsFirstAskedAfterTheModelAreStillAnswered() {
         val score = score("ask-fresh", said = 5)
         assertTrue(score.right >= FRESH, (score.wrong + score.unsure).joinToString("\n"))
+    }
+
+    /** `must`는 `;`로 나눈 말이 모두 들어가야 하고 `|`는 그중 하나다. `?`이면 모른다고 해야 한다. `never`는 말하면 안 되는 값이다. */
+    @Test fun questionsAnIndependentTesterAskedAreStillAnswered() {
+        val topics = mutableMapOf<String, Topic?>()
+        val wrong = mutableListOf<String>()
+        for (row in TalkRecords.rows("ask-tester")) {
+            val (dialog, user, said, must, never) = row.drop(1)
+            val answer = TalkRecords.user(user).respond(said, topics[dialog].takeUnless { dialog == "-" })
+            topics[dialog] = answer.topic
+            val shown = answer.shown()
+            val right = if (must == "?") !answer.reply.understood && !Regex("[0-9]원").containsMatchIn(shown)
+            else answer.reply.understood && must.split(";").all { all -> all.split("|").any { it in shown } } && never.split(";").none { it.isNotBlank() && it in shown }
+            if (!right || answer.reply.cards.isEmpty() == (row[6] == "기록 카드")) wrong += "$said [$must !$never] → ${answer.reply.title}"
+        }
+        assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
     }
 
     /** 실제 휴대폰에서 세 번 고쳐 물었는데 모두 되물었던 말이다. 오타가 있어도 개수로 답한다. */

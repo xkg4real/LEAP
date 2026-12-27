@@ -30,9 +30,9 @@ class MeaningTest {
 
     /** 적어 둔 이름을 줄여 불러도 "기록이 없어요"라고 하지 않는다. */
     @Test fun aShortenedNameIsTheRecordedOne() {
-        assertEquals("12월 구독료 예정 50,000원", ask("헬스 얼마야").reply.title)
+        assertEquals("12월 헬스장 구독료 예정 50,000원", ask("헬스 얼마야").reply.title)
         assertEquals("헬스장 결제일 · 매월 7일", ask("헬스 언제 빠져나가").reply.title)
-        assertEquals("12월 구독료 예정 50,000원", ask("헬스 끊어논거 한달에 얼마꼴이야").reply.title)
+        assertEquals("12월 헬스장 구독료 예정 50,000원", ask("헬스 끊어논거 한달에 얼마꼴이야").reply.title)
         assertTrue("5,600원" in ask("별다방에 이번달 얼마 갖다바침").reply.title)
         // 다른 낱말의 일부는 그 이름이 아니다.
         assertEquals("헬스케어 얼마야", full.fullNames("헬스케어 얼마야"))
@@ -60,7 +60,7 @@ class MeaningTest {
 
     @Test fun anUnrecordedNameIsSaidOnlyAsItWasSpoken() {
         assertEquals("‘정수기 렌탈’ 기록이 없어요", ask("정수기 렌탈 얼마야").reply.title)
-        assertEquals("‘네일샵’에 쓴 돈은 따로 모으지 않아요", ask("이번 달 네일샵에 얼마 썼어").reply.title)
+        assertEquals("네일샵 결제 알림은 아직 없어요", ask("이번 달 네일샵에 얼마 썼어").reply.title)
         for (said in listOf("코웨이 해약하려면 어디로 연락하면 되나요", "어도비 위약금 안물고 끊는 방법 있음"))
             assertEquals("${said.substringBefore(' ')} 해지 안내는 아직 없어요", ask(said).reply.title)
         // 거절해도 무엇을 답할 수 있는지, 어떻게 적는지 함께 말한다.

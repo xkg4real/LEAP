@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import io.github.xkg4real.leap.R
 import org.junit.Assert.*
@@ -58,12 +59,15 @@ class NetworkGuardTest {
         assertEquals(spec.models.map { it.url.removePrefix("https://").substringBefore('/') }.toSet(), domains.all("domain").map { it.textContent.trim() }.toSet())
     }
 
-    /** 믿는 인증서를 비워 둔 칸을 Android가 "기본값을 쓰라"로 읽으면 모든 곳이 열린다. Android의 해석기로 직접 확인한다. */
-    @Test fun androidReadsTheEmptyListAsTrustingNobody() {
+    /** 믿는 인증서를 비워 둔 칸을 Android가 "기본값을 쓰라"로 읽으면 모든 곳이 열린다. 가장 낮은 지원 버전과 최신 버전의 해석기로 직접 확인한다. */
+    @Config(sdk = [26, 35]) @Test fun androidReadsTheEmptyListAsTrustingNobody() {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        val source = Class.forName("android.security.net.config.XmlConfigSource")
-            .getConstructor(Context::class.java, Int::class.javaPrimitiveType, ApplicationInfo::class.java)
-            .newInstance(context, R.xml.network_security, context.applicationInfo)
+        val parser = Class.forName("android.security.net.config.XmlConfigSource")
+        val number = Int::class.javaPrimitiveType
+        // Android 8에서는 디버그 여부, 대상 버전, 샌드박스 버전을 따로 받는다.
+        val source = if (Build.VERSION.SDK_INT < 28) parser.getConstructor(Context::class.java, number, Boolean::class.javaPrimitiveType, number, number)
+            .newInstance(context, R.xml.network_security, false, context.applicationInfo.targetSdkVersion, 1)
+        else parser.getConstructor(Context::class.java, number, ApplicationInfo::class.java).newInstance(context, R.xml.network_security, context.applicationInfo)
         fun Any.call(name: String): Any? = javaClass.methods.first { it.name == name && it.parameterCount == 0 }.apply { isAccessible = true }.invoke(this)
         fun anchors(config: Any) = config.javaClass.getDeclaredField("mCertificatesEntryRefs").apply { isAccessible = true }.get(config) as List<*>
         val rest = source.call("getDefaultConfig")!!

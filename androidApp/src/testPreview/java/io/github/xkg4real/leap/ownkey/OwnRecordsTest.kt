@@ -71,10 +71,7 @@ class OwnRecordsTest {
     }
 
     private fun send(model: String) {
-        if (model == "haiku") rule.openConnect().also { rule.tap("Claude Haiku 5.5") }
-        else rule.openConnect()
-        rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue(model))
-        rule.tap("연결하기")
+        rule.connect(KEYS.getValue(model), if (model == "haiku") "Claude Haiku 5.5" else "GPT-6 Luna")
         rule.tap("내 기록으로 대화하기")
         rule.await("내 기록 · 외부 AI는 보내기를 누를 때만")
         assertEquals("연결할 때는 앱이 정한 문장만 나간다", 1, vendor.sent.size)

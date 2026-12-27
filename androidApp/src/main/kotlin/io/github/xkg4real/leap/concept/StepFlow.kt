@@ -282,7 +282,7 @@ private fun OneAnswer(c: Concept, steps: Steps, open: OpenAnswer, question: Ques
 }
 
 @Composable
-private fun Heading(text: String, style: TextStyle, focus: FocusRequester, modifier: Modifier = Modifier) {
+internal fun Heading(text: String, style: TextStyle, focus: FocusRequester, modifier: Modifier = Modifier) {
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(Unit) { view.bringIntoView() }
     Text(text, modifier.fillMaxWidth().bringIntoViewRequester(view).focusRequester(focus).focusable().semantics { heading() },
@@ -291,7 +291,7 @@ private fun Heading(text: String, style: TextStyle, focus: FocusRequester, modif
 
 /** 질문이 바뀌면 적을 칸으로 간다. 화면 읽기를 쓰거나 고르는 질문이면 질문으로 가서 읽는다. */
 @Composable
-private fun LandOn(heading: FocusRequester, field: FocusRequester?) {
+internal fun LandOn(heading: FocusRequester, field: FocusRequester?) {
     val context = LocalContext.current
     val window = LocalWindowInfo.current
     LaunchedEffect(Unit) {
@@ -335,7 +335,7 @@ private fun Buttons(first: String?, firstReady: Boolean, onFirst: () -> Unit, se
 }
 
 @Composable
-private fun Progress(at: Int, count: Int, still: Boolean) {
+internal fun Progress(at: Int, count: Int, still: Boolean) {
     // 확인 화면까지 한 칸으로 센다.
     val part by animateFloatAsState((at + 1f) / (count + 1), if (still) tween(0) else tween(260, easing = LinearOutSlowInEasing), label = "Step")
     val fill = blue

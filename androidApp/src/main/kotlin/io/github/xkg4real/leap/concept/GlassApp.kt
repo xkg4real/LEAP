@@ -633,7 +633,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
                     Page.AI_CONNECT, Page.AI_EXAM -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
                         (LocalContext.current.applicationContext as? OwnKeyAi)?.let { ai ->
                             if (route.page == Page.AI_EXAM) ai.ExamScreen()
-                            else ai.ConnectScreen(KeyLinks(c::askLive, c::askExample, { c.open(Page.SENT) }, { c.open(Page.AI_EXAM) }))
+                            else ai.ConnectScreen(KeyLinks(c::askLive, c::askExample, { c.open(Page.SENT) }, { c.open(Page.AI_EXAM) }) { c.showing })
                         }
                     }
                     else -> SecondaryScreen(c)

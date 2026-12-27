@@ -1,13 +1,14 @@
 package io.github.xkg4real.leap.ownkey
 
 import android.content.ClipboardManager
+import android.content.Intent
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.autofill.FillableData
 import androidx.compose.ui.autofill.createFromText
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -27,6 +29,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import io.github.xkg4real.leap.assistant.ui.still
 import io.github.xkg4real.leap.assistant.routedQuestion
 import io.github.xkg4real.leap.concept.*
 import io.github.xkg4real.leap.outside.KeyLinks
@@ -37,6 +41,9 @@ import java.util.Locale
 /** 가린 문장이 어떤 모습인지 보여 주는 예. 실제로 가리는 규칙의 결과와 같은지 시험으로 확인한다. */
 internal const val EXAMPLE = "월급 300만원 매달 25일"
 internal const val EXAMPLE_MASKED = "월급 [금액1] 매달 [날짜1]"
+
+/** 카드 화면의 아래 단추는 여백이 좁다. 하나씩 묻는 동안에는 위의 글과 맞춘다. */
+private val EDGE = Modifier.padding(horizontal = 8.dp)
 
 private const val NOT_KEPT = "키를 보관하지 못했어요. 지금은 쓸 수 있지만 앱을 떠난 지 10분 뒤에 지워요."
 
@@ -80,7 +87,8 @@ internal fun Connect(connection: OwnKeyConnection, models: List<VendorModel>, li
         run { if (connection.setKeeps(on)) null else if (on) NOT_KEPT else "보관한 키를 지우지 못했어요. 다시 꺼 주세요." }
     }
     val model = connection.model
-    if (model == null) KeyForm(connection, models, busy = job != null, problem, keep, links, ::run) else {
+    // 다른 입력 화면과 왼쪽 끝을 맞춘다. 연결한 뒤의 화면은 카드 화면이라 여백이 좁다.
+    if (model == null) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { KeyForm(connection, models, busy = job != null, problem, keep, links, ::run) } else {
         // 키를 넣던 자리는 화면 아래쪽이다. 연결됐다는 말이 바로 보이게 위로 올린다.
         val top = remember { BringIntoViewRequester() }
         LaunchedEffect(Unit) { top.bringIntoView() }
@@ -135,11 +143,75 @@ private fun KeyForm(
     links: KeyLinks, run: (suspend () -> String?) -> Unit,
 ) {
     SecureWindow()
-    var picked by remember { mutableIntStateOf(0) }
+    val model = connection.choice
+    val step = if (model == null && connection.step == KeyStep.KEY) KeyStep.PICK else connection.step
+    val still = LocalContext.current.still
+    val first = remember { step }
+    BackHandler(links.showing() && !busy && step != KeyStep.ABOUT) { connection.step = KeyStep.entries[step.ordinal - 1] }
+    Gap(4)
+    Progress(step.ordinal, KeyStep.entries.size, still)
+    key(step) {
+        // 다른 앱에서 키를 복사해 돌아왔을 때는 보던 자리가 그대로 있다.
+        val lively = !still && step != first
+        val heading = remember { FocusRequester() }
+        Gap(24)
+        if (connection.expired) {
+            Panel(top = 14, bottom = 14) { Note("앱을 떠난 지 10분이 지나 키를 지웠어요. 다시 넣어 주세요.", color = ink) }
+            Gap(16)
+        }
+        Heading(when (step) {
+            KeyStep.ABOUT -> "보내기를 누른 말만 실제 AI에게 맡겨요"
+            KeyStep.PICK -> "어떤 AI를 쓸까요?"
+            KeyStep.KEY -> "${model!!.company} API 키를 넣어 주세요"
+        }, MaterialTheme.typography.headlineMedium, heading, Modifier.popIn(lively))
+        LandOn(heading, null)
+        Column(Modifier.fillMaxWidth().popIn(lively)) {
+            when (step) {
+                KeyStep.ABOUT -> About(connection, models, busy, links, run)
+                KeyStep.PICK -> Pick(connection, models, lively)
+                KeyStep.KEY -> Key(connection, model!!, busy, problem, keep, run)
+            }
+        }
+    }
+}
+
+@Composable
+private fun About(connection: OwnKeyConnection, models: List<VendorModel>, busy: Boolean, links: KeyLinks, run: (suspend () -> String?) -> Unit) {
+    Gap(10)
+    Hint("LEAP은 휴대폰 안에서 답해요. 못 알아들었거나 잘못 읽은 말을, 보내기를 누를 때만 본인 API 키로 맡겨요.")
+    Gap(18)
+    Promise(models.joinToString("나 ") { it.company } + " 중 고른 곳")
+    StuckKey(connection, busy, run)
+    if (connection.requests > 0) {
+        Gap(12)
+        Panel { Usage(connection, links) }
+    }
+    FixedAction { Box(EDGE) { Primary("AI 고르기") { connection.step = KeyStep.PICK } } }
+}
+
+@Composable
+private fun Pick(connection: OwnKeyConnection, models: List<VendorModel>, lively: Boolean) {
+    Gap(10)
+    Hint("AI를 만든 회사에서 받은 키가 있어야 해요. 이미 가입한 곳이 있으면 그 회사를 고르세요.")
+    Gap(22)
+    ChoiceTiles(models.map { Choice(it, it.name, note = it.company) }, connection.choice,
+        Asking(enabled = true, answered = connection.choice != null, editing = false, lively, remember { FocusRequester() }) { connection.step = KeyStep.KEY }) {
+        // 다른 회사의 키를 넣은 채로 넘어가지 않는다.
+        if (it != connection.choice) connection.draft = ""
+        connection.choice = it
+    }
+}
+
+/** 키를 만드는 화면. 가입하지 않았으면 회사가 가입부터 안내한다. */
+private val VendorModel.keyPage get() = if (company == "OpenAI") "https://platform.openai.com/api-keys" else "https://platform.claude.com/settings/keys"
+
+@Composable
+private fun Key(
+    connection: OwnKeyConnection, model: VendorModel, busy: Boolean, problem: String?, keep: (Boolean) -> Unit, run: (suspend () -> String?) -> Unit,
+) {
     var mistake by remember { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
     val context = LocalContext.current
-    val model = models[picked]
     fun connect() {
         val key = cleanKey(connection.draft)
         if (key.isEmpty() || busy) return
@@ -151,61 +223,39 @@ private fun KeyForm(
             if (wanted && !connection.keeps) NOT_KEPT else null
         }
     }
-    Gap(8)
-    Title("보내기를 누른 말만\n실제 AI에게 맡겨요", Modifier.padding(horizontal = 14.dp))
     Gap(10)
-    Note("LEAP은 휴대폰 안에서 답해요. 못 알아들었거나 잘못 읽은 말을, 보내기를 누를 때만 본인 API 키로 맡겨요.", Modifier.padding(horizontal = 14.dp))
-    Gap(18)
-    if (connection.expired) {
-        Panel(top = 14, bottom = 14) { Note("앱을 떠난 지 10분이 지나 키를 지웠어요. 다시 넣어 주세요.", color = ink) }
-        Gap(12)
-    }
-    Promise(models.joinToString("나 ") { it.company } + " 중 고른 곳")
-    Gap(12)
-    Panel {
-        Section("어떤 AI를 쓸까요?")
-        Gap(4)
-        Column(Modifier.selectableGroup()) {
-            models.forEachIndexed { index, item ->
-                Choice(item.name, index == picked, item.company) {
-                    if (busy) return@Choice
-                    picked = index
-                    mistake = null
-                }
-            }
-        }
-    }
-    Gap(12)
+    Hint("AI를 쓸 때 내는 비밀번호 같은 글자예요. ${if (model.company == "OpenAI") "ChatGPT" else "Claude"} 구독과는 별도이고, 충전한 돈에서 쓴 만큼 빠져요.")
+    Gap(20)
     Panel(bottom = 16) {
-        Section("${model.company} API 키")
-        Gap(6)
-        Note("${model.company} 콘솔에서 만들어요. ${if (model.company == "OpenAI") "ChatGPT" else "Claude"} 구독과는 별도예요.")
-        Gap(14)
         val write: (String) -> Unit = {
             connection.draft = it.take(4_096)
             mistake = null
         }
         KeyField(connection.draft, model, enabled = !busy, mistake, onDone = ::connect, write) {
             val copied = context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
-            if (copied.isNullOrBlank()) mistake = "복사한 글이 없어요. ${model.company} 콘솔에서 키를 복사해 주세요."
+            if (copied.isNullOrBlank()) mistake = "복사한 글이 없어요. ${model.company} 사이트에서 키를 복사해 주세요."
             else write(copied.toString())
         }
         (mistake ?: problem)?.let {
             Gap(8)
             Alert(it)
         }
-        Gap(4)
+        Gap(12)
+        Secondary("${model.company} 키 만드는 곳 열기", enabled = !busy) {
+            val page = Intent(Intent.ACTION_VIEW, model.keyPage.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+            if (runCatching { context.startActivity(page) }.isFailure) mistake = "링크를 열 수 없어요. 인터넷 앱에서 ${model.keyPage.removePrefix("https://")}를 열어 주세요."
+        }
+        Gap(8)
+        Hint("키를 만들고 복사한 뒤 돌아와 붙여넣으세요. 한 달에 쓸 돈의 한도를 작게 정해 두면 안전해요.")
+        Gap(8)
+        Rule()
         KeepRow(connection, enabled = !busy, keep)
         StuckKey(connection, busy, run)
-        Gap(8)
-        Note("연결할 때 앱이 정한 문장 하나를 보내 확인해요. $0.001보다 적게 들어요. 사용 한도를 작게 정한 키가 안전해요.")
     }
-    if (connection.requests > 0) {
-        Gap(12)
-        Panel { Usage(connection, links) }
-    }
+    Gap(12)
+    Hint("연결할 때 앱이 정한 문장 하나를 보내 확인해요. $0.001보다 적게 들어요.")
     FixedAction {
-        Primary(if (busy) "키를 확인하고 있어요" else "연결하기", enabled = !busy && connection.draft.isNotBlank()) { connect() }
+        Box(EDGE) { Primary(if (busy) "키를 확인하고 있어요" else "연결하기", enabled = !busy && connection.draft.isNotBlank()) { connect() } }
     }
 }
 
@@ -243,7 +293,7 @@ private fun StuckKey(connection: OwnKeyConnection, busy: Boolean, run: (suspend 
     if (!connection.stuck) return
     Gap(8)
     Alert("전에 보관한 키를 열거나 지우지 못했어요. 지운 뒤 새 키를 넣어 주세요.")
-    TextAction("보관한 키 지우기", danger = true) {
+    TextAction("보관한 키 지우기", danger = true, flush = true) {
         if (!busy) run { if (connection.wipe()) null else "키를 지우지 못했어요. 데이터 관리의 ‘모든 기록 지우기’로는 지울 수 있어요." }
     }
 }
@@ -276,7 +326,7 @@ private fun Connected(
         Rule()
         KeepRow(connection, enabled = !busy, keep)
         problem?.let { Alert(it) }
-        TextAction("연결 끊기", danger = true) { if (!busy) disconnect() }
+        TextAction("연결 끊기", danger = true, flush = true) { if (!busy) disconnect() }
     }
     Gap(12)
     Panel {

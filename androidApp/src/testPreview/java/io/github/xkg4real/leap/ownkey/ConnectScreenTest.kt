@@ -24,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -42,8 +43,14 @@ internal fun ComposeTestRule.openConnect() {
     tapTab("내 정보")
     tap("실제 AI 연결")
 }
-internal fun ComposeTestRule.connect(key: String) {
+/** 무엇이 나가는지 읽고 AI를 골라 키를 넣는 자리까지 간다. */
+internal fun ComposeTestRule.toKey(model: String = "GPT-6 Luna") {
+    tap("AI 고르기")
+    tap(model)
+}
+internal fun ComposeTestRule.connect(key: String, model: String = "GPT-6 Luna") {
     openConnect()
+    toKey(model)
     onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(key)
     tap("연결하기")
 }
@@ -89,6 +96,8 @@ class ConnectScreenTest {
     private fun tap(text: String) = rule.tap(text)
     private fun keep() = rule.onNode(hasText("이 휴대폰에 키 보관") and isToggleable())
     private fun paste() { rule.onNodeWithContentDescription("복사한 키 붙여넣기").performScrollTo().performClick(); rule.waitForIdle() }
+    /** 키를 넣던 자리에서 AI 고르기, 안내를 거쳐 화면을 나간다. */
+    private fun leave() = repeat(3) { rule.onNodeWithContentDescription("뒤로").performClick(); rule.waitForIdle() }
     private fun secure() = rule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
 
     @Test fun theScreenTellsWhatLeavesAndWhatStaysBeforeAKeyIsEntered() {
@@ -100,10 +109,12 @@ class ConnectScreenTest {
         await(EXAMPLE_MASKED)
         assertEquals(EXAMPLE_MASKED, Assistant(emptyList(), 0, emptyList(), demo = false).mask(EXAMPLE)?.text)
         assertTrue(secure())
+        // 다 읽고 AI를 고르기 전에는 키를 받지 않는다.
+        rule.onNodeWithTag("vendor-key").assertDoesNotExist()
+        rule.toKey()
         rule.onNodeWithText("연결하기").assertIsNotEnabled()
         assertTrue(vendor.sent.isEmpty())
-        rule.onNodeWithContentDescription("뒤로").performClick()
-        rule.waitForIdle()
+        leave()
         assertFalse(secure())
     }
 
@@ -197,6 +208,7 @@ class ConnectScreenTest {
     @Test fun aCopiedKeyIsPastedWithOneTap() {
         val clipboard = app.getSystemService(ClipboardManager::class.java)
         rule.openConnect()
+        rule.toKey()
         paste()
         await("복사한 글이 없어요.")
         clipboard.setPrimaryClip(ClipData.newPlainText("", " ${KEYS.getValue("luna")}\n"))
@@ -208,6 +220,36 @@ class ConnectScreenTest {
         tap("연결하기")
         await("GPT-6 Luna 연결됨")
         assertEquals("Bearer ${KEYS.getValue("luna")}", vendor.sent.single().getRequestProperty("Authorization"))
+    }
+
+    @Test fun oneThingIsAskedAtATimeAndBackReturnsToTheQuestionBefore() {
+        val back = { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
+        rule.openConnect()
+        rule.onNodeWithText("Claude Haiku 5.5").assertDoesNotExist()
+        rule.toKey("Claude Haiku 5.5")
+        await("Anthropic API 키를 넣어 주세요")
+        rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement("sk-ant-half")
+        // 키를 만들러 간다. 정해 둔 주소만 열고, 돌아오면 고른 AI와 적던 키가 그대로 있다.
+        tap("Anthropic 키 만드는 곳 열기")
+        val page = shadowOf(rule.activity).nextStartedActivity
+        assertEquals("https://platform.claude.com/settings/keys", page.dataString)
+        assertNull(page.extras)
+        rule.activityRule.scenario.recreate()
+        await("Anthropic API 키를 넣어 주세요")
+        assertEquals("sk-ant-half", app.connection.draft)
+        back()
+        await("어떤 AI를 쓸까요?")
+        rule.onNode(hasText("Claude Haiku 5.5") and hasClickAction()).assertIsSelected()
+        // 다른 회사를 고르면 적던 키를 비운다.
+        tap("GPT-6 Luna")
+        await("OpenAI API 키를 넣어 주세요")
+        assertEquals("", app.connection.draft)
+        back()
+        back()
+        await("보내기를 누른 문장 하나만 나가요")
+        back()
+        rule.onNodeWithText("보내기를 누른 말만 실제 AI에게 맡겨요").assertDoesNotExist()
+        assertTrue(vendor.sent.isEmpty())
     }
 
     /** Android가 자동 완성 앱에 넘기는 화면 내용을 그대로 만들어 글자를 모은다. */
@@ -227,16 +269,17 @@ class ConnectScreenTest {
         assertTrue("다른 화면의 자동 완성은 그대로다", "구독료 얼마야" in autofilled())
         rule.onNodeWithTag("assistant-input").performTextClearance()
         tap("실제 AI 연결")
+        rule.toKey()
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
         assertEquals(emptyList<String>(), autofilled())
-        rule.onNodeWithContentDescription("뒤로").performClick()
-        rule.waitForIdle()
+        leave()
         rule.onNodeWithTag("assistant-input").performTextInput("고정비 얼마야")
         assertTrue("고정비 얼마야" in autofilled())
     }
 
     @Test fun theKeySwitchIsOffByDefaultAndDisconnectingWipesTheKeptKey() {
         rule.openConnect()
+        rule.toKey()
         keep().performScrollTo().assertIsOff().performClick().assertIsOn()
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
         tap("연결하기")
@@ -251,7 +294,7 @@ class ConnectScreenTest {
         rule.waitUntil(6_000) { app.connection.keeps }
         assertTrue(file.exists())
         tap("연결 끊기")
-        await("OpenAI API 키")
+        await("보내기를 누른 말만 실제 AI에게 맡겨요")
         assertFalse(file.exists())
         assertNull(app.router)
     }
@@ -271,9 +314,9 @@ class ConnectScreenTest {
         await("41번 보냈고")
         rule.onNodeWithContentDescription("뒤로").performClick()
         tap("연결 끊기")
-        await("OpenAI API 키")
+        await("보내기를 누른 말만 실제 AI에게 맡겨요")
         assertNull(app.router)
-        tap("Claude Haiku 5.5")
+        rule.toKey("Claude Haiku 5.5")
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("haiku"))
         tap("연결하기")
         await("Claude Haiku 5.5 연결됨")
@@ -289,6 +332,7 @@ class ConnectScreenTest {
         rule.tapTab("LEAP AI")
         rule.onNodeWithText("내 기록 · 기기에서만 처리").assertExists()
         tap("실제 AI 연결")
+        rule.toKey()
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
         tap("연결하기")
         tap("내 기록으로 대화하기")

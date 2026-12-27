@@ -13,6 +13,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
+/** 연결하기 전의 세 걸음. 무엇이 나가는지 먼저 알리고, 쓸 AI를 고른 다음 키를 받는다. */
+internal enum class KeyStep { ABOUT, PICK, KEY }
+
 /** The first request after a key is entered. It proves the key, the credit and the model at once. */
 internal const val CHECK_QUESTION = "넷플에 저번에 얼마나 뜯긴 거려나"
 
@@ -53,6 +56,9 @@ internal class OwnKeyConnection(
     val router get() = access?.router
     /** The text field before it is connected. It is forgotten together with the key. */
     var draft by mutableStateOf("")
+    /** Where the user is on the way to a key. Making one means leaving for a browser and coming back. */
+    var step by mutableStateOf(KeyStep.ABOUT)
+    var choice by mutableStateOf<VendorModel?>(null)
     var check by mutableStateOf<VendorAnswer<RouteResult.Found>?>(null)
         private set
 
@@ -96,6 +102,8 @@ internal class OwnKeyConnection(
     /** The key in memory goes first, so nothing can be sent even when the file cannot be wiped. */
     suspend fun disconnect(): Boolean {
         forget()
+        step = KeyStep.ABOUT
+        choice = null
         keeps = false
         return wipe()
     }

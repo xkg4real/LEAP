@@ -56,7 +56,7 @@ internal fun ExamPage(exam: Exam, connection: OwnKeyConnection) {
         GradeQuestions(exam, model, busy, busy && part == Part.QUESTIONS, problem.takeIf { part == Part.QUESTIONS },
             onStart = { run(Part.QUESTIONS) { exam.grade(BATCH) } }, onStop = { job?.cancel() })
         Gap(12)
-        Note("앱을 켠 뒤 ${connection.requests}번 보냈고 요금은 약 ${dollars(connection.cost)}예요. 공개된 정가로 계산했으니 실제 요금은 회사 콘솔에서 확인해 주세요.", Modifier.padding(horizontal = 14.dp))
+        Note("앱을 켠 뒤 ${connection.requests}번 보냈고 요금은 약 ${dollars(connection.cost)}예요. 공개된 정가로 계산했으니 실제 요금은 회사 사이트에서 확인해 주세요.", Modifier.padding(horizontal = 14.dp))
     }
     Gap(24)
 }

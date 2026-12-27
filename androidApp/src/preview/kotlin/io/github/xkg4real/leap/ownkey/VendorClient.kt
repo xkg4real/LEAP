@@ -140,7 +140,7 @@ internal fun cleanKey(raw: String): String {
 internal fun keyProblem(model: VendorModel, key: String): String? = when {
     key.any { it !in '!'..'~' } -> "키에 공백이나 한글이 섞여 있어요. 키만 다시 붙여 넣어 주세요."
     "admin" in key.take(16) -> "관리자용 키예요. 일반 API 키를 넣어 주세요."
-    model.prefix == "sk-" && key.startsWith("sk-ant-") -> "Anthropic 키예요. 위에서 Claude를 고르거나 OpenAI 키를 넣어 주세요."
+    model.prefix == "sk-" && key.startsWith("sk-ant-") -> "Anthropic 키예요. 뒤로 가서 Claude를 고르거나 OpenAI 키를 넣어 주세요."
     !key.startsWith(model.prefix) -> "${model.company} 키는 ${model.prefix}로 시작해요. 다른 값을 복사하지 않았는지 확인해 주세요."
     key.length < 20 -> "키가 너무 짧아요. 끝까지 복사했는지 확인해 주세요."
     key.length > 512 -> "키가 너무 길어요. 다른 값이 함께 복사되지 않았는지 확인해 주세요."
@@ -208,9 +208,9 @@ internal class VendorClient(
         val reason = when (reply.status) {
             400, 404, 422 -> "${model.company}가 요청을 거절했어요. 키의 모델 사용 권한과 API 크레딧을 확인해 주세요."
             401 -> "키가 맞지 않아요. 폐기했거나 일부만 복사한 키인지 확인해 주세요."
-            402 -> "API 크레딧이 없어요. ${model.company} 콘솔에서 충전해 주세요."
-            403 -> "이 키로는 ${model.name}을 쓸 수 없어요. 콘솔에서 키 권한을 확인해 주세요."
-            429 -> if (reply.code == "insufficient_quota") "API 크레딧이 없어요. ${model.company} 콘솔에서 충전해 주세요."
+            402 -> "API 크레딧이 없어요. ${model.company} 사이트에서 충전해 주세요."
+            403 -> "이 키로는 ${model.name}을 쓸 수 없어요. ${model.company} 사이트에서 키 권한을 확인해 주세요."
+            429 -> if (reply.code == "insufficient_quota") "API 크레딧이 없어요. ${model.company} 사이트에서 충전해 주세요."
                 else "호출 한도를 넘었어요. 잠시 뒤 다시 시도해 주세요."
             else -> return VendorException("${model.company} 서버가 답하지 못했어요. 잠시 뒤 다시 시도해 주세요. (오류 ${reply.status})")
         }

@@ -38,7 +38,7 @@
 휴대폰의 규칙이 먼저 답하고, 잘못 읽었으면 **잘못 읽었나요? 외부 AI로 읽기**를 누릅니다. 규칙이 아예 읽지 못한 말에는 보낼 문장이 바로 나옵니다.
 
 <p>
-  <img src="screens-0110/ai-connect.png" alt="보내는 것과 보내지 않는 것을 먼저 알리고 AI를 고르는 화면" width="31%">
+  <img src="screens-0110/ai-connect.png" alt="보내는 것과 보내지 않는 것을 먼저 알리는 화면" width="31%">
   <img src="screens-0110/ai-offer.png" alt="금액과 날짜를 번호로 가린 문장과 보내기 버튼" width="31%">
   <img src="screens-0110/ai-filled.png" alt="외부 AI가 읽고 휴대폰이 9,900원과 매월 3일을 채운 확인 카드" width="31%">
 </p>

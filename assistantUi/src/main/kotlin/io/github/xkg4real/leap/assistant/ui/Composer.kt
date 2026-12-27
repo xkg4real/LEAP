@@ -34,12 +34,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** 이어서 물을 만한 말. 한 줄로 두고 옆으로 민다. */
+/** 이어서 물을 만한 말. 한 줄로 두고 옆으로 민다. 답이 나온 뒤에 왼쪽부터 나타난다. */
 @Composable
-internal fun FollowUps(questions: List<String>, send: (String) -> Unit) = key(questions) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp).testTag("follow-ups"),
+internal fun FollowUps(questions: List<String>, places: Places, arrival: Clock, modifier: Modifier = Modifier, send: (String) -> Unit) = key(questions) {
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp).testTag("follow-ups"),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        questions.forEach { question -> Pill(question, plain = true) { send(question) } }
+        questions.forEachIndexed { order, question -> Pill(question, Modifier.popping(arrival, order), plain = true, places = places) { send(question) } }
     }
 }
 

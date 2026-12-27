@@ -217,4 +217,4 @@ fun LedgerView.ideas(
         }
     }
 }.filter { includePaused || (ideaPauses[it.key] ?: Long.MIN_VALUE) <= today }
-    .sortedWith(compareBy<Idea> { it.rank }.thenBy { it.days ?: 0 }.thenByDescending { it.stake })
+    .sortedWith(compareBy<Idea> { it.rank }.thenBy { it.days ?: 0L }.thenByDescending { it.stake })

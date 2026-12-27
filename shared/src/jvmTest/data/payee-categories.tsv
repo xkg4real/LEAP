@@ -1,0 +1,537 @@
+# 가맹점명과 정답 카테고리. 이름은 merchants-096~099.tsv의 지어낸 문구에서 가져왔고 실제 상표도 있다.
+# 앞쪽 410개는 규칙을 고치며 본 이름이고, 뒤쪽 125개는 정답을 먼저 적고 처음 돌렸을 때 111개가 맞은 이름이다.
+#비건식탁	dining
+&TABLE 성수	other
+(구)서울식당	dining
+1+1안경 하단점	health
+100원야채가게 2호점	grocery
+12월의오븐	cafe
+1500커피 부평시장점	cafe
+1983떡볶이 3호점	dining
+1988포차 건대점	dining
+24시 전주콩나물국밥 본점	dining
+24시전주콩나물국밥	dining
+24시전주콩나물해장국 노원본점	dining
+25시해장국 3관	dining
+42.195 러닝샵	sports
+5,000냥한식뷔페	dining
+5000원치킨 신월점	dining
+63분식 여의도점	dining
+7월32일 연남점	other
+8월의크리스마스사진관	hobby
+A&B 베이커리	cafe
+ABC마트 GS수원점	fashion
+ALDER & FINCH LONDON	other
+AMAZON.COM	shopping
+Apple Music	music
+B1 Bistro & Bar	dining
+BHC치킨 구로디지털점	dining
+BOULANGERIE LUNE	cafe
+BOULANGERIE MARTIN	cafe
+BUCHHANDLUNG AM TOR	book
+CAFE LUMIERE PARIS	cafe
+CGV 왕십리	ticket
+CU 망원한강점	convenience
+CU 판교H스퀘어점	convenience
+Cafe de Sol 연희	cafe
+ChatGPT	ai
+Claude	ai
+Claude's Bakery 연희	cafe
+DOTBLUE GAMES	game
+FAMILYMART SHIBUYA	convenience
+FAMILYMART UMEDA	convenience
+FUJIYA SHOKUDO NAMBA	dining
+GITHUB	cloud
+GPT코딩학원 대치점	education
+GS25 S9역삼타워점	convenience
+GS25 중앙로2호점	convenience
+GS25역삼센터점	convenience
+Google One	cloud
+G마켓	shopping
+H&M 잠실점	fashion
+HARBOR CAMERA SUPPLY	hobby
+HOTEL SEESTERN BERLIN	travel
+HOTEL SONNENHOF	travel
+K2 북한산점	sports
+KT&G 상상마당 홍대	ticket
+KTX역전우동	dining
+LAWSON HAKATA EKIMAE	convenience
+LG유플러스 강변직영점	telecom
+LG전자 베스트샵 목동점	electronics
+LP바 33RPM	dining
+MAPLE STREET DINER	dining
+Microsoft 365	cloud
+NO.27 COFFEE ROASTERS	cafe
+NORDLICHT OUTFITTERS	fashion
+NORTHWIND DINER SEATTLE	dining
+PIXELFORGE	other
+R&B떡볶이 2호점	dining
+S-OIL 대성주유소	car
+SAKURA DRUG SHINJUKU	health
+SK텔레콤	telecom
+SUNNY SIDE BAGELS	cafe
+Spotify Premium	music
+THE BARN BY MK	other
+THE OLD MILL PUB	dining
+THE 온반 여의도점	dining
+UNIQLO GINZA	fashion
+YouTube Premium	video
+a.m.11:30 브런치	dining
+iCloud+	cloud
+가온분식	dining
+고소한방앗간	grocery
+고운방앗간	grocery
+골목꽈배기	cafe
+공일공폰케이스 부천점	electronics
+공차 교대역점	cafe
+광안밀면	dining
+교촌치킨 사당점	dining
+구글원단상회 동대문점	fashion
+구름빵게임즈	game
+구름제과	cafe
+국립달빛박물관문화재단 어린이체험관 뮤지엄숍 2층점	ticket
+국민떡볶이 신림점	dining
+그린테이블 성내점	other
+그린핑거농원	home
+그린핑거화원	home
+김가네 김밥 신설동역점	dining
+김밥천국 상도점	dining
+김복순할매국밥	dining
+꼬마농부마켓	grocery
+꼬망스토리	other
+나래문구센터	hobby
+나무그늘서점	book
+네이버플러스 멤버십	shopping
+네이버후드 커피	cafe
+네이버후드커피 해방촌점	cafe
+넷플러스PC방 화곡점	game
+넷플릭PC방 안산중앙점	game
+넷플릭스	video
+넷플릭스낵바 충장점	dining
+노브랜드(No Brand) 상계점	grocery
+노브랜드버거 인천논현점	dining
+노을갈비	dining
+뉴웨이브헤어 노원점	beauty
+느티나무한의원	health
+다온칼국수	dining
+다온푸드시스템 본사직영점	grocery
+다정한꽃집	home
+단골순대국	dining
+달빛문구	hobby
+달빛약과	cafe
+달빛정육식당	dining
+달콩베이커리	cafe
+달팽이서점	book
+당근주스바	cafe
+대박철물점	home
+더착한과일	grocery
+던킨 안양일번가점	cafe
+도란도란찻집	cafe
+도토리책방	book
+돈키호테 난바점	shopping
+돌담흑돼지구이	dining
+동네책방 글월	book
+동백꽃세탁소	wash
+동백한정식	dining
+두끼떡볶이 인하대점	dining
+두메산채식당	dining
+든든도시락	dining
+들기름막국수집	dining
+들꽃비누	home
+디즈니+	video
+디즈니네손세탁	wash
+디즈니스토어 잠실점	kids
+라프텔	video
+라프텔라꽃집	home
+레몬트리문구	hobby
+롯데마트[서울역점]	grocery
+루미조명	home
+리본안경원	health
+리틀포레스트키즈	kids
+마루한복대여	fashion
+마산아구나라	dining
+마이크로소프트콘 전주한옥마을점	cafe
+마켓컬리	grocery
+만선회타운	dining
+만원식당	dining
+만원의행복국수	dining
+맘스터치 7번가점	dining
+맥도날드 새솔DT점	dining
+메가MGC커피 문래역점	cafe
+멜론	music
+멜론과수원직판장	grocery
+멜론빵상점 해방촌점	cafe
+멜론티켓	ticket
+멜론하우스 과일	grocery
+멜론하우스빙수 전주점	cafe
+면식당 수오	dining
+모네정육식당	dining
+모닝베이글하우스	cafe
+모던리빙샵	home
+모던타일	home
+모던하우스 일산점	home
+모루	other
+모아전자	electronics
+모퉁이 책방 & 카페	cafe
+모퉁이책상	home
+목화이불	home
+무등떡갈비	dining
+무등산빵집	cafe
+무신사	fashion
+무인아이스크림365 목동점	cafe
+미가분식	dining
+미래헤어살롱	beauty
+미소식품 직영1공장점	grocery
+미소안경원	health
+미스터박공업사	car
+밀리의 서재	book
+밀리의 서재옆카페	cafe
+밀리의 정원	other
+밀리의식탁	dining
+바나프레소 논현점	cafe
+바다건어물	grocery
+바람개비완구	kids
+바른김밥 정자역점	dining
+바른신발가게	fashion
+박서방네 곱창 2호점	dining
+반짝네일아트	beauty
+밤가시수제비	dining
+밤안개포차	dining
+배달의민족	delivery
+백년국수	dining
+버거킹 신도림점	dining
+별마당조명	home
+별빛문구	hobby
+별빛치킨	dining
+별헤는서점	book
+보리밭식당	dining
+보험료	insurance
+보험사거리약국	health
+본죽 서초점	dining
+본죽&비빔밥cafe 시청역점	dining
+봄날의수선집	wash
+봉우화로구이	dining
+북악와인셀러	grocery
+북적웹툰	book
+불끈매운족발	dining
+브루잉연구소	cafe
+빛고을화장품	beauty
+빵굽는다락방	cafe
+산골꿀집	grocery
+산들농원	home
+산들해물찜	dining
+산마루등산복 구리점	sports
+살롱드메이	other
+삼성공업사	car
+삼성페이퍼문구	hobby
+상도커피로스터스	cafe
+새벽토스트	cafe
+샛별베이글	cafe
+서촌가죽공방	hobby
+서촌손만두	dining
+성심사진관	hobby
+세모네모키즈	kids
+세븐일레븐 솔빛3단지점	convenience
+세븐일레븐 은하마을점	convenience
+세븐일레븐 제주노형2호점	convenience
+소담국밥	dining
+소소한식탁	dining
+솜사탕문방구	hobby
+수성돈까스	dining
+스타벅스 강남R점	cafe
+스타벅스 광화문R점	cafe
+스타벅스 노을공원R점	cafe
+스타벅스 서초대로점	cafe
+스티빙요거트 서현점	cafe
+스포티파이브휘트니스	sports
+스포티파이프 배관설비	home
+승인이네분식	dining
+승인이네포차	dining
+시흥하늘휴게소(인천방향)	car
+신한정육점	grocery
+실패없는돈카츠	dining
+써브웨이 상암점	dining
+아기자기완구	kids
+아몬드캣	other
+아성다이소 홍대2호점	home
+아이클라우드나인키즈카페	kids
+알뜰약국	health
+알라딘	book
+애플망고스토리 연남점	cafe
+애플뮤직스튜디오 합주실	hobby
+애플뮤직실용음악학원	education
+양평해장국골목	dining
+언덕위파스타	dining
+연희동수제버거	dining
+영희네반찬	grocery
+예스24	book
+예정에없던카페	cafe
+옛날손짜장	dining
+오늘가구	home
+오늘의집	home
+오월공방	hobby
+온기	other
+온기김밥	dining
+온누리약국 (역삼동)	health
+온담칼국수	dining
+온더테이블 목동점	other
+온새미로마켓	grocery
+올리브영 대전둔산1호점	beauty
+올리브영 온라인몰	beauty
+와우마트 천안점	grocery
+와우쿠팡이국수	dining
+왓챠	video
+왓챠떡볶이	dining
+왓챠바버샵	beauty
+왓챠왓챠분식	dining
+왕십리곱창닷컴	dining
+우람족발	dining
+우리동네칼국수	dining
+우리들치과의원	health
+우리은행나무카페	cafe
+우아한오븐 성수플래그십스토어	cafe
+우유식빵연구소	cafe
+웨이브	video
+웨이브서프샵 양양	sports
+웨이브온헤어 서면점	beauty
+웨이브파크	ticket
+웨이브헤어 서면점	beauty
+유니클로 김포공항점	fashion
+유튜브촬영소품샵	hobby
+은성세탁소	wash
+은하수찜닭	dining
+은하필라테스	sports
+이디야커피 세종정부청사점	cafe
+이마트 성수점	grocery
+이마트 왕십리점	grocery
+이마트24 R수유역점	convenience
+이마트24 R해오름점	convenience
+이마트24 도담솔점	convenience
+이마트24 부암언덕점	convenience
+이모네&삼촌네 분식	dining
+이삭토스트 신촌점	cafe
+이서방치킨 망원점	dining
+인증샷사진관	hobby
+일룸 논현점	home
+일시불고기 구로점	dining
+일시불고기 망원점	dining
+자갈마당물회	dining
+자라 코엑스점	fashion
+작은물결커피	cafe
+전기구이통닭 화곡점	dining
+전기요금	utility
+정씨네정육점	grocery
+정직한과일	grocery
+제일제면소 여의도점	dining
+죠스떡볶이 화정점	dining
+지그재그	fashion
+지니뮤직	music
+지니뮤직실용음악학원	education
+지리산산나물밥상	dining
+쪽빛공방	hobby
+참나무책방	book
+참숯골목	dining
+책방 취소선	book
+챗지피티하우스	cafe
+청솔보리밥	dining
+초록숲약국	health
+초롱이네반찬	grocery
+취소없는여행사	travel
+카카오T	transit
+카페 11시11분	cafe
+카페 37.5	cafe
+카페 클로드모네	cafe
+카페모퉁이	cafe
+카페온도	cafe
+커피상점 #12	cafe
+컴포즈커피 방배점	cafe
+코끼리분식	dining
+코스트코코리아 양재점	grocery
+코코아동복	fashion
+콩나루국밥	dining
+콩나물집이층	dining
+쿠팡	shopping
+쿠팡 와우	shopping
+쿠팡이츠	delivery
+쿠폰마트 상계점	grocery
+크라프텔 가죽공방	hobby
+클라우드나인 네일	beauty
+클로드 플라워	home
+클로드베이커리	cafe
+클로드커피 연남	cafe
+토스트굿 신설동점	cafe
+통신골뱅이 을지로점	dining
+통신비	telecom
+통영굴밥	dining
+투썸플레이스 부산서면2호점	cafe
+튼튼동물병원	pet
+티빙	video
+티빙스테이 속초	travel
+티빙스톤 위스키바	dining
+파도떡볶이	dining
+파도서핑샵 양양점	sports
+파리바게뜨(누리마을점)	cafe
+파리바게뜨(판교테크노점)	cafe
+팔공약수터닭백숙	dining
+포근한이불가게	home
+푸른들꽃집	home
+푸른바다횟집	dining
+푸른솔약국	health
+푸른솔한의원	health
+풍년돈까스	dining
+하나로마트 솔빛점	grocery
+하나로마트 양재점	grocery
+하나로마트 양평점	grocery
+하늘골프연습장	sports
+하늘정원카페	cafe
+하늘천문구	hobby
+하루과일	grocery
+하루도토리공방	hobby
+하얀돛단배펜션	travel
+하이마트 월드타워점	electronics
+한가람가전 천호점	electronics
+한결문고 부평지하상가점	book
+한결상사	business
+한결스포츠	sports
+한도초과포차	dining
+한샘몰	home
+한솥도시락 중화점	dining
+한옥콩나물국밥	dining
+한우마당	dining
+할부지감자탕	dining
+할부지국밥	dining
+해담은마트	grocery
+해돋이목욕탕	beauty
+해뜨는분식	dining
+현대안경 롯데마을점	health
+현대해상횟집	dining
+협재해물라면	dining
+홈플러스 강서점	grocery
+홍익서점·신촌	book
+화담한복대여	fashion
+화요일엔닭갈비	dining
+11번가	shopping
+1988포차 신림점	dining
+24시 콩나물국밥	dining
+365메디약국	health
+7번가피자 상계점	dining
+ABC마트 GS동대문점	fashion
+ALIEXPRESS	shopping
+BHC치킨 등촌점	dining
+BOULANGERIE LOUISE PARIS	cafe
+CGV 신촌아트레온점	ticket
+COFFEE NAP	cafe
+CU 돈암성신점	convenience
+CU 서현중앙점	convenience
+DON QUIJOTE UMEDA	shopping
+FAMILYMART SHINJUKU	convenience
+GS25 S방배역점	convenience
+GS25 방배카페골목점	convenience
+GS25 신촌명물점	convenience
+GS더프레시 신당점	grocery
+GS칼텍스 성산주유소	car
+H&M 잠실롯데월드몰점	fashion
+ICHIRAN HAKATA	dining
+IHERB	grocery
+MUSEU PICASSO BARCELONA	ticket
+PARIS BAGUETTE 상암DMC점	cafe
+PRET A MANGER LONDON	cafe
+SK에너지 관악주유소	car
+STEAM GAMES	game
+교보문고	book
+교보문고 광화문점	book
+교촌치킨 방배1호점	dining
+구로정육식당	dining
+국민약국	health
+굽네치킨 화곡점	dining
+김밥천국 봉천점	dining
+나이키 롯데월드몰점	fashion
+노브랜드버거 구월점	dining
+놀부부대찌개 종로점	dining
+농협하나로마트 수원점	grocery
+다이소 까치산역점	home
+다이소 성신여대입구점	home
+둘둘치킨 답십리점	dining
+뚜레쥬르 인계점	cafe
+롯데리아 창동점	dining
+롯데마트 서울역점	grocery
+롯데백화점 노원점	shopping
+맘스터치 성신여대점	dining
+매머드익스프레스 을지로3가점	cafe
+맥도날드 수유DT점	dining
+메가MGC커피 상봉역점	cafe
+메가박스 코엑스점	ticket
+메가엠지씨커피 서울대입구역점	cafe
+명동할머니국수 을지로점	dining
+무신사스탠다드 강남점	fashion
+미소야돈까스 정릉점	dining
+미소치과의원	health
+바른이비인후과의원	health
+바삭한김집	dining
+배스킨라빈스 망원역점	cafe
+버거킹 구로디지털점	dining
+본죽&비빔밥 상도점	dining
+봉구스밥버거 신도림점	dining
+블루클럽 등촌역점	beauty
+빈스 2호점	cafe
+빽다방 정자역점	cafe
+삼성스토어 노원	electronics
+새마을식당 판교점	dining
+서브웨이 대학로점	dining
+설빙 성신여대점	cafe
+세븐일레븐 등촌중앙점	convenience
+세븐일레븐 혜화역점	convenience
+수원역국밥	dining
+수원청과	grocery
+스시로 분당서현역점	dining
+스타벅스 노원역점	cafe
+스타벅스 을지로입구역점	cafe
+스파오 판교점	fashion
+신전떡볶이 상암점	dining
+씨유(CU) 낙성대역점	convenience
+알라딘중고서점 합정점	book
+애플 가로수길	electronics
+에이블리	fashion
+역전우동0410 가산점	dining
+엽기떡볶이 면목점	dining
+영풍문고 종각종로본점	book
+올리브영 홍대입구역점	beauty
+우리동네정육점	grocery
+우아한형제들	delivery
+원할머니보쌈 신당점	dining
+유가네닭갈비 사당점	dining
+유니클로 AK분당점	fashion
+육쌈냉면 서현점	dining
+육회바른연어(목동)	dining
+으뜸안경 상암점	health
+이디야커피 사당역점	cafe
+이마트 미아점	grocery
+이마트 신림점	grocery
+이마트24 화곡역점	convenience
+이케아 광명점	home
+인계칼국수	dining
+자라 타임스퀘어점	fashion
+종로온누리약국	health
+준오헤어 쌍문점	beauty
+처갓집양념치킨 길음점	dining
+청년다방 독산점	dining
+카카오모빌리티	transit
+카페 온:도	cafe
+컴포즈커피 가산디지털점	cafe
+코리아세븐 도봉본점	convenience
+텐바이텐	hobby
+투썸플레이스 목동점	cafe
+트레이더스 구성점	grocery
+파리바게뜨 공릉점	cafe
+파리크라상 광화문점	cafe
+팔달튼튼소아청소년과의원	health
+포36거리 분당점	dining
+포근이불가게	home
+폴바셋 방학점	cafe
+하이마트 창동점	electronics
+한샘디자인파크 분당점	home
+한솥도시락 신촌점	dining
+한신포차 금천점	dining
+현대오일뱅크 태릉셀프점	car
+홈플러스 목동점	grocery
+홍콩반점0410화곡점	dining

@@ -27,11 +27,11 @@ extension LedgerModel {
         let same = ledger.expenses.filter { $0.service == option.service }
         let active = same.count { $0.activeIn(month: month) }
         let excluded = same.filter { !$0.activeIn(month: month) }.compactMap { item in
-            expenseDraft(item.id).map { ExpensePick(title: item.title, note: "제외한 일정 · 복원 또는 삭제", draft: $0) }
+            expenseDraft(item.id).map { ExpensePick(title: item.title, note: "제외한 일정 · 복원 또는 삭제", mark: item.mark, draft: $0) }
         }
         if active == 0, !excluded.isEmpty { return excluded }
         let note = active == 0 ? nil : "\(active)건 등록됨 · 다른 계정 추가"
-        return excluded + [ExpensePick(title: option.name, note: note, draft: ExpenseDraft(service: option.service))]
+        return excluded + [ExpensePick(title: option.name, note: note, mark: option.mark, draft: ExpenseDraft(service: option.service))]
     }
 
     /// 해지 방법을 볼 수 있는 구독. 영문 이름 같은 다른 이름으로도 찾는다.
@@ -75,7 +75,8 @@ extension LedgerModel {
         // 이미 제외한 일정은 다시 포함해야 저장할 수 있다. 저장해도 보이지 않는 항목이 되지 않게 한다.
         let isExcluded = !draft.resumes && ledger.expenses.contains { $0.id == draft.id && !$0.activeIn(month: month) }
         return ExpenseCheck(
-            title: input.title, fullTitle: input.fullTitle, isCustom: input.custom, isFixed: input.bill, isIncluded: input.bundled, isOnTrial: input.onTrial,
+            title: input.title, fullTitle: input.fullTitle, mark: input.mark,
+            isCustom: input.custom, isFixed: input.bill, isIncluded: input.bundled, isOnTrial: input.onTrial,
             needsDate: input.dated, needsLabel: input.sameService,
             unit: currency == .krw ? "원" : currency.name, usesDecimals: currency.digits > 0,
             nameProblem: input.nameProblem, labelProblem: input.labelProblem, amountProblem: input.amountProblem,

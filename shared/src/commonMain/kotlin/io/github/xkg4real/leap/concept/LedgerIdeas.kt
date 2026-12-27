@@ -97,13 +97,13 @@ fun LedgerView.ideas(
             SignalKind.RECURRING -> "약 한 달 간격으로 승인 알림 ${signal.count}건 · 최근 $amount" to "검토하기"
         }
         val priority = if (signal.kind == SignalKind.RECURRING) Priority.REVIEW else Priority.BILLING
-        add(Idea(priority, "${signal.name} 결제", reason, action, signal.merchantId, IdeaPage.INSIGHTS, signal.id,
+        add(Idea(priority, "${signal.name} 결제", reason, action, payment.mark, IdeaPage.INSIGHTS, signal.id,
             stake = if (payment.currency == Currency.KRW) payment.amount else 0))
     }
     if (!demo) for ((item, day) in schedule.renewals) {
         val reason = if (item.inTrial(today)) "무료 체험이 끝나고 ${shortDate(day, today)}에 ${item.price} 결제돼요"
             else "${shortDate(day, today)}에 ${item.price} 갱신 예정이에요"
-        add(Idea(Priority.DUE, item.title, reason, "일정 확인", item.service, IdeaPage.EXPENSE, item.id,
+        add(Idea(Priority.DUE, item.title, reason, "일정 확인", item.mark, IdeaPage.EXPENSE, item.id,
             day - today, item.amount.takeIf { item.currency == Currency.KRW } ?: 0))
     }
     for (item in holdings.filter { it.endsSoon(today) || it.ended(today) }.sortedBy { it.maturity }) {
@@ -213,8 +213,8 @@ fun LedgerView.ideas(
     if (demo && signals.isEmpty()) {
         schedule.active.filter { it.amount > it.previous }.maxByOrNull { it.amount - it.previous }?.let {
             add(Idea(Priority.REVIEW, "${it.title} 변동", "지난달보다 ${won(it.amount - it.previous)} 늘었어요",
-                "비교하기", it.service, if (it.fixed) IdeaPage.BILL else IdeaPage.SUB, it.id))
+                "비교하기", it.mark, if (it.fixed) IdeaPage.BILL else IdeaPage.SUB, it.id))
         }
     }
 }.filter { includePaused || (ideaPauses[it.key] ?: Long.MIN_VALUE) <= today }
-    .sortedWith(compareBy<Idea> { it.rank }.thenBy { it.days ?: 0 }.thenByDescending { it.stake })
+    .sortedWith(compareBy<Idea> { it.rank }.thenBy { it.days ?: 0L }.thenByDescending { it.stake })

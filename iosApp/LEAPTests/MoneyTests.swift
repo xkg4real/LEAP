@@ -102,9 +102,10 @@ struct MoneyTests {
         let book = model.book
         #expect(book.month.past.text == "57,000원" && book.month.rest.text == "39,000원")
         #expect(book.passed.map(\.id) == ["insurance", "youtube", "mobile"] && book.upcoming.map(\.id) == ["power", "claude"])
-        #expect(book.upcoming.first?.note == "하나은행 자동이체" && book.upcoming.first?.mark == "hana")
+        #expect(book.upcoming.first?.note == "하나은행 자동이체" && book.upcoming.first?.mark == "pay-utility")
         #expect(book.subscriptions.rows.map(\.note) == ["12월 8일 · 결제", "12월 25일 · 예정"])
         #expect(book.bills.rows.map(\.note) == ["5일 납부 완료 · 2,000원 감소", "14일 납부 완료 · 변동 없음", "22일 납부 예정 · 6,000원 증가"])
+        #expect(book.subscriptions.rows.map(\.mark) == ["pay-video", "pay-ai"] && book.bills.rows.map(\.mark) == ["pay-telecom", "pay-insurance", "pay-utility"])
         #expect(book.bills.rest == "30,000원")
         #expect(book.reviewing.map(\.caption) == ["12월 27일 · Google Play"])
 

@@ -29,7 +29,7 @@ class SpendPeriod internal constructor(val from: LocalDate, val to: LocalDate, p
     /** 많이 쓴 곳부터. 외화는 원화와 견줄 수 없으므로 뒤에 둔다. */
     fun places(): List<SpendPlace> = items.groupBy { (_, payment) -> shopBrand(payment.displayMerchant) to payment.currency }
         .map { (key, group) -> SpendPlace(key.first, group.first().first, key.second, group.sumOf { it.second.amount }, group.size,
-            group.first().second.merchantId) }
+            group.first().second.mark) }
         .sortedWith(compareBy<SpendPlace> { it.currency }.thenByDescending { it.amount }.thenBy { it.name })
 }
 

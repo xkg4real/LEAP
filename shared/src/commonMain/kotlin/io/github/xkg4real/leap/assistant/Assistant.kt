@@ -446,11 +446,11 @@ class Assistant(
                 absent.joinToString("\n") { it.absence() } + "\n직접 등록한 일정 기준이에요.",
                 if (items.all { it.fixed }) AssistantLink.Fixed else AssistantLink.Subscriptions)
         }
-        return spending(intent, if (intent == QuestionIntent.SAVINGS) items.filterNot { it.included } else items.filter { it.billed }, absent, text)
+        return spending(intent, if (intent == QuestionIntent.SAVINGS) items.filterNot { it.included } else items.filter { it.billed }, absent, text, asked)
     }
 
-    private fun spending(intent: QuestionIntent, items: List<SampleCharge>, absent: List<SampleCharge>, text: String): Reply {
-        if (!demo) return schedule(intent, items, absent, text)
+    private fun spending(intent: QuestionIntent, items: List<SampleCharge>, absent: List<SampleCharge>, text: String, asked: Boolean): Reply {
+        if (!demo) return schedule(intent, items, absent, text, asked)
         if (items.isEmpty()) return Reply("추적 중인 지출이 없어요",
             (if (access == DetectionAccess.NONE) "" else "아직 추적하지 않은 후보와 ") + "금액이 없는 해지 기록은 합계에서 제외해요.",
             AssistantLink.Subscriptions)
@@ -486,7 +486,7 @@ class Assistant(
     }
 
     // Manual schedules say nothing about whether a debit succeeded, even after the due date.
-    private fun schedule(intent: QuestionIntent, items: List<SampleCharge>, absent: List<SampleCharge>, text: String): Reply {
+    private fun schedule(intent: QuestionIntent, items: List<SampleCharge>, absent: List<SampleCharge>, text: String, asked: Boolean): Reply {
         val bills = fixedBills.filterKeys { it in text }
         val fixed = intent == QuestionIntent.FIXED || "고정비" in text || bills.isNotEmpty()
         val subscriptions = intent == QuestionIntent.SUBSCRIPTIONS || "구독" in text
@@ -519,6 +519,8 @@ class Assistant(
 
         val month = "${now.monthValue}월"
         val upcoming = selected.filter { it.day >= now.dayOfMonth }
+        // "넷플릭스 얼마야"에 "구독료 예정"이라고만 하면 구독 전체의 금액으로 읽힌다.
+        val only = if (asked) selected.map { it.name }.distinct().singleOrNull()?.let { "$it " }.orEmpty() else ""
         return when (intent) {
             QuestionIntent.TOTAL -> Reply("$month 정기지출 예정 ${selected.total()}",
                 "구독료 ${selected.filterNot { it.fixed }.total()} · 고정비 ${selected.filter { it.fixed }.total()}\n" +
@@ -530,7 +532,7 @@ class Assistant(
                     (coming?.let { "다음 예정은 ${date(it.next!!)} ${it.title} ${it.price}이에요.\n" } ?: "") +
                         "등록한 결제 예정일이 모두 지났어요. 실제 출금 여부는 명세서에서 확인해 주세요.", AssistantLink.Monthly)
             } else Reply("$month 남은 결제 예정 ${upcoming.total()}", "오늘부터 말일까지\n${upcoming.lines()}", AssistantLink.Monthly)
-            QuestionIntent.SUBSCRIPTIONS -> Reply("$month 구독료 예정 ${selected.total()}", selected.lines() + note, AssistantLink.Subscriptions)
+            QuestionIntent.SUBSCRIPTIONS -> Reply("$month ${only}구독료 예정 ${selected.total()}", selected.lines() + note, AssistantLink.Subscriptions)
             QuestionIntent.FIXED -> Reply("$month ${bills.keys.singleOrNull() ?: names.mentioned(text).names.singleOrNull() ?: "고정비"} 예정 ${selected.total()}",
                 selected.lines() + "\n지난달 청구 내역이 없어 변동 금액은 알 수 없어요.$note", AssistantLink.Fixed)
             QuestionIntent.SAVINGS -> {

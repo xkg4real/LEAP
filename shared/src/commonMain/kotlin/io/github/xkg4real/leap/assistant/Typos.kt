@@ -7,7 +7,7 @@ private val meaning = ("정기지출 정기결제 전기요금 멤버십 고정�
     "구독 월급 적금 예금 대출 결제 지출 자산 목표 만기 목록 비교").split(' ')
 
 /** 위의 말과 자모 하나만 다르지만 따로 뜻이 있는 말. 이 말로 시작하면 고치지 않는다. */
-private val lookalikes = ("일마다 지난날 이번날 엄마 설마 열마리 어제 인제 이제 언저리 요금 야금 예감 저금 지금 작금 적극 대충 대추 배출 제출 기출 자신 재산 자선 자상 자사 자살 가산 " +
+private val lookalikes = ("일마다 지난날 이번날 엄마 설마 열마리 어제 인제 이제 언저리 요금 야금 예감 저금 지금 작금 적극 대충 대추 매출 배출 제출 기출 자신 재산 자선 자상 자사 자살 가산 " +
     "자손 적음 얼만 언젠 경제 견제 비료 반기 안기 말기 목포 구동 구속 구도 고독 기독 교정").split(' ')
 
 // 짧은 말은 뒤에 조사처럼 붙는 글자가 올 때만 고친다. 묻는 말은 뒤에 무엇이 붙어도 뜻이 같다.
@@ -27,7 +27,7 @@ private val quitting = Regex("(헤지|햬지|해쥐)(?=[하해방신은는]|\\s|
 private fun parts(char: Char) = (char.code - 0xAC00).let { Triple(it / 588, it % 588 / 28, it % 28) }
 
 /** 글자 수가 같은 두 말에서 다른 자모의 수. 한글이 아닌 글자가 다르면 아주 다른 말로 본다. */
-private fun gap(a: String, b: String) = a.indices.sumOf { at ->
+internal fun gap(a: String, b: String) = a.indices.sumOf { at ->
     if (a[at] == b[at]) 0 else if (a[at] !in '가'..'힣' || b[at] !in '가'..'힣') 9
     else { val (lead, vowel, tail) = parts(a[at]); parts(b[at]).let { (if (it.first != lead) 1 else 0) + (if (it.second != vowel) 1 else 0) + (if (it.third != tail) 1 else 0) } }
 }
@@ -35,6 +35,17 @@ private fun gap(a: String, b: String) = a.indices.sumOf { at ->
 /** ㅑ와 ㅏ처럼 겹쳐 눌러 생기는 모음 하나만 다른지. 두 글자 이름은 다른 이름과 헷갈리기 쉬워 이때만 고친다. */
 private fun slip(a: String, b: String) = gap(a, b) == 1 && a.indices.first { a[it] != b[it] }.let { at -> listOf(parts(a[at]).second, parts(b[at]).second).sorted() in slips }
 private val slips = listOf(listOf(0, 2), listOf(4, 6), listOf(8, 12), listOf(13, 17), listOf(1, 5), listOf(3, 7))
+
+/** "헬스 얼마야"의 헬스는 적어 둔 헬스장이다. "헬스 끊어 둔 거"는 그만둔 것이 아니라 등록한 것이다. 묻는 말을 읽을 때만 쓴다. */
+internal fun Assistant.fullNames(said: String): String = samples.orEmpty().map { it.name }.distinct()
+    .filter { name -> name.length >= 3 && name.last() in "장비료" && name.all { it in '가'..'힣' } && name !in said }
+    .groupBy { it.dropLast(1) }.filterValues { it.size == 1 }.entries.fold(signedUp.replace(said, "등록한")) { text, (short, full) ->
+        // "헬스 회비"와 "헬스비"는 헬스장에 내는 돈이다. "보험 요금"처럼 다른 것일 수 있는 말은 그대로 둔다.
+        if (full.single().endsWith("장")) Regex("(?<![가-힣])$short\\s*(회비|이용료|이용권|회원권|비용|요금|비)(?=(은|는|이|가|도|를|을|랑|이랑|하고|만)?(\\s|[?.!,]|$))").replace(text) { "${full.single()} 회비" }.let { if (it != text) return@fold it }
+        Regex("(?<![가-힣])$short(?=(은|는|이|가|도|를|을|랑|이랑|하고|만)?(\\s|[?.!,]|$))(?!\\s*(요금|회비|비|료|값|월세|적금|대출|목표|통장|카드|자금))").replace(text) { full.single() }
+    }
+
+private val signedUp = Regex("끊어\\s*(논|놓은|놨던|둔)(?=\\s|거|건|게)")
 
 /**
  * 자모 하나만 어긋난 "구돗", "언재", "통신미"를 아는 말로 바로잡는다. 두 가지로 읽히거나 따로 뜻이 있는 말이면 그대로 둔다.

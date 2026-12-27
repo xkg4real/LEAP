@@ -28,7 +28,7 @@ class ContractAnswersTest {
         assertTrue(total.detail.contains("구독료 85,500원 + USD 20.00 · 고정비 700,000원"))
         assertEquals("구독료가 같다면 1년에 1,026,000원 + USD 240.00이에요", ask("구독료 1년이면 얼마야?").title)
         assertTrue(ask("다음 결제는 언제야?").detail.contains("27일  ChatGPT · USD 20.00"))
-        assertEquals("12월 구독료 예정 USD 20.00", ask("ChatGPT 구독료 얼마야?", listOf(chat)).title)
+        assertEquals("12월 ChatGPT 구독료 예정 USD 20.00", ask("ChatGPT 구독료 얼마야?", listOf(chat)).title)
     }
 
     @Test fun salaryCalculationsNeverConvertForeignCharges() {
@@ -44,7 +44,7 @@ class ContractAnswersTest {
 
     @Test fun accountsOfOneServiceAreCountedTogetherUnlessNamed() {
         val both = ask("넷플릭스 구독료 얼마야?")
-        assertEquals("12월 구독료 예정 30,500원", both.title)
+        assertEquals("12월 넷플릭스 구독료 예정 30,500원", both.title)
         assertTrue(both.detail.contains("20일  넷플릭스 · 부모님 · 17,000원"))
         assertEquals("넷플릭스 · 부모님 월 17,000원", ask("부모님 넷플릭스 구독료 얼마야?").title)
         val stop = ask("넷플릭스 해지하면 얼마 아껴?")
@@ -55,7 +55,7 @@ class ContractAnswersTest {
 
     @Test fun itemsTheUserAddedCanBeAskedByName() {
         for (question in listOf("한빛헬스장 얼마야?", "한빛 헬스장 구독료 얼마야?", "이번 달 한빛헬스장 구독료")) {
-            assertEquals("12월 구독료 예정 55,000원", ask(question).title, question)
+            assertEquals("12월 한빛헬스장 구독료 예정 55,000원", ask(question).title, question)
         }
         assertEquals("12월 월세 예정 700,000원", ask("월세 얼마야?").title)
         assertEquals("한빛헬스장 결제일 · 매월 25일", ask("한빛헬스장 결제일이 언제야?").title)

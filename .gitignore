@@ -47,6 +47,9 @@ deploy/google.json
 ml/data/
 ml/results/
 ml/checkpoints/
+ml/ask/out/
+ml/ask/work/
+ml/ask/hf/
 *.safetensors
 *.litertlm
 *.tflite

@@ -180,7 +180,9 @@ private val pointer = Regex("^(거기|여기|저기|그거|그것|그건|그게|
 
 /** 기록에 없는 항목의 비교는 비교 화면으로 안내하므로 여기서 답하지 않는다. */
 internal fun Assistant.missing(asked: String): Missing? = if (compare.containsMatchIn(IntentModel.everyday(asked))) null
-    else unknownName(asked) ?: stranger(plainly(asked))?.let { Missing(it, spending.containsMatchIn(asked)) }
+    else plainly(asked).let { text -> unknownName(asked) ?: stranger(text)?.let { Missing(it, spending.containsMatchIn(asked)) }
+        // "헬스장 회비"의 "회비"는 헬스장에 내는 돈이지 다른 이름이 아니다.
+        ?.takeUnless { it.name == "회비" && subject(text, null).orEmpty().any { about -> about is About.Charges && !about.group } } }
 private val spending = Regex("쓴|썼|냈|낸|쓰는|긁|질렀|샀")
 
 /** "어도비 구독료 얼마야?"처럼 기록에 없는 이름을 물었는지. 전체 금액으로 바꿔 답하지 않기 위해 먼저 확인한다. */

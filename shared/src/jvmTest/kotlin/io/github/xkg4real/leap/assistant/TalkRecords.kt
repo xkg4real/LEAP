@@ -29,6 +29,9 @@ internal object TalkRecords {
     fun user(name: String) = if (name == "FULL") full else empty
 
     fun rows(name: String) = File("src/jvmTest/data/$name.tsv").readText().lines().drop(1).filter { it.isNotBlank() }.map { it.split("\t") }
+
+    /** 첫 칸이 빈 줄도 자료인 표. */
+    fun rowsKeepingBlank(name: String) = File("src/jvmTest/data/$name.tsv").readLines().drop(1).filter { it.isNotEmpty() }.map { it.split("\t") }
 }
 
 internal fun ConversationReply.shown() = "${reply.title} ${reply.detail} ${reply.cards.joinToString { it.title + it.rows }} ${reply.plan?.let { won(it.unallocated) }.orEmpty()} ${reply.readAs.orEmpty()}"

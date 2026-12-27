@@ -104,9 +104,9 @@ internal fun ExpenseEntry(c: Concept) {
     Panel(top = 4, bottom = 4) {
         val category = if (service.isEmpty()) "구독 또는 고정비"
             else if (custom) "직접 입력" else if (choice?.fixed ?: fixed) "고정비" else "구독"
-        if (existing != null || suggested) LineItem(title.ifEmpty { "직접 입력" }, category, icon = service)
+        if (existing != null || suggested) LineItem(title.ifEmpty { "직접 입력" }, category, icon = input.mark)
         else LineItem(if (custom) "직접 입력" else choice?.name ?: "항목 선택",
-            if (custom) "목록에 없는 항목" else category, icon = service.ifEmpty { "receipt" }) {
+            if (custom) "목록에 없는 항목" else category, icon = input.mark) {
             if (!saving) {
                 focus.clearFocus()
                 choosing = true
@@ -369,9 +369,9 @@ private fun ExpenseChooser(
                 Gap(6)
                 for (item in choices) {
                     val (active, excluded) = expenses.filter { it.service == item.service }.partition { it.activeIn(month) }
-                    for (old in excluded) LineItem(old.title, "제외한 일정 · 복원 또는 삭제", icon = item.service) { close { restore(old) } }
+                    for (old in excluded) LineItem(old.title, "제외한 일정 · 복원 또는 삭제", icon = old.mark) { close { restore(old) } }
                     if (active.isNotEmpty() || excluded.isEmpty()) {
-                        LineItem(item.name, if (active.isEmpty()) null else "${active.size}건 등록됨 · 다른 계정 추가", icon = item.service) {
+                        LineItem(item.name, if (active.isEmpty()) null else "${active.size}건 등록됨 · 다른 계정 추가", icon = item.mark) {
                             close { select(item.service, "") }
                         }
                     }

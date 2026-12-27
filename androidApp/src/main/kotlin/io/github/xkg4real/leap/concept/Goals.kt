@@ -58,7 +58,7 @@ internal fun Goals(c: Concept) {
             Section("이번 달 확인할 일")
             for (review in reviews.take(3)) {
                 val action = if (review.stage(s.today) == Stage.DUE) "결제 내역 확인" else "재결제 문의 확인"
-                LineItem(review.service.name, action, icon = review.serviceId) { c.open(Page.REVIEW, review.id) }
+                LineItem(review.service.name, action, icon = review.service.mark) { c.open(Page.REVIEW, review.id) }
             }
             if (reviews.size > 3) TextAction("구독 점검 전체 보기") { c.showSubscriptions(records = true) }
             for (plan in plans.take(3)) {

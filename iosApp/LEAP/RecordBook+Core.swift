@@ -45,7 +45,7 @@ extension RecordBook {
             return ExpenseRow(
                 id: item.id, title: item.title, price: item.included ? nil : item.price,
                 note: note, group: group, day: day, isPast: schedule.billed.contains { $0.id == item.id && isPast($0) },
-                mark: item.autoDebit?.id ?? item.service,
+                mark: item.mark,
                 isFixed: item.fixed
             )
         }
@@ -257,13 +257,18 @@ extension LocalDay {
     static func text(_ day: Int64) -> String { DateTextKt.fullDate(day: day) }
 }
 
+extension Mark {
+    /// 결제처 앞에 놓는 그림의 이름.
+    static let pictures = Set(PayeeCategoryKt.payeeMarks)
+}
+
 extension CancelService {
     static let all = CatalogKt.subscriptionServices.map(CancelService.init)
     /// 해지 페이지를 바로 열 수 있는 서비스. 첫 화면에서 먼저 권한다.
     static let withLink = all.filter { service in service.routes.contains { $0.id == BillingChannel.web.name && $0.link != nil } }
 
     fileprivate init(_ service: SubscriptionService) {
-        self.init(id: service.id, name: service.name, routes: service.routes.map(CancelRoute.init))
+        self.init(id: service.id, name: service.name, mark: service.mark, routes: service.routes.map(CancelRoute.init))
     }
 }
 

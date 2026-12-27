@@ -53,7 +53,7 @@ private struct ExpensePicker: View {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle(title).padding(.bottom, 6)
                 ForEach(choices) { choice in
-                    NavigationLink(value: choice.draft) { LineItem(title: choice.title, note: choice.note, mark: choice.draft.service) }
+                    NavigationLink(value: choice.draft) { LineItem(title: choice.title, note: choice.note, mark: choice.mark) }
                         .buttonStyle(.press)
                 }
             }
@@ -122,7 +122,7 @@ struct ExpenseForm: View {
             LineItem(
                 title: check.isCustom && isNew || check.title.isEmpty ? "직접 입력" : check.title,
                 note: check.isCustom ? (isNew ? "목록에 없는 항목" : "직접 입력") : check.isFixed ? "고정비" : "구독",
-                mark: draft.service, ending: .none
+                mark: check.mark, ending: .none
             )
         }
         if check.isCustom {

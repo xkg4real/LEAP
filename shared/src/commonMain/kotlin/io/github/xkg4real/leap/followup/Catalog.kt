@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.followup
 
+import io.github.xkg4real.leap.automation.payeeMark
+
 /** 사용하는 기기가 아니라 실제 결제처를 기준으로 고른다. */
 enum class BillingChannel(val label: String) {
     WEB("서비스 직접 결제"),
@@ -22,7 +24,10 @@ data class SubscriptionService(
     val name: String,
     val routes: List<CancelRoute>,
     val aliases: List<String>,
-)
+) {
+    /** 이름 앞에 보여 줄 그림. */
+    val mark get() = payeeMark(name)
+}
 
 private fun googlePlay(item: String) = CancelRoute(
     channel = BillingChannel.GOOGLE_PLAY,

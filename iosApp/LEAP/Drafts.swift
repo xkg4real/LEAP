@@ -27,6 +27,7 @@ struct ExpenseDraft: Hashable, Sendable {
 struct ExpensePick: Identifiable, Equatable, Sendable {
     let title: String
     let note: String?
+    let mark: String
     /// 고르면 열 입력 화면의 처음 값.
     let draft: ExpenseDraft
     var id: ExpenseDraft { draft }
@@ -42,6 +43,7 @@ struct ExpenseCheck: Equatable, Sendable {
     let title: String
     /// 구분 이름까지 붙인 이름.
     let fullTitle: String
+    let mark: String
     let isCustom: Bool
     let isFixed: Bool
     let isIncluded: Bool

@@ -41,7 +41,7 @@
 | [coderabbit.ai](https://www.coderabbit.ai/brand) | 로고를 자유롭게 가져다 쓰라고 적었다. 모양만 바꾸면 안 된다. | 2025-06-16 |
 | [databend.com](https://www.databend.com/brand/) | 브랜드나 서비스를 가리킬 때 로고를 써도 된다. 색과 비율을 바꾸지 말고 여백을 둬야 한다. | 2025-06-17 |
 | [eff.org](https://kittens.eff.org/press/logos?language=ar) | 합법적인 목적이면 어디든 로고를 써도 된다. 색을 바꾸거나 변형하면 안 된다. | 2025-06-25 |
-| [figma.com](https://www.figma.com/using-the-figma-brand/) | Figma를 가리키는 데 로고를 써도 된다고 분명히 적었고, 지침에서 말하는 표지에는 로고도 들어간다. 따로 승인을 받으라는 조건은 없다. 다만 지켜야 할 Brand Book을 읽지 못해, 로고를 넣기 전에 크기·여백 조건을 확인해야 한다. | 2026-12-25 |
+| [figma.com](https://www.figma.com/using-the-figma-brand/) | Figma를 가리키는 데 로고를 써도 된다고 분명히 적었고, 지침에서 말하는 표지에는 로고도 들어간다. 따로 승인을 받으라는 조건은 없다. 컬러 아이콘은 흰색이나 검은색 바탕에만 쓰는 등 Brand Book의 [조건](brand-services.md#허락받은-로고를-넣을-때)을 지켜야 한다. | 2026-12-27 |
 | [mariadb.com](https://mariadb.com/kb/en/mariadb-trademark-policy/) | 누구나 로고를 보여 줘도 된다고 적었다. 제휴나 보증으로 보이면 안 된다. | 2025-06-21 |
 | [measurely.dev](https://measurely.dev/brand) | 다른 프로젝트에서 로고를 써도 된다고 적었다. 변형하거나 자기 제품을 나타내는 데 쓰면 안 된다. | 2025-06-16 |
 | [plume.com](https://www.plume.com/legal/trademarks) | 제품과 서비스를 사실대로 알리는 용도는 허가 없이 된다. 로고도 상표에 포함된다. | 2025-06-24 |

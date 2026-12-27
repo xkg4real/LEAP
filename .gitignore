@@ -54,3 +54,6 @@ ml/checkpoints/
 
 # Optional local Android platform tools used by server/run_usb.py
 /platform-tools/
+
+# 직접 적은 결제처별 분류표 (pictograms/README.md)
+pictograms/web_hosts.json

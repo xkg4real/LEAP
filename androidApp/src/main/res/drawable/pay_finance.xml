@@ -1,0 +1,11 @@
+<!-- LEAP에서 직접 그린 그림. pictograms/art.py에서 만들었으므로 직접 고치지 않는다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="42dp" android:height="42dp" android:viewportWidth="96" android:viewportHeight="96">
+    <path android:fillColor="#00735C" android:pathData="M0,0H96V96H0Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M30.15,4.51L79.39,13.2C82.66,13.77 84.84,16.88 84.26,20.15L78.71,51.66C78.13,54.92 75.02,57.1 71.75,56.53L22.51,47.85C19.25,47.27 17.07,44.16 17.65,40.89L23.2,9.38C23.78,6.12 26.89,3.94 30.15,4.51Z" />
+    <path android:fillColor="#8CC0B6" android:pathData="M65.09,30.98C64.23,35.88 59.56,39.15 54.66,38.28C49.77,37.42 46.5,32.75 47.36,27.86C48.23,22.96 52.89,19.69 57.79,20.56C62.68,21.42 65.95,26.09 65.09,30.98Z" />
+    <path android:fillColor="#00735C" android:pathData="M76.5,62C76.5,79.05 64.14,93.21 47.89,96L36.11,96C19.86,93.21 7.5,79.05 7.5,62C7.5,42.95 22.95,27.5 42,27.5C61.05,27.5 76.5,42.95 76.5,62Z" />
+    <path android:fillColor="#F5B31C" android:pathData="M73,62C73,79.12 59.12,93 42,93C24.88,93 11,79.12 11,62C11,44.88 24.88,31 42,31C59.12,31 73,44.88 73,62Z" />
+    <path android:fillColor="#F28E24" android:pathData="M65,62C65,74.7 54.7,85 42,85C29.3,85 19,74.7 19,62C19,49.3 29.3,39 42,39C54.7,39 65,49.3 65,62Z" />
+    <path android:fillColor="#F5B31C" android:pathData="M50.49,40.62L30.88,82.14C27.81,80.44 25.17,78.05 23.16,75.19L40.22,39.07C40.81,39.02 41.4,39 42,39C45,39 47.86,39.57 50.49,40.62Z" />
+</vector>

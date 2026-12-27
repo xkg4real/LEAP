@@ -71,7 +71,7 @@ internal fun DetectionHome(c: Concept, linkedIds: Set<String> = emptySet()) {
     Gap(12)
     Panel(top = 8, bottom = if (choice == null) 8 else 16) {
         LineItem("결제 자동 감지", detectionSummary(c, others.size, linkedIds.isNotEmpty()),
-            icon = choice?.merchantId ?: "shield", value = if (choice != null) "보기" else null, accent = true) {
+            icon = choice?.payment?.mark ?: "shield", value = if (choice != null) "보기" else null, accent = true) {
             c.open(Page.INSIGHTS)
         }
         if (!c.state.demo && c.state.bankPlans.isEmpty() && c.vm.bankEvents.isEmpty()) {
@@ -166,7 +166,7 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
                 Box(Modifier.testTag("receipt-${item.id}").padding(bottom = 4.dp)) {
                     Panel(top = 0, bottom = 0) {
                         LineItem(item.displayMerchant, "${receivedAt(item.atMillis)} · ${item.status}",
-                            value = item.price, icon = item.merchantId, valueColor = if (item.cancelled) muted else ink) {
+                            value = item.price, icon = item.mark, valueColor = if (item.cancelled) muted else ink) {
                             c.open(Page.RECEIPT, item.id)
                         }
                         ReceiptOrigin(item)
@@ -289,7 +289,7 @@ private fun SignalCard(c: Concept, signal: Signal) {
             Note(tag, Modifier.weight(1f), color = if (kind == SignalKind.RECURRING) mint else blue)
             TextAction("숨기기", accessibilityLabel = "${signal.name} $tag 숨기기") { c.vm.dismiss(signal) }
         }
-        LineItem(signal.name, date(payment.day, c.state.today), payment.price, icon = payment.merchantId)
+        LineItem(signal.name, date(payment.day, c.state.today), payment.price, icon = payment.mark)
         ReceiptOrigin(payment)
         val detail = when (kind) {
             SignalKind.RECHARGE -> {

@@ -1,0 +1,12 @@
+<!-- FIGMA의 공식 로고. 허락 문구는 docs/brand-services.md에 있다. 색과 모양을 고치지 않는다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="42dp" android:height="42dp" android:viewportWidth="1280" android:viewportHeight="1280">
+    <path android:fillColor="#FFFFFF" android:pathData="M0,0H1280V1280H0Z" />
+    <group android:translateX="128" android:translateY="0">
+        <path android:fillColor="#24CB71" android:pathData="M312 840C312 784.772 356.772 740 412 740H512V840C512 895.228 467.228 940 412 940C356.772 940 312 895.228 312 840Z" />
+        <path android:fillColor="#FF7237" android:pathData="M512 340V540H612C667.228 540 712 495.228 712 440C712 384.772 667.228 340 612 340H512Z" />
+        <path android:fillColor="#00B6FF" android:pathData="M511.167,640a100,100 0 1,0 200,0a100,100 0 1,0 -200,0Z" />
+        <path android:fillColor="#FF3737" android:pathData="M312 440C312 495.228 356.772 540 412 540H512V340H412C356.772 340 312 384.772 312 440Z" />
+        <path android:fillColor="#874FFF" android:pathData="M312 640C312 695.228 356.772 740 412 740H512V540H412C356.772 540 312 584.772 312 640Z" />
+    </group>
+</vector>

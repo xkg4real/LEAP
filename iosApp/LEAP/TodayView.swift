@@ -117,7 +117,7 @@ struct RecordButton: View {
     var body: some View {
         Button { router.open(.record(record.id)) } label: {
             LineItem(
-                title: record.service.name, note: record.caption, value: record.chip, mark: record.service.id,
+                title: record.service.name, note: record.caption, value: record.chip, mark: record.service.mark,
                 ending: .pill(record.stage.tone)
             )
         }
@@ -131,7 +131,7 @@ private struct QuickServices: View {
 
     var body: some View {
         ForEach(CancelService.withLink) { service in
-            Button { router.sheet = .cancel(service) } label: { LineItem(title: service.name, mark: service.id) }
+            Button { router.sheet = .cancel(service) } label: { LineItem(title: service.name, mark: service.mark) }
                 .buttonStyle(.press)
         }
     }

@@ -69,7 +69,7 @@ extension LedgerModel {
         guard let item = MonthSchedule(expenses: ledger.expenses, today: date).billed.first(where: { $0.id == id && !$0.fixed }) else { return nil }
         let isPaid = item.day <= date.dayOfMonth
         return ExampleSubscription(
-            title: item.name, mark: item.id, price: item.price,
+            title: item.name, mark: item.mark, price: item.price,
             note: "매월 \(item.day)일 · \(isPaid ? "이번 달 결제 완료" : "이번 달 결제 예정")",
             charges: (0..<3).map { (back: Int64) in
                 let title = "\(month.minusMonths(count: back + (isPaid ? 0 : 1)).monthValue)월 \(item.day)일"
@@ -84,7 +84,7 @@ extension LedgerModel {
             ExampleBill.Month(id: "\(month.monthValue)월", date: "\(month.monthValue)월 \(item.day)일", isPaid: isPaid, amount: Won(amount))
         }
         return ExampleBill(
-            title: item.title, mark: item.service,
+            title: item.title, mark: item.mark,
             previous: bill(month.minusMonths(count: 1), item.previous, isPaid: true),
             current: bill(month, item.amount, isPaid: item.day <= LocalDate.companion.ofEpochDay(epochDay: today).dayOfMonth),
             bank: item.autoDebit?.label

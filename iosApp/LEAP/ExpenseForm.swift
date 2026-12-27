@@ -145,7 +145,7 @@ struct ExpenseForm: View {
                     message: "\(model.check(original).fullTitle) 항목을 정기지출에서 지워요. 실제 구독이나 자동이체는 유지돼요.",
                     delete: { await model.deleteExpense(id) },
                     // 붙여 넣은 글에서 왔으면 글이 남아 있는 그 화면으로 돌아간다.
-                    done: { if canCancel { router.sheet = nil } else { router.back() } }
+                    done: { if router.sheet == .paste || router.steps.contains(.paste) { router.back() } else { router.sheet = nil } }
                 )
             }
         }

@@ -18,6 +18,8 @@ extension LedgerModel {
 
     /// 고를 수 있는 구독과 고정비. 합계에서 빼 둔 일정은 새로 추가하지 않고 그 일정을 되살리거나 지우게 한다.
     func expenseChoices(matching query: String) -> (subscriptions: [ExpensePick], fixed: [ExpensePick]) {
+        // 원장은 화면이 관찰하지 못하므로 함께 바뀌는 값을 읽어 둔다. 지운 일정이 목록에 남지 않게 한다.
+        _ = book
         let found = ExpenseInputKt.searchExpenseOptions(query: query)
         func choices(_ fixed: Bool) -> [ExpensePick] { found.filter { $0.fixed == fixed }.flatMap(choices(for:)) }
         return (choices(false), choices(true))

@@ -153,7 +153,6 @@ internal fun GuideCard(step: GuideStep, progress: GuideProgress, room: Dp, skip:
 /** 안내를 시작하거나 다음 탭으로 옮긴다. 옮긴 화면에서 첫 단추가 보이게 한 번 밀어 준다. */
 internal fun Navigation.guideTo(tab: GuideTab) {
     revealing = tab
-    editingSpaces = false
     select(tab.page)
 }
 

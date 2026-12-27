@@ -140,6 +140,7 @@ internal class Navigation : ViewModel() {
     }
 
     fun select(page: Page) {
+        editingSpaces = false
         stack = if (page == Page.HOME) listOf(Route(page)) else listOf(Route(Page.HOME), Route(page))
     }
     fun push(page: Page, id: String, channel: BillingChannel?, fill: FormDraft.() -> Unit = {}) {
@@ -163,7 +164,6 @@ internal class Navigation : ViewModel() {
     }
     fun restart() {
         select(Page.HOME)
-        editingSpaces = false
         assistant.clear()
         epoch++
     }

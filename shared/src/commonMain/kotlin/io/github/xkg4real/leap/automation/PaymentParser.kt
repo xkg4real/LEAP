@@ -156,7 +156,9 @@ object PaymentParser {
                 matches.flatMap(merchants::getValue).any { it.endsWith('+') && prefix.endsWith(it) }
             // "새봄카페, 8,700원"의 쉼표는 항목을 나눈 것이다. "1, 200원"처럼 숫자 뒤에 오면 금액의 일부일 수 있다.
             val listed = prefix.last() == ',' && first.start > prefix.length && prefix.getOrNull(prefix.length - 2)?.isDigit() == false
-            if (!namedPlus && !listed && !prefix.endsWith("습니다.")) return null
+            // "결제가 완료되었어요. 4,500원"의 마침표는 문장의 끝이다.
+            val sentence = prefix.endsWith("니다.") || prefix.endsWith("요.")
+            if (!namedPlus && !listed && !sentence) return null
         }
         return Payment(id, merchant ?: SHOP, first.amount, day, raw.postedAtEpochMillis,
             cancelled, channel, shop = shop.takeIf { merchant == null }, currency = first.currency, partial = partial)

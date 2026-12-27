@@ -87,7 +87,7 @@ internal fun BankForm(c: Concept) {
             draft.checkedMonth.value.takeIf { it == month })
         if (plan != null) c.vm.saveBankPlan(plan) { c.back() }
     }, if (match != null) "이 일정의 거래인가요?" else reviewTitle(existing == null, draft.steps),
-        draft.kind.value.icon, existing?.label ?: "${draft.kind.value.title} 등록",
+        draft.kind.value.icon, if (existing == null) "${draft.kind.value.title} 등록" else existing.label.takeUnless { it == existing.kind.title } ?: draft.kind.value.title,
         top = {
             Gap(8)
             Hint(when {

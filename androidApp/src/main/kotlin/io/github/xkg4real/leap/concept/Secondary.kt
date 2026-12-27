@@ -24,6 +24,7 @@ import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.CollectionLab
 import io.github.xkg4real.leap.outside.OutsideAi
 import io.github.xkg4real.leap.outside.OwnKeyAi
+import io.github.xkg4real.leap.outside.SentLog
 
 @Composable
 internal fun SecondaryScreen(c: Concept) {
@@ -310,7 +311,7 @@ private fun More(c: Concept) {
         }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
         if (own != null) {
-            LineItem("실제 AI 연결", if (own.router == null) "본인 API 키로, 모르는 말만 맡겨요" else "${own.router?.provider}에 연결됨", icon = "pay-ai") { c.open(Page.AI_CONNECT) }
+            LineItem("실제 AI 연결", if (own.router == null) "본인 API 키로, 보내기를 누른 말만" else "${own.router?.provider}에 연결됨", icon = "pay-ai") { c.open(Page.AI_CONNECT) }
         }
         if (!c.state.demo || c.state.scenario == Scenario.DETECTION) {
             LineItem("결제 자동 감지", detectionSummary(c), icon = "detect") { c.open(Page.INSIGHTS) }
@@ -508,16 +509,18 @@ private fun Privacy(c: Concept) {
         Gap(24)
         Section("외부 AI에는 직접 보낸 문장만 전달해요")
         Gap(8)
-        Note("내 정보의 ‘실제 AI 연결’에서 본인 API 키를 넣었을 때만 써요. LEAP이 모르는 말은 보내기를 누르면 그 문장 하나만 고른 회사에 바로 보내요. 기록하는 말은 금액과 날짜, 직접 지은 이름을 번호로 바꿔요. 묻는 말에 금액이나 날짜, 직접 지은 이름이 있으면 보내지 않아요.")
+        Note("내 정보의 ‘실제 AI 연결’에서 본인 API 키를 넣었을 때만 써요. LEAP이 못 알아들었거나 잘못 읽은 말은 보내기를 누르면 그 문장 하나만 고른 회사에 바로 보내요. 기록하는 말은 금액과 날짜, 직접 지은 이름을 번호로 바꿔요. 묻는 말에 금액이나 날짜, 직접 지은 이름, 알림에서 읽은 가맹점이 있으면 보내지 않아요.")
         Gap(8)
         Note("결제 알림과 저장한 기록, 앞의 대화는 보내지 않아요. 키는 보관을 켰을 때만 이 휴대폰에 암호화해 저장해요.")
     } else if (outside) {
         Gap(24)
         Section("외부 AI에는 직접 보낸 문장만 전달해요")
         Gap(8)
-        Note("LEAP이 뜻을 모르는 질문은 보내기를 누를 때만 그 문장 하나를 전달해요. 금액과 결제 기록, 알림에서 읽은 내용은 보내지 않아요.")
+        Note("LEAP이 못 알아들었거나 잘못 읽은 질문은 보내기를 누를 때만 그 문장 하나를 전달해요. 금액과 결제 기록, 알림에서 읽은 내용은 보내지 않아요.")
     }
     if (outside) {
+        Gap(8)
+        Note("보낸 문장은 다시 볼 수 있게 이 휴대폰에만 암호화해 적어 둬요. 최근 ${SentLog.MAX_COUNT}건, 최대 ${SentLog.MAX_DAYS}일이에요.")
         Gap(8)
         LineItem(SENT_TITLE, "언제, 어디로 보냈는지 확인", icon = "history") { c.open(Page.SENT) }
     }
@@ -534,7 +537,7 @@ private fun Privacy(c: Concept) {
         Gap(20)
         Section("AI 대화는 저장하지 않아요")
         Gap(8)
-        Note("기기에서 질문의 주제를 이어서 해석해요. 직접 보관한 계산 요약과 기준일은 공간에서 지울 수 있어요. 문의 초안은 정해진 두 문안 중에서 선택해요. 복사한 초안은 클립보드에 남거나 다른 기기에 동기화될 수 있어요.")
+        Note("기기에서 질문의 주제를 이어서 해석해요. ${if (outside) "외부 AI에 보낸 문장만 따로 적어 둬요. " else ""}직접 보관한 계산 요약과 기준일은 공간에서 지울 수 있어요. 문의 초안은 정해진 두 문안 중에서 선택해요. 복사한 초안은 클립보드에 남거나 다른 기기에 동기화될 수 있어요.")
         Gap(20)
         Section("기록 삭제")
         Gap(8)

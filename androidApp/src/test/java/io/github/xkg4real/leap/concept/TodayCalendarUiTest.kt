@@ -96,6 +96,13 @@ class TodayCalendarUiTest {
         rule.onNodeWithContentDescription("오늘로 돌아가기").assertDoesNotExist()
     }
 
+    @Test fun leavingEverythingOutOfTheTotalIsNotCalledAFinishedCheck() {
+        live(Ledger(emptyList(), listOf(Expense("disney", "디즈니+", 9_900, 3, excludedFrom = YearMonth.parse("${LocalDate.now()}".take(7))))))
+        exists("이번 달에 나갈\n정기지출이 없어요")
+        exists("합계에서 뺀 항목은 정기지출 추가에서 다시 넣을 수 있어요.")
+        rule.onNodeWithText("해지 기록 확인을 마쳤어요").assertDoesNotExist()
+    }
+
     @Test fun tappingADateShowsItsPaymentsAndTheirDetails() {
         example(Scenario.DISCOVERY)
         click(day("12월 25일, 결제 1건, 9,000원"))

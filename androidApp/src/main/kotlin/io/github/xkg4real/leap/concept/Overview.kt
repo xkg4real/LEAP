@@ -195,6 +195,10 @@ private fun Guide(c: Concept, board: TodayBoard) {
         Title("다음 결제 확인일은\n${date(review.dueDay, c.state.today)}이에요")
         Gap(8)
         ReviewRow(c, review)
+    } else if (board.headline == Headline.NONE_THIS_MONTH) {
+        Title("이번 달에 나갈\n정기지출이 없어요")
+        Gap(10)
+        Note("합계에서 뺀 항목은 정기지출 추가에서 다시 넣을 수 있어요.")
     } else if (!c.state.demo) {
         Title("해지 기록 확인을 마쳤어요")
         Gap(12)

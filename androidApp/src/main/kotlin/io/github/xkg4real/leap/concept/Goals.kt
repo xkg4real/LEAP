@@ -83,6 +83,7 @@ internal fun Goals(c: Concept) {
             GoalBar(goal, progress)
             Gap(10)
             Note(progress.status)
+            goal.leftOut(s.currentMonth, s.expenses).let { if (it > 0) Note("다른 요금에 포함된 ${it}개는 뺐어요.") }
             if (focused && !goal.kind.cap) {
                 val counted = goal.history[s.currentMonth] ?: 0L
                 Gap(8)

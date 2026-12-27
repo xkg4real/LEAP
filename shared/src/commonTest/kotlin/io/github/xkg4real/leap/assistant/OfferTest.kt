@@ -2,6 +2,8 @@ package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.automation.Payment
+import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.date.LocalDate
 import kotlin.test.*
 
@@ -63,6 +65,36 @@ class OfferTest {
             // 누구나 쓰는 말로 지은 이름은 가리지 않는다. 가리면 구독을 묻는 말을 하나도 맡길 수 없다.
             assertSame(Offer.Question, named(demo).offer("요새 구독이 뭐가 있더라", own))
         }
+    }
+
+    /** 가맹점 기록을 켠 사람. 알림에서 읽은 이름은 직접 적은 적이 없다. */
+    private fun paid(demo: Boolean = false): Assistant {
+        val today = LocalDate.of(2026, 12, 27).toEpochDay()
+        return Assistant(emptyList(), today, listOf(SampleCharge("n", "넷플릭스", 13_500, 5, false, 0, service = "netflix")), demo = demo,
+            receipts = listOf("별빛정신과의원", "새봄약국 강남점", "넷플릭스").mapIndexed { i, name -> Payment("p$i", SHOP, 30_000, today - i, 0, source = "KB Pay", shop = name) } +
+                Payment("n", "netflix", 13_500, today - 5, 0, source = "KB Pay"))
+    }
+
+    @Test fun aShopReadFromANotificationStaysOnThePhone() {
+        for (text in listOf("별빛정신과의원 저번에 얼마 나갔더라", "이번 달 별빛정신과의원에 얼마 썼어?", "새봄약국 강남점에 저번에 얼마나 뜯긴 거려나", "새봄약국 저번에 얼마나 뜯긴 거려나", "별빛정신과의워에 얼마 썼어?")) {
+            assertSame(Offer.Private, paid().offer(text, own), text)
+            assertFalse(paid().maySend(text, Reach.BOTH), text)
+        }
+        assertEquals("[항목1] 이번에 [금액1]으로 올랐네", assertIs<Offer.Record>(paid().offer("별빛정신과의원 이번에 6만원으로 올랐네", own)).masked.text)
+        // 누구나 아는 서비스는 알림에서 읽었어도 가리지 않는다. 가리면 넷플릭스를 묻는 말을 맡길 수 없다.
+        assertSame(Offer.Question, paid().offer("넷플릭스 저번에 얼마나 뜯긴 거려나", own))
+    }
+
+    @Test fun anOwnNameWithATypoIsStillAnOwnName() {
+        val today = LocalDate.of(2026, 12, 27).toEpochDay()
+        val app = Assistant(emptyList(), today, listOf(SampleCharge("g", "한빛피트니스 강남점", 55_000, 10, false, 0, service = CUSTOM_SERVICE)), demo = false,
+            bankPlans = listOf(BankPlan("b", BankKind.TRANSFER, "장모님 용돈", 100_000, 5)), goals = listOf(GoalView("g", "결혼 자금", "")))
+        for (text in listOf("한빛피드니스 강남점 얼마야?", "장모님 용든 얼마야?", "결혼 자긍 얼마 모았어?")) assertSame(Offer.Private, app.offer(text, own), text)
+        // 예시를 둘러보는 엔진은 내 기록의 이름만 받는다. 그 이름도 틀리게 적을 수 있다.
+        val example = Assistant(emptyList(), today, emptyList(), demo = true, otherNames = listOf("한빛피트니스 강남점", "별빛정신과의원"))
+        for (text in listOf("한빛피드니스 강남점 얼마야?", "한빛피트니스 얼마야?", "별빛정싱과의원 저번에 얼마 나갔더라")) assertSame(Offer.Private, example.offer(text, own), text)
+        // 가릴 자리를 모르는 이름은 번호로 바꾸지 못하므로 기록하는 말도 보내지 않는다.
+        assertSame(Offer.Unmasked, app.offer("장모님 용든 이제 안 보내", own))
     }
 
     @Test fun aPathWithoutRecordsAlsoKeepsAmountsAndGoalNames() {

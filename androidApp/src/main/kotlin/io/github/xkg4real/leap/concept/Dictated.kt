@@ -29,7 +29,7 @@ internal fun Concept.edit(entry: Entry) {
         }
         is Entry.Plan -> open(Page.BANK_FORM, entry.id?.let { "plan:$it" }.orEmpty()) {
             bank = BankDraft(s.bankPlans.find { it.id == entry.id }, null, entry.kind, handed = true).apply {
-                if (entry.id == null) label.value = entry.label
+                if (entry.id == null) label.value = entry.label.takeUnless { it == entry.kind.title }.orEmpty()
                 entry.amount?.let { amount.value = it.toString() }
                 entry.day?.let { day.value = it.toString() }
             }
@@ -39,7 +39,7 @@ internal fun Concept.edit(entry: Entry) {
             open(Page.ASSET_FORM, old?.id.orEmpty()) {
                 asset = AssetDraft(old, handed = true).apply {
                     kind.value = entry.kind
-                    name.value = entry.name
+                    name.value = entry.name.takeUnless { it == entry.kind.label }.orEmpty()
                     entry.amount?.let { amount.value = it.toString() }
                     entry.maturity?.let { maturity.value = it }
                 }

@@ -33,6 +33,9 @@ private val kinds = Regex("(ott|음악|영상|스트리밍|영화|게임|클라�
 /** 개수를 물은 말. 횟수를 묻거나 센 다음에 할 일을 묻는 말은 뺀다. */
 fun Assistant.asksCount(said: String) = plainly(said).let { howMany.containsMatchIn(it) && !times.containsMatchIn(it) && !beyond.containsMatchIn(it) }
 
+/** "구독 몇 개 해지했어?"처럼 해지한 것을 물은 말. 바깥의 코드에는 이 뜻이 없어 맡기면 지금 구독 수로 바뀐다. */
+fun Assistant.asksStopped(said: String) = plainly(said).let { stopped.containsMatchIn(it) || howMany.containsMatchIn(it) && stopping.containsMatchIn(it) }
+
 /** 개수로 답할 수 있는 묶음 하나. [topic]은 이어서 "금액은?"이라고 물었을 때 가리킬 대상이다. */
 private class Tally(val name: String, val lines: List<String>, val link: AssistantLink, val topic: Topic? = null,
     val unit: String = "개", val note: String = "", val empty: String = "", val none: String = "적어 둔 $name${topicMark(name)} 아직 없어요") {
@@ -76,7 +79,9 @@ private const val HOW = "‘넷플릭스 17,000원 매달 5일’처럼 말하�
 private fun Assistant.tally(about: About.Charges, name: String = about.title): Tally {
     val items = charges(about.ids).bySize()
     val due = items.filterNot { it.included }
-    val sum = if (due.size < 2) "" else if (due.all { it.every == 1 }) "모두 더하면 월 ${due.sums().text()}이에요. " else "모두 더하면 1년에 ${due.yearText()}이에요. "
+    // 구독 개수 목표는 따로 내는 것만 센다. 두 숫자가 다른 까닭을 여기서 말한다.
+    val apart = if (due.isEmpty() || due.size == items.size) "" else "따로 내는 것은 ${due.size}${if (about.title == "정기지출") "건이에요" else "개예요"}. "
+    val sum = apart + if (due.size < 2) "" else if (due.all { it.every == 1 }) "모두 더하면 월 ${due.sums().text()}이에요. " else "모두 더하면 1년에 ${due.yearText()}이에요. "
     return Tally(name, items.map { "${it.title} · ${if (it.included) "다른 요금에 포함" else it.rate}" }, if (items.isEmpty()) AssistantLink.AddExpense else link(items),
         if (items.isEmpty()) null else topic(Focus(about, Ask.AMOUNT)), if (about.title == "정기지출") "건" else "개", sum + BASIS, HOW)
 }

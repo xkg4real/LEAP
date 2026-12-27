@@ -221,6 +221,9 @@ internal fun Assistant.smallTalk(asked: String): ConversationReply? {
     }
 }
 
+/** [reply]가 인사나 쓰는 방법처럼 기록과 상관없는 답인지. 바깥에서 다시 읽어도 달라질 것이 없다. */
+fun Assistant.chatted(asked: String, reply: Reply) = (greeted(IntentModel.compactQuery(asked)) ?: smallTalk(asked))?.reply == reply
+
 /** 정답이 없는 막연한 말. 조언을 지어내지 않고 등록한 기록에서 바로 볼 수 있는 것만 골라 보여 준다. */
 internal fun Assistant.looseReply(asked: String): ConversationReply? {
     val text = asked.lowercase()

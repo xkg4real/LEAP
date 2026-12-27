@@ -124,6 +124,7 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
         add(cycle(input))
         if (input.dated) add(date(input)) else if (!input.bundled) add(day())
         if (!input.custom) add(label(input))
+        else add(switchRow("fixed") { FixedSwitch() })
         val trial: (@Composable () -> Unit)? = if (input.bill || input.bundled) null else ({
             SwitchLine("무료 체험 중", "체험이 끝날 때까지 합계에 넣지 않고, 결제되기 전에 알려드려요.", d.trial.value) { d.trial.value = it }
         })
@@ -147,8 +148,12 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
         NameField(d.name.value, { d.name.value = it.take(40) }, "이름", "expenseName", asking, "동네 헬스장", input.nameProblem,
             "명세서에서 알아볼 수 있는 이름으로 적어 주세요.")
         Gap(16)
-        SwitchLine("고정비로 분류", "월세나 관리비처럼 구독이 아닌 지출이면 켜세요.", d.fixed.value) { d.fixed.value = it }
+        FixedSwitch()
     }
+
+    /** 이름을 물을 때와 확인 화면에 함께 둔다. 저장한 뒤에는 이름보다 분류를 고칠 때가 많다. */
+    @Composable
+    private fun FixedSwitch() = SwitchLine("고정비로 분류", "월세나 관리비처럼 구독이 아닌 지출이면 켜세요.", d.fixed.value) { d.fixed.value = it }
 
     private fun amount(input: ExpenseInput): Question {
         val currency = d.currency.value

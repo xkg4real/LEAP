@@ -76,6 +76,9 @@ fun sameShop(name: String, other: String?): Boolean {
 /** 지점 이름을 뺀 상호. 여러 지점에서 쓴 돈을 한곳으로 묶을 때 쓴다. */
 fun shopBrand(name: String): String = MerchantName.brandOf(name)
 
+/** 알림에서 읽은 가맹점의 이름. 기기 밖으로 보낼 문장에서 가릴 때 쓴다. */
+fun List<Payment>.shopNames(): List<String> = mapNotNull { it.shop }.flatMap { listOf(it, shopBrand(it)) }.distinct()
+
 enum class PaymentChannel(val label: String, vararg val aliases: String) {
     PLAY("Google Play", "GOOGLE PLAY", "GOOGLEPLAY", "구글 플레이", "구글플레이", "GOOGLE*PLAY"),
     APPLE("Apple 결제", "APPLE.COM/BILL", "ITUNES.COM/BILL", "APP STORE", "앱스토어", "APPLE 결제"),

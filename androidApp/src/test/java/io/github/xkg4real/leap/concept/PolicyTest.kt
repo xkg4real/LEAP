@@ -42,6 +42,21 @@ class PolicyTest {
         for (text in listOf(trial, next)) assertTrue("최근 ${SentLog.MAX_COUNT}건, 최대 ${SentLog.MAX_DAYS}일" in text)
     }
 
+    @Test fun thePolicyNamesWhatTheAppKeepsAndSends() {
+        // 여는 장면을 하루에 한 번만 길게 보여 주려고 적는 날짜도 저장하는 정보다.
+        for (text in listOf(policy, next)) assertEquals(2, text.split("앱을 마지막으로 연 날").size - 1)
+        // 알아듣고 답한 말도 이용자가 고르면 나간다.
+        for (text in listOf(trial, next)) assertTrue("잘못 읽었다고 고른" in text)
+    }
+
+    // 앱 정보의 버전이 설명서와 다르면 새로 설치한 것이 맞는지 알 수 없다.
+    @Test fun theAppCarriesTheVersionItsGuideDescribes() {
+        val version = Regex("versionName = \"(.+?)\"").find(File("build.gradle.kts").readText())!!.groupValues[1]
+        val guide = File("../README.md").readLines()
+        assertEquals("# LEAP $version", guide.first())
+        assertTrue("## ${version}에서 달라진 점" in guide)
+    }
+
     // 인터넷을 쓰지 않는다는 약속과 쓰는 기능이 한 문서에 섞이면 안 된다.
     @Test fun eachPolicyMatchesWhatItsAppCanSend() {
         assertTrue("인터넷에 연결하는 권한도 없습니다" in policy && "외부 AI 서비스를 쓰지 않으며" in policy)

@@ -52,7 +52,7 @@ sealed interface Offer {
     data object Question : Offer
     /** 기록하려는 말. 가린 문장만 나간다. */
     class Record(val masked: MaskedSentence) : Offer
-    /** 묻는 말에 금액, 날짜나 직접 지은 이름이 있다. 가려서도 보내지 않는다. */
+    /** 묻는 말에 금액, 날짜나 직접 지은 이름, 알림에서 읽은 가맹점이 있다. 가려서도 보내지 않는다. */
     data object Private : Offer
     /** 다 가리지 못한 말이다. */
     data object Unmasked : Offer
@@ -75,6 +75,7 @@ private val names = subscriptionServices.associate { it.id to it.name } + fixedB
  * 받은 코드를 기기가 이미 이해하는 질문으로 바꾼다. 답은 평소와 같은 경로에서 계산하므로 바깥에서 온 값이 금액이 되는 길이 없다.
  * 모르는 코드이거나 앱이 답하지 않는 조합이면 null이다. 가까운 다른 질문으로 바꾸지 않는다.
  * 코드에는 개수가 따로 없다. 물은 말이 개수였으면([count], [Assistant.asksCount]) 같은 묶음의 금액 대신 개수를 묻는다.
+ * 이번 달을 말했으면 등록한 개수가 아니라 이번 달에 나가는 건수다.
  */
 fun routedQuestion(route: RouteResult.Found, count: Boolean = false): String? {
     val (intent, service, period) = route
@@ -88,9 +89,9 @@ fun routedQuestion(route: RouteResult.Found, count: Boolean = false): String? {
         "TOTAL", "SUBSCRIPTIONS", "FIXED" -> when {
             name != null -> if (month) "지난달 $name 얼마였지?" else "$name 요금 얼마야?"
             !month && count -> when (intent) {
-                "TOTAL" -> "정기지출 몇 개야?"
-                "SUBSCRIPTIONS" -> "구독 몇 개야?"
-                else -> "고정비 몇 개야?"
+                "TOTAL" -> if (period == "none") "정기지출 몇 개야?" else "이번 달에 몇 건 나가?"
+                "SUBSCRIPTIONS" -> if (period == "none") "구독 몇 개야?" else "이번 달에 구독 몇 건 나가?"
+                else -> if (period == "none") "고정비 몇 개야?" else "이번 달에 고정비 몇 건 나가?"
             }
             intent == "TOTAL" -> if (month) "지난달 정기지출 얼마였지?" else "이번 달 정기지출 얼마야?"
             intent == "SUBSCRIPTIONS" -> if (month) "지난달 구독료 얼마였지?" else "구독료 얼마야?"
@@ -105,7 +106,7 @@ fun routedQuestion(route: RouteResult.Found, count: Boolean = false): String? {
         "COMPARE_FIXED" -> if (name == null) "고정비 지난달이랑 비교해줘" else null
         "INSIGHTS" -> if (name == null) "${if (month) "지난달 " else ""}감지 내역 보여줘" else null
         else -> if (month) null else when (intent) {
-            "UPCOMING" -> if (name != null) "$name 결제일 언제야?" else "다음 결제는 언제야?"
+            "UPCOMING" -> if (name != null) "$name 결제일 언제야?" else if (count) "이번 달 남은 결제 몇 건이야?" else "다음 결제는 언제야?"
             "REVIEW" -> if (name == null) "해지 기록 보여줘" else null
             "CANCEL" -> if (name == null) "구독 해지 방법 알려줘" else if (service in fixedBills.values) null else "$name 해지 방법 알려줘"
             // 중복 결제, 재청구와 문의 문구를 구별할 수 없는 코드다. 앱이 무엇인지 되묻는다.

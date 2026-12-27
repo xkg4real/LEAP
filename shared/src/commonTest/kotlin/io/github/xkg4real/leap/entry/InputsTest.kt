@@ -46,6 +46,9 @@ class InputsTest {
     fun wrongNumbersAreExplainedNotCorrected() {
         assertEquals("1원부터 1억 원까지 숫자로 입력해 주세요.", input(amount = "0").amountProblem)
         assertEquals("20.00처럼 소수점 둘째 자리까지 입력해 주세요.", input(amount = "20.001", currency = Currency.USD).amountProblem)
+        // 자릿수는 맞고 크기만 벗어났으면 적을 수 있는 범위를 말한다.
+        for (amount in listOf("0", "0.00", "2000000", "1000000.01")) assertEquals("0.01부터 1,000,000.00까지 입력해 주세요.", input(amount = amount, currency = Currency.USD).amountProblem)
+        assertEquals("1부터 100,000,000까지 입력해 주세요.", input(amount = "0", currency = Currency.JPY).amountProblem)
         assertEquals("1일부터 31일 사이의 날짜를 입력해 주세요.", input(day = "32").dayProblem)
         assertEquals(2_050L, input(amount = "20.5", currency = Currency.USD).saved()?.amount)
         // 아직 적지 않은 칸은 문제라고 하지 않지만 저장할 수도 없다.

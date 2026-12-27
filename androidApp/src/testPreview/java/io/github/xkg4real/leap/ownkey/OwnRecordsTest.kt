@@ -83,15 +83,14 @@ class OwnRecordsTest {
         // 앞에서 나눈 대화. 휴대폰이 답하므로 나가지 않는다.
         rule.ask(EARLIER)
         assertEquals(1, vendor.sent.size)
-        rule.ask(UNCLEAR)
+        rule.offer(UNCLEAR)
         rule.await("“$UNCLEAR”")
         assertEquals("보내기를 누르기 전에는 나가지 않는다", 1, vendor.sent.size)
         rule.tap("이 문장 보내기")
         rule.waitUntil(6_000) { vendor.sent.size == 2 }
         assertOnlyTheSentence(vendor.sent.last(), "body", UNCLEAR)
 
-        rule.ask("한빛피트니스 이번에 95000원으로 올랐네 매달 21일")
-        rule.tap("잘못 읽었나요? 외부 AI로 읽기")
+        rule.offer("한빛피트니스 이번에 95000원으로 올랐네 매달 21일")
         assertEquals(2, vendor.sent.size)
         rule.tap("이 문장 보내기")
         rule.waitUntil(6_000) { vendor.sent.size == 3 }
@@ -108,16 +107,16 @@ class OwnRecordsTest {
         rule.onNodeWithText("내 기록 · 기기에서만 처리").assertExists()
         for (said in listOf(UNCLEAR, "왓챠를 요새 본다고 매달 3일에 9900원")) {
             rule.ask(said)
-            rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
-            rule.onNodeWithText("외부 AI로 읽기", substring = true).assertDoesNotExist()
+            rule.assertNothingToSend()
         }
         assertNull(app.router)
         assertTrue(vendor.sent.isEmpty())
         rule.connect(KEYS.getValue("luna"))
         rule.tap("내 기록으로 대화하기")
-        for (question in listOf("한빛피트니스 저번에 얼마나 뜯긴 거려나", "저번에 88000원 뜯긴 거 뭐려나")) {
+        // 달빛책방은 결제 알림에서 읽은 가맹점이다.
+        for (question in listOf("한빛피트니스 저번에 얼마나 뜯긴 거려나", "한빛피드니스 얼마야?", "저번에 88000원 뜯긴 거 뭐려나", "달빛책방에 얼마 썼어?")) {
             rule.ask(question)
-            rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+            rule.assertNothingToSend()
         }
         assertEquals("연결을 확인한 문장뿐이다", listOf(CHECK_QUESTION), vendor.sent.map { it.question })
     }
@@ -134,13 +133,12 @@ class OwnRecordsTest {
     private fun askAboutOwnNames(button: String, place: String) {
         rule.tap(button)
         rule.await("$place · 외부 AI는 보내기를 누를 때만")
-        // 정기지출, 합계에서 뺀 항목, 직접 만든 공간, 확인할 일의 이름이다.
-        for (name in listOf("한빛피트니스", "달빛 모임비", "이혼 준비방", "별빛네 서류 떼기")) {
+        // 정기지출, 합계에서 뺀 항목, 직접 만든 공간, 확인할 일의 이름과 알림에서 읽은 가맹점이다.
+        for (name in listOf("한빛피트니스", "달빛 모임비", "이혼 준비방", "별빛네 서류 떼기", "달빛책방")) {
             rule.ask("$name 저번에 얼마나 뜯긴 거려나")
-            rule.await("금액이나 날짜, 직접 지은 이름이")
-            rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+            rule.assertNothingToSend()
         }
-        rule.ask("이혼 준비방 이제 그만 볼래")
+        rule.offer("이혼 준비방 이제 그만 볼래")
         rule.await("[항목1] 이제 그만 볼래")
     }
 
@@ -148,7 +146,7 @@ class OwnRecordsTest {
         File(app.noBackupFilesDir, "sent.v1").writeText("읽을 수 없는 파일")
         rule.connect(KEYS.getValue("luna"))
         rule.tap("내 기록으로 대화하기")
-        rule.ask(UNCLEAR)
+        rule.offer(UNCLEAR)
         rule.tap("이 문장 보내기")
         rule.await("보내지 않았어요")
         assertEquals(1, vendor.sent.size)

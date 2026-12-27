@@ -6,11 +6,13 @@ import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
+import io.github.xkg4real.leap.automation.shopNames
 import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.concept.absence
 import io.github.xkg4real.leap.concept.monthChange
 import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUp
@@ -90,6 +92,12 @@ data class SampleCharge(
     /** Epoch day of the next charge, when it is known. */
     val next: Long? = null,
     val trial: Boolean = false,
+    /** 처음 결제되는 날. 그 전에는 나가지 않는다. */
+    val first: Long? = null,
+    /** 해지해 합계와 알림에서 빼기로 한 달. 그 달부터 나가지 않는다. */
+    val excludedFrom: YearMonth? = null,
+    /** 등록한 날짜. 31일이면 짧은 달에도 31이다. [day]는 이번 달의 길이에 맞춘 날이다. */
+    val registered: Int = maxOf(day, next?.let { LocalDate.ofEpochDay(it).dayOfMonth } ?: 0),
 ) {
     val title get() = if (label.isEmpty()) name else "$name · $label"
     /** Paid as part of another bill, so it costs nothing by itself. */
@@ -181,7 +189,9 @@ class Assistant(
     internal val names = OwnNames(samples.orEmpty())
     internal val now: LocalDate = LocalDate.ofEpochDay(today)
     internal val plans = bankPlans
-    internal val dictation = Dictation(now, samples.orEmpty(), plans, assets, records, goals, access != DetectionAccess.NONE, otherNames)
+    internal val dictation = Dictation(now, samples.orEmpty(), plans, assets, records, goals, access != DetectionAccess.NONE,
+        // 결제 알림에서 읽은 가맹점도 가린다. 병원 이름처럼 생활이 드러나는 말이 있다.
+        otherNames + receipts.shopNames())
     private val noAmounts = Reply("결제 금액은 기록하지 않아요",
         "이 앱에는 직접 기록한 해지 신청일과 확인 예정일만 있어요. ‘오늘 확인할 구독은?’이라고 물어보세요.",
         AssistantLink.Records)
@@ -190,7 +200,8 @@ class Assistant(
     internal fun everyday(question: String) = everydayKeeping(question, names.spoken)
 
     /**
-     * 기기 밖으로 보내도 되는 문장인지. 사용자가 직접 붙인 이름이 들어 있으면 보내지 않는다. 바깥에서는 그 이름의 뜻도 알 수 없다.
+     * 기기 밖으로 보내도 되는 문장인지. 사용자가 직접 붙인 이름이나 결제 알림에서 읽은 가맹점이 들어 있으면 보내지 않는다. 바깥에서는 그 이름의 뜻도 알 수 없다.
+     * 한 글자 틀리게 적은 이름도 답할 때 알아듣는 만큼 보낼 때도 알아본다.
      * 보내기 전에 문장을 그대로 보여 주고 한 번씩 허락받는 절차는 화면이 맡는다.
      * 둘러보기와 내 기록 가운데 통로가 맡는 쪽인지는 [reach]로 확인한다.
      */
@@ -198,7 +209,7 @@ class Assistant(
         val text = IntentModel.compactQuery(question)
         // 금액을 말한 문장은 뜻을 몰라도 내보내지 않는다.
         return reach.covers(demo) && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
-            question.lowercase().money().isEmpty() && !dictation.holdsPrivate(question) &&
+            question.lowercase().money().isEmpty() && !dictation.holdsPrivate(question) && !misspelled(question) &&
             (names.spoken + (plans.map { it.label } + assets.map { it.name }).map(IntentModel::compactQuery)).none { it.isNotEmpty() && it in text }
     }
 
@@ -221,6 +232,8 @@ class Assistant(
             plain && !masked.hides -> Offer.Question
             answering -> Offer.None
             dictation.asks(said) -> Offer.Private
+            // 한 글자 틀리게 적은 이름은 번호로 바뀌지 않고 남는다.
+            misspelled(masked.text) -> Offer.Unmasked
             else -> Offer.Record(masked)
         }
     }

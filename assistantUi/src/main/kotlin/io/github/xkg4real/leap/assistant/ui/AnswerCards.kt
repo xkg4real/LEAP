@@ -17,7 +17,9 @@ import io.github.xkg4real.leap.followup.InquiryDraft
 
 /** 보낼 문장을 그대로 보여 주고 한 번씩 허락받는다. 계속 허용하는 선택은 두지 않는다. 처음에는 받는 곳과 조건에 먼저 동의를 받는다. */
 @Composable
-internal fun RouteOffer(question: String, router: QuestionRouter, problem: RouteResult?, modifier: Modifier = Modifier, record: Boolean = false, onSend: () -> Unit) {
+internal fun RouteOffer(question: String, router: QuestionRouter, problem: RouteResult?, modifier: Modifier = Modifier, record: Boolean = false,
+    /** 링크를 눌러 폈을 때만 있다. 보내지 않고 앞의 답으로 돌아간다. */
+    onClose: (() -> Unit)? = null, onSend: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     var first by remember { mutableStateOf(router.needsConsent) }
     var details by remember { mutableStateOf(first) }
@@ -55,6 +57,7 @@ internal fun RouteOffer(question: String, router: QuestionRouter, problem: Route
         if (router.terms.isNotEmpty() && !first) TextButton(onClick = { details = !details }, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(if (details) "자세한 내용 접기" else "받는 곳과 보관 기간 보기")
         }
+        if (onClose != null) TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("보내지 않고 닫기") }
     }
 }
 

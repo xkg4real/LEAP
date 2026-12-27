@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.assistant.AssetKind
+import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.date.YearMonth
@@ -209,6 +210,57 @@ class StepFlowUiTest {
         rule.waitUntil(6_000) { ledger().bankPlans.size == 2 }
         val saved = ledger().bankPlans.single { it.id != "saving" }
         assertEquals(listOf(BankKind.SALARY, "월급", 3_000_000L, 25, false), listOf(saved.kind, saved.label, saved.amount, saved.day, saved.remind))
+    }
+
+    private fun keep(change: Ledger.() -> Ledger) {
+        val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
+        rule.waitUntil(8_000) { rule.runOnIdle { !model.loading } }
+        FollowUpStore.write(context, ledger().change())
+        rule.runOnIdle { model.load() }
+        rule.waitUntil(8_000) { rule.runOnIdle { !model.loading } }
+    }
+
+    @Test fun aNameNobodyChoseFollowsTheKind() {
+        keep { copy(bankPlans = bankPlans + BankPlan("pay", BankKind.SALARY, "월급", 500_000, 25)) }
+        open(Page.BANK_FORM, "plan:pay")
+        rule.assertRow("이름", "월급")
+        rule.press("종류")
+        rule.press("적금")
+        rule.assertRow("이름", "적금")
+        rule.press("수정 저장")
+        rule.waitUntil(6_000) { ledger().bankPlans.single { it.id == "pay" }.kind == BankKind.SAVINGS }
+        assertEquals("적금", ledger().bankPlans.single { it.id == "pay" }.label)
+        // 직접 지은 이름은 종류를 고쳐도 그대로다.
+        open(Page.BANK_FORM, "plan:saving")
+        rule.press("종류")
+        rule.press("월급")
+        rule.assertRow("이름", "휴가 적금")
+    }
+
+    @Test fun anAssetNameNobodyChoseFollowsTheKind() {
+        keep { copy(holdings = holdings + Holding("new", AssetKind.DEPOSIT, "예금", mapOf(month to 1_000_000L), today.toEpochDay())) }
+        open(Page.ASSET_FORM, "new")
+        rule.press("종류")
+        rule.press("투자")
+        rule.assertRow("이름", "투자")
+        rule.press("오늘 금액으로 저장")
+        rule.waitUntil(6_000) { ledger().holdings.single { it.id == "new" }.kind == AssetKind.INVEST }
+        assertEquals("투자", ledger().holdings.single { it.id == "new" }.name)
+    }
+
+    @Test fun aSavedItemBecomesABillFromTheSummary() {
+        keep { copy(expenses = expenses + Expense("room", "작업실", 200_000, 28, service = CUSTOM_SERVICE)) }
+        open(Page.EXPENSE, "room")
+        asks("무엇을 고칠까요?")
+        // 이름을 고치러 들어가지 않아도 분류가 보인다.
+        val bill = hasText("고정비로 분류") and isToggleable()
+        rule.onNode(bill).performScrollTo().assertIsOff().performClick().assertIsOn()
+        rule.onNodeWithText("무료 체험 중").assertDoesNotExist()
+        rule.press("수정 저장")
+        rule.waitUntil(6_000) { ledger().expenses.single { it.id == "room" }.fixed }
+        // 목록에 있는 서비스는 분류가 정해져 있다.
+        open(Page.EXPENSE, "netflix")
+        rule.onNode(bill).assertDoesNotExist()
     }
 
     @Test fun aGoalInCountsDoesNotKeepAnAmountInWon() {

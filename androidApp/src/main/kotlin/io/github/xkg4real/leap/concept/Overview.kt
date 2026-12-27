@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.*
@@ -79,136 +80,136 @@ private fun FirstHome(c: Concept) {
 @Composable
 internal fun Home(c: Concept) {
     val state = c.state
+    val linked = c.vm.signals.filter { it.reviewId != null }.associateBy { it.reviewId }
+    val today = LocalDate.ofEpochDay(state.today)
+    val board = TodayBoard(state, today, linked.keys.filterNotNull().toSet(), state.demo)
+    val first = !state.demo && state.expenses.isEmpty() && state.records.isEmpty()
+    val calendar = state.hasCalendar(today)
     Gap(6)
-    if (state.activeExpenses.isNotEmpty()) {
-        SpendSummary(c, link = true)
+    if (calendar) {
+        CalendarPanel(c)
         Gap(12)
     }
+    UrgentRecords(c, board, linked, mark = !calendar)
+    if (!calendar && !first && !board.urgent) {
+        Panel { Guide(c, board) }
+        Gap(12)
+    }
+    IdeaPanel(c)
     TaskPreview(c)
-    if (!state.demo && state.expenses.isEmpty() && state.records.isEmpty()) {
-        IdeaPanel(c)
-        GoalsPreview(c)
-        BankHome(c)
+    GoalsPreview(c)
+    BankHome(c)
+    if (first) {
         FirstHome(c)
         return
     }
-    val linked = c.vm.signals.filter { it.reviewId != null }.associateBy { it.reviewId }
-    val board = TodayBoard(state, LocalDate.ofEpochDay(state.today), linked.keys.filterNotNull().toSet(), state.demo)
-    val (due, charged) = board.due to board.charged
-    if (!board.urgent) IdeaPanel(c)
-    Panel {
-        when (board.headline) {
-            Headline.DUE -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(buildAnnotatedString {
-                        append("오늘 확인할 구독이\n")
-                        withStyle(SpanStyle(color = blue)) { append("${due.size}개") }
-                        append(" 있어요")
-                    }, color = ink, style = MaterialTheme.typography.headlineMedium,
-                        modifier = Modifier.weight(1f).semantics { heading() })
-                    if (roomy) CalendarMark(state.dayOfMonth)
-                }
-                Gap(12)
-                due.forEach { record ->
-                    val signal = linked[record.id]
-                    if (signal == null) ReviewRow(c, record)
-                    else {
-                        val after = if (record.outcome == Outcome.NO_CHARGE) "확인 뒤" else "해지 신청 뒤"
-                        LineItem(record.service.name, "$after ${signal.payment.price} 승인 알림",
-                            "대조하기", record.serviceId, accent = true) { c.open(Page.INSIGHTS, signal.id) }
-                    }
-                }
-            }
-            Headline.CHARGED -> {
-                Title("해지 신청 후 확인한 결제가\n${charged.size}건 있어요")
-                Gap(12)
-                charged.forEach { ReviewRow(c, it) }
-            }
-            Headline.NEXT -> {
-                val next = board.upcoming.first()
-                Title(when {
-                    state.demo -> "다음 결제는 ${next.day}일이에요"
-                    next.day == state.dayOfMonth -> "오늘 결제 예정이에요"
-                    else -> "다음 결제 예정일은\n${next.day}일이에요"
-                })
-                Gap(8)
-                ExpenseRow(c, next)
-            }
-            Headline.REVIEW -> board.nextReview?.let { record ->
-                Title("다음 결제 확인일은\n${date(record.dueDay, c.state.today)}이에요")
-                Gap(8)
-                ReviewRow(c, record)
-            }
-            Headline.NONE_THIS_MONTH -> {
-                Title("이번 달에 나갈\n정기지출이 없어요")
-                Gap(8)
-                state.notThisMonth.take(3).forEach { OtherRow(c, it) }
-            }
-            Headline.ALL_PASSED -> {
-                Title("이번 달 결제 예정일이\n모두 지났어요")
-                Gap(10)
-                Note("실제로 결제됐는지는 명세서에서 확인해 주세요.")
-            }
-            Headline.REVIEWED -> {
-                Title("해지 기록 확인을 마쳤어요")
-                Gap(12)
-                LineItem("확인한 기록 보기", icon = "history") { c.showSubscriptions(records = true) }
-            }
-            Headline.START, Headline.EXPLORE -> {
-                Title("어떤 구독을\n해지하고 싶나요?")
-                Gap(10)
-                Note("결제처별 해지 방법을 보고, 다음 결제일에 다시 청구됐는지 확인해 보세요.")
-                Gap(18)
-                QuickServices(c)
-                Gap(12)
-                Rule()
-                Gap(20)
-                Note("이 화면은 가상의 날짜와 금액을 사용해요. 금융 계정이나 결제 알림에 접근하지 않아요.")
-                Gap(8)
-            }
-        }
-    }
-    if (board.urgent || state.goals.isNotEmpty() || state.bankPlans.isNotEmpty() || c.vm.bankEvents.isNotEmpty()) {
+    DetectionHome(c, linked.values.map { it.id }.toSet(), gapBelow = true)
+    if (state.demo && state.candidate != null) {
+        CandidatePanel(c)
         Gap(12)
-        if (board.urgent) IdeaPanel(c)
-        GoalsPreview(c)
-        BankHome(c)
     }
-    DetectionHome(c, linked.values.map { it.id }.toSet())
-    if (state.demo && state.candidate != null) CandidatePanel(c)
-    if (due.isNotEmpty() && charged.isNotEmpty()) {
+    if (board.upcoming.isNotEmpty()) {
+        Schedule(c, if (state.demo) "앞으로 나갈 돈" else "남은 결제 일정", board.upcoming)
         Gap(12)
+    } else if (state.thisMonth.isEmpty() && state.notThisMonth.isNotEmpty()) {
         Panel {
-            Section("추가 결제 확인")
-            charged.forEach { ReviewRow(c, it) }
+            Section("이번 달에 나갈 정기지출이 없어요")
+            Gap(8)
+            state.notThisMonth.take(3).forEach { OtherRow(c, it) }
         }
-    }
-    if (board.later.isNotEmpty()) {
         Gap(12)
-        Schedule(c, if (state.demo) "앞으로 나갈 돈" else "남은 결제 일정", board.later)
     }
-    board.reviewLater?.let {
-        Gap(12)
+    if (calendar || board.urgent) board.nextReview?.let {
         Panel {
             Section("다음 명세서 확인")
             ReviewRow(c, it)
         }
+        Gap(12)
+    }
+    if (calendar && board.headline == Headline.REVIEWED) {
+        Panel { Guide(c, board) }
+        Gap(12)
     }
     if (!state.demo) {
-        Gap(16)
+        Gap(4)
         AddExpense(c)
+        Gap(12)
     }
     if (state.expenses.isNotEmpty() || state.records.isNotEmpty()) {
-        Gap(16)
+        Gap(4)
         Secondary("해지 방법 찾기") { c.open(Page.SERVICES) }
-    }
-    if (state.demo) {
         Gap(12)
-        Panel(top = 4, bottom = 4) {
-            LineItem("AI에게 묻기", "이번 달 정기지출 얼마야?", icon = "chat") { c.open(Page.ASSISTANT) }
-        }
+    }
+    if (state.demo) Panel(top = 4, bottom = 4) {
+        LineItem("AI에게 묻기", "이번 달 정기지출 얼마야?", icon = "chat") { c.open(Page.ASSISTANT) }
     }
     Gap(18)
+}
+
+/** 오늘 확인할 해지 기록과 해지한 뒤에 결제된 기록. 돈이 잘못 나갔을 수 있어 제안보다 먼저 보여 준다. */
+@Composable
+private fun UrgentRecords(c: Concept, board: TodayBoard, linked: Map<String?, Signal>, mark: Boolean) {
+    if (board.due.isNotEmpty()) {
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(buildAnnotatedString {
+                    append("오늘 확인할 구독이\n")
+                    withStyle(SpanStyle(color = blue)) { append("${board.due.size}개") }
+                    append(" 있어요")
+                }, color = ink, style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f).semantics { heading() })
+                if (mark && roomy) CalendarMark(c.state.dayOfMonth)
+            }
+            Gap(12)
+            board.due.forEach { record ->
+                val signal = linked[record.id]
+                if (signal == null) ReviewRow(c, record)
+                else {
+                    val after = if (record.outcome == Outcome.NO_CHARGE) "확인 뒤" else "해지 신청 뒤"
+                    LineItem(record.service.name, "$after ${signal.payment.price} 승인 알림",
+                        "대조하기", record.serviceId, accent = true) { c.open(Page.INSIGHTS, signal.id) }
+                }
+            }
+        }
+        Gap(12)
+    }
+    if (board.charged.isNotEmpty()) {
+        Panel {
+            if (board.due.isNotEmpty()) Section("추가 결제 확인")
+            else {
+                Title("해지 신청 후 확인한 결제가\n${board.charged.size}건 있어요")
+                Gap(12)
+            }
+            board.charged.forEach { ReviewRow(c, it) }
+        }
+        Gap(12)
+    }
+}
+
+/** 달력에 보여 줄 일정이 없을 때의 안내. */
+@Composable
+private fun Guide(c: Concept, board: TodayBoard) {
+    val review = board.nextReview
+    if (review != null) {
+        Title("다음 결제 확인일은\n${date(review.dueDay, c.state.today)}이에요")
+        Gap(8)
+        ReviewRow(c, review)
+    } else if (!c.state.demo) {
+        Title("해지 기록 확인을 마쳤어요")
+        Gap(12)
+        LineItem("확인한 기록 보기", icon = "history") { c.showSubscriptions(records = true) }
+    } else {
+        Title("어떤 구독을\n해지하고 싶나요?")
+        Gap(10)
+        Note("결제처별 해지 방법을 보고, 다음 결제일에 다시 청구됐는지 확인해 보세요.")
+        Gap(18)
+        QuickServices(c)
+        Gap(12)
+        Rule()
+        Gap(20)
+        Note("이 화면은 가상의 날짜와 금액을 사용해요. 금융 계정이나 결제 알림에 접근하지 않아요.")
+        Gap(8)
+    }
 }
 
 @Composable
@@ -225,9 +226,9 @@ private fun ReviewRow(c: Concept, record: FollowUp) {
 }
 
 @Composable
-private fun ExpenseRow(c: Concept, item: Expense, dayMarker: (@Composable () -> Unit)? = null) {
+internal fun ExpenseRow(c: Concept, item: Expense, note: String? = null, dayMarker: (@Composable () -> Unit)? = null) {
     val showDay = dayMarker == null
-    val caption = buildList {
+    val caption = note ?: buildList {
         if (showDay) add("${c.state.month}월 ${item.day}일")
         add(item.autoDebit?.takeIf { c.state.demo }?.let { "${it.label} 자동이체" } ?: when {
             !showDay -> if (item.fixed) "고정비" else "구독료"
@@ -270,7 +271,7 @@ private fun Schedule(c: Concept, title: String, items: List<Expense>) {
         val rail = line
         items.forEachIndexed { index, item ->
             if (!roomy) ExpenseRow(c, item)
-            else ExpenseRow(c, item) {
+            else ExpenseRow(c, item, dayMarker = {
                 val upcoming = !c.state.past(item)
                 Box(Modifier.width(38.dp).fillMaxHeight().drawBehind {
                     val x = size.width / 2
@@ -285,20 +286,16 @@ private fun Schedule(c: Concept, title: String, items: List<Expense>) {
                             RoundedCornerShape(12.dp)).padding(vertical = 7.dp))
                 }
                 Gap(8)
-            }
+            })
         }
     }
 }
 
 @Composable
-private fun SpendSummary(c: Concept, link: Boolean) {
+private fun SpendSummary(c: Concept) {
     val state = c.state
-    Panel(bottom = 20, onClick = if (link) ({ c.open(Page.MONEY) }) else null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (link) "이번 달 정기지출" else "${state.month}월 정기지출", color = ink,
-                style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (link) Symbol("next", 19, muted)
-        }
+    Panel(bottom = 20) {
+        Text("${state.month}월 정기지출", color = ink, style = MaterialTheme.typography.titleMedium)
         Gap(4)
         HeroAmount(state.total)
         ForeignTotal(state.foreign)
@@ -411,7 +408,7 @@ internal fun Monthly(c: Concept) {
         }
         return
     }
-    SpendSummary(c, link = false)
+    SpendSummary(c)
     if (state.thisMonth.isNotEmpty()) {
     Gap(12)
     Panel(bottom = 20) {
@@ -450,7 +447,6 @@ internal fun Monthly(c: Concept) {
 
 @Composable
 private fun CandidatePanel(c: Concept) {
-    Gap(12)
     Panel {
         Section("새로 발견한 정기결제")
         Gap(6)
@@ -591,7 +587,10 @@ internal fun Subscriptions(c: Concept) {
                 }
                 OtherPanel(c, others)
                 DetectionHome(c)
-                if (state.demo && state.candidate != null) CandidatePanel(c)
+                if (state.demo && state.candidate != null) {
+                    Gap(12)
+                    CandidatePanel(c)
+                }
             } else {
                 Panel(top = 14, bottom = 14) {
                     if (rows.isEmpty()) Note(if (selected == Filter.COMPLETE) "아직 확인을 마친 기록이 없어요."

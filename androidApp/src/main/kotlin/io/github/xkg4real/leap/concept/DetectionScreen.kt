@@ -64,11 +64,11 @@ internal fun detectionSummary(c: Concept, count: Int = c.vm.signals.size, linked
 }
 
 @Composable
-internal fun DetectionHome(c: Concept, linkedIds: Set<String> = emptySet()) {
+internal fun DetectionHome(c: Concept, linkedIds: Set<String> = emptySet(), gapBelow: Boolean = false) {
     if (c.state.demo && c.state.scenario != Scenario.DETECTION) return
     val others = c.vm.signals.filterNot { it.id in linkedIds }
     val choice = others.firstOrNull()
-    Gap(12)
+    if (!gapBelow) Gap(12)
     Panel(top = 8, bottom = if (choice == null) 8 else 16) {
         LineItem("결제 자동 감지", detectionSummary(c, others.size, linkedIds.isNotEmpty()),
             icon = choice?.merchantId ?: "shield", value = if (choice != null) "보기" else null, accent = true) {
@@ -81,6 +81,7 @@ internal fun DetectionHome(c: Concept, linkedIds: Set<String> = emptySet()) {
             }
         }
     }
+    if (gapBelow) Gap(12)
 }
 
 private val receiptTime = DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREA)

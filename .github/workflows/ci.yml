@@ -100,10 +100,9 @@ jobs:
       - name: 스토어용 앱 빌드
         run: ./gradlew :androidApp:bundleRelease :androidApp:assembleRelease
 
-      - name: AI Lab 빌드 및 USB 경로 모의 시험
-        run: |
-          export LEAP_TEST_PYTHON="$(command -v python)"
-          ./gradlew :androidApp:testLabUnitTest --tests 'io.github.xkg4real.leap.lab.*' :androidApp:assembleLab :androidApp:lintLab
+      # 체험판에만 있는 코드의 시험. 나가는 요청의 본문과 연결할 수 있는 곳을 확인한다. 실제 AI에는 연결하지 않는다.
+      - name: 체험판의 실제 AI 연결 시험
+        run: ./gradlew :androidApp:testPreviewUnitTest --tests 'io.github.xkg4real.leap.ownkey.*'
 
       # 1.0 준비용 앱은 만들고 검사만 한다. 출시 조건을 갖출 때까지 APK를 보관하거나 배포하지 않는다.
       - name: 1.0 준비용 앱 시험과 빌드
@@ -122,14 +121,17 @@ jobs:
             exit 1
           fi
           build_tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)
-          # 스토어용 앱은 체험판과 식별자와 이름만 다르고 권한이 같아야 합니다.
+          # 체험판의 권한은 스토어용 앱의 권한에 인터넷 하나를 더한 것과 정확히 같아야 합니다.
           rights() { "${build_tools}aapt2" dump permissions "$1" | sed 's/io[.]github[.]xkg4real[.]leap[.]preview/io.github.xkg4real.leap/g' | LC_ALL=C sort; }
-          diff <(rights "${preview[0]}") <(rights "${release[0]}")
+          internet="uses-permission: name='android.permission.INTERNET'"
+          for apk in "${preview[@]}"; do
+            diff <(rights "$apk") <({ rights "${release[0]}"; echo "$internet"; } | LC_ALL=C sort)
+          done
           "${build_tools}aapt2" dump permissions "${release[0]}" | grep -Fxq "package: io.github.xkg4real.leap"
           test "$("${build_tools}aapt2" dump badging "${release[0]}" | grep -Ec "application-debuggable|application-label:'LEAP 체험판'")" = 0
           bundle=(androidApp/build/outputs/bundle/release/*.aab)
           test "${#bundle[@]}" -eq 1
-          for apk in "${debug[@]}" "${preview[@]}" "${release[@]}"; do
+          for apk in "${debug[@]}" "${release[@]}"; do
             echo "검사: $apk"
             # 도구가 실패하면 여기서 단계가 실패합니다.
             permissions=$("${build_tools}aapt2" dump permissions "$apk")
@@ -139,6 +141,8 @@ jobs:
               echo "::error::앱에 네트워크 관련 권한이 들어 있습니다: $apk"
               exit 1
             fi
+          done
+          for apk in "${debug[@]}" "${preview[@]}" "${release[@]}"; do
             manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
             if grep -Fq 'com.google.android.apps.aicore' <<< "$manifest"; then
               echo "::error::앱에 AICore 연결이 남아 있습니다: $apk"
@@ -149,21 +153,35 @@ jobs:
               exit 1
             fi
           done
-          # 배포하는 APK에는 인터넷 연결과 금융 알림 접근 서비스가 함께 들어가면 안 됩니다.
-          lab=(androidApp/build/outputs/apk/lab/*.apk)
-          test "${#lab[@]}" -gt 0
-          for apk in "${lab[@]}"; do
-            permissions=$("${build_tools}aapt2" dump permissions "$apk")
+          # 체험판은 인터넷을 쓰므로 연결할 수 있는 곳을 확인합니다. 두 회사 말고는 믿는 인증서가 없어야 합니다.
+          for apk in "${preview[@]}"; do
             manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
-            grep -Fq "name='android.permission.INTERNET'" <<< "$permissions"
-            grep -Fq "package: io.github.xkg4real.leap.lab" <<< "$permissions"
             grep -Fq 'android:networkSecurityConfig' <<< "$manifest"
-            if grep -Eq 'BIND_NOTIFICATION_LISTENER_SERVICE|NotificationListenerService|PaymentListener|android[.]permission[.](READ_SMS|WRITE_SMS|RECEIVE_SMS|SEND_SMS|RECEIVE_MMS|RECEIVE_WAP_PUSH)' <<< "$manifest"; then
-              echo "::error::AI Lab에 금융 알림 또는 문자 접근이 포함됐습니다."
+            grep -Fq 'android:name(0x01010003)="io.github.xkg4real.leap.ownkey.OwnKeyApplication"' <<< "$manifest"
+            if grep -Eq 'android:debuggable.*=(true|.*0xffffffff)' <<< "$manifest"; then
+              echo "::error::체험판이 디버그 가능 상태입니다: $apk"
               exit 1
             fi
+            file=$("${build_tools}aapt2" dump resources "$apk" | grep -A1 -F ' xml/network_security' | grep -oE 'res/[^ ]+[.]xml')
+            diff <("${build_tools}aapt2" dump xmltree "$apk" --file "$file" | sed -E 's/ [(]line=[0-9]+[)]//; s/ [(]Raw: "[^"]*"[)]//; s/^ +//') - <<'CONFIG'
+          E: network-security-config
+          E: base-config
+          A: cleartextTrafficPermitted=false
+          E: trust-anchors
+          E: domain-config
+          A: cleartextTrafficPermitted=false
+          E: domain
+          A: includeSubdomains=false
+          T: 'api.openai.com'
+          E: domain
+          A: includeSubdomains=false
+          T: 'api.anthropic.com'
+          E: trust-anchors
+          E: certificates
+          A: src="system"
+          CONFIG
           done
-          # 1.0 준비용 앱만 둘을 함께 갖습니다. 암호화하지 않은 통신을 막고, 다른 앱과 섞이지 않게 이름을 확인합니다.
+          # 1.0 준비용 앱도 인터넷을 씁니다. 암호화하지 않은 통신을 막고, 다른 앱과 섞이지 않게 이름을 확인합니다.
           online=(androidApp/build/outputs/apk/online/*.apk)
           test "${#online[@]}" -gt 0
           for apk in "${online[@]}"; do
@@ -214,12 +232,6 @@ jobs:
               b"Lio/github/xkg4real/leap/collect/CollectStore;",
               b"leap-records.jsonl",
               b"Lcom/google/mlkit/genai/",
-              b"Lio/github/xkg4real/leap/lab/DemoClient;",
-              b"127.0.0.1:8787",
-              # 휴대폰이 AI 회사에 바로 보내는 길은 AI Lab에만 있어야 한다.
-              b"Lio/github/xkg4real/leap/lab/VendorClient;",
-              b"api.openai.com",
-              b"api.anthropic.com",
           )
           for apk in sys.argv[1:]:
               with zipfile.ZipFile(apk) as archive:
@@ -229,11 +241,33 @@ jobs:
                   for name in dex:
                       code = archive.read(name)
                       if any(marker in code for marker in markers):
-                          sys.exit(f"::error::사용자용 앱에 수집 시험, AI Lab 또는 ML Kit 생성 모델 코드가 포함됐습니다: {apk} {name}")
+                          sys.exit(f"::error::사용자용 앱에 수집 시험 또는 ML Kit 생성 모델 코드가 포함됐습니다: {apk} {name}")
+          PYTHON
+
+          # 휴대폰이 AI 회사에 바로 보내는 길은 체험판에만 있어야 한다. 코드뿐 아니라 리소스와 자산까지 모두 본다.
+          python3 - "${preview[0]}" "${debug[@]}" "${release[@]}" "${online[@]}" "${bundle[@]}" <<'PYTHON'
+          import sys
+          import zipfile
+
+          markers = ["Lio/github/xkg4real/leap/ownkey/", "api.openai.com", "api.anthropic.com"]
+
+          def found(path):
+              with zipfile.ZipFile(path) as archive:
+                  names = archive.namelist()
+                  contents = [archive.read(name) for name in names]
+              hits = {m for m in markers for data in contents if m.encode() in data or m.encode("utf-16-le") in data}
+              return hits | {name for name in names if name.endswith("/requests.json")}
+
+          # 체험판에서는 모두 찾아야 한다. 이름이 바뀌어 아무것도 못 찾는 검사가 되는 것을 막는다.
+          if found(sys.argv[1]) != {*markers, "assets/requests.json"}:
+              sys.exit(f"::error::체험판에서 찾아야 할 표시가 달라졌습니다: {found(sys.argv[1])}")
+          for path in sys.argv[2:]:
+              if hits := found(path):
+                  sys.exit(f"::error::체험판 전용 실제 AI 연결이 다른 앱에 들어 있습니다: {path} {sorted(hits)}")
           PYTHON
 
           # 네트워크로 나가는 aiGate와 Play Integrity는 1.0의 출시 조건을 모두 갖추기 전까지 배포하는 APK에 넣지 않습니다.
-          python3 - "${debug[@]}" "${preview[@]}" "${release[@]}" "${lab[@]}" <<'PYTHON'
+          python3 - "${debug[@]}" "${preview[@]}" "${release[@]}" <<'PYTHON'
           import re
           import sys
           import zipfile
@@ -265,14 +299,6 @@ jobs:
         with:
           name: leap-preview-apk
           path: androidApp/build/outputs/apk/preview/*.apk
-          retention-days: 14
-          if-no-files-found: error
-
-      - name: 합성 데이터 전용 AI Lab APK 보관
-        uses: actions/upload-artifact@v7
-        with:
-          name: leap-ai-lab-apk
-          path: androidApp/build/outputs/apk/lab/*.apk
           retention-days: 14
           if-no-files-found: error
 

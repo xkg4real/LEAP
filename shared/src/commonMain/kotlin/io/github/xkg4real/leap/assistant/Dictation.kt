@@ -50,7 +50,7 @@ internal class Dictation(
             "금리와 조건은 금융감독원의 ‘금융상품한눈에’에서 비교할 수 있어요. 적어 둔 기록에서 남는 돈과 챙길 일은 알려드릴 수 있어요.",
             choices = listOf(PLAN_QUESTION, FIRST_QUESTION)), null)
         if (order != null && bare.matches(IntentModel.compactQuery(text))) return ConversationReply(examples(order), null)
-        if (asking.containsMatchIn(if (order == null) text else text.replace(lowered, "")) || order == null && unsure.containsMatchIn(text.trimEnd())) return null
+        if (asks(text, order)) return null
         if (order == Order.REMOVE && everything.containsMatchIn(text)) return ConversationReply(Reply("한 번에 모두 지우지는 않아요",
             "지울 항목을 하나씩 말해 주세요. 모든 기록은 내 정보의 데이터 관리에서 지울 수 있어요."), null)
         if (order == null && saved.containsMatchIn(text)) goals.singleOrNull { goal -> IntentModel.compactQuery(goal.title) in IntentModel.compactQuery(text) }?.let { goal ->
@@ -78,6 +78,17 @@ internal class Dictation(
         }
         return present(drafts)
     }
+
+    /** 묻거나 고민하는 말인지. "적어 줄래?"처럼 시키는 말은 묻는 말로 보지 않는다. */
+    fun asks(raw: String): Boolean {
+        val text = core(tenThousands(heard(raw.replace(spaces, " "))))
+        if (please.containsMatchIn(text)) return false
+        val order = order(text)
+        return asks(text, order) || order == null && ('?' in raw || imagined.containsMatchIn(text) || torn.containsMatchIn(text))
+    }
+
+    private fun asks(text: String, order: Order?) =
+        asking.containsMatchIn(if (order == null) text else text.replace(lowered, "")) || order == null && unsure.containsMatchIn(text.trimEnd())
 
     /** 앞의 확인 카드나 되물은 말에 대한 답. 다른 이야기면 null이고 새로 읽는다. */
     fun resume(asked: String, talk: Topic.Talk): ConversationReply? = answered(asked, talk)?.let {
@@ -1186,6 +1197,9 @@ internal class Dictation(
         val iffy = Regex("(지우|삭제하|없애|바꾸|추가하|등록하|고치|수정하|기록하|적으)(면|려면|거나|는\\s*(법|방법))(?!\\s*좋겠)")
         val past = Regex("(^|\\s)(예전|옛날|재작년|작년)(엔|에는)\\s.*(었|았|였|했)(지|는데|어|네|다|음)|(작년|재작년|예전|옛날|전)(까지|까진|에는|엔|에)\\s.*(지금은|이제는?|이젠|요즘은)?\\s*안\\s*(봐|써|내|쓰|보|해|가|다녀|나가)|(지금은|이제는|이젠|요즘은)\\s*안\\s*(봐|써|내|쓰|보|해|가|다녀|나가)")
         val asking = Regex("얼마|언제|며칠|몇|뭐|뭘|무엇|무슨|어떻|어떤|어케|어디|왜|알려|보여|찾아(?!갔)|방법|계산해|비교|추천|(?<!상)조회|설명|궁금|있을까|있나|있니|될까|할까|을까|괜찮|가능|줄이|줄일|아끼|아껴|아낄|절약|요약|분석|조언|맞나|맞지|맞아")
+        val please = Regex("(적어|기록해|저장해|추가해|등록해|넣어|바꿔|고쳐|지워|빼)\\s*줄")
+        /** "갈아탈까 말까"처럼 아직 정하지 않은 말. */
+        val torn = Regex("까\\s*말까|어때")
         val unsure = Regex("\\?$|(습|입|합|됩|갑|납|집)니까$|(나요|까요|니|냐|인가|건가|은가|는지|던가|려나|[왔었았했됐갔났렸졌겼였]나)$")
         // 재청구와 문의는 기록이 아니라 안내가 필요한 말이다.
         val elsewhere = Regex("(또|다시|두\\s*번|중복|이중)\\s*\\S{0,8}\\s*(결제|청구|빠져|나갔|나간|긁)|재결제|재청구|환불|문의|초안|문구|명세서|추가\\s*(결제|청구)|" +

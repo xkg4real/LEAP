@@ -1,26 +1,57 @@
-package io.github.xkg4real.leap.lab
+package io.github.xkg4real.leap.ownkey
 
-import android.util.JsonReader
-import android.util.JsonToken
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
+import java.net.CookieHandler
+import java.net.SocketTimeoutException
+import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
 /** [body] is null unless the reply is a complete JSON document of an acceptable size. [code] names an error. */
 internal class HttpsReply(val status: Int, val body: String?, val code: String = "")
 
+internal enum class HttpsFailure {
+    /** Cookies were turned on somewhere in the app, so nothing was sent. */
+    COOKIES,
+    /** No reply in time. The server may have received the request. */
+    LATE,
+    OFFLINE,
+}
+
+internal class HttpsException(val why: HttpsFailure) : Exception()
+
 private const val MAX_BYTES = 64 * 1024
 private val errorCode = Regex("[A-Za-z_]{3,48}")
 
+/**
+ * The only file of the app that reaches the internet. A test fails when any other file uses java.net, a socket or a WebView,
+ * and res/xml/network_security.xml trusts no host but the two AI companies.
+ */
+internal class Https(private val open: (URL) -> HttpsURLConnection = { it.openConnection() as HttpsURLConnection }) {
+    suspend fun post(url: String, headers: Map<String, String>, body: ByteArray, readMillis: Int): HttpsReply = withContext(Dispatchers.IO) {
+        if (CookieHandler.getDefault() != null) throw HttpsException(HttpsFailure.COOKIES)
+        try {
+            open(URL(url)).postJson(headers, body, readMillis)
+        } catch (_: SocketTimeoutException) {
+            throw HttpsException(HttpsFailure.LATE)
+        } catch (_: IOException) {
+            throw HttpsException(HttpsFailure.OFFLINE)
+        }
+    }
+}
+
 /** One HTTPS request without redirects, cache or retry. Cancelling the caller closes the connection. */
-internal suspend fun HttpsURLConnection.postJson(headers: Map<String, String>, body: ByteArray, readMillis: Int): HttpsReply = coroutineScope {
+private suspend fun HttpsURLConnection.postJson(headers: Map<String, String>, body: ByteArray, readMillis: Int): HttpsReply = coroutineScope {
     val connection = this@postJson
     val closer = launch(start = CoroutineStart.UNDISPATCHED) {
         try { awaitCancellation() } finally { connection.disconnect() }
@@ -38,7 +69,7 @@ internal suspend fun HttpsURLConnection.postJson(headers: Map<String, String>, b
         setRequestProperty("Accept-Encoding", "identity")
         setRequestProperty("Cache-Control", "no-store")
         // The default value names the phone model and its build.
-        setRequestProperty("User-Agent", "LEAP-Lab")
+        setRequestProperty("User-Agent", "LEAP")
         headers.forEach(::setRequestProperty)
         currentCoroutineContext().ensureActive()
         outputStream.use { it.write(body) }
@@ -76,22 +107,4 @@ private suspend fun readError(stream: InputStream): String {
     return listOf("code", "type", "status").firstNotNullOfOrNull { name ->
         (detail.opt(name) as? String)?.takeIf(errorCode::matches)
     }.orEmpty()
-}
-
-// Require each field exactly once. Discard all free-form model text.
-internal fun JsonReader.fields(vararg required: String, read: JsonReader.(String) -> Unit) {
-    val names = mutableSetOf<String>()
-    beginObject()
-    while (hasNext()) {
-        val name = nextName()
-        require(names.add(name))
-        read(name)
-    }
-    endObject()
-    require(names.containsAll(required.toList()))
-}
-
-internal fun JsonReader.string(): String {
-    require(peek() == JsonToken.STRING)
-    return nextString()
 }

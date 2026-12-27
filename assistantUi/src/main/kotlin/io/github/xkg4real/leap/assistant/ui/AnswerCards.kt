@@ -26,8 +26,8 @@ internal fun RouteOffer(question: String, router: QuestionRouter, problem: Route
     Attached(modifier) {
         Text(if (record) "외부 AI에게 맡겨 볼까요?" else "외부 AI에게 뜻을 물어볼까요?", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-        Text((if (router.trial) "아래 문장만 본인 API 키로 ${router.provider}에 바로 보내요. API 요금이 들 수 있어요."
-            else "아래 문장만 LEAP 서버를 거쳐 ${router.provider}에 보내요.") + if (record) " 금액과 날짜는 번호로 바꿨고, 실제 값은 이 휴대폰에서 채워요. 항목 이름은 가려지지 않으니 보내기 전에 확인해 주세요."
+        Text((if (router.ownKey) "아래 문장만 본인 API 키로 ${router.provider}에 바로 보내요. API 요금이 들 수 있어요."
+            else "아래 문장만 LEAP 서버를 거쳐 ${router.provider}에 보내요.") + if (record) " 금액과 날짜, 직접 지은 이름은 번호로 바꿨어요. 새로 말한 이름은 가려지지 않으니 보내기 전에 확인해 주세요."
             else " 금액과 결제 기록은 보내지 않고, 답은 이 휴대폰에서 계산해요.",
             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         Text("“$question”", style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)

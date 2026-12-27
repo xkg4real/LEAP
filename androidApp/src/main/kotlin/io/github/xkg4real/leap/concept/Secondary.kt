@@ -23,6 +23,7 @@ import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.CollectionLab
 import io.github.xkg4real.leap.outside.OutsideAi
+import io.github.xkg4real.leap.outside.OwnKeyAi
 
 @Composable
 internal fun SecondaryScreen(c: Concept) {
@@ -297,7 +298,7 @@ private fun BenefitDetails(c: Concept) {
 
 @Composable
 private fun More(c: Concept) {
-    val synthetic = LocalContext.current.applicationContext is SyntheticDemo
+    val own = LocalContext.current.applicationContext as? OwnKeyAi
     Title("내 정보와 설정", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     Gap(6)
     Panel(top = 10) {
@@ -305,10 +306,10 @@ private fun More(c: Concept) {
             LineItem("내 기록으로 돌아가기", "예시 모드 종료", icon = "home", accent = true) { c.resumeLive() }
         }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
-        if (synthetic) {
-            LineItem("AI 모델 체험", "예시 내역으로 묻고 기록해 보기", icon = "income") { c.open(Page.AI_DEMO) }
+        if (own != null) {
+            LineItem("실제 AI 연결", if (own.router == null) "본인 API 키로, 모르는 말만 맡겨요" else "${own.router?.provider}에 연결됨", icon = "external") { c.open(Page.AI_CONNECT) }
         }
-        if ((!c.state.demo && !synthetic) || c.state.scenario == Scenario.DETECTION) {
+        if (!c.state.demo || c.state.scenario == Scenario.DETECTION) {
             LineItem("결제 자동 감지", detectionSummary(c), icon = "receipt") { c.open(Page.INSIGHTS) }
         }
         LineItem("혜택", "예시로만 체험할 수 있어요", icon = "gift") {
@@ -335,8 +336,7 @@ private fun More(c: Concept) {
                 c.open(Page.SOURCES)
             }
         }
-        // AI Lab은 예시만 다루므로 실제 기록이 든 백업을 열지 않는다.
-        if (!c.state.demo && !synthetic) LineItem("데이터 관리", "백업, 되살리기, 모두 지우기", icon = "folder") { c.open(Page.DATA) }
+        if (!c.state.demo) LineItem("데이터 관리", "백업, 되살리기, 모두 지우기", icon = "folder") { c.open(Page.DATA) }
         LineItem("개인정보 보호", icon = "shield") { c.open(Page.PRIVACY) }
     }
     Gap(12)
@@ -363,7 +363,7 @@ private fun More(c: Concept) {
 }
 
 @Composable
-private fun Choice(label: String, chosen: Boolean, description: String? = null, select: () -> Unit) {
+internal fun Choice(label: String, chosen: Boolean, description: String? = null, select: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().selectable(selected = chosen, role = Role.RadioButton, onClick = select)
             .heightIn(min = 52.dp).padding(vertical = 12.dp),
@@ -498,13 +498,15 @@ private fun ActivityLog(c: Concept) {
 private fun Privacy(c: Concept) {
     Title("개인정보 보호")
     val app = LocalContext.current.applicationContext
-    val synthetic = app is SyntheticDemo
+    val own = app is OwnKeyAi
     val outside = app is OutsideAi
-    if (synthetic) {
+    if (own) {
         Gap(24)
-        Section("AI 모델 체험은 예시만 사용해요")
+        Section("외부 AI에는 직접 보낸 문장만 전달해요")
         Gap(8)
-        Note("기본은 기기 계산이에요. 본인 API 키를 연결하면 예시 내역으로 대화하다가 보내기를 누른 문장, 연결을 확인하는 문장 하나와 앱에 든 시험 문제만 고른 회사에 바로 보내요. 말로 기록할 때는 금액과 날짜를 번호로 가려요. 키는 저장하지 않아요. 이전 시험 방식은 고정된 주제와 선택지만 Mistral이나 개발용 PC에 보내요. 직접 입력한 기록은 보내지 않고, 이 앱은 금융 앱 알림을 읽지 않아요.")
+        Note("내 정보의 ‘실제 AI 연결’에서 본인 API 키를 넣었을 때만 써요. LEAP이 모르는 말은 보내기를 누르면 그 문장 하나만 고른 회사에 바로 보내요. 기록하는 말은 금액과 날짜, 직접 지은 이름을 번호로 바꿔요. 묻는 말에 금액이나 날짜, 직접 지은 이름이 있으면 보내지 않아요.")
+        Gap(8)
+        Note("결제 알림과 저장한 기록, 앞의 대화는 보내지 않아요. 키는 보관을 켰을 때만 이 휴대폰에 암호화해 저장해요.")
     } else if (outside) {
         Gap(24)
         Section("외부 AI에는 직접 보낸 문장만 전달해요")
@@ -521,13 +523,11 @@ private fun Privacy(c: Concept) {
         Gap(8)
         Note("직접 입력한 정기지출과 입출금 일정, 목표와 해지 기록, 점검, 공간과 보관한 계획은 암호화해 저장해요. 계좌를 연결하거나 실제 결제를 조회하지 않아요.")
         Gap(20)
-        if (!synthetic) {
-            Section("결제 자동 감지는 직접 켤 수 있어요")
-            Gap(8)
-            Note("선택한 금융 앱의 결제 알림에서 서비스, 금액, 시각, 결제 경로, 알림 앱과 취소 여부를 읽어요. 일반 결제처 기록을 켜면 가맹점명도 저장할 수 있어요. 입출금은 별도로 선택한 앱에서만 종류, 입출금 방향, 금액과 시각, 앱 구분을 읽어요. 알림 원문, 계좌번호와 거래 상대 이름은 저장하지 않아요.")
-            LineItem("감지 설정", icon = "shield") { c.open(Page.DETECTION_SETTINGS) }
-            Gap(20)
-        }
+        Section("결제 자동 감지는 직접 켤 수 있어요")
+        Gap(8)
+        Note("선택한 금융 앱의 결제 알림에서 서비스, 금액, 시각, 결제 경로, 알림 앱과 취소 여부를 읽어요. 일반 결제처 기록을 켜면 가맹점명도 저장할 수 있어요. 입출금은 별도로 선택한 앱에서만 종류, 입출금 방향, 금액과 시각, 앱 구분을 읽어요. 알림 원문, 계좌번호와 거래 상대 이름은 저장하지 않아요.")
+        LineItem("감지 설정", icon = "shield") { c.open(Page.DETECTION_SETTINGS) }
+        Gap(20)
         Section("AI 대화는 저장하지 않아요")
         Gap(8)
         Note("기기에서 질문의 주제를 이어서 해석해요. 직접 보관한 계산 요약과 기준일은 공간에서 지울 수 있어요. 문의 초안은 정해진 두 문안 중에서 선택해요. 복사한 초안은 클립보드에 남거나 다른 기기에 동기화될 수 있어요.")
@@ -535,19 +535,16 @@ private fun Privacy(c: Concept) {
         Section("기록 삭제")
         Gap(8)
         Note("기록을 열어 하나씩 지우거나 한 번에 모두 지울 수 있어요. 앱을 삭제하면 직접 만든 백업 파일이 없는 한 되살릴 수 없어요.")
-        if (!synthetic) LineItem("데이터 관리", icon = "folder") { c.open(Page.DATA) }
-        // AI Lab은 처리방침의 적용 범위가 아니다. 위의 안내가 이 앱에서 나가는 정보를 모두 알린다.
-        if (!synthetic) {
-            Gap(20)
-            LineItem("개인정보 처리방침", icon = "shield") { c.open(Page.POLICY) }
-        }
+        LineItem("데이터 관리", icon = "folder") { c.open(Page.DATA) }
+        Gap(20)
+        LineItem("개인정보 처리방침", icon = "shield") { c.open(Page.POLICY) }
         return
     }
     Section("예시 데이터로 체험해요")
     Gap(8)
     Note("구독과 결제 내역은 모두 예시예요. 은행이나 카드 계정을 연결하지 않고 문자나 메신저도 읽지 않아요.")
     Gap(24)
-    Section("기기 안에서만 처리해요")
+    Section(if (own) "체험 기록은 저장하지 않아요" else "기기 안에서만 처리해요")
     Gap(8)
     Note("체험 기록과 설정은 앱을 실행하는 동안만 유지돼요. 앱이 완전히 종료되면 사라져요.")
     Gap(24)

@@ -1,4 +1,4 @@
-package io.github.xkg4real.leap.lab
+package io.github.xkg4real.leap.ownkey
 
 import android.util.JsonReader
 import android.util.JsonToken
@@ -14,12 +14,8 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.io.StringReader
-import java.net.CookieHandler
-import java.net.SocketTimeoutException
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 
-/** One of the 1.0 candidates. The request itself comes from ml/lab.json, which ml/export.py writes. */
+/** One of the 1.0 candidates. The request itself comes from ml/requests.json, which ml/export.py writes. */
 internal class VendorModel(json: JSONObject) {
     val id: String = json.getString("id")
     val name: String = json.getString("name")
@@ -48,10 +44,10 @@ internal class VendorModel(json: JSONObject) {
     }
 }
 
-internal class LabQuestion(val text: String, val expected: RouteResult.Found)
+internal class ExamQuestion(val text: String, val expected: RouteResult.Found)
 
-/** Everything the lab sends: two models with their request formats, and synthetic questions and records with their answers. */
-internal class LabSpec(json: String) {
+/** Everything the app can send: two models with their request formats, and synthetic questions and records with their answers. */
+internal class RequestSpec(json: String) {
     private val root = JSONObject(json)
     private val codes = root.getJSONObject("codes").let { all ->
         all.keys().asSequence().associateWith { name -> all.getJSONArray(name).strings().toSet() }
@@ -60,7 +56,7 @@ internal class LabSpec(json: String) {
     val questions = root.getJSONArray("questions").let { list ->
         List(list.length()) {
             val (intent, service, period, text) = list.getJSONArray(it).strings()
-            LabQuestion(text, RouteResult.Found(intent, service, period))
+            ExamQuestion(text, RouteResult.Found(intent, service, period))
         }
     }
 
@@ -108,6 +104,24 @@ internal class LabSpec(json: String) {
     private companion object { val RECORD_FIELDS = listOf("act", "kind", "name", "amount", "change", "date", "every") }
 }
 
+// Require each field exactly once. Discard all free-form model text.
+private fun JsonReader.fields(vararg required: String, read: JsonReader.(String) -> Unit) {
+    val names = mutableSetOf<String>()
+    beginObject()
+    while (hasNext()) {
+        val name = nextName()
+        require(names.add(name))
+        read(name)
+    }
+    endObject()
+    require(names.containsAll(required.toList()))
+}
+
+private fun JsonReader.string(): String {
+    require(peek() == JsonToken.STRING)
+    return nextString()
+}
+
 private operator fun <T> List<T>.component6() = get(5)
 private operator fun <T> List<T>.component7() = get(6)
 private fun JSONArray.strings() = List(length()) { getString(it) }
@@ -134,40 +148,41 @@ internal fun keyProblem(model: VendorModel, key: String): String? = when {
 }
 
 /** [message] is safe to show: it never contains the key, the question or text from the vendor. */
-internal class VendorException(override val message: String, val billed: Boolean = false, val fatal: Boolean = false) : Exception(message)
+internal class VendorException(override val message: String) : Exception(message)
 
 /** [value] is null when the reply does not follow the agreed form. It was billed all the same. */
 internal class VendorAnswer<out T>(val value: T?, val cost: Double, val millis: Long)
 
-/** Lab only. One explicit request, never repeated, with a tester's own key and one synthetic or shown sentence. */
+/** One explicit request, never repeated, with the user's own key and one sentence that was shown first or came with the app. */
 internal class VendorClient(
-    private val spec: LabSpec,
+    private val spec: RequestSpec,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
-    private val connect: (URL) -> HttpsURLConnection = { it.openConnection() as HttpsURLConnection },
+    private val https: Https = Https(),
 ) {
     suspend fun ask(model: VendorModel, key: String, question: String) = send(model, key, model.body(question), spec::parse)
     suspend fun record(model: VendorModel, key: String, masked: String) = send(model, key, model.recordBody(masked), spec::parseRecords)
 
     private suspend fun <T> send(model: VendorModel, key: String, body: ByteArray, parse: (String) -> T?): VendorAnswer<T> = withContext(Dispatchers.IO) {
-        if (CookieHandler.getDefault() != null) throw VendorException("이 앱의 통신 설정이 바뀌어 보내지 않았어요.", fatal = true)
         val started = clock()
         val reply = try {
-            withTimeout(TIMEOUT) { connect(URL(model.url)).postJson(model.headers(key), body, READ_TIMEOUT) }
+            withTimeout(TIMEOUT) { https.post(model.url, model.headers(key), body, READ_TIMEOUT) }
         } catch (_: TimeoutCancellationException) {
-            throw VendorException(LATE, billed = true)
-        } catch (_: SocketTimeoutException) {
-            throw VendorException(LATE, billed = true)
-        } catch (_: IOException) {
-            throw VendorException("${model.company}에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.")
+            throw VendorException(LATE)
+        } catch (e: HttpsException) {
+            throw when (e.why) {
+                HttpsFailure.COOKIES -> VendorException("이 앱의 통신 설정이 바뀌어 보내지 않았어요.")
+                HttpsFailure.LATE -> VendorException(LATE)
+                HttpsFailure.OFFLINE -> VendorException("${model.company}에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.")
+            }
         }
         if (reply.status != 200) throw failure(model, reply)
         val millis = clock() - started
         try {
             read(model, JSONObject(requireNotNull(reply.body)), millis, parse)
         } catch (_: JSONException) {
-            throw VendorException(STRANGE, billed = true)
+            throw VendorException(STRANGE)
         } catch (_: IllegalArgumentException) {
-            throw VendorException(STRANGE, billed = true)
+            throw VendorException(STRANGE)
         }
     }
 
@@ -197,9 +212,9 @@ internal class VendorClient(
             403 -> "이 키로는 ${model.name}을 쓸 수 없어요. 콘솔에서 키 권한을 확인해 주세요."
             429 -> if (reply.code == "insufficient_quota") "API 크레딧이 없어요. ${model.company} 콘솔에서 충전해 주세요."
                 else "호출 한도를 넘었어요. 잠시 뒤 다시 시도해 주세요."
-            else -> return VendorException("${model.company} 서버가 답하지 못했어요. 잠시 뒤 다시 시도해 주세요. (HTTP ${reply.status})")
+            else -> return VendorException("${model.company} 서버가 답하지 못했어요. 잠시 뒤 다시 시도해 주세요. (오류 ${reply.status})")
         }
-        return VendorException(reason + " (HTTP ${reply.status}${if (reply.code.isEmpty()) "" else ", ${reply.code}"})", fatal = true)
+        return VendorException(reason + " (오류 ${reply.status}${if (reply.code.isEmpty()) "" else ", ${reply.code}"})")
     }
 
     private fun JSONArray.objects() = List(length()) { getJSONObject(it) }

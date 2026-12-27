@@ -10,9 +10,10 @@ import com.google.android.play.core.integrity.StandardIntegrityManager
 import com.google.android.play.core.integrity.StandardIntegrityManager.*
 import io.github.xkg4real.leap.BuildConfig
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.assistant.Reach
 import io.github.xkg4real.leap.assistant.RouteResult
-import io.github.xkg4real.leap.concept.SyntheticDemo
 import io.github.xkg4real.leap.gate.AiGate
+import io.github.xkg4real.leap.outside.OwnKeyAi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -81,7 +82,8 @@ class OnlineTest {
         assertEquals(RouteResult.Unavailable, last.route("다"))
         assertEquals(listOf("가", "나", "다"), asked)
         last.prepare() // 준비에 실패해도 화면은 그대로다.
-        assertFalse(last.trial)
+        assertEquals(Reach.RECORDS, last.reach)
+        assertFalse(last.ownKey)
     }
 
     @Test fun theScreenStopsWaitingEvenWhileTheGateIsBlocked() = runBlocking {
@@ -130,7 +132,7 @@ class OnlineAppTest {
         val app = ApplicationProvider.getApplicationContext<OnlineApplication>()
         assertEquals("", BuildConfig.LEAP_SERVER)
         assertNull(app.router)
-        assertFalse((app as Any) is SyntheticDemo)
+        assertFalse((app as Any) is OwnKeyAi)
         tap("내 정보")
         tap("개인정보 보호")
         rule.onNodeWithText("외부 AI에는 직접 보낸 문장만 전달해요").assertExists()

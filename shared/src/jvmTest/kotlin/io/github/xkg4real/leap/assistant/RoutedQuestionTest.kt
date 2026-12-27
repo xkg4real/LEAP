@@ -89,9 +89,13 @@ class RoutedQuestionTest {
         }
         assertFalse(app(demo = true).maySend("넷플 저번에 얼마 나갔더라"))
         assertFalse(app(charges = null).maySend("넷플 저번에 얼마 나갔더라"))
-        // 본인 키로 하는 시험은 예시 내역에서만, 실제 서비스는 내 기록에서만 보낼 수 있다.
-        assertTrue(app(demo = true).maySend("넷플 저번에 얼마 나갔더라", trial = true))
-        assertFalse(app().maySend("넷플 저번에 얼마 나갔더라", trial = true))
-        assertFalse(app(demo = true).maySend("카드번호 1234 5678 확인", trial = true))
+        // 통로마다 맡는 대화가 다르다. 실제 서비스는 내 기록만, 본인 키로 보내는 통로는 예시도 함께 맡는다.
+        assertTrue(app(demo = true).maySend("넷플 저번에 얼마 나갔더라", Reach.EXAMPLES))
+        assertFalse(app().maySend("넷플 저번에 얼마 나갔더라", Reach.EXAMPLES))
+        for (demo in listOf(false, true)) {
+            assertTrue(app(demo).maySend("넷플 저번에 얼마 나갔더라", Reach.BOTH))
+            assertFalse(app(demo).maySend("한빛 피트니스 저번에 얼마였더라", Reach.BOTH))
+        }
+        assertFalse(app(demo = true).maySend("카드번호 1234 5678 확인", Reach.EXAMPLES))
     }
 }

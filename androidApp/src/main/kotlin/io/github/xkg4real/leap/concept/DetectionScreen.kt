@@ -343,14 +343,6 @@ private fun SignalCard(c: Concept, signal: Signal) {
 
 @Composable
 internal fun DetectionSettings(c: Concept) {
-    if (!c.state.demo && LocalContext.current.applicationContext is SyntheticDemo) {
-        Panel {
-            Section("AI 체험판에서는 알림을 읽지 않아요")
-            Gap(8)
-            Note("실제 결제와 입출금 감지는 인터넷 권한이 없는 LEAP 체험판에서 이용할 수 있어요.")
-        }
-        return
-    }
     if (c.state.demo) return
     val control = c.vm.detection
     val data = control.data

@@ -15,7 +15,7 @@ class MaskingTest {
         bankPlans = listOf(BankPlan("pay", BankKind.SALARY, "월급", 3_000_000, 25), BankPlan("s", BankKind.SAVINGS, "여행 적금", 500_000, 10)),
         assets = listOf(AssetBalance("전세 대출", AssetKind.LOAN, 6_000_000, now.toEpochDay() - 40)))
 
-    private fun mask(text: String) = engine.mask(text, trial = true)
+    private fun mask(text: String) = engine.mask(text, Reach.EXAMPLES)
     private fun code(act: String, kind: String, name: String, amount: String = "금액1", change: String = "set", date: String = "none", every: String = "none") =
         assertNotNull(RecordCode.of(act, kind, name, amount, change, date, every, false))
     private fun entries(text: String, vararg codes: RecordCode) = engine.fill(assertNotNull(mask(text)), codes.toList())?.reply?.cards?.map { it.entry }
@@ -57,8 +57,9 @@ class MaskingTest {
     @Test fun aSentenceWithAnythingLeftToHideStays() {
         for (text in listOf("110-234-567890으로 월세 50만원", "카드 1234567812345678 넷플릭스 5일", "공일공 일이삼사 오육칠팔 월세 50만원", "비밀번호는 a1b2c3"))
             assertNull(mask(text), text)
-        // 예시 내역의 말은 시험용 연결에만, 내 기록의 말은 정식 연결에만 넘긴다.
+        // 통로가 맡지 않는 대화의 말은 가려서도 넘기지 않는다.
         assertNull(engine.mask("월급 300만원 매달 25일"))
+        assertNotNull(engine.mask("월급 300만원 매달 25일", Reach.BOTH))
     }
 
     @Test fun thePhoneFillsInWhatWasSaid() {

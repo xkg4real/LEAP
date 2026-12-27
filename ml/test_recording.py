@@ -15,13 +15,13 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual("aa2cc995724d74cacf6e16c199a9aebe2a07355f944c770f92c768fc9e2dbd48", hashlib.sha256(text.encode()).hexdigest(),
                          "지시문을 바꾸면 2026-12-26의 채점 결과를 쓸 수 없습니다. 새 문장으로 다시 채점한 뒤 이 값을 고치세요.")
 
-    def test_the_lab_app_sends_the_same_requests(self):
-        lab = export.lab()
-        for model in lab["models"]:
+    def test_the_trial_app_sends_the_same_requests(self):
+        requests = export.requests()
+        for model in requests["models"]:
             body = json.dumps(model["record_body"], ensure_ascii=False)
             self.assertEqual(1, body.count("{{question}}"))
             self.assertIn(json.dumps(recording.PROMPT, ensure_ascii=False), body)
-        self.assertEqual(120, len(lab["sentences"]))
+        self.assertEqual(120, len(requests["sentences"]))
 
     def test_every_sentence_has_a_recorded_answer(self):
         rows = [line.split("\t") for line in export.RECORDS.read_text(encoding="utf-8").splitlines()]

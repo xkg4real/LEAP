@@ -40,17 +40,13 @@ import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.Stage
 import io.github.xkg4real.leap.followup.goalViews
+import io.github.xkg4real.leap.outside.KeyLinks
 import io.github.xkg4real.leap.outside.OutsideAi
+import io.github.xkg4real.leap.outside.OwnKeyAi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 internal val LocalResumeCount = staticCompositionLocalOf { 0 }
-
-// Only the lab Application implements this. Never pass a ledger, message or Context to the demo.
-internal interface SyntheticDemo {
-    /** [onAsk] opens the LEAP AI conversation with the built-in examples. */
-    @Composable fun DemoScreen(onAsk: () -> Unit)
-}
 
 private val PAGE_WIDTH = 600.dp
 
@@ -69,7 +65,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
     DATA("데이터 관리"), BACKUP("백업 만들기"), RESTORE("백업에서 되살리기"),
     CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"), LICENSES("오픈소스 라이선스"), SENT(SENT_TITLE),
-    EXPENSE("정기지출"), LAB("수집 시험"), AI_DEMO("AI 모델 체험"), ACTIVITY("알림"), SUB("구독 상세");
+    EXPENSE("정기지출"), LAB("수집 시험"), AI_CONNECT("실제 AI 연결"), AI_EXAM("시험 문제로 채점하기"), ACTIVITY("알림"), SUB("구독 상세");
 
     val isTab get() = icon.isNotEmpty()
     val tab get() = when (this) {
@@ -189,6 +185,12 @@ internal class Concept(
         nav.select(Page.ASSISTANT)
     }
     fun resumeLive() { nav.restart(); vm.load() }
+    /** 내 기록으로 대화를 연다. 예시를 둘러보던 중이면 예시를 닫는다. */
+    fun askLive() {
+        if (!state.demo) return open(Page.ASSISTANT)
+        resumeLive()
+        nav.select(Page.ASSISTANT)
+    }
     fun restore(backup: Backup) = vm.restore(backup) { nav.restart() }
     fun feedback(message: String, undo: (() -> Unit)? = null) = notify(message, undo)
 }
@@ -375,7 +377,7 @@ private fun PageBody(c: Concept, active: Boolean) {
         }
     }
     val grouped = route.page.tab != null || route.page in setOf(
-        Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
+        Page.PERKS, Page.AI_CONNECT, Page.AI_EXAM, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
         Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN,
     )
     val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width > PAGE_WIDTH.roundToPx() }
@@ -388,9 +390,10 @@ private fun PageBody(c: Concept, active: Boolean) {
     if (route.page == Page.ASSISTANT) {
         val state = c.state
         val ideas = c.vm.ideas()
+        val outside = LocalContext.current.applicationContext as? OutsideAi
         AssistantScreen(
-            onTryDemo = if (LocalContext.current.applicationContext is SyntheticDemo) {
-                { c.open(Page.AI_DEMO) }
+            onConnect = if (outside is OwnKeyAi && outside.router == null) {
+                { c.open(Page.AI_CONNECT) }
             } else null,
             openPlan = route.key.takeIf { route.id == OPEN_PLAN },
             session = c.assistant,
@@ -445,17 +448,12 @@ private fun PageBody(c: Concept, active: Boolean) {
             hiddenSignals = c.vm.hiddenSignals,
             samples = state.charges,
             assets = state.balances,
-            router = (LocalContext.current.applicationContext as? OutsideAi)?.router,
+            router = outside?.router,
         )
         return
     }
     Column(Modifier.fillMaxSize().then(background).then(touch)) {
         AppBar(c)
-        if (route.page == Page.AI_DEMO) {
-            val demo = LocalContext.current.applicationContext as? SyntheticDemo
-            if (active) demo?.DemoScreen(c::askExample)
-            return@Column
-        }
         if (route.page == Page.LAB) {
             val lab = LocalContext.current.applicationContext as? CollectionLab
             if (lab != null) MaterialTheme { lab.Screen(LocalResumeCount.current) }
@@ -506,6 +504,13 @@ private fun PageBody(c: Concept, active: Boolean) {
                     Page.GUIDE -> GuideScreen(c)
                     Page.FORM -> FormScreen(c)
                     Page.REVIEW -> ReviewScreen(c)
+                    // 입력란의 키가 화면 상태에 섞여 저장되지 않게 한다.
+                    Page.AI_CONNECT, Page.AI_EXAM -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                        (LocalContext.current.applicationContext as? OwnKeyAi)?.let { ai ->
+                            if (route.page == Page.AI_EXAM) ai.ExamScreen()
+                            else ai.ConnectScreen(KeyLinks(c::askLive, c::askExample, { c.open(Page.SENT) }, { c.open(Page.AI_EXAM) }))
+                        }
+                    }
                     else -> SecondaryScreen(c)
                 }
             }

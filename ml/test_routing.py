@@ -20,9 +20,9 @@ class RoutingTest(unittest.TestCase):
         saved = json.loads((Path(__file__).parent / "codes.json").read_text(encoding="utf-8"))
         self.assertEqual({name: list(values) for name, values in routing.FIELDS.items()}, saved)
 
-    def test_the_lab_app_sends_the_same_requests(self):
+    def test_the_trial_app_sends_the_same_requests(self):
         self.assertEqual(export.text(), export.PATH.read_text(encoding="utf-8"), "python ml/export.py로 다시 만드세요.")
-        for model in export.lab()["models"]:
+        for model in export.requests()["models"]:
             body = json.dumps(model["body"], ensure_ascii=False)
             self.assertEqual(1, body.count("{{question}}"))
             self.assertIn(json.dumps(routing.PROMPT, ensure_ascii=False), body)

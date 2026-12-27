@@ -1,9 +1,9 @@
-"""Write lab.json: the exact requests that the AI Lab app sends with the tester's own key.
+"""Write requests.json: the exact requests that the trial app sends with the user's own key.
 
 The phone does not repeat the prompt, the schema or a vendor's request format. It fills in the
 question and the key, so a trial on the phone and a comparison on a computer ask the same thing.
 
-  python ml/export.py          Rewrite lab.json after a change here.
+  python ml/export.py          Rewrite requests.json after a change here.
 """
 import hashlib
 import json
@@ -17,7 +17,7 @@ else:
     import routing
     import vendors
 
-PATH = Path(__file__).resolve().parent / "lab.json"
+PATH = Path(__file__).resolve().parent / "requests.json"
 RECORDS = PATH.with_name("records.tsv")
 MODELS = {"luna": "OpenAI", "haiku": "Anthropic"}  # The two candidates for 1.0.
 
@@ -33,7 +33,7 @@ def sentences() -> list[list[str]]:
     return [row[2:] for row in _shuffled((r for r in rows if r[0] == "test"), lambda r: r[1])]
 
 
-def lab() -> dict:
+def requests() -> dict:
     cases = _shuffled((c for c in compare.load() if c.split == "test"), lambda c: c.id)
     return {
         "codes": {name: list(values) for name, values in routing.FIELDS.items()},
@@ -49,7 +49,7 @@ def lab() -> dict:
 
 
 def text() -> str:
-    return json.dumps(lab(), ensure_ascii=False, indent=1) + "\n"
+    return json.dumps(requests(), ensure_ascii=False, indent=1) + "\n"
 
 
 if __name__ == "__main__":

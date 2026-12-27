@@ -19,6 +19,9 @@ class MaskedSentence internal constructor(
     /** 금액이나 날짜가 있어 기록하려는 말일 수 있다. */
     val hasFigures: Boolean get() = amounts.isNotEmpty() || days.isNotEmpty()
 
+    /** 번호로 바꾼 것이나 "3개월마다"처럼 말로 바꾼 숫자가 하나라도 있다. */
+    internal val hides: Boolean get() = hasFigures || hidden.isNotEmpty() || read.any { it.isDigit() }
+
     /** 바깥에서 고른 이름을 말한 그대로 되돌린다. 문장에 없는 이름이면 null이다. */
     internal fun nameIn(picked: String): String? {
         val name = hidden.entries.fold(picked.trim()) { rest, (mark, word) -> rest.replace(mark, word) }

@@ -37,6 +37,7 @@ import io.github.xkg4real.leap.followup.counts
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BackupFile
 import io.github.xkg4real.leap.outside.OutsideAi
+import io.github.xkg4real.leap.outside.OwnKeyAi
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -86,11 +87,11 @@ internal fun DataScreen(c: Concept) {
 
 @Composable
 private fun EraseDialog(vm: ConceptModel, advise: Boolean, close: () -> Unit) {
-    val outside = LocalContext.current.applicationContext is OutsideAi
+    val app = LocalContext.current.applicationContext
     AlertDialog(onDismissRequest = close,
         title = { Text("모든 기록을 지울까요?") },
         text = {
-            Text((if (outside) "외부 AI에 보낸 문장 목록도 함께 지워요. " else "") + "지우면 되돌릴 수 없고 앱이 바로 닫혀요." +
+            Text((if (app is OwnKeyAi) "외부 AI에 보낸 문장 목록과 보관한 키도 함께 지워요. " else if (app is OutsideAi) "외부 AI에 보낸 문장 목록도 함께 지워요. " else "") + "지우면 되돌릴 수 없고 앱이 바로 닫혀요." +
                 if (advise) " 남겨 둘 기록이 있다면 먼저 백업 파일을 만드세요." else "")
         },
         confirmButton = { TextButton(onClick = { close(); vm.backup.eraseEverything() }) { Text("모두 지우기", color = danger) } },
@@ -237,7 +238,6 @@ private fun RestoreSteps(vm: ConceptModel, warning: String?, restore: (Backup) -
 internal fun LoadFailure(vm: ConceptModel) {
     var restoring by remember { mutableStateOf(false) }
     var erasing by remember { mutableStateOf(false) }
-    val synthetic = LocalContext.current.applicationContext is SyntheticDemo
     vm.error?.let { message ->
         AlertDialog(onDismissRequest = { vm.error = null }, title = { Text("기록 확인") }, text = { Text(message) },
             confirmButton = { TextButton(onClick = { vm.error = null }) { Text("확인") } })
@@ -259,7 +259,7 @@ internal fun LoadFailure(vm: ConceptModel) {
     Gap(20)
     Primary("다시 시도") { vm.load() }
     Gap(8)
-    if (!synthetic) Secondary("백업에서 되살리기") {
+    Secondary("백업에서 되살리기") {
         vm.backup.reset()
         restoring = true
     }

@@ -96,6 +96,19 @@ jobs:
           # 실패한 시험은 아래 목록에서 잘리지 않게 까닭과 함께 먼저 적는다.
           grep -E "Test Case .* failed|✘" build/ios-test.log || true
           grep -E "Test Case .*(passed|failed)|✔|✘" build/ios-test.log | tail -n 80 || true
+          # 통과했어도 한 동작이 10초 넘게 걸렸으면 앱이 멈춘 것인지 볼 수 있게 어디였는지 적는다.
+          python3 - <<'PY'
+          import re
+          test, last = "", None
+          for line in open("build/ios-test.log", errors="replace"):
+              if found := re.match(r"Test Case '(.+)' started", line):
+                  test, last = found[1], None
+              elif found := re.match(r" *t = +([0-9.]+)s *(.*)", line):
+                  now = float(found[1])
+                  if last and now - last[0] >= 10:
+                      print(f"느린 동작 {test} {last[0]:.0f}초부터 {now - last[0]:.0f}초: {last[1][:160]} → {found[2][:160]}")
+                  last = now, found[2]
+          PY
           [ $status -eq 0 ] || { grep -B 60 ': error: ' build/ios-test.log | tail -n 160; tail -n 30 build/ios-test.log; }
           # UI 시험이 찍은 화면을 꺼냅니다.
           mkdir -p build/ios-screens

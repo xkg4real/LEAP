@@ -1,20 +1,25 @@
 package io.github.xkg4real.leap
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.xkg4real.leap.concept.*
 import io.github.xkg4real.leap.followup.Reminders
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<ConceptModel> {
@@ -26,17 +31,24 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Keep financial details out of the Android recent-apps thumbnail.
-        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
-        enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         if (savedInstanceState == null) handleNotification(intent)
+        val launch = Opening.begin(this, fresh = savedInstanceState == null, urgent = navigation.pendingReminder != null,
+            today = LocalDate.now().toEpochDay())?.let(::Launch)
+        // 장면의 바탕이 짙은 초록이라 상태 표시줄의 글자를 밝게 시작한다.
+        if (launch == null) enableEdgeToEdge() else enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
+        if (launch != null) uncover(launch)
         setContent {
             ConceptTheme(model.state.mode) {
                 val bg = backdrop.toArgb()
-                val darkIcons = ink.luminance() < backdrop.luminance()
+                val darkIcons = ink.luminance() < backdrop.luminance() && launch?.parted != false
                 LaunchedEffect(bg, darkIcons) {
                     val style = if (darkIcons) SystemBarStyle.light(0, bg) else SystemBarStyle.dark(0)
                     enableEdgeToEdge(style, style)
+                    // 켜는 동안의 그림이 화면 뒤에 남지 않게 한다.
+                    window.setBackgroundDrawable(bg.toDrawable())
                 }
+                LaunchedEffect(launch) { launch?.run(ready = { !model.loading }) }
                 LaunchedEffect(resumeCount) {
                     model.syncReminders()
                     while (true) {
@@ -49,10 +61,22 @@ class MainActivity : ComponentActivity() {
                         navigation.openReminder(model)
                     }
                 }
-                CompositionLocalProvider(LocalResumeCount provides resumeCount) {
-                    GlassApp(model, navigation)
+                CompositionLocalProvider(LocalResumeCount provides resumeCount, LocalLaunch provides launch) {
+                    Box(Modifier.skipping(launch)) {
+                        GlassApp(model, navigation)
+                        if (launch != null) LaunchScene(launch)
+                    }
                 }
             }
+        }
+    }
+
+    /** 시스템이 그리던 그림을 스스로 옅어지게 두지 않고 바로 걷어, 같은 그림에서 장면이 이어지게 한다. */
+    private fun uncover(launch: Launch) {
+        if (Build.VERSION.SDK_INT < 31) launch.uncovered = true
+        else splashScreen.setOnExitAnimationListener { splash ->
+            splash.remove()
+            launch.uncovered = true
         }
     }
 

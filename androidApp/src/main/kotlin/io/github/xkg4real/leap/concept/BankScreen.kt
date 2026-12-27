@@ -27,12 +27,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal val BankKind.icon get() = when (this) {
-    BankKind.SALARY, BankKind.DEPOSIT -> "income"
-    BankKind.SAVINGS -> "savings"
-    else -> "bank"
-}
-
 internal fun bankWon(amount: Long) = NumberFormat.getIntegerInstance(Locale.KOREA).format(amount) + "원"
 private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.KOREA)
 

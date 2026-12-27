@@ -39,14 +39,6 @@ private val AssetKind.color: Color @Composable get() {
     return steps.getOrNull(ordinal)?.let { Color(it) } ?: muted
 }
 
-private fun AssetKind.icon() = when (this) {
-    AssetKind.DEPOSIT, AssetKind.SAVINGS -> "savings"
-    AssetKind.INVEST -> "goal"
-    AssetKind.LOAN -> "receipt"
-    AssetKind.OTHER -> "folder"
-    else -> "bank"
-}
-
 @Composable
 internal fun Assets(c: Concept) {
     val state = c.state
@@ -116,7 +108,7 @@ internal fun Assets(c: Concept) {
 
 @Composable
 private fun HoldingRow(c: Concept, item: Holding) {
-    LineItem(item.name, item.summary(c.state.today), bankWon(if (item.kind.debt) -item.amount else item.amount), item.kind.icon()) { c.open(Page.ASSET_FORM, item.id) }
+    LineItem(item.name, item.summary(c.state.today), bankWon(if (item.kind.debt) -item.amount else item.amount), item.kind.icon) { c.open(Page.ASSET_FORM, item.id) }
 }
 
 /** Share of each kind. The rows under the bar name every segment, so colour is never the only key. */

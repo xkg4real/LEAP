@@ -1,0 +1,126 @@
+{
+ "rows": 613935,
+ "with_text": 613917,
+ "cut": 0.4,
+ "agreement": [
+  [
+   0,
+   1.0,
+   0.5953829049767837
+  ],
+  [
+   0.2,
+   0.7648289843698908,
+   0.7166310389055152
+  ],
+  [
+   0.3,
+   0.639591916813812,
+   0.7695296523517382
+  ],
+  [
+   0.4,
+   0.5488849650120986,
+   0.8047182175622543
+  ],
+  [
+   0.5,
+   0.4602053495520241,
+   0.8348728151200796
+  ],
+  [
+   0.6,
+   0.369956183375842,
+   0.8589358317129221
+  ],
+  [
+   0.7,
+   0.26898175397292523,
+   0.886943836615609
+  ],
+  [
+   0.8,
+   0.15787064286181413,
+   0.9196354598177299
+  ]
+ ],
+ "codes": {
+  "ai": "A",
+  "beauty": "B",
+  "book": "C",
+  "business": "D",
+  "cafe": "E",
+  "car": "F",
+  "cloud": "G",
+  "delivery": "H",
+  "dining": "I",
+  "education": "J",
+  "electronics": "K",
+  "fashion": "L",
+  "finance": "M",
+  "game": "N",
+  "giving": "O",
+  "grocery": "P",
+  "health": "Q",
+  "hobby": "R",
+  "home": "S",
+  "insurance": "T",
+  "kids": "U",
+  "music": "V",
+  "pet": "W",
+  "shopping": "X",
+  "sports": "Y",
+  "telecom": "Z",
+  "ticket": "[",
+  "transit": "\\",
+  "travel": "]",
+  "utility": "^",
+  "video": "_",
+  "wash": "`",
+  "convenience": "a",
+  "other": "b"
+ },
+ "categories": {
+  "other": 278490,
+  "business": 32236,
+  "travel": 30431,
+  "home": 22298,
+  "education": 21125,
+  "fashion": 20931,
+  "health": 20085,
+  "cloud": 18257,
+  "sports": 17473,
+  "finance": 16367,
+  "hobby": 15482,
+  "car": 13031,
+  "grocery": 12277,
+  "shopping": 10547,
+  "beauty": 10484,
+  "utility": 8502,
+  "book": 7601,
+  "electronics": 6697,
+  "pet": 6015,
+  "game": 5855,
+  "ticket": 5691,
+  "cafe": 5090,
+  "music": 4350,
+  "transit": 4047,
+  "giving": 3729,
+  "kids": 3569,
+  "telecom": 3365,
+  "dining": 3347,
+  "video": 2947,
+  "wash": 2018,
+  "insurance": 1292,
+  "delivery": 154,
+  "ai": 147,
+  "convenience": 5
+ },
+ "how": {
+  "none": 278490,
+  "strong": 152692,
+  "text": 136320,
+  "weak": 46205,
+  "known": 228
+ }
+}

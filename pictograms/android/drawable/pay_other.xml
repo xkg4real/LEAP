@@ -1,0 +1,9 @@
+<!-- LEAP에서 직접 그린 그림. pictograms/art.py에서 만들었으므로 직접 고치지 않는다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="42dp" android:height="42dp" android:viewportWidth="96" android:viewportHeight="96">
+    <path android:fillColor="#66758A" android:pathData="M0,0H96V96H0Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M76,0L76,74L69,82L62,74L55,82L48,74L41,82L34,74L27,82L20,74L20,0L76,0Z" />
+    <path android:fillColor="#D7DBE1" android:pathData="M49.12,75.28L76,18.35L76,74L69,82L62,74L55,82Z" />
+    <path android:fillColor="#7D8793" android:pathData="M32.7,32L63.3,32C64.79,32 66,33.21 66,34.7C66,36.19 64.79,37.4 63.3,37.4L32.7,37.4C31.21,37.4 30,36.19 30,34.7C30,33.21 31.21,32 32.7,32ZM32.7,18L51.3,18C52.79,18 54,19.21 54,20.7C54,22.19 52.79,23.4 51.3,23.4L32.7,23.4C31.21,23.4 30,22.19 30,20.7C30,19.21 31.21,18 32.7,18ZM32.7,46L43.3,46C44.79,46 46,47.21 46,48.7C46,50.19 44.79,51.4 43.3,51.4L32.7,51.4C31.21,51.4 30,50.19 30,48.7C30,47.21 31.21,46 32.7,46Z" />
+    <path android:fillColor="#EF6A2C" android:pathData="M54.7,46L63.3,46C64.79,46 66,47.21 66,48.7C66,50.19 64.79,51.4 63.3,51.4L54.7,51.4C53.21,51.4 52,50.19 52,48.7C52,47.21 53.21,46 54.7,46Z" />
+</vector>

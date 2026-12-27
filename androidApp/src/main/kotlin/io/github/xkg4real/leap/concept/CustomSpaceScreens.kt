@@ -24,15 +24,13 @@ internal fun CustomSpaces(c: Concept) {
     val state = c.state
     Panel {
         Section("맞춤 공간")
-        if (state.spaces.isEmpty()) {
-            Gap(8)
-            Note("일정과 목표, 자금 계획을 한곳에 모아 보세요. 목표 없이 시작해도 돼요.")
-        }
+        Gap(if (state.spaces.isEmpty()) 8 else 4)
+        if (state.spaces.isEmpty()) Note("일정과 목표, 자금 계획을 한곳에 모아 보세요. 목표 없이 시작해도 돼요.")
         for (space in state.spaces) {
             LineItem(space.title, "목표 ${space.goalIds.size}개 · 일정 ${space.planIds.size}건 · 계획 ${space.snapshots.size}개",
-                icon = "folder") { c.open(Page.CUSTOM_SPACE, space.id) }
+                icon = "space") { c.open(Page.CUSTOM_SPACE, space.id) }
         }
-        TextAction("새로운 공간 만들기") { c.open(Page.SPACE_FORM) }
+        TextAction("새로운 공간 만들기", flush = true) { c.open(Page.SPACE_FORM) }
     }
     // Goals created before independent spaces existed keep their previous shortcut.
     val linked = state.spaces.flatMapTo(mutableSetOf()) { it.goalIds }
@@ -41,8 +39,9 @@ internal fun CustomSpaces(c: Concept) {
         Gap(12)
         Panel(bottom = 18) {
             Section("공간에 담지 않은 목표")
+            Gap(4)
             for (goal in other) {
-                LineItem(goal.title, goal.kind.label, icon = "goal") { c.open(Page.GOALS, goal.id) }
+                LineItem(goal.title, goal.kind.label, icon = goal.kind.icon) { c.open(Page.GOALS, goal.id) }
                 GoalBar(goal, state.goalProgress(goal))
                 Gap(8)
             }
@@ -157,9 +156,9 @@ private fun SavedCalculation(c: Concept, space: CustomSpace, snapshot: PlanSnaps
     }
     if (expanded) {
         SnapshotValues(snapshot)
-        TextAction("저장한 계산 삭제", danger = true) { deleting = true }
-        if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("저장한 계산을 삭제할까요?") },
-            text = { Text("이 공간의 ${snapshot.dateLabel} 계산만 지워져요. 원래 일정과 목표는 유지돼요.") },
+        TextAction("저장한 계산 삭제", danger = true, flush = true) { deleting = true }
+        if (deleting) AlertDialog(onDismissRequest = { deleting = false }, containerColor = paper, title = { Section("저장한 계산을 삭제할까요?") },
+            text = { Note("이 공간의 ${snapshot.dateLabel} 계산만 지워져요. 원래 일정과 목표는 유지돼요.") },
             confirmButton = { TextAction("삭제", danger = true) {
                 deleting = false
                 c.vm.saveSpace(space.copy(snapshots = space.snapshots - snapshot)) { c.feedback("저장한 계산을 삭제했어요.") }
@@ -178,24 +177,24 @@ internal fun CustomSpaceDetail(c: Concept) {
     val recent = linked.filter { it.completedDays.isNotEmpty() }.maxByOrNull { it.completedDays.first() }
     val current = remember(s.today, s.thisMonth, s.bankPlans) { s.planSnapshot() }
     var deleting by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Title(space.title, Modifier.weight(1f))
-        TextAction("공간 편집") { c.open(Page.SPACE_FORM, space.id) }
-    }
+    PageTitle(space.title, "공간 편집") { c.open(Page.SPACE_FORM, space.id) }
     if (goals.isEmpty() && plans.isEmpty() && space.snapshots.isEmpty()) {
         Panel {
             Section("어떤 항목을 모아 볼까요?")
+            Gap(8)
             Note("이 공간에 목표나 입출금 일정을 연결해 보세요.")
-            TextAction("항목 연결하기") { c.open(Page.SPACE_FORM, space.id) }
+            TextAction("항목 연결하기", flush = true) { c.open(Page.SPACE_FORM, space.id) }
         }
         Gap(12)
     }
     for (goal in goals) {
-        Panel {
-            LineItem(goal.title, goal.kind.label, icon = "goal") { c.open(Page.GOALS, goal.id) }
+        val watched = tasks.any { it.goalId == goal.id }
+        Panel(top = 8, bottom = if (watched) 20 else 8) {
+            LineItem(goal.title, goal.kind.label, icon = goal.kind.icon) { c.open(Page.GOALS, goal.id) }
             GoalBar(goal, s.goalProgress(goal))
-            if (tasks.none { it.goalId == goal.id }) {
-                TextAction("점검 예약", accessibilityLabel = "${goal.title} 점검 예약") {
+            if (!watched) {
+                Gap(4)
+                TextAction("점검 예약", accessibilityLabel = "${goal.title} 점검 예약", flush = true) {
                     c.open(Page.TASK_FORM, "goal:${goal.id}")
                 }
             }
@@ -205,10 +204,11 @@ internal fun CustomSpaceDetail(c: Concept) {
     if (tasks.isNotEmpty() || recent != null) {
         Panel {
             Section("목표 점검")
+            Gap(4)
             for (task in tasks) {
                 val due = task.nextDue(s.today)
                 LineItem(task.title, date(due, c.state.today) + if (task.monthly) " · 매월" else " · 한 번",
-                    if (due <= s.today) "확인" else "예정", "calendar", true) { c.open(Page.TASKS, task.id) }
+                    if (due <= s.today) "확인" else "예정", "task", true) { c.open(Page.TASKS, task.id) }
             }
             if (recent != null) {
                 LineItem(recent.title, "${date(recent.completedDays.first(), c.state.today)} · 최근 점검 완료", icon = "check") {
@@ -221,6 +221,7 @@ internal fun CustomSpaceDetail(c: Concept) {
     if (plans.isNotEmpty()) {
         Panel {
             Section("연결한 입출금 일정")
+            Gap(4)
             for (plan in plans.sortedBy { it.on(s.currentMonth) }) {
                 LineItem(plan.label, "${plan.kind.title} · ${plan.on(s.currentMonth)}일", bankWon(plan.amount),
                     icon = plan.kind.icon) { c.open(Page.BANK_FORM, "plan:${plan.id}") }
@@ -230,23 +231,21 @@ internal fun CustomSpaceDetail(c: Concept) {
     }
     Panel {
         Section("저장한 계획")
-        if (space.snapshots.isEmpty()) {
-            Gap(8)
-            Note("전체 자금 계획을 저장하면 당시 계산을 다시 볼 수 있어요.")
-        }
+        Gap(if (space.snapshots.isEmpty()) 8 else 4)
+        if (space.snapshots.isEmpty()) Note("전체 자금 계획을 저장하면 당시 계산을 다시 볼 수 있어요.")
         for (snapshot in space.snapshots) key(snapshot.day) {
             SavedCalculation(c, space, snapshot, current)
         }
         if (current != null) {
-            TextAction("이번 달 전체 자금 계획 검토") { c.open(Page.SAVE_PLAN, "space:${space.id}") }
+            TextAction("이번 달 전체 자금 계획 검토", flush = true) { c.open(Page.SAVE_PLAN, "space:${space.id}") }
         } else {
             Note("월급과 정기지출을 등록한 뒤 계산을 저장할 수 있어요.")
         }
     }
     Gap(12)
-    TextAction("공간 삭제", danger = true) { deleting = true }
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("공간을 삭제할까요?") },
-        text = { Text("이 공간과 저장한 계산이 지워져요. 연결한 목표와 일정, 점검 예약은 유지돼요.") },
+    Box(Modifier.padding(horizontal = 12.dp)) { TextAction("공간 삭제", danger = true, flush = true) { deleting = true } }
+    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, containerColor = paper, title = { Section("공간을 삭제할까요?") },
+        text = { Note("이 공간과 저장한 계산이 지워져요. 연결한 목표와 일정, 점검 예약은 유지돼요.") },
         confirmButton = { TextAction("삭제", danger = true) {
             deleting = false
             c.vm.deleteSpace(space.id) {
@@ -280,7 +279,7 @@ internal fun SavePlan(c: Concept) {
     Gap(16)
     Section("저장할 공간")
     if (fixed != null) {
-        LineItem(fixed.title, icon = "folder")
+        LineItem(fixed.title, icon = "space")
     } else {
         Column(Modifier.selectableGroup()) {
             for ((id, name) in s.spaces.map { it.id to it.title } + ("" to "새 공간에 저장")) {

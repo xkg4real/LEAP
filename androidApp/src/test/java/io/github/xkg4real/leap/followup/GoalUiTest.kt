@@ -54,8 +54,10 @@ class GoalUiTest {
         rule.waitForIdle()
     }
 
-    private fun tap(text: String) {
-        val matcher = hasText(text) and hasClickAction()
+    private fun tap(text: String) = tap(hasText(text))
+
+    private fun tap(target: SemanticsMatcher) {
+        val matcher = target and hasClickAction()
         await(matcher)
         val node = rule.onNode(matcher)
         if (!node.isDisplayed()) node.performScrollTo()
@@ -117,7 +119,7 @@ class GoalUiTest {
             rule.tapTab("공간")
             tap("가족 여행")
             await(hasText("내역 닫기"))
-            tap("목표 수정")
+            tap(hasContentDescription("가족 여행 목표 수정"))
             tap("목표 삭제")
             tap("삭제")
             await(hasText("목표를 삭제했어요."))

@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.entry.FollowUpInput
@@ -337,13 +336,13 @@ internal fun ReviewScreen(c: Concept) {
     }
     if (stage == Stage.NO_CHARGE && lateApproval == null) RecurringChoice(c, record)
     if (record.outcome != Outcome.WAITING) {
-        TextAction("확인 전으로 되돌리기") { update(Outcome.WAITING) }
+        TextAction("확인 전으로 되돌리기", flush = true) { update(Outcome.WAITING) }
     }
     Gap(24)
     Rule()
     Gap(18)
-    ReviewInfo("해지 신청일", reviewDay(record.requestedDay))
-    ReviewInfo("결제 예정일", reviewDay(record.dueDay))
+    InfoRow("해지 신청일", reviewDay(record.requestedDay))
+    InfoRow("결제 예정일", reviewDay(record.dueDay))
     val checked = record.checkedDay
     if (checked == null) {
         val reminder = when {
@@ -354,15 +353,15 @@ internal fun ReviewScreen(c: Concept) {
             c.vm.notificationIssue -> "예약 확인 필요"
             else -> "켜짐 · 오전 9시 무렵"
         }
-        ReviewInfo("결제일 알림", reminder)
-        TextAction("날짜 및 알림 수정") { c.open(Page.FORM, record.id) }
+        InfoRow("결제일 알림", reminder)
+        TextAction("날짜 및 알림 수정", flush = true) { c.open(Page.FORM, record.id) }
     } else {
-        ReviewInfo("직접 확인한 때", record.checkedAtMillis?.let(::reviewTime) ?: reviewDay(checked))
+        InfoRow("직접 확인한 때", record.checkedAtMillis?.let(::reviewTime) ?: reviewDay(checked))
     }
     Gap(12)
     Rule()
-    LineItem("해지 방법 보기", icon = "help") { c.open(Page.GUIDE, record.serviceId, record.channel) }
-    TextAction("기록 삭제", danger = true) { deleting = true }
+    LineItem("해지 방법 보기", icon = "guide") { c.open(Page.GUIDE, record.serviceId, record.channel) }
+    TextAction("기록 삭제", danger = true, flush = true) { deleting = true }
     Gap(24)
     if (deleting) {
         AlertDialog(
@@ -404,7 +403,7 @@ private fun ExpenseChoice(c: Concept, record: FollowUp, item: Expense) {
         when {
             excluded != null -> {
                 Note("${excluded.year}년 ${excluded.monthValue}월부터 합계와 알림에서 제외돼요.")
-                TextAction("일정 다시 포함") {
+                TextAction("일정 다시 포함", flush = true) {
                     c.vm.saveExpense(item.copy(excludedFrom = null)) {
                         c.feedback("정기지출 일정과 기존 알림 설정을 복원했어요.")
                     }
@@ -412,7 +411,7 @@ private fun ExpenseChoice(c: Concept, record: FollowUp, item: Expense) {
             }
             kept -> {
                 Note("일정과 알림 설정을 유지해요.")
-                TextAction("다시 선택") { kept = false }
+                TextAction("다시 선택", flush = true) { kept = false }
             }
             else -> {
                 Note("제외하면 다음 달부터 LEAP의 합계와 결제일 알림에서 빠져요. 이번 달 일정과 실제 구독은 그대로예요.")
@@ -422,21 +421,9 @@ private fun ExpenseChoice(c: Concept, record: FollowUp, item: Expense) {
                         c.feedback("다음 달부터 ${item.title} 일정을 제외해요.")
                     }
                 }
-                TextAction("유지") { if (!c.vm.saving) kept = true }
+                TextAction("유지", flush = true) { if (!c.vm.saving) kept = true }
             }
         }
-    }
-}
-
-@Composable
-private fun ReviewInfo(label: String, value: String) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp).semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Note(label, Modifier.padding(end = 10.dp))
-        Text(value, color = ink, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

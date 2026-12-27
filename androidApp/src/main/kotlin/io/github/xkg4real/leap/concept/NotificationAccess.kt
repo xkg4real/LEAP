@@ -44,7 +44,7 @@ internal fun NotificationAccess(c: Concept) {
     if (!c.vm.notificationAllowed) {
         Gap(12)
         Note("휴대폰에서 LEAP 알림이 꺼져 있어요. 알림을 받으려면 기기 설정에서 허용해 주세요.", status)
-        TextAction("알림 설정 열기") {
+        TextAction("알림 설정 열기", flush = true) {
             val settings = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -57,7 +57,7 @@ internal fun NotificationAccess(c: Concept) {
     if (c.vm.notificationIssue) {
         Gap(12)
         Note("알림을 예약하지 못했어요. 기록은 그대로 남아 있어요.", status)
-        TextAction("알림 예약 다시 시도") { c.vm.syncReminders() }
+        TextAction("알림 예약 다시 시도", flush = true) { c.vm.syncReminders() }
     }
 }
 

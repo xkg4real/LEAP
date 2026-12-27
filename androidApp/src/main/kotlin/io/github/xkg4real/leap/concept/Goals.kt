@@ -33,21 +33,16 @@ internal fun Goals(c: Concept) {
         Secondary("돌아가기") { c.back() }
         return
     }
-    Gap(8)
-    if (!focused) Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Title("나의 목표", Modifier.weight(1f))
-        TextAction("목표 만들기") { c.open(Page.GOAL_FORM) }
-    }
-    Gap(12)
+    if (!focused) PageTitle("나의 목표", "목표 만들기") { c.open(Page.GOAL_FORM) } else Gap(12)
     if (s.demo) {
-        Note("예시 내역으로 체험해요. 내 기록에는 저장되지 않아요.", Modifier.padding(horizontal = 8.dp))
+        Note("예시 내역으로 체험해요. 내 기록에는 저장되지 않아요.", Modifier.padding(horizontal = 12.dp))
         Gap(12)
     }
     if (!focused && c.route.id.isEmpty()) {
         val pending = s.tasks.count { !it.done }
-        Panel(top = 6, bottom = 6) {
+        Panel(top = 8, bottom = 8) {
             LineItem("점검 일정", if (pending == 0) "다시 확인할 날짜를 정해요." else "예정 ${pending}건",
-                "관리", "calendar", true) { c.open(Page.TASKS) }
+                "관리", "task", true) { c.open(Page.TASKS) }
         }
         Gap(12)
     }
@@ -56,19 +51,20 @@ internal fun Goals(c: Concept) {
     if (c.route.id.isEmpty() && (reviews.isNotEmpty() || plans.isNotEmpty())) {
         Panel {
             Section("이번 달 확인할 일")
+            Gap(4)
             for (review in reviews.take(3)) {
                 val action = if (review.stage(s.today) == Stage.DUE) "결제 내역 확인" else "재결제 문의 확인"
                 LineItem(review.service.name, action, icon = review.service.mark) { c.open(Page.REVIEW, review.id) }
             }
-            if (reviews.size > 3) TextAction("구독 점검 전체 보기") { c.showSubscriptions(records = true) }
+            if (reviews.size > 3) TextAction("구독 점검 전체 보기", flush = true) { c.showSubscriptions(records = true) }
             for (plan in plans.take(3)) {
-                LineItem(plan.label, "${plan.on(s.currentMonth)}일 · ${bankWon(plan.amount)}", "확인", "bank", true) {
+                LineItem(plan.label, "${plan.on(s.currentMonth)}일 · ${bankWon(plan.amount)}", "확인", plan.kind.icon, true) {
                     c.open(Page.BANK_FORM, "plan:${plan.id}")
                 }
             }
-            if (plans.size > 3) TextAction("입출금 일정 전체 보기") { c.open(Page.BANK) }
+            if (plans.size > 3) TextAction("입출금 일정 전체 보기", flush = true) { c.open(Page.BANK) }
         }
-        Gap(14)
+        Gap(12)
     }
     if (s.goals.isEmpty()) {
         Panel(bottom = 20) {
@@ -84,14 +80,15 @@ internal fun Goals(c: Concept) {
         var details by remember(c.route.id) { mutableStateOf(goal.id == c.route.id) }
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Section(goal.title, Modifier.weight(1f))
-                TextAction("목표 수정", accessibilityLabel = "${goal.title} 목표 수정") {
-                    c.open(Page.GOAL_FORM, goal.id)
+                Mark(goal.kind.icon)
+                Gap(12)
+                Column(Modifier.weight(1f)) {
+                    Section(goal.title, "수정", accessibilityLabel = "${goal.title} 목표 수정") { c.open(Page.GOAL_FORM, goal.id) }
+                    Note(if (goal.kind.cap) "${goal.kind.label} · ${s.month}월 등록 기준"
+                        else "${goal.kind.label} · ${goal.deadline.label()}까지")
                 }
             }
-            Note(if (goal.kind.cap) "${goal.kind.label} · ${s.month}월 등록 기준"
-                else "${goal.kind.label} · ${goal.deadline.label()}까지")
-            Gap(12)
+            Gap(14)
             GoalBar(goal, progress)
             Gap(10)
             Note(progress.status)
@@ -105,10 +102,10 @@ internal fun Goals(c: Concept) {
                     c.open(Page.BANK_FORM, if (goal.kind == GoalKind.CMA) "new:CMA" else "new:SAVINGS")
                 }
             }
-            Gap(6)
+            Gap(4)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextAction(if (details) "내역 닫기" else "진행 내역") { details = !details }
-                TextAction("AI에게 묻기", accessibilityLabel = "${goal.title}에 대해 AI에게 묻기") {
+                TextAction(if (details) "내역 닫기" else "진행 내역", flush = true) { details = !details }
+                TextAction("AI에게 묻기", accessibilityLabel = "${goal.title}에 대해 AI에게 묻기", flush = true) {
                     c.open(Page.ASSISTANT)
                 }
             }
@@ -127,7 +124,7 @@ internal fun Goals(c: Concept) {
                     for (plan in s.bankPlans.filter { it.id in goal.planIds }) {
                         val checked = plan.confirmed(s.currentMonth)
                         LineItem(plan.label, "${plan.kind.title} · ${bankWon(plan.amount)}",
-                            if (checked) "확인 완료" else "미확인", icon = if (checked) "check" else "calendar") {
+                            if (checked) "확인 완료" else "미확인", icon = plan.kind.icon) {
                             c.open(Page.BANK_FORM, "plan:${plan.id}")
                         }
                     }
@@ -156,7 +153,7 @@ internal fun GoalBar(goal: Goal, progress: GoalProgress) {
     val status = if (over) "상한 초과" else if (goal.kind.cap) "$percent% 사용" else "$percent% 달성"
     Text("$amount  ·  $status", color = if (over) danger else ink, style = MaterialTheme.typography.titleSmall)
     Gap(8)
-    LinearProgressIndicator(progress = { ratio }, color = tone, trackColor = wash, drawStopIndicator = {},
+    LinearProgressIndicator(progress = { ratio }, color = tone, trackColor = wash, gapSize = 0.dp, drawStopIndicator = {},
         modifier = Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(5.dp)))
 }
 
@@ -164,7 +161,7 @@ internal fun GoalBar(goal: Goal, progress: GoalProgress) {
 internal fun GoalsPreview(c: Concept) {
     val goal = c.state.goals.firstOrNull() ?: return
     Panel(top = 8, bottom = 18, onClick = { c.open(Page.GOALS, goal.id) }) {
-        LineItem(goal.title, "나의 목표 · ${goal.kind.label}", icon = if (goal.kind.cap) "receipt" else "savings")
+        LineItem(goal.title, "나의 목표 · ${goal.kind.label}", icon = goal.kind.icon, arrow = true)
         GoalBar(goal, c.state.goalProgress(goal))
     }
     Gap(12)
@@ -178,7 +175,7 @@ internal fun GoalPicker(c: Concept) {
     Gap(16)
     for (goal in c.state.planGoals) {
         Panel(onClick = { c.open(Page.GOAL_REVIEW, goal.id) }) {
-            LineItem(goal.title, goal.kind.label, icon = "goal") { c.open(Page.GOAL_REVIEW, goal.id) }
+            LineItem(goal.title, goal.kind.label, icon = goal.kind.icon) { c.open(Page.GOAL_REVIEW, goal.id) }
             GoalBar(goal, c.state.goalProgress(goal))
         }
         Gap(12)
@@ -191,11 +188,11 @@ private fun GoalActions(c: Concept, goal: Goal) {
     val state = c.state
     val task = state.nextCheck(goal)
     if (task == null) {
-        LineItem("다음 점검 예약", "확인할 날짜를 직접 정해요.", icon = "calendar", accent = true) {
+        LineItem("다음 점검 예약", "확인할 날짜를 직접 정해요.", icon = "task", accent = true) {
             c.openGoalCheck(goal)
         }
     } else {
-        LineItem("다음 점검", date(task.nextDue(state.today), state.today), "일정 보기", "calendar", true) {
+        LineItem("다음 점검", date(task.nextDue(state.today), state.today), "일정 보기", "task", true) {
             c.openGoalCheck(goal)
         }
     }

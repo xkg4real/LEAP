@@ -71,14 +71,14 @@ internal fun DataScreen(c: Concept) {
     Gap(8)
     Note("비밀번호로 잠근 파일 하나에 기록을 담아요. 자동으로 백업하지 않고, 저장할 위치도 직접 골라요.")
     Gap(8)
-    LineItem("백업 파일 만들기", "휴대폰을 바꾸기 전에", icon = "shield") { c.open(Page.BACKUP) }
+    LineItem("백업 파일 만들기", "휴대폰을 바꾸기 전에", icon = "lock") { c.open(Page.BACKUP) }
     LineItem("백업에서 되살리기", "만들어 둔 파일 열기", icon = "history") { c.open(Page.RESTORE) }
     Gap(24)
     Section("모두 지우기")
     Gap(8)
     Note("저장한 기록과 감지 내역, 설정을 모두 지우고 처음 상태로 돌려요. 다른 곳에 저장한 백업 파일은 남아요.")
     Gap(4)
-    TextAction("모든 기록 지우기", danger = true) { erasing = true }
+    TextAction("모든 기록 지우기", danger = true, flush = true) { erasing = true }
     Problem(c.vm.backup.problem)
     if (erasing) EraseDialog(c.vm, saved.isNotEmpty()) { erasing = false }
     Gap(24)
@@ -87,14 +87,14 @@ internal fun DataScreen(c: Concept) {
 @Composable
 private fun EraseDialog(vm: ConceptModel, advise: Boolean, close: () -> Unit) {
     val outside = LocalContext.current.applicationContext is OutsideAi
-    AlertDialog(onDismissRequest = close,
-        title = { Text("모든 기록을 지울까요?") },
+    AlertDialog(onDismissRequest = close, containerColor = paper,
+        title = { Section("모든 기록을 지울까요?") },
         text = {
-            Text((if (outside) "외부 AI에 보낸 문장 목록도 함께 지워요. " else "") + "지우면 되돌릴 수 없고 앱이 바로 닫혀요." +
+            Note((if (outside) "외부 AI에 보낸 문장 목록도 함께 지워요. " else "") + "지우면 되돌릴 수 없고 앱이 바로 닫혀요." +
                 if (advise) " 남겨 둘 기록이 있다면 먼저 백업 파일을 만드세요." else "")
         },
-        confirmButton = { TextButton(onClick = { close(); vm.backup.eraseEverything() }) { Text("모두 지우기", color = danger) } },
-        dismissButton = { TextButton(onClick = close) { Text("취소") } })
+        confirmButton = { TextAction("모두 지우기", danger = true) { close(); vm.backup.eraseEverything() } },
+        dismissButton = { TextAction("취소", onClick = close) })
 }
 
 @Composable

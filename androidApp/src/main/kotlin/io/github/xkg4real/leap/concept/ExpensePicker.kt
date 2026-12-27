@@ -35,7 +35,7 @@ internal fun ServicePicker(c: Concept, draft: ExpenseDraft, asking: Asking, pick
         Gap(8)
     }
     Box(Modifier.stepSurface(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp)) {
-        LineItem(if (matches.isEmpty()) "‘$typed’ 직접 입력" else "직접 입력", "목록에 없는 구독이나 고정비", icon = "receipt") {
+        LineItem(if (matches.isEmpty()) "‘$typed’ 직접 입력" else "직접 입력", "목록에 없는 항목", icon = "receipt") {
             pick(CUSTOM_SERVICE, typed)
             asking.done()
         }

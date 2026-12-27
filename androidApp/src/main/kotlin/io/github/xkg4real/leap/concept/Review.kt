@@ -28,11 +28,9 @@ import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.entry.FollowUpInput
 import io.github.xkg4real.leap.followup.*
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.UUID
 import kotlinx.coroutines.launch
 
 private fun reviewDay(day: Long) = fullDate(day)

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -55,7 +56,7 @@ internal fun StepFlow(
     more: @Composable () -> Unit = {},
 ) {
     val list = questions()
-    remember(steps) { steps.begin(list) }
+    steps.begin(list)
     val question = steps.current(list)
     val here = question?.key.orEmpty()
     val still = LocalContext.current.still
@@ -99,8 +100,13 @@ private fun Ask(
         key(past.key) {
             Column(Modifier.fillMaxWidth().popIn(lively, from = -40)) {
                 val shape = RoundedCornerShape(18.dp)
-                AnswerLine(past, past.icon, Modifier.stepSurface(shape).clickable(onClickLabel = "고치기", role = Role.Button) { steps.goTo(past) }
-                    .padding(horizontal = 18.dp))
+                AnswerLine(past, Modifier.stepSurface(shape).clickable(onClickLabel = "고치기", role = Role.Button) { steps.goTo(past) }
+                    .padding(horizontal = 18.dp)) {
+                    if (past.icon != null) {
+                        Gap(10)
+                        Mark(past.icon, 32)
+                    }
+                }
                 Gap(8)
             }
         }
@@ -149,9 +155,12 @@ private fun Review(
             if (!question.listed) continue
             Box(side) { Rule() }
             if (question.row != null) Box(side) { question.row() }
-            else AnswerLine(question, null, Modifier.clickable(enabled = !c.vm.saving, onClickLabel = "고치기", role = Role.Button) {
+            else AnswerLine(question, Modifier.clickable(enabled = !c.vm.saving, onClickLabel = "고치기", role = Role.Button) {
                 steps.open = OpenAnswer(question.key, question.holds)
-            }.then(side))
+            }.then(side)) {
+                Gap(4)
+                Symbol("next", 17, muted)
+            }
         }
     }
     more()
@@ -231,26 +240,22 @@ private fun LandOn(heading: FocusRequester, field: FocusRequester?) {
     }
 }
 
-/** 이름은 왼쪽, 답은 오른쪽. 묻는 동안의 줄과 확인 화면이 같은 모양을 쓴다. */
+/** 이름은 왼쪽, 답은 오른쪽. 묻는 동안의 줄과 확인 화면이 같은 모양을 쓴다. [end]에는 그림이나 화살표를 둔다. */
 @Composable
-private fun AnswerLine(question: Question, icon: String?, modifier: Modifier) {
+private fun AnswerLine(question: Question, modifier: Modifier, end: @Composable () -> Unit) {
     val answer = question.answer ?: if (question.skip != null) "없음" else "적어 주세요"
     val tone = if (question.answer != null) ink else if (question.skip != null) muted else danger
-    val row = modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 10.dp)
-    val value = @Composable { side: TextAlign, room: Modifier ->
-        Text(answer, room, color = tone, textAlign = side, style = MaterialTheme.typography.titleMedium.phrased())
-    }
-    if (compact) Column(row, verticalArrangement = Arrangement.Center) {
-        Note(question.name)
-        value(TextAlign.Start, Modifier)
-    } else Row(row, verticalAlignment = Alignment.CenterVertically) {
-        Note(question.name)
-        Gap(16)
-        value(TextAlign.End, Modifier.weight(1f))
-        if (icon != null) {
-            Gap(10)
-            Mark(icon, 32)
+    val style = MaterialTheme.typography.titleMedium.phrased()
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (compact) Column(Modifier.weight(1f)) {
+            Note(question.name)
+            Text(answer, color = tone, style = style)
+        } else {
+            Note(question.name)
+            Gap(16)
+            Text(answer, Modifier.weight(1f), color = tone, textAlign = TextAlign.End, style = style)
         }
+        end()
     }
 }
 
@@ -275,7 +280,7 @@ private fun Progress(at: Int, count: Int, still: Boolean) {
     Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(line)
         .semantics { contentDescription = if (at < count) "질문 ${count}개 중 ${at + 1}번째" else "마지막 확인" }) {
         Box(Modifier.fillMaxSize().graphicsLayer {
-            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f)
+            transformOrigin = TransformOrigin(0f, .5f)
             scaleX = part
         }.background(fill))
     }

@@ -22,7 +22,7 @@ class LedgerAssistantCorpusTest {
     private val questions = (column("../ml/questions.tsv", 5) + column("src/jvmTest/data/compare-questions.tsv", 2) +
         listOf("routing-092", "routing-097").flatMap { column("src/jvmTest/data/$it.tsv", 4) } +
         listOf("questions", "records", "controls").flatMap { column("src/jvmTest/data/talk-$it.tsv", 2) } +
-        column("src/jvmTest/data/talk-dialogs.tsv", 4)).distinct()
+        column("src/jvmTest/data/talk-dialogs.tsv", 4) + column("src/jvmTest/data/ask-questions.tsv", 5) + column("src/jvmTest/data/ask-more.tsv", 4)).distinct()
     private val ledgers = listOf(
         Ledger(emptyList(), emptyList()),
         Ledger(emptyList(), listOf(Expense("mobile", "통신비", 55_000, 27, fixed = true))),

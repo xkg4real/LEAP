@@ -35,6 +35,7 @@ class PastedPaymentTest {
         val shop = read("새봄헬스 60,000원 승인 12/20 10:11")
         assertEquals("새봄헬스" to 60_000L, shop.name to shop.payment?.amount)
         assertTrue(shop.notes.single().startsWith("매달 나가는 돈인지"))
+        assertTrue(read("새봄헬스 연간 회원권 600,000원 승인 12/20 10:11").notes.isEmpty(), "주기가 적혀 있으면 한 번 낸 결제인지 묻지 않는다")
         // 다음 결제일이 함께 적힌 영수증에서도 상점과 이번 결제일을 읽는다.
         val receipt = read("새봄헬스 60,000원 결제완료 2026-12-20\n다음 결제일 2027.01.20")
         assertEquals(listOf("새봄헬스", "60,000원", "2026년 12월 20일 결제"), listOf(receipt.name, receipt.price, receipt.detail))
@@ -65,7 +66,11 @@ class PastedPaymentTest {
             "넷플릭스 13,500원 결제완료 이용기간 2026.11.28 ~ 2026.12.27" to null,
             "넷플릭스 정기결제 완료 13,500원 카드 유효기간 12/28" to null,
             "넷플릭스 13,500원 결제완료" to null,
+            "넷플릭스 13,500원 결제완료 2026-12-05 ~ 2027-01-04" to null,
+            "넷플릭스 13,500원 승인 12/05 09:12 청구 12/20" to "2026-12-05",
             "CHATGPT USD 12.10 해외승인" to null,
+            "CHATGPT 해외승인 USD 12.10 03:12" to null,
+            "넷플릭스 13,500원 결제완료 2020-12-05" to null,
             "넷플릭스 13,500원 승인 5/12회차" to null,
             "넷플릭스 13,500원 승인 2/30 09:12" to null,
             "넷플릭스 13,500원 결제완료 2027-03-05" to null,
@@ -88,7 +93,7 @@ class PastedPaymentTest {
     fun longPlansKeepTheirCycleAndInstalmentsAreNotMonthly() {
         for ((text, every) in listOf(
             "티빙 연간 프리미엄 119,000원 승인" to 12, "티빙 1년 이용권 119,000원 결제완료 2026-12-05" to 12,
-            "티빙 12개월 이용권 119,000원 결제완료" to 12, "티빙 6개월 이용권 60,000원 결제완료" to 6,
+            "티빙 12개월 이용권 119,000원 결제완료" to 12, "새봄헬스 3개월 회원권 180,000원 결제완료" to 3, "티빙 6개월 이용권 60,000원 결제완료" to 6,
             "티빙 9,500원 승인" to null, "삼성카드 승인 티빙 9,500원 12/05 09:12 연간 누적 1,200,000원" to null,
         )) assertEquals(every, read(text).every, text)
         assertEquals("매년 · 2026년 12월 5일 결제", read("티빙 1년 이용권 119,000원 결제완료 2026-12-05").detail)

@@ -16,6 +16,7 @@ class GuideTest {
         assertTrue(GuideProgress.opened(null, hasRecords = false).showing)
         assertFalse(GuideProgress.opened(null, hasRecords = true).showing)
         assertFalse(GuideProgress.done.reopened(hasRecords = false).showing, "지난 기록을 모두 지워도 다시 나오지 않는다")
+        assertFalse(GuideProgress.done.visited(GuideTab.TODAY).showing, "끝난 뒤에 탭을 눌러도 다시 시작하지 않는다")
     }
 
     @Test
@@ -35,6 +36,9 @@ class GuideTest {
         var tab = GuideTab.MORE
         val order = mutableListOf<GuideTab>()
         assertEquals(1, progress.count(tab))
+        // 탭을 막 열어 아직 본 것으로 적기 전에도 그 탭을 세고, 다음으로 가리키지 않는다.
+        assertEquals(2, progress.count(GuideTab.TODAY))
+        assertEquals(GuideTab.SPACES, progress.next(GuideTab.TODAY))
         while (true) {
             tab = progress.next(tab) ?: break
             progress = progress.visited(tab)

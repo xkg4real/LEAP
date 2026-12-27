@@ -76,7 +76,7 @@ class PastedPayment private constructor(
 
     companion object {
         private const val MAX = 4096
-        private const val PLAN = "(?:이용권|구독권?|멤버십|플랜|정기권)"
+        private const val PLAN = "(?:이용권|회원권|구독권?|멤버십|플랜|정기권)"
         // "연간 이용금액 1,200,000원"은 카드 사용액의 합계이지 연간 구독이 아니다.
         private val yearly = Regex("연간(?! ?(?:누적|실적|합계|사용|이용 ?(?:금액|액|실적)))(?: ?$PLAN)?|(?<![0-9])1년 ?$PLAN|(?<![가-힣])연 ?(?:구독|회원권?|회비|결제)|(?<![A-Z])(?:ANNUAL|YEARLY)(?![A-Z])", RegexOption.IGNORE_CASE)
         private val months = Regex("(?<![0-9])(?:12|[1236])개월 ?$PLAN")
@@ -111,7 +111,7 @@ class PastedPayment private constructor(
             // 사용자가 다른 결제처 이름을 연결해 둔 항목도 찾는다.
             val payment = listOf(read.copy(day = day ?: today)).resolved(contracts).single()
             val known = payment.merchantId != SHOP || payment.shop != null
-            val matches = if (!known) emptyList() else expenses.zip(contracts).filter { (_, contract) ->
+            val matches = expenses.zip(contracts).filter { (_, contract) ->
                 contract.merchantId == payment.merchantId && (payment.merchantId != SHOP || sameShop(payment.shop.orEmpty(), contract.shop))
             }.map { PastedMatch(it.first, payment, month) }.sortedBy { !it.changes }
             val registered = matches.map { it.item.contract(month) }.filter { !it.included }

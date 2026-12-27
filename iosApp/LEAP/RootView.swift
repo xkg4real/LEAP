@@ -6,6 +6,7 @@ struct RootView: View {
     @Environment(Router.self) private var router
     @Environment(Reminders.self) private var reminders
     @Environment(Conversation.self) private var conversation
+    @Environment(FirstGuide.self) private var guide
     @Environment(\.scenePhase) private var scenePhase
     @State private var cover = PrivacyCover()
 
@@ -22,6 +23,10 @@ struct RootView: View {
             }
             // 대화 화면이 닫혀 있어도 지난 기록으로 나눈 말을 남기지 않는다.
             .onChange(of: model.run) { conversation.refresh(model) }
+            // 기록을 처음 읽었을 때 처음 안내를 시작할지 정한다.
+            .onChange(of: guide.isUndecided && model.phase == .ready && !model.isExample, initial: true) { _, isReady in
+                if isReady { guide.decide(hasRecords: !model.counts.isEmpty) }
+            }
             // 자정이 지나거나 시간대가 바뀌면 오늘 할 일도 바뀐다.
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in reload() }
             // 휴대폰이 잠긴 채로 앱이 켜졌다면 잠금이 풀린 뒤에 읽는다.
@@ -58,8 +63,16 @@ struct RootView: View {
 }
 
 private struct MainTabs: View {
+    @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(Conversation.self) private var conversation
+    @Environment(FirstGuide.self) private var guide
     @Environment(\.accessibilityVoiceOverEnabled) private var isReading
+    @State private var isTyping = false
+    /// 안내 카드까지 넣은 첫 화면의 높이.
+    @State private var room: CGFloat = 0
+    /// 마지막으로 알린 카드의 탭. 하위 화면에서 돌아올 때마다 같은 제목을 되풀이하지 않는다.
+    @State private var announced: AppTab?
 
     var body: some View {
         @Bindable var router = router
@@ -75,6 +88,37 @@ private struct MainTabs: View {
         }
         .sensoryFeedback(.success, trigger: router.snack?.id) { _, shown in shown != nil }
         .task(id: router.snack?.id) { await showSnack() }
+        .task(id: step?.tab) { await arrive() }
+        // 대화를 시작한 LEAP AI에는 카드를 띄우지 않는다. 본 것으로 세지 않으면 `다음`이 카드 없는 탭으로 되돌아가 끝낼 수 없다.
+        .onChange(of: guide.isWaiting(for: .assistant) && !model.isExample && !conversation.turns.isEmpty, initial: true) { _, isTalking in
+            if isTalking { guide.visit(.assistant) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
+    }
+
+    /// 지금 보여 줄 안내. 탭의 첫 화면에서만 보여 주고, 예시나 고른 목표를 보거나 글을 적거나 대화를 시작한 뒤에는 감춘다.
+    private var step: GuideCardStep? {
+        guard !model.isExample, !isTyping, !router.isShowingGoal, router[path: router.tab].isEmpty,
+              router.tab != .assistant || conversation.turns.isEmpty else { return nil }
+        return guide.step(on: router.tab)
+    }
+
+    /// 카드가 바뀐 것을 한 곳에서만 알린다. 안내가 데려왔으면 카드의 제목으로 초점을 옮기고, 탭을 직접 눌렀으면 말로만 알린다.
+    private func arrive() async {
+        guard let step else { return }
+        guide.visit(step.tab)
+        // 새 화면과 카드가 놓이고 탭의 이름을 읽은 뒤에 알린다.
+        guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+        if !guide.land(on: step.tab), announced != step.tab {
+            AccessibilityNotification.Announcement("처음 안내, \(step.title)").post()
+        }
+        announced = step.tab
+    }
+
+    private func skip() {
+        guide.finish()
+        router.say("‘내 정보 → 사용법’에서 다시 볼 수 있어요")
     }
 
     /// 방금 한 일을 소리로도 알리고 잠시 뒤에 지운다. 되돌릴 수 있거나 화면을 읽는 중이면 더 오래 둔다.
@@ -88,8 +132,17 @@ private struct MainTabs: View {
 
     private func stack(_ tab: AppTab, @ViewBuilder root: () -> some View) -> some View {
         @Bindable var router = router
+        let step = tab == router.tab ? step : nil
         return NavigationStack(path: $router[path: tab]) {
-            root().navigationDestination(for: Screen.self) { ScreenContent(screen: $0) }
+            root()
+                .environment(\.guideStep, step)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let step {
+                        GuideCard(step: step, room: room, skip: skip) { router.select(guide.advance(from: tab)) }
+                    }
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
+                .navigationDestination(for: Screen.self) { ScreenContent(screen: $0) }
         }
     }
 }
@@ -113,6 +166,7 @@ private struct ScreenContent: View {
         case .tasks(let id): TasksView(first: id)
         case .assistant: AssistantView()
         case .openPlan: AssistantView(asksPlan: true)
+        case .manual: ManualView()
         case .reminders: ReminderSettings()
         case .log: ActivityLog()
         case .scenarios: ScenariosView()
@@ -136,6 +190,7 @@ private struct SheetContent: View {
     var body: some View {
         switch sheet {
         case .expense(let id): ExpenseSheet(id: id)
+        case .paste: PasteSheet()
         case .plan(let id, let kind): PlanSheet(id: id, kind: kind)
         case .asset(let id): AssetSheet(id: id)
         case .cancel(let service, let route): CancelSheet(service: service, route: route)

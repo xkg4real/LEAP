@@ -10,12 +10,31 @@ struct ExpenseSheet: View {
         if let id {
             if let draft = model.expenseDraft(id) { ExpenseForm(draft) } else { MissingRecord() }
         } else {
-            ExpensePicker()
+            ExpensePicker(isRoot: true).expenseSteps()
+        }
+    }
+}
+
+extension View {
+    /// 정기지출 추가 시트의 첫 화면에 한 번만 붙인다. 어느 화면에서 밀어 넣어도 같은 곳으로 간다.
+    func expenseSteps() -> some View {
+        navigationDestination(for: ExpenseStep.self) { step in
+            switch step {
+            case .form(let draft): ExpenseForm(draft, canCancel: false)
+            case .paste: PasteView()
+            case .pick(let charge): ExpensePicker(charge: charge)
+            case .record(let id): ReviewView(id: id).environment(\.isInSheet, true)
+            }
         }
     }
 }
 
 private struct ExpensePicker: View {
+    /// 시트의 첫 화면인지. 붙여 넣기에서 넘어왔으면 취소와 붙여 넣기 줄을 되풀이하지 않는다.
+    var isRoot = false
+    /// 붙여 넣은 글에서 읽은 값. 서비스 이름을 몰라 고르러 왔을 때 있다.
+    var charge: PaidCharge?
+
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @State private var query = ""
@@ -28,7 +47,14 @@ private struct ExpensePicker: View {
             VStack(alignment: .leading, spacing: 0) {
                 Note(isMissing ? "일치하는 항목이 없어요." : "목록에 없으면 직접 입력하고, 같은 서비스를 여러 계정으로 쓰면 따로 등록하세요.")
                     .padding(.bottom, 6)
-                NavigationLink(value: LedgerModel.customExpense(named: query)) {
+                // 예시를 보는 동안에는 실제로 받은 문자를 넣지 않게 한다.
+                if isRoot, name.isEmpty, !model.isExample {
+                    NavigationLink(value: ExpenseStep.paste) {
+                        LineItem(title: "결제 문구 붙여 넣기", note: "카드 문자나 결제 알림을 복사해서", mark: Icon.chat.rawValue)
+                    }
+                    .buttonStyle(.press)
+                }
+                NavigationLink(value: filled(LedgerModel.customExpense(named: query))) {
                     LineItem(title: isMissing ? "‘\(name)’ 직접 입력" : "직접 입력", note: "목록에 없는 구독이나 고정비", mark: Icon.receipt.rawValue)
                 }
                 .buttonStyle(.press)
@@ -40,11 +66,19 @@ private struct ExpensePicker: View {
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "서비스 이름 검색")
         .onChange(of: query) { if query.count > 40 { query = String(query.prefix(40)) } }
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("취소") { router.sheet = nil }
+            if isRoot {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("취소") { router.sheet = nil }
+                }
             }
         }
-        .navigationDestination(for: ExpenseDraft.self) { ExpenseForm($0, canCancel: false) }
+    }
+
+    /// 읽은 값이 있으면 채운다. 제외해 둔 일정은 되살릴지 먼저 정해야 하므로 적어 둔 그대로 연다.
+    private func filled(_ draft: ExpenseDraft) -> ExpenseStep {
+        var draft = draft
+        if let charge, draft.id == nil { draft.fill(charge) }
+        return .form(draft)
     }
 
     @ViewBuilder
@@ -53,7 +87,7 @@ private struct ExpensePicker: View {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle(title).padding(.bottom, 6)
                 ForEach(choices) { choice in
-                    NavigationLink(value: choice.draft) { LineItem(title: choice.title, note: choice.note, mark: choice.mark) }
+                    NavigationLink(value: filled(choice.draft)) { LineItem(title: choice.title, note: choice.note, mark: choice.mark) }
                         .buttonStyle(.press)
                 }
             }
@@ -87,6 +121,7 @@ struct ExpenseForm: View {
             bar: isNew ? "정기지출 추가" : "정기지출 수정",
             title: isNew ? "매달 나가는 돈을\n기록해요" : "금액과 결제일을\n수정해요",
             note: model.isExample ? "예시 내역에만 반영돼요. 실제 알림은 보내지 않아요."
+                : original.isPasted ? "붙여 넣은 글에서 읽은 내용이에요. 정기적으로 나가는 돈이 맞는지 금액과 날짜를 확인해 주세요."
                 : "계획을 세우기 위한 기록이에요. 실제 결제나 자동이체는 일어나지 않아요.",
             action: isNew ? "지출 저장" : "수정 저장",
             isReady: check.isReady, isChanged: draft != original, canCancel: canCancel, save: { await model.save(draft) },
@@ -211,11 +246,11 @@ struct ExpenseForm: View {
         }
     }
 
-    /// 아이폰은 결제를 찾지 않지만, 안드로이드에서 옮겨 온 기록에는 연결한 이름이 들어 있다.
+    /// 안드로이드에서 옮겨 온 기록에는 연결한 이름이 들어 있다. 아이폰에서는 붙여 넣은 글을 읽을 때 쓴다.
     private func merchants(_ check: ExpenseCheck) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionTitle("연결한 결제처").padding(.bottom, 6)
-            Note("안드로이드의 LEAP은 결제 알림에 이 이름이 있으면 \(check.fullTitle) 결제로 봐요. 아이폰은 결제를 찾지 않아요.")
+            Note("붙여 넣은 결제 문구에 이 이름이 있으면 \(check.fullTitle) 결제로 봐요. 안드로이드의 LEAP은 결제 알림에서도 찾아요.")
             ForEach(draft.aliases.sorted(), id: \.self) { alias in
                 HStack(spacing: 12) {
                     Text(alias).textStyle(.body).frame(maxWidth: .infinity, alignment: .leading)

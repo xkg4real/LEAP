@@ -9,6 +9,10 @@ final class FlowTests: XCTestCase {
         continueAfterFailure = false
     }
 
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     private func launch(_ arguments: String...) {
         app = XCUIApplication()
         app.launchArguments = arguments
@@ -58,6 +62,12 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(target.waitForExistence(timeout: 8), "‘\(field)’ 입력란이 없어요")
         target.tap()
         target.typeText(text)
+    }
+
+    /// 왼쪽 끝에서 밀어 앞 화면으로 돌아간다. 뒤로 단추의 이름은 앞 화면과 iOS 판에 따라 다르다.
+    private func goBack() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
     }
 
     private func shot(_ name: String) {
@@ -275,6 +285,158 @@ final class FlowTests: XCTestCase {
         tap("모두 지우고 새로 시작")
         app.alerts.buttons["모두 지우기"].tap()
         expect("정기지출 추가")
+        // 처음 설치한 상태로 돌아가므로 안내도 처음부터 나온다.
+        expect("구독과 고정비를 적어 보세요")
+    }
+
+    // MARK: 처음 안내
+
+    /// 다섯 탭을 차례로 보고 시작하면 다시 나오지 않는다.
+    func testTheFirstGuideWalksThroughEveryTab() {
+        launch("-empty", "-guide")
+        for (number, title) in [
+            "구독과 고정비를 적어 보세요", "돈을 종류별로 모아 봐요", "말로 묻고 기록해요", "목표와 확인할 날을 정해요", "막히면 여기를 보세요",
+        ].enumerated() {
+            expect(title)
+            shot("flow-first-\(number + 1)")
+            XCTAssertEqual(app.buttons["건너뛰기"].exists, number < 4)
+            tap(number < 4 ? "다음" : "시작하기")
+        }
+        expect("구독 해지 안내")
+        for tab in ["공간", "내 정보", "오늘"] {
+            select(tab)
+            XCTAssertFalse(app.buttons["다음"].waitForExistence(timeout: 1), "\(tab)에 끝난 안내가 남아 있어요")
+        }
+    }
+
+    /// 건너뛰면 사라지고, 사용법에서 다시 볼 수 있다. 들어간 화면에는 카드가 없다.
+    func testSkippingTheGuideAndSeeingItAgain() {
+        launch("-empty", "-guide")
+        select("내 정보")
+        expect("막히면 여기를 보세요")
+        tap(row: "사용법")
+        expect("무엇을 하고 싶으세요?")
+        XCTAssertTrue(app.buttons["건너뛰기"].waitForNonExistence(timeout: 4))
+        // 입력란이 아래에 붙은 LEAP AI에서도 다시 볼 곳을 알려 준다.
+        select("LEAP AI")
+        tap("건너뛰기")
+        expect("에서 다시 볼 수 있어요")
+        XCTAssertTrue(app.buttons["다음"].waitForNonExistence(timeout: 4))
+        select("내 정보")
+        tap("처음 안내 다시 보기")
+        expect("구독과 고정비를 적어 보세요")
+        expect("탭 5개 가운데 1개를 봤어요")
+        // 다시 시작한 단추가 있던 사용법은 닫혀 있어, 탭을 직접 눌러도 카드가 나온다.
+        select("내 정보")
+        expect("막히면 여기를 보세요")
+    }
+
+    /// 대화를 시작한 뒤에 다시 보면 카드가 없는 LEAP AI를 건너뛰고 끝까지 간다.
+    func testTheGuideEndsAfterAConversation() {
+        launch("-empty", "-screen", "assistant")
+        tap("넷플릭스 17,000원 매달 5일")
+        tap("보내기")
+        expect("이렇게 기록할까요?")
+        select("내 정보")
+        tap(row: "사용법")
+        tap("처음 안내 다시 보기")
+        for title in ["구독과 고정비를 적어 보세요", "돈을 종류별로 모아 봐요", "목표와 확인할 날을 정해요"] {
+            expect(title)
+            tap("다음")
+        }
+        expect("막히면 여기를 보세요")
+        tap("시작하기")
+        expect("구독 해지 안내")
+        // 모두 지우면 대화도 비우고 처음부터 센다.
+        select("내 정보")
+        tap(row: "데이터 관리")
+        tap("모든 기록 지우기")
+        app.alerts.buttons["모두 지우기"].tap()
+        expect("탭 5개 가운데 1개를 봤어요")
+    }
+
+    /// 사용법의 줄은 그 화면을 바로 연다.
+    func testTheManualOpensScreens() {
+        launch("-empty", "-screen", "manual")
+        tap(rowStarting: "결제 문자로 적기")
+        expect("붙여 넣어 주세요")
+        tap("취소")
+        tap(rowStarting: "통장과 대출 적기")
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(element("무엇을 하고 싶으세요?").waitForNonExistence(timeout: 8))
+        shot("flow-manual-asset")
+    }
+
+    /// 가로로 돌리면 카드가 한 줄로 줄고 단추는 그대로 눌린다. 보이지 않는 설명은 제목에 이어 읽는다.
+    func testTheGuideStaysUsableInLandscape() {
+        launch("-empty", "-guide")
+        expect("구독과 고정비를 적어 보세요")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        expect("구독과 고정비를 적어 보세요. 정기지출 추가")
+        shot("flow-first-landscape")
+        tap("다음")
+        expect("돈을 종류별로 모아 봐요")
+    }
+
+    /// 안내대로 결제 문구를 붙여 넣어 첫 지출을 적는다. 적고 나도 안내는 이어진다.
+    func testWritingTheFirstExpenseFromAMessage() {
+        launch("-empty", "-guide")
+        tap("정기지출 추가")
+        tap(row: "결제 문구 붙여 넣기")
+        let write = app.buttons["이 내용으로 적기"].firstMatch
+        XCTAssertTrue(write.waitForExistence(timeout: 8))
+        XCTAssertFalse(write.isEnabled)
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "예: 넷플릭스")).firstMatch
+        // 연도가 없는 날짜는 가까운 지난 날로 읽으므로 사흘 전으로 적는다.
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.dateFormat = "MM/dd"
+        type("넷플릭스 17,000원 승인 \(day.string(from: Date.now.addingTimeInterval(-3 * 86_400))) 09:12", into: field, "결제 문구")
+        expect("17,000원")
+        shot("flow-paste")
+        tap("이 내용으로 적기")
+        expect("붙여 넣은 글에서 읽은 내용이에요")
+        // 되돌아가면 붙여 넣은 글이 그대로 있다.
+        goBack()
+        expect("붙여 넣어 주세요")
+        XCTAssertTrue(write.waitForExistence(timeout: 8) && write.isEnabled)
+        tap("이 내용으로 적기")
+        let save = app.buttons["지출 저장"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 8))
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        // 저장하면 시작한 오늘 화면으로 돌아온다.
+        expect("이번 달 정기지출")
+        expect("구독과 고정비를 적어 보세요")
+        shot("flow-paste-saved")
+        tap("다음")
+        expect("돈을 종류별로 모아 봐요")
+    }
+
+    /// 해지를 신청한 뒤의 결제면 그 기록부터 보여 준다. 보고 돌아와도 붙여 넣은 글은 남아 있다.
+    func testAMessageAfterCancelling() {
+        launch("-sample", "-screen", "paste-review")
+        tap("해지 기록 확인")
+        expect("해지 신청일")
+        goBack()
+        expect("해지 기록이 있어요")
+        shot("flow-paste-review")
+    }
+
+    /// 읽을 수 없는 글이면 까닭을 알려 주고, 직접 적을 화면으로 되돌아간다.
+    func testAMessageThatCannotBeRead() {
+        launch("-empty")
+        tap("정기지출 추가")
+        tap(row: "결제 문구 붙여 넣기")
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "예: 넷플릭스")).firstMatch
+        type("넷플릭스 17,000원 승인취소", into: field, "결제 문구")
+        expect("취소된 결제예요")
+        tap("완료")
+        shot("flow-paste-problem")
+        tap("직접 입력하기")
+        // 새로 연 화면이면 붙여 넣기 줄이 없다.
+        tap(row: "결제 문구 붙여 넣기")
+        expect("붙여 넣어 주세요")
     }
 
     /// 긴 화면을 끝까지 밀면 마지막 단추가 떠 있는 탭 막대 위로 올라와야 한다.

@@ -28,6 +28,8 @@ enum Screen: Hashable, Sendable {
     /// 앱에 하나뿐인 대화. `openPlan`은 열면서 자금 계획을 묻는다.
     case assistant, openPlan
     // 내 정보
+    /// 하고 싶은 일마다 누를 곳을 알려 주는 사용법. 해지 안내인 `guide`와 다르다.
+    case manual
     case reminders, log, scenarios, data, privacy, policy
     case perks, perksInfo, benefit
     case licenses, license(String)
@@ -38,6 +40,8 @@ enum Screen: Hashable, Sendable {
 /// 위로 올라오는 입력 화면. 식별자가 없으면 새로 추가한다.
 enum Sheet: Hashable, Identifiable, Sendable {
     case expense(String?), asset(String?)
+    /// 결제 문구를 붙여 넣어 정기지출을 적는 화면.
+    case paste
     /// 새 일정이면 종류(`BankKind`의 이름)를 미리 고를 수 있다.
     case plan(String?, kind: String? = nil)
     /// 해지할 서비스를 고르는 것부터. 서비스를 알면 결제처부터 고른다.
@@ -81,10 +85,17 @@ struct Snack: Identifiable {
 @MainActor
 @Observable
 final class Router {
-    var tab = AppTab.today { didSet { if tab != oldValue { snack = nil } } }
+    var tab = AppTab.today {
+        didSet {
+            isShowingGoal = false
+            if tab != oldValue { snack = nil }
+        }
+    }
     var sheet: Sheet?
     /// 목표 탭에서 먼저 보여 줄 목표. 목표 화면이 보여 준 뒤에 비운다.
     var focusedGoal: String?
+    /// 다른 화면에서 고른 목표를 보러 왔다. 탭을 다시 고를 때까지 처음 안내를 띄우지 않는다.
+    private(set) var isShowingGoal = false
     /// 다른 화면에서 구독 목록을 보러 온 횟수. 이미 열려 있는 구독 화면의 갈래를 바꾸는 데 쓴다.
     private(set) var subscriptionVisit = 0
     private(set) var snack: Snack?
@@ -147,6 +158,7 @@ final class Router {
     func showGoal(_ id: String) {
         select(.goals)
         focusedGoal = id
+        isShowingGoal = true
     }
 
     /// 지운 기록의 화면을 모든 탭에서 닫는다.
@@ -185,6 +197,15 @@ final class Router {
     /// 목표의 다음 점검을 연다. 없으면 새로 예약한다.
     func openGoalCheck(_ goal: String, _ book: RecordBook) {
         if let task = book.goals.tasks.first(where: { $0.goalID == goal }) { open(.tasks(task.id)) } else { sheet = .task(.goal(goal)) }
+    }
+
+    /// 사용법에서 고른 일을 하는 화면.
+    func open(_ target: ManualRow.Target) {
+        switch target {
+        case .open(let destination): open(destination)
+        case .tab(let tab): select(tab)
+        case .records: showSubscriptions(records: true)
+        }
     }
 
     /// 답에서 고른 화면. 여는 것만으로는 기록이 바뀌지 않는다.

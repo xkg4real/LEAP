@@ -30,6 +30,7 @@ struct SnackBar: View {
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.isInSheet) private var isInSheet
 
     var body: some View {
         // 아주 큰 글자에서는 단추를 아래로 내려 글이 좁은 자리에서 꺾이지 않게 한다.
@@ -37,7 +38,7 @@ struct SnackBar: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
         ZStack {
             // 입력 화면이 떠 있으면 닫힌 뒤에 뒤의 화면이 보여 준다.
-            if let snack = router.snack, router.sheet == nil {
+            if let snack = router.snack, router.sheet == nil || isInSheet {
                 row {
                     Text(snack.text)
                         .textStyle(.label, Palette.paper)
@@ -65,7 +66,10 @@ struct SnackBar: View {
 }
 
 extension EnvironmentValues {
-    @Entry fileprivate var scroller: ScrollViewProxy?
+    /// 화면을 원하는 곳으로 밀 때 쓴다. 적는 입력란과 처음 안내가 말하는 단추를 보이게 한다.
+    @Entry var scroller: ScrollViewProxy?
+    /// 시트 안에서 연 화면. 방금 한 일을 뒤의 화면이 아니라 여기서 알린다.
+    @Entry var isInSheet = false
 }
 
 struct Panel<Content: View>: View {

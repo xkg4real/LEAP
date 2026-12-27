@@ -149,6 +149,7 @@ private struct SpaceTile: View {
                 .accessibilityElement(children: .combine)
         }
         .buttonStyle(.press)
+        .guided(space.title, radius: 24, across: 3, along: 3)
     }
 }
 

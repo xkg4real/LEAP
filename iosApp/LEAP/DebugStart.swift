@@ -5,12 +5,15 @@ import Foundation
 ///
 /// `-empty`는 빈 임시 폴더로 시작한다. `-sample`은 거기에 지어낸 기록을 저장한다. 둘 다 실제 기록 파일은 열지 않는다.
 /// `-broken`은 읽을 수 없는 기록 파일로 시작한다. `-example <이름>`은 그 예시를, `-screen <이름>`은 그 화면을 연다.
+/// 이 셋으로 시작하면 처음 안내를 끈다. `-guide`를 함께 넘기면 처음부터 보여 준다. 어느 쪽이든 휴대폰에 남긴 값은 바꾸지 않는다.
 @MainActor
 enum DebugStart {
     private static let tripSpace = "trip"
 
     private static func has(_ argument: String) -> Bool { ProcessInfo.processInfo.arguments.contains(argument) }
     static var usesTemporaryFile: Bool { has("-sample") || has("-empty") || has("-broken") }
+
+    static var showsGuide: Bool { has("-guide") }
 
     static func temporaryFile() -> LedgerFile {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
@@ -23,6 +26,8 @@ enum DebugStart {
 
     /// 대화 화면이 처음에 스스로 물을 말.
     static var firstQuestion: String?
+    /// 붙여 넣기 화면에 처음부터 들어 있을 글.
+    static var firstPaste: String?
 
     static func prepare(_ model: LedgerModel, _ router: Router) async {
         if has("-sample") { await fill(model) }
@@ -52,6 +57,11 @@ enum DebugStart {
         case "review-due": show(.due, model, router)
         case "review-charged": show(.charged, model, router)
         case "add-expense": router.sheet = .expense(nil)
+        case "paste": router.sheet = .paste
+        // 금액이 오른 항목과, 해지를 신청한 뒤에 결제된 항목.
+        case "paste-result": paste("스포티파이 12,900원 승인", model, router)
+        case "paste-review": paste("넷플릭스 19,000원 승인", model, router)
+        case "manual": open(.manual, in: .more, router)
         case "calm-today": for id in model.book.records.map(\.id) { _ = await model.deleteRecord(id) }
         case "licenses": open(.licenses, in: .more, router)
         case "reminders": open(.reminders, in: .more, router)
@@ -90,6 +100,13 @@ enum DebugStart {
     private static func open(_ screen: Screen, in tab: AppTab, _ router: Router) {
         router.tab = tab
         router.open(screen)
+    }
+
+    /// 지어낸 결제 문구에 어제 날짜를 붙여 넣은 모습. 날짜를 정해 두면 해가 바뀐 뒤 다른 해의 결제로 읽힌다.
+    private static func paste(_ text: String, _ model: LedgerModel, _ router: Router) {
+        let day = Calendar(identifier: .gregorian).dateComponents([.month, .day], from: LocalDay.date(of: model.today - 1))
+        firstPaste = "[Web발신]\n\(text)\n\(String(format: "%02d/%02d", day.month ?? 1, day.day ?? 1)) 09:12"
+        router.sheet = .paste
     }
 
     private static func show(_ stage: RecordRow.Stage, _ model: LedgerModel, _ router: Router) {

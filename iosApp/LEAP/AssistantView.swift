@@ -41,6 +41,7 @@ struct AssistantView: View {
                 .padding(.vertical, 12)
                 .frame(maxWidth: 600)
                 .frame(maxWidth: .infinity)
+                .environment(\.scroller, proxy)
             }
             .scrollDismissesKeyboard(.interactively)
             // 처음 화면은 가운데에, 짧은 답은 입력란 가까이에 놓는다. 넘치면 맨 위부터 보여 준다.
@@ -119,7 +120,8 @@ struct AssistantView: View {
                 .autocorrectionDisabled()
                 .submitLabel(.send)
                 .focused($isAsking)
-                .accessibilityLabel("질문 입력")
+                // 처음 안내가 부르는 이름과 같다. 화면을 읽어 주는 사람도 같은 말로 찾는다.
+                .accessibilityLabel(FirstGuide.askField)
                 .onChange(of: conversation.question) { old, text in
                     // 다른 탭에 열려 있는 같은 대화가 한 번 더 보내지 않게 한다.
                     guard isVisible, text.contains(where: \.isNewline) else { return }
@@ -144,6 +146,7 @@ struct AssistantView: View {
             .background(Palette.paper, in: .rect(cornerRadius: 28))
             .overlay { RoundedRectangle(cornerRadius: 28).strokeBorder(isAsking ? Palette.blue : Palette.line, lineWidth: isAsking ? 2 : 1) }
             .animation(.easeOut(duration: 0.16), value: isAsking)
+            .guided(FirstGuide.askField, radius: 28, across: 3, along: 3)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -273,6 +276,7 @@ private struct Pills: View {
             }
             .buttonStyle(.press)
             .accessibilityHint(hint)
+            .guided(text, radius: 22, across: 3, along: 3)
         }
     }
 }

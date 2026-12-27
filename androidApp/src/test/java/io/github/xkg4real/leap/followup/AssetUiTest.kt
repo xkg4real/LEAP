@@ -10,6 +10,7 @@ import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.answer
 import io.github.xkg4real.leap.concept.assertRow
 import io.github.xkg4real.leap.concept.fix
+import io.github.xkg4real.leap.concept.save
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.*
@@ -89,7 +90,7 @@ class AssetUiTest {
         rule.assertRow("이름", "비상금 통장")
         rule.onNodeWithText("만기일").assertDoesNotExist()
         rule.fix("잔액", "assetAmount", "500000")
-        tap("자산 저장")
+        rule.save("자산 저장")
         await(hasText("비상금 통장"))
         assertEquals(500_000L, ledger().holdings.single { it.name == "비상금 통장" }.amount)
         rule.onNodeWithContentDescription("2,500,000원").assertExists()

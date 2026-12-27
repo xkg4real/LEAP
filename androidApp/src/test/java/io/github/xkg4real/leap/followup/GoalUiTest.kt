@@ -9,6 +9,7 @@ import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.answer
+import io.github.xkg4real.leap.concept.save
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.assertEquals
@@ -72,7 +73,7 @@ class GoalUiTest {
             tap("정기지출 상한")
             rule.answer("goalAmount", "100000")
             rule.answer("goalTitle", title)
-            tap("목표 저장")
+            rule.save("목표 저장")
             await(hasText(title))
         }
         rule.tapTab("목표")
@@ -108,7 +109,7 @@ class GoalUiTest {
         rule.onNodeWithTag("goalTitle").performTextReplacement("계좌번호 123456")
         rule.onNodeWithText("다음").assertIsNotEnabled()
         rule.answer("goalTitle", "가족 여행")
-        tap("목표 저장")
+        rule.save("목표 저장")
         await(hasText("가족 여행"))
         assertTrue(ledger().goals.single().history.isEmpty())
         tap(plan.label)

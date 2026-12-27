@@ -27,6 +27,12 @@ internal fun ComposeTestRule.answer(tag: String, text: String, next: String = "�
     press(next)
 }
 
+/** 저장하고 입력 화면이 닫힐 때까지 기다린다. 확인 화면에도 같은 이름이 있어 글자만 보고는 저장이 끝났는지 모른다. */
+internal fun ComposeTestRule.save(label: String) {
+    press(label)
+    waitUntil(8_000) { onAllNodesWithText(label).fetchSemanticsNodes().isEmpty() }
+}
+
 /** 확인 화면의 한 줄을 열어 그것만 고친다. */
 internal fun ComposeTestRule.fix(row: String, tag: String, text: String) {
     press(row)

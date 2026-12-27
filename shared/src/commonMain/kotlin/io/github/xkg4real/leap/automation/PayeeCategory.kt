@@ -20,8 +20,8 @@ val payeeMarks = PayeeCategory.entries.map { it.mark } + logos.values
 
 /** 이름 옆에 보여 줄 그림. 앞의 이름으로 모르면 다음 이름으로 찾는다. */
 fun payeeMark(vararg names: String): String =
-    names.firstNotNullOfOrNull { logos[squash(it)] }
-        ?: (names.map(::payeeCategory).firstOrNull { it != PayeeCategory.OTHER } ?: PayeeCategory.OTHER).mark
+    names.firstNotNullOfOrNull { name -> logos[squash(name)] ?: payeeCategory(name).takeIf { it != PayeeCategory.OTHER }?.mark }
+        ?: PayeeCategory.OTHER.mark
 
 private class Rule(val word: String, val category: PayeeCategory)
 
@@ -38,8 +38,8 @@ private val Char.isGap get() = isWhitespace() || this == '·' || this == '_'
 private fun squash(name: String) = name.uppercase().filterNot { it.isGap }
 
 private val company = Regex("\\(주\\)|㈜|주식회사|\\(유\\)|유한(?:책임)?회사")
-/** "(서초)", " 서초점", "2호점", "본점" */
-private val branch = Regex("(?:\\s*[(\\[][^)\\]]{1,20}[)\\]]|\\s+[가-힣A-Za-z0-9]{1,12}점|(?<=[가-힣A-Z])\\s*[0-9]+호점|\\s*(?:본점|직영점))$")
+/** "(서초)", " 서초점", "2호점", "본점". 붙여 쓴 "공차전주점"과 "공차강서점"은 주점이나 서점이 아니라 지점이다. */
+private val branch = Regex("(?:(?<=[가-힣A-Za-z0-9]{2})(?:남양주|[전청제광파원양여진경상나충영공]주|[강달수]서)점|\\s*[(\\[][^)\\]]{1,20}[)\\]]|\\s+[가-힣A-Za-z0-9]{1,12}점|(?<=[가-힣A-Z])\\s*[0-9]+호점|\\s*(?:본점|직영점))$")
 
 /** 카드 알림의 가맹점명이나 사용자가 적은 정기지출의 이름으로 종류를 고른다. */
 fun payeeCategory(name: String): PayeeCategory {
@@ -53,8 +53,8 @@ fun payeeCategory(name: String): PayeeCategory {
     } while (stem != before)
     val whole = squash(stem)
     exact[whole]?.let { return it }
-    val (brand, apart) = brandOf(stem.uppercase())
     val end = endOf(stem)
+    val (brand, apart) = brandOf(stem.uppercase())
     return when {
         // 상표에 다른 업종이 붙은 이름은 끝말이 맞다. "현대해상횟집"은 횟집이고 "농협은행"은 은행이다.
         brand != null && (apart || end == null) -> brand
@@ -76,10 +76,12 @@ private fun heads(name: String) = name.split(' ').filter { it.isNotEmpty() }.let
 /** "웨이브서프샵 양양"처럼 업종 뒤에 지명이 붙으면 뒤 낱말을 떼고 다시 본다. */
 private fun endOf(name: String): PayeeCategory? = heads(name).firstNotNullOfOrNull { head ->
     // 한 글자 업종은 "참회"처럼 두 글자 이름에 걸리지 않게 한다.
-    ends.firstOrNull { head.endsWith(it.word) && (it.word.length > 1 || head.length > 2) }?.category
+    if (exact[head] == PayeeCategory.OTHER) PayeeCategory.OTHER else ends.firstOrNull { head.endsWith(it.word) && (it.word.length > 1 || head.length > 2) }?.category
 }
 
-/** 첫머리의 상표와, 상표 뒤가 끊겼는지. */
+private val shortBranch = Regex("[가-힣]{2,5}점")
+
+/** 첫머리의 상표와, 뒤에 적힌 업종보다 상표를 믿어도 되는지. */
 private fun brandOf(name: String): Pair<PayeeCategory?, Boolean> {
     for (rule in brands) {
         val rest = name.after(rule.word) ?: continue
@@ -87,8 +89,12 @@ private fun brandOf(name: String): Pair<PayeeCategory?, Boolean> {
         // "CU"가 CURTAIN에, "자라"가 "자라나는"에 걸리지 않게 영문 상표와 두 글자 이하 상표는 뒤가 끊겨야 한다.
         val latin = rule.word.last() in 'A'..'Z'
         val joined = latin && rest.isNotEmpty() && rest[0] < '\u0080' || rule.word.length < 3 && rule.word.last() > '~'
-        // "이마트제주점"처럼 지점 이름을 붙여 쓰면 끝말이 "주점"으로 읽히지 않게 상표만 본다.
-        if (apart || !joined) return rule.category to (apart || rest.endsWith("점") && !isTrade(rest))
+        val trade = endOf(rest)
+        // "공차강남점"처럼 지점 이름을 붙여 쓰면 두 글자 상표도 읽는다.
+        val branch = shortBranch.matches(rest) && trade == null
+        if (!apart && joined && !branch) continue
+        val follows = squash(rest) in separateShops || rule.word in everydayBrands && trade != null
+        return rule.category to (apart && !follows || rest.endsWith("점") && !isTrade(rest))
     }
     return null to false
 }

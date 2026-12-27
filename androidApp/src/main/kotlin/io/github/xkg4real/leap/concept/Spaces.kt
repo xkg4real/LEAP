@@ -22,9 +22,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
-import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.automation.BankKind
-import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
 
@@ -181,11 +179,15 @@ internal fun SpaceDetail(c: Concept) {
             if (space == Space.SAVINGS) LineItem("예금·적금 잔액과 만기", "자산 공간에 적은 금액이에요.", icon = "deposit") {
                 c.open(Page.SPACE_DETAIL, Space.ASSET.key)
             }
+            if (space == Space.ASSET) LineItem("CMA 이체 일정 추가", "매월 옮길 날짜와 금액을 정해요.", icon = BankKind.CMA.icon) {
+                c.open(Page.BANK_FORM, "new:${BankKind.CMA.name}")
+            }
             LineItem("입출금 전체 보기", "다른 일정과 알림 확인", icon = "bank") { c.open(Page.BANK) }
         }
     }
     Gap(14)
-    if (space == Space.ASSET) Secondary("CMA 이체 일정 추가") { c.open(Page.BANK_FORM, "new:${BankKind.CMA.name}") }
+    // 적어 둔 자산이 없으면 위의 카드에 '첫 자산 적기'가 있다.
+    if (space == Space.ASSET) { if (state.holdings.isNotEmpty()) Primary("자산 추가") { c.open(Page.ASSET_FORM) } }
     else if (preset != null) Primary("${space.title} 일정 추가") { c.open(Page.BANK_FORM, "new:${preset.name}") }
     else if (!state.demo) Primary("정기지출 추가") { c.open(Page.EXPENSE) }
     Gap(18)

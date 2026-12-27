@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.concept
 import androidx.compose.runtime.mutableStateOf
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
@@ -28,9 +29,20 @@ internal class FormDraft {
     var space: SpaceDraft? = null
     var plan: SavePlanDraft? = null
     var stop: StopDraft? = null
+    var backup: BackupDraft? = null
     /** 대화에서 읽은 다음 결제일. */
     var due: Long? = null
+    /** 대화의 확인 카드에서 열었으면, 화면에서 저장한 내용과 되돌리기를 그 카드에 넘긴다. */
+    var chat: ((Card, Undo) -> Unit)? = null
     val receipts = mutableStateOf(ReceiptFilter())
+}
+
+/** 비밀번호는 이 화면이 떠 있는 동안 메모리에만 둔다. */
+internal class BackupDraft {
+    val password = mutableStateOf("")
+    val again = mutableStateOf("")
+    val detected = mutableStateOf(false)
+    val steps = Steps()
 }
 
 internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?, handed: Boolean = false) {

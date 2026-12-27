@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,7 +72,7 @@ internal fun DetectionHome(c: Concept, linkedIds: Set<String> = emptySet(), gapB
     if (!gapBelow) Gap(12)
     Panel(top = 8, bottom = if (choice == null) 8 else 16) {
         LineItem("결제 자동 감지", detectionSummary(c, others.size, linkedIds.isNotEmpty()),
-            icon = choice?.payment?.mark ?: "detect", value = if (choice != null) "보기" else null, accent = true) {
+            icon = "detect", value = if (choice != null) "보기" else null, accent = true) {
             c.open(Page.INSIGHTS)
         }
         if (!c.state.demo && c.state.bankPlans.isEmpty() && c.vm.bankEvents.isEmpty()) {
@@ -164,16 +165,8 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
                     Note("수신 시각 기준 · 가맹점과 결제 경로는 알림에 표시된 정보예요. 알림을 보낸 앱은 결제처와 다를 수 있어요.")
                 }
             }
-            items(payments, key = { "receipt-${it.id}" }) { item ->
-                Box(Modifier.testTag("receipt-${item.id}").padding(bottom = 8.dp)) {
-                    Panel(top = 0, bottom = 0) {
-                        LineItem(item.displayMerchant, "${receivedAt(item.atMillis)} · ${item.status}",
-                            value = item.price, icon = item.mark, valueColor = if (item.cancelled) muted else ink) {
-                            c.open(Page.RECEIPT, item.id)
-                        }
-                        ReceiptOrigin(item)
-                    }
-                }
+            itemsIndexed(payments, key = { _, item -> "receipt-${item.id}" }) { index, item ->
+                ReceiptRow(c, item, index, payments.size) { ReceiptOrigin(item) }
             }
         }
     }
@@ -354,7 +347,7 @@ internal fun DetectionSettings(c: Concept) {
         Section(if (bank) "입출금 알림을 직접 선택해요" else "읽을 알림을 직접 선택해요")
         if (bank || data.bankApps.isNotEmpty()) {
             Gap(6)
-            Note("결제 앱 ${data.sources.size}개 · 입출금 앱 ${data.bankApps.size}개\n자동 감지 스위치는 두 목록에 함께 적용돼요.")
+            Note("결제 앱 ${data.sources.size}개 · 입출금 앱 ${data.bankApps.size}개\n자동 감지를 켜고 끄면 두 목록에 함께 적용돼요.")
         }
         Gap(8)
         when {
@@ -374,7 +367,7 @@ internal fun DetectionSettings(c: Concept) {
                 Gap(4)
                 Note("선택한 앱 ${count}개 · 휴대폰 설정에서 ‘LEAP 결제 자동 감지’를 허용한 뒤 도착한 새 알림부터 확인해요.")
                 Gap(12)
-                OpenAccessSettings(c)
+                OpenAccessSettings(c, next = true)
                 TextAction("감지 요청 취소", flush = true) { control.enable(false) }
             }
             data.enabled -> {
@@ -421,7 +414,7 @@ internal fun DetectionSettings(c: Concept) {
             }
         }
         Gap(12)
-        Panel(bottom = if (!data.enabled && !bank) 12 else 20) {
+        Panel(bottom = 20) {
             Section("수집 범위와 보관 기간")
             Gap(8)
             if (bank) Note("입출금 종류, 방향, 금액, 수신 시각과 출처 앱을 저장해요. 실제 이체를 실행하지 않아요.")
@@ -434,21 +427,17 @@ internal fun DetectionSettings(c: Concept) {
                 Gap(8)
             }
             Note("Android 알림 접근은 여러 앱에 적용돼요. 감지를 꺼도 기존 기록은 남아요.")
-            if (!data.enabled && !bank) {
-                Gap(12)
-                Rule()
-                ToggleRow(switch, if (granted) "알림 접근 허용됨" else "켜려면 Android 알림 접근이 필요해요", false) {
-                    if (count == 0) c.feedback("감지할 앱을 먼저 선택해 주세요.")
-                    else c.startDetection()
-                }
-            }
         }
     }
-    if (bank && !unavailable && !data.enabled && data.bankApps.isNotEmpty()) {
+    // 켜는 단추는 앱을 고르기 전부터 보인다. 긴 목록과 설명 끝에 두면 켤 곳을 찾지 못한다.
+    if (!unavailable && !data.enabled && (!bank || data.bankApps.isNotEmpty())) {
         FixedAction {
-            ToggleRow(switch, if (granted) "허용한 앱 ${count}개에 적용해요" else "켜려면 Android 알림 접근이 필요해요", false) {
-                c.startDetection()
-            }
+            Hint(when {
+                count == 0 -> "금융 앱을 하나 이상 고르면 켤 수 있어요."
+                granted -> "고른 앱 ${count}개의 알림만 읽어요."
+                else -> "켜려면 Android 알림 접근이 필요해요."
+            }, Modifier.fillMaxWidth().padding(bottom = 8.dp).wrapContentWidth())
+            Primary(if (bank) "자동 감지 켜기" else "결제 감지 켜기", enabled = count > 0) { c.startDetection() }
         }
     }
     if (!control.loading && !control.stopping) {
@@ -463,10 +452,12 @@ internal fun DetectionSettings(c: Concept) {
     Gap(20)
 }
 
+/** [next]는 이 단추를 눌러야 다음으로 나아가는 때다. */
 @Composable
-private fun OpenAccessSettings(c: Concept) {
+private fun OpenAccessSettings(c: Concept, next: Boolean = false) {
     val context = LocalContext.current
-    Secondary("알림 접근 설정 열기") { openAccessSettings(context, c) }
+    val open = { openAccessSettings(context, c) }
+    if (next) Primary("알림 접근 설정 열기", onClick = open) else Secondary("알림 접근 설정 열기", onClick = open)
 }
 
 internal fun openAccessSettings(context: Context, c: Concept) {

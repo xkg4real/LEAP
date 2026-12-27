@@ -381,18 +381,18 @@ internal fun Choice(label: String, chosen: Boolean, description: String? = null,
                 Note(description)
             }
         }
-        RadioButton(
-            selected = chosen, onClick = null,
-            colors = RadioButtonDefaults.colors(selectedColor = blue, unselectedColor = muted),
-        )
+        // 고르지 않은 줄에는 아무것도 두지 않는다. 자리는 남겨 글자의 줄바꿈이 달라지지 않게 한다.
+        if (chosen) CheckMark(true) else Spacer(Modifier.size(26.dp))
     }
 }
 
 @Composable
 private fun Scenarios(c: Concept) {
-    var chosen by rememberSaveable(c.state.scenario) { mutableStateOf(c.state.scenario) }
+    val demo = c.state.demo
+    // 내 기록을 쓰는 중에는 본 적 없는 예시를 고른 것처럼 두지 않는다.
+    var chosen by rememberSaveable(c.state.scenario, demo) { mutableStateOf(c.state.scenario.takeIf { demo }) }
     var confirm by rememberSaveable { mutableStateOf(false) }
-    Title("체험 시나리오")
+    Title("어떤 예시로 둘러볼까요?")
     Gap(12)
     if (c.state.demo) {
         Secondary("내 기록으로 돌아가기") { c.resumeLive() }
@@ -406,17 +406,18 @@ private fun Scenarios(c: Concept) {
         }
     }
     Gap(20)
-    Primary(if (c.state.demo && chosen == c.state.scenario) "처음부터 다시 체험하기" else "선택한 상황 체험하기") { confirm = true }
-    if (confirm) {
+    Primary(if (demo && chosen == c.state.scenario) "처음부터 다시 체험하기" else "선택한 상황 체험하기", enabled = chosen != null) { confirm = true }
+    val picked = chosen
+    if (confirm && picked != null) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             containerColor = paper,
-            title = { Section("다시 시작할까요?") },
-            text = { Note("‘${chosen.label}’ 예시로 시작해요. 직접 저장한 기록은 그대로 유지돼요.") },
+            title = { Section(if (demo) "다시 시작할까요?" else "예시로 둘러볼까요?") },
+            text = { Note("‘${picked.label}’ 예시로 시작해요. 직접 저장한 기록은 그대로 유지돼요.") },
             confirmButton = {
-                TextAction("다시 시작") {
+                TextAction(if (demo) "다시 시작" else "둘러보기") {
                     confirm = false
-                    c.reset(chosen)
+                    c.reset(picked)
                 }
             },
             dismissButton = { TextAction("취소") { confirm = false } },
@@ -426,7 +427,7 @@ private fun Scenarios(c: Concept) {
 
 @Composable
 private fun Preferences(c: Concept) {
-    Title("결제 알림")
+    Title("결제일에 알려드릴까요?")
     Gap(16)
     val requestPermission = rememberNotificationRequest(c)
     ToggleRow("결제일 알림", if (c.state.demo) "확인할 결제 내역을 알림 목록에 표시해요."
@@ -456,7 +457,7 @@ private val sourceDescriptions = listOf(
 
 @Composable
 private fun Sources(c: Concept) {
-    Title("감지 범위")
+    Title("어떤 알림에서 찾을까요?")
     Gap(12)
     Note("새 구독을 찾을 때 참고할 예시 알림을 골라 보세요. 휴대폰에 도착한 알림은 읽지 않아요.")
     Gap(16)
@@ -475,10 +476,10 @@ private fun Sources(c: Concept) {
 
 @Composable
 private fun ActivityLog(c: Concept) {
-    Title("활동 기록")
+    Title("앱을 켠 뒤에 한 일이에요")
     Gap(12)
     if (!c.state.demo) {
-        Note("앱을 켠 뒤에 바꾼 내용만 보여 드려요. 앱을 닫으면 이 목록은 비워지고, 저장한 기록은 그대로 남아요.")
+        Note("앱을 닫으면 이 목록은 비워지고, 저장한 기록은 그대로 남아요.")
         Gap(12)
     }
     if (c.state.log.isEmpty()) {
@@ -501,7 +502,7 @@ private fun ActivityLog(c: Concept) {
 
 @Composable
 private fun Privacy(c: Concept) {
-    Title("개인정보 보호")
+    Title("내 기록은 이렇게 지켜요")
     val app = LocalContext.current.applicationContext
     val own = app is OwnKeyAi
     val outside = app is OutsideAi

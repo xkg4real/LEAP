@@ -45,7 +45,7 @@ internal fun Assets(c: Concept) {
             Gap(8)
             Note("예금, 적금, CMA, 투자, 대출 금액을 적으면 순자산과 달마다 달라진 금액을 보여드려요. 계좌를 연결하거나 잔액을 읽지 않아요.")
             Gap(14)
-            Secondary("첫 자산 적기") { c.open(Page.ASSET_FORM) }
+            Primary("첫 자산 적기") { c.open(Page.ASSET_FORM) }
         }
         return
     }
@@ -91,7 +91,7 @@ internal fun Assets(c: Concept) {
     }
     val (held, closed) = items.partition { it.amount > 0 }
     Panel(bottom = 8) {
-        Section("적어 둔 자산", "자산 추가") { c.open(Page.ASSET_FORM) }
+        Section("적어 둔 자산", "추가", accessibilityLabel = "자산 추가") { c.open(Page.ASSET_FORM) }
         Gap(6)
         for (item in held) HoldingRow(c, item)
         if (closed.isNotEmpty()) {

@@ -255,7 +255,7 @@ class BankUiTest {
         tap("KB스타뱅킹")
         await(bank and isOn())
         assertFalse(journal().enabled)
-        tap("자동 감지")
+        tap("자동 감지 켜기")
         await(hasText("입출금 알림을\n읽어도 될까요?"))
         assertFalse(journal().enabled)
         tap("동의하고 계속")

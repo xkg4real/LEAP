@@ -1,13 +1,10 @@
 package io.github.xkg4real.leap.concept
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -67,17 +64,7 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
             Column {
                 if (state.demo) PageTitle("입출금", "내 기록으로 돌아가기") { c.resumeLive() }
                 else PageTitle("입출금", "감지 설정") { c.open(Page.BANK_SETTINGS) }
-                Row(Modifier.selectableGroup().background(wash, RoundedCornerShape(20.dp)).padding(4.dp)) {
-                    listOf("매월 일정", "입출금 내역").forEachIndexed { i, label ->
-                        val selected = history == (i == 1)
-                        val shape = RoundedCornerShape(16.dp)
-                        Box(Modifier.weight(1f).clip(shape).background(if (selected) paper else wash)
-                            .selectable(selected, role = Role.Tab) { history = i == 1 }
-                            .heightIn(min = 48.dp).padding(6.dp), contentAlignment = Alignment.Center) {
-                            Text(label, style = MaterialTheme.typography.titleSmall, color = if (selected) blue else muted)
-                        }
-                    }
-                }
+                PillTabs(listOf(false to "매월 일정", true to "입출금 내역"), history) { history = it }
             }
         }
         if (history) {

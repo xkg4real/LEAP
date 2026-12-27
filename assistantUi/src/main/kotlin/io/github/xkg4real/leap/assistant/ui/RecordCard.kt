@@ -57,7 +57,7 @@ private fun status(turn: Turn): Status {
     return when (turn.state) {
         CardState.WAITING -> Status(Mark.WAIT, "저장 전이에요", colors.primaryContainer, colors.onPrimaryContainer, colors.onPrimaryContainer)
         CardState.SAVING -> Status(Mark.WAIT, "저장하고 있어요", colors.primaryContainer, colors.onPrimaryContainer, colors.onPrimaryContainer)
-        CardState.SAVED -> Status(Mark.DONE, turn.reply.cards.savedLabel, colors.secondaryContainer, colors.secondary, colors.secondary)
+        CardState.SAVED -> Status(Mark.DONE, (if (turn.entered != null) "화면에서 " else "") + turn.cards.savedLabel, colors.secondaryContainer, colors.secondary, colors.secondary)
         CardState.UNDONE -> quiet(Mark.UNDONE, "되돌렸어요")
         CardState.DECLINED -> quiet(Mark.NONE, "기록하지 않았어요")
         CardState.REPLACED -> quiet(Mark.NONE, "아래에서 고친 내용을 확인해 주세요")
@@ -116,7 +116,7 @@ internal fun RecordCard(
     val band by animateColorAsState(status.band, tween(STRIKE), label = "band")
     val dim = colors.onSurfaceVariant.copy(alpha = if (faded) .88f else 1f)
     val strong = if (faded) dim else colors.onSurface
-    val cards = turn.reply.cards
+    val cards = turn.cards
     Column(Modifier.widthIn(max = bubbleWidth).fillMaxWidth().resizing(moves, colors.surface, colors.outlineVariant).testTag("record-card")) {
         Row(Modifier.fillMaxWidth().drawBehind { drawRect(band) }.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

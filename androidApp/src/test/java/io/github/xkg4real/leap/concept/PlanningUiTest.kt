@@ -33,7 +33,7 @@ class PlanningUiTest {
         tap("체험 시나리오")
         tap("가족 여행 자금 계획")
         tap("선택한 상황 체험하기")
-        tap("다시 시작")
+        tap("둘러보기")
         tap("제안 관리")
         rule.onNodeWithContentDescription("이번 달 자금 계획 오늘은 숨기기").performScrollTo().performClick()
         rule.onNodeWithText("계획 보기").assertDoesNotExist()

@@ -2,6 +2,8 @@ package io.github.xkg4real.leap.followup
 
 import android.app.Application
 import android.util.AtomicFile
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -77,6 +79,9 @@ class DetectionUiTest {
         rule.waitForIdle()
     }
 
+    /** 꺼진 감지를 켜는 단추. 켜져 있거나 멈추지 못했을 때는 없다. */
+    private val turnOn = hasText("결제 감지 켜기") and hasClickAction()
+
     // The journal reaches the screen asynchronously. Wait for it instead of assuming it has arrived.
     private fun openComparison() {
         rule.waitUntil(6_000) { runCatching { findInFeed("지난달과 비교") }.isSuccess }
@@ -134,6 +139,22 @@ class DetectionUiTest {
             assertTrue(text, PaymentIntake.accept(context, raw))
         }
         await(hasText("최근 결제 알림"))
+    }
+
+    /** 결제 알림은 하나마다 카드가 아니라 카드 한 장의 줄이다. 최근 알림과 찾은 내역이 같은 줄을 쓴다. */
+    @Test fun recentReceiptsShareOneCard() {
+        shops("가맹점: 새봄카페 4,500원 승인", "가맹점: 새봄마트 30,000원 승인", "넷플릭스 13,500원 승인")
+        findInFeed("결제 내역 찾기")
+        tap("결제 내역 찾기")
+        await(hasText("결제 3건 · 48,000원"))
+        rule.onNodeWithTag("receipt-search").performScrollToNode(hasText("새봄카페"))
+        val line = SemanticsMatcher("결제 한 줄") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.let { it.startsWith("receipt-") && it != "receipt-search" } == true
+        }
+        val rows = rule.onAllNodes(hasClickAction() and hasAnyAncestor(line)).fetchSemanticsNodes().map { it.boundsInRoot }.sortedBy { it.top }
+        assertEquals(3, rows.size)
+        // 줄 사이에 카드가 끊기는 틈이 없다.
+        for ((above, below) in rows.zipWithNext()) assertTrue("$above $below", below.top - above.bottom < 4f)
     }
 
     private fun search(tag: String, text: String) {
@@ -332,7 +353,7 @@ class DetectionUiTest {
         tap("감지 설정")
         tap("KB Pay")
         await(hasText("선택한 앱 1개", substring = true))
-        tap("결제 자동 감지")
+        tap("결제 감지 켜기")
         tap("동의하고 계속")
         await(hasText("알림 접근 설정 열기"))
         rule.onNodeWithText("알림 접근을 기다리고 있어요").assertExists()
@@ -348,7 +369,7 @@ class DetectionUiTest {
         tap("감지 설정")
         tap("KB Pay")
         await(hasText("선택한 앱 1개", substring = true))
-        tap("결제 자동 감지")
+        tap("결제 감지 켜기")
         tap("동의하고 계속")
         await(hasText("감지 요청 취소"))
         val blocked = File(context.noBackupFilesDir, "detection.v1.new")
@@ -359,14 +380,15 @@ class DetectionUiTest {
             await(hasText("중지하지 못했어요", substring = true))
             rule.onNodeWithText("알림 접근 설정 열기").assertExists()
             rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertDoesNotExist()
+            rule.onNode(turnOn).assertDoesNotExist()
             assertTrue(DetectionStore.read(context).enabled)
             assertFalse(PaymentIntake.accept(context, source) { error("Unexpected read") })
         } finally {
             check(child.delete() && blocked.delete())
         }
         tap("다시 시도")
-        await(hasText("결제 자동 감지") and isToggleable())
-        rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertIsOff()
+        await(turnOn)
+        rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertDoesNotExist()
         assertFalse(DetectionStore.read(context).enabled)
     }
 
@@ -374,7 +396,9 @@ class DetectionUiTest {
         rule.tapTab("내 정보")
         tap("결제 자동 감지")
         tap("감지 설정")
-        rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertIsOff()
+        // 꺼져 있을 때는 스위치 대신 켜는 단추가 있다. 고른 앱이 없으면 아직 누를 수 없다.
+        rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertDoesNotExist()
+        rule.onNode(turnOn).assertIsDisplayed().assertIsNotEnabled()
         assertFalse(PaymentIntake.accept(context, receipt(ZonedDateTime.now().minusMinutes(1), "15,000")))
         assertEquals(DetectionState(), DetectionStore.read(context))
     }
@@ -534,7 +558,7 @@ class DetectionUiTest {
             { rule.onNodeWithContentDescription("뒤로").performClick() },
             { tap("동의하지 않기") },
         )) {
-            tap("결제 자동 감지")
+            tap("결제 감지 켜기")
             await(hasText("결제 알림을\n읽어도 될까요?"))
             rule.onNodeWithText("정기결제, 가격 인상과 중복 결제를 찾기 위해", substring = true).assertExists()
             rule.onNodeWithText("LEAP을 닫아 두어도", substring = true).assertExists()
@@ -543,13 +567,13 @@ class DetectionUiTest {
             rule.onNodeWithText("가맹점명", substring = true).assertDoesNotExist()
             rule.onNodeWithText("입출금", substring = true).assertDoesNotExist()
             leave()
-            await(hasText("결제 자동 감지") and isToggleable())
-            rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertIsOff()
+            await(turnOn)
+            rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertDoesNotExist()
             assertFalse(DetectionStore.read(context).enabled)
             assertFalse(PaymentIntake.accept(context, receipt(ZonedDateTime.now().minusMinutes(1), "15,000")))
         }
         assertNull(shadowOf(rule.activity).nextStartedActivity)
-        tap("결제 자동 감지")
+        tap("결제 감지 켜기")
         tap("동의하고 계속")
         await(hasText("감지 요청 취소"))
         assertTrue(DetectionStore.read(context).enabled)
@@ -559,7 +583,7 @@ class DetectionUiTest {
 
     @Test fun readingANewKindOfDataWhileOnAsksAgain() {
         openSettings()
-        tap("결제 자동 감지")
+        tap("결제 감지 켜기")
         tap("동의하고 계속")
         await(hasText("감지 요청 취소"))
         tap("일반 결제처도 기록")
@@ -595,14 +619,14 @@ class DetectionUiTest {
         tap("일반 결제처도 기록")
         rule.waitUntil(6_000) { DetectionStore.read(context).includeShops }
         await(hasText("일반 결제처도 기록") and isToggleable() and isOn())
-        tap("결제 자동 감지")
+        tap("결제 감지 켜기")
         await(hasText("결제 알림을\n읽어도 될까요?"))
         rule.onNodeWithText("목록에 없는 결제처의 가맹점명도 저장해요.", substring = true).assertExists()
     }
 
     @Test fun thePolicyOpensFromTheConsentScreenAndFromPrivacy() {
         openSettings()
-        tap("결제 자동 감지")
+        tap("결제 감지 켜기")
         tap("개인정보 처리방침 보기")
         await(hasText("LEAP 개인정보 처리방침 (Privacy Policy)"))
         rule.onNodeWithText("3. 알림을 읽는 방법").assertExists()

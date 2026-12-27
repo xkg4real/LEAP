@@ -4,6 +4,7 @@ import io.github.xkg4real.leap.date.shortDate
 import io.github.xkg4real.leap.R
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,14 +13,23 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -181,9 +191,9 @@ internal fun Section(text: String, modifier: Modifier = Modifier) {
 
 /** 제목과 같은 줄의 끝에 누를 말을 둔다. 단추는 48dp를 지키되 줄 높이를 늘리지 않아서 제목의 자리가 다른 카드와 같다. */
 @Composable
-internal fun Section(text: String, action: String, accessibilityLabel: String? = null, onAction: () -> Unit) {
+internal fun Section(text: String, action: String, accessibilityLabel: String? = null, modifier: Modifier = Modifier, onAction: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Section(text, Modifier.weight(1f).padding(end = 16.dp))
+        Section(text, modifier.weight(1f).padding(end = 16.dp))
         val height = with(LocalDensity.current) { type.titleLarge.lineHeight.roundToPx() }
         Box(Modifier.layout { measurable, constraints ->
             val button = measurable.measure(constraints.copy(minHeight = 0))
@@ -221,26 +231,91 @@ internal fun Symbol(name: String, size: Int = 22, tint: Color = ink) {
     Icon(painterResource(glyph(name)), null, Modifier.size(size.dp), tint = tint)
 }
 
+/** 여럿 가운데 고른 것을 나타내는 동그란 체크. */
+@Composable
+internal fun CheckMark(checked: Boolean) {
+    val fill = blue
+    val edge = MaterialTheme.colorScheme.outline
+    val pen = MaterialTheme.colorScheme.onPrimary
+    Canvas(Modifier.size(26.dp)) {
+        if (!checked) return@Canvas drawCircle(edge, size.width / 2 - 1.dp.toPx(), style = Stroke(1.5.dp.toPx()))
+        drawCircle(fill)
+        val unit = size.width / 26f
+        drawPath(Path().apply {
+            moveTo(7.6f * unit, 13.4f * unit)
+            lineTo(11.4f * unit, 17.2f * unit)
+            lineTo(18.6f * unit, 9.4f * unit)
+        }, pen, style = Stroke(2.4f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
 /** Group related rows on one surface, keeping the whole row as the touch target. */
 @Composable
 internal fun Panel(
     top: Int = 20, bottom: Int = 12, onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(24.dp)
     val source = remember { MutableInteractionSource() }
     val press = if (onClick != null) Modifier.pressScale(source) else Modifier
     val tap = if (onClick != null) Modifier.clickable(
         interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick,
     ) else Modifier
-    val surface = when {
-        LocalGlass.current -> Modifier.glassSurface(shape)
-        paper == backdrop -> Modifier.clip(shape).background(paper).border(1.dp, line, shape)
-        else -> Modifier.clip(shape).background(paper)
-    }
-    Column(Modifier.fillMaxWidth().rising().then(press).then(surface).then(tap)
+    Column(Modifier.fillMaxWidth().rising().then(press).cardSurface().then(tap)
         .padding(horizontal = if (compact) 16.dp else 20.dp).padding(top = top.dp, bottom = bottom.dp),
         content = content)
+}
+
+@Composable
+private fun Modifier.cardSurface(): Modifier {
+    val shape = RoundedCornerShape(24.dp)
+    return when {
+        LocalGlass.current -> glassSurface(shape)
+        paper == backdrop -> clip(shape).background(paper).border(1.dp, line, shape)
+        else -> clip(shape).background(paper)
+    }
+}
+
+/**
+ * 긴 목록을 카드 한 장으로 보이게 하는 한 줄. 500줄까지 있어 한꺼번에 그리지 않으므로, 줄마다 위아래로 더 큰 카드를 깔고 그 줄만큼만 남긴다.
+ * [first]와 [last]인 줄에만 둥근 모서리와 그림자가 보인다.
+ */
+@Composable
+internal fun PanelRow(first: Boolean, last: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxWidth().drawWithContent {
+        val edge = 24.dp.toPx()
+        clipRect(-edge, if (first) -edge else 0f, size.width + edge, size.height + if (last) edge else 0f) { this@drawWithContent.drawContent() }
+    }) {
+        Box(Modifier.matchParentSize().layout { measurable, constraints ->
+            val hidden = 48.dp.roundToPx()
+            val above = if (first) 0 else hidden
+            val height = constraints.maxHeight + above + if (last) 0 else hidden
+            val card = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+            layout(constraints.maxWidth, constraints.maxHeight) { card.place(0, -above) }
+        }.cardSurface())
+        Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 16.dp else 20.dp).padding(top = if (first) 8.dp else 0.dp, bottom = if (last) 8.dp else 0.dp),
+            content = content)
+    }
+}
+
+/** 한 화면의 목록을 나누는 탭. 고른 탭만 유리 알약으로 떠오른다. */
+@Composable
+internal fun <T> PillTabs(options: List<Pair<T, String>>, selected: T, select: (T) -> Unit) {
+    val shape = RoundedCornerShape(26.dp)
+    val track = if (LocalGlass.current) Modifier.glassSurface(shape) else Modifier.background(line, shape)
+    FlowRow(Modifier.fillMaxWidth().selectableGroup().then(track).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for ((value, label) in options) {
+            val chosen = value == selected
+            val fill by animateColorAsState(if (chosen) paper else Color.Transparent, tween(160), label = "Filter")
+            val selection = if (LocalGlass.current && chosen) Modifier.glassSelection(CircleShape)
+                else Modifier.background(fill)
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).then(selection)
+                .selectable(chosen, role = Role.Tab) { select(value) }
+                .padding(horizontal = 6.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                Text(label, style = MaterialTheme.typography.titleSmall, color = if (chosen) blue else muted)
+            }
+        }
+    }
 }
 
 @Composable

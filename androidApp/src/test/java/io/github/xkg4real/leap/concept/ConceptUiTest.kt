@@ -39,8 +39,9 @@ class ConceptUiTest {
     @Before fun openDemo() {
         rule.tapTab("내 정보")
         tap("체험 시나리오")
+        tap("자동 탐지 후보")
         tap("선택한 상황 체험하기")
-        tap("다시 시작")
+        tap("둘러보기")
     }
 
     private fun tap(text: String) {
@@ -66,7 +67,7 @@ class ConceptUiTest {
         tap("결제 내역이 없어요")
         rule.onNodeWithText("확인 시점까지 청구 없음").assertExists()
         back()
-        rule.onNodeWithText("1개 있어요", substring = true).assertExists()
+        rule.onNodeWithText("해지한 구독 1개", substring = true).assertExists()
         rule.tapTab("공간")
         tap("구독")
         tap("확인 완료")

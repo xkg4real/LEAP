@@ -2,7 +2,6 @@ package io.github.xkg4real.leap.concept
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -52,6 +51,8 @@ internal fun Tasks(c: Concept) {
             Section("예정된 점검이 없어요")
             Gap(8)
             Note("다음 달 명세서나 저축 목표를 다시 확인할 날을 정해 보세요.")
+            Gap(14)
+            Primary(if (history.isEmpty()) "첫 점검 예약" else "다음 점검 예약") { c.open(Page.TASK_FORM) }
         }
         Gap(14)
     }

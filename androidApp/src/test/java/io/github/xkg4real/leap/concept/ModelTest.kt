@@ -86,7 +86,8 @@ class ModelTest {
     /** 모르는 이름은 조용히 영수증이 된다. 이름을 잘못 적거나 없앤 그림을 다시 부르면 여기서 알려 준다. */
     @Test fun screensNameOnlyPicturesThatExist() {
         val marks = Regex("""(?:icon = |\bMark\()"([^"]+)"""")
-        val symbols = Regex("""\bSymbol\("([^"]+)"""")
+        // 본인 키 연결 화면의 설명 줄도 그림 이름을 넘긴다.
+        val symbols = Regex("""\b(?:Symbol|Fact)\("([a-z_]+)"""")
         val missing = listOf("src/main/kotlin", "src/preview/kotlin", "src/online/kotlin", "src/debug/kotlin").flatMap { File(it).walk().filter { file -> file.extension == "kt" } }.flatMap { file ->
             val code = file.readText()
             fun names(regex: Regex) = regex.findAll(code).map { it.groupValues[1] }

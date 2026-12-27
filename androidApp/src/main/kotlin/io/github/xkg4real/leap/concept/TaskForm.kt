@@ -108,8 +108,8 @@ private fun Removal(c: Concept, draft: TaskDraft, task: CheckTask) {
     var deleting by draft.deleting
     val completed = task.done
     Gap(12)
-    TextAction(if (completed) "점검 기록 삭제" else "점검 취소", danger = true) { if (!c.vm.saving) deleting = true }
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false },
+    TextAction(if (completed) "점검 기록 삭제" else "점검 취소", danger = true, flush = true) { if (!c.vm.saving) deleting = true }
+    if (deleting && c.showing) AlertDialog(onDismissRequest = { deleting = false },
         title = { Text(if (completed) "점검 기록을 삭제할까요?" else "점검을 취소할까요?") },
         text = { Text("이 점검과 관련된 예약과 검토 기록이 지워져요. 보관한 자금 계획, 목표와 납입 기록은 유지돼요.") },
         confirmButton = { TextAction(if (completed) "기록 삭제" else "예약 취소", danger = true) {

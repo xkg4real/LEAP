@@ -63,7 +63,7 @@ internal fun Goals(c: Concept) {
             Gap(8)
             Note("매월 나가는 돈에 상한을 정하거나, 여러 적금과 CMA를 하나로 묶어 모은 금액을 확인해요.")
             Gap(14)
-            Secondary("첫 목표 설정") { c.open(Page.GOAL_FORM) }
+            Primary("첫 목표 설정") { c.open(Page.GOAL_FORM) }
         }
     }
     for (goal in s.goals.filter { !focused || it.id == c.route.id }.sortedByDescending { it.id == c.route.id }) key(goal.id) {
@@ -172,7 +172,7 @@ internal fun GoalPicker(c: Concept) {
         }
         Gap(12)
     }
-    TextAction("다른 목표 만들기") { c.open(Page.GOAL_FORM, PLAN_DRAFT) }
+    TextAction("다른 목표 만들기", flush = true) { c.open(Page.GOAL_FORM, PLAN_DRAFT) }
 }
 
 @Composable
@@ -189,6 +189,6 @@ private fun GoalActions(c: Concept, goal: Goal) {
         }
     }
     if (!goal.kind.cap && state.planSnapshot() != null) {
-        TextAction("전체 자금 계획 보관") { c.open(Page.SAVE_PLAN, "goal:" + goal.id) }
+        TextAction("전체 자금 계획 보관", flush = true) { c.open(Page.SAVE_PLAN, "goal:" + goal.id) }
     }
 }

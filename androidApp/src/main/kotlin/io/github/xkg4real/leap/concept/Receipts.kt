@@ -5,17 +5,15 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,14 +102,9 @@ internal fun ReceiptSearch(c: Concept, modifier: Modifier) {
     val apps = remember(payments) { payments.mapNotNull { it.source }.distinct() }
     LazyColumn(modifier.testTag("receipt-search"), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)) {
         item(key = "filter") {
-            Panel(top = 12, bottom = 20) {
-                CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-                    OutlinedTextField(filter.name, { filter = filter.copy(name = it.take(40)) }, singleLine = true,
-                        label = { Text("결제처 이름") }, shape = RoundedCornerShape(16.dp),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        modifier = Modifier.fillMaxWidth().testTag("receipt-name"))
-                }
-                Gap(14)
+            SearchField(filter.name, "결제처 이름으로 찾기", "결제처 이름", "receipt-name") { filter = filter.copy(name = it.take(40)) }
+            Gap(12)
+            Panel(bottom = 20) {
                 Choices("기간", ReceiptPeriod.entries.map { it to it.label }, filter.period) { filter = filter.copy(period = it) }
                 Gap(8)
                 Choices("분류", listOf(null to "전체") + SpendKind.entries.map { it to it.label }, filter.kind) { filter = filter.copy(kind = it) }
@@ -119,13 +112,11 @@ internal fun ReceiptSearch(c: Concept, modifier: Modifier) {
                     Gap(8)
                     Choices("알림을 보낸 앱", listOf(null to "전체") + apps.map { it to it }, filter.app) { filter = filter.copy(app = it) }
                 }
-                Gap(8)
-                CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-                    val least: @Composable (Modifier) -> Unit = { Limit("최소 금액", "receipt-min", filter.min, it) { filter = filter.copy(min = it) } }
-                    val most: @Composable (Modifier) -> Unit = { Limit("최대 금액", "receipt-max", filter.max, it) { filter = filter.copy(max = it) } }
-                    if (compact) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { least(Modifier.fillMaxWidth()); most(Modifier.fillMaxWidth()) }
-                    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { least(Modifier.weight(1f)); most(Modifier.weight(1f)) }
-                }
+                Gap(12)
+                val least: @Composable (Modifier) -> Unit = { Limit("최소 금액", "receipt-min", filter.min, it) { filter = filter.copy(min = it) } }
+                val most: @Composable (Modifier) -> Unit = { Limit("최대 금액", "receipt-max", filter.max, it) { filter = filter.copy(max = it) } }
+                if (compact) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { least(Modifier.fillMaxWidth()); most(Modifier.fillMaxWidth()) }
+                else Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) { least(Modifier.weight(1f)); most(Modifier.weight(1f)) }
                 if (filter != ReceiptFilter()) {
                     Gap(4)
                     TextAction("조건 지우기", flush = true) { filter = ReceiptFilter() }
@@ -141,25 +132,25 @@ internal fun ReceiptSearch(c: Concept, modifier: Modifier) {
                 if (filter.min != null || filter.max != null) Note("금액 조건을 넣으면 외화 결제는 나오지 않아요.")
             }
         }
-        items(result.rows, key = { it.id + it.cancelled }) { ReceiptRow(c, it) }
+        itemsIndexed(result.rows, key = { _, it -> it.id + it.cancelled }) { index, it -> ReceiptRow(c, it, index, result.rows.size) }
     }
 }
 
 @Composable
 private fun Limit(label: String, tag: String, value: Long?, modifier: Modifier, change: (Long?) -> Unit) =
-    OutlinedTextField(value?.toString().orEmpty(), { text -> change(text.filter(Char::isDigit).take(9).toLongOrNull()) }, singleLine = true,
-        label = { Text(label) }, suffix = { Text("원") }, shape = RoundedCornerShape(16.dp),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-        modifier = modifier.testTag(tag))
+    LineField(value?.toString().orEmpty(), { text -> change(text.filter(Char::isDigit).take(9).toLongOrNull()) }, label, "0원", tag, modifier,
+        shown = WON, keyboard = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done))
 
+/** 결제 알림 한 줄. 목록의 [index]번째다. */
 @Composable
-internal fun ReceiptRow(c: Concept, payment: Payment) {
-    Box(Modifier.testTag("receipt-${payment.id}").padding(bottom = 8.dp)) {
-        Panel(top = 0, bottom = 0) {
+internal fun ReceiptRow(c: Concept, payment: Payment, index: Int, count: Int, more: @Composable () -> Unit = {}) {
+    Box(Modifier.testTag("receipt-${payment.id}")) {
+        PanelRow(first = index == 0, last = index == count - 1) {
             LineItem(payment.displayMerchant, "${receivedAt(payment.atMillis)} · ${payment.status}",
                 value = payment.price, icon = payment.mark, valueColor = if (payment.cancelled) muted else ink) {
                 c.open(Page.RECEIPT, payment.id)
             }
+            more()
         }
     }
 }

@@ -24,8 +24,9 @@ class SpacesUiTest {
     @Before fun openDemoSpaces() {
         rule.tapTab("내 정보")
         tap("체험 시나리오")
+        tap("자동 탐지 후보")
         tap("선택한 상황 체험하기")
-        tap("다시 시작")
+        tap("둘러보기")
         rule.tapTab("공간")
         rule.onNodeWithText("나의 공간").assertIsDisplayed()
     }

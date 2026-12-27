@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.provider.Settings
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -74,6 +75,66 @@ class StepFlowUiTest {
     private fun asks(question: String) =
         rule.onNode(hasText(question) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
 
+    /** 월세를 구독이라고 적지 않는다. 타일로 고르면 묻지 않고, 직접 적으면 고정비를 먼저 골라 둔 채 묻는다. */
+    @Test fun rentIsAFixedCostWhetherPickedOrTyped() {
+        fun finish() {
+            rule.answer("expenseAmount", "500000")
+            rule.press("매월")
+            rule.pickDay(25)
+            rule.press("건너뛰기")
+            rule.assertRow("구분", "고정비")
+            rule.save("지출 저장")
+        }
+        open(Page.EXPENSE)
+        rule.press("월세")
+        asks("얼마를 내나요?")
+        rule.onNodeWithText("직접 입력").assertDoesNotExist()
+        finish()
+        open(Page.EXPENSE)
+        rule.onNodeWithTag("service-search").performTextInput("우리집 월세")
+        rule.press("‘우리집 월세’ 직접 입력")
+        rule.press("다음")
+        asks("구독인가요, 고정비인가요?")
+        val sort = { label: String -> rule.onNode(hasText(label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)) }
+        sort("고정비").assertIsSelected()
+        sort("구독").assertIsNotSelected()
+        rule.press("고정비")
+        finish()
+        assertEquals(mapOf("월세" to true, "우리집 월세" to true), ledger().expenses.filter { it.id != "netflix" }.associate { it.title to it.fixed })
+        // 이름만으로 알 수 없으면 아무것도 골라 두지 않는다. 확인 화면에서 구분을 바꿀 수 있다.
+        open(Page.EXPENSE)
+        rule.press("직접 입력")
+        rule.answer("expenseName", "동네 모임")
+        sort("고정비").assertIsNotSelected()
+        sort("구독").assertIsNotSelected()
+        rule.press("구독")
+        finishAsSubscription()
+        assertFalse(ledger().expenses.single { it.title == "동네 모임" }.fixed)
+    }
+
+    private fun finishAsSubscription() {
+        rule.answer("expenseAmount", "10000")
+        rule.press("매월")
+        rule.pickDay(25)
+        rule.press("건너뛰기")
+        rule.assertRow("구분", "구독")
+        rule.save("지출 저장")
+    }
+
+    /** 여럿을 고르는 목록은 켜고 끄는 설정이 아니라 고르는 줄이다. */
+    @Test fun itemsToGatherArePickedFromCheckRows() {
+        open(Page.SPACE_FORM)
+        rule.answer("spaceTitle", "가족 여행")
+        val row = hasText("휴가 적금") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+        rule.waitUntil(6_000) { rule.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(row).assertIsOff()
+        rule.press(row)
+        rule.onNode(row).assertIsOn()
+        rule.press("다음")
+        rule.press("공간 만들기")
+        rule.waitUntil(6_000) { ledger().spaces.isNotEmpty() }
+        assertEquals(setOf("saving"), ledger().spaces.single().planIds)
+    }
     @Test fun oneQuestionAtATimeInOrderAndTheAnswersSettleBelow() {
         open(Page.ASSET_FORM)
         asks("무엇을 적을까요?").assertIsFocused()
@@ -253,14 +314,16 @@ class StepFlowUiTest {
         open(Page.EXPENSE, "room")
         asks("무엇을 고칠까요?")
         // 이름을 고치러 들어가지 않아도 분류가 보인다.
-        val bill = hasText("고정비로 분류") and isToggleable()
-        rule.onNode(bill).performScrollTo().assertIsOff().performClick().assertIsOn()
+        rule.assertRow("구분", "구독")
+        rule.press("구분")
+        rule.press("고정비")
+        rule.assertRow("구분", "고정비")
         rule.onNodeWithText("무료 체험 중").assertDoesNotExist()
         rule.press("수정 저장")
         rule.waitUntil(6_000) { ledger().expenses.single { it.id == "room" }.fixed }
         // 목록에 있는 서비스는 분류가 정해져 있다.
         open(Page.EXPENSE, "netflix")
-        rule.onNode(bill).assertDoesNotExist()
+        rule.onNodeWithText("구분").assertDoesNotExist()
     }
 
     @Test fun aGoalInCountsDoesNotKeepAnAmountInWon() {

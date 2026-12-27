@@ -114,8 +114,9 @@ private fun goalQuestions(c: Concept, draft: GoalDraft, existing: Goal?, fromPla
             linked.firstOrNull()?.let { it.label + if (linked.size > 1) " 외 ${linked.size - 1}건" else "" },
             skip = { draft.plans.value = emptySet() }, action = "다음", holds = listOf(draft.plans)) { asking ->
             Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = 20.dp, vertical = 6.dp)) {
-                for (plan in choices) SwitchLine(plan.label, "${plan.kind.title} · 매월 ${bankWon(plan.amount)}", plan.id in draft.plans.value) {
-                    if (asking.enabled) draft.plans.value = if (it) draft.plans.value + plan.id else draft.plans.value - plan.id
+                for (plan in choices) PickLine(plan.label, "${plan.kind.title} · 매월 ${bankWon(plan.amount)}", plan.kind.icon,
+                    plan.id in draft.plans.value, asking.enabled) {
+                    draft.plans.value = if (it) draft.plans.value + plan.id else draft.plans.value - plan.id
                 }
             }
             Gap(12)
@@ -137,8 +138,8 @@ private fun goalQuestions(c: Concept, draft: GoalDraft, existing: Goal?, fromPla
 private fun Removal(c: Concept, draft: GoalDraft, existing: Goal) {
     var deleting by draft.deleting
     Gap(12)
-    TextAction("목표 삭제", danger = true) { if (!c.vm.saving) deleting = true }
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("목표를 삭제할까요?") },
+    TextAction("목표 삭제", danger = true, flush = true) { if (!c.vm.saving) deleting = true }
+    if (deleting && c.showing) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("목표를 삭제할까요?") },
         text = { Text("이 목표와 월별 진행 내역만 지워져요. 연결한 일정은 유지돼요.") },
         confirmButton = { TextAction("삭제", danger = true) {
             deleting = false

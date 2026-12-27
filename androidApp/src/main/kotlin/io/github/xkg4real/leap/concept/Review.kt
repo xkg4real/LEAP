@@ -220,8 +220,9 @@ internal fun FormScreen(c: Concept) {
 
     StepFlow(c, draft.steps, ::questions, Saving(if (editing) "수정 저장" else "기록 저장", { input().ready }) {
         val record = input().record(draft.id, draft.remind.value)
-        if (record != null && !c.vm.save(record) {
+        if (record != null && !c.vm.save(record) { undo ->
             c.saved(draft.id)
+            c.route.draft.chat?.invoke(record.card(), undo)
             c.feedback(if (editing) "확인 일정을 수정했어요." else "해지 신청을 기록했어요.")
         }) c.feedback("같은 서비스와 결제처에 같은 날짜로 남긴 해지 기록이 있어요.")
     }, reviewTitle(!editing, draft.steps), service.mark, service.name, channel.label, about = "${service.name} · ${channel.label}") {

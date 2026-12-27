@@ -18,14 +18,14 @@ private fun nameQuestion(ask: String, title: MutableState<String>, input: () -> 
             "가족 여행", input().problem, "24자 이내로 입력하세요. 실명과 계좌번호는 빼 주세요.")
     }
 
-/** 여럿을 고르는 질문. [items]는 식별자, 이름, 설명이다. */
-private fun linkQuestion(key: String, ask: String, name: String, items: List<Triple<String, String, String>>, chosen: MutableState<Set<String>>): Question {
-    val linked = items.filter { it.first in chosen.value }
-    return Question(key, ask, name, linked.firstOrNull()?.let { it.second + if (linked.size > 1) " 외 ${linked.size - 1}개" else "" },
+/** 여럿을 고르는 질문. [items]의 값은 기록의 식별자다. */
+private fun linkQuestion(key: String, ask: String, name: String, items: List<Choice<String>>, chosen: MutableState<Set<String>>): Question {
+    val linked = items.filter { it.value in chosen.value }
+    return Question(key, ask, name, linked.firstOrNull()?.let { it.label + if (linked.size > 1) " 외 ${linked.size - 1}개" else "" },
         skip = { chosen.value = emptySet() }, action = "다음", holds = listOf(chosen)) { asking ->
         Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = 20.dp, vertical = 6.dp)) {
-            for ((id, title, note) in items) SwitchLine(title, note, id in chosen.value) {
-                if (asking.enabled) chosen.value = if (it) chosen.value + id else chosen.value - id
+            for (item in items) PickLine(item.label, item.note.orEmpty(), item.icon.orEmpty(), item.value in chosen.value, asking.enabled) {
+                chosen.value = if (it) chosen.value + item.value else chosen.value - item.value
             }
         }
         Gap(12)
@@ -43,9 +43,9 @@ internal fun SpaceForm(c: Concept) {
 
     fun questions() = buildList {
         add(nameQuestion("공간에 이름을 붙여 주세요", draft.title, ::input))
-        if (s.goals.isNotEmpty()) add(linkQuestion("goals", "어떤 목표를 모아 볼까요?", "목표", s.goals.map { Triple(it.id, it.title, it.kind.label) }, draft.goals))
+        if (s.goals.isNotEmpty()) add(linkQuestion("goals", "어떤 목표를 모아 볼까요?", "목표", s.goals.map { Choice(it.id, it.title, it.kind.icon, it.kind.label) }, draft.goals))
         if (s.bankPlans.isNotEmpty()) add(linkQuestion("plans", "어떤 일정을 모아 볼까요?", "입출금 일정",
-            s.bankPlans.map { Triple(it.id, it.label, "${it.kind.title} · 매월 ${it.day}일 · ${bankWon(it.amount)}") }, draft.plans))
+            s.bankPlans.map { Choice(it.id, it.label, it.kind.icon, "${it.kind.title} · 매월 ${it.day}일 · ${bankWon(it.amount)}") }, draft.plans))
     }
 
     StepFlow(c, draft.steps, ::questions, Saving(if (old == null) "공간 만들기" else "공간 수정 저장", { input().ready }) {

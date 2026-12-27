@@ -25,6 +25,9 @@ internal class Turn(
     var state by mutableStateOf(CardState.WAITING)
     var problem by mutableStateOf<String?>(null)
     var undo by mutableStateOf<(((Boolean) -> Unit) -> Unit)?>(null)
+    /** 카드의 단추 대신 입력 화면에서 저장했으면 그때 저장한 내용. */
+    var entered by mutableStateOf<Card?>(null)
+    val cards get() = entered?.let(::listOf) ?: reply.cards
 }
 
 /**

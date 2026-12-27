@@ -87,15 +87,15 @@ internal fun StepFlow(
     }
 }
 
-/** 마지막으로 누른 때와 자리, 그때의 질문. */
-private class LastTap(var time: Long = 0, var at: Offset = Offset.Zero, var question: String? = null)
+/** 마지막으로 누른 때와 자리, 그때의 질문이나 화면. */
+internal class LastTap(var time: Long = 0, var at: Offset = Offset.Zero, var question: String? = null)
 
 /**
- * 급하게 두 번 누른 것을 한 번으로 센다. 첫 번째에 질문이 바뀌면, 두 번째는 같은 자리에 막 놓인 답이나 저장 단추를 누르게 된다.
+ * 급하게 두 번 누른 것을 한 번으로 센다. 첫 번째에 [question]이 바뀌면, 두 번째는 같은 자리에 막 놓인 답이나 저장 단추를 누르게 된다.
  * 다른 자리를 누르면 막지 않는다. 움직임이 끝나기 전에도 다음 답을 고를 수 있어야 한다.
  */
 @Composable
-private fun Modifier.ignoreSecondTap(last: LastTap, question: String): Modifier {
+internal fun Modifier.ignoreSecondTap(last: LastTap, question: String): Modifier {
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     return onPlaced { place[0] = it }.pointerInput(question) {
         awaitEachGesture {
@@ -220,7 +220,9 @@ private fun Review(
         if (missing != null && missing.key != known) steps.open = OpenAnswer(missing.key, missing.holds)
         known = missing?.key
     }
-    if (open != null) {
+    // 다른 화면이 위에 열리면 창은 바로 닫고, 돌아와 화면이 자리를 잡은 뒤에 고치던 것을 다시 연다.
+    val arrived = LocalMotion.current?.visibility?.transition?.run { currentState == targetState } ?: true
+    if (open != null && c.showing && arrived) {
         val question = list.find { it.key == open.key }
         if (question == null) SideEffect { steps.open = null } else key(open) { OneAnswer(c, steps, open, question, questions) }
     }

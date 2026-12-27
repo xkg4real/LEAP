@@ -190,6 +190,33 @@ class ChatUiTest {
         rule.onAllNodes(options).assertCountEquals(0)
     }
 
+    /** 저장하고 나면 말풍선이 "누르기 전에는 저장하지 않아요"라고 하지 않는다. */
+    @Test fun theBubbleStopsAskingOnceItIsSaved() {
+        ask(change)
+        await("기록하기를 누르기 전에는 저장하지 않아요")
+        tap("기록하기")
+        await("기록했어요")
+        rule.onNodeWithText("누르기 전에는", substring = true).assertDoesNotExist()
+    }
+
+    /** 처음 연 대화는 물어볼 것부터 보여 준다. 연결 설정은 그 아래고, 앱이 스스로 하는 점검은 말하지 않는다. */
+    @Test fun aNewChatStartsWithQuestionsNotSettings() {
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                AssistantScreen(emptyList(), LocalDate.of(2026, 12, 1).toEpochDay(), {}, {}, demo = false,
+                    samples = listOf(SampleCharge("trial", "시험구독", 9_900, 5, false, 0, CUSTOM_SERVICE)), onConnect = {},
+                    onRecord = { _, done -> done(Recorded.Done { }) })
+            }
+        }
+        rule.waitForIdle()
+        val starters = rule.onAllNodes(hasClickAction() and hasText("?", substring = true)).fetchSemanticsNodes().map { it.positionInRoot.y }
+        val connect = rule.onNodeWithText("실제 AI 연결").fetchSemanticsNode().positionInRoot.y
+        assertTrue("$starters $connect", starters.isNotEmpty() && starters.all { it < connect })
+        Thread.sleep(500)
+        rule.waitForIdle()
+        for (word in listOf("점검", "질문 처리")) rule.onNodeWithText(word, substring = true).assertDoesNotExist()
+    }
+
     @Test fun takingARecordBackLooksTheSameByButtonAndByWords() {
         val results = listOf(false, true).map { spoken ->
             save()
@@ -211,7 +238,8 @@ class ChatUiTest {
         assertEquals(2, undos)
         assertEquals(results[0], results[1])
         assertEquals("되돌렸어요", results[0].first.first())
-        assertEquals(listOf("되돌렸어요", "시험구독은 다시 9,900원이에요."), results[0].second)
+        // 되돌렸다는 말은 카드가 이미 한다. 답은 지금 얼마인지만 말한다.
+        assertEquals(listOf("시험구독은 다시 9,900원이에요."), results[0].second)
     }
 
     @Test fun aRecordThatCannotBeTakenBackStaysSavedAndSaysWhy() {

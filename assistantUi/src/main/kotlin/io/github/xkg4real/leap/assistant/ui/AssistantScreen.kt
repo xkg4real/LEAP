@@ -75,8 +75,8 @@ fun AssistantScreen(
     advice: List<Advice> = emptyList(),
     /** 확인받은 기록을 저장한다. 없으면 대화로 기록할 수 없다. */
     onRecord: ((List<Entry>, (Recorded) -> Unit) -> Unit)? = null,
-    /** 읽은 내용을 채운 입력 화면을 연다. */
-    onEdit: ((Entry) -> Unit)? = null,
+    /** 읽은 내용을 채운 입력 화면을 연다. 그 화면에서 저장하면 저장한 내용과 되돌리기를 돌려받아 카드에 남긴다. */
+    onEdit: ((Entry, saved: (Card, undo: ((Boolean) -> Unit) -> Unit) -> Unit) -> Unit)? = null,
     onGoal: () -> Unit = {},
     goalActionLabel: String = "목표 설정",
     onSavePlan: (() -> Unit)? = null,
@@ -161,11 +161,21 @@ fun AssistantScreen(
                 // 기다리는 사이 대화를 지웠으면 새 대화에 답을 붙이지 않는다.
                 if (conversation.generation == generation) {
                     conversation.topic = null
-                    conversation.add(Turn(spoken, undoneReply(turn.reply.cards, turn.problem), seen, null))
+                    // 카드에 "되돌렸어요"라고 적히므로 말풍선은 무엇이 어떻게 됐는지만 말한다.
+                    val reply = undoneReply(turn.cards, turn.problem)
+                    conversation.add(Turn(spoken, if (done) Reply(reply.detail, "") else reply, seen, null))
                 }
                 undoing.complete()
             }
             return undoing
+        }
+        /** 카드에서 연 입력 화면에서 저장했다. 말한 값이 아니라 저장한 값을 카드에 남긴다. */
+        fun typed(turn: Turn, card: Card, undo: ((Boolean) -> Unit) -> Unit) {
+            if (turn.state != CardState.WAITING) return
+            turn.typed = card
+            turn.undo = undo
+            turn.state = CardState.SAVED
+            if (history.lastOrNull() === turn) conversation.topic = Topic.Recorded
         }
         fun ask(raw: String, previous: Topic?) {
             val question = raw.trim()
@@ -297,7 +307,8 @@ fun AssistantScreen(
                 if (covered > 0) scroll.scrollTo(scroll.value + covered)
                 return@LaunchedEffect
             }
-            val overflow = (shownHeight + tailPadding - scroll.viewportSize).coerceAtLeast(0)
+            // 큰 글자에서는 말풍선과 카드가 한 화면을 넘는다. 저장한 카드는 말풍선보다 되돌리기가 보이게 끝을 맞춘다.
+            val overflow = if (!pending && last?.state == CardState.SAVED) 0 else (shownHeight + tailPadding - scroll.viewportSize).coerceAtLeast(0)
             scroll.scrollTo((scroll.maxValue - overflow).coerceAtLeast(0))
             rest.cause = cause
             rest.at = scroll.value
@@ -307,7 +318,7 @@ fun AssistantScreen(
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "뒤로" }) {
-                    Arrow(back = true)
+                    BackArrow()
                 }
                 Column(Modifier.weight(1f).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("LEAP AI", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
@@ -329,17 +340,13 @@ fun AssistantScreen(
                 val welcome = remember(engine, onRecord != null) { engine.welcome(writes = onRecord != null) }
                 Bubble(welcome.headline, Modifier.pushed(moves), detail = "대화는 저장하지 않아요. 앱을 닫으면 사라져요. 계좌번호나 카드번호는 입력하지 마세요.")
                 if (blank) {
-                    if (onConnect != null && input.isEmpty()) Pill("실제 AI 연결", open = true, onClick = onConnect)
                     Starters(welcome, "최근 어디서 결제했어?".takeIf { receipts.isNotEmpty() }, places, ::send) {
                         input = it
                         inputFocus.requestFocus()
                     }
-                    Caption(when (localCheck) {
-                        null -> "질문 처리 점검 중…"
-                        true -> "질문 처리 점검 완료 · " +
-                            if (router != null && router.reach.covers(demo)) "외부 AI는 보내기를 누를 때만 사용" else "외부 AI를 쓰지 않아요"
-                        false -> "질문 처리 점검 실패 · 금액을 직접 확인하세요"
-                    }, failed = localCheck == false)
+                    if (onConnect != null && input.isEmpty()) Pill("실제 AI 연결", open = true, onClick = onConnect)
+                    if (router != null && router.reach.covers(demo)) Caption("외부 AI는 보내기를 누를 때만 사용해요.")
+                    if (localCheck == false) Caption("앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요.", failed = true)
                 }
                 val lastSent = history.lastOrNull { it.question != null }
                 shown.forEach { place ->
@@ -368,7 +375,9 @@ fun AssistantScreen(
                                 else -> turn.reply.readAs?.let { "‘$it’로 읽었어요." }
                             }
                             if (heard != null) Caption(heard, Modifier.pushed(moves).padding(bottom = 8.dp).graphicsLayer { alpha = place.answer.part(0, ANSWER) })
-                            Speech(place, turn?.reply?.title, turn?.reply?.takeIf { it.plan == null }?.detail.orEmpty(), Modifier.pushed(moves, place.bubble),
+                            // 저장하거나 그만둔 뒤에는 "누르기 전에는 저장하지 않아요"가 아래 카드와 어긋난다.
+                            val asked = turn == null || turn.state == CardState.WAITING || turn.state == CardState.SAVING
+                            Speech(place, turn?.reply?.title, turn?.reply?.takeIf { asked && it.plan == null }?.detail.orEmpty(), Modifier.pushed(moves, place.bubble),
                                 note = if (asking == null) "보낸 문장의 뜻을 확인하고 있어요" else null, live = latest)
                             if (turn != null) Following(place.answer, Modifier.pushed(moves)) {
                                 val reply = turn.reply
@@ -383,7 +392,7 @@ fun AssistantScreen(
                                         turn.state = CardState.DECLINED
                                         if (latest) conversation.topic = null
                                     }, again = { ask(turn.question.orEmpty(), turn.previous) },
-                                    edit = reply.cards.singleOrNull()?.entry?.takeIf { it.editable }?.let { entry -> onEdit?.let { open -> { open(entry) } } })
+                                    edit = reply.cards.singleOrNull()?.entry?.takeIf { it.editable }?.let { entry -> onEdit?.let { open -> { open(entry) { card, undo -> typed(turn, card, undo) } } } })
                                 if (moved && reply.fromLedger) {
                                     Caption("이 답 뒤에 기록이 바뀌었어요.")
                                     if (latest) Pill("다시 물어보기", enabled = !pending && input.isEmpty(), onClick = again)

@@ -22,27 +22,33 @@ import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.entry.searchExpenseOptions
 
+/** 목록에서 고르지만 직접 적은 고정비로 저장하는 이름. 저장 형식과 결제처를 맞추는 규칙은 그대로다. */
+internal val HOUSING = listOf("월세", "관리비")
+
 /** 내고 있는 것을 고른다. 목록에 없으면 찾던 이름을 그대로 적는다. */
 @Composable
-internal fun ServicePicker(c: Concept, draft: ExpenseDraft, asking: Asking, pick: (service: String, typed: String) -> Unit) {
+internal fun ServicePicker(c: Concept, draft: ExpenseDraft, asking: Asking, pick: (service: String, typed: String, housing: Boolean) -> Unit) {
     var query by draft.query
     val typed = query.trim()
     val matches = searchExpenseOptions(typed)
-    Search(query, asking) { query = it.take(40) }
+    val housing = HOUSING.filter { typed in it }
+    val none = matches.isEmpty() && housing.isEmpty()
+    SearchField(query, "이름으로 찾기", "서비스 이름 검색", "service-search", asking.enabled) { query = it.take(40) }
     Gap(12)
-    if (matches.isEmpty()) {
+    if (none) {
         Hint("일치하는 항목이 없어요.")
         Gap(8)
     }
     Box(Modifier.stepSurface(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp)) {
-        LineItem(if (matches.isEmpty()) "‘$typed’ 직접 입력" else "직접 입력", "목록에 없는 항목", icon = "receipt") {
-            pick(CUSTOM_SERVICE, typed)
+        LineItem(if (none) "‘$typed’ 직접 입력" else "직접 입력", "목록에 없는 항목", icon = "receipt") {
+            pick(CUSTOM_SERVICE, typed, false)
             asking.done()
         }
     }
     for (fixed in listOf(false, true)) {
         val choices = matches.filter { it.fixed == fixed }
-        if (choices.isEmpty()) continue
+        val named = if (fixed) housing else emptyList()
+        if (choices.isEmpty() && named.isEmpty()) continue
         val mine = choices.associateWith { item -> c.state.expenses.filter { it.service == item.service } }
         Gap(24)
         Section(if (fixed) "고정비" else "구독")
@@ -59,23 +65,27 @@ internal fun ServicePicker(c: Concept, draft: ExpenseDraft, asking: Asking, pick
         ChoiceTiles(choices.filter { item -> mine.getValue(item).let { all -> all.isEmpty() || all.any { it.activeIn(c.state.currentMonth) } } }.map { item ->
             val count = mine.getValue(item).count { it.activeIn(c.state.currentMonth) }
             Choice(item.service, item.name, item.mark, if (count > 0) "${count}개 등록됨" else null)
-        }, draft.service.value, asking, columns = 3) { pick(it, "") }
+        } + named.map { name -> Choice(name, name, expenseMark(name), "등록됨".takeIf { c.state.expenses.any { it.title == name } }) },
+            draft.name.value.takeIf { draft.service.value == CUSTOM_SERVICE && it in HOUSING } ?: draft.service.value, asking, columns = 3) {
+            if (it in HOUSING) pick(CUSTOM_SERVICE, it, true) else pick(it, "", false)
+        }
     }
 }
 
+/** 둥근 찾기 칸. [spoken]은 화면 읽기가 말할 이름이다. */
 @Composable
-private fun Search(query: String, asking: Asking, change: (String) -> Unit) {
+internal fun SearchField(query: String, placeholder: String, spoken: String, tag: String, enabled: Boolean = true, change: (String) -> Unit) {
     val focus = LocalFocusManager.current
     val style = MaterialTheme.typography.bodyLarge
     CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
         BasicTextField(
-            query, change, Modifier.fillMaxWidth().testTag("service-search").semantics { contentDescription = "서비스 이름 검색" },
-            enabled = asking.enabled, singleLine = true, textStyle = style.copy(color = ink), cursorBrush = SolidColor(blue),
+            query, change, Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = spoken },
+            enabled = enabled, singleLine = true, textStyle = style.copy(color = ink), cursorBrush = SolidColor(blue),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         ) { editor ->
             Box(Modifier.stepSurface(RoundedCornerShape(18.dp)).fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 18.dp, vertical = 14.dp),
                 contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) Text("이름으로 찾기", Modifier.clearAndSetSemantics {}, color = muted, style = style)
+                if (query.isEmpty()) Text(placeholder, Modifier.clearAndSetSemantics {}, color = muted, style = style)
                 editor()
             }
         }

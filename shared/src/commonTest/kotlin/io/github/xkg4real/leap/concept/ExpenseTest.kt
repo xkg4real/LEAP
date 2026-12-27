@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.automation.PayeeCategory
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import kotlin.test.Test
@@ -37,6 +39,12 @@ class ExpenseTest {
         val end = Expense("claude", "Claude", 100, 31, every = 6, first = day("2026-08-31").toEpochDay())
         assertEquals(listOf("2027-02-28", "2027-08-31", "2028-02-29"),
             generateSequence(end.nextCharge(day("2026-09-01"))) { end.nextCharge(it.plusDays(1)) }.take(3).map { it.toString() }.toList())
+    }
+
+    /** 월세와 관리비 앞에 전구를 두지 않는다. 요금은 그대로 공과금 그림이다. */
+    @Test fun housingCostsShowAHouse() {
+        assertEquals(List(3) { PayeeCategory.HOME.mark }, listOf("월세", "우리집 월세", "아파트 관리비").map { Expense("x", it, 1, 1, service = CUSTOM_SERVICE).mark })
+        assertEquals(List(2) { PayeeCategory.UTILITY.mark }, listOf("전기요금", "도시가스").map { Expense("x", it, 1, 1, service = CUSTOM_SERVICE).mark })
     }
 
     @Test fun impossibleSchedulesAreRejected() {

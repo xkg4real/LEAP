@@ -109,6 +109,8 @@ internal class Steps(private val saved: Boolean = false, val handed: Boolean = f
     }
 
     fun answered(vararg keys: String) { passed = passed + keys }
+    /** 답한 것으로 두었던 질문을 다시 묻는다. */
+    fun ask(vararg keys: String) { passed = passed - keys.toSet() }
 
     fun goTo(question: Question) {
         trail = if (question.key in trail) trail.take(trail.indexOf(question.key) + 1) else trail + question.key

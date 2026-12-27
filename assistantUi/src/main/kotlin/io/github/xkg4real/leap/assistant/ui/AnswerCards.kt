@@ -42,7 +42,7 @@ internal fun RouteOffer(question: String, router: QuestionRouter, problem: Route
                 else -> "지금은 확인하지 못했어요. 인터넷 연결을 확인하고 다시 보내 주세요."
             },
             Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = colors.error)
-        if (problem != RouteResult.Limit) FilledTonalButton(onClick = {
+        if (problem != RouteResult.Limit) Button(onClick = {
             if (first) {
                 router.agree()
                 first = false

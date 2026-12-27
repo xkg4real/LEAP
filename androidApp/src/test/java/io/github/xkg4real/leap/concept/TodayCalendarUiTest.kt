@@ -157,11 +157,11 @@ class TodayCalendarUiTest {
 
     @Test fun everythingElseFollowsTheCalendarInOrder() {
         example(Scenario.DISCOVERY)
-        inOrder("이번 달 정기지출", "오늘은 나갈 돈이 없어요", "오늘 확인할 구독이\n2개 있어요", "LEAP의 제안", "새로 발견한 정기결제", "앞으로 나갈 돈")
+        inOrder("이번 달 정기지출", "오늘은 나갈 돈이 없어요", "해지한 구독 2개,\n정말 결제가 멈췄나요?", "LEAP의 제안", "새로 발견한 정기결제", "앞으로 나갈 돈")
         example(Scenario.TRIP)
         inOrder("이번 달 정기지출", "오늘은 나갈 돈이 없어요", "LEAP의 제안", "가족 여행", "월급과 정기이체", "앞으로 나갈 돈")
         example(Scenario.DETECTION)
-        inOrder("오늘은 나갈 돈이 없어요", "오늘 확인할 구독이\n1개 있어요", "LEAP의 제안", "결제 자동 감지", "앞으로 나갈 돈")
+        inOrder("오늘은 나갈 돈이 없어요", "해지한 구독 1개,\n정말 결제가 멈췄나요?", "LEAP의 제안", "결제 자동 감지", "앞으로 나갈 돈")
     }
 
     @Test fun todaysPaymentsAreListedWithoutAddingCurrencies() {
@@ -172,12 +172,34 @@ class TodayCalendarUiTest {
         exists("오늘 결제가 6건 있어요")
         exists("합계 15,000원 + USD 20.00")
         exists("지난 일정 0원 · 오늘부터 15,000원")
-        // 달력에서 보여 준 오늘 결제도 남은 일정에서 빼지 않는다.
-        exists("남은 결제 일정")
-        for (name in listOf("구독 0", "구독 4", "외국 서비스")) rule.onAllNodesWithText(name).assertCountEquals(2)
+        // 바로 위에서 보여 준 오늘 결제를 아래 목록에 한 번 더 적지 않는다.
+        rule.onNodeWithText("남은 결제 일정").assertDoesNotExist()
+        for (name in listOf("구독 0", "구독 4", "외국 서비스")) rule.onAllNodesWithText(name).assertCountEquals(1)
         exists("직접 등록한 일정이에요. 실제 결제 여부는 명세서에서 확인해 주세요.")
     }
 
+    /** 달력에서 고른 날에 등록하면 며칠인지 다시 묻지 않는다. 오늘이면 그대로 묻는다. */
+    @Test fun addingFromAPickedDateKeepsThatDate() {
+        val now = LocalDate.now()
+        val other = if (now.dayOfMonth == 14) 15 else 14
+        live(Ledger(emptyList(), listOf(expense("a", "구독", 1_000, other))))
+        click(day("${now.monthValue}월 ${other}일, 결제 1건, 1,000원"))
+        click(hasContentDescription("정기지출 추가"))
+        rule.press("디즈니+")
+        rule.answer("expenseAmount", "9900")
+        rule.press("매월")
+        exists("더 챙길 게 있나요?")
+        rule.press("건너뛰기")
+        rule.assertRow("결제일", "${other}일")
+        rule.save("지출 저장")
+        assertEquals(other, FollowUpStore.read(context).expenses.single { it.id != "a" }.day)
+        click(hasContentDescription("오늘로 돌아가기"))
+        click(hasContentDescription("정기지출 추가"))
+        rule.press("왓챠")
+        rule.answer("expenseAmount", "7900")
+        rule.press("매월")
+        exists("매월 며칠에 나가나요?")
+    }
     @Test fun aYearlyPaymentWaitsInItsOwnMonth() {
         val due = LocalDate.now().withDayOfMonth(1).plusMonths(2)
         live(Ledger(emptyList(), listOf(expense("year", "연간 구독", 120_000, 1).copy(every = 12, first = due.toEpochDay()))))

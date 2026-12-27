@@ -19,6 +19,7 @@ import io.github.xkg4real.leap.concept.bottomTab
 import io.github.xkg4real.leap.concept.fix
 import io.github.xkg4real.leap.concept.pickDate
 import io.github.xkg4real.leap.concept.pickDay
+import io.github.xkg4real.leap.concept.save
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.assertArrayEquals
@@ -172,7 +173,7 @@ class FollowUpUiTest {
         // A configuration change retains the ViewModel. Close the activity to force a disk read.
         rule.activityRule.scenario.close()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            await("오늘 확인할 구독이")
+            await("해지한 구독 1개,\n정말 결제가 멈췄나요?")
             rule.onNodeWithText("ChatGPT").assertExists()
             rule.onNodeWithText("넷플릭스").assertDoesNotExist()
             scenario.onActivity { activity ->
@@ -189,11 +190,57 @@ class FollowUpUiTest {
         }
     }
 
+    /** 오늘 화면이 확인하라고 한 기록을 알림 화면이 없다고 하지 않는다. */
+    @Test fun theBellScreenListsWhatTodayAsksAbout() {
+        saveDueToday(remind = false)
+        back()
+        await("해지한 구독 1개,\n정말 결제가 멈췄나요?")
+        rule.onNodeWithContentDescription("알림").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasText("ChatGPT") and hasClickAction()).assertExists()
+        rule.onNodeWithText("없어요", substring = true).assertDoesNotExist()
+    }
+
+    /** 내 구독의 파란 단추는 등록 하나다. 해지 방법은 목록 아래의 회색 단추로 찾는다. */
+    @Test fun mySubscriptionsOffersOneMainAction() {
+        tap("정기지출 추가")
+        tap("티빙")
+        rule.answer("expenseAmount", "9900")
+        tap("매월")
+        rule.pickDay(21)
+        tap("건너뛰기")
+        rule.save("지출 저장")
+        rule.tapTab("공간")
+        tap("구독")
+        // 목록을 내리지 않아도 아래에 보인다.
+        val add = rule.onNode(hasText("정기지출 추가") and hasClickAction()).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val find = rule.onNode(hasText("해지 방법 찾기") and hasClickAction()).getUnclippedBoundsInRoot()
+        assertTrue("$find $add", find.bottom <= add.top)
+        tap("해지 방법 찾기")
+        rule.onNodeWithText("해지 안내").assertExists()
+    }
+
+    /** 내 기록을 쓰는 중에는 본 적 없는 예시를 골라 둔 것처럼 보이지 않는다. */
+    @Test fun noExampleIsChosenBeforeYouPickOne() {
+        rule.tapTab("내 정보")
+        tap("체험 시나리오")
+        rule.onAllNodes(isSelected() and hasText("탐지", substring = true)).assertCountEquals(0)
+        rule.onNodeWithText("선택한 상황 체험하기").assertIsNotEnabled()
+        tap("일반 사용")
+        tap("선택한 상황 체험하기")
+        // 아직 시작한 적이 없으니 다시 시작하자고 하지 않는다.
+        rule.onNodeWithText("다시 시작할까요?").assertDoesNotExist()
+        rule.onNodeWithText("예시로 둘러볼까요?").assertExists()
+        tap("취소")
+        assertTrue(ledger().expenses.isEmpty())
+    }
+
     private fun enterDemo() {
         rule.tapTab("내 정보")
         tap("체험 시나리오")
+        tap("자동 탐지 후보")
         tap("선택한 상황 체험하기")
-        tap("다시 시작")
+        tap("둘러보기")
         await("새로 발견한 정기결제")
     }
 
@@ -216,7 +263,7 @@ class FollowUpUiTest {
         tap("추적하기")
         rule.tapTab("내 정보")
         tap("내 기록으로 돌아가기")
-        await("오늘 확인할 구독이")
+        await("해지한 구독 1개,\n정말 결제가 멈췄나요?")
         rule.onNodeWithText("새로 발견한 정기결제").assertDoesNotExist()
         rule.onNodeWithText("넷플릭스").assertDoesNotExist()
         assertArrayEquals(before, file.readBytes())
@@ -262,6 +309,9 @@ class FollowUpUiTest {
         tap("‘노션’ 직접 입력")
         rule.onNodeWithTag("expenseName").assertTextContains("노션")
         tap("다음")
+        // 목록에 없는 이름은 구독인지 고정비인지 물어본다.
+        rule.onNodeWithText("구독인가요, 고정비인가요?").assertExists()
+        tap("구독")
         tap("통화")
         tap("미국 달러")
         rule.answer("expenseAmount", "10.5")
@@ -365,8 +415,9 @@ class FollowUpUiTest {
         assertEquals(1, saved.count { it.id == "netflix" })
         assertTrue(saved.all { it.service == "netflix" })
         rule.onNodeWithContentDescription("30,500원").assertExists()
-        // 오늘 나갈 결제는 달력 아래와 남은 일정에 함께 나온다.
-        rule.onAllNodes(hasText("넷플릭스 · 부모님") and hasClickAction()).assertCountEquals(2).onFirst().performScrollTo().performClick()
+        // 오늘 나갈 결제는 달력 아래에 한 번만 나온다. 날짜가 없는 줄이라 계정 이름은 아래 줄에 적는다.
+        rule.onAllNodes(hasText("넷플릭스", substring = true) and hasText("부모님", substring = true) and hasClickAction())
+            .assertCountEquals(1).onFirst().performScrollTo().performClick()
         rule.waitForIdle()
         rule.fix("금액", "expenseAmount", "18000")
         tap("수정 저장")

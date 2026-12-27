@@ -99,5 +99,6 @@ internal fun glyph(name: String) = when (name) {
     "done" -> R.drawable.ic_done
     "check" -> R.drawable.ic_check
     "shield" -> R.drawable.ic_shield
+    "external" -> R.drawable.ic_external
     else -> R.drawable.ic_receipt
 }

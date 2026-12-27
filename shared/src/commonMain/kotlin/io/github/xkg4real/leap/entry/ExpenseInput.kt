@@ -7,6 +7,7 @@ import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.MAX_NAME
 import io.github.xkg4real.leap.concept.MAX_PRICE
 import io.github.xkg4real.leap.concept.cycleName
+import io.github.xkg4real.leap.concept.expenseMark
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.newId
@@ -50,7 +51,7 @@ class ExpenseInput(
     val sameService = !custom && others.any { it.service == service }
     val title = (if (custom) name.trim() else option?.name ?: existing?.name).orEmpty()
     /** 이름 앞에 보여 줄 그림. 항목을 고르기 전에는 아이콘을 쓴다. */
-    val mark = if (service.isEmpty()) "receipt" else payeeMark(title, existing?.merchant.orEmpty())
+    val mark = if (service.isEmpty()) "receipt" else expenseMark(title, existing?.merchant.orEmpty())
     private val tag = label.trim()
     val fullTitle = if (tag.isEmpty()) title else "$title · $tag"
     val nameProblem = when {

@@ -21,10 +21,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
@@ -45,15 +47,16 @@ import io.github.xkg4real.leap.entry.koreanAmount
 
 internal class Choice<T>(val value: T, val label: String, val icon: String? = null, val note: String? = null)
 
-/** 고르면 바로 넘어가는 타일. 그림이 없는 선택지는 낮은 타일로 놓는다. */
+/** 고르면 바로 넘어가는 타일. 그림이 없는 선택지는 낮은 타일로 놓는다. [guess]는 답하기 전에 미리 골라 둘 것이다. */
 @Composable
-internal fun <T> ChoiceTiles(options: List<Choice<T>>, selected: T?, asking: Asking, columns: Int = 2, onPick: (T) -> Unit) {
+internal fun <T> ChoiceTiles(options: List<Choice<T>>, selected: T?, asking: Asking, columns: Int = 2, guess: T? = null, onPick: (T) -> Unit) {
+    val chosen = if (asking.answered) selected else guess
     val across = if (compact) 1 else columns
     Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         options.chunked(across).forEachIndexed { row, group ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 group.forEachIndexed { column, option ->
-                    Tile(option, asking.answered && option.value == selected, small = columns > 2,
+                    Tile(option, chosen != null && option.value == chosen, small = columns > 2,
                         Modifier.weight(1f).fillMaxHeight().popIn(asking.lively, row * across + column), asking.enabled) {
                         onPick(option.value)
                         asking.done()
@@ -146,6 +149,52 @@ internal fun NameField(
     Under(problem, null, hint)
 }
 
+/** 질문 없이 다른 것과 함께 놓이는 밑줄 칸. 이름은 칸 위에 작게 적는다. */
+@Composable
+internal fun LineField(
+    value: String, onChange: (String) -> Unit, label: String, placeholder: String, tag: String, modifier: Modifier = Modifier,
+    problem: String? = null, shown: VisualTransformation = VisualTransformation.None, keyboard: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+) {
+    val focus = LocalFocusManager.current
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    Column(modifier) {
+        Note(label, Modifier.clearAndSetSemantics {})
+        Gap(8)
+        Editor(field, {
+            onChange(it.text)
+            field = it
+        }, MaterialTheme.typography.titleMedium, label, placeholder, tag, remember { Asking(true, true, true, false, FocusRequester()) { focus.clearFocus() } },
+            problem, shown, keyboard, Modifier.heightIn(min = 40.dp), underline = true)
+        if (problem != null) {
+            Gap(8)
+            Under(problem, null, null)
+        }
+    }
+}
+
+/** 적은 숫자에 쉼표와 "원"을 붙여 보여 준다. */
+internal val WON: VisualTransformation = AmountText("원")
+
+/** 비밀번호를 적는 한 줄. 가린 글자는 적은 사람만 단추를 눌러 볼 수 있다. */
+@Composable
+internal fun SecretField(value: String, onChange: (String) -> Unit, label: String, placeholder: String, tag: String, asking: Asking, problem: String?, hint: String?) {
+    var open by remember { mutableStateOf(false) }
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    Editor(field, {
+        if (it.text.length <= 100 && it.text.none(Char::isISOControl)) {
+            onChange(it.text)
+            field = it
+        }
+    }, MaterialTheme.typography.headlineSmall, label, placeholder, tag, asking, problem,
+        if (open) VisualTransformation.None else PasswordVisualTransformation(),
+        KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done), Modifier.heightIn(min = 52.dp), underline = true)
+    Gap(10)
+    Under(problem, null, hint)
+    if (value.isNotEmpty()) TextAction(if (open) "비밀번호 가리기" else "비밀번호 보기", flush = true) { open = !open }
+}
+
 @Composable
 private fun Editor(
     value: TextFieldValue, onChange: (TextFieldValue) -> Unit, style: TextStyle, label: String, placeholder: String, tag: String, asking: Asking,
@@ -206,6 +255,23 @@ internal fun SwitchLine(title: String, note: String, checked: Boolean, onChange:
         }
         Gap(12)
         Switch(checked, onCheckedChange = null)
+    }
+}
+
+/** 여럿을 고르는 목록의 한 줄. 고른 줄은 오른쪽에 파란 체크가 찬다. */
+@Composable
+internal fun PickLine(title: String, note: String, icon: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 68.dp).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Mark(icon, 42)
+        Gap(12)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = ink, style = MaterialTheme.typography.titleMedium.phrased())
+            Gap(2)
+            Hint(note)
+        }
+        Gap(12)
+        CheckMark(checked)
     }
 }
 

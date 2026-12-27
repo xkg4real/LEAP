@@ -13,8 +13,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.assistant.Card
+import io.github.xkg4real.leap.assistant.Entry
+import io.github.xkg4real.leap.assistant.Shelf
 import io.github.xkg4real.leap.automation.Currency
-import io.github.xkg4real.leap.automation.payeeMark
+import io.github.xkg4real.leap.automation.PayeeCategory
+import io.github.xkg4real.leap.automation.payeeCategory
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.entry.ExpenseInput
@@ -22,13 +26,17 @@ import java.util.UUID
 
 /** 따로 내지 않는 구독. 주기를 고르는 자리에서 함께 고른다. */
 private const val INCLUDED = 0
+/** 구독이라고 부르지 않는 지출. */
+private val BILLS = setOf(PayeeCategory.TELECOM, PayeeCategory.UTILITY, PayeeCategory.INSURANCE, PayeeCategory.FINANCE)
 
 @Composable
 internal fun ExpenseEntry(c: Concept) {
     val detected = c.route.page == Page.DETECTED_EXPENSE
-    val signal = if (detected) c.vm.signals.find { it.id == c.route.id } else null
+    val signals = c.kept(c.vm.signals)
+    val signal = if (detected) signals.find { it.id == c.route.id } else null
     val linked = c.state.expenses.find { it.id == if (detected) signal?.contractId else c.route.id }
-    val payment = signal?.payment ?: c.vm.payments.find { RECEIPT_ROUTE + it.id == c.route.id }
+    val payments = c.kept(c.vm.payments)
+    val payment = signal?.payment ?: payments.find { RECEIPT_ROUTE + it.id == c.route.id }
     val suggested = detected || payment != null
     if (payment == null && c.route.id.isNotEmpty() && linked == null) {
         Gap(20)
@@ -65,9 +73,12 @@ internal fun ExpenseEntry(c: Concept) {
     }) {
         val typed = form.input()
         val expense = typed.expense(UUID.randomUUID().toString(), draft.remind.value, if (resume) null else excluded, draft.merchant, draft.aliases.value)
-        if (expense != null) c.vm.saveExpense(expense) {
-            c.back()
-            if (resume) c.feedback("${typed.fullTitle} 일정을 다시 포함했어요.")
+        if (expense != null) c.vm.saveExpense(expense) { undo ->
+            c.finish("${typed.fullTitle} " + when {
+                resume -> "일정을 다시 포함했어요."
+                existing == null -> "지출을 저장했어요."
+                else -> "지출을 수정했어요."
+            }, undo, expense.card(existing))
         }
     }, reviewTitle(existing == null, draft.steps), form.mark(input), if (named) input.title.ifEmpty { "직접 입력" } else "$sort 등록", sort.takeIf { named },
         top = {
@@ -112,14 +123,17 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
     /** 저장하면 합계에 드는 일정인지. */
     val counted get() = excluded == null || excluded > c.state.currentMonth || resume
     /** 알림에서 찾은 결제는 이름을 바꿔도 저장한 뒤와 같은 그림이 나오게 가맹점 이름도 본다. */
-    fun mark(input: ExpenseInput) = if (input.custom) payeeMark(input.title, d.merchant) else input.mark
+    fun mark(input: ExpenseInput) = if (input.custom) expenseMark(input.title, d.merchant) else input.mark
     fun alarmed(input: ExpenseInput) = !c.state.demo && !input.bundled && counted
 
     fun list(alarmRow: @Composable () -> Unit) = buildList {
         val input = input()
         val alarm = alarmRow.takeIf { alarmed(input) }
         if (existing == null && !suggested) add(service(input))
-        if (input.custom) add(name(input))
+        if (input.custom) {
+            add(name(input))
+            add(sort(input))
+        }
         if (!input.bundled) add(amount(input))
         add(cycle(input))
         if (input.dated) add(date(input)) else if (!input.bundled) add(day())
@@ -133,21 +147,38 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
     }
 
     private fun service(input: ExpenseInput) = Question("service", "무엇을 내고 있나요?", "항목",
-        if (input.custom) "직접 입력" else input.title.ifEmpty { null }, mark(input),
-        ready = { d.service.value.isNotEmpty() }, holds = listOf(d.service, d.label, d.name)) { asking ->
-        ServicePicker(c, d, asking) { picked, typed ->
+        if (input.custom) d.name.value.takeIf { d.fixed.value && it in HOUSING } ?: "직접 입력" else input.title.ifEmpty { null }, mark(input),
+        ready = { d.service.value.isNotEmpty() }, holds = listOf(d.service, d.label, d.name, d.fixed)) { asking ->
+        ServicePicker(c, d, asking) { picked, typed, housing ->
             d.service.value = picked
             d.label.value = ""
-            if (picked == CUSTOM_SERVICE && typed.isNotEmpty()) d.name.value = typed
+            if (housing) {
+                // 이름과 분류를 이미 고른 셈이라 다시 묻지 않는다.
+                d.name.value = typed
+                d.fixed.value = true
+                d.steps.answered("name", "sort")
+            } else if (picked == CUSTOM_SERVICE) {
+                if (d.fixed.value && d.name.value in HOUSING) {
+                    d.name.value = ""
+                    d.fixed.value = false
+                    d.steps.ask("name", "sort")
+                }
+                if (typed.isNotEmpty()) d.name.value = typed
+            }
         }
     }
 
     private fun name(input: ExpenseInput) = Question("name", "이름이 무엇인가요?", "이름", input.title.ifEmpty { null },
-        ready = { input().run { title.isNotEmpty() && nameProblem == null } }, action = "다음", typing = true, holds = listOf(d.name, d.fixed)) { asking ->
+        ready = { input().run { title.isNotEmpty() && nameProblem == null } }, action = "다음", typing = true, holds = listOf(d.name)) { asking ->
         NameField(d.name.value, { d.name.value = it.take(40) }, "이름", "expenseName", asking, "동네 헬스장", input.nameProblem,
             "명세서에서 알아볼 수 있는 이름으로 적어 주세요.")
-        Gap(16)
-        SwitchLine("고정비로 분류", "월세나 관리비처럼 구독이 아닌 지출이면 켜세요.", d.fixed.value) { d.fixed.value = it }
+    }
+
+    /** 이름이 월세나 보험료처럼 읽히면 고정비를 먼저 골라 둔다. 합계와 해지 안내가 이 답에 따라 달라진다. */
+    private fun sort(input: ExpenseInput) = Question("sort", "구독인가요, 고정비인가요?", "구분", if (d.fixed.value) "고정비" else "구독",
+        holds = listOf(d.fixed)) { asking ->
+        ChoiceTiles(listOf(Choice(false, "구독", "subs", "필요 없으면 해지하는 것"), Choice(true, "고정비", "fixed", "월세나 보험료처럼 꼭 내는 것")),
+            d.fixed.value, asking, guess = true.takeIf { payeeCategory(input.title) in BILLS }) { d.fixed.value = it }
     }
 
     private fun amount(input: ExpenseInput): Question {
@@ -160,7 +191,7 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
                 input.amountProblem, if (currency == Currency.KRW) "한 번 결제할 때 나가는 금액을 적어 주세요." else "환율을 조회하지 않아요. 원화 합계와 나란히 표시해요.",
                 if (currency == Currency.KRW) reading(value) else null, decimal = currency.digits > 0)
             Gap(16)
-            Chips(currency.chips(d.amount), asking)
+            Chips(currency.chips(d.amount, if (d.fixed.value && d.name.value in HOUSING) 10 else 1), asking)
             Gap(8)
             Currencies(d, asking)
             // 글자만 있는 단추라 왼쪽 여백을 빼고 다른 줄과 맞춘다.
@@ -270,8 +301,9 @@ private fun Currencies(d: ExpenseDraft, asking: Asking) {
     }
 }
 
-private fun Currency.chips(amount: MutableState<String>): List<Chip> {
-    if (this == Currency.KRW) return plus(listOf(1_000, 5_000, 10_000), { amount.value }) { amount.value = it }
+/** 집에 드는 돈은 천 원씩 더해서 닿지 않는다. 원화는 [times]배씩 더한다. */
+private fun Currency.chips(amount: MutableState<String>, times: Long): List<Chip> {
+    if (this == Currency.KRW) return plus(listOf(1_000 * times, 5_000 * times, 10_000 * times), { amount.value }) { amount.value = it }
     return listOf(100L, 500L, 1_000L).map { size ->
         val shown = if (digits == 0) "$size" else "${size / 100}"
         Chip("+$shown", "$shown $label 더하기") { amount.value = plain((parse(amount.value) ?: 0) + size) }
@@ -297,8 +329,8 @@ private fun Payees(c: Concept, draft: ExpenseDraft, title: String) {
 private fun Removal(c: Concept, draft: ExpenseDraft, existing: Expense) {
     var deleting by draft.deleting
     Gap(18)
-    TextAction("지출 삭제", danger = true) { if (!c.vm.saving) deleting = true }
-    if (deleting) AlertDialog(
+    TextAction("지출 삭제", danger = true, flush = true) { if (!c.vm.saving) deleting = true }
+    if (deleting && c.showing) AlertDialog(
         onDismissRequest = { deleting = false },
         containerColor = paper,
         title = { Section("지출을 삭제할까요?") },
@@ -306,7 +338,10 @@ private fun Removal(c: Concept, draft: ExpenseDraft, existing: Expense) {
         confirmButton = {
             TextAction("삭제", danger = true) {
                 deleting = false
-                if (!c.vm.saving) c.vm.deleteExpense(existing.id) { c.back() }
+                if (!c.vm.saving) c.vm.deleteExpense(existing.id) { undo ->
+                    c.finish("${existing.title} 지출을 삭제했어요.", undo, Card(Entry.Remove(Shelf.CHARGE, existing.id), existing.title,
+                        listOf("지우기" to if (existing.included) existing.cycle else "${existing.cycle} ${existing.price}")))
+                }
             }
         },
         dismissButton = { TextAction("취소") { deleting = false } },

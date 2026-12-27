@@ -211,7 +211,17 @@ private fun MarkNames(marks: List<DayMark>) {
 private fun DayPlans(c: Concept, day: CalendarDay, pick: (LocalDate) -> Unit) {
     val state = c.state
     val today = LocalDate.ofEpochDay(state.today)
-    Section(day.title, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    if (state.demo) Section(day.title, spoken)
+    else Section(day.title, "추가", accessibilityLabel = "정기지출 추가", modifier = spoken) {
+        c.open(Page.EXPENSE) {
+            // 달력에서 다른 날을 골라 두었으면 그날을 결제일로 본다. 답한 줄에 보이므로 바로 고칠 수 있다.
+            if (!day.isToday) expense = ExpenseDraft("", null, null, state.today).apply {
+                this.day.value = "${day.date.dayOfMonth}"
+                steps.answered("day")
+            }
+        }
+    }
     if (day.payments.size > 1) Note("합계 ${day.payments.sums().text()}")
     if (day.count > 0) Gap(4)
     day.payments.forEach { item ->

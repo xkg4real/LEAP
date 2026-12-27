@@ -6,6 +6,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.AssetKind
+import io.github.xkg4real.leap.assistant.Card
+import io.github.xkg4real.leap.assistant.Entry
+import io.github.xkg4real.leap.assistant.Shelf
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.entry.HoldingInput
@@ -102,7 +105,9 @@ internal fun AssetForm(c: Concept) {
 
     StepFlow(c, draft.steps, ::questions, Saving(if (existing == null) "자산 저장" else "오늘 금액으로 저장", { input().ready }) {
         val item = input().holding(UUID.randomUUID().toString(), draft.remind.value, c.state.today)
-        if (item != null) c.vm.saveHolding(item) { c.back() }
+        if (item != null) c.vm.saveHolding(item) { undo ->
+            c.finish(if (existing == null) "${item.name}, 자산에 적었어요." else "${item.name} 금액을 저장했어요.", undo, item.card(existing))
+        }
     }, reviewTitle(existing == null, draft.steps), kind.icon, existing?.name ?: "${kind.label} 등록",
         existing?.let { "${date(it.checkedDay, c.state.today)}에 확인한 금액 ${bankWon(it.amount)}" },
         top = {
@@ -131,14 +136,16 @@ private fun Past(c: Concept, existing: Holding, draft: AssetDraft) {
         for ((month, _) in months) Note("${month.year}년 ${month.monthValue}월  ·  ${bankWon(existing.at(month)!!)}", Modifier.padding(vertical = 4.dp), ink)
     }
     Gap(12)
-    TextAction("자산 삭제", danger = true) { if (!c.vm.saving) deleting = true }
-    if (deleting) AlertDialog(
+    TextAction("자산 삭제", danger = true, flush = true) { if (!c.vm.saving) deleting = true }
+    if (deleting && c.showing) AlertDialog(
         onDismissRequest = { deleting = false }, containerColor = paper,
         title = { Section("${existing.name} 항목을 삭제할까요?") },
         text = { Note("지난 기록도 함께 지워져서 월별 금액이 다시 계산돼요. 통장을 해지했다면 삭제하지 말고 금액을 0원으로 저장하세요.") },
         confirmButton = { TextAction("삭제", danger = true) {
             deleting = false
-            c.vm.deleteHolding(existing.id) { c.back() }
+            c.vm.deleteHolding(existing.id) { undo ->
+                c.finish("${existing.name} 자산을 삭제했어요.", undo, Card(Entry.Remove(Shelf.ASSET, existing.name), existing.name, listOf("지우기" to bankWon(existing.amount))))
+            }
         } },
         dismissButton = { TextAction("취소") { deleting = false } },
     )

@@ -4,8 +4,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -59,7 +57,7 @@ private fun FirstHome(c: Concept) {
             if (roomy) CalendarMark(c.state.dayOfMonth)
         }
         Gap(12)
-        Note("목록에 없는 구독이나 같은 서비스의 다른 계정, 달러로 내는 구독도 등록할 수 있어요.")
+        Note("넷플릭스나 통신비 하나만 적어 보세요. 다음 결제일을 달력에서 알려드려요.")
         Gap(20)
         AddExpense(c)
     }
@@ -108,8 +106,10 @@ internal fun Home(c: Concept) {
         CandidatePanel(c)
         Gap(12)
     }
-    if (board.upcoming.isNotEmpty()) {
-        Schedule(c, if (state.demo) "앞으로 나갈 돈" else "남은 결제 일정", board.upcoming)
+    // 오늘 나갈 돈은 달력 카드가 이미 말한다.
+    val later = if (calendar) board.upcoming.filterNot { it.day == state.dayOfMonth } else board.upcoming
+    if (later.isNotEmpty()) {
+        Schedule(c, if (state.demo) "앞으로 나갈 돈" else "남은 결제 일정", later)
         Gap(12)
     } else if (state.thisMonth.isEmpty() && state.notThisMonth.isNotEmpty()) {
         Panel {
@@ -154,9 +154,9 @@ private fun UrgentRecords(c: Concept, board: TodayBoard, linked: Map<String?, Si
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(buildAnnotatedString {
-                    append("오늘 확인할 구독이\n")
+                    append("해지한 구독 ")
                     withStyle(SpanStyle(color = blue)) { append("${board.due.size}개") }
-                    append(" 있어요")
+                    append(",\n정말 결제가 멈췄나요?")
                 }, color = ink, style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.weight(1f).semantics { heading() })
                 if (mark && roomy) CalendarMark(c.state.dayOfMonth)
@@ -235,8 +235,10 @@ internal fun ExpenseRow(c: Concept, item: Expense, note: String? = null, dayMark
             !showDay -> if (item.fixed) "고정비" else "구독료"
             else -> item.status(LocalDate.ofEpochDay(c.state.today), c.state.demo)
         })
+        if (!showDay && item.label.isNotEmpty()) add(item.label)
     }.joinToString(" · ")
-    LineItem(item.title, caption, item.price, item.mark, leading = dayMarker) { c.openExpense(item) }
+    // 날짜가 붙은 줄은 좁아서 계정 이름까지 적으면 가운뎃점이 다음 줄 첫머리로 밀린다. 이름만 두고 계정은 아래 줄에 적는다.
+    LineItem(if (showDay) item.title else item.name, caption, item.price, item.mark, leading = dayMarker) { c.openExpense(item) }
 }
 
 /** An item that is not charged this month. The caption says why and when it is. */
@@ -539,22 +541,7 @@ internal fun Subscriptions(c: Concept) {
         }
     ) }
     PageTitle("내 구독")
-    val shape = RoundedCornerShape(26.dp)
-    val track = if (LocalGlass.current) Modifier.glassSurface(shape) else Modifier.background(line, shape)
-    FlowRow(Modifier.fillMaxWidth().selectableGroup().then(track).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Filter.entries.forEach {
-            val selected = filter == it
-            val fill by animateColorAsState(if (selected) paper else Color.Transparent, tween(160), label = "Filter")
-            val selection = if (LocalGlass.current && selected) Modifier.glassSelection(CircleShape)
-                else Modifier.background(fill)
-            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).then(selection)
-                .selectable(selected, role = Role.Tab) { filter = it }
-                .padding(horizontal = 6.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-                Text(it.label, style = MaterialTheme.typography.titleSmall, color = if (selected) blue else muted)
-            }
-        }
-    }
+    PillTabs(Filter.entries.map { it to it.label }, filter) { filter = it }
     Gap(12)
     AnimatedContent(filter, transitionSpec = {
         fadeIn(tween(160)) togetherWith fadeOut(tween(100))
@@ -598,15 +585,14 @@ internal fun Subscriptions(c: Concept) {
             }
         }
     }
+    // 큰 파란 단추는 한 화면에 하나만 두고, 가장 자주 하는 등록에 준다. 예시에는 등록이 없다.
     if (!state.demo) {
         Gap(16)
-        AddExpense(c)
+        Secondary("해지 방법 찾기") { c.open(Page.SERVICES) }
     }
     Gap(28)
     FixedAction {
-        // 등록한 기록이 없으면 등록이 먼저다. 큰 파란 버튼은 한 화면에 하나만 둔다.
-        if (!state.demo && state.expenses.isEmpty() && state.records.isEmpty()) Secondary("해지 방법 찾기") { c.open(Page.SERVICES) }
-        else Primary("해지 방법 찾기") { c.open(Page.SERVICES) }
+        if (state.demo) Primary("해지 방법 찾기") { c.open(Page.SERVICES) } else AddExpense(c)
     }
 }
 

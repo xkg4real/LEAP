@@ -81,15 +81,30 @@ internal fun LockedText(text: String, locked: Boolean) {
 }
 
 @Composable
-internal fun Arrow(back: Boolean = false) {
-    val color = if (back) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(if (back) 25.dp else 18.dp)) {
+internal fun Arrow() {
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(18.dp)) {
         val d = size.width * .21f
-        val x = if (back) d else -d
         drawPath(Path().apply {
-            moveTo(center.x + x / 2, center.y - d)
-            lineTo(center.x - x / 2, center.y)
-            lineTo(center.x + x / 2, center.y + d)
+            moveTo(center.x - d / 2, center.y - d)
+            lineTo(center.x + d / 2, center.y)
+            lineTo(center.x - d / 2, center.y + d)
         }, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+/** 앱의 다른 화면에서 쓰는 뒤로 가기(ic_back)와 같은 화살표. */
+@Composable
+internal fun BackArrow() {
+    val color = MaterialTheme.colorScheme.onSurface
+    Canvas(Modifier.size(22.dp)) {
+        val unit = size.width / 24f
+        drawPath(Path().apply {
+            moveTo(12 * unit, 19 * unit)
+            lineTo(5 * unit, 12 * unit)
+            lineTo(12 * unit, 5 * unit)
+            moveTo(19 * unit, 12 * unit)
+            lineTo(5 * unit, 12 * unit)
+        }, color, style = Stroke(1.8f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }

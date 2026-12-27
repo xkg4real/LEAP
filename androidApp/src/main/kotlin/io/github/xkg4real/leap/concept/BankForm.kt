@@ -5,6 +5,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import io.github.xkg4real.leap.assistant.Card
+import io.github.xkg4real.leap.assistant.Entry
+import io.github.xkg4real.leap.assistant.Shelf
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
@@ -22,12 +25,13 @@ private val BankKind.question get() = when (this) {
 internal fun BankForm(c: Concept) {
     val id = c.route.id
     val preset = BankKind.entries.find { id == "new:${it.name}" }
-    val match = c.vm.bankRows.find { id == "match:${it.event.id}" }
+    val rows = c.kept(c.vm.bankRows)
+    val match = rows.find { id == "match:${it.event.id}" }
     val retained = c.route.draft.bank
     // A refreshed notification must never redirect edits to a different plan.
     val existing = if (match != null) match.similar?.takeIf { retained == null || it.id == retained.planId }
         else c.state.bankPlans.find { id == "plan:${it.id}" }
-    val row = c.vm.bankRows.find { id == "event:${it.event.id}" }
+    val row = rows.find { id == "event:${it.event.id}" }
     val event = row?.event
     if (id.isNotEmpty() && preset == null && existing == null && (event == null || row.linked != null)) {
         Gap(18)
@@ -85,7 +89,9 @@ internal fun BankForm(c: Concept) {
     StepFlow(c, draft.steps, ::questions, Saving(if (existing == null) "일정 저장" else "수정 저장", { input().ready }) {
         val plan = input().plan(existing?.id ?: UUID.randomUUID().toString(), draft.remind.value, existing?.eventId ?: event?.id,
             draft.checkedMonth.value.takeIf { it == month })
-        if (plan != null) c.vm.saveBankPlan(plan) { c.back() }
+        if (plan != null) c.vm.saveBankPlan(plan) { undo ->
+            c.finish(if (existing == null) "${plan.label} 일정을 저장했어요." else "${plan.label} 일정을 수정했어요.", undo, plan.card(existing))
+        }
     }, if (match != null) "이 일정의 거래인가요?" else reviewTitle(existing == null, draft.steps),
         draft.kind.value.icon, existing?.label ?: "${draft.kind.value.title} 등록",
         top = {
@@ -130,15 +136,18 @@ private fun Match(c: Concept, item: BankEvent, plan: BankPlan) {
 private fun Removal(c: Concept, draft: BankDraft, existing: BankPlan, linked: Boolean) {
     var deleting by draft.deleting
     Gap(12)
-    TextAction("일정 삭제", danger = true) { if (!c.vm.saving) deleting = true }
-    if (deleting) AlertDialog(
+    TextAction("일정 삭제", danger = true, flush = true) { if (!c.vm.saving) deleting = true }
+    if (deleting && c.showing) AlertDialog(
         onDismissRequest = { deleting = false },
         title = { Text("매월 일정을 삭제할까요?") },
         text = { Text(if (linked) "일정과 알림 예약을 삭제하고 연결한 목표의 이번 달 납입액을 다시 계산해요. 지난달까지의 기록과 실제 자동이체는 그대로예요."
             else "일정과 알림 예약만 삭제해요. 실제 자동이체와 감지한 입출금 내역은 그대로예요.") },
         confirmButton = { TextAction("삭제", danger = true) {
             deleting = false
-            c.vm.deleteBankPlan(existing.id) { c.back() }
+            c.vm.deleteBankPlan(existing.id) { undo ->
+                c.finish("${existing.label} 일정을 삭제했어요.", undo, Card(Entry.Remove(Shelf.PLAN, existing.id), existing.label,
+                    listOf("지우기" to "매월 ${existing.day}일 ${bankWon(existing.amount)}")))
+            }
         } },
         dismissButton = { TextAction("취소") { deleting = false } },
     )

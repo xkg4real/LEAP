@@ -12,7 +12,7 @@
 - **LEAP의 제안** 월급 전에 현금이 모자랄 때, 7일 안에 결제가 몰릴 때, 지난달보다 많이 썼을 때, 구독이 겹칠 때도 알려 주고 급한 순서로 보여 줍니다. [고르는 기준](docs/assistant.md#leap의-제안)
 - **화면 경계** 시계 줄과 제스처 줄의 배경색이 본문과 달라 보이던 경계를 없앴습니다.
 - **글자판** 글자판이 떠 있는 동안 아래 탭을 감춰 대화가 더 많이 보입니다.
-- **AI Lab에서 말로 기록하기** 금액과 날짜를 “월급 [금액1] 매달 [날짜1]”처럼 가린 문장만 실제 AI에 보내고, 값은 휴대폰이 채웁니다. 체험판에는 없습니다. [방법과 채점 결과](docs/ai-gate.md#말로-기록하기를-맡기기-ai-lab)
+- **실제 AI로 말로 기록하기** 금액과 날짜를 “월급 [금액1] 매달 [날짜1]”처럼 가린 문장만 실제 AI에 보내고, 값은 휴대폰이 채웁니다. 0.10.0에서는 시험용 앱에 따로 있었고, 이제 체험판에서 [본인 키를 연결해](docs/real-ai.md) 씁니다. [방법과 채점 결과](docs/ai-gate.md#말로-기록하기를-맡기기)
 
 <p>
   <img src="docs/screens-0100/record.png" alt="넷플릭스 17,000원 매달 5일이라는 말을 정리한 기록 확인 카드" width="31%">
@@ -96,8 +96,8 @@
 
 LEAP 체험판의 기능은 0.9.4와 같습니다. 이번에는 실제 AI를 시험할 수 있게 하고 1.0 개발을 마쳤습니다.
 
-- **AI Lab에서 실제 AI 시험** 본인의 OpenAI 또는 Anthropic 키만 있으면 휴대폰에서 바로 시험합니다. LEAP이 모르는 문장을 AI가 해석하고 금액은 휴대폰이 예시 내역으로 계산합니다. 가상 질문 197개로 정확도와 비용도 잴 수 있습니다. [시험 방법](server/README.md)
-- **보낸 문장 확인** 외부 AI에 보낸 문장을 휴대폰에 암호화해 기록하고, 앱에서 보고 지웁니다. 기록하지 못하면 보내지 않습니다. AI Lab과 1.0에만 있습니다.
+- **실제 AI 시험** 본인의 OpenAI 또는 Anthropic 키만 있으면 휴대폰에서 바로 시험합니다. LEAP이 모르는 문장을 AI가 해석하고 금액은 휴대폰이 예시 내역으로 계산합니다. 가상 질문 197개로 정확도와 비용도 잴 수 있습니다. 이때는 시험용 앱(AI Lab)이 따로 있었습니다. [지금 시험하는 방법](docs/real-ai.md)
+- **보낸 문장 확인** 외부 AI에 보낸 문장을 휴대폰에 암호화해 기록하고, 앱에서 보고 지웁니다. 기록하지 못하면 보내지 않습니다.
 - **1.0 앱과 서버** 인터넷 권한이 있는 별도 앱, 정상 앱 확인, 서버 배포 파일과 1.0 처리방침 초안을 만들었습니다. [남은 출시 조건](docs/ai-gate.md#출시-조건)을 갖출 때까지 배포하지 않습니다.
 
 <p>
@@ -189,16 +189,18 @@ Android 15 모의 환경에서 합성 데이터로 확인한 화면입니다. [�
 
 ## 어떤 APK를 설치할까요?
 
-| 구분 | LEAP 체험판 (Preview) | LEAP AI Lab |
-|---|---|---|
-| 용도 | 내 일정과 금융 알림 관리 | 합성 데이터로 Mistral 5 Flash 또는 Small 4 연동 시험 |
-| 인터넷 권한 | 없음 | 있음. 선택한 시험에 한해 Mistral HTTPS 또는 개발 PC의 루프백 주소 사용 |
-| 금융 앱 알림 접근 서비스 | 사용자 선택으로 활성화 | 빌드에서 제외 |
-| 데이터 | 0.8.1과 같은 앱 ID, 같은 서명일 때 덮어 설치 가능 | 별도 앱 ID로 설치, Preview의 내역에 접근하지 않음 |
+**LEAP 체험판(Preview) 하나만 설치합니다.** 내 기록 관리와 실제 AI 시험을 한 앱에서 합니다.
 
-**LEAP AI**의 질문 분류와 계산은 두 앱 모두 기기에서 처리합니다. 휴대폰이나 태블릿 하나로 동작하고 대화 시작 화면에서 합성 질문을 이용한 자체 점검 결과를 확인할 수 있습니다.
+| 구분 | LEAP 체험판 |
+|---|---|
+| 용도 | 일정과 금융 알림 관리, 원하면 본인 키로 실제 AI 시험 |
+| 인터넷 권한 | 있음. 본인 API 키를 넣은 뒤에만 쓰고, OpenAI와 Anthropic 말고는 연결하지 못하게 막음 |
+| 금융 앱 알림 접근 | 사용자가 켤 때만 |
+| 덮어 설치 | 서명이 같으면 기존 기록이 그대로 남음 |
 
-AI Lab의 **내 정보 → AI 모델 체험**에서 본인의 시험용 키로 실제 AI를 시험할 수 있습니다. 직접 누른 문장과 가상 질문만 보내며 금액과 날짜의 실제 값, 저장한 기록은 보내지 않습니다. [키와 비용 안내](server/README.md)를 먼저 확인하세요. PC와 USB는 별도의 개발 서버 시험에만 필요합니다.
+질문 분류와 계산은 휴대폰에서 합니다. LEAP이 못 알아들은 말만 보낼 문장을 보여 주고, **이 문장 보내기**를 누를 때마다 한 번 보냅니다. 금액과 날짜는 번호로 가리고 결제 알림과 저장한 기록은 보내지 않습니다. [키를 연결하고 시험하는 방법](docs/real-ai.md)
+
+따로 설치하던 **LEAP AI Lab은 더 만들지 않습니다.** 이미 설치했다면 지워도 됩니다. 체험판의 기록에는 영향이 없습니다.
 
 ## 시작하기
 
@@ -225,7 +227,7 @@ Android 8.0 이상에서 사용자용 **Preview APK 하나**만 설치하면 됩
 
 Preview는 금융 계정에 연결하거나 문자 메시지를 읽지 않습니다. 목표와 월별 확인액, 입출금 일정, 정기지출과 해지 기록, 감지 내역을 기기에 암호화해 저장합니다. 금융 알림 원문은 저장하지 않습니다. [감지 내역의 보관 기간과 삭제 방법](docs/detection.md)을 확인하세요.
 
-Preview와 Debug에는 인터넷 권한이 없습니다. 사용자가 공식 링크를 누르면 외부 브라우저나 해당 서비스의 앱이 열립니다. 해지와 환불은 사용자가 결제처에 직접 신청합니다.
+스토어용 앱과 디버그 앱에는 인터넷 권한이 없습니다. 체험판의 인터넷 권한은 **내 정보 → 실제 AI 연결**에만 씁니다. 본인 키를 넣고 문장마다 **이 문장 보내기**를 눌러야 그 문장 하나가 나가고, 결제 알림과 저장한 기록은 보내지 않습니다. [무엇이 나가는지](docs/real-ai.md#무엇이-나가나요) 사용자가 공식 링크를 누르면 외부 브라우저나 해당 서비스의 앱이 열립니다. 해지와 환불은 사용자가 결제처에 직접 신청합니다.
 
 ## 폴더
 
@@ -237,8 +239,8 @@ Preview와 Debug에는 인터넷 권한이 없습니다. 사용자가 공식 링
 | `androidApp/src/debug/` | 개발자용 알림 수집 시험 |
 | `assistantUi/` | AI에게 묻기의 안드로이드 화면. 답변은 `shared`가 만듦 |
 | `shared/` | 안드로이드와 아이폰이 함께 쓰는 Kotlin Multiplatform 공용 코어. 결제·입출금 알림 해석과 검토 후보 선별, 해지 확인, 질문 분류와 답변, 목표·자산·결제 주기 계산, 기록의 형식과 입력 검사 |
-| `androidApp/src/lab/` | AI Lab 전용 화면. 본인 키로 실제 AI를 시험하는 클라이언트 |
-| `server/` | 로컬 FastAPI 서버, 합성 데이터와 교체 가능한 안내 선택기 |
+| `androidApp/src/preview/` | 체험판에만 있는 [실제 AI 연결](docs/real-ai.md). 본인 키로 AI 회사 두 곳에 문장을 보내는 코드 |
+| [`server/`](server/README.md) | 예전에 USB로 시험하던 개발 PC 서버. 지금 앱에는 이 서버를 쓰는 화면이 없음 |
 | [`ml/`](ml/README.md) | 0.9.0용 한국 금융 합성 데이터 생성기와 검증 도구. 학습용 3,400건, 검증용 544건, 평가용 1,020건. 외부 모델 4종의 [질문 해석 비교 도구](ml/README.md#외부-모델-비교) 포함 |
 | [`web/`](web/README.md) | 공개용 처리방침 페이지와 스토어 이미지 생성기 |
 | [`iosApp/`](iosApp/README.md) | 아이폰 앱. 안드로이드와 같은 탭 다섯 개. 결제 알림 읽기는 아직 없고 배포하지 않음 |
@@ -248,9 +250,9 @@ Preview와 Debug에는 인터넷 권한이 없습니다. 사용자가 공식 링
 JDK 17 이상과 Android SDK 37이 필요합니다. 윈도우에서는 `./gradlew` 대신 `gradlew.bat`을 씁니다.
 
 ```sh
-./gradlew :androidApp:assemblePreview :androidApp:assembleLab
+./gradlew :androidApp:assemblePreview
 ./gradlew :shared:jvmTest :assistantUi:testDebugUnitTest :androidApp:testDebugUnitTest
-./gradlew :androidApp:testLabUnitTest --tests 'io.github.xkg4real.leap.lab.*'
+./gradlew :androidApp:testPreviewUnitTest --tests 'io.github.xkg4real.leap.ownkey.*'
 ./gradlew :androidApp:testOnlineUnitTest --tests 'io.github.xkg4real.leap.online.*'
 python3 -m unittest discover -s ml -v
 python3 -m unittest discover -s web -v
@@ -258,7 +260,7 @@ python3 ml/generate.py
 python3 ml/generate.py --check
 ```
 
-사용자용 APK는 `androidApp/build/outputs/apk/preview/androidApp-preview.apk`입니다. AI Lab은 `androidApp/build/outputs/apk/lab/androidApp-lab.apk`입니다. [개발 PC 서버 시험](server/README.md)에만 Python 3.11 이상이 필요합니다.
+사용자용 APK는 `androidApp/build/outputs/apk/preview/androidApp-preview.apk`입니다. Python 도구에는 Python 3.11 이상이 필요합니다.
 
 개발자용 [알림 수집 시험](docs/collect-test.md)이 필요하면 `./gradlew :androidApp:assembleDebug`로 빌드하고 **내 정보 → 수집 시험**을 엽니다. 디버그 앱은 별도 식별자로 설치되며 사용자용 앱의 기록을 공유하지 않습니다.
 
@@ -291,7 +293,7 @@ python3 ml/generate.py --check
 
 스토어용 앱의 업로드 키는 저장소와 CI에 두지 않습니다. [올리는 방법](docs/release.md)
 
-Preview, AI Lab과 디버그 빌드에는 시험용 키를 사용합니다. GitHub Actions는 저장소 비밀 값 `LEAP_DEBUG_KEYSTORE_BASE64`가 있으면 해당 키를 사용하고, 없으면 러너의 기본 키를 사용합니다. 서명이 다르면 기존 앱을 삭제하지 말고 기존 키로 서명한 APK를 사용하세요. 키 파일은 저장소에 올리지 않습니다.
+Preview와 디버그 빌드에는 시험용 키를 사용합니다. GitHub Actions는 저장소 비밀 값 `LEAP_DEBUG_KEYSTORE_BASE64`가 있으면 해당 키를 사용하고, 없으면 러너의 기본 키를 사용합니다. 서명이 다르면 기존 앱을 삭제하지 말고 기존 키로 서명한 APK를 사용하세요. 키 파일은 저장소에 올리지 않습니다.
 
 ## 설계 기록
 

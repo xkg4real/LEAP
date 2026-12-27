@@ -46,7 +46,7 @@ import org.robolectric.annotation.GraphicsMode
 class PageMotionTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private fun left(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.left
+    private fun left(text: String) = rule.onNodeWithText(text, substring = true).fetchSemanticsNode().boundsInRoot.left
 
     private fun still() =
         Settings.Global.putFloat(rule.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
@@ -90,20 +90,20 @@ class PageMotionTest {
 
     @Test fun detailComesFromTheRightAndTheTabBarLeaves() {
         rule.tapTab("내 정보")
-        val row = rule.onNode(hasText("데이터 관리", substring = true) and hasClickAction()).performScrollTo()
+        val row = rule.onNode(hasText("활동 기록") and hasClickAction()).performScrollTo()
         val before = left("내 정보와 설정")
         rule.mainClock.autoAdvance = false
         row.performClick()
         rule.mainClock.advanceTimeBy(80)
-        val early = left("저장한 내용")
+        val early = left("아직 활동이 없어요")
         // 아래 메뉴는 보이기만 하고 누르거나 읽을 수 없다.
         rule.onNode(bottomTab("오늘")).assertDoesNotExist()
         rule.mainClock.advanceTimeBy(1_000)
-        assertTrue(early > left("저장한 내용"))
+        assertTrue(early > left("아직 활동이 없어요"))
         rule.onNodeWithContentDescription("뒤로").performClick()
         rule.mainClock.advanceTimeBy(1_000)
         rule.onNode(bottomTab("내 정보")).assertIsSelected()
-        rule.onNodeWithText("데이터 관리", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("활동 기록").assertIsDisplayed()
         assertEquals(before, left("내 정보와 설정"))
     }
 
@@ -131,14 +131,14 @@ class PageMotionTest {
             rule.activity.onBackPressedDispatcher.act(BackEventCompat(10f, 400f, pulled, BackEventCompat.EDGE_LEFT))
         }
         rule.tapTab("내 정보")
-        rule.onNode(hasText("데이터 관리", substring = true) and hasClickAction()).performScrollTo()
+        rule.onNode(hasText("활동 기록") and hasClickAction()).performScrollTo()
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(1_000)
         // 막대에는 누른 자국이 실제 시간으로 남으므로 그 위까지만 견준다.
         val whole = rule.onRoot().fetchSemanticsNode().size.height
         val list = picture(whole - 200)
-        rule.onNode(hasText("데이터 관리", substring = true) and hasClickAction()).performClick()
+        rule.onNode(hasText("활동 기록") and hasClickAction()).performClick()
         rule.mainClock.advanceTimeBy(2_000)
         val detail = picture()
         swipe({ dispatchOnBackStarted(it) }, 0f)
@@ -324,7 +324,7 @@ class StillPageTest {
         inPlace("처음 여는 메뉴") { rule.onNode(bottomTab("공간")).performClick() }
         inPlace("돌아온 메뉴") { rule.onNode(bottomTab("오늘")).performClick() }
         inPlace("내 정보") { rule.onNode(bottomTab("내 정보")).performClick() }
-        inPlace("상세") { rule.onNode(hasText("결제 자동 감지") and hasClickAction()).performClick() }
+        inPlace("상세") { rule.onNode(hasText("활동 기록") and hasClickAction()).performClick() }
         inPlace("뒤로") { rule.onNodeWithContentDescription("뒤로").performClick() }
     }
 }

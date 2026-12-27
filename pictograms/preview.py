@@ -6,7 +6,8 @@ import json, pathlib, sys
 
 HERE = pathlib.Path(__file__).parent
 FONT = HERE.parent / "androidApp/src/main/res/font/pretendard.ttf"
-NAMES = json.loads((HERE / "categories.json").read_text(encoding="utf-8"))
+PAYEES = json.loads((HERE / "categories.json").read_text(encoding="utf-8"))
+KINDS = json.loads((HERE / "kinds.json").read_text(encoding="utf-8"))
 LOGOS = json.loads((HERE / "logos.json").read_text(encoding="utf-8"))
 # Design.kt의 색: 글자, 보조 글자, 카드, 선, 바탕, 강조
 THEMES = {
@@ -56,9 +57,12 @@ def main(folder):
     out = pathlib.Path(folder)
     out.mkdir(parents=True, exist_ok=True)
     (out / "themes.html").write_text(page("".join(section(t, t, ROWS) for t in THEMES) + section("라이트, 큰 글자", "라이트", ROWS[:6], big=True)), encoding="utf-8")
-    tiles = "".join(f'<figure>{mark(k)}<figcaption>{v["name"]}</figcaption></figure>' for k, v in NAMES.items())
-    (out / "all.html").write_text(page(f"<main>{tiles}</main>", "main{display:grid;grid-template-columns:repeat(7,1fr);gap:26px 14px;padding:34px;width:1000px;color:#191F28}"
-                                       "figure{text-align:center}figure .mark{width:92px;height:92px;margin:0 auto 9px}figcaption{font-size:14px;font-weight:600}"), encoding="utf-8")
+    grid = lambda title, names, prefix="": f"<h1>{title}</h1><main>" + "".join(
+        f'<figure>{mark(prefix + k)}<figcaption>{v["name"]}</figcaption></figure>' for k, v in names.items()) + "</main>"
+    (out / "all.html").write_text(page(grid("결제처", PAYEES) + grid("앱이 정한 종류와 메뉴", KINDS, "kind-"),
+                                       "body{display:block;width:1000px;padding:34px;color:#191F28}h1{font-size:20px;font-weight:700;margin:0 0 22px 8px}"
+                                       "main{display:grid;grid-template-columns:repeat(8,1fr);gap:24px 12px}main+h1{margin-top:44px}"
+                                       "figure{text-align:center}figure .mark{width:84px;height:84px;margin:0 auto 9px}figcaption{font-size:14px;font-weight:600}"), encoding="utf-8")
 
 
 if __name__ == "__main__":

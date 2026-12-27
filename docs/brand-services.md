@@ -17,7 +17,9 @@
 
 | 회사 | 허락 근거 | 확인일 | 조건 |
 |---|---|---|---|
-| 없음 | | | |
+| Figma | “You may use the Figma marks to identify Figma or its products so long as you are truthful, fair, and not misleading”([사용 규정](https://www.figma.com/using-the-figma-brand/), [Brand Book](https://static.figma.com/uploads/6645755656177435f83e10b48d9947645b55a033)) | 2026-12-27 | 컬러 아이콘은 흰색이나 검은색 바탕에만 둔다. 색과 모양을 바꾸지 않고 여백을 넉넉히 둔다. LEAP의 표지가 더 크고 눈에 띄어야 하며 제휴로 보이면 안 된다. 회사가 허락을 거둘 수 있다. |
+
+Figma 로고 원본은 [`pictograms/logos/figma.svg`](../pictograms/logos/figma.svg)에 있고 **아직 앱에는 넣지 않았다.**
 
 아이콘 모음(Simple Icons, LobeHub 등)의 라이선스는 그림 파일의 저작권에 관한 것이며 상표 사용 허락이 아니다. 이전 로고 파일은 커밋 `e92b9b1`에 있다.
 

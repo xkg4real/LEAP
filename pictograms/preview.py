@@ -7,6 +7,7 @@ import json, pathlib, sys
 HERE = pathlib.Path(__file__).parent
 FONT = HERE.parent / "androidApp/src/main/res/font/pretendard.ttf"
 NAMES = json.loads((HERE / "categories.json").read_text(encoding="utf-8"))
+LOGOS = json.loads((HERE / "logos.json").read_text(encoding="utf-8"))
 # Design.kt의 색: 글자, 보조 글자, 카드, 선, 바탕, 강조
 THEMES = {
     "화이트 글래스": ("#12243B", "#465872", "rgba(255,255,255,.72)", "#D4E1EE", "linear-gradient(165deg,#F6FAFF,#DDEBFB 42%,#F1F6FC 75%,#E3EEF8)", "#1055BF"),
@@ -15,7 +16,7 @@ THEMES = {
     "다크": ("#F4F5F7", "#A7ACB8", "#1C1D21", "#33363C", "#101114", "#75AEFF"),
 }
 ROWS = [
-    ("ai", "ChatGPT", "정기 결제", "29,000원"), ("dining", "달빛정육식당", "음식점", "42,000원"), ("cafe", "하늘정원카페", "카페·간식", "6,300원"),
+    ("ai", "ChatGPT", "정기 결제", "29,000원"), ("figma", "Figma", "정기 결제", "22,000원"), ("dining", "달빛정육식당", "음식점", "42,000원"), ("cafe", "하늘정원카페", "카페·간식", "6,300원"),
     ("convenience", "별빛편의점", "편의점", "4,800원"), ("transit", "새벽택시", "대중교통·택시", "13,400원"), ("health", "푸른솔약국", "병원·약국", "8,500원"),
     ("grocery", "더착한과일", "장보기", "21,900원"), ("utility", "관리비", "공과금·관리비", "184,000원"), ("fashion", "바른신발가게", "옷·잡화", "79,000원"),
     ("other", "모루", "기타", "15,000원"),
@@ -35,6 +36,9 @@ def mark(key, badge=None, dark=False):
     # 카드와 같은 색 테두리로 타일에서 떼어 놓고, 카드에 묻히지 않게 바탕은 반대로 쓴다.
     look = "background:#fff;color:#12243B;box-shadow:0 0 0 2px #1C1D21" if dark else "background:#12243B;color:#fff;box-shadow:0 0 0 2px #fff"
     note = f'<i class="badge" style="font-style:normal;{look}">{badge}</i>' if badge else ""
+    if key in LOGOS:  # 허락받은 로고는 원본 파일을 여백까지 그대로 두고, 규정이 허용한 바탕색 타일에 놓는다.
+        logo = LOGOS[key]
+        return f'<div class="mark"><img style="object-fit:contain;background:{logo["tile"]};box-shadow:inset 0 0 0 1px #0001,0 0 0 1px #0001" src="{(HERE / logo["file"]).as_uri()}"></div>'
     return f'<div class="mark"><img src="{(HERE / "svg" / (key + ".svg")).as_uri()}">{note}</div>'
 
 

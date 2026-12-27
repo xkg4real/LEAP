@@ -222,6 +222,22 @@ private fun List<SampleCharge>.named(text: String, asks: (String) -> Boolean): N
 private fun List<SampleCharge>.yearly() = sumByCurrency({ it.currency }, { it.yearly })
 
 // Only won amounts enter arithmetic with a salary. State what was left out instead of converting it.
+private val shareAsked = "(몇\\s*(프로|퍼센트|%)|비율|비중)".let { Regex("(월급|급여|봉급)(?![일날]).*$it|$it.*(월급|급여|봉급)(?![일날])") }
+
+/** "월급에서 구독이 몇 퍼센트야". 직접 적은 월급과 이번 달 예정 금액을 견준다. */
+internal fun Assistant.payShare(said: String): ConversationReply? {
+    if (!shareAsked.containsMatchIn(said) || Regex("썼|쓴|남|여유|올랐|오른|인상").containsMatchIn(said)) return null
+    val plan = monthlyPlan(samples.orEmpty(), plans) ?: return ruled(SHARE)
+    val whole = listOf("구독", "고정비").filter { it in said }.map { group(it) }
+    val about = whole.ifEmpty { subject(plainly(said), null).orEmpty().filterIsInstance<About.Charges>().filter { it.ids.isNotEmpty() && it.title != "정기지출" } }
+    val (name, part) = when {
+        about.isNotEmpty() -> about.joinToString("+") { it.title } to charges(about.flatMap { it.ids }.distinct()).monthly()
+        Regex("적금|저축").containsMatchIn(said) -> "적금" to (plan.savings ?: return null)
+        else -> return ruled(SHARE)
+    }
+    return ConversationReply(Reply("$name${topicMark(name)} 월급의 ${percentOf(part, plan.salary)}%예요", "월급 ${won(plan.salary)} 가운데 ${won(part)}이에요.\n직접 적은 이번 달 예정 금액 기준이에요.", AssistantLink.Monthly), null)
+}
+private const val SHARE = "월급 대비 정기지출 비율 알려줘"
 private fun List<SampleCharge>.monthly() = filter { it.billed && it.currency == Currency.KRW }.sumOf { it.amount }
 internal fun List<SampleCharge>.foreignNote(): String {
     val foreign = filter { it.billed && it.currency != Currency.KRW }.sums()

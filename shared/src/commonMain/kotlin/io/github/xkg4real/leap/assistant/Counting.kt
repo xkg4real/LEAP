@@ -31,7 +31,7 @@ private val together = Regex("뭐고|합쳐|합치|합해|통틀|포함|총|전�
 private val kinds = Regex("(ott|음악|영상|스트리밍|영화|게임|클라우드|운동|ai|인공지능|뉴스|쇼핑|업무)[^\\s]{0,2}\\s*(구독|서비스|멤버십)")
 
 /** 개수로 답할 수 있는 묶음 하나. [topic]은 이어서 "금액은?"이라고 물었을 때 가리킬 대상이다. */
-private class Tally(val name: String, val lines: List<String>, val link: AssistantLink, val topic: Topic? = null,
+internal class Tally(val name: String, val lines: List<String>, val link: AssistantLink, val topic: Topic? = null,
     val unit: String = "개", val note: String = "", val empty: String = "", val none: String = "적어 둔 $name${topicMark(name)} 아직 없어요") {
     val count = lines.size
     val counted = "$name${topicMark(name)} $count$unit"
@@ -61,7 +61,7 @@ internal fun Assistant.counted(said: String, previous: Topic?): ConversationRepl
     if (!counting && span != null) return null
     val tallies = tallies(text, previous, counting)?.ifEmpty { null } ?: return null
     val only = tallies.singleOrNull()
-    if (!timeKnown(text)) return ConversationReply(Reply("그때 몇 개였는지는 남아 있지 않아요", "지금 " + tallies.joinToString(", ") { it.said } + ".", tallies.first().link), only?.topic)
+    if (!timeKnown(text)) return countThen()
     if (only == null) return ConversationReply(Reply(tallies.joinToString(", ") { it.counted } + if (tallies.last().unit == "개") "예요" else "이에요",
         tallies.filter { it.count > 0 }.joinToString("\n") { "${it.name}\n" + it.lines.take(5).joinToString("\n") + more(it.count) }, AssistantLink.Monthly), null)
     val asides = listOf(if (grew.containsMatchIn(text)) "언제 늘고 줄었는지는 적어 두지 않아요." else "", if (kind != null) "‘${kind.groupValues[1]}’처럼 종류로는 나누지 못해 모두 세었어요." else "")
@@ -70,7 +70,7 @@ internal fun Assistant.counted(said: String, previous: Topic?): ConversationRepl
 
 private const val HOW = "‘넷플릭스 17,000원 매달 5일’처럼 말하면 적어 드려요."
 
-private fun Assistant.tally(about: About.Charges, name: String = about.title): Tally {
+internal fun Assistant.tally(about: About.Charges, name: String = about.title): Tally {
     val items = charges(about.ids).bySize()
     val due = items.filterNot { it.included }
     val sum = if (due.size < 2) "" else if (due.all { it.every == 1 }) "모두 더하면 월 ${due.sums().text()}이에요. " else "모두 더하면 1년에 ${due.yearText()}이에요. "
@@ -78,7 +78,7 @@ private fun Assistant.tally(about: About.Charges, name: String = about.title): T
         if (items.isEmpty()) null else topic(Focus(about, Ask.AMOUNT)), if (about.title == "정기지출") "건" else "개", sum + BASIS, HOW)
 }
 
-private fun Assistant.tally(plans: List<String>): Tally {
+internal fun Assistant.tally(plans: List<String>): Tally {
     val items = this.plans.filter { it.id in plans }.sortedBy { it.day }
     val name = when (items.map { it.kind }.distinct().singleOrNull()) { BankKind.SALARY -> "월급"; BankKind.SAVINGS -> "적금"; BankKind.CMA -> "CMA"; else -> "입출금 일정" }
     return Tally(name, items.map { "${it.label} · ${if (it.day == 31) "매월 말일" else "매월 ${it.day}일"} · ${won(it.amount)}" }, AssistantLink.BankPlans,
@@ -86,15 +86,17 @@ private fun Assistant.tally(plans: List<String>): Tally {
         note = "등록한 월별 일정이에요. 실제 입출금은 은행에서 확인해 주세요.", empty = "‘월급 300만원 25일’처럼 말하면 적어 드려요.")
 }
 
-private fun Assistant.tally(about: About.Held): Tally {
+internal fun Assistant.tally(about: About.Held): Tally {
     val items = assets.filter { it.amount > 0 && it.name in about.names }.sortedByDescending { it.amount }
     return Tally(if (about.title == NET) "자산" else about.title, items.map { "${it.name} · ${won(it.amount)}" }, AssistantLink.Assets,
         if (items.isEmpty()) null else if (about.title == NET) Topic.Assets else Topic.Looked(Focus(about, Ask.AMOUNT)),
         note = (if (items.any { it.kind.debt } && items.any { !it.kind.debt }) "대출도 함께 세었어요. " else "") + "직접 적은 금액이에요. 실제 잔액은 금융사 앱에서 확인해 주세요.", empty = "‘예금 500만원 있어’처럼 말하면 적어 드려요.")
 }
 
-private fun Assistant.goalTally() = Tally("목표", goals.map { "${it.title} · ${it.detail.substringAfterLast("\n")}" }, AssistantLink.Goals, goals.singleOrNull()?.let { Topic.Goal(it.id) },
+internal fun Assistant.goalTally() = Tally("목표", goals.map { "${it.title} · ${it.detail.substringAfterLast("\n")}" }, AssistantLink.Goals, goals.singleOrNull()?.let { Topic.Goal(it.id) },
     empty = "‘내년 6월까지 여행 자금 300만원 모으고 싶어’처럼 말하면 목표로 적어 드려요.")
+
+internal fun asksCount(text: String) = howMany.containsMatchIn(text)
 
 /** 물은 묶음마다 하나씩. 등록하지 않은 서비스를 물었으면 null이고 원래 답이 안내한다. */
 private fun Assistant.tallies(text: String, previous: Topic?, counting: Boolean): List<Tally>? {
@@ -136,7 +138,7 @@ private fun Assistant.tallies(text: String, previous: Topic?, counting: Boolean)
 }
 
 /** 해지했다고 직접 적은 기록. 지금 구독 수로 바꿔 답하지 않는다. */
-private fun Assistant.stops(said: String): ConversationReply {
+internal fun Assistant.stops(said: String): ConversationReply {
     val id = dictation.servicesIn(said).singleOrNull()
     val found = records.filter { id == null || it.serviceId == id }.sortedByDescending { it.requestedDay }
     if (found.isEmpty()) return ConversationReply(Reply(if (id == null) "해지했다고 적은 구독은 아직 없어요" else "${subscriptionServices.first { it.id == id }.name} 해지 기록은 아직 없어요",
@@ -166,7 +168,7 @@ private fun Assistant.timesOf(text: String, previous: Topic?): ConversationReply
 }
 
 /** "스타벅스 몇 번 갔어?" 결제 알림에 남은 횟수. */
-private fun Assistant.spentTimes(about: About, last: Boolean): ConversationReply? {
+internal fun Assistant.spentTimes(about: About, last: Boolean): ConversationReply? {
     val mine = receiptsOf(about) ?: return null
     notReady()?.let { return ConversationReply(it, null) }
     val period = SpendingReport(receipts, samples.orEmpty(), now).let { if (last) it.previous else it.current }.where(mine)
@@ -182,20 +184,25 @@ private fun Assistant.spentList(text: String, counting: Boolean): ConversationRe
     if (subject(text, null)?.isEmpty() != true || stranger(text) != null) return null
     val last = timeOf(text) ?: return null
     if (Regex("오늘|어제|그제|[0-9]+일").containsMatchIn(text)) return null
+    return spentPlaces(last, counting) { period, places -> "${period.from.monthValue}월" + if (!counting) "에는 ${places.size}곳에서 ${period.sums.text()} 썼어요"
+        else if (Regex("몇\\s*(군데|곳)").containsMatchIn(text)) "에 쓴 곳은 ${places.size}곳이에요" else " 결제는 ${period.count}건이에요" }
+}
+
+/** 그 달에 저장한 결제 알림을 곳마다 모은 답. */
+internal fun Assistant.spentPlaces(last: Boolean, counting: Boolean = true, title: (SpendPeriod, List<SpendPlace>) -> String): ConversationReply {
     notReady()?.let { return ConversationReply(it, null) }
     val report = SpendingReport(receipts, samples.orEmpty(), now)
     val period = if (last) report.previous else report.current
     val places = period.places()
     val month = "${period.from.monthValue}월"
     if (places.isEmpty()) return ConversationReply(Reply("$month 결제 알림이 아직 없어요", "알림이 오지 않은 결제는 알 수 없어요. 카드 명세서에서 확인해 주세요.", AssistantLink.Compare), null)
-    val title = if (!counting) "${month}에는 ${places.size}곳에서 ${period.sums.text()} 썼어요" else if (Regex("몇\\s*(군데|곳)").containsMatchIn(text)) "${month}에 쓴 곳은 ${places.size}곳이에요" else "$month 결제는 ${period.count}건이에요"
-    return ConversationReply(Reply(title, places.take(8).joinToString("\n") { "${it.name} · ${it.currency.format(it.amount)}(${it.count}건)" } + more(places.size, 8) + "\n" +
+    return ConversationReply(Reply(title(period, places), places.take(8).joinToString("\n") { "${it.name} · ${it.currency.format(it.amount)}(${it.count}건)" } + more(places.size, 8) + "\n" +
         (if (counting) "모두 더하면 ${period.sums.text()}이에요. " else "") + RECEIPTS, AssistantLink.Compare), Topic.Looked(Focus(About.Spent, Ask.SPENT, last)))
 }
 
-private class Span(val label: String, val from: LocalDate, val to: LocalDate, val left: Boolean = false)
+internal class Span(val label: String, val from: LocalDate, val to: LocalDate, val left: Boolean = false)
 
-private fun Assistant.span(text: String): Span? {
+internal fun Assistant.span(text: String): Span? {
     val month = YearMonth.from(now)
     val end = month.atDay(month.lengthOfMonth())
     // 1970년 1월 1일은 목요일이다.
@@ -222,7 +229,7 @@ private fun Assistant.span(text: String): Span? {
 }
 
 /** "오늘 결제 몇 건이야?" 등록한 일정에서 그 기간에 드는 것만 센다. */
-private fun Assistant.dueCount(span: Span, text: String): ConversationReply? {
+internal fun Assistant.dueCount(span: Span, text: String): ConversationReply? {
     val all = samples ?: return null
     if (all.isEmpty()) return ConversationReply(Reply("적어 둔 결제가 아직 없어요", HOW, AssistantLink.AddExpense), null)
     val about = (subject(text, null) ?: return null).filterIsInstance<About.Charges>()

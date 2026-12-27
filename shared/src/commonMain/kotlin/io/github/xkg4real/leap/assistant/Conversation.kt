@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.assistant
 
+import io.github.xkg4real.leap.automation.PayeeCategory
+import io.github.xkg4real.leap.automation.payeeCategory
 import io.github.xkg4real.leap.followup.subscriptionServices
 
 sealed class Topic(val label: String, vararg val suggestions: String) {
@@ -164,34 +166,66 @@ fun Assistant.respond(asked: String, previous: Topic?, reading: Boolean = false)
             AssistantLink.CheckSchedule()), null)
     }
     // 기록은 적은 그대로만 읽는다. 오타를 고쳐야 묻는 말이 되는 문장도 기록으로 읽지 않는다.
-    val said = if (reading) asked else repaired(asked)
+    val said = if (reading) asked else fullNames(repaired(asked))
     if (previous !is Topic.Stopping && (said == asked || asked.money().isNotEmpty() || asking.containsMatchIn(asked) || !asking.containsMatchIn(said)))
         dictation.hear(asked, (previous as? Topic.Service)?.label ?: (previous as? Topic.Bill)?.name)?.let { return it }
-    return understand(said, previous, reading)
+    val plain = understand(said, previous, reading)
+    val reply = if (reading) plain.answer else meant(asked, said, previous, plain)
+    // 결제 알림을 읽지 않는 앱에서는 결제한 돈을 이어서 묻게 하지 않는다.
+    return if (access == DetectionAccess.NONE && (reply.topic as? Topic.Looked)?.focus?.about == About.Spent) reply.copy(topic = null) else reply
 }
 
 private val upcoming = Regex("^(그럼|근데)?(다음|담)(카드)?결제")
 private val asking = Regex("얼마|언제|며칠|몇\\s*(개|건|번|가지)|알려|보여|비교|목록")
 
-/** 묻는 말에 답한다. [asked]는 오타를 바로잡은 말이라 여기서는 기록을 만들지 않는다. */
-private fun Assistant.understand(asked: String, before: Topic?, reading: Boolean): ConversationReply {
+/** 답을 정한 규칙. 이름과 물은 것을 모두 알아들은 규칙과 어림잡은 규칙을 가린다. */
+internal enum class Step(
+    /** 모델이 다르게 읽었을 때 모델을 따르는 데 필요한 확률. 답이 갈린 문장을 작성자를 뺀 모델로 세어 골랐다. null이면 늘 규칙을 따른다. */
+    val yields: Double?,
+) {
+    GREET(null), AGAIN(null),
+    /** "그럼 얼마야?"처럼 앞에서 말한 것을 정해진 말로 이어 물었다. */
+    FOLLOW(null),
+    COUNT(FIRM), GOAL(FIRM), EXACT(FIRM), TALK(FIRM), OTHERS(SURE),
+    LOOK(HALF), CANCEL(HALF), ADVICE(HALF), PERIOD(HALF), CLOSE(HALF), OFF(HALF),
+    /** 모르는 낱말을 이름으로 의심했거나 어림잡았거나 못 알아들은 말. */
+    UNCOUNTED(MAYBE), UNGUIDED(MAYBE), MISSING(MAYBE), REREAD(MAYBE), LOOSE(MAYBE), COMPARE(MAYBE), GUESS(MAYBE), LOST(MAYBE);
+}
+private const val FIRM = 0.8
+private const val HALF = 0.5
+/** 이보다 높으면 무엇으로 읽었는지 따로 말하지 않는다. */
+private const val SURE = 0.7
+/** 이보다 낮으면 답하지 않고 그럴듯한 뜻을 고르게 한다. */
+private const val MAYBE = 0.4
+private const val ALIKE = 0.55
+private const val CLEAR = 0.9
+internal class Answered(val answer: ConversationReply, val step: Step)
+
+/** 묻는 말에 규칙으로 답한다. [asked]는 오타를 바로잡은 말이라 여기서는 기록을 만들지 않는다. */
+internal fun Assistant.understand(asked: String, before: Topic?, reading: Boolean): Answered {
     val question = everyday(asked)
     val text = IntentModel.compactQuery(question)
+    fun ConversationReply.by(step: Step) = Answered(this, step)
     // "다음 결제 언제야"는 그 자체로 온전한 질문이다. 한 항목을 말하던 중일 때만 이어서 읽는다.
     val previous = before.takeUnless { upcoming.containsMatchIn(text) && (focus(it)?.about as? About.Charges)?.let { about -> charges(about.ids).map { item -> item.service to item.name }.distinct().size } != 1 }
-    if (!reading) (greeted(text) ?: counted(asked, previous))?.let { return it }
-    cancelReply(asked, previous)?.let { return it }
-    goalReply((previous as? Topic.Goal)?.let { resolve(text, it) } ?: asked, previous)?.let { return it }
-    adviceReply(asked)?.let { return it }
+    if (!reading) {
+        greeted(text)?.let { return it.by(Step.GREET) }
+        counted(asked, previous)?.let { return it.by(if (it.reply.understood) Step.COUNT else Step.UNCOUNTED) }
+    }
+    cancelReply(asked, previous)?.let { return it.by(if (it.guessedStop) Step.UNGUIDED else Step.CANCEL) }
+    val continued = previous?.let { resolve(text, it) }
+    goalReply(continued?.takeIf { previous is Topic.Goal } ?: asked, previous)?.let { return it.by(if (continued != null) Step.FOLLOW else Step.GOAL) }
+    adviceReply(asked)?.let { return it.by(Step.ADVICE) }
     // 재청구 안내는 금액을 쓰지 않는다. 금액이 섞여 있어도 같은 안내를 한다.
     val claim = question.lowercase().let { said -> said.blank(said.money().map { it.range }) }.takeIf { it != question.lowercase() && "해지" in it && Regex("또|다시|재청구").containsMatchIn(it) }
-    val resolved = resolve(text, previous) ?: checked(asked) ?: claim ?: renamed(text) ?: names.charge(text)?.let { "${it.name} ${if (it.fixed) "고정비" else "구독료"} 얼마야?" }
+    val resolved = continued ?: resolve(text, null) ?: checked(asked) ?: claim ?: renamed(text) ?: names.charge(text)?.let { "${it.name} ${if (it.fixed) "고정비" else "구독료"} 얼마야?" }
         ?: question
+    val known = resolved != question || exact(question)?.understood == true
     // 물은 말을 고쳐 읽지 않았고 정해진 형식에도 맞지 않으면 대상과 물은 것을 나눠 읽는다.
-    if (!reading && resolved == question && (exact(question)?.understood != true || picksOne(asked))) {
-        othersReply(asked)?.let { return it }
-        look(asked, previous)?.let { return it.unlessSame(asked) }
-        offPeriod(asked)?.let { return it }
+    if (!reading && resolved == question && (!known || picksOne(asked))) {
+        othersReply(asked)?.let { return it.by(Step.OTHERS) }
+        look(asked, previous)?.let { return it.unlessSame(asked).by(Step.LOOK) }
+        offPeriod(asked)?.let { return it.by(Step.PERIOD) }
     }
     val reply = answer(resolved)
     val next = subject(IntentModel.compactQuery(resolved), reply) ?: trace(asked, reply)
@@ -204,23 +238,183 @@ private fun Assistant.understand(asked: String, before: Topic?, reading: Boolean
             plan.cma?.let { add("CMA ${won(it)}") }
         }.joinToString(" − ")
         return ConversationReply(Reply("자금 계획 계산 근거",
-            "$calculation = ${won(plan.unallocated)}\n${reply.detail}"), next)
+            "$calculation = ${won(plan.unallocated)}\n${reply.detail}"), next).by(if (continued != null) Step.FOLLOW else Step.EXACT)
     }
-    return if (reading || reply.understood && reply.title != WRONG_PERIOD) ConversationReply(reply, next) else lost(asked, previous, reply)
+    return if (reading || reply.understood && reply.title != WRONG_PERIOD) ConversationReply(reply, next).by(if (continued != null) Step.FOLLOW else if (known) Step.EXACT else Step.CLOSE) else lost(asked, previous, reply)
 }
 
 /** 정해진 말에도 대상에도 맞지 않은 말. 막을 까닭부터 보고, 없으면 느슨하게 읽고, 그래도 모르면 아는 만큼 말하고 되묻는다. */
-private fun Assistant.lost(asked: String, previous: Topic?, plain: Reply): ConversationReply {
-    smallTalk(asked)?.let { return it }
-    if (previous is Topic.Talk) dictation.again(previous)?.let { return it }
-    offTopic(asked)?.let { return it }
-    missing(asked)?.let { return unrecorded(it) }
+private fun Assistant.lost(asked: String, previous: Topic?, plain: Reply): Answered {
+    smallTalk(asked)?.let { return Answered(it, Step.TALK) }
+    if (previous is Topic.Talk) dictation.again(previous)?.let { return Answered(it, Step.AGAIN) }
+    offTopic(asked)?.let { return Answered(it, Step.OFF) }
+    missing(asked)?.let { return Answered(unrecorded(it), Step.MISSING) }
     reread(asked)?.let { read ->
         val result = respond(read.question, null, reading = true)
-        if (result.reply.understood) return result.copy(reply = result.reply.copy(readAs = read.question.takeIf { IntentModel.compactQuery(it) != IntentModel.compactQuery(everyday(asked)) }))
+        if (result.reply.understood) return Answered(result.copy(reply = result.reply.copy(readAs = read.question.takeIf { IntentModel.compactQuery(it) != IntentModel.compactQuery(everyday(asked)) })), Step.REREAD)
     }
-    looseReply(asked)?.let { return it }
+    looseReply(asked)?.let { return Answered(it, Step.LOOSE) }
     // 무엇을 비교할지 묻는 안내는 비교 화면으로 이어진다.
-    if (plain.link == AssistantLink.Compare) return ConversationReply(plain, null)
-    return guess(asked) ?: if (plain.understood) ConversationReply(plain, null) else askAgain(asked, previous)
+    if (plain.link == AssistantLink.Compare) return Answered(ConversationReply(plain, null), Step.COMPARE)
+    return Answered(guess(asked) ?: if (plain.understood) ConversationReply(plain, null) else askAgain(asked, previous), if (plain.understood) Step.GUESS else Step.LOST)
 }
+
+/** 규칙과 모델이 다르게 읽었을 때 답을 고른다. 확실한 규칙은 모델이 아주 자신 있을 때만 바꾸고, 규칙이 모르거나 어림잡은 말은 모델이 읽은 뜻으로 답한다. */
+private fun Assistant.meant(asked: String, said: String, previous: Topic?, plain: Answered): ConversationReply {
+    val need = plain.step.yields ?: return plain.answer
+    // 오타를 고친 말과 적은 그대로 가운데 모델이 더 자신 있는 쪽을 읽는다.
+    val read = setOf(asked, said).map { if (previous == null) alone(it) else meanings(it) }.maxBy { it.firstOrNull()?.sure ?: 0.0 }
+    val weak = need == MAYBE
+    // 무엇을 물었는지는 갈려도 같은 기록을 보는 뜻이 대부분이면 그 기록으로 답한다.
+    val top = (read.firstOrNull() ?: return plain.answer).let { first ->
+        val plainly = if (weak && first.sure < SURE) certain(said) else null
+        if (plainly != null) Guessed(plainly, SURE)
+        else if (weak && first.sure < MAYBE && first.sense.family >= 0 && read.filter { it.sense.family == first.sense.family }.sumOf { it.sure } >= ALIKE) Guessed(first.sense, MAYBE) else first
+    }
+    val sense = top.sense.mended(said).let { if (it == Sense.THEN_LAST && previous == null && thisMonth.containsMatchIn(said) && !Regex("지난|저번|전달").containsMatchIn(said)) Sense.SPENT_AMOUNT else it }.let { if (it == Sense.NEXT_DUE && subject(plainly(said), null).let { on -> on == null || on.any { about -> about is About.Charges && !about.group } }) Sense.ITEM_DATE else it }
+    val known = plain.answer.reply.understood
+    if (sense == Sense.OUT && better(said) && plain.step in setOf(Step.LOOK, Step.EXACT, Step.CLOSE)) return tell(Sense.OUT, said, previous)?.answer ?: plain.answer
+    if (previous == null || !sense.after) payShare(said)?.let { return it }
+    strange(plain, sense, top.sense, top.sure, said, previous)?.let { return it }
+    if (plain.step == Step.EXACT && top.sure >= SURE) foreign(sense, said, previous)?.let { return it.answer }
+    if (known && plain.step != Step.UNGUIDED && settled(plain, sense, top.sure, said, previous)) return plain.answer
+    // 기록하지 않는 답은 되묻는 것과 같아서 더 자신 있을 때만 쓴다.
+    val floor = when {
+        sense == Sense.RECORD -> 0.9
+        sense == Sense.CHAT && plain.step == Step.LOST -> MAYBE
+        sense.idle -> SURE
+        else -> need
+    }
+    // 앞 대화가 없는데 "그중에 뭐가 제일 커"라고 했다. 아무 묶음이나 골라 답하지 않고 무엇에 대한 말인지 되묻는다.
+    val unanchored = sense.after && previous == null && plain.step == Step.LOOK
+    if (top.sure >= maxOf(need, floor) && !(sense == Sense.CHAT && !spoken(asked))) {
+        if (!unanchored && keeps(plain, sense, said, previous) || top.sure < FIRM && plain.step == Step.LOOK && spelled(said, plain.answer.reply.title, sense)) return if (plain.step == Step.UNGUIDED) plain.answer.guiding(said) else plain.answer
+        // "지갑 사정이 궁금해"처럼 잡담인지 묻는 말인지 갈리면 적어 둔 것을 한눈에 보여 준다.
+        if (sense == Sense.CHAT && top.sure < SURE && Regex("돈|지갑|살림|통장|형편").containsMatchIn(said) && !tired.containsMatchIn(said)) adviceReply(status = true)?.let { return it }
+        // 규칙이 이미 답했으면 되묻는 답으로 바꾸지 않는다.
+        tell(sense, said, previous)?.takeIf { weak || sense.idle || it.answer.reply.understood || !known || unanchored }?.let { return it.shown(top.sure) }
+    }
+    if (!weak || known && plain.step !in setOf(Step.MISSING, Step.UNGUIDED, Step.COMPARE) || plain.step == Step.GUESS) return plain.answer
+    val close = read.asSequence().filter { it.sure >= 0.05 && !it.sense.idle }.take(4).mapNotNull { tell(it.sense, said, previous)?.question }.filter { offers(it) }.distinct().take(3).toList()
+    return if (close.isEmpty() && plain.step != Step.LOST) plain.answer else askAgain(said, previous, close)
+}
+
+/** 기록에 없는 이름을 물었을 때의 답. 이름인지 확인한 낱말만 되풀이하고, 이름 같지만 확실하지 않으면 전체 금액 대신 그것만의 기록이 없다고 말한다. */
+private fun Assistant.strange(plain: Answered, sense: Sense, first: Sense, sure: Double, said: String, previous: Topic?): ConversationReply? {
+    if (plain.step !in setOf(Step.MISSING, Step.COMPARE, Step.LOST) || previous != null && sense.after) return null
+    val word = suspect(said) ?: return null
+    // "와이프가 아껴 썼다는데"의 와이프는 돈을 쓴 사람이다.
+    if (Regex("^$PEOPLE$").matches(word) && Regex(Regex.escape(word) + "(이|가)\\s").containsMatchIn(said)) return null
+    // "통신비 지원금 얼마야"의 지원금은 통신비가 아니다.
+    if (plain.step == Step.MISSING && sense == Sense.ITEM_AMOUNT && !feeWord.containsMatchIn(word) && subject(plainly(said), null).orEmpty().any { it is About.Charges && !it.group } &&
+        Regex("[가-힣a-z+] " + Regex.escape(word) + "\\s*(요금|금액|값)?\\s*얼마").containsMatchIn(plainly(said))) return plain.answer
+    // "수도 줄이는 방법"에 다른 항목의 금액을 보여 주지 않는다.
+    if (sense == Sense.SAVE_HOW) return if (nounLike(word) && Regex(Regex.escape(word) + "(을|를|비|값|요금)?\\s*(좀|더|덜)?\\s*(줄이는|줄일|아끼는|아낄|절약하는|절약)\\s*(방)?법").containsMatchIn(plainly(said))) unsorted() else null
+    val name = unknown(said)
+    val broad = sense.screen == Screen.SPENT && sense != Sense.SPENT_LIST || first == Sense.SPENT_AMOUNT || sense == Sense.SPENT_CHANGE || sense == Sense.THEN_AMOUNT
+    if (plain.step == Step.COMPARE) return if (!broad && sense != Sense.ITEM_CHANGE || word.length > 1 && !nounLike(word)) null
+        else plain.answer.copy(reply = plain.answer.reply.let { it.copy(detail = (if (name == null) "" else "‘$name’ 기록을 찾지 못했어요. ") + it.detail) })
+    return when {
+        name == null -> if (broad && nounLike(word)) unsorted() else null
+        // 이름 하나의 금액이나 날짜를 물었다.
+        sense == Sense.NEXT_DUE -> unrecorded(Missing(name, false))
+        sense.one -> tell(sense, said, previous)?.answer ?: plain.answer
+        sure < SURE && payeeCategory(name) != PayeeCategory.OTHER && Regex("썼|썻|쓴|긁|냈").containsMatchIn(said) -> tell(Sense.SHOP_AMOUNT, said, previous)?.answer ?: plain.answer
+        broad && nounLike(name) || sense.screen == Screen.SPENT && payeeCategory(name) != PayeeCategory.OTHER || sure < SURE ||
+            sense == Sense.SUBS_AMOUNT && Regex(Regex.escape(name) + "\\s*(구독|요금)").containsMatchIn(said) -> if (plain.step == Step.MISSING) plain.answer.naming(name) else unrecorded(Missing(name, false))
+        else -> null
+    }
+}
+
+private val feeWord = Regex("회비|료$|비$|요금|금액|유료|무료|이용권|구독권|멤버십|결제")
+
+/** 앞 대화가 없는데 스스로 대상을 말한 문장은 이어 묻는 말이 아니다. */
+private fun Assistant.alone(said: String): List<Guessed> = meanings(said).let { all ->
+    val rest = all.filterNot { it.sense.after }
+    val share = rest.sumOf { it.sure }
+    val about = subject(plainly(said), null).orEmpty()
+    if (all.firstOrNull()?.sense?.after != true || share <= 0 || if (about.isEmpty()) !itself.containsMatchIn(said) else about.any { it is About.Charges && !it.group }) all else rest.map { Guessed(it.sense, it.sure / share) }
+}
+private val itself = Regex("결제|지출|소비|구독|OTT|ott|카드|요금제|고정|정기|만기|월급|목표|대출|자산|적금|예금")
+
+private fun Told.shown(sure: Double) = if (sure >= SURE || question.isEmpty() || !answer.reply.understood) answer.unread() else answer.copy(reply = answer.reply.copy(readAs = question))
+
+/** "어도비 위약금 안 물고"에서 이름만 남긴다. */
+private fun ConversationReply.guiding(said: String): ConversationReply {
+    val name = reply.title.removeSuffix(NO_GUIDE)
+    return if (name.count { it == ' ' } < 2) this else copy(reply = reply.copy(title = (calledIn(said, name) ?: name) + NO_GUIDE))
+}
+
+/** "‘하이패스 충전한 합쳐서’"처럼 길게 집은 말에서 이름만 남긴다. */
+private fun ConversationReply.naming(name: String): ConversationReply {
+    val said = Regex("^‘(.+?)’").find(reply.title)?.groupValues?.get(1)?.takeIf { it.count { char -> char == ' ' } > 1 } ?: return this
+    return copy(reply = reply.copy(title = reply.title.replace(said, name), detail = reply.detail.replace(said, name)))
+}
+
+/** 내 것을 말했는지. "우리 아빠"나 "내 친구"는 아니다. */
+private val ours = Regex("(?<![가-힣])(내|나|난|나는|내가|저|저는|제|제가|우리|우린)(?![가-힣])(?!\\s*(\\S+\\s+)?$PEOPLE)|등록|적어|적은|기록")
+
+/** 규칙이 이미 모델이 읽은 것에 답했거나, 모델의 뜻만으로는 나타낼 수 없는 것까지 읽어 답했는지. */
+private fun Assistant.settled(plain: Answered, sense: Sense, sure: Double, said: String, previous: Topic?): Boolean {
+    val answer = plain.answer
+    val title = answer.reply.title
+    if (answer.tells(sense) || "체험" in said && "체험" in title || previous is Topic.Stopping && plain.step == Step.CANCEL ||
+        answer.reply.link == AssistantLink.Assets && (sense == Sense.SPENT_CHANGE || sense == Sense.ITEM_CHANGE)) return true
+    // "이번 달 구독료 올랐어?"는 지난달과 견줘 달라고 하지 않았다. 요금 인상을 감지한 내역에서 답한다.
+    if (sense == Sense.ITEM_CHANGE && answer.reply.link == AssistantLink.Insights && Regex("이번\\s*달").containsMatchIn(said) && "올랐" in said && !Regex("지난|저번|전달|전월").containsMatchIn(said)) return true
+    // "대출"처럼 직접 적은 항목의 이름을 말했고 그 항목으로 답했다.
+    if (plain.step == Step.GOAL && goals.any { it.title in said } || title == access.settingsPrompt()?.title && sense in afterPaying) return true
+    if (sense in Sense.PAY_AMOUNT..Sense.GOAL_TARGET && samples.orEmpty().any { it.name.length >= 2 && it.name in said && it.name in title }) return true
+    if ((sense.item || sense in Sense.TOTAL_AMOUNT..Sense.FIXED_COUNT || sense.screen == Screen.SPENT || sense.screen == Screen.DUE) && pointed.any { (word, shown) -> word.containsMatchIn(said) && shown.containsMatchIn(title) }) return true
+    if (plain.step !in setOf(Step.COUNT, Step.GOAL, Step.LOOK, Step.EXACT)) return false
+    // 모델은 앞에서 무엇을 말했는지 모른다. 이어서 물은 말은 앞 대화를 아는 규칙을 따른다.
+    // "또 뭐 있어"나 "그중 제일 큰 건"은 물은 것이 또렷하고, 대상은 앞 대화에서 이어받는다.
+    if (previous != null && (sense == Sense.THEN_MAX || sense == Sense.THEN_MORE) && plain.step == Step.LOOK && sure >= CLEAR) return false
+    if (previous != null && (sense.after || sense !in alwaysNew && !itself.containsMatchIn(said) && subject(plainly(said), null).orEmpty().isEmpty())) return true
+    val without = Regex("^(.+?)(을|를) 빼면").find(title)?.groupValues?.get(1)
+    return without != null && IntentModel.compactQuery(without.split(",", " ").first()) in IntentModel.compactQuery(said) || detailed.containsMatchIn(said)
+}
+/** 규칙은 알아듣지만 모델의 뜻에는 없는 것. 문장에서 짚은 말과 그것으로 답한 제목. */
+private val pointed = listOf("대출|빚" to "대출", "적금|저축" to "넣었는지|적금", "제안|챙길" to "챙길", "체험" to "체험", "연간|1년에 한" to "다음은|매월이 아닌", "확인할|명세서" to "확인할",
+    "분류" to "분류|구독료? .*고정비", "전에|지난|저번" to "남아 있지 않아요", "번|건|회" to "결제는 [0-9]+번", "왜" to "고정비").map { (word, shown) -> Regex(word) to Regex(shown) }
+/** 결제 알림이 있어야 답할 수 있는 뜻. */
+private val afterPaying = setOf(Sense.SPENT_AMOUNT, Sense.SPENT_LIST, Sense.SPENT_COUNT, Sense.SPENT_MAX, Sense.SPENT_PLACE, Sense.SPENT_CHANGE, Sense.SHOP_AMOUNT, Sense.ITEM_LAST, Sense.ITEM_PAID, Sense.ITEM_CHANGE, Sense.CHECK_CHARGE, Sense.HOW_DETECT)
+/** 앞 대화와 상관없이 그 자체로 온전한 뜻. */
+private val alwaysNew = setOf(Sense.MONEY_LEFT, Sense.ADVICE, Sense.SAVE_HOW, Sense.HOW_ADD, Sense.HOW_DETECT, Sense.HELP, Sense.PRIVACY, Sense.CHAT, Sense.DO_IT, Sense.RECORD, Sense.OUT)
+/** 날짜나 몇 달, 함께 더할 것을 짚은 말. */
+private val detailed = Regex("[0-9]+\\s*일(?!\\s*(주|마다))|부터.*까지|반년|[0-9두세네석넉]\\s*(달|개월)|떼면|둘이|둘\\s*다|(지난|이번)\\s*달.*(지난|이번)\\s*달.*(합|더하|더해)")
+/** 사람이 건네는 말처럼 끝나거나 그런 낱말이 있는지. 뜻 없는 소리를 잡담으로 받지 않는다. */
+private fun spoken(said: String): Boolean {
+    if (casual.containsMatchIn(said)) return true
+    val last = said.trimEnd { it !in '가'..'힣' }.lastOrNull() ?: return false
+    // "먹어", "터져", "아침이야"처럼 받침 없이 ㅏ, ㅐ, ㅑ, ㅓ, ㅔ, ㅕ, ㅘ, ㅙ, ㅝ로 끝나는 말.
+    return (last.code - 0xAC00) % 28 == 0 && (last.code - 0xAC00) / 28 % 21 in setOf(0, 1, 2, 4, 5, 6, 9, 10, 14)
+}
+private val casual = Regex("[ㅋㅎㅠㅜ]|안녕|안뇽|하이|고마|고맙|감사|땡|수고|오늘|진짜|너무|하하|허허|아이고|대박|최고|굿|나는|내가|너는|우리|인생|(요|지|냐|니|죠|까|임|음|함|줘|자|군|나|데|듯|셔|라|고|네|노|잉|염|용)[\\s.!?~^;,]*$")
+
+/** 모델이 다르게 읽었어도 규칙의 답이 더 자세하거나 막아야 하는 말. */
+private fun keeps(plain: Answered, sense: Sense, said: String, previous: Topic?): Boolean = when (plain.step) {
+    Step.TALK -> sense in setOf(Sense.CHAT, Sense.HOW_ADD, Sense.HELP, Sense.RECORD)
+    Step.CANCEL -> sense in setOf(Sense.CANCEL_HOW, Sense.DO_IT, Sense.RECORD)
+    Step.UNGUIDED -> sense in setOf(Sense.CANCEL_HOW, Sense.DO_IT) && plain.answer.reply.title.removeSuffix(NO_GUIDE).let { nounLike(it) && namedIn(said, it) }
+    Step.OFF -> sense.idle || Regex("구독자|유튜버|날씨|(주가|환율|시세|금리)(는|은|가|이)?\\s*(지금|요즘)?\\s*(얼마|어때|올랐|내렸|떨어)").containsMatchIn(said)
+    Step.UNCOUNTED -> Regex("채널|구독자|팔로").containsMatchIn(said)
+    Step.OTHERS -> sense.idle || !ours.containsMatchIn(said)
+    // 지난 기간은 기록이 없다. 앞으로의 일정과 기간을 묻지 않은 말만 모델을 따른다.
+    Step.PERIOD -> when {
+        sense == Sense.CANCEL_LOG -> false
+        yesterday.containsMatchIn(said) -> sense.screen != Screen.SPENT && !sense.item
+        backward.containsMatchIn(said) -> true
+        sense.screen in setOf(Screen.TOTAL, Screen.SUBS, Screen.FIXED) || sense == Sense.ITEM_AMOUNT -> !nextMonth.containsMatchIn(said)
+        else -> sense !in setOf(Sense.NEXT_DUE, Sense.DUE_SOON, Sense.DUE_LEFT, Sense.PAY_AMOUNT, Sense.PAY_DATE, Sense.MONEY_LEFT, Sense.PLAN_LIST, Sense.SAVING_PLAN, Sense.MATURITY, Sense.CANCEL_LOG, Sense.GOAL_PROGRESS, Sense.GOAL_TARGET, Sense.OUT)
+    }
+    Step.COUNT, Step.GOAL, Step.LOOK, Step.EXACT, Step.CLOSE, Step.ADVICE -> sense.idle || sense.after && previous == null || sense == Sense.ADVICE && plain.step == Step.COUNT
+    else -> false
+}
+/** "1년"이나 "날짜"를 말했고 규칙이 그것으로 답했으면, 모델이 웬만큼 확실하지 않고는 다른 것으로 바꾸지 않는다. */
+private fun spelled(said: String, title: String, sense: Sense): Boolean = yearly.containsMatchIn(said).let { year ->
+    year && "1년이면" in title && "YEAR" !in sense.name || !year && "YEAR" in sense.name || dated.containsMatchIn(said) && "매월" in title && "DATE" !in sense.name
+}
+private val dated = Regex("언제|며칠|날짜|몇\\s*일")
+private val yesterday = Regex("어제|그제|그저께")
+private val backward = Regex("작년|재작년|지난\\s*(주|해)|저번\\s*주|예전|옛날|[0-9]\\s*(년|달|개월)\\s*전")

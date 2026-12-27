@@ -4,7 +4,9 @@ import kotlin.test.*
 
 /**
  * 짧게 묻거나 오타가 섞인 질문. ask-questions는 구현을 보지 않은 작성자가 쓴 170개이고, ask-more는 고치면서 새로 지어 확인한 말이다.
- * 둘 다 결과를 보고 고쳤으므로 지금 점수는 성능이 아니라 나빠지지 않았는지 보는 기준이다.
+ * ask-seen은 또 다른 작성자가 쓴 170개다. 뜻 모델을 붙이기 전에는 답해야 하는 144개 가운데 107개를 맞혔다.
+ * ask-fresh는 뜻 모델을 붙인 뒤 새로 지은 120개다. 처음 돌린 점수는 docs/assistant.md에 있다.
+ * 모두 결과를 보고 고쳤으므로 지금 점수는 성능이 아니라 나빠지지 않았는지 보는 기준이다.
  */
 class AskTest {
     private val full = TalkRecords.full
@@ -52,6 +54,18 @@ class AskTest {
         assertTrue(score.right >= MORE, (score.wrong + score.unsure).joinToString("\n"))
     }
 
+    @Test fun questionsThatUsedToFailAreStillAnswered() {
+        val score = score("ask-seen", said = 5)
+        assertTrue(score.unsure.isEmpty(), score.unsure.joinToString("\n"))
+        assertTrue(score.wrong.size <= SEEN_WRONG, score.wrong.joinToString("\n"))
+        assertTrue(score.right >= SEEN, score.wrong.joinToString("\n"))
+    }
+
+    @Test fun questionsFirstAskedAfterTheModelAreStillAnswered() {
+        val score = score("ask-fresh", said = 5)
+        assertTrue(score.right >= FRESH, (score.wrong + score.unsure).joinToString("\n"))
+    }
+
     /** 실제 휴대폰에서 세 번 고쳐 물었는데 모두 되물었던 말이다. 오타가 있어도 개수로 답한다. */
     @Test fun askingHowManySubscriptionsYouKnowIsAnsweredWithTheNumber() {
         for (asked in listOf("지금 너가 파아관 구독은 몇개야:", "지금 너가 파악한 구독은 몇개 닜어:", "지금 너가 파악한 구독은 몇개 있어?")) {
@@ -94,5 +108,9 @@ class AskTest {
         const val WRONG = 0
         const val MORE = 413
         const val MORE_WRONG = 1
+        const val SEEN = 169
+        /** s148은 "‘정수기 렌탈비’ 기록이 없어요"라고 맞게 답하지만, 적는 법을 알려 주는 보기 "매달 5일"이 말하면 안 되는 날짜에 걸린다. */
+        const val SEEN_WRONG = 1
+        const val FRESH = 115
     }
 }

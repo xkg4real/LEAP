@@ -1,0 +1,1112 @@
+said	code	name	when
+가게 문 닫고 놀아도 다달이 빠지는 돈이 얼마나 되나	total_amount	-	none
+숨만 쉬어도 나가는 돈 계산 좀 해줘봐	total_amount	-	none
+매달 통장서 기본으로 까이는 게 총 얼만데	total_amount	-	none
+월세에 보험에 구독까지 싹 다 합치면 한 달에 얼마 깨지노	total_amount	월세,보험	none
+정기지출 이번달 총액	total_amount	-	this_month
+자동으로 빠지는 거 전부 더하면 월 얼마고	total_amount	-	none
+구독하고 고정비 같이 매달 내는 돈 전부 얼마입니까 저는 계산 어려워요	total_amount	-	none
+벌기도 전에 나갈 돈이 정해져 있네 그게 총 얼마여 대체	total_amount	-	none
+일감 없는 달에도 최소 얼마는 있어야 안 밀리고 버텨	total_amount	-	none
+한달 유지비가 을마나 든당가	total_amount	-	none
+다음 달에도 똑같이 나갈 돈이 총 얼마지	total_amount	-	next_month
+안 써도 나가는 돈 있잖아 그거 합쳐서 얼마냐고	total_amount	-	none
+매달 꼬박꼬박 떼이는 돈 모다 합하믄 얼만교	total_amount	-	none
+구독이랑 고정비 둘 다 더한 금액 알려줘	total_amount	-	none
+정기지출 얼마나갸	total_amount	-	none
+다달이 나가는게 도합 백은 넘지?	total_amount	-	none
+통장이 텅장 되는 기본값이 얼마야 그니까 매달 자동으로 나가는 거	total_amount	-	none
+한 달 시작하자마자 얼마 까고 들어가는 거냐 정기로 나가는 걸로만	total_amount	-	none
+월 고정 플러스 구독 토탈 얼먀	total_amount	-	none
+카드로 쓴 거 말고 매달 정해져서 나가는 돈 합계	total_amount	-	none
+이번 달 정기로 나가는 돈 전부 해서 얼마예여/	total_amount	-	this_month
+회사 돈 들어오면 자동으로 빠지는 돈 모두 얼마예요?	total_amount	-	none
+내가 대체 뭐에 돈을 내고 사는 거냐 한번 쭉 적어봐	total_list	-	none
+매달 빠져나가는 놈들 이름 다 대봐	total_list	-	none
+정기지출 뭐뭐 있는지 펼쳐줘	total_list	-	none
+다달이 뭐가 그래 나가는지 하나씩 보이도	total_list	-	none
+구독이고 고정비고 싹 다 리스트로	total_list	-	none
+매월 나가는 항목 전체 좀 봐야겠다	total_list	-	none
+저 매달 무엇 무엇 내고 있어요? 전부 보고 싶어요	total_list	-	none
+통장 갉아먹는 것들 명단 좀	total_list	-	none
+자동으로 빠지게 해둔 거 뭐 있는지 까먹었어	total_list	-	none
+정기적으로 나가는 거 다 까봐라 함 보자	total_list	-	none
+합계 필요없고 월마다 나가는 항목만 쭉	total_list	-	none
+뭐시 그리 매달 나간당가 전부 좀 뵈줘	total_list	-	none
+정기지울 전체보기	total_list	-	none
+이번 달 정기로 나가는 거 뭐뭐야	total_list	-	this_month
+세무사 줘야 되는데 매달 나가는 비용 항목들 정리된 거 있어?	total_list	-	none
+내 이름으로 달마다 청구되는 게 뭐가 있지	total_list	-	none
+한 달에 한 번씩 나가는 것들 표처럼 보여줘요	total_list	-	none
+금액은 됐고 매달 나가는 거 종류만 알려줘	total_list	-	none
+하나도 빼지 말고 매달 내는 거 다 불러봐	total_list	-	none
+구독 고정비 구분 없이 한꺼번에 보여죠	total_list	-	none
+정기지출 상세 목록 열어봐ㅏ	total_list	-	none
+매달 빠지는 구멍이 몇 개나 되냐	total_count	-	none
+정기지출 다 해서 몇 건이고	total_count	-	none
+구독 고정비 합해서 몇 가지나 되는데	total_count	-	none
+달마다 돈 나가는 데가 몇 군데여	total_count	-	none
+자동으로 나가는 거 개수만 말해	total_count	-	none
+정기지출이 열 개 넘어?	total_count	-	none
+매달 내는 것 몇 종류 있습니까	total_count	-	none
+다달이 돈 달라는 데가 몇 곳이나 있노	total_count	-	none
+정기지출 몇개얌/	total_count	-	none
+이번 달 나가는 정기 항목 총 몇 개로 잡혀 있어?	total_count	-	this_month
+월마다 청구 들어오는 게 대체 몇 갠지 세어줘	total_count	-	none
+금액 말고 숫자로, 매달 나가는 거 몇 개?	total_count	-	none
+내 앞으로 걸린 정기지출 전부 몇 건인지	total_count	-	none
+매달 빠지는 거 스무 개는 되겄지?	total_count	-	none
+정기지출 등록된 게 총 몇 줄이야	total_count	-	none
+구독도 넣고 월세 같은 것도 넣고 세면 몇 개	total_count	월세	none
+나한테 빨대 꽂은 데가 몇 군데냐	total_count	-	none
+고정이고 구독이고 통틀어 몇 개나 물려 있나	total_count	-	none
+정기로 나가는 거 갯수점	total_count	-	none
+한 달에 돈 빠지는 항목 많아 보이는데 정확히 몇 개죠	total_count	-	none
+다달이 나가는 것 중 뭐가 제일 큰 부담이고	total_max	-	none
+허리 휘게 하는 1등이 뭐야 매달 나가는 것 중에	total_max	-	none
+정기지출에서 젤 비싼 거 하나만 콕	total_max	-	none
+매달 나가는 거 중에 가장 작은 건 뭐야	total_max	-	none
+월세가 1등이지? 매달 나가는 것 중에서	total_max	월세	none
+고정비랑 구독 통틀어서 제일 센 놈	total_max	-	none
+매월 내는 돈 중에 제일 많이 잡아먹는 항목	total_max	-	none
+한 달에 정기로 제일 크게 빠지는 게 뭐시여	total_max	-	none
+제 돈 매달 가장 많이 가져가는 것 무엇이에요	total_max	-	none
+정기지출 제일 비싼가 뭐얌	total_max	-	none
+달달이 나가는 것 중 제일 싼 거는 뭐꼬	total_max	-	none
+정기지출 탑 원이 뭔데	total_max	-	none
+뭐가 제일 덩치가 커? 매달 나가는 애들 중에	total_max	-	none
+매달 자동으로 빠지는 것 중에 최고 금액	total_max	-	none
+정기로 나가는 거 큰 순서로 맨 위가 뭐야	total_max	-	none
+다달이 나가는 돈에서 제일 푼돈짜리는 뭔데	total_max	-	none
+이번 달 정기지출 중에 최고로 비싼 거	total_max	-	this_month
+내 월 유지비의 주범이 머냐/	total_max	-	none
+구독만 말고 전체에서, 매달 제일 무거운 거 뭐야	total_max	-	none
+달마다 나가는 거 중 뭐가 젤로 비싸당가	total_max	-	none
+정기지출 재일 큰거>	total_max	-	none
+이렇게 매달 나가면 1년에 얼마가 날아가는 거야	total_year	-	none
+정기지출 일년치로 치면	total_year	-	none
+열두 달 곱하면 얼만데 매달 나가는 거 전부	total_year	-	none
+한 해 동안 기본으로 깨지는 돈이 총 얼마고	total_year	-	none
+구독 고정비 합쳐서 연간 금액	total_year	-	none
+일 년이면 차 한 대 값 나가는 거 아냐? 매달 나가는 돈 다 합하면	total_year	-	none
+숨만 쉬고 일년 살면 얼마 들어	total_year	-	none
+매달 내는 돈 전부 1년 계산하면 얼마입니까	total_year	-	none
+다달이 빠지는 거 모다 해서 일년이믄 을마여	total_year	-	none
+정기지출 연 환산 해줘	total_year	-	none
+정기지출 1년잊면 얼마	total_year	-	none
+매달 나가는 거 x12 하면	total_year	-	none
+연봉에서 고정이랑 구독으로 1년에 얼마가 그냥 사라지는 거야	total_year	-	none
+연 단위로 보면 정기지출이 얼마나 커지노	total_year	-	none
+연간 유지비 총액이 궁금해 구독까지 다 넣어서	total_year	-	none
+열두달 동안 통장에서 저절로 나가는 돈 총합	total_year	-	none
+한 달 말고 일년으로, 정기지출	total_year	-	none
+프리랜서라 길게 봐야 되는데 매달 나가는 거 일 년 합 얼마	total_year	-	none
+매달 빠지는 돈 일년 모으면 여행 몇 번 가겠다 얼마나 되지	total_year	-	none
+정기지출 한해 총액 얼마ㅑ	total_year	-	none
+고정비에 구독에 해서 일년이면 천만 원 넘제?	total_year	-	none
+구독에만 한 달에 얼마 태우고 있냐	subs_amount	-	none
+이번 달 구독료 합계	subs_amount	-	this_month
+구독으로 새는 돈이 얼마고	subs_amount	-	none
+영상이니 음악이니 구독료로 월 얼마 나가?	subs_amount	-	none
+구독만 따로 떼서 금액 알려줘 고정비 빼고	subs_amount	-	none
+구독비 총 얼마에요? 한국 앱 너무 많이 신청했어요	subs_amount	-	none
+다달이 구독질하는데 을마 드는가	subs_amount	-	none
+구독료가 한 달 밥값보다 많은 거 아니냐 얼만데	subs_amount	-	none
+구동료 얼마양	subs_amount	-	none
+내가 구독하는 거 다 더하면 몇 만원이야	subs_amount	-	none
+OTT니 뭐니 구독 다 합치면 월에 얼마	subs_amount	-	none
+구독 개수 말고 돈으로 얼마	subs_amount	-	none
+담 달 구독료 총 얼마 예상돼?	subs_amount	-	next_month
+구독에 쓰는 돈 오만원은 안 넘제?	subs_amount	-	none
+구독 서비스 전부 월 요금 합산줌	subs_amount	-	none
+지난달 구독료는 총 얼마였어	subs_amount	-	last_month
+보지도 않는 구독에 매달 얼마씩 갖다 바치는 거야	subs_amount	-	none
+월 구독료 토탈	subs_amount	-	none
+구독료만 계산하믄 얼마 나오노	subs_amount	-	none
+달달이 구독값이 얼만지 감이 안 온다	subs_amount	-	none
+구독 요금 합쳐가 얼마인지 보여도고	subs_amount	-	none
+구독뇨 다 해서 월 얼마지	subs_amount	-	none
+나 지금 뭐뭐 구독 중이냐	subs_list	-	none
+구독하는 거 이름 쭉 불러줘	subs_list	-	none
+내가 신청해 놓은 구독들 까먹었다 보여줘	subs_list	-	none
+구독 목록 좀 열어봐라	subs_list	-	none
+구독 서비스 무엇 무엇 사용하고 있나요 저	subs_list	-	none
+영상 구독은 뭐뭐 있지	subs_list	-	none
+안 보는 거 골라내게 구독 다 펼쳐봐	subs_list	-	none
+구독 리슽트	subs_list	-	none
+이번 달 구독 뭐뭐 들어가 있어	subs_list	-	this_month
+뭔 구독을 이래 많이 해놨노 함 보자	subs_list	-	none
+구독하고 있는 거 전부 좀 뵈주쇼	subs_list	-	none
+고정비는 빼고 구독만 쫙	subs_list	-	none
+공짜라 해서 눌렀다가 구독된 것들 뭐뭐 있나 보자	subs_list	-	none
+와이프가 물어보는데 우리 구독하는 게 뭐뭐지	subs_list	-	none
+구독중인거 종류만, 금액은 됐고	subs_list	-	none
+구독 항목만 따로 보고싶음	subs_list	-	none
+앱 구독 걸린 것들 이름 알려줘요	subs_list	-	none
+해지할 거 고르려는데 일단 구독 목록부터	subs_list	-	none
+아직 살아있는 구독 뭐뭐 남았당가	subs_list	-	none
+구덕 뭐잇어	subs_list	-	none
+넷플 말고 또 뭐 구독하고 있어	subs_list	넷플	none
+구독이 몇 개나 돼 지금	subs_count	-	none
+내가 구독을 몇 개씩이나 하고 있냐 참	subs_count	-	none
+구독 갯수 좀 세줘	subs_count	-	none
+구독료 말고 구독 숫자	subs_count	-	none
+구독 열 개 넘은 거 아니가	subs_count	-	none
+지금 사용하는 구독 몇 개입니까?	subs_count	-	none
+구독 몇개ㅇㅑ	subs_count	-	none
+구독 서비스 총 몇 군데 들어놧어	subs_count	-	none
+솔직히 구독 너무 많은 것 같은데 몇 갠데	subs_count	-	none
+구독은 총 몇 건으로 적혀 있지	subs_count	-	none
+몇 개나 구독하고 있당가 내가	subs_count	-	none
+구독 두 개만 남기려고 했는데 지금 몇 개 남았어	subs_count	-	none
+구독 다 합해서 몇 가지야 이름은 됐고	subs_count	-	none
+이번 달 기준 구독 개수	subs_count	-	this_month
+남들은 구독 서너 개 한다던데 나는 몇 개고	subs_count	-	none
+구독 수가 어떻게 돼	subs_count	-	none
+영상 음악 앱 이런 구독이 전부 몇 개나 걸려 있는지	subs_count	-	none
+구독 몇 개 하는지 딱 숫자만 말해라	subs_count	-	none
+내 구독 개수가 손가락보다 많겠다 몇 개냐	subs_count	-	none
+구독갸수 알려조	subs_count	-	none
+구독 중에 돈 젤 많이 먹는 놈이 누구야	subs_max	-	none
+최고 비싼 구독 하나	subs_max	-	none
+구독에서 제일 싼 건 뭐고	subs_max	-	none
+구독료 1위 뭐야	subs_max	-	none
+구독 가운데 가격이 가장 높은 것 알려 주세요	subs_max	-	none
+어느 구독이 제일 비싸당가	subs_max	-	none
+구독 재일비싼거 모야	subs_max	-	none
+구독 여러 개 중에 뭐가 제일 부담돼 금액으로	subs_max	-	none
+젤 저렴한 구독이 뭐였더라	subs_max	-	none
+이번 달 구독 중에 최고가	subs_max	-	this_month
+구독 비싼 순서로 맨 앞에 오는 거	subs_max	-	none
+한 달에 만 원 넘는 구독 중 톱은 뭔데	subs_max	-	none
+넷플이 제일 비싼 구독 맞나?	subs_max	넷플	none
+구독 중 등골 브레이커가 누구냐	subs_max	-	none
+구독들 가격 비교해서 제일 센 거 말해줘	subs_max	-	none
+고정비 말고 구독만 봤을 때 어떤 게 제일 비싸	subs_max	-	none
+구독에서 최고 금액짜리 이름이 뭐꼬	subs_max	-	none
+가장 작은 돈 나가는 구독은 어떤 거예요	subs_max	-	none
+구독 요금 제일 높은 거 찍어봐	subs_max	-	none
+구독중 젤 비싼건 뭐지.	subs_max	-	none
+구독만 일 년 모으면 얼마냐	subs_year	-	none
+구독료 연간으로 계산 좀	subs_year	-	none
+구독에 1년 동안 들어가는 돈이 얼마고	subs_year	-	none
+열두 달치 구독료면 냉장고 하나 사겠다 얼만데	subs_year	-	none
+구독 전부 다 해서 1년 비용 얼마입닉가	subs_year	-	none
+한 달은 얼마 안 돼 보이는데 구독료 일년 치면?	subs_year	-	none
+구독료 x 12	subs_year	-	none
+구독로 1년에 얼마ㅑ	subs_year	-	none
+구독비로 한 해에 을마나 쓰는 거여	subs_year	-	none
+월 말고 연으로 구독료 보여줘	subs_year	-	none
+구독값 1년치가 백만 원 넘어가나	subs_year	-	none
+연 구독료 총합	subs_year	-	none
+구독을 일년 내내 이대로 두면 얼마가 없어져	subs_year	-	none
+구독만 따져서 일년에 얼마씩 까먹노	subs_year	-	none
+고정비 빼고 구독 쪽만 1년 합산하면	subs_year	-	none
+365일 구독에 바치는 돈이 얼마야	subs_year	-	none
+일년 동안 내는 구독료 다 더하면 월급 한 번은 되겠지?	subs_year	-	none
+구독하는 거 전부 연 단위 금액으로 바꿔줘	subs_year	-	none
+경비 처리하게 구독료 1년 총액 뽑아줘	subs_year	-	none
+구독 일녀치 얼마에요	subs_year	-	none
+고정비가 한 달에 얼마나 잡혀 있어	fixed_amount	-	none
+구독 빼고 고정비만 얼마	fixed_amount	-	none
+집세 보험 통신 이런 고정비 합이 얼마고	fixed_amount	집세,보험,통신	none
+고정비 총액 좀ㅁ	fixed_amount	-	none
+이번 달 고정비 얼마쯤 나가	fixed_amount	-	this_month
+저는 고정비로 매달 얼마 내야 돼요?	fixed_amount	-	none
+고정비 땜에 죽겠다 도대체 얼마여	fixed_amount	-	none
+관리비니 전기세니 그런 고정비 다 더하면	fixed_amount	관리비,전기세	none
+고정비 합게 얼마	fixed_amount	-	none
+장사 시작도 전에 고정비만 얼마 깔고 가는 거야	fixed_amount	-	none
+고정비 월 합산 금액만 딱	fixed_amount	-	none
+다음 달 고정비 얼마 준비해 놔야 되노	fixed_amount	-	next_month
+고정비가 삼백은 되제?	fixed_amount	-	none
+고정비 줄이기 전에 일단 지금 얼마나 되는지부터 보자	fixed_amount	-	none
+고젇비 얼마임	fixed_amount	-	none
+고정비에 뭐뭐 들어가 있지	fixed_list	-	none
+고정비 항목들 쭉 보여줘	fixed_list	-	none
+고정비가 뭘로 이루어져 있는데	fixed_list	-	none
+구독 말고 고정비로 적어둔 거 뭐 있노	fixed_list	-	none
+고정비 종류 전부 알려 주새요	fixed_list	-	none
+고정비 세부내역	fixed_list	-	none
+고정비 뭐가 그리 많당가 이름 좀 대봐	fixed_list	-	none
+내가 고정비로 뭘 넣어놨더라	fixed_list	-	none
+고정비 목롥	fixed_list	-	none
+고정비 하나하나 짚어보자 펼쳐봐	fixed_list	-	none
+월세처럼 매달 똑같이 나가는 고정비들 뭐뭐야	fixed_list	월세	none
+고정비 리스트업 부탁	fixed_list	-	none
+이번 달 고정비 뭐뭐 나가는지	fixed_list	-	this_month
+합계 말고 고정비 내용물	fixed_list	-	none
+고정비 몇 가지나 되냐	fixed_count	-	none
+고정비로 잡힌 게 총 몇 개	fixed_count	-	none
+고정비 개수 알려줘요	fixed_count	-	none
+고정비가 몇 건이고	fixed_count	-	none
+고정비 몇개나 등록돼잇어	fixed_count	-	none
+고정비 항목 수	fixed_count	-	none
+구독은 빼고 고정비만 세면 몇 개야	fixed_count	-	none
+고정비 그거 다섯 개 맞나	fixed_count	-	none
+고정비 금액 말고 몇 개인지가 궁금해	fixed_count	-	none
+고정비가 몇 군데로 나간당가	fixed_count	-	none
+고정비 총 몇 줄 적혀있어	fixed_count	-	none
+이번 달 고정비 몇 개 나가?	fixed_count	-	this_month
+고정비는 몇 개 있어요 지금 저한테	fixed_count	-	none
+고정비 며깨/	fixed_count	-	none
+유튜브 프리미엄 한 달에 얼마 내고 있지	item_amount	유튜브 프리미엄	none
+챗지피티 요금 얼마더라	item_amount	챗지피티	none
+정수기 렌탈비 월 얼마고	item_amount	정수기	none
+우리집 관리비 얼마 나와	item_amount	관리비	none
+인터넷 얼마에 쓰고 있어	item_amount	인터넷	none
+쿠팡 와우 회비가 얼마였지	item_amount	쿠팡 와우	none
+애 영어학원비 한 달 얼마로 적었더라	item_amount	영어학원비	none
+실비 보험료 얼마 나가노	item_amount	실비	none
+티빙 월 요금은 얼마예요	item_amount	티빙	none
+멜론 그거 만원 넘던가	item_amount	멜론	none
+월세 얼마지	item_amount	월세	none
+디즈니풀러스 얼마얌	item_amount	디즈니풀러스	none
+캡컷 구독료가 얼마길레 이래 비싸게 느껴지지	item_amount	캡컷	none
+포토샵 매달 얼마씩 나가는 거야	item_amount	포토샵	none
+건강보험료 달에 얼마 내당가	item_amount	건강보험료	none
+웨이브는 얼만데? 적어놨는지 모르겠네	item_amount	웨이브	none
+헬스장 월 회비가 어떻게 되죠	item_amount	헬스장	none
+스포티파이 가겨ㄱ	item_amount	스포티파이	none
+세콤 월 얼마 찍혀 있어?	item_amount	세콤	none
+노션은 달에 얼마씩 떼가	item_amount	노션	none
+우리 가게 전기세 얼마 나가는데	item_amount	전기세	none
+네이버 플러스 멤버십 돈 얼마 내요?	item_amount	네이버 플러스 멤버십	none
+알뜰폰 요금 얼마로 돼 있노	item_amount	알뜰폰	none
+이번 달 가스비 얼마야	item_amount	가스비	this_month
+배민클럽 그거는 다달이 얼마 빠지노	item_amount	배민클럽	none
+퍼플렉시티 한달 얼만데 비싸나	item_amount	퍼플렉시티	none
+월세 며칠날 나가지	item_date	월세	none
+유튜브 결제일이 언제여	item_date	유튜브	none
+보험료는 며칠에 빠지노	item_date	보험료	none
+통신비 나가는 날짜 좀	item_date	통신비	none
+애플뮤직 매달 몇 일이에요	item_date	애플뮤직	none
+코웨이 렌탈료 언제 빠져나가?	item_date	코웨이	none
+티빙 결제 날짜 언재	item_date	티빙	none
+관리비 말일이었나 25일이었나	item_date	관리비	other
+넷플 돈 나가는 날이 언젠데	item_date	넷플	none
+학원비 언제까지 넣어야 되더라	item_date	학원비	none
+왓챠는 월초야 월말이야	item_date	왓챠	none
+쿠팡와우 갱신 언제	item_date	쿠팡와우	none
+어도비 다음 결제 며칠이야	item_date	어도비	none
+국민연금 이거 언제 나간당가	item_date	국민연금	none
+인터넷 요금 빠지는 날 알려주세요	item_date	인터넷	none
+주차비 며칠자로 나가는겨.	item_date	주차비	none
+챗GPT 이번 달은 언제 결제돼?	item_date	챗GPT	this_month
+운전자보험 출급일	item_date	운전자보험	none
+밀리의서재 결제 며칠 남았어	item_date	밀리의서재	none
+케이티 통장에서 언제 돈 빼가요	item_date	케이티	none
+가스비 몇일날 청구되노	item_date	가스비	none
+아이클라우드 언제 긁혀	item_date	아이클라우드	none
+헬스장 자동결제 날자 언제/	item_date	헬스장	none
+월세 이번에 나갔나	item_paid	월세	none
+넷플 이번 달 돈 빠졌어?	item_paid	넷플	this_month
+보험료 빠져나간 거 맞아?	item_paid	보험료	none
+통신비 결제 됐나 안 됐나	item_paid	통신비	none
+관리비 냈던가 기억이 안 나네	item_paid	관리비	none
+유튜브 결제 완료됐어요?	item_paid	유튜브	none
+정수기값 나갔능가	item_paid	정수기	none
+학원비 이체된 거 확인 좀	item_paid	학원비	none
+쿠팡와우 이번 달 거 벌써 긁혔냐	item_paid	쿠팡와우	this_month
+티빙 걸제됐어?	item_paid	티빙	none
+SKT 요금 처리됐는지 봐줘	item_paid	SKT	none
+전기요금 아직 안 나갔제?	item_paid	전기요금	none
+클로드 오늘 결제 들어갔어?	item_paid	클로드	today
+멜론 돈 나갓는지 모르겟어요 확인해 주세요	item_paid	멜론	none
+사대보험 이번 달 빠졌나	item_paid	사대보험	this_month
+가게 임대료 안 밀리고 나갔지?	item_paid	임대료	none
+애플 아이클라우드 방금 빠진 거야?	item_paid	아이클라우드	none
+밀리 이번 결재 지나갓나	item_paid	밀리	none
+헬스장 회비 결제된 겨 안 된 겨	item_paid	헬스장	none
+캐피탈 할부 나갔는지 좀 봐봐라	item_paid	캐피탈 할부	none
+인터넷비 연체 안 되고 잘 냈나	item_paid	인터넷비	none
+웨이브 어제 빠졌어야 되는데 빠졌어?	item_paid	웨이브	other
+어도비 결제돼ㅆ나	item_paid	어도비	none
+전기세 지난달에 얼마 나왔었지	item_last	전기세	last_month
+통신비 저번에 얼마 뜯겼지	item_last	통신비	none
+쿠팡와우 마지막으로 빠진 게 얼마고	item_last	쿠팡와우	none
+가스비 저번 달 얼마 냈더라	item_last	가스비	last_month
+관리비 전달에 얼마였당가	item_last	관리비	last_month
+어도비 지난번 결제 금액	item_last	어도비	none
+수도세 저번 거 얼마엿어/	item_last	수도세	none
+유튜브 지난번에 빠져나간 돈이 얼마였나요	item_last	유튜브	none
+보험료 지난달 실제로 얼마 빠졌어	item_last	보험료	last_month
+챗지피티 저번달에 원화로 얼마 찍혔어	item_last	챗지피티	last_month
+넷플 최근 결제된 금액이 얼마였지	item_last	넷플	none
+정수기 렌탈 저번 결제 얼마고	item_last	정수기	none
+구글 원 바로 전에 얼마 긁었는데	item_last	구글 원	none
+인터넷 요금 지난달 청구된 거 얼마	item_last	인터넷	last_month
+티빙 직전 결제 언제 얼마로 나갔어	item_last	티빙	none
+도시가스 지난달 요금 얼마 나왓지	item_last	도시가스	last_month
+이모티콘 플러스 저번에 얼마 빠졌는지	item_last	이모티콘 플러스	none
+지난달 월세 얼마 보냈었지	item_last	월세	last_month
+엘지유플러스 전번에 을마 빠져나갔는가	item_last	엘지유플러스	none
+태권도 학원비 지난 결제액이 어떻게 됐더라	item_last	태권도 학원비	none
+건강보험 저번 달에 얼마 떼갔어요	item_last	건강보험	last_month
+피그마 지난번 얼마엿어.	item_last	피그마	none
+유튜브 일년 내면 얼마냐	item_year	유튜브	none
+월세 열두 달이면 얼만데 참	item_year	월세	none
+보험료 1년에 총 얼마 내는 거고	item_year	보험료	none
+티빙 연으로 따지면	item_year	티빙	none
+정수기 일 년 쓰면 얼마야 차라리 사는 게 낫나	item_year	정수기	none
+통신비 1년치 함산	item_year	통신비	none
+챗지피티 한 해 동안 쓰면 얼마 들어요?	item_year	챗지피티	none
+쿠팡와우 그거 일년이믄 을마여	item_year	쿠팡와우	none
+관리비 연간 총액	item_year	관리비	none
+어도비 x12 하면 얼마	item_year	어도비	none
+넷플 1년동안 얼마나 갖다바치는 거야	item_year	넷플	none
+헬스장 열두 번 내면 얼마	item_year	헬스장	none
+멜롬 1년 얼마	item_year	멜롬	none
+세콤 일년 비용 얼마고 가게 경비로 넣게	item_year	세콤	none
+애 학원비 일 년 모으면 등록금이겠다 얼마야	item_year	학원비	none
+알뜰폰으로 1년 버티면 총 얼마 내는 셈이야	item_year	알뜰폰	none
+밀리의서재 일년치 계산해줘	item_year	밀리의서재	none
+주차비 일년이면 얼마나 깨져	item_year	주차비	none
+노션 연간 비용 알고 싶어요	item_year	노션	none
+인터넷 요금 1년 다 합하면 얼마쯤	item_year	인터넷	none
+종신보험 한 해에 들어가는 돈이 얼만지	item_year	종신보험	none
+디즈니+ 일년이면얼마ㅣ	item_year	디즈니+	none
+통신비 왜 이렇게 올랐어	item_change	통신비	none
+전기세 지난달보다 늘었나	item_change	전기세	last_month
+유튜브 요금 언제 이렇게 비싸졌노	item_change	유튜브	none
+관리비 전달이랑 차이 얼마나 나?	item_change	관리비	last_month
+넷플 가격 올랐어요?	item_change	넷플	none
+보험료가 뭔가 오른 거 같은디 맞는가	item_change	보험료	none
+가스비 저번 달이랑 비교 좀	item_change	가스비	last_month
+챗지피티 요금이 달마다 다른 이유가 뭐야	item_change	챗지피티	none
+쿠팡와우 예전보다 비싸진 거 맞지	item_change	쿠팡와우	none
+티빙 갑자기 금액이 왜 달라	item_change	티빙	none
+수도세 와이리 많이 나왔노 전보다	item_change	수도세	none
+인터넷 요금 변동 있었어?	item_change	인터넷	none
+건강보험료 왜 또 오른겨	item_change	건강보험료	none
+어도비 지난번보다 더 빠졌던데 뭐 때문이야	item_change	어도비	none
+디즈니플러스 인상됫나	item_change	디즈니플러스	none
+핸드폰 요금 그대로야 오른거야/	item_change	핸드폰 요금	none
+관리비 작년 이맘때보다 얼마나 올랐을까	item_change	관리비	older
+멜론 저번보다 싸졌어?	item_change	멜론	none
+도시가스 요금 변화 보여줘ㅓ	item_change	도시가스	none
+코웨이 원래 이 금액이었나 더 내는 것 같은데	item_change	코웨이	none
+구글 클라우드 돈이 전보다 늘은 이유 알고 싶어요	item_change	구글 클라우드	none
+전기요금 폭탄 맞았네 저번달보다 을마나 뛴 거여	item_change	전기요금	last_month
+넷플 끊으면 얼마 굳어	item_stop_saving	넷플	none
+유튜브 프리미엄 안 쓰면 일년에 얼마 아끼는데	item_stop_saving	유튜브 프리미엄	none
+헬스장 그만두면 달에 얼마 남노	item_stop_saving	헬스장	none
+쿠팡와우 해지하면 돈 얼마 절약돼요?	item_stop_saving	쿠팡와우	none
+티빙 없애면 얼마나 이득이야	item_stop_saving	티빙	none
+정수기 반납하면 매달 얼마 덜 나가냐	item_stop_saving	정수기	none
+멜론 정리하믄 을마나 아껴지당가	item_stop_saving	멜론	none
+세콤 빼면 일년에 얼마 세이브	item_stop_saving	세콤	none
+구몬 끊으면 한 달에 얼마 줄어들어	item_stop_saving	구몬	none
+어도비만 안써도 얼마버는거지>	item_stop_saving	어도비	none
+웨이브 해지 시 절약되는 금액	item_stop_saving	웨이브	none
+챗지피티 그만하면 1년에 치킨 몇 마리 값이 남아	item_stop_saving	챗지피티	none
+밀리 끊었을 때 아끼는 돈	item_stop_saving	밀리	none
+디즈니 끈으면 얼마 아껴	item_stop_saving	디즈니	none
+케이블 티비 끊어버리면 얼마 세이브되노	item_stop_saving	케이블 티비	none
+왓챠랑 웨이브 둘 다 치우면 얼마 절약	item_stop_saving	왓챠,웨이브	none
+암보험 해약하면 매달 얼마 여유 생겨?	item_stop_saving	암보험	none
+배민클럽 안 하면 얼마나 아낄 수 있나요	item_stop_saving	배민클럽	none
+노션 유료 취소하면 달에 얼마 이득	item_stop_saving	노션	none
+신문 이제 안 보면 1년에 얼마 굳는데	item_stop_saving	신문	none
+골프연습장 안 다니면 얼마 덜 깨질까	item_stop_saving	골프연습장	none
+멤버십 네이버꺼 해지하믄 얼마아끼노ㅗ	item_stop_saving	네이버	none
+넷플 해지 어디서 하는 거야	cancel_how	넷플	none
+유튜브 끊으려면 어디로 들어가야 되노	cancel_how	유튜브	none
+구독 해지하는 방법 알려 주세요 어려워요	cancel_how	-	none
+티빙 해지 버튼이 안 보이는데 어디 있어	cancel_how	티빙	none
+쿠팡와우 탈퇴하는 볍	cancel_how	쿠팡와우	none
+정수기 해지하려면 전화해야 되나	cancel_how	정수기	none
+아이폰에서 구독 취소 어떻게 해요	cancel_how	-	none
+헬스장 환불하고 끊는 절차가 어떻게 되는지	cancel_how	헬스장	none
+멜론 이거 어떻게 끊는당가	cancel_how	멜론	none
+어도비 위약금 안 물고 빠져나오는 방법 있어?	cancel_how	어도비	none
+구글플레이로 결제한 구독은 어디 가서 취소하냐	cancel_how	-	none
+웨이브 헤지 방법	cancel_how	웨이브	none
+챗지피티 플러스 그만 쓰고 싶은데 어디 눌러야 해	cancel_how	챗지피티 플러스	none
+안 쓰는 구독 정리할라카는데 우째 하면 되노	cancel_how	-	none
+해지 링크 좀 줘 디즈니플러스	cancel_how	디즈니플러스	none
+스포티파이 해지 절차 알려줘여ㅛ	cancel_how	스포티파이	none
+케이티 인터넷 해지하려면 뭐부터 해야 돼	cancel_how	케이티 인터넷	none
+왜 이리 꽁꽁 숨겨놨냐 왓챠 어디서 끊어	cancel_how	왓챠	none
+구독 끊는 건 여기서 되는 거야 아니면 그쪽 사이트 가야 돼	cancel_how	-	none
+밀리의서재 자동결제 끄는 법	cancel_how	밀리의서재	none
+네이버 멤버십 해지 메뉴 위치	cancel_how	네이버 멤버십	none
+링크드인 유료 이거 어디로 들어가서 끝내요?	cancel_how	링크드인	none
+구독취소 하는법점/	cancel_how	-	none
+내가 끊었던 거 뭐뭐 있었지	cancel_log	-	none
+해지한 거 적어둔 데 보여줘	cancel_log	-	none
+그동안 해지한 구독들 기륵	cancel_log	-	none
+왓챠 내가 언제 끊었더라	cancel_log	왓챠	none
+저번에 정리한 구독 뭐였는지	cancel_log	-	none
+해지한 목록 어디서 보노	cancel_log	-	none
+제가 취소한 구독 기록 있습니까	cancel_log	-	none
+끊은 거 다 해서 몇 개나 돼	cancel_log	-	none
+지난달에 해지했다고 표시한 거 뭐야	cancel_log	-	last_month
+헤지 기록 보여죠	cancel_log	-	none
+웨이브 해지한 날짜 적혀 있나	cancel_log	웨이브	none
+이미 끊은 것들 좀 뵈줘봐 잘했다 소리 좀 듣게	cancel_log	-	none
+해지 내역	cancel_log	-	none
+티빙 내가 해지했다고 적어놨던가	cancel_log	티빙	none
+다음에 빠질 거 뭐야	next_due	-	none
+바로 다음 결제가 뭐고	next_due	-	none
+이제 곧 나갈 돈 뭐부터 나가	next_due	-	none
+제일 가까운 결제일이 언제예요	next_due	-	none
+다음 타자 누구냐 돈 나갈 거	next_due	-	none
+다음번 출금 언제여	next_due	-	none
+다음 결제 얼마짜리가 기다리고 있어	next_due	-	none
+통장에 돈 채워놔야 되는데 다음 빠지는 날 언재지	next_due	-	none
+담 결졔 뭐얌	next_due	-	none
+다음 결제까지 며칠 남았노	next_due	-	none
+가장 빨리 나가는 게 뭐예요	next_due	-	none
+앞으로 제일 먼저 긁힐 거 하나만	next_due	-	none
+다음 차례로 빠져나가는 건 뭐랑가	next_due	-	none
+결제 예정 중에 제일 코앞인 거	next_due	-	none
+다음결제 언제ㅑ	next_due	-	none
+오늘 나가는 돈 있어?	due_soon	-	today
+내일 뭐 빠져나가노	due_soon	-	tomorrow
+이번 주 결제될 거 뭐뭐야	due_soon	-	this_week
+담주에 돈 나갈 거 있나	due_soon	-	next_week
+오늘 통장에서 뭐 빼가는 날이야?	due_soon	-	today
+내일 결제되는 거 있나 잔고 채워놓게	due_soon	-	tomorrow
+다음 주 빠질 거 총 얼마야	due_soon	-	next_week
+이번주에 돈 얼마 준비하면 돼요? 나갈 것 있어요?	due_soon	-	this_week
+낼 나갈 거 없제?	due_soon	-	tomorrow
+오늘 자동이체 걸린 거	due_soon	-	today
+요번 주는 뭐 나간당가	due_soon	-	this_week
+다음주 결제 예정	due_soon	-	next_week
+내일 카드에서 빠질 구독 있어	due_soon	-	tomorrow
+금주 출금 예졍 건	due_soon	-	this_week
+오늘 결제일인 거 뭐냐	due_soon	-	today
+다음 주 월요일부터 일요일까지 나갈 돈	due_soon	-	next_week
+이번ㅈ 주 뭐나가	due_soon	-	this_week
+내일 출금되는 거 합쳐서 얼마	due_soon	-	tomorrow
+오늘 안에 나갈 거 남았나	due_soon	-	today
+이번 주 돈 나갈 일 많아? 무섭네	due_soon	-	this_week
+다음 주에 큰 거 빠지나 겁나네	due_soon	-	next_week
+낼 결제 잇는거 알려조	due_soon	-	tomorrow
+이번 달 아직 안 빠진 거 뭐 있어	due_left	-	this_month
+이달에 남은 결제 몇 개야	due_left	-	this_month
+아직 낼 거 남았나 이번 달에	due_left	-	this_month
+요번 달 말일까지 뭐뭐 더 나가노	due_left	-	this_month
+이번 달 결제 다 끝났어?	due_left	-	this_month
+남은 출금 예정 보여줘 이번 달 거	due_left	-	this_month
+이번달 나갈 거 얼마나 더 남았당가	due_left	-	this_month
+저 이번 달 앞으로 더 내야 하는 돈 얼마예요	due_left	-	this_month
+이번 달 치 중에 아직 안 낸 고정비 뭐야	due_left	-	this_month
+구독 중에 아직 이번 달 결제 안 된 거	due_left	-	this_month
+요번달 남은 결제 합계	due_left	-	this_month
+이제 이번 달은 더 나갈 거 없는 거지?	due_left	-	this_month
+이달 말까지 통장에 얼마는 있어야 결제 다 막아	due_left	-	this_month
+이번 달 매 맞을 거 다 맞았나 아직 빠질 거 남았나	due_left	-	this_month
+이번달 남은 걸제 머야	due_left	-	this_month
+월급 들어오기 전에 이번 달 거 뭐가 더 빠지는데	due_left	-	this_month
+이번 달에 빠질 놈들 중 안 빠진 놈	due_left	-	this_month
+이번 달 결제 예정 중 남은 건수	due_left	-	this_month
+아직 결제 안 지나간 것들 뭐 남았어	due_left	-	none
+이달 아직 대기중인 출금 전뷰	due_left	-	this_month
+이번달 더나갈돈 얼마ㅇㅑ	due_left	-	this_month
+이번 달 카드 얼마 긁었냐	spent_amount	-	this_month
+오늘 쓴 돈 총 얼마야	spent_amount	-	today
+지난달에 총 얼마 썼더라	spent_amount	-	last_month
+이번 주 들어서 얼마나 썼노	spent_amount	-	this_week
+나 이달에 얼마 태웠어	spent_amount	-	this_month
+지금까지 쌓인 카드값 얼마야 이번 달 거	spent_amount	-	this_month
+어제 얼마 썼지 술 먹고 기억이 없다	spent_amount	-	other
+저는 이번 달 돈을 얼마나 사용했습니까	spent_amount	-	this_month
+11월에 쓴 돈 합계	spent_amount	-	other
+실제로 결제된 돈 다 합하면 얼마	spent_amount	-	none
+요번 달에 을마나 써부렀당가	spent_amount	-	this_month
+오늘 지출 얼마얌/	spent_amount	-	today
+저번 달 카드로 나간 돈 총액	spent_amount	-	last_month
+정기지출 말고 진짜 쓴 돈 얼마냐 이번 달	spent_amount	-	this_month
+이번 달 벌써 백만 원 넘게 썼나	spent_amount	-	this_month
+지난주 일주일 동안 쓴 금액	spent_amount	-	other
+카드 알림 온 거 다 더하면 얼마고	spent_amount	-	none
+추석 연휴에 얼마나 썼을까	spent_amount	-	other
+씀씀이 합계 좀 보자 이달 치	spent_amount	-	this_month
+작년 12월에 얼마 썼는지 나와?	spent_amount	-	older
+지난달 사용앵	spent_amount	-	last_month
+이번달 얼마썻너	spent_amount	-	this_month
+카드 긁은 거 쭉 보여줘	spent_list	-	none
+최근에 뭐 결제했지	spent_list	-	none
+오늘 결제된 거 뭐뭐야	spent_list	-	today
+어제 카드 알림 온 거 뭐였어	spent_list	-	other
+이번 주 쓴 내역 좀 보자	spent_list	-	this_week
+지난달 결제 내역 전부	spent_list	-	last_month
+이번 달 긁은 거 하나하나 다 나열해봐	spent_list	-	this_month
+결제 알림 받은 것 목록 보고 싶어요	spent_list	-	none
+내가 뭘 그리 샀는가 내역 좀 뵈줘	spent_list	-	none
+방금 결제된 게 뭐고	spent_list	-	none
+카드 사옹내역	spent_list	-	none
+최근 결게내역 열어줘	spent_list	-	none
+이번 달 영수증 쫙 펼쳐봐	spent_list	-	this_month
+며칠 사이에 뭐 뭐 긁었는지 기억이 안 난다	spent_list	-	none
+돈 쓴 기록 날짜별로 보여줘요	spent_list	-	none
+합계 말고 쓴 거 하나하나 보여달라고	spent_list	-	none
+12월 3일에 결제한 거 뭐야	spent_list	-	other
+정기 말고 그냥 쓴 것들 내역	spent_list	-	none
+지난주에 카드로 뭐 샀노	spent_list	-	other
+최근 다섯 건만 보여줘 결제한 거	spent_list	-	none
+이달 카드 문자 온 거 다 모아봐	spent_list	-	this_month
+결제내여 보여주셔ㅛ	spent_list	-	none
+이번 달 카드 몇 번 긁었어	spent_count	-	this_month
+오늘 몇 건 결제했노	spent_count	-	today
+지난달 결제 횟수	spent_count	-	last_month
+결제 알림 몇 개 왔어? 이번 달	spent_count	-	this_month
+오늘 하루 카드를 몇 번이나 꺼낸 거야	spent_count	-	today
+이번 주 결제 건수	spent_count	-	this_week
+저 이달에 결제를 몇 번 했어요?	spent_count	-	this_month
+쓴 돈 말고 쓴 횟수 이번 달	spent_count	-	this_month
+요번 주에 몇 번이나 긁어부렀능가	spent_count	-	this_week
+카드 승인 난 거 총 몇 건이고	spent_count	-	none
+이번달 결재 몇건	spent_count	-	this_month
+저번 달에 몇 번 샀는지 세어줘	spent_count	-	last_month
+카드로 산 게 백 건은 넘겠지 이번 달	spent_count	-	this_month
+어제 결제 몇건 들어왓어/	spent_count	-	other
+11월 결제 건수 알려줘	spent_count	-	other
+이번 달 지름신이 몇 번 왔다 갔냐	spent_count	-	this_month
+카드내역 몇 줄이나 쌓였어	spent_count	-	none
+지난주 결제 몇번 했는지	spent_count	-	other
+결제 총 몇 회야 이달	spent_count	-	this_month
+오늘 카드 몇번 찌겻지	spent_count	-	today
+이번 달 한 방에 제일 크게 긁은 게 뭐야	spent_max	-	this_month
+카드로 제일 비싸게 산 거 뭐고	spent_max	-	none
+최근 결제 중 최고 금액	spent_max	-	none
+지난달에 제일 크게 쓴 한 건	spent_max	-	last_month
+카드로 산 것 중 가장 비싼 것은 무엇입니까	spent_max	-	none
+이번 주 젤 큰 결제	spent_max	-	this_week
+한 번에 제일 많이 쓴 게 언제여 뭐여	spent_max	-	none
+이번달 최대 결제 하나	spent_max	-	this_month
+오늘 쓴 것 중에 뭐가 제일 컸어	spent_max	-	today
+최고로 큰 지출 뭐엿어 이번 달	spent_max	-	this_month
+결제 하나로 제일 많이 나간 거	spent_max	-	none
+이달 큰맘 먹고 지른 1등이 뭐지	spent_max	-	this_month
+한 건짜리로 제일 센 결제 찾아봐라	spent_max	-	none
+저번 달 가장 큰 영수증	spent_max	-	last_month
+이번 달 카드값 폭탄 만든 결제 하나 콕 집어줘	spent_max	-	this_month
+단일 결제로 최고액	spent_max	-	none
+11월에 젤 크게 긁은 거 뭐였노	spent_max	-	other
+최근에 십만원 넘게 긁은 거 중에 제일 큰 게 뭐더라	spent_max	-	none
+이번 달 결제 내역 중 금액 제일 높은 거 한 개	spent_max	-	this_month
+어제 산 거 중 뭐가 제일 비쌌지	spent_max	-	other
+젤큰결재 뭐엿지/	spent_max	-	none
+내 돈 다 어디로 갔냐	spent_place	-	none
+어디서 젤 많이 긁었노	spent_place	-	none
+이번 달 돈 제일 많이 쓴 가게	spent_place	-	this_month
+지난달은 어디에 제일 많이 갖다 바쳤어	spent_place	-	last_month
+제가 돈을 가장 많이 쓰는 곳은 어디예요	spent_place	-	none
+통장이 텅장인데 범인이 어느 가게야	spent_place	-	none
+주로 어디다 쓰는겨 나는	spent_place	-	none
+돈 새는 데가 어디고 이번 달에	spent_place	-	this_month
+단골집 순위 돈 쓴 걸로	spent_place	-	none
+이번 달 어디다 제일 마니 썼지	spent_place	-	this_month
+구독 말고 카드로 제일 많이 쓴 데가 어디야	spent_place	-	none
+이번 주 어디서 돈 많이 나갔어	spent_place	-	this_week
+월급이 스쳐 지나갔는데 어디로 스쳐간 거야	spent_place	-	none
+가게별로 쓴 돈 순이	spent_place	-	none
+요새 어디에 돈을 퍼붓고 있당가	spent_place	-	none
+많이 쓴 곳 세 군데만	spent_place	-	none
+어느 업체가 내 돈 제일 많이 먹었어 지난달	spent_place	-	last_month
+지출 어디에 몰려 있는지 봐줘	spent_place	-	none
+오늘 어디다 제일 많이 썼노	spent_place	-	today
+결제처 1등	spent_place	-	none
+어디다만이썻는지 보여줘	spent_place	-	none
+왜케 많이 나갔지 이번 달	spent_change	-	this_month
+지난달보다 더 썼나 덜 썼나	spent_change	-	last_month
+저번 달이랑 비교하면 쓴 돈이 늘었어?	spent_change	-	last_month
+카드값이 와 이리 늘었노	spent_change	-	none
+씀씀이가 커진 거 같은데 맞아?	spent_change	-	none
+지난달에 비해 돈을 얼마나 더 사용했나요	spent_change	-	last_month
+이번 달 지출 급증한 이유	spent_change	-	this_month
+나 요즘 왜 이렇게 많이 써	spent_change	-	none
+저번 달보다 아껴 쓴 거 맞제?	spent_change	-	last_month
+지난달 대비 지츨 변화	spent_change	-	last_month
+전달보다 을마나 더 썼는가	spent_change	-	last_month
+갑자기 카드값 뛴 원인이 뭐야	spent_change	-	none
+저번달보다 더썻어/	spent_change	-	last_month
+이달 유난히 많이 쓴 것 같은데 뭐 때매 그래	spent_change	-	this_month
+작년 이맘때보다 쓰는 게 늘었나	spent_change	-	older
+아꼈다고 생각했는데 왜 더 나갔냐	spent_change	-	none
+지난주보다 많이 썼어?	spent_change	-	other
+소비 줄었어 늘었어 전달 기준으로	spent_change	-	last_month
+어째서 이번 달 카드 쓴 게 이 모양이야	spent_change	-	this_month
+딱히 산 것도 없는데 돈을 왜 더 썼다고 나와	spent_change	-	none
+스벅에서 이번 달 얼마 썼어	shop_amount	스벅	this_month
+배민에 갖다 바친 돈 얼마고	shop_amount	배민	none
+쿠팡에서 지난달 얼마치 샀지	shop_amount	쿠팡	last_month
+커피값으로 얼마 날렸냐 이번 달	shop_amount	커피	this_month
+다이소에서 쓴 돈	shop_amount	다이소	none
+이마트에서 장 본 거 이번 달 합걔	shop_amount	이마트	this_month
+택시비 얼마 나왔어 이번 달	shop_amount	택시비	this_month
+올리브영에서 얼마 글겄노	shop_amount	올리브영	none
+GS25에서 이번 주 얼마 썼어요?	shop_amount	GS25	this_week
+약국에 쓴 돈 이달 총 얼마	shop_amount	약국	this_month
+컬리에서 저번 달 얼마나 질렀당가	shop_amount	컬리	last_month
+주유소에 얼마 들어갔어 지난달	shop_amount	주유소	last_month
+치과에 지금까지 얼마 냈지	shop_amount	치과	none
+스타복스 이번달 얼마썼지	shop_amount	스타복스	this_month
+네이버페이로 산 거 얼마야	shop_amount	네이버페이	none
+교보문고에서 책 산 거 얼마 나갔어	shop_amount	교보문고	none
+무신사에 얼마나 털렸는지 보여줘	shop_amount	무신사	none
+맥도날드에서 이번 달 얼마 먹었어	shop_amount	맥도날드	this_month
+배달음식으로 쓴 돈 총 얼마	shop_amount	배달음식	none
+당근에서 산 거 합치면 얼마	shop_amount	당근	none
+알리에서 자잘하게 산 거 다 합하면 얼마고	shop_amount	알리	none
+오늘 편의점에서 얼마 썼더라	shop_amount	편의점	today
+동물병원에 든 돈 얼마여 우리 개가 상전이네	shop_amount	동물병원	none
+코스트고 얼마썻나	shop_amount	코스트고	none
+내 월급 얼마로 적어놨지	pay_amount	-	none
+한 달에 얼마 받는 걸로 돼 있어	pay_amount	-	none
+제 월급은 얼마입니까 앱에서	pay_amount	-	none
+급여 금액	pay_amount	-	none
+월급 실수령 얼마로 입력했더라	pay_amount	-	none
+내가 달에 얼마 버노	pay_amount	-	none
+월급이 을마였는가 쥐꼬리만 해서 기억도 안 나네	pay_amount	-	none
+이번 달 월급 얼마 들어와	pay_amount	-	this_month
+월근 얼마얌	pay_amount	-	none
+급여일 말고 급여가 얼마냐고	pay_amount	-	none
+월급 삼백 맞나?	pay_amount	-	none
+매달 들어오는 봉급 액수 알려줘	pay_amount	-	none
+다음 달 급여 얼마 찍혀?	pay_amount	-	next_month
+월급날 며칠이야	pay_date	-	none
+급여 언제 꽂혀	pay_date	-	none
+월급 들어올 날 얼마나 남았노	pay_date	-	none
+라면만 먹고 있다 월급날까지 며칠 버텨야 돼	pay_date	-	none
+저는 며칠에 월급 받아요?	pay_date	-	none
+월급이 25일이었나 말일이었나	pay_date	-	other
+이번 달 월급 언제 들어온당가	pay_date	-	this_month
+급여일 알려주ㅓ	pay_date	-	none
+월급 몇일날 들어오지/	pay_date	-	none
+다음 월급날 언제고	pay_date	-	none
+월급은 월말에 주는 걸로 돼 있나	pay_date	-	none
+돈 들어오는 날이 언제지 월급 말이야	pay_date	-	none
+윌급 언제 와	pay_date	-	none
+이것저것 다 떼고 나면 내가 쓸 수 있는 돈 얼마야	money_left	-	none
+월급에서 나갈 거 빼면 얼마 남노	money_left	-	none
+이번 달 내 맘대로 써도 되는 돈	money_left	-	this_month
+고정비랑 저축 빼고 용돈으로 얼마 남아	money_left	-	none
+이번 달에 얼마까지 써도 안 망해?	money_left	-	this_month
+다 내고 나면 저한테 남는 돈이 얼마예요	money_left	-	none
+이번 달 여윳돈 얼마 있어	money_left	-	this_month
+월급 받아서 낼 거 내면 빈털터리 아니야? 얼마 남는데	money_left	-	none
+매달 저금할 여력이 얼마나 되는지	money_left	-	none
+월급에서 다빼고 쓸돈 얼마남앗어	money_left	-	none
+뺄 거 다 빼고 순수하게 내 손에 쥐는 돈	money_left	-	none
+이달에 더 모을 수 있는 돈이 얼마일까 나가는 거 다 제하고	money_left	-	this_month
+나갈 돈 다 나가고 나면 을마나 떨어진당가	money_left	-	none
+다음 달은 저축 얼마 할 수 있어	money_left	-	next_month
+내 용돈이 한 달에 얼마인 셈이고	money_left	-	none
+정기지출 제하면 월급에서 얼마 살아남아	money_left	-	none
+신발 하나 사도 되나 이번 달 남는 돈이 얼만데	money_left	-	this_month
+월급 - 고정비 - 적금 = ?	money_left	-	none
+생활비로 얼마 쓸수잇어/ 나갈 거 다 빼고	money_left	-	none
+이번 달 저축 가능한 금액 계산해주세요	money_left	-	this_month
+적금 넣고 구독 내고 그러고도 남는 게 있긴 하냐	money_left	-	none
+들어오고 나가는 일정 다 보여줘	plan_list	-	none
+이번 달 돈 들어올 거 나갈 거 스케줄	plan_list	-	this_month
+월급이랑 적금 이체 적어둔 거 같이 보고 싶다	plan_list	-	none
+입출금 계획 적어 놓은 거 어디 있노	plan_list	-	none
+내가 등록한 돈 일정 뭐뭐 있어	plan_list	-	none
+매달 돈이 들어오는 날 나가는 날 정리된 거 보여주세요	plan_list	-	none
+입출금일정 좀 뵈줘잉	plan_list	-	none
+이체랑 월급 예정 한눈에	plan_list	-	none
+다음 달 입출금 일정	plan_list	-	next_month
+돈 들어오고 빠지는 달력 같은 거 있나	plan_list	-	none
+입축금 일정	plan_list	-	none
+월급 적금 용돈이체 이렇게 적어둔 계획표 열어줘	plan_list	-	none
+예정된 입금이랑 출금 쭉 나열해봐라	plan_list	-	none
+적금 달마다 얼마씩 붓고 있지	saving_plan	-	none
+적금 며칠에 빠져?	saving_plan	-	none
+청약 매달 얼마 넣게 해놨더라	saving_plan	청약	none
+엄마 용돈 이체 며칠날 나가노	saving_plan	엄마 용돈	none
+저축 자동이체 금액이 얼마로 돼 있어	saving_plan	-	none
+적금 넣는 날 언제예요	saving_plan	-	none
+한 달 적금액 얼마	saving_plan	-	none
+26주적금 이번 주 얼마 빠지는 차례야	saving_plan	26주적금	this_week
+적금 언제 이채돼	saving_plan	-	none
+모임통장에 달마다 얼마 보내기로 했지	saving_plan	모임통장	none
+적금은 을마씩 넣기로 해놨당가	saving_plan	-	none
+비상금 통장으로 보내는 돈 월 얼마고	saving_plan	비상금 통장	none
+이번 달 적금 나갈 날 며칠	saving_plan	-	this_month
+저축은행에 다달이 넣는 거 액수가 얼마더라	saving_plan	-	none
+나 혹시 마이너스 인생이냐	asset_net	-	none
+빚 다 갚으면 내 손에 얼마 남아	asset_net	-	none
+재산 전부 합치면 얼마고	asset_net	-	none
+순자산 계산해줘	asset_net	-	none
+제 총 재산은 얼마입니까 빚 빼고	asset_net	-	none
+가진 거에서 갚을 거 빼면 얼마여	asset_net	-	none
+내 전 재산이 얼마냐 웃프네	asset_net	-	none
+대출 빼고 진짜 내 돈은 얼마야	asset_net	-	none
+순자싼 얼마	asset_net	-	none
+플러스야 마이너스야 내 재산	asset_net	-	none
+모은 거랑 빚이랑 퉁치면 얼마 나오노	asset_net	-	none
+지금 싹 정리하면 얼마 쥐고 시작하나 자산에서 대출 빼고	asset_net	-	none
+나 얼마짜리 사람이야 자산으로 치면	asset_net	-	none
+내가 적어둔 통장이랑 투자 뭐뭐 있어	asset_list	-	none
+등록된 자산 몱록	asset_list	-	none
+자산 몇 개 적어놨지	asset_list	-	none
+내 재산 항목별로 쭉 보여도	asset_list	-	none
+자산으로 넣어 놓은 게 뭐가 있었더라	asset_list	-	none
+제 자산은 무엇무엇이 있어요	asset_list	-	none
+예금 적금 주식 이런 거 뭐 들고 있는지 리스트	asset_list	-	none
+자산 목룍	asset_list	-	none
+갖고 있는 재산 뭐뭐 적혀 있당가	asset_list	-	none
+금액 말고 자산 종류만 보여줘	asset_list	-	none
+통장 몇 개 등록했는지	asset_list	-	none
+내 앞으로 된 자산 항목 개수	asset_list	-	none
+부동산이랑 현금이랑 적은 거 다 펼쳐봐라	asset_list	-	none
+은행에 묶어둔 돈 얼마지	deposit_amount	-	none
+정기예금에 얼마 들어 있어	deposit_amount	-	none
+적금에 지금까지 얼마 모였노	deposit_amount	-	none
+현금 갖고 있는 거 얼마로 적었지	deposit_amount	-	none
+주식에 들어가 있는 돈이 얼마로 돼 있어	deposit_amount	-	none
+청약통장에 든 돈 얼마야	deposit_amount	청약통장	none
+카뱅 예금 얼마 있어요	deposit_amount	카뱅 예금	none
+투자금 총 얼마 넣어놨더라	deposit_amount	-	none
+예금이 을마나 있당가	deposit_amount	-	none
+예귬 얼마얌	deposit_amount	-	none
+비상금 통장에 얼마 들었지	deposit_amount	비상금 통장	none
+케뱅에 넣어둔 거 얼만데	deposit_amount	케뱅	none
+펀드 적어둔 금액이 얼마고	deposit_amount	-	none
+적금 부은 거 총액이 얼마	deposit_amount	-	none
+정기예금 언제 풀려	maturity	-	none
+적금 만기 며칠 남았노	maturity	-	none
+예금 끝나는 날	maturity	-	none
+적금 언제 타 먹냐	maturity	-	none
+제 적금은 언제 만기가 됩니까	maturity	-	none
+만기 돌아오는 거 있어? 다음 달에	maturity	-	next_month
+묶어둔 돈 언제 찾을 수 있지	maturity	-	none
+예금 만긔 언제	maturity	-	none
+청년도약계좌 만기일 언제야	maturity	청년도약계좌	none
+신협 예금 만기 언제당가	maturity	신협 예금	none
+적금 이거 언제까지 부어야 끝나	maturity	-	none
+이번 달에 만기되는 예금 있나	maturity	-	this_month
+새마을금고 넣은 거 만기가 몇 월이고	maturity	새마을금고	none
+빚 얼마 남았냐 한숨 나온다	loan_amount	-	none
+대출 잔액 얼마고	loan_amount	-	none
+갚아야 할 돈 총 얼마	loan_amount	-	none
+전세대출 남은 금액	loan_amount	전세대출	none
+저 은행에 돈 얼마 더 갚아야 해요?	loan_amount	-	none
+대출 아직도 천만 원 넘게 남았나	loan_amount	-	none
+남은 빚이 을마나 된당가	loan_amount	-	none
+대츌 얼마 남음	loan_amount	-	none
+사업자대출 원금 얼마 남앗지	loan_amount	사업자대출	none
+빚쟁이 언제 벗어나나 얼마 남았는데	loan_amount	-	none
+차 할부 남은 거 얼마야	loan_amount	차 할부	none
+마통 쓴 거 얼마나 돼	loan_amount	마통	none
+학자금 대출 갚을 거 얼마나 남았어	loan_amount	학자금 대출	none
+이대로 가면 일본 여행 갈 수 있냐	goal_progress	일본 여행	none
+목표까지 얼마 남았어	goal_progress	-	none
+중고차 사려고 모으는 거 몇 퍼센트 왔어	goal_progress	중고차	none
+비상금 목표 얼마나 모였노	goal_progress	비상금	none
+목표 달성 가능해? 지금 속도로	goal_progress	-	none
+저는 목표 돈을 얼마나 모았습니까	goal_progress	-	none
+전세금 모으기 잘 되고 있나	goal_progress	전세금	none
+목표 진핼 상황	goal_progress	-	none
+이 속도면 언제쯤 다 모아	goal_progress	-	none
+결혼자금 지금 어디까지 왔지	goal_progress	결혼자금	none
+목표치 반은 넘었당가	goal_progress	-	none
+제주도 가는 돈 다 찼어?	goal_progress	제주도	none
+목표 달성율ㄹ	goal_progress	-	none
+맥북 살 돈 얼마 더 모아야 돼	goal_progress	맥북	none
+티끌 모아 티끌인 거 같은데 목표는 얼마나 찼냐	goal_progress	-	none
+인테리어 비용 모으던 거 모자란 금액 얼마고	goal_progress	인테리어	none
+목표 못 채울 것 같은데 될까 안 될까	goal_progress	-	none
+유럽여행 진도 좀 보자	goal_progress	유럽여행	none
+엄마 환갑 선물 모으는 거 어찌 돼가노	goal_progress	엄마 환갑 선물	none
+목표 기한 안에 다 모을 수 있어요?	goal_progress	-	none
+고향 가는 비행기 표 돈 많이 모였어요? 얼마나 됐어요	goal_progress	고향 가는 비행기 표	none
+목포 얼마나 모앗어/	goal_progress	-	none
+목표 얼마로 잡아놨더라	goal_target	-	none
+언제까지 모으기로 했지	goal_target	-	none
+목표 몇 개 세워놨어	goal_target	-	none
+가족여행 목표 금액이 얼마였나	goal_target	가족여행	none
+제 목표 기한은 언제입니까	goal_target	-	none
+중고차 총 얼마 모으는 게 목표였노	goal_target	중고차	none
+목표 뭐뭐 적어놨당가	goal_target	-	none
+목표 금앧	goal_target	-	none
+비상금은 최종 얼마까지 모으는 걸로 했어	goal_target	비상금	none
+결혼자금 마감 언제로 잡았지	goal_target	결혼자금	none
+내가 세운 저축 목표들 보여줘	goal_target	-	none
+전세금 목표액 얼마고	goal_target	전세금	none
+목표 개수	goal_target	-	none
+맥북 목표 기한이 몇 월이더라	goal_target	맥북	none
+지금 내가 뭐부터 챙겨야 되냐	advice	-	none
+까먹으면 안 되는 거 있어?	advice	-	none
+오늘 신경 쓸 거 뭐 있노	advice	-	today
+뭐 급한 거 없나	advice	-	none
+나 놓치고 있는 거 있으면 말해줘	advice	-	none
+저 지금 무엇을 먼저 해야 합니까?	advice	-	none
+이번 주 조심할 거	advice	-	this_week
+돈 관리 어디서부터 손대야 할지 모르겠다	advice	-	none
+먼저 볼 거 하나만 찍어줘	advice	-	none
+머부터 하믄 된당가	advice	-	none
+할일 알려줘ㅓ	advice	-	none
+당장 처리해야 되는 거 뭐얌	advice	-	none
+정신업어서 그런데 중요한것만 딱 짚어봐	advice	-	none
+이번 달 내가 꼭 챙길 거 뭐야	advice	-	this_month
+머리 아프다 우선순위 좀 정해줘	advice	-	none
+빵꾸 나기 전에 미리 봐둘 거 있나	advice	-	none
+요새 내 돈 상태에서 제일 신경 써야 할 부분	advice	-	none
+오늘 체크할 사항	advice	-	today
+잊어버린 거 없는지 봐주세요	advice	-	none
+딱 하나만 한다면 오늘 뭐 해야 돼	advice	-	today
+뭐먼저 확인하면대	advice	-	none
+돈 좀 덜 쓰려면 어떡하냐	save_how	-	none
+하나 끊는다면 뭐 끊는 게 나아	save_how	-	none
+어디서 줄일 수 있을까	save_how	-	none
+고정비 깎을 방법 없나	save_how	-	none
+구독 중에 뭐 정리하는 게 제일 낫노	save_how	-	none
+저 돈 너무 많이 써요 절약 방법 알려 주세요	save_how	-	none
+숨통 좀 트이게 뭘 빼면 좋을까	save_how	-	none
+아낄 구석 좀 찾아봐	save_how	-	none
+지출 다이어트 어떻게 시작해	save_how	-	none
+통장이 텅장인데 뭘 줄여야 사냐	save_how	-	none
+뭐 끊어야 돼 넷플이야 티빙이야	save_how	넷플,티빙	none
+지츌 줄이는법	save_how	-	none
+안 쓰는 구독 뭐부터 자를까	save_how	-	none
+매달 십만 원만 줄이고 싶은데 어케 해	save_how	-	none
+뭘 없애야 허리가 좀 펴진당가	save_how	-	none
+다음 달부터 긴축인데 뭐부터 손대	save_how	-	next_month
+장사도 안되는데 나가는 돈 줄일 데 없나	save_how	-	none
+줄일만한거 추쳔	save_how	-	none
+필요 없는 지출이 뭐 같아 보여	save_how	-	none
+짠돌이 모드 들어간다 뭐 먼저 포기할까	save_how	-	none
+통신비 좀 싸게 만들 수 없을까 뭘 바꾸면 되지	save_how	통신비	none
+돈아끼는방버ㅂ	save_how	-	none
+두 번 빠진 거 있나 봐줘	check_charge	-	none
+해지한 왓챠가 또 결제된 거 같은데	check_charge	왓챠	none
+똑같은 금액이 두 번 찍혔어 이거 중복 아니냐	check_charge	-	none
+요금 몰래 올린 구독 있어?	check_charge	-	none
+이상하게 나간 돈 없나	check_charge	-	none
+저 취소했는데 또 돈 나갔어요 확인해 주세요	check_charge	-	none
+중복으로 나간 거 없제?	check_charge	-	none
+끊었는디 계속 빠지는 거 있는가	check_charge	-	none
+중복결재 확인	check_charge	-	none
+같은 구독이 두 군데서 결제되는 거 아니야	check_charge	-	none
+이번 달 이중으로 긁힌 거 찾아봐	check_charge	-	this_month
+티빙 이중결제 된 거 맞지?	check_charge	티빙	none
+슬쩍 가격 오른 거 뭐뭐 있는지	check_charge	-	none
+해지했는데 다시 청구된 거 있는지 체크	check_charge	-	none
+구독은 어디다 적어요	how_add	-	none
+새로운 거 등록하려면 어떻게 해	how_add	-	none
+월급 입력은 어디서 하노	how_add	-	none
+적는 방법 좀 알려주쇼	how_add	-	none
+목표는 어떻게 만들어	how_add	-	none
+대출도 여기 적을 수 있나 어디서	how_add	-	none
+고정비 추가하는 벙법	how_add	-	none
+뭐라고 쳐야 기록이 돼	how_add	-	none
+저는 구독을 어떻게 추가합니까	how_add	-	none
+통장 등록 어케함	how_add	-	none
+예금 넣어둔 거 적으려면 어디 눌러	how_add	-	none
+가게 월세 넣으려는데 입력칸이 어디고	how_add	월세	none
+기록 어덯게 해	how_add	-	none
+말로 적어도 등록되나 아니면 버튼 눌러야 돼	how_add	-	none
+카드 문자 오면 알아서 잡히는 거야	how_detect	-	none
+결제 알림 자동으로 읽나	how_detect	-	none
+무슨 알림을 읽는 거야 너	how_detect	-	none
+카톡으로 온 결제도 읽어?	how_detect	-	none
+은행 앱 푸시도 인식하노	how_detect	-	none
+일일이 안 적어도 저절로 기록됩니까	how_detect	-	none
+어떤 카드사 알림까지 되는지	how_detect	-	none
+문자 읽어서 적어주는 거여 뭐여	how_detect	-	none
+알림 권한 왜 필요해	how_detect	-	none
+자동인식 되낭ㅛ	how_detect	-	none
+결제하면 바로 여기 올라와?	how_detect	-	none
+알림 읽는 원리가 뭐야	how_detect	-	none
+현금으로 쓴 건 자동으로 못 잡지?	how_detect	-	none
+너 뭐 하는 앱이야	help	-	none
+뭐 물어볼 수 있는데	help	-	none
+사용법 좀	help	-	none
+여기서 뭘 할 수 있습니까?	help	-	none
+니 할 줄 아는 게 뭐꼬	help	-	none
+이 앱 처음인데 무슨 말을 걸면 돼	help	-	none
+기능 뭐 있어	help	-	none
+도움말	help	-	none
+뭣에 쓰는 물건이여 이거	help	-	none
+어떤 질문을 하면 대답해줘	help	-	none
+도음말 보여조	help	-	none
+가계부야 뭐야 정체가 뭐니	help	-	none
+아들이 깔아줬는데 이거 뭐 하는 건지 설명 좀	help	-	none
+내 카드 내역 누가 보는 거 아니야?	privacy	-	none
+적은 거 서버로 넘어가나	privacy	-	none
+내 기록 어디다 저장해	privacy	-	none
+개인정보 안전합니까	privacy	-	none
+은행에서도 이거 보나	privacy	-	none
+와이프가 내 기록 볼 수 있나	privacy	-	none
+이거 적으면 국세청에서 아는 거 아니제?	privacy	-	none
+폰 바꾸면 기록 사라져? 어디 저장되는데	privacy	-	none
+니가 내 돈 얘기 딴 데 퍼뜨리는 거 아니여	privacy	-	none
+정보 유출 걱정되는데	privacy	-	none
+게인정보 어디 저장	privacy	-	none
+데이터 폰에만 있는 거야	privacy	-	none
+회사에서 제 월급 적은 것 볼 수 있어요?	privacy	-	none
+오늘 손님이 한 명도 없었다	chat	-	today
+고맙데이	chat	-	none
+안녕하세요 반갑습니다	chat	-	none
+아이고 죽겄다	chat	-	none
+땡규ㅠ	chat	-	none
+돈이 뭐길래 이러고 사나	chat	-	none
+넌 밥은 먹었냐 ㅋㅋ	chat	-	none
+덕분에 정리 좀 됐다 고마워	chat	-	none
+월요일 싫다 진짜	chat	-	none
+ㅎㅎㅎ 똑똑하네	chat	-	none
+저녁에 소주나 한잔 해야겄다	chat	-	none
+한국말 너무 어려워요 하하	chat	-	none
+심심해 놀아줘	chat	-	none
+수고햇어 잘자라	chat	-	none
+장사 접고 시골이나 갈까 보다	chat	-	none
+그럼 지난달은?	then_last	-	last_month
+저번 달엔 어땠는데	then_last	-	last_month
+전달은	then_last	-	last_month
+지난달 거는	then_last	-	last_month
+저번달꺼도	then_last	-	last_month
+그거 지난달로 보면?	then_last	-	last_month
+전월은요	then_last	-	last_month
+그것은 지난달에 어떻게 됩니까?	then_last	-	last_month
+저번 달은 우쨌는데	then_last	-	last_month
+그라믄 전달은?	then_last	-	last_month
+지난딜은	then_last	-	last_month
+아까 그거 저번 달 걸로	then_last	-	last_month
+지난달도 그랬나	then_last	-	last_month
+똑같이 지난달 것도 알려줘	then_last	-	last_month
+그래서 얼만데	then_amount	-	none
+그건 얼마고	then_amount	-	none
+거기서 얼마 썼는데	then_amount	-	none
+그게 얼마에요?	then_amount	-	none
+금액은?	then_amount	-	none
+얼마짜린데 그게	then_amount	-	none
+그거 을만디	then_amount	-	none
+돈으로는 얼마	then_amount	-	none
+얼마양	then_amount	-	none
+걔는 얼마	then_amount	-	none
+그 집은 얼마 나갔어	then_amount	-	none
+아 그거 가격이 어떻게 돼	then_amount	-	none
+그래가 얼마라꼬	then_amount	-	none
+그건 언제 나가	then_date	-	none
+며칠인데 그게	then_date	-	none
+언젠데	then_date	-	none
+그거 몇 일이에요?	then_date	-	none
+날짜는	then_date	-	none
+언제라꼬?	then_date	-	none
+그날이 언제당가	then_date	-	none
+언재야	then_date	-	none
+그거 빠지는 날은	then_date	-	none
+그럼 그건 며칠날이야	then_date	-	none
+몇 월 며칠?	then_date	-	none
+걔는 언제 결제돼	then_date	-	none
+아 그게 언제였지	then_date	-	none
+그중에 뭐가 젤 커	then_max	-	none
+거기서 제일 비싼 거는	then_max	-	none
+그 가운데 최고가 뭐고	then_max	-	none
+그중 제일 싼 건?	then_max	-	none
+그것들 중에 가장 비싼 것 뭐예요	then_max	-	none
+개중에 젤 센 놈은	then_max	-	none
+그중 재일 큰거	then_max	-	none
+거서 제일 큰 게 뭐시여	then_max	-	none
+방금 나온 것 중에 제일 작은 거	then_max	-	none
+이 중에 1등은?	then_max	-	none
+그 목록에서 맨 비싼 거 하나만	then_max	-	none
+저 중에서는 뭐가 제일 부담이야	then_max	-	none
+그중 최저는	then_max	-	none
+그다음은	then_more	-	none
+나머지는?	then_more	-	none
+더 자세히	then_more	-	none
+또 뭐 있는데	then_more	-	none
+그거 말고 다른 건	then_more	-	none
+더 보여줘요	then_more	-	none
+그 뒤로는 뭐가 있노	then_more	-	none
+다음 거	then_more	-	none
+더 업서/	then_more	-	none
+이어서 계속	then_more	-	none
+좀 더 풀어서 말해봐	then_more	-	none
+두 번째는 뭔데	then_more	-	none
+그라고 또?	then_more	-	none
+그게 끝이야? 더 있지	then_more	-	none
+그거 다 더하면	then_sum	-	none
+전부 합치면 얼만데	then_sum	-	none
+둘이 합하면?	then_sum	-	none
+그럼 총합은	then_sum	-	none
+방금 그것들 합계	then_sum	-	none
+다 합해서 얼마예요	then_sum	-	none
+고것들 더하믄 을마여	then_sum	-	none
+싹 다 합치면 얼마고	then_sum	-	none
+합게는?	then_sum	-	none
+그 세 개 합산해봐	then_sum	-	none
+다 같이 묶으면 얼마	then_sum	-	none
+아까 거랑 이거랑 더해줘	then_sum	-	none
+모두 더한 값은	then_sum	-	none
+넷플 해지해 줘	do_it	넷플	none
+유튜브 프리미엄 좀 끊어도	do_it	유튜브 프리미엄	none
+엄마한테 십만 원 보내줘	do_it	-	none
+관리비 대신 내줘	do_it	관리비	none
+티빙 가입 시켜줘	do_it	티빙	none
+적금 하나 들어줘	do_it	-	none
+월세 지금 이체해라	do_it	월세	none
+쿠팡와우 취소 처리 부탁해요	do_it	쿠팡와우	none
+안 쓰는 구독 네가 알아서 다 해지해	do_it	-	none
+저 대신 보험회사에 전화해서 암보험 해지해 주세요	do_it	암보험	none
+카드값 결제해줘 지금	do_it	-	none
+멜론 끊어부러	do_it	멜론	none
+왓챠 해지해조	do_it	왓챠	none
+대출금 오늘 갚아줘	do_it	-	today
+정수기 해지신청 대신 너어줘	do_it	정수기	none
+챗지피티 결제 취소시켜줘	do_it	챗지피티	none
+월급 들어오면 적금으로 옮겨놔줘	do_it	-	none
+전기요금 납부 좀 해주라	do_it	전기요금	none
+웨이브 환불받아줘	do_it	웨이브	none
+스포티파이 프리미엄으로 업그레이드해줘	do_it	스포티파이	none
+통장에서 통장으로 50만 원 옮겨줄래	do_it	-	none
+청구서 온 거 니가 좀 내도고	do_it	-	none
+예금 깨서 대출 갚아줘	do_it	-	none
+친구한테 3만원 송금해주셍ㅛ	do_it	-	none
+티빙 13,900원 매달 8일	record	티빙	other
+왓챠 해지했어	record	왓챠	none
+적금 50만원 10일	record	-	other
+월급 320만원 25일로 고쳐줘	record	-	other
+통신비 5만5천으로 바꿔	record	통신비	none
+멜론 목록에서 지워줘	record	멜론	none
+가게 월세 120만원 매달 1일	record	월세	other
+오늘 스벅에서 6500원 썼어	record	스벅	today
+정기예금 천만원 넣었다	record	-	none
+대출 2300만원 남았음	record	-	none
+정수기 이번 달부터 29900원이래	record	정수기	this_month
+유튜브 결제일 14일로 수정	record	유튜브	other
+제주도 여행 목표 150만원 추가해 주세요	record	제주도 여행	none
+헬스장 끊었다 이제 안 나가	record	헬스장	none
+암보험 8만 2천원 20일마다 빠져	record	암보험	other
+어제 철물점에서 4만2천원 결제함	record	철물점	other
+챗지피티 29000원 새로 구독 시작함	record	챗지피티	none
+아까 적은 거 잘못됐다 삭제해	record	-	none
+디즈니플 9900언 15일	record	디즈니플	other
+엄마 용돈 20만원 매월 말일 이체	record	엄마 용돈	other
+학원비 올랐다 35만원으로	record	학원비	none
+저 웨이브 취소햇어요 기록해 주세요	record	웨이브	none
+관리비 냇음 21만원	record	관리비	none
+청약 달에 10만원씩 넣기로 했당	record	청약	none
+달러 환율 이번 달에 얼마까지 갔어	out	-	this_month
+적금 이자 제일 많이 주는 은행 어디고	out	-	none
+비트코인 지금 얼마냐	out	-	none
+내일 비 오나 장사 걱정이네	out	-	tomorrow
+신용점수 몇점이얌	out	-	none
+카드 한도 얼마 남았어	out	-	none
+부가세 이번에 얼마 내야 돼	out	-	none
+종소세 신고 언제까지지	out	-	none
+삼성전자 지금 들어가도 되나	out	-	none
+내 계좌 실제 잔액 보여줘	out	-	none
+넷플에서 볼만한 거 추천해줘	out	넷플	none
+친구 월급은 얼마나 될까	out	-	none
+강남 아파트 값 얼마고	out	-	none
+대출 금리 제일 싼 데 알려줘	out	-	none
+제 비자 연장 비용 얼마예요	out	-	none
+로또 당첨금 얼마고 이번 주	out	-	this_week
+어떤 신용카드 만드는 게 이득이야	out	-	none
+금값 오늘 시세	out	-	today
+오늘 매출 얼마 찍혔어	out	-	today
+연말정산 환급 얼마나 받아?	out	-	none
+베트남으로 송금 수수료 얼마예요	out	-	none
+다음 달 기준금리 오르나	out	-	next_month
+옆 가게 사장님은 한 달에 얼마 번당가	out	-	none
+주식 뭐 사면 돼	out	-	none
+통신사 어디로 옮기는 게 젤 싸노	out	-	none
+비트코잉 얼마얌/	out	-	none

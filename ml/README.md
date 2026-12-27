@@ -1,6 +1,6 @@
 # LEAP 0.9.0 한국어 금융 합성 데이터
 
-질문 해석 모델을 고르려면 [외부 모델 비교](#외부-모델-비교)를 보세요.
+질문 해석 모델을 고르려면 [외부 모델 비교](#외부-모델-비교)를, 앱에 든 작은 모델을 다시 만들려면 [질문의 뜻을 읽는 모델](#질문의-뜻을-읽는-모델)을 보세요.
 
 [생성기](generate.py)는 가상의 은행·카드 알림, 등록 내역과 질문으로 한국어 금융 도우미의 판단과 계산을 검증할 사례를 만듭니다. Python 3.10 이상 표준 라이브러리만 사용합니다. 앱이나 모델에 연결하지 않으며 학습·추론·송금·해지를 실행하지 않습니다.
 
@@ -55,6 +55,27 @@ UTF-8로 한 줄에 한 객체를 씁니다. 모델에는 `input`만 제공하�
 ## 데이터 취급
 
 실제 알림, 금융 거래, 사용자 질문, 해지 기록과 상용 API 응답을 학습 자료로 쓰지 않습니다. 원문·생성 데이터·모델 파일은 저장소에 올리지 않습니다. `ml/data/`는 Git에서 제외합니다.
+
+위 금지는 [ask](ask)에도 적용합니다. `ask/data/`의 문장은 모두 지어낸 것이며, 앱에 넣는 가중치는 그 자료로 만든 것뿐입니다. 받은 공개 모델과 중간 결과(`ask/out/`, `ask/work/`, `ask/hf/`)는 Git에서 제외합니다.
+
+## 질문의 뜻을 읽는 모델
+
+앱은 문장의 글자 묶음을 세어 61가지 뜻 중 하나를 고르는 모델(500KB)과 이름이 놓인 자리를 찾는 모델(16KB)을 씁니다. 계산 순서와 파일 형식은 [spec.md](ask/spec.md), 앱에서 쓰는 방법은 [도우미 문서](../docs/assistant.md#뜻-모델이-하는-일)에 있습니다.
+
+```sh
+python3 ml/ask/check.py                      # 앱에 든 가중치가 이 자료에서 나온 것인지, 점수가 대조 자료와 같은지. 1초
+python3 -m venv .venv && . .venv/bin/activate && pip install -r ml/ask/steps/requirements.txt
+bash ml/ask/run.sh all                       # 공개 모델 받기부터 전부. 몇 시간, 디스크 5GB
+bash ml/ask/run.sh quick                     # ml/ask/out/pool.tsv.gz로 가중치만. 15분쯤
+python3 ml/ask/check.py --built ml/ask/out   # 만든 것이 앱에 든 것과 바이트까지 같은지
+python3 ml/ask/check.py --adopt ml/ask/out   # 만든 것을 앱에 넣고 made.json을 고침
+```
+
+- `quick`은 같은 가중치를 바이트까지 똑같이 만듭니다. 두 번 확인했습니다. 여기에 필요한 `pool.tsv.gz`는 저장소에 없습니다. 해시는 [made.json](ask/made.json)에 있습니다.
+- `all`은 새 문장부터 다시 만들므로 컴퓨터에 따라 가중치가 조금 달라질 수 있습니다. 이때는 `--adopt`로 넣은 뒤 `:shared:jvmTest`를 돌립니다.
+- 뜻을 더하거나 바꾸려면 [codes.tsv](ask/codes.tsv)와 앱의 `Sense`를 같은 순서로 고칩니다.
+- 새 문장을 만들고 이름표를 붙이는 데 공개 모델 [KcBERT](https://huggingface.co/beomi/kcbert-base)(Apache-2.0)와 [KcELECTRA](https://huggingface.co/beomi/KcELECTRA-base)(MIT)를 씁니다. 두 모델의 가중치는 앱에도 저장소에도 넣지 않습니다.
+- 점수는 `s6_measure.py`가 작성자를 한 명씩 빼고 잽니다. 배운 문장으로 잰 점수를 실력으로 적지 마세요.
 
 ## 외부 모델 비교
 

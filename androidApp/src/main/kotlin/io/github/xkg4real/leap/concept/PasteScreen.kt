@@ -27,7 +27,7 @@ private const val MAX_PASTE = 5_000
 
 /**
  * 결제 문자 한 건을 읽어 정기지출 입력란을 채운다. 저장은 다음 화면에서 사용자가 한다.
- * 붙여 넣은 글은 이 화면이 열려 있는 동안 메모리에만 있다.
+ * 붙여 넣은 글은 이 화면을 닫을 때까지 메모리에만 있다. 채운 입력 화면에서 뒤로 오면 글을 고칠 수 있다.
  */
 @Composable
 internal fun PasteScreen(c: Concept) {
@@ -69,7 +69,7 @@ internal fun PasteScreen(c: Concept) {
         if (problem != null) {
             Note(problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = ink)
             Gap(14)
-            Secondary("직접 입력하기") { c.fillExpense() }
+            Secondary("직접 입력하기", onClick = c::writeExpense)
             return@Panel
         }
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
@@ -81,6 +81,7 @@ internal fun PasteScreen(c: Concept) {
         }
     }
     if (problem != null) return
+    val draft = { service: String, item: Expense? -> ExpenseDraft(service, item, read.payment, state.today, read.day, read.every, pasted = true) }
     val review = read.review
     if (review != null) {
         Gap(12)
@@ -96,27 +97,31 @@ internal fun PasteScreen(c: Concept) {
             Section("이미 적어 둔 항목")
             Gap(6)
             for (match in read.matches) LineItem(match.item.title, match.note, match.action, match.item.mark, accent = true) {
-                c.fillExpense(match.item.id) {
-                    if (match.changes) expense = ExpenseDraft(match.item.service, match.item, read.payment, state.today, read.day, read.every)
+                c.open(Page.EXPENSE, match.item.id) {
+                    if (match.changes) expense = draft(match.item.service, match.item)
                 }
             }
         }
     }
     val write = {
-        c.fillExpense {
+        c.open(Page.EXPENSE) {
             // 결제 대행만 적힌 글이면 서비스를 비워 두고 고르게 한다.
             val known = read.name.isNotEmpty()
-            expense = ExpenseDraft(if (known) read.payment?.merchantId ?: SHOP else "", null, read.payment, state.today, read.day, read.every)
-                .apply { choosing.value = !known }
+            expense = draft(if (known) read.payment?.merchantId ?: SHOP else "", null).apply { choosing.value = !known }
         }
     }
     FixedAction {
-        if (review == null) Primary(read.action, onClick = write)
-        else {
+        if (review != null) {
             Primary("해지 기록 확인") { c.open(Page.REVIEW, review.id) }
             Gap(8)
-            Secondary(read.action, onClick = write)
         }
+        read.actionNote?.let {
+            Note(it)
+            Gap(8)
+        }
+        // 이미 적어 둔 항목이 있으면 두 번 적지 않게 눈에 띄는 단추로 두지 않는다.
+        if (review == null && read.matches.isEmpty()) Primary(read.action, onClick = write)
+        else Secondary(read.action, onClick = write)
     }
 }
 

@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.automation
 
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
@@ -88,6 +90,11 @@ class PaymentDetectorTest {
         assertTrue(detect(parents, today = 35, records = listOf(review), contracts = contracts).isEmpty())
         val charged = detect(netflix("mine", 33), parents, today = 35, records = listOf(review), contracts = contracts)
         assertTrue(charged.any { it.kind == SignalKind.RECHARGE && it.reviewId == review.id })
+        // 해지한 계정을 제외한 뒤에도 남은 계정의 결제는 재청구가 아니다. 해지를 신청하기 전에 제외한 계정은 해지한 계정이 아니다.
+        val month = YearMonth.from(LocalDate.ofEpochDay(review.requestedDay))
+        fun excluded(from: YearMonth) = account("mine", day = 7, active = false).copy(excludedFrom = from)
+        assertTrue(detect(parents, today = 35, records = listOf(review), contracts = listOf(excluded(month.plusMonths(1)), contracts[1])).isEmpty())
+        assertTrue(detect(parents, today = 35, records = listOf(review), contracts = listOf(excluded(month), contracts[1])).any { it.kind == SignalKind.RECHARGE })
         // 금액이 다른 승인은 남은 계정으로 설명되지 않는다.
         assertEquals(SignalKind.RECHARGE, detect(netflix("other", 34, 9_000), today = 35, records = listOf(review),
             contracts = contracts).single().kind)

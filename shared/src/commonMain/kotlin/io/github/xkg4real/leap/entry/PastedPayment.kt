@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.entry
 
+import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.DATE
 import io.github.xkg4real.leap.automation.MONEY
 import io.github.xkg4real.leap.automation.MissReason
@@ -22,6 +23,7 @@ import io.github.xkg4real.leap.concept.cycleName
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.date.fullDate
+import io.github.xkg4real.leap.extract.AmountExtractor
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
 import kotlin.math.abs
@@ -67,8 +69,9 @@ class PastedPayment private constructor(
     val price = payment?.price.orEmpty()
     /** "매년 · 2026년 12월 5일 결제" */
     val detail = listOfNotNull(every?.let(::cycleName), day?.let { "${fullDate(it)} 결제" }).joinToString(" · ")
-    /** 이미 등록한 항목이 있으면 다른 계정의 결제일 때만 따로 적는다. */
     val action = if (matches.isEmpty()) "이 내용으로 적기" else "따로 추가하기"
+    /** 이미 등록한 항목이 있으면 [action] 위에 적어 두 번 적는 일을 막는다. */
+    val actionNote = "다른 계정으로 따로 내는 결제일 때만 추가하세요.".takeIf { matches.isNotEmpty() }
     val reviewNote = review?.let {
         if (day == null) "해지를 신청한 기록이 있어요. 결제한 날짜를 확인해 주세요."
         else "${fullDate(it.requestedDay)}에 해지를 신청한 뒤에 결제됐어요. 명세서와 대조해 보세요."
@@ -78,11 +81,23 @@ class PastedPayment private constructor(
         private const val MAX = 4096
         private const val PLAN = "(?:이용권|회원권|구독권?|멤버십|플랜|정기권)"
         // "연간 이용금액 1,200,000원"은 카드 사용액의 합계이지 연간 구독이 아니다.
-        private val yearly = Regex("연간(?! ?(?:누적|실적|합계|사용|이용 ?(?:금액|액|실적)))(?: ?$PLAN)?|(?<![0-9])1년 ?$PLAN|(?<![가-힣])연 ?(?:구독|회원권?|회비|결제)|(?<![A-Z])(?:ANNUAL|YEARLY)(?![A-Z])", RegexOption.IGNORE_CASE)
+        private val yearly = Regex("연간(?! ?(?:총|누적|실적|합계|사용|한도|이용 ?(?:금액|액|실적|한도)|결제 ?(?:금액|액)))(?: ?$PLAN)?|(?<![0-9])1년 ?$PLAN|(?<![가-힣])연 ?(?:구독|회원권?|회비|결제)|(?<![A-Z])(?:ANNUAL|YEARLY)(?![A-Z])", RegexOption.IGNORE_CASE)
         private val months = Regex("(?<![0-9])(?:12|[1236])개월 ?$PLAN")
+        // "연간 구독 월 9,900원"은 매달 나간다.
+        private val monthly = Regex("월간|월별|월정액|매월|매달|월 ?구독|(?<![0-9가-힣])월 ?[0-9][0-9,]* ?원")
+        // "연간 이용권으로 바꾸면 더 저렴해요"는 이번 결제를 말하지 않는다.
+        private val offer = Regex("바꾸|바꿔|전환|변경|저렴|아끼|추천|보러|만나|어때|어떠")
         private val instalment = Regex("(?<![0-9])(?:0?[2-9]|[1-3][0-9]) ?개월")
         // "다음 결제일 2027.01.05"가 붙으면 상점 이름을 찾지 못한다. 결제일은 지우기 전의 글에서 읽는다.
         private val schedule = Regex("(?:다음 ?)?(?:결제|출금|이체|납부|청구|갱신|만료|종료) ?(?:예정 ?)?일자? ?[:：]? ?(?:$DATE)(?: ?$TIME)?")
+        private val completed = Regex("(?:결제|출금|이체|납부)(?:이|가)? ?완료|승인|(?:결제|출금|이체|납부)(?:이|가)? ?(?:되었|됐|됨|했|하였)")
+        private val unfinished = Regex("인증 ?번호|승인(?: ?예정| ?요청|을 ?위해)")
+        private val declined = Regex("거절|거부|실패|불능|미승인|잔액 ?부족|한도 ?초과")
+        // 영수증에서 실제로 낸 돈을 적는 자리와, 이번 결제가 아닌 합계를 적는 자리.
+        private val total = Regex("(?:합계|총액|결제 ?(?:금액|액)|(?:총|최종|실) ?(?:결제|납부|청구|주문) ?(?:금액|액))[^0-9가-힣]{0,4}$")
+        private val running = Regex("누적|누계|잔액|한도|이번|지난|당월|[0-9] ?월|이용(?!권|기간|료)|사용")
+        // YouTube Music과 채널 멤버십은 YouTube Premium과 따로 내는 상품이다. 해지 안내에는 Premium만 있어 해지 기록은 그대로 이어 본다.
+        private val otherProduct = Regex("(?:YOUTUBE|유튜브) ?(?:MUSIC|뮤직|MEMBER(?:SHIP)?S?|채널 ?멤버십)(?![가-힣A-Z])")
         private val sender = Regex("WEB ?발신", RegexOption.IGNORE_CASE)
 
         private fun failed(problem: String) = PastedPayment(null, problem)
@@ -91,20 +106,44 @@ class PastedPayment private constructor(
         fun read(pasted: String, expenses: List<Expense>, records: List<FollowUp>, today: Long): PastedPayment? {
             val text = pasted.trim().ifEmpty { return null }
             if (text.length > MAX) return failed("글이 너무 길어요. 결제 문자 한 건만 붙여 넣어 주세요.")
-            val every = if (yearly.containsMatchIn(text)) 12 else months.find(text)?.value?.takeWhile(Char::isDigit)?.toInt()?.takeIf { it in CYCLES }
             // "12개월 이용권"의 개월은 할부가 아니다. 주기를 읽은 말은 지우고 나머지를 결제 문구로 읽는다.
-            val raw = raw(schedule.replace(months.replace(yearly.replace(text, " "), " "), " "))
+            val bare = months.replace(yearly.replace(text, " "), " ")
+            val done = completed.containsMatchIn(text)
+            // 끝났다는 말 없이 "결제 예정일"만 있으면 아직 결제되지 않은 안내다. 지우지 않고 파서가 거르게 둔다.
+            val raw = raw(schedule.replace(bare) { if (done || "예정" !in it.value || it.value.startsWith("다음")) " " else it.value })
             val plain = raw.completeText().orEmpty()
             val payment = PaymentParser.parse(raw, "pasted", today, includeShops = true) ?: return failed(reason(raw, plain))
             if (payment.partial) return failed("일부(${payment.price})를 돌려받은 결제예요. 매달 내는 금액은 그대로예요.")
             if (payment.cancelled) return failed("취소된 결제예요. 정기지출로 적지 않아도 돼요.")
             if (instalment.containsMatchIn(plain)) return failed(INSTALMENT)
+            if (otherTotal(plain, payment)) return failed(AMOUNT)
             val (day, several) = PaidDay.read(raw(text).completeText().orEmpty(), today)
-            return matched(payment, day, every, several, expenses, records, today)
+            val other = payment.takeIf { it.merchantId == "youtube" }?.let { otherProduct.find(plain) }
+            val own = if (other == null) payment else payment.copy(merchantId = SHOP, shop = other.value)
+            return matched(own, payment.merchantId, day, cycle(text), several, expenses, records, today)
+        }
+
+        /** 글이 말하는 주기가 하나일 때만 정한다. */
+        private fun cycle(text: String): Int? {
+            val own = text.lines().filterNot(offer::containsMatchIn).joinToString("\n")
+            val plan = months.find(own)?.value?.takeWhile(Char::isDigit)?.toInt()
+            val year = 12.takeIf { yearly.containsMatchIn(own) }
+            return setOfNotNull(plan, year).singleOrNull()?.takeIf { it in CYCLES && !monthly.containsMatchIn(own) }
+        }
+
+        /** "상품금액 13,900원 / 총 결제금액 9,500원"처럼 낸 돈이 따로 적혀 있는지. 앞의 금액을 채우면 틀린다. */
+        private fun otherTotal(text: String, payment: Payment): Boolean {
+            if (payment.currency != Currency.KRW) return false
+            var end = 0
+            return AmountExtractor.candidates(text).any { amount ->
+                val label = text.substring(end, amount.start).takeLast(20)
+                end = amount.end
+                amount.amountWon != payment.amount && total.containsMatchIn(label) && !running.containsMatchIn(label)
+            }
         }
 
         private fun matched(
-            read: Payment, day: Long?, every: Int?, several: Boolean, expenses: List<Expense>, records: List<FollowUp>, today: Long,
+            read: Payment, service: String, day: Long?, every: Int?, several: Boolean, expenses: List<Expense>, records: List<FollowUp>, today: Long,
         ): PastedPayment {
             val month = YearMonth.from(LocalDate.ofEpochDay(today))
             val contracts = expenses.map { it.contract(month) }
@@ -116,7 +155,7 @@ class PastedPayment private constructor(
             }.map { PastedMatch(it.first, payment, month) }.sortedBy { !it.changes }
             val registered = matches.map { it.item.contract(month) }.filter { !it.included }
             val review = records.filter {
-                it.serviceId == payment.merchantId && when (it.outcome) {
+                (it.serviceId == payment.merchantId || it.serviceId == service) && when (it.outcome) {
                     Outcome.WAITING -> day == null || day > it.requestedDay
                     // 붙여 넣은 글에는 믿을 시각이 없어서, 확인한 날의 결제가 확인하기 전인지 뒤인지 알 수 없다.
                     Outcome.NO_CHARGE -> day != null && day > requireNotNull(it.checkedDay)
@@ -138,6 +177,7 @@ class PastedPayment private constructor(
 
         private fun raw(text: String) = RawNotification(Platform.IOS, "붙여 넣기", 0, text = text)
 
+        private const val AMOUNT = "낸 금액을 하나로 정하지 못했어요. 직접 적어 주세요."
         private const val INSTALMENT = "할부처럼 여러 달로 나눠 내는 결제예요. 매달 내는 금액을 직접 적어 주세요."
 
         private fun reason(raw: RawNotification, plain: String): String {
@@ -148,9 +188,14 @@ class PastedPayment private constructor(
                 MissReason.INSTALLMENT -> INSTALMENT
                 MissReason.STATUS -> "승인인지 취소인지 분명하지 않아요. 확인하고 직접 적어 주세요."
                 MissReason.BENEFIT -> "할인이나 적립 안내가 섞여 있어 낸 금액을 정하지 못했어요. 직접 적어 주세요."
-                MissReason.FOREIGN, MissReason.AMOUNT -> "낸 금액을 하나로 정하지 못했어요. 직접 적어 주세요."
+                MissReason.FOREIGN, MissReason.AMOUNT -> AMOUNT
                 MissReason.SHOP -> "어디에서 결제했는지 찾지 못했어요. 직접 적어 주세요."
-                null -> "끝난 결제 문구로 보이지 않아요. ‘승인’이나 ‘결제 완료’가 적힌 문자인지 확인해 주세요."
+                null -> when {
+                    plain.none(Char::isDigit) -> "금액이 보이지 않아요. 카드 문자나 결제 알림을 그대로 붙여 넣어 주세요."
+                    declined.containsMatchIn(plain) -> "결제되지 않았다는 문자로 보여요. 적지 않아도 돼요."
+                    completed.containsMatchIn(plain) && !unfinished.containsMatchIn(plain) -> "다른 안내가 섞여 있어 읽지 못했어요. 결제 내용만 남기거나 직접 적어 주세요."
+                    else -> "끝난 결제 문구로 보이지 않아요. ‘승인’이나 ‘결제 완료’가 적힌 문자인지 확인해 주세요."
+                }
             }
         }
     }
@@ -161,10 +206,9 @@ private object PaidDay {
     private val money = Regex(MONEY)
     private val date = Regex(DATE)
     private val period = Regex("(?:$DATE)(?: ?$TIME)? ?(?:[~∼〜]|-(?= ?$DATE)) ?(?:$DATE)?")
-    // 다음 결제일, 유효기간처럼 이번 결제일이 아닌 날짜.
-    private val other = Regex("(?:다음|예정|갱신|만료|종료|유효|기간|기한|마감)[^\\n0-9]{0,8}$|[~∼〜] ?$")
+    // 다음 결제일, 유효기간, 가입일처럼 이번 결제일이 아닌 날짜.
+    private val other = Regex("(?:다음|예정|갱신|만료|종료|유효|기간|기한|마감|가입|시작|개시|개통|주문|배송|점검|공지|개정|변경|발급|등록)[^\\n0-9]{0,8}$|[~∼〜] ?$")
     private val otherAfter = Regex("^(?: ?$TIME)? ?(?:까지|부터|예정|만료|갱신|종료|에 ?(?:결제|청구|출금|갱신)(?:될|돼|되|됩|예))|^(?:회|개월|차)")
-    private val timed = Regex("^[ \\n]*$TIME")
     // 카드 문자의 "결제일 12/25"는 카드 대금을 내는 날이다. 다른 날짜가 없을 때만 쓴다.
     private val billing = Regex("(?:결제|출금|이체|납부|청구) ?일자? ?[:：]? ?$")
     private val digits = Regex("[0-9]+")
@@ -177,7 +221,7 @@ private object PaidDay {
             val before = plain.substring(0, match.range.first).takeLast(16)
             val after = plain.substring(match.range.last + 1).take(24)
             if (other.containsMatchIn(before) || otherAfter.containsMatchIn(after)) return@mapNotNull null
-            val rank = if (timed.containsMatchIn(after)) 0 else if (billing.containsMatchIn(before)) 2 else 1
+            val rank = if (billing.containsMatchIn(before)) 1 else 0
             day(match.value, today)?.let { rank to it }
         }.toList()
         val best = found.minOfOrNull { it.first }

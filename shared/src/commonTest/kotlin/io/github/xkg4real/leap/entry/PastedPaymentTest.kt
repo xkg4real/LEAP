@@ -67,7 +67,11 @@ class PastedPaymentTest {
             "넷플릭스 정기결제 완료 13,500원 카드 유효기간 12/28" to null,
             "넷플릭스 13,500원 결제완료" to null,
             "넷플릭스 13,500원 결제완료 2026-12-05 ~ 2027-01-04" to null,
-            "넷플릭스 13,500원 승인 12/05 09:12 청구 12/20" to "2026-12-05",
+            "넷플릭스 13,500원 승인 12/05 09:12 청구 12/20" to null,
+            "티빙 9,500원 결제완료 2026.12.05\n점검 안내 12/20 02:00" to "2026-12-05",
+            "티빙 결제완료 9,500원\n가입일: 2026-08-17\n결제일: 2026-12-17" to "2026-12-17",
+            "티빙 멤버십 결제완료 4,900원\n가입일 2026.03.17" to null,
+            "티빙 결제완료\n결제금액 9,500원\n이용 시작일 2026.11.20" to null,
             "CHATGPT USD 12.10 해외승인" to null,
             "CHATGPT 해외승인 USD 12.10 03:12" to null,
             "넷플릭스 13,500원 결제완료 2020-12-05" to null,
@@ -96,6 +100,13 @@ class PastedPaymentTest {
             "티빙 12개월 이용권 119,000원 결제완료" to 12, "새봄헬스 3개월 회원권 180,000원 결제완료" to 3, "티빙 6개월 이용권 60,000원 결제완료" to 6,
             "티빙 9,500원 승인" to null, "삼성카드 승인 티빙 9,500원 12/05 09:12 연간 누적 1,200,000원" to null,
         )) assertEquals(every, read(text).every, text)
+        // 이번 결제의 주기를 말하지 않는 "연간"은 읽지 않는다.
+        for (text in listOf("티빙 월간 이용권 10,900원 결제완료 2026-12-05\n연간 이용권으로 바꾸면 더 저렴해요", "티빙 연간 구독 월 9,900원 결제완료 2026-12-05",
+            "신한카드 승인 60,000원 12/05 09:12 새봄헬스\n연간 이용한도 5,000,000원", "넷플릭스 17,000원 승인 12/05 09:12\n연간 총 누적 200,000원",
+            "티빙 6개월 이용권 45,000원 결제완료 2026-12-05\n연간 회원권 보유")) {
+            assertNull(read(text).every, text)
+        }
+        assertEquals(1, read("티빙 1개월 이용권 9,500원 결제완료\n연간 이용권으로 바꾸면 더 저렴해요").every)
         assertEquals("매년 · 2026년 12월 5일 결제", read("티빙 1년 이용권 119,000원 결제완료 2026-12-05").detail)
         for (text in listOf("새봄헬스 600,000원 할부6개월 승인 12/05 09:12", "티빙 119,000원 3개월 할부 승인")) {
             assertTrue("할부" in problem(text), text)
@@ -112,7 +123,22 @@ class PastedPaymentTest {
             "넷플릭스 13,500원 승인 외 1건" to "합친 금액",
             "넷플릭스 결제완료 결제금액 13,500원 중 포인트 3,500원 사용" to "낸 금액",
             "넷플릭스 13,500원 12/28 결제예정" to "끝난 결제", "넷플릭스 13,500원 결제 예정일 12/28" to "끝난 결제",
-            "인증번호 123456" to "끝난 결제", "내일 저녁에 만나요" to "끝난 결제",
+            // 끝났다는 말 없이 예정일만 적힌 글은 아직 결제되지 않은 안내다.
+            "[토스] 넷플릭스 17,000원 결제\n결제 예정일 2026.12.28" to "끝난 결제", "새봄헬스 60,000원 결제\n결제 예정일 2027.01.05" to "끝난 결제",
+            // 앞에 적힌 상품 가격이 아니라 실제로 낸 돈이 따로 있다.
+            "티빙 결제완료\n상품금액 13,900원\n총 결제금액 9,500원\n결제일시 2026.12.05 09:12" to "낸 금액",
+            "Google Play 결제완료\nYouTube Premium\n₩13,545\n합계: ₩14,900" to "낸 금액",
+            "[네이버페이] 결제완료\n새봄헬스\n주문금액 60,000원\n총 결제금액\n55,000원" to "낸 금액",
+            "티빙 결제완료\n상품금액 13,900원\n티빙 이용권\n총 결제금액 9,500원" to "낸 금액",
+            "[구글플레이] 결제완료\nYouTube Premium 14,900원\n이용권 총 결제금액 13,410원" to "낸 금액",
+            "[신한카드] 넷플릭스 17,000원 12/28 자동결제 승인 예정입니다" to "끝난 결제",
+            "[KB국민카드] 인증번호 482913 넷플릭스 17,000원 결제 승인을 위해 입력해 주세요" to "끝난 결제",
+            "넷플릭스 17,000원 승인거절 12/05 09:12 한도초과" to "결제되지 않았다는",
+            "넷플릭스 17,000원 결제완료 12/05 09:12 언제든지 해지할 수 있어요" to "다른 안내가 섞여",
+            // 다음 줄의 광고를 상점 이름으로 읽지 않는다.
+            "새봄헬스 60,000원 승인 12/20 10:11\n연간 이용권으로 바꾸면 더 저렴해요" to "어디에서 결제했는지",
+            "새봄마트 29,900원 승인 12/05 09:12\n리뷰 쓰러 가기\n가입일 2026.03.17" to "어디에서 결제했는지",
+            "인증번호 123456" to "끝난 결제", "내일 저녁에 만나요" to "금액이 보이지 않아요", "새" to "금액이 보이지 않아요",
             "가".repeat(5_000) to "너무 길어요",
         )) {
             assertTrue(reason in problem(text), "$text → ${problem(text)}")
@@ -129,10 +155,37 @@ class PastedPaymentTest {
         assertEquals(listOf("netflix" to "금액 고치기", "n2" to "열기"), both.matches.map { it.item.id to it.action })
         assertEquals("매월 5일 · 13,500원으로 적어 뒀어요.", both.matches.first().note)
         assertEquals("따로 추가하기", both.action)
+        assertTrue("다른 계정" in both.actionNote.orEmpty())
+        assertNull(read(text).actionNote)
         assertTrue("포함된 구독" in read(text, listOf(netflix.copy(amount = 0, day = 1))).matches.single().note)
         val excluded = read(text, listOf(netflix.copy(excludedFrom = YearMonth.of(2026, 11)))).matches.single()
         assertEquals("열기" to false, excluded.action to excluded.changes)
         assertTrue(read(text, listOf(Expense("tving", "티빙", 17_000, 20))).matches.isEmpty())
+    }
+
+    @Test
+    fun theNameIsTheShopAndNotAGreetingOrAnotherProduct() {
+        for ((text, name) in listOf(
+            "새봄마트 29,900원 승인 12/05 09:12\n오늘도 좋은 하루 되세요" to "새봄마트",
+            "새봄마트 29,900원 승인 12/05 09:12\n리뷰 쓰러 가기" to "새봄마트",
+            "[새봄헬스] 60,000원 결제완료되었습니다. 12/05 09:12\n오늘도 건강한 하루 보내세요" to "새봄헬스",
+            "새봄카페 4,500원 승인 12/05 09:12 바로가기" to "새봄카페",
+            "12/05 09:12 새봄헬스 60,000원 승인 좋은 하루 보내세요" to "새봄헬스",
+            "스타벅스 4,500원 결제완료 좋은 하루 되세요" to "스타벅스",
+            "GOOGLE*YOUTUBE MUSIC 11,990원 승인 12/05 09:12" to "YOUTUBE MUSIC",
+            "GOOGLE *YouTube Member 4,990원 승인 12/05 09:12" to "YOUTUBE MEMBER",
+            "유튜브 뮤직 11,990원 승인 12/05 09:12" to "유튜브 뮤직",
+            "GOOGLE*YOUTUBE PREMIUM 14,900원 승인 12/05 09:12" to "YouTube Premium",
+        )) assertEquals(name, read(text).name, text)
+    }
+
+    @Test
+    fun receiptsWhoseTotalsAgreeAreRead() {
+        for (text in listOf("티빙 결제완료\n상품금액 9,500원\n총 결제금액 9,500원", "티빙 9,500원 승인 12/05 09:12 누적합계 1,234,567원",
+            "티빙 9,500원 결제완료\n갱신 예정일 2027.01.05",
+            "[토스] 티빙 9,500원 결제\n다음 결제 예정일 2027.01.05", "티빙 9,500원 결제됨\n갱신 예정일 2027.01.05")) {
+            assertEquals("9,500원", read(text).price, text)
+        }
     }
 
     @Test
@@ -148,8 +201,8 @@ class PastedPaymentTest {
     @Test
     fun aCancelledServiceShowsItsRecordOnlyForLaterPayments() {
         val record = FollowUp("r", "netflix", BillingChannel.WEB, day(2026, 12, 10), day(2026, 12, 20), true)
-        fun review(on: String, record: FollowUp, expenses: List<Expense> = emptyList()) =
-            read("넷플릭스 17,000원 승인 $on 09:12", expenses, listOf(record)).review
+        fun review(on: String, record: FollowUp, expenses: List<Expense> = emptyList(), text: String = "넷플릭스 17,000원 승인") =
+            read("$text $on 09:12", expenses, listOf(record)).review
         assertEquals("r", review("12/20", record)?.id)
         assertEquals("r", review("12/15", record)?.id)
         assertNull(review("11/20", record), "해지를 신청하기 전의 결제다")
@@ -161,6 +214,16 @@ class PastedPaymentTest {
         // 남은 계정의 결제로 설명되면 재청구로 보지 않는다.
         val accounts = listOf(Expense("netflix", "넷플릭스", 17_000, 20), Expense("n2", "넷플릭스", 17_000, 18, service = "netflix", label = "부모님"))
         assertNull(review("12/18", record, accounts))
+        // 해지한 계정을 합계에서 제외한 뒤에도 남은 계정의 결제를 달마다 재청구로 보지 않는다.
+        val left = listOf(accounts[0].copy(excludedFrom = YearMonth.of(2027, 1)), accounts[1])
+        fun later(expenses: List<Expense>) = read("넷플릭스 17,000원 승인 01/18 09:12", expenses, listOf(checked), day(2027, 1, 19)).review
+        assertNull(later(left))
+        assertEquals("r", later(left.take(1))?.id, "해지한 계정만 있으면 재청구일 수 있다")
+        assertEquals("r", later(accounts.map { it.copy(excludedFrom = YearMonth.of(2027, 1)) })?.id, "둘 다 제외했으면 어느 결제도 남은 계정의 것이 아니다")
+        // 예전에 제외한 계정이 있어도, 이번에 해지한 계정의 재청구를 놓치지 않는다.
+        val old = accounts[0].copy(id = "a", day = 20, excludedFrom = YearMonth.of(2026, 7))
+        for (id in listOf("0", "z")) assertEquals("r", review("12/20", record, listOf(old, accounts[0].copy(id = id)))?.id)
+        assertEquals("r", review("12/12", record.copy(serviceId = "youtube"), text = "GOOGLE*YOUTUBE MUSIC 11,990원 승인")?.id, "YouTube Music의 해지도 YouTube 기록에 적는다")
         val unknown = read("넷플릭스 17,000원 승인", records = listOf(record))
         assertTrue("날짜를 확인" in unknown.reviewNote.orEmpty())
         assertEquals("2026년 12월 10일에 해지를 신청한 뒤에 결제됐어요. 명세서와 대조해 보세요.",

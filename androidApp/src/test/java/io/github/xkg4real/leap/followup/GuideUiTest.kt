@@ -68,6 +68,15 @@ class GuideUiTest {
     }
     private fun saved() = GuideStore.saved(context)
 
+    /** 좁은 화면에서도 카드가 가장 먼저 말하는 단추는 잘리지 않고 보인다. */
+    private fun assertFirstPressIsVisible(tab: GuideTab) {
+        val target = hasText(Guide.step(tab).tips.first().press) and hasClickAction()
+        rule.waitUntil("$tab 첫 단추가 보일 때까지", 5_000) {
+            val node = rule.onAllNodes(target).fetchSemanticsNodes().firstOrNull() ?: return@waitUntil false
+            node.boundsInRoot.height >= node.size.height - 2 && node.boundsInRoot.bottom <= rule.onNode(card).fetchSemanticsNode().boundsInRoot.top + 1
+        }
+    }
+
     /** 카드에 적은 이름이 실제로 누를 수 있는 단추이고, 카드에 가리지 않고 온전히 보인다. */
     private fun assertPressesAreVisible(tab: GuideTab) {
         val top = rule.onNode(card).fetchSemanticsNode().boundsInRoot.top
@@ -102,7 +111,7 @@ class GuideUiTest {
     @Test fun whatTheCardSaysIsWhatHappens() {
         awaitCard(GuideTab.TODAY, 1)
         val opened = listOf(
-            Triple(GuideTab.TODAY, "정기지출 추가", "결제 문구 붙여 넣기"), Triple(GuideTab.TODAY, "해지 방법 찾기", "어떤 구독을 해지하나요?"),
+            Triple(GuideTab.TODAY, "정기지출 추가", "결제 문구 붙여 넣기"),
             Triple(GuideTab.SPACES, "정기지출", "고정비"), Triple(GuideTab.SPACES, "자산", "첫 자산 적기"),
             Triple(GuideTab.GOALS, "목표 만들기", "목표 이름"), Triple(GuideTab.GOALS, "점검 일정", "예정된 점검"),
             Triple(GuideTab.MORE, "사용법", "무엇을 하고 싶으세요?"), Triple(GuideTab.MORE, "체험 시나리오", "선택한 상황 체험하기"),
@@ -117,6 +126,15 @@ class GuideUiTest {
             rule.onNodeWithContentDescription("뒤로").performClick()
             await(card)
         }
+        // 서비스와 결제한 곳을 차례로 고르면 해지 순서가 나온다.
+        rule.tapTab("오늘")
+        await(card)
+        tap("해지 방법 찾기")
+        tap("넷플릭스")
+        await(hasText("어디에서 결제했나요?"))
+        tap("서비스 직접 결제")
+        await(hasText("해지 순서"))
+        rule.runOnUiThread { pages.select(Page.HOME) }
         rule.tapTab("LEAP AI")
         await(card)
         val example = Guide.step(GuideTab.ASSISTANT).tips.first().press
@@ -135,6 +153,43 @@ class GuideUiTest {
         tap("처음 안내 다시 보기")
         awaitCard(GuideTab.TODAY, 1)
         assertEquals("TODAY", saved())
+    }
+
+    @Test fun aConversationDoesNotLeaveTheGuideUnfinished() {
+        awaitCard(GuideTab.TODAY, 1)
+        rule.tapTab("LEAP AI")
+        awaitCard(GuideTab.ASSISTANT, 2)
+        tap("건너뛰기")
+        await(hasText("‘내 정보 → 사용법’에서 다시 볼 수 있어요"))
+        rule.onNodeWithTag("assistant-input").performTextInput("이번 달 정기지출 얼마야?")
+        rule.onNodeWithTag("assistant-input").performImeAction()
+        rule.waitUntil(8_000) { pages.assistant.started }
+        rule.runOnUiThread { pages.select(Page.MORE); pages.push(Page.HELP, "", null) }
+        tap("처음 안내 다시 보기")
+        // 대화가 있는 LEAP AI에는 카드가 나오지 않으므로 이미 본 것으로 세고 건너간다.
+        for ((index, tab) in (GuideTab.entries - GuideTab.ASSISTANT).withIndex()) {
+            awaitCard(tab, index + 2)
+            if (index < 3) tap("다음")
+        }
+        // 끝내지 않고 도중에 다시 시작해도 같다.
+        rule.runOnUiThread { pages.select(Page.MORE); pages.push(Page.HELP, "", null) }
+        tap("처음 안내 다시 보기")
+        awaitCard(GuideTab.TODAY, 2)
+        rule.runOnUiThread { pages.select(Page.GOALS) }
+        awaitCard(GuideTab.GOALS, 3)
+        tap("다음")
+        awaitCard(GuideTab.SPACES, 4)
+        tap("다음")
+        awaitCard(GuideTab.MORE, 5)
+        tap("시작하기")
+        assertEquals("DONE", saved())
+    }
+
+    @Test fun aTabOpenedForOneRecordHasNoCard() {
+        awaitCard(GuideTab.TODAY, 1)
+        rule.runOnUiThread { pages.push(Page.GOALS, "trip", null) }
+        noCard()
+        assertEquals("보지 않은 탭을 본 것으로 세지 않는다", "TODAY", saved())
     }
 
     @Test fun writingTheFirstExpenseDoesNotEndIt() {
@@ -161,13 +216,22 @@ class GuideUiTest {
         noCard()
         rule.tapTab("내 정보")
         rule.onNodeWithText("사용법").assertDoesNotExist()
+        rule.tapTab("LEAP AI")
+        await(hasTestTag("assistant-input"))
+        rule.onNodeWithTag("assistant-input").performTextInput("이번 달 정기지출 얼마야?")
+        rule.onNodeWithTag("assistant-input").performImeAction()
+        rule.waitUntil(8_000) { pages.assistant.started }
+        rule.runOnUiThread { pages.select(Page.MORE) }
         tap("내 기록으로 돌아가기")
         await(card)
+        assertFalse("예시에서 나눈 대화로 LEAP AI를 본 것으로 세지 않는다", "ASSISTANT" in saved().orEmpty())
+        rule.tapTab("LEAP AI")
+        await(hasText(Guide.step(GuideTab.ASSISTANT).title))
     }
 
     @Test fun everyLineOfTheManualOpensAScreen() {
         await(card)
-        val shown = listOf("항목 선택", "결제 문구", "반복 결제와", "입출금", "첫 자산 적기", "정기지출", "묻거나 기록할 내용", "결제일 알림",
+        val shown = listOf("항목 선택", "결제 문구", "반복 결제와", "입출금", "첫 자산 적기", "정기지출", "묻거나 기록할 내용", "등록한 정기지출이 없어요",
             "어떤 구독을 해지하나요?", "해지 진행", "목표 이름", "백업 파일 만들기")
         val items = Guide.manual(automatic = true).flatMap { it.items }
         assertEquals(shown.size, items.size)
@@ -185,6 +249,8 @@ class GuideUiTest {
     @Test fun aShortScreenKeepsOneLine() {
         awaitTitleAndButtons()
         assertTrue(rule.onNode(card).fetchSemanticsNode().boundsInRoot.height < 100 * 3)
+        // 글을 줄여도 화면 읽기에서는 누를 곳과 결과를 들을 수 있다.
+        rule.onNode(hasContentDescription(Guide.step(GuideTab.SPACES).tips.first().sentence, substring = true)).assertExists()
     }
 
     @Config(fontScale = 2f)
@@ -196,7 +262,16 @@ class GuideUiTest {
         val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
         assertTrue("$box / $screen", box.top > 150 * 3 * if (screen.height > 1500) 1f else .5f)
         for (label in listOf("건너뛰기", "다음")) rule.onNodeWithText(label).assertIsDisplayed()
+        assertFirstPressIsVisible(GuideTab.TODAY)
         tap("다음")
+        await(hasText(Guide.step(GuideTab.SPACES).title))
+        assertFirstPressIsVisible(GuideTab.SPACES)
+        for (tab in listOf(GuideTab.ASSISTANT, GuideTab.GOALS, GuideTab.MORE)) {
+            rule.tapTab(listOf("오늘", "공간", "LEAP AI", "목표", "내 정보")[tab.ordinal])
+            await(hasText(Guide.step(tab).title))
+            assertFirstPressIsVisible(tab)
+        }
+        rule.runOnUiThread { pages.select(Page.SPACES) }
         await(hasText(Guide.step(GuideTab.SPACES).title))
     }
 }

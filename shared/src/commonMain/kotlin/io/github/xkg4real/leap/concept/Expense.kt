@@ -74,7 +74,7 @@ data class Expense(
     fun inTrial(today: Long) = trial && first != null && today < first
     /** 결제를 이미 등록한 항목과 맞춰 볼 때 쓰는 값. */
     fun contract(month: YearMonth) = Contract(id, if (custom) SHOP else service, amount, day, currency, activeIn(month),
-        if (custom) merchant.ifEmpty { name } else null, every, aliases)
+        if (custom) merchant.ifEmpty { name } else null, every, aliases, excludedFrom)
 
     private fun monthsFrom(month: YearMonth) =
         if (first == null) 0L else YearMonth.from(LocalDate.ofEpochDay(first)).monthsUntil(month)

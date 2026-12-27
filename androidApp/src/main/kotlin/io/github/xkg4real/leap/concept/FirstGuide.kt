@@ -55,16 +55,17 @@ internal val Page.guide get() = when (this) {
 
 private val GuideTab.page get() = Page.entries.first { it.guide == this }
 
-/** 지금 화면에 띄울 카드. 하위 화면과 예시, 대화를 시작한 뒤에는 띄우지 않는다. */
-internal fun ConceptModel.guideStep(nav: Navigation) = nav.current.page.guide
+/** 지금 화면에 띄울 카드. 특정 목표처럼 하위 화면으로 연 탭과 예시, 대화를 시작한 뒤에는 띄우지 않는다. */
+internal fun ConceptModel.guideStep(nav: Navigation) = nav.current.takeIf { it.id.isEmpty() }?.page?.guide
     ?.takeIf { guide.showing && !state.demo && !(it == GuideTab.ASSISTANT && nav.assistant.started) }
     ?.let(Guide::step)
 
-/** 카드가 말하는 단추의 이름과, `다음`을 눌러 막 옮겨 온 화면인지. */
+/** 카드가 말하는 단추의 이름과, 그 카드가 막 나온 화면인지. */
 internal class GuideTarget(val step: GuideStep, private val nav: Navigation) {
+    val waiting get() = nav.revealing == step.tab
     /** 한 번만 화면을 옮긴다. 저장하고 돌아왔을 때 보던 자리를 바꾸지 않는다. */
     suspend fun reveal(name: String, action: suspend () -> Unit) {
-        if (nav.revealing != step.tab || name != step.tips.first().press) return
+        if (!waiting || name != step.tips.first().press) return
         action()
         nav.revealing = null
     }
@@ -80,7 +81,7 @@ internal fun Modifier.guided(name: String, corner: Dp, across: Dp = 4.dp, along:
     val guide = LocalGuide.current ?: return this
     if (name !in guide.step.presses) return this
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(guide) { guide.reveal(name, requester::bringIntoView) }
+    LaunchedEffect(guide, guide.waiting) { guide.reveal(name, requester::bringIntoView) }
     val color = blue
     return bringIntoViewRequester(requester).drawWithContent {
         drawContent()
@@ -94,7 +95,9 @@ internal fun Modifier.guided(name: String, corner: Dp, across: Dp = 4.dp, along:
 @Composable
 internal fun GuideCard(step: GuideStep, progress: GuideProgress, room: Dp, skip: () -> Unit, advance: () -> Unit) {
     val last = progress.next(step.tab) == null
-    // 가로 화면에서는 제목과 단추만 한 줄로 남긴다. 누를 곳은 테두리로 알 수 있다.
+    val total = GuideTab.entries.size
+    val count = "탭 ${total}개 가운데 ${progress.count(step.tab)}개를 봤어요"
+    // 가로 화면에서는 제목과 단추만 한 줄로 남긴다. 누를 곳은 테두리로 보이고, 화면 읽기에는 설명을 그대로 들려준다.
     val short = room < 480.dp
     val shape = RoundedCornerShape(24.dp)
     val surface = if (LocalGlass.current) Modifier.background(paper, shape).glassSurface(shape, dock = true)
@@ -105,7 +108,11 @@ internal fun GuideCard(step: GuideStep, progress: GuideProgress, room: Dp, skip:
         .semantics { paneTitle = "처음 안내" }
         .padding(start = 18.dp, end = 10.dp, top = if (short) 4.dp else 14.dp, bottom = if (short) 4.dp else 8.dp)) {
         val title = @Composable { modifier: Modifier ->
-            Text(step.title, modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
+            Text(step.title, modifier.semantics {
+                heading()
+                liveRegion = LiveRegionMode.Polite
+                if (short) contentDescription = (listOf(step.title) + step.tips.map { it.sentence } + listOfNotNull(step.note, count)).joinToString(" ")
+            },
                 color = ink, style = MaterialTheme.typography.titleMedium)
         }
         val buttons = @Composable {
@@ -127,7 +134,7 @@ internal fun GuideCard(step: GuideStep, progress: GuideProgress, room: Dp, skip:
             for (tip in step.tips) {
                 Gap(6)
                 Text(buildAnnotatedString {
-                    withStyle(SpanStyle(color = blue, fontWeight = FontWeight.Bold)) { append(tip.press) }
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(tip.press) }
                     append(tip.result)
                 }, color = ink, style = MaterialTheme.typography.bodyMedium)
             }
@@ -137,10 +144,7 @@ internal fun GuideCard(step: GuideStep, progress: GuideProgress, room: Dp, skip:
             }
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
-            val total = GuideTab.entries.size
-            Text("${progress.count(step.tab)}/$total", Modifier.weight(1f).semantics {
-                contentDescription = "탭 ${total}개 가운데 ${progress.count(step.tab)}개를 봤어요"
-            }, color = muted, style = MaterialTheme.typography.labelMedium)
+            Text("${progress.count(step.tab)}/$total", Modifier.weight(1f).semantics { contentDescription = count }, color = muted, style = MaterialTheme.typography.labelMedium)
             buttons()
         }
     }
@@ -189,9 +193,9 @@ private fun Concept.open(place: ManualPlace) = when (place) {
     ManualPlace.DETECTION -> open(Page.INSIGHTS)
     ManualPlace.BANK -> open(Page.BANK)
     ManualPlace.ASSET -> open(Page.SPACE_DETAIL, Space.ASSET.key)
-    ManualPlace.MONTH -> open(Page.MONEY)
+    // 결제일 알림은 항목마다 켠다. 전체 스위치만 있는 화면에서는 어디서 켜는지 알 수 없다.
+    ManualPlace.MONTH, ManualPlace.REMINDERS -> open(Page.MONEY)
     ManualPlace.ASSISTANT -> open(Page.ASSISTANT)
-    ManualPlace.REMINDERS -> open(Page.PREFS)
     ManualPlace.CANCEL -> open(Page.SERVICES)
     ManualPlace.RECORDS -> open(Page.SUBS, "records")
     ManualPlace.GOAL -> open(Page.GOAL_FORM)

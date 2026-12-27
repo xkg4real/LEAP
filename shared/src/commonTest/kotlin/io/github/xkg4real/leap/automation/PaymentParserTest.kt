@@ -282,6 +282,8 @@ class PaymentParserTest {
         assertEquals("insurance", parse("HYUNDAI CAPITAL 보험료 15,000원 승인")?.merchantId)
         assertEquals("spotify", parse("HOTPLACE Spotify 10,900원 승인")?.merchantId)
         assertEquals("netflix", parse("EUROPE Netflix 13,500원 승인")?.merchantId)
+        // 목록에 없는 YouTube Music도 자동 감지에서는 놓치지 않게 YouTube로 센다. 이름은 붙여 넣기에서만 나눈다.
+        assertEquals("youtube", parse("GOOGLE*YOUTUBE MUSIC 11,990원 승인")?.merchantId)
         reject("넷플릭스 13,500원 승인 USD10", "넷플릭스 13,500원 승인 EUR 9", "OTP123456 넷플릭스 13,500원 승인",
             "ChatGPT API 13,500원 승인", "넷플릭스 13,500원 승인 (JPY)")
     }

@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.automation
 
+import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.subscriptionServices
 
 /** A normalized local receipt. Only an allowlisted app label and optional merchant field, never a full message or card number. */
@@ -41,6 +42,8 @@ data class Contract(
     val every: Int = 1,
     /** 사용자가 이 결제로 연결한 다른 상점 이름. */
     val aliases: Set<String> = emptySet(),
+    /** 합계에서 제외하기 시작한 달. 제외한 적이 없으면 null. */
+    val excludedFrom: YearMonth? = null,
 ) {
     /** 통신 요금처럼 다른 결제에 포함돼 따로 내지 않는 구독. */
     val included get() = amount == 0L

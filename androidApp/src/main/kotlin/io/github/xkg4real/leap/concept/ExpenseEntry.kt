@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.error
@@ -116,7 +117,8 @@ internal fun ExpenseEntry(c: Concept) {
                 choosing = true
             }
         }
-        if (existing == null && !draft.filled && service.isEmpty()) {
+        // 예시를 보는 동안과 AI Lab에서는 실제 문자를 붙여 넣게 하지 않는다.
+        if (existing == null && !draft.filled && service.isEmpty() && !c.state.demo && LocalContext.current.applicationContext !is SyntheticDemo) {
             LineItem("결제 문구 붙여 넣기", "카드 문자나 결제 알림을 복사해서", icon = "chat") {
                 if (!saving) {
                     focus.clearFocus()
@@ -249,7 +251,7 @@ internal fun ExpenseEntry(c: Concept) {
             focus.clearFocus()
             val expense = input.expense(UUID.randomUUID().toString(), remind, if (resume) null else excluded, draft.merchant, aliases) ?: return@Primary
             c.vm.saveExpense(expense) {
-                c.back()
+                c.savedExpense()
                 if (resume) c.feedback("$fullTitle 일정을 다시 포함했어요.")
             }
         }

@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.followup
 import android.app.ActivityManager
 import android.app.Activity
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.*
@@ -18,6 +19,7 @@ import io.github.xkg4real.leap.automation.DetectionStore
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.GuideStore
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.YearMonth
@@ -255,6 +257,8 @@ class BackupUiTest {
         val bytes = BackupFile.seal(Backup(System.currentTimeMillis(), kept), SECRET)
         shadowOf(context.contentResolver).registerInputStreamSupplier(place) { ByteArrayInputStream(bytes) }
         File(context.noBackupFilesDir, "follow-ups.v1").writeBytes(ByteArray(64) { 7 })
+        // 처음 안내를 보던 중에 기록을 열지 못했다.
+        context.getSharedPreferences("guide", Context.MODE_PRIVATE).edit().putString("seen", "TODAY,SPACES").commit()
         rule.runOnUiThread { rule.activity.viewModelStore.clear() }
         rule.activityRule.scenario.recreate()
         await("기록을 열 수 없어요")
@@ -267,5 +271,6 @@ class BackupUiTest {
         tap("이 백업으로 되살리기")
         await("백업에서 되살렸어요.")
         assertEquals(kept, FollowUpStore.read(context))
+        assertEquals("되살린 기록 위에 처음 안내를 다시 띄우지 않는다", "DONE", GuideStore.saved(context))
     }
 }

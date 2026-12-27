@@ -35,6 +35,7 @@ import androidx.lifecycle.ViewModel
 import io.github.xkg4real.leap.assistant.Advice
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.AssistantSession
+import io.github.xkg4real.leap.assistant.CHARGE_EXAMPLE
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BillingChannel
@@ -106,7 +107,7 @@ internal class Navigation : ViewModel() {
     val previous get() = stack.dropLast(1).lastOrNull()
 
     var pendingReminder by mutableStateOf<ReminderTarget?>(null)
-    /** 처음 안내가 옮겨 온 탭. 그 화면이 첫 단추를 보여 주면 비운다. */
+    /** 안내 카드가 막 나온 탭. 그 화면이 첫 단추를 보여 주면 비운다. */
     var revealing by mutableStateOf<GuideTab?>(null)
 
     fun openReminder(model: ConceptModel) {
@@ -148,10 +149,10 @@ internal class Navigation : ViewModel() {
         stack = if (prior.lastOrNull()?.page == Page.REVIEW) prior
         else prior + Route(Page.REVIEW, id, visit = ++visit)
     }
-    /** 붙여 넣기 화면과 그 앞의 빈 입력 화면을 채운 입력 화면 하나로 바꾼다. 저장하면 처음 시작한 화면으로 돌아간다. */
-    fun fillExpense(id: String, fill: FormDraft.() -> Unit) {
-        stack = stack.dropLastWhile { it.page == Page.PASTE || it.page == Page.EXPENSE && it.id.isEmpty() }
-        push(Page.EXPENSE, id, null, fill)
+    /** 붙여 넣기로 채운 항목을 저장했으면 붙여 넣기와 그 앞의 빈 입력 화면도 닫는다. 저장하기 전에는 뒤로 가서 글을 고칠 수 있다. */
+    fun savedExpense() {
+        pop()
+        if (current.page == Page.PASTE) stack = stack.dropLastWhile { it.page == Page.PASTE || it.page == Page.EXPENSE && it.id.isEmpty() }
     }
     fun focusSubscription(id: String = "") {
         stack = listOf(Route(Page.HOME), Route(Page.SUBS, id, visit = ++visit))
@@ -182,9 +183,9 @@ internal class Concept(
     }
     fun back() { if (nav.current == route) nav.pop() }
     fun saved(id: String) = nav.saved(id)
-    fun fillExpense(id: String = "", fill: FormDraft.() -> Unit = {}) {
-        if (nav.current == route) nav.fillExpense(id, fill)
-    }
+    fun savedExpense() { if (nav.current == route) nav.savedExpense() }
+    /** 이미 적기 시작한 입력 화면이 있으면 그 화면으로, 없으면 새 입력 화면으로 간다. */
+    fun writeExpense() { if (nav.previous?.page == Page.EXPENSE) back() else open(Page.EXPENSE) }
     /** 기록이 있어도 처음부터 보여 준다. */
     fun showGuide() {
         vm.updateGuide(GuideProgress.started)
@@ -269,7 +270,17 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     Surface(Modifier.fillMaxSize(), color = backdrop) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
             val step = model.guideStep(nav).takeUnless { typing }
-            LaunchedEffect(step) { if (step != null) model.updateGuide(model.guide.visited(step.tab)) }
+            LaunchedEffect(step) {
+                val seen = model.guide.visited(step?.tab ?: return@LaunchedEffect)
+                if (seen != model.guide) nav.revealing = step.tab
+                model.updateGuide(seen)
+            }
+            // 대화가 있으면 그 탭에는 카드가 나오지 않는다. 본 것으로 세지 않으면 `다음`이 그 탭으로만 돌아가 끝나지 않는다.
+            // 예시에서 나눈 대화는 세지 않는다. 예시를 나가면 대화도 지워져 카드가 나온다.
+            val talking = nav.assistant.started && !model.state.demo
+            LaunchedEffect(model.guide, talking) {
+                if (talking) model.updateGuide(model.guide.visited(GuideTab.ASSISTANT))
+            }
             val room = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
             Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
@@ -400,6 +411,14 @@ private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> U
 }
 
 @Composable
+private fun Feedback() {
+    SnackbarHost(LocalSnackbar.current, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Snackbar(it, containerColor = ink, contentColor = paper, actionColor = paper,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+    }
+}
+
+@Composable
 private fun PageBody(c: Concept, active: Boolean) {
     val route = c.route
     val slot = remember { ActionSlot() }
@@ -423,66 +442,70 @@ private fun PageBody(c: Concept, active: Boolean) {
     if (route.page == Page.ASSISTANT) {
         val state = c.state
         val ideas = c.vm.ideas()
-        AssistantScreen(
-            onTryDemo = if (LocalContext.current.applicationContext is SyntheticDemo) {
-                { c.open(Page.AI_DEMO) }
-            } else null,
-            openPlan = route.key.takeIf { route.id == OPEN_PLAN },
-            session = c.assistant,
-            goals = state.goalViews(state.today),
-            advice = ideas.asShown().map { Advice(it.key, it.title, it.reason, it.action) },
-            onRecord = c.vm::record,
-            onEdit = c::edit,
-            onGoal = c::openPlanGoal,
-            goalActionLabel = state.planGoalLabel(),
-            onSavePlan = { c.open(Page.SAVE_PLAN) },
-            records = state.records,
-            today = state.today,
-            onBack = c::back,
-            onOpen = { link ->
-                when (link) {
-                    is AssistantLink.Guide -> if (link.channel == null) c.open(Page.SERVICES, link.serviceId)
-                        else c.open(Page.GUIDE, link.serviceId, link.channel)
-                    is AssistantLink.Review -> c.open(Page.REVIEW, link.recordId)
-                    AssistantLink.Services -> c.open(Page.SERVICES)
-                    AssistantLink.Subscriptions -> c.showSubscriptions(records = false)
-                    AssistantLink.Records -> c.showSubscriptions(records = true)
-                    AssistantLink.Fixed -> c.open(Page.FIXED)
-                    AssistantLink.BankPlans -> c.open(Page.BANK)
-                    AssistantLink.Goals -> c.open(Page.GOALS)
-                    AssistantLink.Assets -> c.open(Page.SPACE_DETAIL, Space.ASSET.key)
-                    AssistantLink.Compare -> c.open(Page.COMPARE)
-                    AssistantLink.Monthly -> c.open(Page.MONEY)
-                    AssistantLink.AddExpense -> c.open(Page.EXPENSE)
-                    is AssistantLink.Goal -> c.open(Page.GOAL_REVIEW, link.goalId)
-                    is AssistantLink.Suggestion -> ideas.find { it.key == link.id }?.let { c.open(it.route, it.id) }
-                        ?: c.feedback("이미 처리했거나 숨긴 제안이에요")
-                    is AssistantLink.CheckSchedule -> {
-                        val goal = state.goals.find { it.id == link.goalId }
-                        if (goal != null) c.openGoalCheck(goal) else c.open(Page.TASK_FORM)
+        Column(Modifier.fillMaxSize().then(background).then(touch)) {
+            AssistantScreen(
+                onTryDemo = if (LocalContext.current.applicationContext is SyntheticDemo) {
+                    { c.open(Page.AI_DEMO) }
+                } else null,
+                openPlan = route.key.takeIf { route.id == OPEN_PLAN },
+                session = c.assistant,
+                goals = state.goalViews(state.today),
+                advice = ideas.asShown().map { Advice(it.key, it.title, it.reason, it.action) },
+                onRecord = c.vm::record,
+                onEdit = c::edit,
+                onGoal = c::openPlanGoal,
+                goalActionLabel = state.planGoalLabel(),
+                onSavePlan = { c.open(Page.SAVE_PLAN) },
+                records = state.records,
+                today = state.today,
+                onBack = c::back,
+                onOpen = { link ->
+                    when (link) {
+                        is AssistantLink.Guide -> if (link.channel == null) c.open(Page.SERVICES, link.serviceId)
+                            else c.open(Page.GUIDE, link.serviceId, link.channel)
+                        is AssistantLink.Review -> c.open(Page.REVIEW, link.recordId)
+                        AssistantLink.Services -> c.open(Page.SERVICES)
+                        AssistantLink.Subscriptions -> c.showSubscriptions(records = false)
+                        AssistantLink.Records -> c.showSubscriptions(records = true)
+                        AssistantLink.Fixed -> c.open(Page.FIXED)
+                        AssistantLink.BankPlans -> c.open(Page.BANK)
+                        AssistantLink.Goals -> c.open(Page.GOALS)
+                        AssistantLink.Assets -> c.open(Page.SPACE_DETAIL, Space.ASSET.key)
+                        AssistantLink.Compare -> c.open(Page.COMPARE)
+                        AssistantLink.Monthly -> c.open(Page.MONEY)
+                        AssistantLink.AddExpense -> c.open(Page.EXPENSE)
+                        is AssistantLink.Goal -> c.open(Page.GOAL_REVIEW, link.goalId)
+                        is AssistantLink.Suggestion -> ideas.find { it.key == link.id }?.let { c.open(it.route, it.id) }
+                            ?: c.feedback("이미 처리했거나 숨긴 제안이에요")
+                        is AssistantLink.CheckSchedule -> {
+                            val goal = state.goals.find { it.id == link.goalId }
+                            if (goal != null) c.openGoalCheck(goal) else c.open(Page.TASK_FORM)
+                        }
+                        AssistantLink.Insights, AssistantLink.RestoreDetection -> c.open(Page.INSIGHTS)
+                        is AssistantLink.SignalDetail -> c.open(Page.INSIGHTS, link.signalId)
+                        AssistantLink.DetectionSettings -> c.open(Page.DETECTION_SETTINGS)
+                        AssistantLink.RetryDetection -> {
+                            // A failed stop may require a destructive retry. Keep confirmation in settings.
+                            if (!c.vm.detection.stopFailed) c.vm.detection.reload()
+                            c.open(Page.DETECTION_SETTINGS)
+                        }
                     }
-                    AssistantLink.Insights, AssistantLink.RestoreDetection -> c.open(Page.INSIGHTS)
-                    is AssistantLink.SignalDetail -> c.open(Page.INSIGHTS, link.signalId)
-                    AssistantLink.DetectionSettings -> c.open(Page.DETECTION_SETTINGS)
-                    AssistantLink.RetryDetection -> {
-                        // A failed stop may require a destructive retry. Keep confirmation in settings.
-                        if (!c.vm.detection.stopFailed) c.vm.detection.reload()
-                        c.open(Page.DETECTION_SETTINGS)
-                    }
-                }
-            },
-            modifier = background.then(touch),
-            demo = state.demo,
-            bankPlans = state.bankPlans,
-            receipts = c.vm.payments,
-            signals = c.vm.signals,
-            access = detectionAccess(c),
-            hiddenSignals = c.vm.hiddenSignals,
-            samples = state.charges,
-            assets = state.balances,
-            router = (LocalContext.current.applicationContext as? OutsideAi)?.router,
-            guided = LocalGuide.current?.step?.tab == GuideTab.ASSISTANT,
-        )
+                },
+                modifier = Modifier.weight(1f),
+                demo = state.demo,
+                bankPlans = state.bankPlans,
+                receipts = c.vm.payments,
+                signals = c.vm.signals,
+                access = detectionAccess(c),
+                hiddenSignals = c.vm.hiddenSignals,
+                samples = state.charges,
+                assets = state.balances,
+                router = (LocalContext.current.applicationContext as? OutsideAi)?.router,
+                // 카드가 말하는 예시에 테두리를 두르고, 가려져 있으면 보이게 민다.
+                guided = LocalGuide.current?.let { Modifier.guided(CHARGE_EXAMPLE, 16.dp) },
+            )
+            if (active) Feedback()
+        }
         return
     }
     Column(Modifier.fillMaxSize().then(background).then(touch)) {
@@ -548,10 +571,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             }
         }
         // Feedback stays above the page action and the tab bar, even with enlarged text.
-        if (active) SnackbarHost(LocalSnackbar.current, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            Snackbar(it, containerColor = ink, contentColor = paper, actionColor = paper,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-        }
+        if (active) Feedback()
         slot.render?.let { block ->
             Column(Modifier.fillMaxWidth().padding(horizontal = if (grouped) 16.dp else 24.dp, vertical = 10.dp)) { block() }
         }

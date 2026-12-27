@@ -49,15 +49,18 @@ internal class AssetDraft(item: Holding?) {
     val deleting = mutableStateOf(false)
 }
 
-/** [paidDay]와 [paidEvery]는 [payment]에서 읽은 결제일과 주기다. 붙여 넣은 글에 날짜가 없으면 [paidDay]가 null이다. */
+/**
+ * [paidDay]와 [paidEvery]는 [payment]에서 읽은 결제일과 주기다. 붙여 넣은 글에 날짜가 없으면 [paidDay]가 null이다.
+ * [pasted]면 글에서 읽은 가맹점을 이름 칸에만 넣는다. 사용자가 이름을 고치면 원래 이름은 어디에도 남기지 않는다.
+ */
 internal class ExpenseDraft(
-    service: String, item: Expense?, payment: Payment?, today: Long, paidDay: Long? = payment?.day, paidEvery: Int? = null,
+    service: String, item: Expense?, payment: Payment?, today: Long, paidDay: Long? = payment?.day, paidEvery: Int? = null, pasted: Boolean = false,
 ) {
     /** 결제에서 읽은 값으로 채웠는지. */
     val filled = payment != null
     val service = mutableStateOf(item?.service ?: if (service == SHOP) CUSTOM_SERVICE else service)
     // Keep the shop name even if the user renames the item. Later charges are matched by it.
-    val merchant = item?.merchant ?: payment?.shop.orEmpty()
+    val merchant = item?.merchant ?: payment?.shop?.takeUnless { pasted }.orEmpty()
     val name = mutableStateOf(item?.name ?: payment?.shop.orEmpty())
     val fixed = mutableStateOf(item?.fixed ?: false)
     val label = mutableStateOf(item?.label.orEmpty())

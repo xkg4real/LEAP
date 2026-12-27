@@ -91,6 +91,12 @@ class PasteUiTest {
         rule.activityRule.scenario.recreate()
         rule.onNodeWithTag("paste-text").assertTextContains("새봄서점", substring = true)
         tap("이 내용으로 적기")
+        // 저장하기 전에는 뒤로 가서 글을 고칠 수 있다.
+        rule.onNodeWithTag("expenseAmount").assertTextContains("9900")
+        rule.runOnUiThread { pages.pop() }
+        await(hasTestTag("paste-text"))
+        rule.onNodeWithTag("paste-text").assertTextContains("새봄서점", substring = true)
+        tap("이 내용으로 적기")
         rule.onNodeWithTag("expenseAmount").assertTextContains("9900")
         rule.onNodeWithTag("expenseDay").performScrollTo().assertTextContains("${paid.dayOfMonth}")
         rule.onNodeWithTag("expenseName").performScrollTo().performTextReplacement("책 구독")
@@ -99,12 +105,14 @@ class PasteUiTest {
         rule.waitForIdle()
         assertEquals("빈 입력 화면을 거치지 않는다", Page.HOME, pages.current.page)
         val saved = ledger().expenses.single { it.name == "책 구독" }
-        assertEquals(listOf(9_900L, paid.dayOfMonth, "새봄서점"), listOf(saved.amount, saved.day, saved.merchant))
+        assertEquals("이름을 바꾸면 글에서 읽은 가게 이름은 남기지 않는다", listOf(9_900L, paid.dayOfMonth, ""),
+            listOf(saved.amount, saved.day, saved.merchant))
 
-        // 이름을 바꿔 저장해도 같은 문구로 그 항목을 찾는다.
+        // 이미 적어 둔 결제라면 두 번 적지 않게 따로 추가하는 까닭을 먼저 묻는다.
         openPaste()
-        write("새봄서점 9,900원 승인 $stamp")
+        write("새봄헬스 60,000원 승인 $stamp")
         await(hasText("같은 금액으로 이미 적어 뒀어요."))
+        rule.onNodeWithText("다른 계정으로 따로 내는 결제일 때만", substring = true).assertExists()
         rule.onNodeWithText("따로 추가하기").assertExists()
     }
 
@@ -150,9 +158,13 @@ class PasteUiTest {
     }
 
     @Test fun nothingUsefulInTheClipboardKeepsWhatWasTyped() {
-        openPaste()
+        await(hasText("정기지출 추가") and hasClickAction())
+        tap("정기지출 추가")
+        rule.onNodeWithTag("expenseAmount").performScrollTo().performTextInput("17000")
+        tap("결제 문구 붙여 넣기")
+        await(hasTestTag("paste-text"))
         write("내일 저녁에 만나요")
-        await(hasText("끝난 결제 문구로 보이지 않아요", substring = true))
+        await(hasText("금액이 보이지 않아요", substring = true))
         for (clip in listOf(ClipData.newPlainText("", " "), ClipData.newRawUri("사진", Uri.parse("content://example.invalid/1")))) {
             copy(clip)
             tap("복사한 글 붙여 넣기")
@@ -161,8 +173,20 @@ class PasteUiTest {
         }
         tap("직접 입력하기")
         await(hasText("항목 선택"))
+        rule.onNodeWithTag("expenseAmount").assertTextContains("17000")
         rule.runOnUiThread { pages.pop() }
         rule.waitForIdle()
         assertEquals(Page.HOME, pages.current.page)
+    }
+
+    @Test fun theExamplesNeverAskForARealMessage() {
+        await(hasText("정기지출 추가") and hasClickAction())
+        rule.runOnUiThread { pages.select(Page.MORE); pages.push(Page.SCENARIOS, "", null) }
+        tap("선택한 상황 체험하기")
+        tap("다시 시작")
+        await(hasText("예시", substring = true))
+        rule.runOnUiThread { pages.push(Page.EXPENSE, "", null) }
+        await(hasText("항목 선택"))
+        rule.onNodeWithText("결제 문구 붙여 넣기").assertDoesNotExist()
     }
 }

@@ -269,8 +269,10 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                 else -> "백업에서 되살렸어요. 결제 자동 감지와 알림은 이 휴대폰에서 직접 켜야 해요."
             }
             if (replaced) {
-                // 쓰던 기록을 되살린 사람에게는 처음 안내가 필요 없다.
-                updateGuide(GuideProgress.done)
+                // 쓰던 기록을 되살린 사람에게는 처음 안내가 필요 없다. 기록을 열지 못해 안내를 읽기 전이어도 남긴다.
+                guideRead = true
+                guide = GuideProgress.done
+                GuideStore.save(context, guide)
                 backup.reset()
                 done()
             }

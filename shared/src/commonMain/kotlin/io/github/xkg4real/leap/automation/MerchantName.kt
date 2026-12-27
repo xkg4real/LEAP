@@ -112,6 +112,9 @@ internal object MerchantName {
     private val sentence = Regex("(?:${endings.joinToString("|")})[.!~]*$")
     // 결제처를 말하지 않는 인사와 안내. 지워도 뜻이 달라지지 않는다.
     private val courtesy = Regex("(?:감사합니다|감사해요|바랍니다|확인하세요|확인해 ?(?:주세요|보세요)|문의하세요|알려 ?드려요|알려 ?드립니다|알려드릴게요)[.!~]*$")
+    // 결제 내용과 한 줄에 적히기도 하므로 줄을 버리지 않고 인사만 지운다.
+    private val farewell = Regex("(?:오늘도 ?)?(?:[가-힣]{1,3}[은한] ?)?하루 ?(?:되|보내)세요[.!~]*$")
+    private val shortcut = Regex("^[^0-9]*(?:보러|쓰러|바로) ?가기[.!~]*$")
     private val afterTime = Regex("""(?<![0-9])[0-9]{1,2}/[0-9]{1,2}[ \n]+[0-9]{1,2}:[0-9]{2}[ \n]+""")
     private val bullet = Regex("(?:^|(?<=\n))[■▶▷●○•※◆◇★☆✔✅▪-] *(?=[가-힣A-Z])")
     // "6,100원/일시불/모루", "새봄카페 · 4,500원". 날짜의 빗금과 APPLE.COM/BILL, 이름 속 가운뎃점은 나누지 않는다.
@@ -226,7 +229,8 @@ internal object MerchantName {
 
     /** 아는 요소를 지우고 남은 이름 후보. 문장이 섞여 알 수 없으면 null. */
     private fun leftover(text: String): List<String>? {
-        val lines = sentenceEnd.replace(text, "\n").split('\n').map { it.trim() }.filterNot { courtesy.containsMatchIn(it) }
+        val lines = sentenceEnd.replace(text, "\n").split('\n').map { farewell.replace(it, "").trim() }
+            .filterNot { courtesy.containsMatchIn(it) || shortcut.matches(it) }
         // 문장에서는 어디까지가 이름인지 알 수 없다. 끝난 결제를 말하는 서술어를 지워도 문장이 남으면 포기한다.
         if (lines.any { line -> endings.any { it in line } && sentence.containsMatchIn(mark(line).trimEnd(' ', '.', PAID, KNOWN, CARD)) }) return null
         val all = parts(lines.joinToString("\n"))
@@ -247,9 +251,9 @@ internal object MerchantName {
     private val delivery = setOf("배달의민족", "쿠팡이츠", "요기요")
     private val cardStatement = Regex("일시불|누적")
 
-    /** "12/22 10:11 새봄카페 누적..." 배열. 날짜와 시각이 한 번만 나올 때 바로 뒤의 한 칸만 읽는다. */
+    /** "12/22 10:11 새봄카페 누적..." 배열. 날짜와 시각이 한 번만 나올 때 바로 뒤의 한 칸만 읽는다. 다음 줄의 인사나 광고는 이름이 아니다. */
     private fun timed(text: String): String? = afterTime.findAll(text).take(2).toList().singleOrNull()
-        ?.let { fieldAfter(text, it) }?.takeIf { field -> parts(field).singleOrNull()?.text == field }?.let(::safe)
+        ?.let { fieldAfter(text, it) }?.takeUnless { sentence.containsMatchIn(it) || shortcut.matches(it) }?.takeIf { field -> parts(field).singleOrNull()?.text == field }?.let(::safe)
 
     private fun brand(text: String) = knownShops.filter { mentions(text, it, branches = true) }.singleOrNull()
 

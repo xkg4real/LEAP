@@ -67,6 +67,12 @@ class DemoUiTest {
         rule.onNodeWithTag("demo-code").assertDoesNotExist()
     }
 
+    @Test fun theLabNeverAsksForARealPaymentMessage() {
+        tap("정기지출 추가")
+        await("항목 선택")
+        rule.onNodeWithText("결제 문구 붙여 넣기").assertDoesNotExist()
+    }
+
     @Test fun mobileModeNeedsNoPcAndDropsTestKeyWhenBackgrounded() {
         tap("LEAP AI")
         await("질문 처리 점검 완료")

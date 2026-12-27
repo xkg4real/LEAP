@@ -22,20 +22,20 @@ class GuideStep(val tab: GuideTab, val title: String, val tips: List<GuideTip>, 
  * 기록이 하나도 없는 화면에서 밀지 않아도 보이는 단추만 적는다.
  */
 object Guide {
-    /** LEAP AI의 입력란에는 이름이 적혀 있지 않아 자리로 부른다. */
-    const val ASK_FIELD = "맨 아래 칸"
+    /** LEAP AI의 입력란을 부르는 말. 화면 읽기로 들리는 이름과 같다. */
+    const val ASK_FIELD = "질문 입력란"
 
     val steps = listOf(
         GuideStep(GuideTab.TODAY, "구독과 고정비를 적어 보세요", listOf(
             GuideTip("정기지출 추가", "를 누르면 서비스를 고르거나 결제 문자를 붙여 넣을 수 있어요."),
-            GuideTip("해지 방법 찾기", "를 누르고 서비스를 고르면 해지 순서가 나와요."),
+            GuideTip("해지 방법 찾기", "를 누르고 서비스와 결제한 곳을 고르면 해지 순서가 나와요."),
         ), "가입 없이 바로 쓸 수 있어요. 기록은 이 휴대폰에만 저장돼요."),
         GuideStep(GuideTab.SPACES, "돈을 종류별로 모아 봐요", listOf(
             GuideTip("정기지출", "을 누르면 이번 달에 나갈 구독과 고정비가 나와요."),
             GuideTip("자산", "을 누르면 통장과 대출을 적고 순자산을 볼 수 있어요."),
         )),
         GuideStep(GuideTab.ASSISTANT, "말로 묻고 기록해요", listOf(
-            GuideTip(CHARGE_EXAMPLE, "을 누르면 아래 칸에 들어가요. 고쳐서 보내면 확인한 뒤 기록해요."),
+            GuideTip(CHARGE_EXAMPLE, "을 누르면 질문 입력란에 들어가요. 고쳐서 보내면 확인한 뒤 기록해요."),
             GuideTip(ASK_FIELD, "에 ‘넷플릭스 해지 방법 알려줘’처럼 물어도 돼요."),
         )),
         GuideStep(GuideTab.GOALS, "목표와 확인할 날을 정해요", listOf(
@@ -62,7 +62,7 @@ object Guide {
         ManualGroup("확인하기", listOf(
             ManualItem(ManualPlace.MONTH, "이번 달 나갈 돈 보기", "공간 → 정기지출 → 이번 달 정기지출"),
             ManualItem(ManualPlace.ASSISTANT, "말로 묻고 기록하기", "LEAP AI"),
-            ManualItem(ManualPlace.REMINDERS, "결제일에 알림 받기", "내 정보 → 결제 알림"),
+            ManualItem(ManualPlace.REMINDERS, "결제일에 알림 받기", "공간 → 정기지출 → 이번 달 정기지출 → 항목마다 알림 켜기"),
         )),
         ManualGroup("해지하기", listOf(
             ManualItem(ManualPlace.CANCEL, "해지 방법 찾기", "오늘 → 해지 방법 찾기"),

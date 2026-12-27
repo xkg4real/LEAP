@@ -103,8 +103,8 @@ fun AssistantScreen(
     receipts: List<Payment> = emptyList(),
     router: QuestionRouter? = null,
     assets: List<AssetBalance> = emptyList(),
-    /** 처음 안내가 말하는 예시와 입력란에 테두리를 두른다. */
-    guided: Boolean = false,
+    /** 처음 안내가 말하는 예시에 두를 테두리. 있으면 입력란에도 테두리를 두른다. */
+    guided: Modifier? = null,
 ) {
     val held = session ?: remember { AssistantSession() }
     // 날짜나 모드가 바뀌면 화면을 그리기 전에 비운다.
@@ -417,7 +417,7 @@ fun AssistantScreen(
                     blocked = false
                     if (it.isEmpty()) editing = null
                     input = it
-                }, !pending && !tooLong, inputFocus, guided) { send(input) }
+                }, !pending && !tooLong, inputFocus, guided != null) { send(input) }
             }
         }
     }
@@ -485,7 +485,7 @@ private fun Symbol(mark: AskMark?) {
 }
 
 @Composable
-private fun Welcome(welcome: Welcome, guided: Boolean, send: (String) -> Unit, fill: (String) -> Unit) {
+private fun Welcome(welcome: Welcome, guided: Modifier?, send: (String) -> Unit, fill: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Text(welcome.headline, Modifier.semantics { heading() },
         fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = colors.onSurface, style = MaterialTheme.typography.headlineMedium)
@@ -495,7 +495,7 @@ private fun Welcome(welcome: Welcome, guided: Boolean, send: (String) -> Unit, f
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // 예시 금액을 그대로 기록하지 않게 보내지 않고 입력란에만 넣는다.
             welcome.examples.forEach { example ->
-                Choice(example, label = "$example 입력란에 넣기", guided = guided && example == CHARGE_EXAMPLE) { fill(example) }
+                Choice(example, label = "$example 입력란에 넣기", modifier = guided?.takeIf { example == CHARGE_EXAMPLE } ?: Modifier) { fill(example) }
             }
         }
     }
@@ -526,10 +526,10 @@ private fun Welcome(welcome: Welcome, guided: Boolean, send: (String) -> Unit, f
 }
 
 @Composable
-private fun Choice(text: String, label: String? = null, guided: Boolean = false, onClick: () -> Unit) {
+private fun Choice(text: String, label: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
-    Box((if (guided) Modifier.border(2.dp, colors.primary, shape) else Modifier).clip(shape).background(colors.primaryContainer.copy(alpha = .72f))
+    Box(modifier.clip(shape).background(colors.primaryContainer.copy(alpha = .72f))
         .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
         .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
         Text(text, color = colors.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -801,7 +801,7 @@ private fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, 
                     true
                 } else false
             }
-            .semantics { contentDescription = "질문 입력" }, singleLine = true,
+            .semantics { contentDescription = "질문 입력란" }, singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
             cursorBrush = SolidColor(colors.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),

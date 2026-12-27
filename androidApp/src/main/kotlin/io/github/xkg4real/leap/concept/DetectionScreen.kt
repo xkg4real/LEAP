@@ -71,12 +71,11 @@ internal fun DetectionHome(c: Concept, linkedIds: Set<String> = emptySet(), gapB
     if (!gapBelow) Gap(12)
     Panel(top = 8, bottom = if (choice == null) 8 else 16) {
         LineItem("결제 자동 감지", detectionSummary(c, others.size, linkedIds.isNotEmpty()),
-            icon = choice?.payment?.mark ?: "shield", value = if (choice != null) "보기" else null, accent = true) {
+            icon = choice?.payment?.mark ?: "detect", value = if (choice != null) "보기" else null, accent = true) {
             c.open(Page.INSIGHTS)
         }
         if (!c.state.demo && c.state.bankPlans.isEmpty() && c.vm.bankEvents.isEmpty()) {
-            Rule()
-            LineItem("월급과 정기이체", "월급일, 적금 납입일, CMA 이체일 관리", icon = "income") {
+            LineItem("월급과 정기이체", "월급일, 적금 납입일, CMA 이체일 관리", icon = "bank") {
                 c.open(Page.BANK)
             }
         }
@@ -90,13 +89,14 @@ internal fun receivedAt(millis: Long): String =
 
 @Composable
 private fun ReceiptOrigin(payment: Payment) {
-    val channel = payment.channel?.label ?: "미확인"
-    val sender = payment.source
-    Note("결제 경로 · $channel" + (sender?.let { "   /   알림 · $it" } ?: ""))
-    if (payment.merchantId == "shop" && payment.shop == null) {
-        Note("결제 경로만 확인됐어요. 실제 판매자는 영수증에서 확인하세요.")
+    // 모르는 경로는 줄마다 적지 않는다. 결제 상세에서 ‘알림에 없음’으로 알린다.
+    val origin = listOfNotNull(payment.channel?.let { "결제 경로 · ${it.label}" }, payment.source?.let { "알림 · $it" })
+    val unknown = payment.merchantId == "shop" && payment.shop == null
+    if (origin.isEmpty() && !unknown) return
+    Column(Modifier.padding(start = if (compact) 0.dp else 54.dp, bottom = 14.dp)) {
+        if (origin.isNotEmpty()) Note(origin.joinToString("   /   "))
+        if (unknown) Note("결제 경로만 확인됐어요. 실제 판매자는 영수증에서 확인하세요.")
     }
-    Gap(12)
 }
 
 @Composable
@@ -108,7 +108,7 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
     val target = c.route.id
     val payments = remember(c.vm.payments) { c.vm.payments.sortedByDescending { it.atMillis } }
     val missed = remember(journal, c.state.today) { if (c.state.demo) null else journal.missSummary(c.state.today) }
-    LazyColumn(modifier.testTag("detection-feed"), contentPadding = PaddingValues(top = 6.dp, bottom = 18.dp)) {
+    LazyColumn(modifier.testTag("detection-feed"), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)) {
         item(key = "summary") {
             Column {
                 if (target.isNotEmpty() && readable) {
@@ -124,7 +124,9 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
                 } else {
                     DetectionHeader(c, access)
                     if (readable) {
-                        if (journal.dismissed.any { !it.startsWith("bank:") }) TextAction("숨긴 항목 다시 보기") { c.vm.restoreSignals() }
+                        if (journal.dismissed.any { !it.startsWith("bank:") }) Box(Modifier.padding(horizontal = 12.dp)) {
+                            TextAction("숨긴 항목 다시 보기", flush = true) { c.vm.restoreSignals() }
+                        }
                         if (signals.isNotEmpty()) {
                             Gap(16)
                             Note("알림으로 추정한 내역이에요. 직접 저장한 금액만 합계에 반영해요.", Modifier.padding(horizontal = 12.dp))
@@ -140,10 +142,9 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
         if (payments.isNotEmpty()) item(key = "compare") {
             Column {
                 Gap(12)
-                Panel(top = 4, bottom = 4) {
+                Panel(top = 8, bottom = 8) {
                     LineItem("지난달과 비교", "같은 기간의 결제를 분류별로 보기", icon = "calendar") { c.open(Page.COMPARE) }
-                    Rule()
-                    LineItem("결제 내역 찾기", "이름, 앱, 기간, 금액으로 찾기", icon = "receipt") { c.open(Page.RECEIPTS) }
+                    LineItem("결제 내역 찾기", "이름, 앱, 기간, 금액으로 찾기", icon = "search") { c.open(Page.RECEIPTS) }
                 }
             }
         }
@@ -164,7 +165,7 @@ internal fun DetectionFeed(c: Concept, modifier: Modifier) {
                 }
             }
             items(payments, key = { "receipt-${it.id}" }) { item ->
-                Box(Modifier.testTag("receipt-${item.id}").padding(bottom = 4.dp)) {
+                Box(Modifier.testTag("receipt-${item.id}").padding(bottom = 8.dp)) {
                     Panel(top = 0, bottom = 0) {
                         LineItem(item.displayMerchant, "${receivedAt(item.atMillis)} · ${item.status}",
                             value = item.price, icon = item.mark, valueColor = if (item.cancelled) muted else ink) {
@@ -185,9 +186,10 @@ private fun DetectionHeader(c: Concept, access: DetectionAccess) {
     val signals = c.vm.signals
     val demo = c.state.demo
     val missed by PaymentListener.missed.collectAsState()
-    Panel(bottom = 18) {
+    Panel(top = if (demo) 20 else 8, bottom = 20) {
         if (demo) {
             Note("결제 감지 체험 · 예시 알림", color = mint)
+            Gap(8)
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val status = when (access) {
@@ -197,10 +199,9 @@ private fun DetectionHeader(c: Concept, access: DetectionAccess) {
                     else -> detectionSummary(c)
                 }
                 Note(status, Modifier.weight(1f), color = if (access == DetectionAccess.READY) mint else muted)
-                TextAction("감지 설정") { c.open(Page.DETECTION_SETTINGS) }
+                TextAction("감지 설정", flush = true) { c.open(Page.DETECTION_SETTINGS) }
             }
         }
-        Gap(8)
         when {
             access == DetectionAccess.LOADING -> Unit
             access == DetectionAccess.FAILED -> {
@@ -209,8 +210,6 @@ private fun DetectionHeader(c: Concept, access: DetectionAccess) {
             }
             signals.isNotEmpty() -> {
                 Title("확인할 결제가 ${signals.size}건 있어요")
-                Gap(12)
-                Rule()
                 Gap(8)
                 LineItem("AI 절약 제안", "결제 내역에서 절약할 방법 물어보기", icon = "chat") {
                     c.open(Page.ASSISTANT)
@@ -232,8 +231,6 @@ private fun DetectionHeader(c: Concept, access: DetectionAccess) {
                 Gap(10)
                 Note("감지한 알림만 확인해요. 알림이 없어도 실제 결제가 있을 수 있어요.")
                 if (c.state.activeExpenses.isNotEmpty()) {
-                    Gap(12)
-                    Rule()
                     Gap(8)
                     LineItem("AI 절약 제안", savingsAdvice(emptyList(), c.state.charges), icon = "chat") { c.open(Page.ASSISTANT) }
                 }
@@ -264,11 +261,10 @@ private fun MissedPanel(summary: MissSummary) {
         if (byApp) {
             Gap(8)
             for (app in summary.apps) {
-                Rule()
                 LineItem(app.name, "읽은 결제 ${app.read}건", value = "못 읽음 ${app.missed}건")
             }
         }
-        TextAction(if (byApp) "접기" else "앱별로 보기") { byApp = !byApp }
+        TextAction(if (byApp) "접기" else "앱별로 보기", flush = true) { byApp = !byApp }
     }
 }
 
@@ -285,10 +281,10 @@ private fun SignalCard(c: Concept, signal: Signal) {
     }
     val tracked = c.state.expenses.find { it.id == signal.contractId }
     val others = c.state.expenses.any { it.service == payment.merchantId }
-    Panel(top = 10, bottom = 14) {
+    Panel(top = 6, bottom = 16) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Note(tag, Modifier.weight(1f), color = if (kind == SignalKind.RECURRING) mint else blue)
-            TextAction("숨기기", accessibilityLabel = "${signal.name} $tag 숨기기") { c.vm.dismiss(signal) }
+            TextAction("숨기기", accessibilityLabel = "${signal.name} $tag 숨기기", flush = true) { c.vm.dismiss(signal) }
         }
         LineItem(signal.name, date(payment.day, c.state.today), payment.price, icon = payment.mark)
         ReceiptOrigin(payment)
@@ -335,7 +331,7 @@ private fun SignalCard(c: Concept, signal: Signal) {
         val shop = payment.shop.takeIf { kind == SignalKind.RECURRING && tracked == null && payment.merchantId == SHOP }
         if (shop != null && c.state.activeExpenses.isNotEmpty()) {
             var linking by remember(signal.id) { mutableStateOf(false) }
-            TextAction("이미 등록한 항목이에요") { linking = true }
+            TextAction("이미 등록한 항목이에요", flush = true) { linking = true }
             if (linking) LinkSheet(c, shop) { linking = false }
         }
     }
@@ -354,7 +350,7 @@ internal fun DetectionSettings(c: Concept) {
     val waiting = data.enabled && !granted
     val unavailable = control.stopping || control.loading || control.failed
     Gap(6)
-    Panel(bottom = 16) {
+    Panel(bottom = if (data.enabled && !unavailable) 12 else 20) {
         Section(if (bank) "입출금 알림을 직접 선택해요" else "읽을 알림을 직접 선택해요")
         if (bank || data.bankApps.isNotEmpty()) {
             Gap(6)
@@ -370,16 +366,16 @@ internal fun DetectionSettings(c: Concept) {
                     else -> "감지 기록을 열거나 저장하지 못했어요. 기기 잠금과 저장 공간을 확인해 주세요."
                 }
                 Note(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = danger)
-                TextAction("다시 시도") { control.retry() }
+                TextAction("다시 시도", flush = true) { control.retry() }
                 OpenAccessSettings(c)
             }
             waiting -> {
-                Section("알림 접근을 기다리고 있어요")
-                Gap(6)
+                Note("알림 접근을 기다리고 있어요", color = blue)
+                Gap(4)
                 Note("선택한 앱 ${count}개 · 휴대폰 설정에서 ‘LEAP 결제 자동 감지’를 허용한 뒤 도착한 새 알림부터 확인해요.")
                 Gap(12)
                 OpenAccessSettings(c)
-                TextAction("감지 요청 취소") { control.enable(false) }
+                TextAction("감지 요청 취소", flush = true) { control.enable(false) }
             }
             data.enabled -> {
                 ToggleRow(switch, "선택한 앱 ${count}개 · 알림 접근 허용됨", true) { control.enable(false) }
@@ -413,19 +409,19 @@ internal fun DetectionSettings(c: Concept) {
             Section("금융 앱 선택")
             Gap(6)
             Note("설치 목록은 조회하지 않아요. 선택한 앱의 새 결제 알림만 분석해요.")
+            Gap(4)
             paymentSources.forEach { (source, label) ->
                 ToggleRow(label, null, source in data.sources) { c.selectPaymentApp(source, it) }
             }
             Rule()
             ToggleRow("일반 결제처도 기록", "알림에 명시된 가맹점명이나 알려진 상점, 결제 경로를 기기에 저장해요. 매달 비슷한 날짜에 같은 금액이 세 번 결제되면 정기결제 후보로 보여 드려요.",
                 data.includeShops) { c.recordShops(it) }
-            Rule()
             LineItem("은행 입출금 알림", "별도 선택 · ${data.bankApps.size}개", icon = "bank") {
                 c.open(Page.BANK_SETTINGS)
             }
         }
         Gap(12)
-        Panel(bottom = 16) {
+        Panel(bottom = if (!data.enabled && !bank) 12 else 20) {
             Section("수집 범위와 보관 기간")
             Gap(8)
             if (bank) Note("입출금 종류, 방향, 금액, 수신 시각과 출처 앱을 저장해요. 실제 이체를 실행하지 않아요.")
@@ -457,13 +453,13 @@ internal fun DetectionSettings(c: Concept) {
     }
     if (!control.loading && !control.stopping) {
         Gap(8)
-        TextAction("감지 내역 삭제", danger = true) { confirm = true }
+        Box(Modifier.padding(horizontal = 12.dp)) { TextAction("감지 내역 삭제", danger = true, flush = true) { confirm = true } }
     }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
-        title = { Text("감지 내역을 삭제할까요?") },
-        text = { Text("자동 감지를 끄고 결제와 입출금의 앱 선택 및 감지 내역을 모두 지워요. 직접 저장한 일정과 해지 기록은 유지돼요. 휴대폰의 알림 접근 권한은 설정에서 해제할 수 있어요.") },
-        confirmButton = { TextButton(onClick = { confirm = false; control.clear() }) { Text("삭제", color = danger) } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("취소") } })
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, containerColor = paper,
+        title = { Section("감지 내역을 삭제할까요?") },
+        text = { Note("자동 감지를 끄고 결제와 입출금의 앱 선택 및 감지 내역을 모두 지워요. 직접 저장한 일정과 해지 기록은 유지돼요. 휴대폰의 알림 접근 권한은 설정에서 해제할 수 있어요.") },
+        confirmButton = { TextAction("삭제", danger = true) { confirm = false; control.clear() } },
+        dismissButton = { TextAction("취소") { confirm = false } })
     Gap(20)
 }
 

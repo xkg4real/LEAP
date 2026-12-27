@@ -122,6 +122,7 @@ internal fun Home(c: Concept) {
     if (calendar || board.urgent) board.nextReview?.let {
         Panel {
             Section("다음 명세서 확인")
+            Gap(4)
             ReviewRow(c, it)
         }
         Gap(12)
@@ -140,7 +141,7 @@ internal fun Home(c: Concept) {
         Secondary("해지 방법 찾기") { c.open(Page.SERVICES) }
         Gap(12)
     }
-    if (state.demo) Panel(top = 4, bottom = 4) {
+    if (state.demo) Panel(top = 8, bottom = 8) {
         LineItem("AI에게 묻기", "이번 달 정기지출 얼마야?", icon = "chat") { c.open(Page.ASSISTANT) }
     }
     Gap(18)
@@ -295,7 +296,7 @@ private fun Schedule(c: Concept, title: String, items: List<Expense>) {
 private fun SpendSummary(c: Concept) {
     val state = c.state
     Panel(bottom = 20) {
-        Text("${state.month}월 정기지출", color = ink, style = MaterialTheme.typography.titleMedium)
+        Section("${state.month}월 정기지출")
         Gap(4)
         HeroAmount(state.total)
         ForeignTotal(state.foreign)
@@ -331,7 +332,7 @@ private fun SplitBar(parts: List<Pair<Long, Color>>) {
 private fun Legend(color: Color, label: String, amount: Long) {
     FlowRow(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.align(Alignment.CenterVertically)) {
-            Spacer(Modifier.size(9.dp).background(color, CircleShape))
+            Spacer(Modifier.size(10.dp).background(color, CircleShape))
             Gap(6)
             Note(label)
         }
@@ -389,7 +390,7 @@ private fun CategoryShare(state: ConceptUiState) {
 private fun CategoryValue(label: String, color: Color, amount: Long) {
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(11.dp).background(color, RoundedCornerShape(4.dp)))
+        Box(Modifier.size(10.dp).background(color, CircleShape))
         Gap(8)
         Text(label, style = MaterialTheme.typography.bodyLarge, color = ink, modifier = Modifier.weight(1f))
         Text(won(amount), style = MaterialTheme.typography.titleMedium, color = ink)
@@ -434,7 +435,7 @@ internal fun Monthly(c: Concept) {
     OtherPanel(c, state.notThisMonth)
     if (c.vm.journal.payments.isNotEmpty()) {
         Gap(12)
-        Panel(top = 4, bottom = 4) {
+        Panel(top = 8, bottom = 8) {
             LineItem("지난달과 비교", "결제 알림으로 확인한 금액", icon = "calendar") { c.open(Page.COMPARE) }
         }
     }
@@ -536,9 +537,7 @@ internal fun Subscriptions(c: Concept) {
             else -> Filter.USING
         }
     ) }
-    Gap(6)
-    Title("내 구독", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-    Gap(6)
+    PageTitle("내 구독")
     val shape = RoundedCornerShape(26.dp)
     val track = if (LocalGlass.current) Modifier.glassSurface(shape) else Modifier.background(line, shape)
     FlowRow(Modifier.fillMaxWidth().selectableGroup().then(track).padding(4.dp),
@@ -566,7 +565,7 @@ internal fun Subscriptions(c: Concept) {
                 Filter.COMPLETE -> complete
             }
             if (selected == Filter.USING) {
-                Panel(bottom = 16) {
+                Panel(bottom = if (active.isEmpty()) 20 else 8) {
                     if (active.isEmpty()) Note(if (state.demo) "아직 추적 중인 구독이 없어요."
                         else if (others.isEmpty()) "등록한 구독료가 없어요." else "이번 달에 결제되는 구독이 없어요.")
                     else {
@@ -575,9 +574,7 @@ internal fun Subscriptions(c: Concept) {
                         HeroAmount(state.subscriptions, initial = state.subscriptions - added)
                         ForeignTotal(active.foreign())
                         AverageNote(active + others)
-                        Gap(14)
-                        Rule()
-                        Gap(8)
+                        Gap(10)
                         active.forEach { item ->
                             CompositionLocalProvider(LocalMarkKey provides "tracking-${item.id}") {
                                 ExpenseRow(c, item)
@@ -592,7 +589,7 @@ internal fun Subscriptions(c: Concept) {
                     CandidatePanel(c)
                 }
             } else {
-                Panel(top = 14, bottom = 14) {
+                Panel(top = 8, bottom = 8) {
                     if (rows.isEmpty()) Note(if (selected == Filter.COMPLETE) "아직 확인을 마친 기록이 없어요."
                         else "지금 확인할 해지 기록이 없어요.", Modifier.padding(vertical = 12.dp))
                     rows.forReview(state.today).forEach { ReviewRow(c, it) }
@@ -654,7 +651,7 @@ internal fun ActivityFeed(c: Concept) {
     TaskActivity(c)
     if (!c.state.demo) {
         if (c.vm.signals.isNotEmpty()) {
-            LineItem("결제 자동 감지", detectionSummary(c), icon = "shield") { c.open(Page.INSIGHTS) }
+            LineItem("결제 자동 감지", detectionSummary(c), icon = "detect") { c.open(Page.INSIGHTS) }
             Gap(12)
         }
         if (c.state.bankToday.isNotEmpty()) {
@@ -662,7 +659,7 @@ internal fun ActivityFeed(c: Concept) {
                 Section("오늘의 입출금 일정")
                 Gap(8)
                 c.state.bankToday.forEach { plan ->
-                    LineItem(plan.label, plan.kind.title, bankWon(plan.amount), icon = "bank") {
+                    LineItem(plan.label, plan.kind.title, bankWon(plan.amount), icon = plan.kind.icon) {
                         c.open(Page.BANK_FORM, "plan:${plan.id}")
                     }
                 }
@@ -678,7 +675,7 @@ internal fun ActivityFeed(c: Concept) {
                 Gap(8)
                 today.forEach { ExpenseRow(c, it) }
             }
-            Gap(22)
+            Gap(12)
         }
         if (c.state.renewals.isNotEmpty()) {
             Panel {
@@ -688,7 +685,7 @@ internal fun ActivityFeed(c: Concept) {
                 Gap(8)
                 c.state.renewals.forEach { (item, _) -> OtherRow(c, item) }
             }
-            Gap(22)
+            Gap(12)
         }
         if (c.state.maturing.isNotEmpty()) {
             Panel {
@@ -697,11 +694,12 @@ internal fun ActivityFeed(c: Concept) {
                 Note("직접 적은 만기일이에요. 받을 금액과 자동 연장 여부는 금융사에서 확인하세요.")
                 Gap(8)
                 c.state.maturing.forEach { item ->
-                    LineItem(item.name, "${date(item.maturity!!, c.state.today)} 만기", bankWon(item.amount), "savings") { c.open(Page.ASSET_FORM, item.id) }
+                    LineItem(item.name, "${date(item.maturity!!, c.state.today)} 만기", bankWon(item.amount), item.kind.icon) { c.open(Page.ASSET_FORM, item.id) }
                 }
             }
-            Gap(22)
+            Gap(12)
         }
+        Gap(10)
         Section("해지 후 결제 확인")
         Gap(8)
         if (records.isEmpty()) Note("지금 확인할 해지 기록이 없어요.")

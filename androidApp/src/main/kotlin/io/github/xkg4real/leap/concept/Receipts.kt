@@ -104,7 +104,7 @@ internal fun ReceiptSearch(c: Concept, modifier: Modifier) {
     val apps = remember(payments) { payments.mapNotNull { it.source }.distinct() }
     LazyColumn(modifier.testTag("receipt-search"), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)) {
         item(key = "filter") {
-            Panel(bottom = 18) {
+            Panel(top = 12, bottom = 20) {
                 CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
                     OutlinedTextField(filter.name, { filter = filter.copy(name = it.take(40)) }, singleLine = true,
                         label = { Text("결제처 이름") }, shape = RoundedCornerShape(16.dp),
@@ -121,15 +121,14 @@ internal fun ReceiptSearch(c: Concept, modifier: Modifier) {
                 }
                 Gap(8)
                 CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                        maxItemsInEachRow = if (compact) 1 else 2) {
-                        Limit("최소 금액", "receipt-min", filter.min, Modifier.weight(1f)) { filter = filter.copy(min = it) }
-                        Limit("최대 금액", "receipt-max", filter.max, Modifier.weight(1f)) { filter = filter.copy(max = it) }
-                    }
+                    val least: @Composable (Modifier) -> Unit = { Limit("최소 금액", "receipt-min", filter.min, it) { filter = filter.copy(min = it) } }
+                    val most: @Composable (Modifier) -> Unit = { Limit("최대 금액", "receipt-max", filter.max, it) { filter = filter.copy(max = it) } }
+                    if (compact) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { least(Modifier.fillMaxWidth()); most(Modifier.fillMaxWidth()) }
+                    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { least(Modifier.weight(1f)); most(Modifier.weight(1f)) }
                 }
                 if (filter != ReceiptFilter()) {
                     Gap(4)
-                    TextAction("조건 지우기") { filter = ReceiptFilter() }
+                    TextAction("조건 지우기", flush = true) { filter = ReceiptFilter() }
                 }
             }
         }
@@ -151,11 +150,11 @@ private fun Limit(label: String, tag: String, value: Long?, modifier: Modifier, 
     OutlinedTextField(value?.toString().orEmpty(), { text -> change(text.filter(Char::isDigit).take(9).toLongOrNull()) }, singleLine = true,
         label = { Text(label) }, suffix = { Text("원") }, shape = RoundedCornerShape(16.dp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-        modifier = modifier.fillMaxWidth().testTag(tag))
+        modifier = modifier.testTag(tag))
 
 @Composable
 internal fun ReceiptRow(c: Concept, payment: Payment) {
-    Box(Modifier.testTag("receipt-${payment.id}").padding(bottom = 4.dp)) {
+    Box(Modifier.testTag("receipt-${payment.id}").padding(bottom = 8.dp)) {
         Panel(top = 0, bottom = 0) {
             LineItem(payment.displayMerchant, "${receivedAt(payment.atMillis)} · ${payment.status}",
                 value = payment.price, icon = payment.mark, valueColor = if (payment.cancelled) muted else ink) {
@@ -197,12 +196,12 @@ internal fun ReceiptDetail(c: Concept) {
     }
     Gap(20)
     Rule()
-    LineItem("상태", value = payment.status)
-    LineItem("받은 시각", value = receivedAt(payment.atMillis))
-    LineItem("결제 경로", value = payment.channel?.label ?: "알림에 없음")
-    LineItem("알림을 보낸 앱", value = payment.source ?: "알 수 없음")
-    if (original.displayMerchant != payment.displayMerchant) LineItem("알림에 적힌 이름", value = original.displayMerchant)
-    Rule()
+    Gap(14)
+    InfoRow("상태", payment.status)
+    InfoRow("받은 시각", receivedAt(payment.atMillis))
+    InfoRow("결제 경로", payment.channel?.label ?: "알림에 없음")
+    InfoRow("알림을 보낸 앱", payment.source ?: "알 수 없음")
+    if (original.displayMerchant != payment.displayMerchant) InfoRow("알림에 적힌 이름", original.displayMerchant)
     if (shop == null && payment.merchantId == SHOP) {
         Gap(12)
         Note("알림에 결제 경로만 있어요. 어디에서 샀는지는 카드 앱이나 영수증에서 확인하세요.")

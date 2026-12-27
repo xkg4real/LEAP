@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.date.YearMonth
@@ -28,12 +29,15 @@ import io.github.xkg4real.leap.entry.HoldingInput
 import io.github.xkg4real.leap.entry.koreanAmount
 import java.util.UUID
 
-// 색은 종류마다 고정한다. 금액 순서가 바뀌어도 같은 종류는 같은 색이다. 네 화면 모드의 표면 색에서 구별되는지 계산으로 확인했다.
-private val lightKinds = listOf(0xFF257DE0, 0xFFF47230, 0xFF00B894, 0xFFF2A600, 0xFFEE7FAC)
-private val grayKinds = listOf(0xFF1B64BE, 0xFFB0440A, 0xFF007D65, 0xFF8A5A00, 0xFFB32C6A)
-private val darkKinds = listOf(0xFF338CED, 0xFFE76624, 0xFF00A888, 0xFFD28E05, 0xFFE24D8B)
+// 종류마다 그 픽토그램에 쓴 색을 쓴다. 예금 파랑, 적금 노랑, CMA 분홍, 투자 주황, 현금 초록, 기타 회색이고 금액 순서가 바뀌어도 그대로다.
+// 적어 두지 않은 종류가 빠지면 어느 두 색이든 이웃할 수 있다. 그래서 색각 이상에서 모든 두 색이 구별되는지 계산으로 확인했다.
+// 밝은 화면에서는 그림의 노랑과 분홍이 바탕에 묻힌다. 막대와 점이 3:1을 넘도록 같은 계열의 진한 색으로 바꾸고, 주황도 노랑과 벌어지게 더 진하게 했다.
+// 회색 화면은 바탕이 더 어두워 갈색과 자주까지 진해진다.
+private val lightKinds = listOf(0xFF267EE0, 0xFFC07C00, 0xFFE8509A, 0xFFB03606, 0xFF0A866A, 0xFF4A5568)
+private val grayKinds = listOf(0xFF2A66C4, 0xFF694800, 0xFF74083C, 0xFFB5501D, 0xFF007D65, 0xFF4B5768)
+private val darkKinds = listOf(0xFF4B95F0, 0xFFF6B41C, 0xFFF08FB5, 0xFFD65012, 0xFF009A7B, 0xFF5E6B80)
 
-private val AssetKind.color: Color @Composable get() {
+internal val AssetKind.color: Color @Composable get() {
     val surface = paper.luminance()
     val steps = if (surface < .25f) darkKinds else if (surface < .75f) grayKinds else lightKinds
     return steps.getOrNull(ordinal)?.let { Color(it) } ?: muted
@@ -86,7 +90,7 @@ internal fun Assets(c: Concept) {
     Composition(items)
     val months = items.months(month, 6)
     if (months.size > 1) {
-        Panel(bottom = 18) {
+        Panel(bottom = 20) {
             Section("월별 ${if (owed > 0) "순자산" else "자산"}")
             Gap(12)
             MonthBars(months)
@@ -94,21 +98,24 @@ internal fun Assets(c: Concept) {
         Gap(12)
     }
     val (held, closed) = items.partition { it.amount > 0 }
-    Panel(top = 8, bottom = 8) {
+    Panel(bottom = 8) {
+        Section("적어 둔 자산", "자산 추가") { c.open(Page.ASSET_FORM) }
+        Gap(6)
         for (item in held) HoldingRow(c, item)
         if (closed.isNotEmpty()) {
-            if (held.isNotEmpty()) Rule()
             Gap(10)
             Note("정리한 항목")
             for (item in closed) HoldingRow(c, item)
         }
-        TextAction("자산 추가") { c.open(Page.ASSET_FORM) }
     }
 }
 
 @Composable
 private fun HoldingRow(c: Concept, item: Holding) {
-    LineItem(item.name, item.summary(c.state.today), bankWon(if (item.kind.debt) -item.amount else item.amount), item.kind.icon) { c.open(Page.ASSET_FORM, item.id) }
+    // 만기까지 적은 설명은 한 줄에 들어가지 않는다. 날짜 가운데에서 꺾이지 않게 마지막으로 확인한 날부터 줄을 바꾼다.
+    val parts = item.summary(c.state.today).split(" · ")
+    val summary = if (parts.size > 2) parts.dropLast(1).joinToString(" · ") + "\n" + parts.last() else parts.joinToString(" · ")
+    LineItem(item.name, summary, bankWon(if (item.kind.debt) -item.amount else item.amount), item.kind.icon) { c.open(Page.ASSET_FORM, item.id) }
 }
 
 /** Share of each kind. The rows under the bar name every segment, so colour is never the only key. */
@@ -117,7 +124,7 @@ private fun Composition(items: List<Holding>) {
     val parts = items.shares()
     if (parts.size < 2) return
     val total = parts.sumOf { it.amount }
-    Panel(bottom = 14) {
+    Panel {
         Section("자산 구성")
         Gap(14)
         Row(Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -176,7 +183,9 @@ private fun MonthBars(months: List<Pair<YearMonth, Long>>) {
                         .background(color, RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp)))
                 }
                 Gap(6)
-                Note("${m.monthValue}월", color = if (selected) ink else muted)
+                // 글자를 두 배로 키우면 "10월"이 옆 달과 붙어 읽힌다. 제목이 월별이라고 알려 주므로 숫자만 남긴다.
+                Text(if (compact) "${m.monthValue}" else "${m.monthValue}월", color = if (selected) ink else muted, softWrap = false, maxLines = 1,
+                    overflow = TextOverflow.Visible, style = MaterialTheme.typography.labelMedium)
             }
         }
     }

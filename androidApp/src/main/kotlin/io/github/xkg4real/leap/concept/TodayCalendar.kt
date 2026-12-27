@@ -96,7 +96,7 @@ private fun MonthTotal(c: Concept, shown: MonthCalendar) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (current) "이번 달 정기지출" else "${shown.month.monthValue}월 정기지출", color = ink,
                 style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (current) Symbol("next", 19, muted)
+            if (current) Symbol("next", 17, muted)
         }
         Gap(2)
         HeroAmount(shown.total)
@@ -221,7 +221,7 @@ private fun DayPlans(c: Concept, day: CalendarDay, pick: (LocalDate) -> Unit) {
     day.income.forEach { PlanRow(c, it, day, today) }
     day.transfers.forEach { PlanRow(c, it, day, today) }
     day.maturing.forEach { item ->
-        LineItem(item.name, "${item.kind.label} 만기", bankWon(item.amount), "savings") { c.open(Page.ASSET_FORM, item.id) }
+        LineItem(item.name, "${item.kind.label} 만기", bankWon(item.amount), item.kind.icon) { c.open(Page.ASSET_FORM, item.id) }
     }
     if (day.isToday && day.payments.isEmpty()) state.nextPayment(today)?.let { next ->
         Gap(4)

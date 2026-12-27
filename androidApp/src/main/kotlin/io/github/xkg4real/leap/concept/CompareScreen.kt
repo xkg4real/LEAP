@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.concept
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -105,12 +106,10 @@ internal fun Compare(c: Concept) {
     Gap(24)
 }
 
-internal val lastMonth: Color @Composable get() = muted.copy(alpha = .5f)
-
 @Composable
 private fun Key(color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.size(9.dp).background(color, RoundedCornerShape(3.dp)))
+        Spacer(Modifier.size(10.dp).background(color, CircleShape))
         Gap(6)
         Note(label)
     }
@@ -142,6 +141,8 @@ private fun KindBars(kind: SpendKind, now: SpendPeriod, same: SpendPeriod, compa
             Text(now.sums.text(), color = ink, style = MaterialTheme.typography.titleMedium)
         }
         if (comparable) Note("지난달 ${same.sums.text()} · ${changeText(now.sums, same.sums)}")
+        // 두 기간 모두 쓰지 않은 분류에 빈 막대만 두 줄 남기지 않는다.
+        if (now.won == 0L && same.won == 0L) return@Column
         Gap(6)
         Bar(now.won, scale, blue)
         Gap(4)

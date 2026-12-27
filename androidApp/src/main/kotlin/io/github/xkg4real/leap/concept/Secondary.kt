@@ -27,7 +27,12 @@ import io.github.xkg4real.leap.outside.OwnKeyAi
 
 @Composable
 internal fun SecondaryScreen(c: Concept) {
-    Gap(if (c.route.page.isTab) 6 else 24)
+    // 카드가 놓이는 화면은 제목 줄이나 첫 카드가 위 여백을 정한다.
+    Gap(when (c.route.page) {
+        Page.MORE -> 0
+        Page.FIXED, Page.PERKS -> 6
+        else -> 24
+    })
     when (c.route.page) {
         Page.FIXED -> FixedCosts(c)
         Page.BILL -> BillDetails(c)
@@ -64,8 +69,7 @@ private fun FixedCosts(c: Concept) {
                 ForeignTotal(bills.foreign())
                 Gap(12)
                 Note("직접 등록한 일정이에요. 실제 납부 여부는 명세서에서 확인하세요.")
-                Gap(16)
-                Rule()
+                Gap(8)
                 for (bill in bills) {
                     LineItem(bill.title, bill.billNote(today), bill.price, bill.mark) {
                         c.open(Page.EXPENSE, bill.id)
@@ -216,8 +220,7 @@ private fun Perks(c: Concept) {
         checked > 0 -> "서류 준비 중 · ${checked}개 확인"
         else -> "새로 발견한 혜택"
     }
-    Title("혜택", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-    Gap(6)
+    PageTitle("혜택")
     Panel(bottom = 20) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Mark(if (c.state.applied) "check" else "gift", 52)
@@ -240,7 +243,7 @@ private fun Perks(c: Concept) {
     }
     Gap(16)
     Note("체험용 가상 혜택이에요. 실제 서류를 올릴 필요 없이 준비한 항목을 체크해 신청 과정을 살펴보세요.",
-        Modifier.padding(horizontal = 16.dp))
+        Modifier.padding(horizontal = 12.dp))
 }
 
 @Composable
@@ -299,31 +302,30 @@ private fun BenefitDetails(c: Concept) {
 @Composable
 private fun More(c: Concept) {
     val own = LocalContext.current.applicationContext as? OwnKeyAi
-    Title("내 정보와 설정", Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-    Gap(6)
-    Panel(top = 10) {
+    PageTitle("내 정보와 설정")
+    Panel(top = 8, bottom = 8) {
         if (c.state.demo) {
-            LineItem("내 기록으로 돌아가기", "예시 모드 종료", icon = "home", accent = true) { c.resumeLive() }
+            LineItem("내 기록으로 돌아가기", "예시 모드 종료", icon = "storage", accent = true) { c.resumeLive() }
         }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
         if (own != null) {
-            LineItem("실제 AI 연결", if (own.router == null) "본인 API 키로, 모르는 말만 맡겨요" else "${own.router?.provider}에 연결됨", icon = "external") { c.open(Page.AI_CONNECT) }
+            LineItem("실제 AI 연결", if (own.router == null) "본인 API 키로, 모르는 말만 맡겨요" else "${own.router?.provider}에 연결됨", icon = "pay-ai") { c.open(Page.AI_CONNECT) }
         }
         if (!c.state.demo || c.state.scenario == Scenario.DETECTION) {
-            LineItem("결제 자동 감지", detectionSummary(c), icon = "receipt") { c.open(Page.INSIGHTS) }
+            LineItem("결제 자동 감지", detectionSummary(c), icon = "detect") { c.open(Page.INSIGHTS) }
         }
         LineItem("혜택", "예시로만 체험할 수 있어요", icon = "gift") {
             c.open(if (c.state.demo) Page.PERKS else Page.PERKS_INFO)
         }
         LineItem("체험 시나리오", if (c.state.demo) c.state.scenario.label else "예시 내역으로 둘러보기",
-            icon = "folder") { c.open(Page.SCENARIOS) }
+            icon = "sample") { c.open(Page.SCENARIOS) }
         if (!c.state.demo && LocalContext.current.applicationContext is CollectionLab) {
-            LineItem("수집 시험", "개발자용", icon = "eye") { c.open(Page.LAB) }
+            LineItem("수집 시험", "개발자용", icon = "detect") { c.open(Page.LAB) }
         }
         LineItem("활동 기록", icon = "history") { c.open(Page.LOG) }
     }
     Gap(12)
-    Panel {
+    Panel(bottom = 8) {
         Section("설정")
         Gap(6)
         // 앱에서 켰어도 휴대폰에서 막혀 있으면 울리지 않는다.
@@ -332,12 +334,12 @@ private fun More(c: Concept) {
             value = if (c.state.reminders && !blocked) "켬" else "끔", icon = "bell") { c.open(Page.PREFS) }
         if (c.state.demo) {
             val sourceCount = c.state.sources.size
-            LineItem("감지 범위", value = if (sourceCount == 0) "끔" else "${sourceCount}곳", icon = "eye") {
+            LineItem("감지 범위", value = if (sourceCount == 0) "끔" else "${sourceCount}곳", icon = "detect") {
                 c.open(Page.SOURCES)
             }
         }
-        if (!c.state.demo) LineItem("데이터 관리", "백업, 되살리기, 모두 지우기", icon = "folder") { c.open(Page.DATA) }
-        LineItem("개인정보 보호", icon = "shield") { c.open(Page.PRIVACY) }
+        if (!c.state.demo) LineItem("데이터 관리", "백업, 되살리기, 모두 지우기", icon = "storage") { c.open(Page.DATA) }
+        LineItem("개인정보 보호", icon = "lock") { c.open(Page.PRIVACY) }
     }
     Gap(12)
     Panel {
@@ -350,7 +352,7 @@ private fun More(c: Concept) {
         }
     }
     Gap(12)
-    Panel {
+    Panel(bottom = 20) {
         Section("앱 정보")
         Gap(6)
         LineItem("오픈소스 라이선스") { c.open(Page.LICENSES) }
@@ -406,15 +408,16 @@ private fun Scenarios(c: Concept) {
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("다시 시작할까요?") },
-            text = { Text("‘${chosen.label}’ 예시로 시작해요. 직접 저장한 기록은 그대로 유지돼요.") },
+            containerColor = paper,
+            title = { Section("다시 시작할까요?") },
+            text = { Note("‘${chosen.label}’ 예시로 시작해요. 직접 저장한 기록은 그대로 유지돼요.") },
             confirmButton = {
-                TextButton(onClick = {
+                TextAction("다시 시작") {
                     confirm = false
                     c.reset(chosen)
-                }) { Text("다시 시작") }
+                }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("취소") } },
+            dismissButton = { TextAction("취소") { confirm = false } },
         )
     }
 }
@@ -526,7 +529,7 @@ private fun Privacy(c: Concept) {
         Section("결제 자동 감지는 직접 켤 수 있어요")
         Gap(8)
         Note("선택한 금융 앱의 결제 알림에서 서비스, 금액, 시각, 결제 경로, 알림 앱과 취소 여부를 읽어요. 일반 결제처 기록을 켜면 가맹점명도 저장할 수 있어요. 입출금은 별도로 선택한 앱에서만 종류, 입출금 방향, 금액과 시각, 앱 구분을 읽어요. 알림 원문, 계좌번호와 거래 상대 이름은 저장하지 않아요.")
-        LineItem("감지 설정", icon = "shield") { c.open(Page.DETECTION_SETTINGS) }
+        LineItem("감지 설정", icon = "detect") { c.open(Page.DETECTION_SETTINGS) }
         Gap(20)
         Section("AI 대화는 저장하지 않아요")
         Gap(8)
@@ -535,9 +538,9 @@ private fun Privacy(c: Concept) {
         Section("기록 삭제")
         Gap(8)
         Note("기록을 열어 하나씩 지우거나 한 번에 모두 지울 수 있어요. 앱을 삭제하면 직접 만든 백업 파일이 없는 한 되살릴 수 없어요.")
-        LineItem("데이터 관리", icon = "folder") { c.open(Page.DATA) }
+        LineItem("데이터 관리", icon = "storage") { c.open(Page.DATA) }
         Gap(20)
-        LineItem("개인정보 처리방침", icon = "shield") { c.open(Page.POLICY) }
+        LineItem("개인정보 처리방침", icon = "lock") { c.open(Page.POLICY) }
         return
     }
     Section("예시 데이터로 체험해요")

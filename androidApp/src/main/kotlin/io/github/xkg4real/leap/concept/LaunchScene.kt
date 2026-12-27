@@ -5,7 +5,6 @@ import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
@@ -17,6 +16,8 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.center
+import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.util.lerp
 import androidx.core.content.edit
 import io.github.xkg4real.leap.assistant.ui.still
@@ -58,6 +59,15 @@ internal class Launch(val opening: Opening) {
 
     fun skip() { skipped = true }
 
+    /** 화면 가운데를 0으로 두고 dp로 잰 곳이 아직 띠에 가려져 있는지. */
+    fun hides(x: Float, y: Float, width: Float, height: Float): Boolean {
+        var hidden = false
+        Bands(width, height) { _, left, right, top, bottom, _ ->
+            if (y in top..bottom && x + LEAN * y in left..right) hidden = true
+        }.draw(opening, millis)
+        return hidden
+    }
+
     /** 첫 그림에서 [ready]를 잠깐 기다렸다가 흐른다. 장면이 밀리면 느려지지 않고 그 시각의 그림으로 건너뛴다. */
     suspend fun run(ready: () -> Boolean) {
         val shown = withFrameMillis { it }
@@ -77,11 +87,16 @@ internal class Launch(val opening: Opening) {
 /** 지금 보이는 여는 장면. 뒤에 있는 화면은 띠가 갈라질 때 움직이기 시작한다. */
 internal val LocalLaunch = staticCompositionLocalOf<Launch?> { null }
 
-/** 누르면 바로 끝난다. 뒤의 화면이 보이기 전에 누른 것은 그 화면에 전하지 않는다. */
-internal fun Modifier.skipping(launch: Launch?) = if (launch == null || launch.over) this else pointerInput(launch) {
-    awaitEachGesture {
+/**
+ * 누르면 바로 끝난다. 띠에 가려진 곳을 누른 것은 뒤의 화면에 전하지 않고, 이미 보이는 것을 누르면 그대로 눌린다.
+ * 장면이 끝나도 떼지 않는다. 손가락이 닿은 채로 떼면 뒤의 화면이 누른 것까지 잃는다.
+ */
+internal fun Modifier.skipping(launch: Launch?) = if (launch == null) this else pointerInput(launch) {
+    awaitPointerEventScope {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        if (!launch.parted) down.consume()
+        if (launch.over) return@awaitPointerEventScope
+        val at = (down.position - size.center.toOffset()) / density
+        if (launch.hides(at.x, at.y, size.width / density, size.height / density)) down.consume()
         launch.skip()
     }
 }

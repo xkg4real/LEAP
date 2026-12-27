@@ -26,6 +26,7 @@ import io.github.xkg4real.leap.followup.CollectionLab
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import io.github.xkg4real.leap.assistant.Advice
@@ -262,7 +264,6 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     Surface(Modifier.fillMaxSize(), color = backdrop) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
             val tab = nav.current.page.tab
-            // 자리는 바로 바뀌고 막대만 아래로 드나든다. 화면이 두 번 다시 놓이지 않는다.
             val dock = remember { Animatable(if (tab == null) 0f else 1f) }
             LaunchedEffect(tab != null, typing) {
                 if (typing) dock.snapTo(if (tab == null) 0f else 1f)
@@ -273,17 +274,29 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
                 alpha = dock.value
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
-            Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
+            val leaving by remember { derivedStateOf { dock.value > 0f } }
+            // 막대가 설 자리는 메뉴가 있는 화면마다 스스로 비운다. 막대가 드나들어도 떠나거나 돌아오는 화면의
+            // 높이가 그대로여서, 맨 아래까지 내려 본 자리를 잃거나 아래의 단추가 튀지 않는다.
+            val room = remember { mutableIntStateOf(0) }
+            Layout({
+                Box {
                     CompositionLocalProvider(LocalSnackbar provides snackbar) {
-                        key(nav.epoch) { Screens(model, nav, notify) }
+                        key(nav.epoch) { Screens(model, nav, dock, { if (typing) 0 else room.intValue }, notify) }
                     }
                 }
-                if (tab != null && !typing) TabBar(nav, tab, docking)
+                if (!typing && (tab != null || leaving)) {
+                    val last = tab ?: nav.stack.lastOrNull { it.page.tab != null }?.page?.tab ?: Page.HOME
+                    TabBar(nav, last, if (tab == null) passing.then(docking) else docking)
+                }
+            }, Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize()) { parts, limits ->
+                val bar = parts.getOrNull(1)?.measure(limits.copy(minHeight = 0))
+                if (bar != null) room.intValue = bar.height
+                val screens = parts[0].measure(limits)
+                layout(limits.maxWidth, limits.maxHeight) {
+                    screens.place(0, 0)
+                    bar?.place(0, limits.maxHeight - bar.height)
+                }
             }
-            val leaving by remember { derivedStateOf { dock.value > 0f } }
-            if (tab == null && leaving && !typing) TabBar(nav, nav.stack.lastOrNull { it.page.tab != null }?.page?.tab ?: Page.HOME,
-                Modifier.align(Alignment.BottomCenter).widthIn(max = PAGE_WIDTH).then(passing).then(docking))
             if (model.saving || model.detection.busy || model.backup.busy) {
                 BackHandler { }
                 Box(Modifier.matchParentSize().pointerInput(Unit) {
@@ -323,7 +336,10 @@ internal fun Modifier.joinName(): Modifier {
 }
 
 @Composable
-private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> Unit)?) -> Unit) {
+private fun Screens(
+    vm: ConceptModel, nav: Navigation, dock: Animatable<Float, AnimationVector1D>, room: () -> Int,
+    notify: (String, (() -> Unit)?) -> Unit,
+) {
     val holder = rememberSaveableStateHolder()
     val current = nav.current
     val progress = remember { SeekableTransitionState(current) }
@@ -334,10 +350,17 @@ private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> U
     PredictiveBackHandler(enabled = nav.previous != null) { events ->
         val previous = nav.previous ?: return@PredictiveBackHandler
         val origin = nav.current
+        // 메뉴가 없는 화면에서 돌아갈 때는 막대도 손가락을 따라 올라온다.
+        val docking = origin.page.tab == null && previous.page.tab != null
         try {
-            events.collect { event -> progress.seekTo(event.progress.coerceIn(0f, 1f), previous) }
+            events.collect { event ->
+                val pulled = event.progress.coerceIn(0f, 1f)
+                if (docking) dock.snapTo(FastOutSlowInEasing.transform(pulled))
+                progress.seekTo(pulled, previous)
+            }
             if (nav.current == origin) nav.pop()
         } catch (e: CancellationException) {
+            scope.launch { if (docking && nav.current == origin) dock.animateTo(0f, tween(140)) }
             scope.launch { if (nav.current == origin) progress.animateTo(origin) }
             throw e
         }
@@ -390,7 +413,7 @@ private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> U
             val plain = route.page in JOINED || from == Page.CANDIDATE
             holder.SaveableStateProvider(route.key) {
                 CompositionLocalProvider(LocalMotion provides motion, LocalEntrance provides rememberEntrance(plain)) {
-                    PageBody(c, route == current, Modifier.sidling(step))
+                    PageBody(c, route == current, room, Modifier.sidling(step))
                 }
             }
         }
@@ -409,9 +432,16 @@ private val passing = Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
     }
 }
 
-/** [modifier]는 바탕을 뺀 내용만 움직인다. */
+/** 아래에 [room]만큼 비운다. 높이를 놓을 때 읽으므로 막대의 높이를 안 그 장면에서 바로 맞는다. */
+private fun Modifier.bottomRoom(room: () -> Int) = layout { measurable, limits ->
+    val kept = room()
+    val page = measurable.measure(limits.offset(vertical = -kept))
+    layout(page.width, page.height + kept) { page.place(0, 0) }
+}
+
+/** [room]은 메뉴가 있는 화면이 비울 높이다. [modifier]는 바탕을 뺀 내용만 움직인다. */
 @Composable
-private fun PageBody(c: Concept, active: Boolean, modifier: Modifier) {
+private fun PageBody(c: Concept, active: Boolean, room: () -> Int, modifier: Modifier) {
     val route = c.route
     val slot = remember { ActionSlot() }
     val scroll = rememberScrollState()
@@ -425,8 +455,10 @@ private fun PageBody(c: Concept, active: Boolean, modifier: Modifier) {
     val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width > PAGE_WIDTH.roundToPx() }
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val above = bars.getTop(LocalDensity.current)
-    // The tab bar fills the space below a tab page.
-    val below = if (route.page.tab == null) bars.getBottom(LocalDensity.current) else 0
+    val bottom = bars.getBottom(LocalDensity.current)
+    val below = if (route.page.tab == null) bottom else 0
+    // 막대 뒤도 스스로 칠한다. 그러지 않으면 이 화면이 덮은 화면의 글자가 막대 뒤로 비친다.
+    val frame = if (route.page.tab == null) Modifier else Modifier.plainBackground(backdrop, 0, bottom).bottomRoom(room)
     val background = if (LocalGlass.current) Modifier.glassBackground(grouped, wide, above, below)
         else Modifier.plainBackground(if (grouped) backdrop else paper, above, below)
     if (route.page == Page.ASSISTANT) {
@@ -481,7 +513,7 @@ private fun PageBody(c: Concept, active: Boolean, modifier: Modifier) {
                     }
                 }
             },
-            modifier = background.then(touch).then(modifier),
+            modifier = frame.then(background).then(touch).then(modifier),
             demo = state.demo,
             bankPlans = state.bankPlans,
             receipts = c.vm.payments,
@@ -495,7 +527,7 @@ private fun PageBody(c: Concept, active: Boolean, modifier: Modifier) {
         )
         return
     }
-    Column(Modifier.fillMaxSize().then(background).then(touch).then(modifier)) {
+    Column(frame.fillMaxSize().then(background).then(touch).then(modifier)) {
         AppBar(c)
         if (route.page == Page.LAB) {
             val lab = LocalContext.current.applicationContext as? CollectionLab

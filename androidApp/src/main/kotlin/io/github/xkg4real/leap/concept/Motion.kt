@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -34,8 +35,8 @@ internal class Entrance(running: Boolean) {
     private var millis by mutableFloatStateOf(if (running) 0f else Float.POSITIVE_INFINITY)
     private var claimed = 0
 
-    /** 다섯째부터는 넷째와 함께 나온다. 다 떠오른 뒤에 생긴 카드는 차례가 없다. */
-    fun claim() = if (millis.isInfinite()) null else minOf(claimed++, CARDS - 1)
+    /** 다섯째부터는 넷째와 함께 나온다. 다 떠오른 뒤에 생긴 카드는 차례가 없다. 시계가 가도 카드를 다시 만들지 않는다. */
+    fun claim() = if (Snapshot.withoutReadObservation { millis.isInfinite() }) null else minOf(claimed++, CARDS - 1)
 
     fun shown(order: Int) = settle.transform(((millis - order * STEP) / RISE).coerceIn(0f, 1f))
 

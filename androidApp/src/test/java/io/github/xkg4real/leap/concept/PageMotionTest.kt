@@ -2,6 +2,8 @@ package io.github.xkg4real.leap.concept
 
 import android.graphics.Bitmap
 import android.provider.Settings
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -17,9 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import io.github.xkg4real.leap.MainActivity
 import org.junit.Assert.*
 import org.junit.Rule
@@ -97,6 +105,106 @@ class PageMotionTest {
         rule.onNode(bottomTab("내 정보")).assertIsSelected()
         rule.onNodeWithText("데이터 관리", substring = true).assertIsDisplayed()
         assertEquals(before, left("내 정보와 설정"))
+    }
+
+    /** 떠나는 화면의 단추가 아래로 튀거나, 맨 아래까지 내려 본 자리를 잃지 않는다. */
+    @Test fun thePageBehindStaysPutWhenTheTabBarComesAndGoes() {
+        rule.tapTab("내 정보")
+        repeat(4) { rule.onRoot().performTouchInput { swipeUp(startY = height * .7f, endY = height * .2f) } }
+        rule.waitForIdle()
+        val row = rule.onNode(hasText("오픈소스 라이선스") and hasClickAction())
+        val before = row.fetchSemanticsNode().boundsInRoot
+        val resting = picture(before.top.toInt())
+        rule.mainClock.autoAdvance = false
+        row.performClick()
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        assertTrue("누른 장면에서 위의 카드가 그대로다", resting.sameAs(picture(before.top.toInt())))
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(before, row.fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test fun swipingBackFollowsTheFingerAndLettingGoChangesNothing() {
+        fun swipe(act: OnBackPressedDispatcher.(BackEventCompat) -> Unit, pulled: Float) = rule.runOnUiThread {
+            rule.activity.onBackPressedDispatcher.act(BackEventCompat(10f, 400f, pulled, BackEventCompat.EDGE_LEFT))
+        }
+        rule.tapTab("내 정보")
+        rule.onNode(hasText("데이터 관리", substring = true) and hasClickAction()).performScrollTo()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(1_000)
+        // 막대에는 누른 자국이 실제 시간으로 남으므로 그 위까지만 견준다.
+        val whole = rule.onRoot().fetchSemanticsNode().size.height
+        val list = picture(whole - 200)
+        rule.onNode(hasText("데이터 관리", substring = true) and hasClickAction()).performClick()
+        rule.mainClock.advanceTimeBy(2_000)
+        val detail = picture()
+        swipe({ dispatchOnBackStarted(it) }, 0f)
+        swipe({ dispatchOnBackProgressed(it) }, .5f)
+        rule.mainClock.advanceTimeBy(100)
+        assertFalse(detail.sameAs(picture()))
+        swipe({ dispatchOnBackCancelled() }, 0f)
+        rule.mainClock.advanceTimeBy(1_000)
+        assertTrue("손을 되돌리면 그대로다", detail.sameAs(picture()))
+        swipe({ dispatchOnBackStarted(it) }, 0f)
+        swipe({ dispatchOnBackProgressed(it) }, .5f)
+        rule.mainClock.advanceTimeBy(100)
+        swipe({ onBackPressed() }, 0f)
+        rule.mainClock.advanceTimeBy(1_000)
+        assertTrue("끝까지 밀면 보던 목록이다", list.sameAs(picture(whole - 200)))
+    }
+
+    /** 자리는 화면마다 비우므로, 대화처럼 따로 놓이는 화면의 입력란도 막대에 가려지지 않는지 본다. */
+    @Test fun theTabBarNeverCoversAPage() {
+        for (tab in listOf("공간", "LEAP AI", "목표", "내 정보", "오늘")) {
+            rule.tapTab(tab)
+            val bar = rule.onNode(bottomTab(tab)).fetchSemanticsNode().boundsInRoot.top
+            val inside = rule.onAllNodes(hasClickAction() and !SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                .fetchSemanticsNodes().map { it.boundsInRoot }
+            assertTrue(tab, inside.all { it.isEmpty || it.bottom <= bar })
+        }
+    }
+
+    /** 메뉴가 없던 화면 위로 메뉴가 있는 화면이 올 때, 막대 뒤로 먼저 화면의 글자가 비치지 않는다. */
+    @Test fun nothingShowsThroughBehindTheTabBar() {
+        fun open(page: Page) = rule.runOnUiThread { ViewModelProvider(rule.activity)[Navigation::class.java].push(page, "", null) }
+        fun dock() = picture().let { Bitmap.createBitmap(it, 0, it.height - 120, it.width, 120) }
+        rule.tapTab("내 정보")
+        rule.runOnUiThread { ViewModelProvider(rule.activity)[ConceptModel::class.java].reset(Scenario.DETECTION) }
+        open(Page.MONEY)
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        open(Page.SUBS)
+        firstFrame()
+        rule.mainClock.advanceTimeBy(320)
+        rule.onNodeWithText("12월 정기지출", useUnmergedTree = true).assertExists()
+        val arriving = dock()
+        rule.mainClock.advanceTimeBy(1_000)
+        assertTrue(arriving.sameAs(dock()))
+    }
+
+    private fun picture() = rule.onRoot().captureToImage().asAndroidBitmap()
+    private fun picture(height: Int) = picture().let { Bitmap.createBitmap(it, 0, 0, it.width, height) }
+
+    @Test fun cardsAreNotDrawnTwiceWhenTheyStartToRise() {
+        var drawn = 0
+        val entrance = Entrance(running = true)
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                LaunchedEffect(Unit) { entrance.run(null) }
+                CompositionLocalProvider(LocalEntrance provides entrance) {
+                    Box(Modifier.rising())
+                    SideEffect { drawn++ }
+                }
+            }
+        }
+        firstFrame()
+        rule.mainClock.advanceTimeBy(1_000)
+        assertNull("다 떠올랐다", entrance.claim())
+        assertEquals(1, drawn)
     }
 
     @Test fun cardsRiseOnlyWhenAPageIsNew() {

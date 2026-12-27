@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap
 
+import android.app.ActivityManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -47,6 +48,10 @@ class MainActivity : ComponentActivity() {
                     enableEdgeToEdge(style, style)
                     // 켜는 동안의 그림이 화면 뒤에 남지 않게 한다.
                     window.setBackgroundDrawable(bg.toDrawable())
+                    // 화면을 찍지 않으므로 최근 앱 목록과 돌아오는 첫 장면에는 이 색만 보인다. 어두운 화면에서 하얗게 번쩍이지 않게 한다.
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        setTaskDescription(ActivityManager.TaskDescription.Builder().setBackgroundColor(bg).build())
+                    }
                 }
                 LaunchedEffect(launch) { launch?.run(ready = { !model.loading }) }
                 LaunchedEffect(resumeCount) {

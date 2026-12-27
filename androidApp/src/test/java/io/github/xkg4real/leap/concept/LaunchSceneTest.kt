@@ -1,23 +1,29 @@
 package io.github.xkg4real.leap.concept
 
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.ColorDrawable
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -37,6 +43,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 import java.time.LocalDate
 import kotlin.math.abs
 
@@ -227,6 +234,50 @@ class LaunchSceneTest {
         button.performTouchInput { click() }
         rule.waitForIdle()
         assertEquals(1, pressed)
+    }
+
+    /** 띠가 갈라지는 동안 [x]쪽을 누르고 뗀다. 눌린 횟수를 돌려준다. */
+    private fun pressWhileParting(x: Float): Int {
+        val launch = Launch(Opening.FULL).apply { uncovered = true }
+        var pressed = 0
+        rule.mainClock.autoAdvance = false
+        open {
+            LaunchedEffect(launch) { launch.run { true } }
+            Box(Modifier.fillMaxSize().skipping(launch)) {
+                Box(Modifier.fillMaxSize().testTag("home").clickable { pressed++ })
+                LaunchScene(launch)
+            }
+        }
+        while (launch.millis < 720) rule.mainClock.advanceTimeByFrame()
+        assertFalse(launch.over)
+        val home = rule.onNodeWithTag("home")
+        home.performTouchInput { down(Offset(width * x, centerY)) }
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("누르면 바로 끝난다", launch.over)
+        home.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(500)
+        return pressed.also { scenario.close() }
+    }
+
+    @Test fun whileTheBandsPartATapPressesOnlyWhatCanBeSeen() {
+        assertEquals("갈라진 틈으로 보이는 것", 1, pressWhileParting(.5f))
+        assertEquals("띠에 가려진 것", 0, pressWhileParting(.05f))
+    }
+
+    /** 최근 앱 목록에는 화면 대신 이 색만 보인다. 다크에서 돌아올 때 하얗게 번쩍이지 않는다. */
+    @Test fun recentsShowTheColourOfTheChosenMode() {
+        for (mode in listOf(DisplayMode.GLASS, DisplayMode.GRAY, DisplayMode.DARK)) {
+            mode.save(context)
+            rule.mainClock.autoAdvance = true
+            scenario = ActivityScenario.launch(MainActivity::class.java)
+            rule.waitUntil(6_000) { rule.onAllNodes(bottomTab("오늘")).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitForIdle()
+            scenario.onActivity {
+                val card = ReflectionHelpers.getField<ActivityManager.TaskDescription>(it, "mTaskDescription")
+                assertEquals("$mode", (it.window.decorView.background as ColorDrawable).color, card.backgroundColor)
+            }
+            scenario.close()
+        }
     }
 
     private fun corner(): Color {

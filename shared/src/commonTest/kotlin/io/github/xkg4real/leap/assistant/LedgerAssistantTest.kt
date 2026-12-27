@@ -188,6 +188,8 @@ class LedgerAssistantTest {
         assertEquals(null, asked.channel)
         val answer = assistant.ask("App Store에서 결제했어", asked.topic)
         assertEquals(Triple(AnswerScreen.GUIDE, "chatgpt", BillingChannel.APPLE), Triple(answer.screen, answer.target, answer.channel))
+        assertTrue(answer.reply.detail.startsWith("Apple App Store 결제 기준이에요."))
+        assertTrue(assistant.ask("서비스에서 직접 결제했어", asked.topic).reply.detail.startsWith("서비스 직접 결제 기준이에요."))
     }
 
     /** 한쪽만 적어 둔 사람이 다른 쪽을 물어도 답한다. 결제 알림을 읽는 앱도 같다. */

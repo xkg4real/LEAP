@@ -50,15 +50,18 @@ internal fun Assistant.cancelReply(asked: String, previous: Topic?): Conversatio
 private fun direct(text: String) = if (doForMe.containsMatchIn(text)) "대신 해지할 수는 없어요. 위 순서대로 직접 신청해 주세요."
     else "해지는 결제처에서 직접 신청해야 해요. 앱 삭제만으로는 해지되지 않아요."
 
+// "서비스 직접 결제"는 이미 결제라는 말로 끝난다.
+private val BillingChannel.paid get() = label.removeSuffix(" 결제") + " 결제"
+
 private fun Assistant.guide(id: String, channel: BillingChannel?, asked: String): ConversationReply {
     val service = subscriptionServices.first { it.id == id }
     val text = IntentModel.everyday(asked)
     val money = if (refund.containsMatchIn(text)) "\n환불과 위약금은 약관과 이용 기간에 따라 달라서 여기서 계산하지 않아요. 해지하기 전에 결제처에서 확인해 주세요." else ""
     val route = service.routes.find { it.channel == channel }
     if (route != null) return ConversationReply(Reply("${service.name} 해지 방법",
-        (if (channel == BillingChannel.UNKNOWN) "" else "${route.channel.label} 결제 기준이에요.\n") + steps(route.steps) + "\n" + direct(text) + money,
+        (if (channel == BillingChannel.UNKNOWN) "" else "${route.channel.paid} 기준이에요.\n") + steps(route.steps) + "\n" + direct(text) + money,
         AssistantLink.Guide(id, channel)), Topic.Service(id))
-    val lead = if (channel == null) "" else "${channel.label} 결제 안내는 따로 없어요. "
+    val lead = if (channel == null) "" else "${channel.paid} 안내는 따로 없어요. "
     return ConversationReply(Reply("${service.name} 해지 방법",
         "${lead}어디서 결제했는지에 따라 해지하는 곳이 달라요. 영수증이나 카드 명세서에 적힌 결제처를 알려 주세요. " + direct(text) + money,
         AssistantLink.Guide(id), choices = service.routes.mapNotNull { said[it.channel] }), Topic.Stopping(id))

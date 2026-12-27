@@ -224,7 +224,7 @@ internal fun FormScreen(c: Concept) {
                 c.saved(id)
                 c.feedback(if (editing) "확인 일정을 수정했어요." else "해지 신청을 기록했어요.")
             }) {
-                c.feedback("같은 서비스와 결제처에 같은 날짜로 남긴 기록이 있어요.")
+                c.feedback("같은 서비스와 결제처에 같은 날짜로 남긴 해지 기록이 있어요.")
             }
         }
     }

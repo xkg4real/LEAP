@@ -121,7 +121,7 @@ struct LedgerModelTests {
         let model = await open()
         let draft = FollowUpDraft(service: "netflix", channel: "WEB", requested: model.today, due: model.today + 1)
         #expect(await model.save(draft) == nil)
-        #expect(await model.save(draft) == "같은 서비스와 결제처에 같은 날짜로 남긴 기록이 있어요.")
+        #expect(await model.save(draft) == "같은 서비스와 결제처에 같은 날짜로 남긴 해지 기록이 있어요.")
         #expect(model.book.records.count == 1)
         #expect(await model.save(ExpenseDraft(service: "netflix", amount: "0", day: "32")) != nil)
         #expect(model.check(ExpenseDraft(service: "netflix", amount: "0", day: "32")).dayProblem != nil)

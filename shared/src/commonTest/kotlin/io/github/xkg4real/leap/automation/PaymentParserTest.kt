@@ -211,10 +211,14 @@ class PaymentParserTest {
 
     @Test fun longTextsAreReadInReasonableTime() {
         for (part in listOf("가 ", "결제 ", "신한 ", "12/", "1,", "(", "국민카드 A", "님 ", "가나다라 마바사 ")) {
-            val started = kotlin.time.TimeSource.Monotonic.markNow()
-            shop("새봄공방 4,500원 승인\n" + part.repeat(4_000 / part.length))
-            val spent = started.elapsedNow().inWholeMilliseconds
-            assertTrue(spent < 2_000, "$part ${spent}ms")
+            // 다른 일로 바쁜 컴퓨터에서는 한 번쯤 늦을 수 있어 세 번까지 잰다. 규칙이 느리면 세 번 모두 넘는다.
+            val tries = mutableListOf<Long>()
+            while (tries.size < 3 && tries.none { it < 2_000 }) {
+                val started = kotlin.time.TimeSource.Monotonic.markNow()
+                shop("새봄공방 4,500원 승인\n" + part.repeat(4_000 / part.length))
+                tries += started.elapsedNow().inWholeMilliseconds
+            }
+            assertTrue(tries.last() < 2_000, "$part ${tries}ms")
         }
     }
 

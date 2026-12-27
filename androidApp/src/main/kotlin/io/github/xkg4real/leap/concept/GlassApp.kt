@@ -23,13 +23,16 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import io.github.xkg4real.leap.followup.CollectionLab
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -46,6 +49,7 @@ import io.github.xkg4real.leap.outside.OutsideAi
 import io.github.xkg4real.leap.outside.OwnKeyAi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 internal val LocalResumeCount = staticCompositionLocalOf { 0 }
 
@@ -81,6 +85,8 @@ internal data class Route(
     // Kept only while this route is reachable in the navigation ViewModel.
     val draft by lazy { FormDraft() }
     val key get() = "${page.name}-${visit}"
+    /** 나중에 연 화면이 위에 놓인다. 아래 메뉴의 화면은 메뉴 차례대로 놓아, 빠르게 오가도 위아래가 바뀌지 않는다. */
+    val layer get() = visit + page.ordinal / 100f
 }
 
 internal sealed interface ReminderTarget {
@@ -255,14 +261,29 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     val typing by remember(density, keyboard) { derivedStateOf { keyboard.getBottom(density) > 0 } }
     Surface(Modifier.fillMaxSize(), color = backdrop) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+            val tab = nav.current.page.tab
+            // 자리는 바로 바뀌고 막대만 아래로 드나든다. 화면이 두 번 다시 놓이지 않는다.
+            val dock = remember { Animatable(if (tab == null) 0f else 1f) }
+            LaunchedEffect(tab != null, typing) {
+                if (typing) dock.snapTo(if (tab == null) 0f else 1f)
+                else if (tab == null) dock.animateTo(0f, tween(140)) else dock.animateTo(1f, tween(220))
+            }
+            val docking = Modifier.graphicsLayer {
+                translationY = size.height * (1 - dock.value)
+                alpha = dock.value
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
             Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     CompositionLocalProvider(LocalSnackbar provides snackbar) {
                         key(nav.epoch) { Screens(model, nav, notify) }
                     }
                 }
-                nav.current.page.tab?.takeUnless { typing }?.let { TabBar(nav, it) }
+                if (tab != null && !typing) TabBar(nav, tab, docking)
             }
+            val leaving by remember { derivedStateOf { dock.value > 0f } }
+            if (tab == null && leaving && !typing) TabBar(nav, nav.stack.lastOrNull { it.page.tab != null }?.page?.tab ?: Page.HOME,
+                Modifier.align(Alignment.BottomCenter).widthIn(max = PAGE_WIDTH).then(passing).then(docking))
             if (model.saving || model.detection.busy || model.backup.busy) {
                 BackHandler { }
                 Box(Modifier.matchParentSize().pointerInput(Unit) {
@@ -326,30 +347,32 @@ private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> U
         transition.AnimatedContent(
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                val backwards = targetState.visit < initialState.visit
+                val backwards = targetState.layer < initialState.layer
                 val detail = if (backwards) initialState.page else targetState.page
                 val duration = 280
+                // Without a size animation nothing is clipped, so the page keeps painting under the status bar.
                 when {
+                    // 두 화면의 바탕이 같아서 위에 놓인 쪽만 옅어지거나 짙어지고, 새 내용은 [sidling]이 옆에서 들여온다.
+                    backwards && targetState.page.isTab && initialState.page.isTab ->
+                        (EnterTransition.None togetherWith fadeOut(tween(100))).using(null)
                     targetState.page.isTab && initialState.page.isTab ->
-                        // Without a size animation nothing is clipped, so the page keeps painting under the status bar.
-                        (fadeIn(tween(160)) togetherWith fadeOut(tween(110))).using(null)
-                    detail == Page.CANDIDATE || detail == Page.REVIEW || detail == Page.SUB ||
+                        (fadeIn(tween(100)) togetherWith ExitTransition.KeepUntilTransitionsFinished).using(null)
+                    detail in JOINED ||
                         (initialState.page == Page.CANDIDATE && targetState.page == Page.SUBS) -> {
                         // The service mark and name settle before detailed amounts appear beneath them.
                         (fadeIn(tween(140, delayMillis = 135)) togetherWith fadeOut(tween(130))).using(null)
                     }
                     backwards -> {
-                        val reveal = slideInHorizontally(tween(duration)) { -it / 5 } +
-                            fadeIn(tween(duration), initialAlpha = .7f)
-                        (reveal togetherWith slideOutHorizontally(tween(duration)) { it })
-                            .apply { targetContentZIndex = -1f }.using(null)
+                        val reveal = slideInHorizontally(tween(duration)) { -it / 12 } +
+                            scaleIn(tween(duration), initialScale = STEP_BACK) + fadeIn(tween(duration), initialAlpha = .7f)
+                        (reveal togetherWith slideOutHorizontally(tween(duration)) { it }).using(null)
                     }
                     else -> {
-                        val cover = slideOutHorizontally(tween(duration)) { -it / 5 } +
-                            fadeOut(tween(duration), targetAlpha = .7f)
-                        (slideInHorizontally(tween(duration)) { it } togetherWith cover).using(null)
+                        val cover = slideOutHorizontally(tween(320, easing = settle)) { -it / 12 } +
+                            scaleOut(tween(320, easing = settle), targetScale = STEP_BACK) + fadeOut(tween(320), targetAlpha = .7f)
+                        (slideInHorizontally(tween(320, easing = settle)) { it } togetherWith cover).using(null)
                     }
-                }
+                }.apply { targetContentZIndex = targetState.layer }
             },
         ) { route ->
             val motion = remember { Continuity(shared, this) }
@@ -360,25 +383,39 @@ private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> U
                     if ((!route.page.isTab || route.visit != 0) && route !in nav.stack) holder.removeState(route.key)
                 }
             }
+            val from = transition.currentState.page
+            val to = transition.targetState.page
+            val step = if (from.isTab && to.isTab) to.compareTo(from).coerceIn(-1, 1) else 0
+            // 이어지는 그림이 있는 화면은 그림이 먼저 자리를 잡으므로 카드가 따로 떠오르지 않는다.
+            val plain = route.page in JOINED || from == Page.CANDIDATE
             holder.SaveableStateProvider(route.key) {
-                CompositionLocalProvider(LocalMotion provides motion) {
-                    PageBody(c, route == current)
+                CompositionLocalProvider(LocalMotion provides motion, LocalEntrance provides rememberEntrance(plain)) {
+                    PageBody(c, route == current, Modifier.sidling(step))
                 }
             }
         }
     }
 }
 
+/** 목록의 그림과 이름이 그대로 이어지는 화면. */
+private val JOINED = setOf(Page.CANDIDATE, Page.REVIEW, Page.SUB)
+/** 새 화면에 자리를 내준 화면이 뒤로 물러난 크기. */
+private const val STEP_BACK = .95f
+
+/** 떠나는 중인 것은 보이기만 하고 누르거나 읽을 수 없다. */
+private val passing = Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
+}
+
+/** [modifier]는 바탕을 뺀 내용만 움직인다. */
 @Composable
-private fun PageBody(c: Concept, active: Boolean) {
+private fun PageBody(c: Concept, active: Boolean, modifier: Modifier) {
     val route = c.route
     val slot = remember { ActionSlot() }
     val scroll = rememberScrollState()
-    val touch = if (active) Modifier else Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
-        awaitPointerEventScope {
-            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-        }
-    }
+    val touch = if (active) Modifier else passing
     val grouped = route.page.tab != null || route.page in setOf(
         Page.PERKS, Page.AI_CONNECT, Page.AI_EXAM, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
         Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN,
@@ -444,7 +481,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                     }
                 }
             },
-            modifier = background.then(touch),
+            modifier = background.then(touch).then(modifier),
             demo = state.demo,
             bankPlans = state.bankPlans,
             receipts = c.vm.payments,
@@ -458,7 +495,7 @@ private fun PageBody(c: Concept, active: Boolean) {
         )
         return
     }
-    Column(Modifier.fillMaxSize().then(background).then(touch)) {
+    Column(Modifier.fillMaxSize().then(background).then(touch).then(modifier)) {
         AppBar(c)
         if (route.page == Page.LAB) {
             val lab = LocalContext.current.applicationContext as? CollectionLab
@@ -586,7 +623,7 @@ private fun AppBar(c: Concept) {
 }
 
 @Composable
-private fun TabBar(nav: Navigation, activeTab: Page) {
+private fun TabBar(nav: Navigation, activeTab: Page, modifier: Modifier = Modifier) {
     val tabs = Page.entries.filter { it.isTab }
     val narrow = compact
     fun weight(tab: Page) = when (tab) {
@@ -596,18 +633,22 @@ private fun TabBar(nav: Navigation, activeTab: Page) {
     }
     val weights = tabs.map(::weight)
     val index = tabs.indexOf(activeTab).coerceAtLeast(0)
-    val position by animateFloatAsState(weights.take(index).sum(), tween(240), label = "Selected tab")
-    val width by animateFloatAsState(weights[index], tween(240), label = "Selected tab width")
+    // 가는 쪽의 끝이 먼저 닿고 반대쪽이 따라와, 알약이 조금 늘어났다가 돌아온다.
+    val move = updateTransition(index, label = "Selected tab")
+    val start = move.animateFloat({ tween(if (targetState > initialState) 300 else 200, easing = settle) }, label = "Start") { weights.take(it).sum() }
+    val end = move.animateFloat({ tween(if (targetState > initialState) 200 else 300, easing = settle) }, label = "End") { weights.take(it + 1).sum() }
     val glass = LocalGlass.current
     val bar = if (glass) Modifier.glassSurface(CircleShape, dock = true)
         else Modifier.shadow(7.dp, CircleShape).background(paper).border(1.dp, line, CircleShape)
     val selection = if (glass) Modifier.glassSelection(CircleShape) else Modifier.background(sky, CircleShape)
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (narrow) 6.dp else 14.dp)
+    Box(modifier.fillMaxWidth().padding(horizontal = if (narrow) 6.dp else 14.dp)
         .padding(top = 6.dp, bottom = 8.dp).then(bar).padding(5.dp)) {
-        val cell = maxWidth / weights.sum()
-        Box(Modifier.matchParentSize().wrapContentWidth(Alignment.Start)
-            .offset { androidx.compose.ui.unit.IntOffset((cell * position).roundToPx(), 0) }
-            .width(cell * width).then(selection))
+        Box(Modifier.matchParentSize().layout { measurable, constraints ->
+            val cell = constraints.maxWidth / weights.sum()
+            val left = (cell * start.value).roundToInt()
+            val pill = measurable.measure(Constraints.fixed((cell * end.value).roundToInt() - left, constraints.maxHeight))
+            layout(constraints.maxWidth, constraints.maxHeight) { pill.place(left, 0) }
+        }.then(selection))
         Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { tab ->
                 val selected = tab == activeTab

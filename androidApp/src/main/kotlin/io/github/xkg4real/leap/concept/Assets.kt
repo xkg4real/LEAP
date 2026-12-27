@@ -119,7 +119,8 @@ private fun Composition(items: List<Holding>) {
     Panel {
         Section("자산 구성")
         Gap(14)
-        Row(Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        val growth = rememberGrowth()
+        Row(growth.watched.fillMaxWidth().height(20.dp).growing(growth, dx = -1).clip(RoundedCornerShape(4.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             // A tiny share still needs a visible sliver. The number beside it stays exact.
             for ((kind, amount) in parts) Box(Modifier.weight((amount.toFloat() / total).coerceAtLeast(.012f)).fillMaxHeight().background(kind.color))
         }
@@ -157,8 +158,9 @@ private fun MonthBars(months: List<Pair<YearMonth, Long>>) {
     val high = months.maxOf { it.second }.coerceAtLeast(0)
     val low = -months.minOf { it.second }.coerceAtMost(0)
     val span = (high + low).coerceAtLeast(1).toFloat()
-    Row(Modifier.fillMaxWidth().selectableGroup()) {
-        for ((m, amount) in months) {
+    val growth = rememberGrowth()
+    Row(growth.watched.fillMaxWidth().selectableGroup()) {
+        months.forEachIndexed { order, (m, amount) ->
             val selected = m == picked
             Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).selectable(selected, role = Role.RadioButton) { picked = m }
                 .semantics(mergeDescendants = true) { contentDescription = "${m.year}년 ${m.monthValue}월 ${bankWon(amount)}" }
@@ -167,12 +169,12 @@ private fun MonthBars(months: List<Pair<YearMonth, Long>>) {
                 val height = 104
                 if (high > 0) Box(Modifier.height((height * high / span).dp), contentAlignment = Alignment.BottomCenter) {
                     if (amount > 0) Box(Modifier.width(22.dp).height((height * amount / span).coerceAtLeast(2f).dp)
-                        .background(color, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
+                        .growing(growth, dy = 1, order = order, count = months.size).background(color, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(line))
                 if (low > 0) Box(Modifier.height((height * low / span).dp), contentAlignment = Alignment.TopCenter) {
                     if (amount < 0) Box(Modifier.width(22.dp).height((height * -amount / span).coerceAtLeast(2f).dp)
-                        .background(color, RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp)))
+                        .growing(growth, dy = -1, order = order, count = months.size).background(color, RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp)))
                 }
                 Gap(6)
                 // 글자를 두 배로 키우면 "10월"이 옆 달과 붙어 읽힌다. 제목이 월별이라고 알려 주므로 숫자만 남긴다.

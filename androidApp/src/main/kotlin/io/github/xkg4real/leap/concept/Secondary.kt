@@ -178,6 +178,7 @@ private fun BillDetails(c: Concept) {
 private fun MonthBars(today: LocalDate, current: Long, previous: Long) {
     val scale = maxOf(current, previous, 1).toFloat()
     val shape = RoundedCornerShape(8.dp)
+    val growth = rememberGrowth()
     listOf(today.minusMonths(1) to previous, today to current).forEachIndexed { index, (month, amount) ->
         if (index != 0) Gap(16)
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
@@ -186,9 +187,9 @@ private fun MonthBars(today: LocalDate, current: Long, previous: Long) {
                 Text(won(amount), color = ink, style = MaterialTheme.typography.bodyMedium)
             }
             Gap(6)
-            Box(Modifier.fillMaxWidth().height(8.dp).background(wash, shape)) {
+            Box(growth.watched.fillMaxWidth().height(8.dp).background(wash, shape)) {
                 Box(
-                    Modifier.fillMaxWidth(amount.toFloat() / scale).fillMaxHeight()
+                    Modifier.fillMaxWidth(amount.toFloat() / scale).fillMaxHeight().growing(growth, dx = -1)
                         .background(if (index == 0) muted else blue, shape),
                 )
             }

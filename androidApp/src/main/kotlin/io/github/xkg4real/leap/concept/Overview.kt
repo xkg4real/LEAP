@@ -319,7 +319,8 @@ private fun SpendSummary(c: Concept) {
 
 @Composable
 private fun SplitBar(parts: List<Pair<Long, Color>>) {
-    Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(wash),
+    val growth = rememberGrowth()
+    Row(growth.watched.fillMaxWidth().height(12.dp).clip(CircleShape).background(wash).growing(growth, dx = -1),
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         parts.forEach { (amount, color) ->
             val share by animateFloatAsState(amount.toFloat(), tween(320), label = "Share")

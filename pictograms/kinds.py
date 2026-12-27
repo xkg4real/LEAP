@@ -3,11 +3,16 @@ from art import BERRY, BLUE, BROWN, DEEP, GRAY, INK, KRAFT, MINT, NAVY, ORANGE, 
 from shapes import ANGLE, along, bar, box, curve, cut, join, keep, move, oval, poly, shade, turn
 
 
+def coin(x, y, r):
+    face = oval(x, y, r * .7)
+    return [(oval(x, y, r), YELLOW), (face, mix(YELLOW, ORANGE, .6)), (keep(face, bar(along(x, y, -r), along(x, y, r), r / 3)), YELLOW)]
+
+
 def deposit():
-    body = box(13, 15, 70, 62, 12)
-    spokes = join(bar(along(50, 46, -13), along(50, 46, 13), 6), turn(bar(along(50, 46, -13), along(50, 46, 13), 6), 90, 50, 46))
-    return BLUE, [(join(box(21, 72, 13, 13, 3), box(62, 72, 13, 13, 3)), INK), (body, WHITE), (shade(body, 60), mix(WHITE, BLUE, .24)),
-                  (join(box(20, 26, 6, 13, 3), box(20, 53, 6, 13, 3)), INK), (oval(50, 46, 20), INK), (spokes, YELLOW), (oval(50, 46, 5.5), INK)]
+    body = box(12, 13, 72, 66, 11)
+    arms = join(*(turn(bar((50, 46), (50, 25), 6.5), ANGLE + spin, 50, 46) for spin in (0, 90, 180, 270)))
+    return BLUE, [(join(box(20, 74, 14, 13, 3), box(62, 74, 14, 13, 3)), INK), (body, WHITE), (shade(body, 62), mix(WHITE, BLUE, .24)),
+                  (join(box(19, 26, 6, 12, 3), box(19, 54, 6, 12, 3)), INK), (join(arms, oval(50, 46, 13.5)), INK), (oval(50, 46, 6), YELLOW)]
 
 
 def savings():
@@ -22,8 +27,7 @@ def cma():
     pot = poly((27, 66), (69, 66), (64, 104), (32, 104))
     left = curve((48, 58), ((46, 44), (34, 38), (18, 40)), ((20, 54), (32, 62), (48, 58)))
     right = curve((48, 52), ((50, 40), (62, 34), (78, 36)), ((76, 50), (64, 56), (48, 52)))
-    coin, face = oval(48, 20, 15), oval(48, 20, 10.5)
-    return PINK, [(bar((48, 66), (48, 26), 5.5), TEAL), (join(left, right), TEAL), (coin, YELLOW), (face, mix(YELLOW, ORANGE, .6)), (keep(face, bar(along(48, 20, -14), along(48, 20, 14), 5)), YELLOW),
+    return PINK, [(bar((48, 66), (48, 26), 5.5), TEAL), (join(left, right), TEAL), *coin(48, 20, 15),
                   (pot, INK), (shade(pot, 60), mix(INK, WHITE, .17)), (box(22, 60, 52, 12, 5), INK)]
 
 
@@ -43,10 +47,10 @@ def cash():
 
 
 def loan():
-    spin = lambda p: turn(p, ANGLE + 20, 48, 48)
-    roof = poly((48, -2), (74, 19), (66, 19), (66, 42), (30, 42), (30, 19), (22, 19))
-    key = join(roof, box(43, 40, 10, 54, 3), box(50, 70, 16, 8, 2), box(50, 83, 12, 8, 2))
-    return BERRY, [(spin(key), YELLOW), (spin(box(42, 20, 12, 12, 2)), BERRY)]
+    # 엄지가 손바닥 위로 살짝 뜬 펼친 손. 동전은 손에 얹혀 아래가 가린다.
+    hand = curve((20, 60), ((30, 52), (42, 53), (50, 60)), (64, 60), ((74, 60), (74, 72), (64, 72)), (50, 72), ((54, 75), (58, 75.5), (62, 74)),
+                 (80, 61), ((90, 55), (97, 66), (88, 73)), (66, 88), ((58, 93), (52, 93), (44, 91)), (20, 86))
+    return BERRY, [*coin(56, 38, 24), (hand, mix(WHITE, KRAFT, .35)), (box(-4, 55, 28, 36, 3), SKY), (box(-4, 55, 16, 36), BLUE)]
 
 
 def asset():
@@ -75,9 +79,10 @@ def incoming():
 
 
 def outgoing():
-    machine, note = box(9, 11, 78, 42, 11), box(24, 44, 48, 44, (0, 0, 4, 4))
-    return SKY, [(machine, DEEP), (shade(machine, 62), mix(DEEP, INK, .38)), (box(19, 19, 30, 12, 4), WHITE), (join(oval(63, 25, 4), oval(74, 25, 4)), YELLOW), (box(16, 38, 64, 9, 4.5), INK),
-                 (note, WHITE), (shade(note, 56), mix(WHITE, DEEP, .2)), (oval(48, 66, 9), TEAL)]
+    machine, note = box(7, 9, 82, 44, 11), box(22, 42, 52, 46, (0, 0, 5, 5))
+    return SKY, [(machine, DEEP), (shade(machine, 62), mix(DEEP, INK, .38)), (box(17, 17, 38, 13, 4), WHITE), (join(oval(66, 23.5, 4), oval(77, 23.5, 4)), YELLOW),
+                 (box(13, 37, 70, 10, 5), INK), (note, TEAL), (shade(note, 56), mix(TEAL, INK, .3)),
+                 (join(oval(48, 65, 11), box(28, 51, 8, 5, 2.5), box(60, 76, 8, 5, 2.5)), mix(TEAL, MINT, .75))]
 
 
 def goal():
@@ -104,15 +109,16 @@ def cap():
 def subs():
     spin = lambda p: turn(p, ANGLE)
     body = spin(box(29, -6, 38, 124, 12))
-    return PINK, [(body, INK), (spin(box(56, -6, 11, 124, 0)), mix(INK, WHITE, .17)), (spin(oval(42, 16, 5)), RED), (spin(oval(47, 42, 14)), WHITE), (spin(oval(47, 42, 5.5)), INK),
+    return MINT, [(body, INK), (spin(box(56, -6, 11, 124, 0)), mix(INK, WHITE, .17)), (spin(oval(42, 16, 5)), RED), (spin(oval(47, 42, 14)), WHITE), (spin(oval(47, 42, 5.5)), INK),
                   (spin(join(oval(40, 68, 4), oval(54, 68, 4))), YELLOW), (spin(join(oval(40, 82, 4), oval(54, 82, 4))), WHITE)]
 
 
 def bank():
-    cover, page = box(15, 8, 66, 38, (8, 8, 0, 0)), box(15, 48, 66, 40, (0, 0, 8, 8))
-    dates = join(*(box(23, y, 14, 5, 2.5) for y in (55, 66, 77)))
-    return DEEP, [(cover, mix(WHITE, DEEP, .22)), (page, WHITE), (box(15, 15, 66, 9), INK), (dates, mix(WHITE, INK, .4)), (join(box(47, 55, 26, 5, 2.5), box(53, 77, 20, 5, 2.5)), TEAL),
-                  (box(57, 66, 16, 5, 2.5), ORANGE)]
+    spin = lambda p: turn(p, -ANGLE / 3)
+    cover, up, down = box(12, 8, 72, 80, 8), box(18, 14, 60, 32, 3), box(18, 50, 60, 32, 3)
+    rows = [(box(24, y, 14, 5.5, 2.7), box(72 - w, y, w, 5.5, 2.7)) for y, w in ((21, 24), (33, 14), (57, 18), (69, 26))]
+    return DEEP, [(spin(cover), YELLOW), (spin(up), mix(WHITE, DEEP, .1)), (spin(down), WHITE), (spin(join(*(day for day, _ in rows))), mix(WHITE, INK, .4)),
+                  (spin(join(rows[0][1], rows[3][1])), TEAL), (spin(join(rows[1][1], rows[2][1])), ORANGE)]
 
 
 def expense():

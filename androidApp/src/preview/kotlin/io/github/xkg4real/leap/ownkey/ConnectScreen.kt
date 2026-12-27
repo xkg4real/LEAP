@@ -15,6 +15,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentDataType
+import androidx.compose.ui.autofill.FillableData
+import androidx.compose.ui.autofill.createFromText
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -211,6 +214,9 @@ private fun KeyField(value: String, model: VendorModel, enabled: Boolean, mistak
     value = value, onValueChange = change, enabled = enabled, singleLine = true, isError = mistake != null,
     modifier = Modifier.fillMaxWidth().testTag("vendor-key").semantics {
         contentDescription = "${model.company} API 키"
+        // 자동 완성은 FLAG_SECURE로 막히지 않는다. 그대로 두면 키가 비밀번호로 넘어가 다른 앱이 저장하겠다고 물을 수 있다.
+        contentDataType = ContentDataType.None
+        FillableData.createFromText("")?.let { fillableData = it }
         if (mistake != null) error(mistake)
     },
     placeholder = { Text("${model.prefix}로 시작하는 키") },

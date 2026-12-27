@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.ownkey
 
+import android.app.Activity
+import android.app.assist.AssistStructure
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.view.WindowManager
@@ -163,6 +165,31 @@ class ConnectScreenTest {
         tap("연결하기")
         await("GPT-6 Luna 연결됨")
         assertEquals("Bearer ${KEYS.getValue("luna")}", vendor.sent.single().getRequestProperty("Authorization"))
+    }
+
+    /** Android가 자동 완성 앱에 넘기는 화면 내용을 그대로 만들어 글자를 모은다. */
+    private fun autofilled(): List<String> {
+        fun texts(node: AssistStructure.ViewNode): List<String> =
+            listOfNotNull(node.text?.toString(), node.autofillValue?.takeIf { it.isText }?.textValue?.toString()) + (0 until node.childCount).flatMap { texts(node.getChildAt(it)) }
+        return rule.runOnIdle {
+            val seen = AssistStructure::class.java.getDeclaredConstructor(Activity::class.java, Boolean::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+                .apply { isAccessible = true }.newInstance(rule.activity, true, 0)
+            (0 until seen.windowNodeCount).flatMap { texts(seen.getWindowNodeAt(it).rootViewNode) }.filter { it.isNotEmpty() }
+        }
+    }
+
+    @Test fun aTypedKeyIsNotHandedToTheAutofillApp() {
+        rule.tapTab("LEAP AI")
+        rule.onNodeWithTag("assistant-input").performTextInput("구독료 얼마야")
+        assertTrue("다른 화면의 자동 완성은 그대로다", "구독료 얼마야" in autofilled())
+        rule.onNodeWithTag("assistant-input").performTextClearance()
+        tap("실제 AI 연결")
+        rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
+        assertEquals(emptyList<String>(), autofilled())
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("assistant-input").performTextInput("고정비 얼마야")
+        assertTrue("고정비 얼마야" in autofilled())
     }
 
     @Test fun theKeySwitchIsOffByDefaultAndDisconnectingWipesTheKeptKey() {

@@ -145,7 +145,7 @@ private struct PlanDetails: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             PlanTable(plan: plan)
-            Note("생활비, 변동지출, 기타 이체는 빠져 있어요. 실제 잔액이나 저축 가능액과 달라요.")
+            Note("생활비, 변동지출, 기타 이체, 외화 결제는 빠져 있어요. 실제 잔액이나 저축 가능액과 달라요.")
         }
     }
 }
@@ -239,7 +239,7 @@ private struct SpaceNameField: View {
 
     var body: some View {
         EntryField(
-            title: "공간 이름", prompt: "가족 여행",
+            title: "공간 이름", prompt: "예: 가족 여행",
             // 붙여 넣은 글의 보이지 않는 제어 문자는 저장할 수 없으므로 뺀다.
             text: Binding { name } set: { name = $0.replacing(/\p{Cc}/, with: "") }, problem: problem,
             hint: "24자 이내로 입력하세요. 실명과 계좌번호는 빼 주세요."

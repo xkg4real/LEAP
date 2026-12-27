@@ -174,7 +174,7 @@ private struct TaskForm: View {
         ) {
             if let goal = check.goal { Note("연결한 목표 · \(goal)", Palette.blue) }
             EntryField(
-                title: "점검 이름", prompt: "카드 명세서 확인", text: $draft.title, problem: check.titleProblem,
+                title: "점검 이름", prompt: "예: 카드 명세서 확인", text: $draft.title, problem: check.titleProblem,
                 hint: "실명이나 계좌번호를 빼고 32자 이내로 입력하세요."
             )
             VStack(alignment: .leading, spacing: 0) {

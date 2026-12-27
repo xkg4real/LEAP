@@ -170,7 +170,7 @@ struct AssistantTests {
         await conversation.undo(turn.id, model)
         let record = conversation.turns.last?.record
         #expect(record?.state == .saved && record?.canUndo == false && record?.problem?.contains("되돌리지 못했어요") == true)
-        #expect(Set(model.book.expenses.map(\.title)).isSuperset(of: ["티빙", "Spotify"]))
+        #expect(Set(model.book.expenses.map(\.title)).isSuperset(of: ["티빙", "Spotify Premium"]))
     }
 
     /// 말한 값은 입력 화면에 채우고, 말하지 않은 값은 적어 둔 그대로 보여 준다.

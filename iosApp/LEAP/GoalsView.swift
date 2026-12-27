@@ -322,7 +322,7 @@ private struct GoalForm: View {
         ) {
             if isNew { kinds } else { Note(check.kind) }
             EntryField(
-                title: "목표 이름", prompt: check.isCap ? "이번 달 지출 관리" : "여행 자금", text: $draft.title, problem: check.titleProblem,
+                title: "목표 이름", prompt: check.isCap ? "예: 이번 달 지출 관리" : "예: 여행 자금", text: $draft.title, problem: check.titleProblem,
                 hint: "24자 이내로 입력하세요. 실명과 계좌번호는 빼 주세요."
             )
             EntryField(

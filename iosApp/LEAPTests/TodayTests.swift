@@ -81,7 +81,7 @@ struct TodayTests {
         #expect(await model.save(PlanDraft(kind: "SAVINGS", label: "여행 적금", amount: "300000", day: "\(day)")) == nil)
         let plan = try #require(model.book.plans.first?.id)
         let idea = try #require(model.book.board.ideas.first)
-        #expect(model.book.board.ideas.count == 1 && idea.reason == "300,000원 일정 미확인" && !idea.isBilling)
+        #expect(model.book.board.ideas.count == 1 && idea.reason == "\(day)일 300,000원 일정이에요. 넣었으면 확인해 주세요" && !idea.isBilling)
         #expect(idea.target == .sheet(.plan(plan)) && idea.start == .idea(idea.id) && idea.taskID == nil)
 
         let hidden = await model.pauseIdea(idea.id)
@@ -99,12 +99,12 @@ struct TodayTests {
     @Test func theFirstThreeIdeasAreNotAllTheSameKind() async {
         let model = await open()
         for name in ["여행 적금", "비상금 적금", "이사 적금"] {
-            #expect(await model.save(PlanDraft(kind: "SAVINGS", label: name, amount: "300000", day: "\(model.book.month.day)")) == nil)
+            #expect(await model.save(AssetDraft(kind: "SAVINGS", name: name, amount: "2400000", hasMaturity: true, maturity: model.today)) == nil)
         }
-        #expect(await model.save(AssetDraft(kind: "SAVINGS", name: "만기 적금", amount: "2400000", hasMaturity: true, maturity: model.today + 6)) == nil)
+        #expect(await model.save(PlanDraft(kind: "SAVINGS", label: "청약", amount: "100000", day: "\(model.book.month.day)")) == nil)
         let board = model.book.board
         #expect(board.ideas.count == 4 && board.picks.count == 3 && Set(board.picks.map(\.id)).isSubset(of: board.ideas.map(\.id)))
-        #expect(board.picks.contains { $0.title == "만기 적금 만기" })
+        #expect(board.ideas.last?.title == "청약 납입 확인" && board.picks.contains { $0.title == "청약 납입 확인" })
     }
 
     /// 되돌리기가 그 뒤에 적은 기록을 지우면 안 된다.

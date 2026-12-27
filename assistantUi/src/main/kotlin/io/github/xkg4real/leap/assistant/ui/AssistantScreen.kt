@@ -103,6 +103,8 @@ fun AssistantScreen(
     receipts: List<Payment> = emptyList(),
     router: QuestionRouter? = null,
     assets: List<AssetBalance> = emptyList(),
+    /** 처음 안내가 말하는 예시와 입력란에 테두리를 두른다. */
+    guided: Boolean = false,
 ) {
     val held = session ?: remember { AssistantSession() }
     // 날짜나 모드가 바뀌면 화면을 그리기 전에 비운다.
@@ -315,7 +317,7 @@ fun AssistantScreen(
                         Arrow()
                     }
                 }
-                if (history.isEmpty()) Welcome(remember(engine, onRecord != null) { engine.welcome(writes = onRecord != null) }, ::send) {
+                if (history.isEmpty()) Welcome(remember(engine, onRecord != null) { engine.welcome(writes = onRecord != null) }, guided, ::send) {
                     input = it
                     inputFocus.requestFocus()
                 }
@@ -415,7 +417,7 @@ fun AssistantScreen(
                     blocked = false
                     if (it.isEmpty()) editing = null
                     input = it
-                }, !pending && !tooLong, inputFocus) { send(input) }
+                }, !pending && !tooLong, inputFocus, guided) { send(input) }
             }
         }
     }
@@ -483,7 +485,7 @@ private fun Symbol(mark: AskMark?) {
 }
 
 @Composable
-private fun Welcome(welcome: Welcome, send: (String) -> Unit, fill: (String) -> Unit) {
+private fun Welcome(welcome: Welcome, guided: Boolean, send: (String) -> Unit, fill: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Text(welcome.headline, Modifier.semantics { heading() },
         fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = colors.onSurface, style = MaterialTheme.typography.headlineMedium)
@@ -492,7 +494,9 @@ private fun Welcome(welcome: Welcome, send: (String) -> Unit, fill: (String) -> 
             modifier = Modifier.padding(horizontal = 4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // 예시 금액을 그대로 기록하지 않게 보내지 않고 입력란에만 넣는다.
-            welcome.examples.forEach { example -> Choice(example, label = "$example 입력란에 넣기") { fill(example) } }
+            welcome.examples.forEach { example ->
+                Choice(example, label = "$example 입력란에 넣기", guided = guided && example == CHARGE_EXAMPLE) { fill(example) }
+            }
         }
     }
     var all by remember { mutableStateOf(false) }
@@ -522,10 +526,10 @@ private fun Welcome(welcome: Welcome, send: (String) -> Unit, fill: (String) -> 
 }
 
 @Composable
-private fun Choice(text: String, label: String? = null, onClick: () -> Unit) {
+private fun Choice(text: String, label: String? = null, guided: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
-    Box(Modifier.clip(shape).background(colors.primaryContainer.copy(alpha = .72f))
+    Box((if (guided) Modifier.border(2.dp, colors.primary, shape) else Modifier).clip(shape).background(colors.primaryContainer.copy(alpha = .72f))
         .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
         .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
         Text(text, color = colors.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -778,7 +782,7 @@ private fun Draft(inquiry: InquiryDraft) {
 }
 
 @Composable
-private fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, focus: FocusRequester, submit: () -> Unit) {
+private fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, focus: FocusRequester, guided: Boolean, submit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ready = enabled && value.isNotBlank()
     var focused by remember { mutableStateOf(false) }
@@ -786,7 +790,7 @@ private fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, 
     val shape = RoundedCornerShape(29.dp)
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
         .background(colors.surface, shape)
-        .border(1.dp, lerp(colors.outlineVariant, colors.primary, highlight), shape)
+        .border(if (guided) 2.dp else 1.dp, lerp(colors.outlineVariant, colors.primary, if (guided) 1f else highlight), shape)
         .padding(start = 18.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(value, change, modifier = Modifier.weight(1f).testTag("assistant-input")

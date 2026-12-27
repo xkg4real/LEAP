@@ -145,7 +145,7 @@ object PaymentDetector {
     }
 
     // 한 계정을 해지해도 다른 계정은 계속 결제된다. 남은 계정으로 설명되는 승인은 재청구로 보지 않는다.
-    private fun otherAccount(charge: Payment, review: FollowUp, recent: List<Payment>, registered: List<Contract>): Boolean {
+    internal fun otherAccount(charge: Payment, review: FollowUp, recent: List<Payment>, registered: List<Contract>): Boolean {
         val active = registered.filter { it.active }
         if (active.size < 2) return false
         val cancelled = active.minWith(compareBy({ dayGap(it.day, dayOfMonth(review.dueDay)) }, { it.id }))

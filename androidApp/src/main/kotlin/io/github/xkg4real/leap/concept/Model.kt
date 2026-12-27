@@ -7,8 +7,6 @@ import androidx.compose.runtime.getValue
 import io.github.xkg4real.leap.automation.DetectionState
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.BankEvent
-import io.github.xkg4real.leap.automation.Contract
-import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.resolved
 import io.github.xkg4real.leap.automation.sameShop
@@ -29,6 +27,7 @@ import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.LedgerProblem
 import io.github.xkg4real.leap.followup.LedgerView
 import io.github.xkg4real.leap.followup.Reminders
+import io.github.xkg4real.leap.guide.GuideProgress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -108,10 +107,7 @@ internal data class ConceptUiState(
     val bills = thisMonth.filter { it.fixed }.wonTotal()
     val subscriptions = total - bills
 
-    val contracts = expenses.map {
-        Contract(it.id, if (it.custom) SHOP else it.service, it.amount, it.day, it.currency, it.activeIn(currentMonth),
-            if (it.custom) it.merchant.ifEmpty { it.name } else null, it.every, it.aliases)
-    }
+    val contracts = expenses.map { it.contract(currentMonth) }
 }
 
 internal fun ConceptUiState.goalProgress(goal: Goal) = goal.progress(currentMonth, bankPlans, expenses)
@@ -157,6 +153,25 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     var error by mutableStateOf<String?>(null)
     private var lastCandidate: Expense? = null
     private var syncVersion = 0
+
+    /** 처음 안내. 기록이 있는지 알기 전에는 띄우지 않는다. */
+    var guide by mutableStateOf(GuideProgress.done)
+        private set
+    private var guideRead = false
+    fun updateGuide(next: GuideProgress) {
+        if (next == guide) return
+        guide = next
+        app?.let { GuideStore.save(it, next) }
+    }
+
+    /** 기록을 처음 읽었을 때 한 번만 정한다. 그 뒤에 첫 지출을 적거나 기록을 모두 지워도 바뀌지 않는다. */
+    private fun openGuide(context: Context, empty: Boolean) {
+        // AI Lab은 예시만 다루므로 실제 기록을 적는 방법을 알려 주지 않는다.
+        if (guideRead || context is SyntheticDemo) return
+        guideRead = true
+        guide = GuideProgress.opened(GuideStore.saved(context), hasRecords = !empty)
+        GuideStore.save(context, guide)
+    }
 
     val detection = DetectionController(app, app?.let { viewModelScope })
     val backup = BackupController(app, app?.let { viewModelScope })
@@ -219,6 +234,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                         reminders = Reminders.enabled(context))
                 }
                 state = loaded.copy(mode = state.mode)
+                openGuide(context, empty = loaded.ledger() == Ledger(emptyList(), emptyList()))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -253,6 +269,8 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                 else -> "백업에서 되살렸어요. 결제 자동 감지와 알림은 이 휴대폰에서 직접 켜야 해요."
             }
             if (replaced) {
+                // 쓰던 기록을 되살린 사람에게는 처음 안내가 필요 없다.
+                updateGuide(GuideProgress.done)
                 backup.reset()
                 done()
             }

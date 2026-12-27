@@ -243,7 +243,8 @@ internal fun LineItem(
     val action = accent && onClick != null && value != null
     // The date rail spans the full row, even when a service name wraps.
     val railHeight = if (leading != null) Modifier.height(IntrinsicSize.Min) else Modifier
-    Row(Modifier.fillMaxWidth().then(target).heightIn(min = 68.dp).then(railHeight),
+    val ring = if (onClick != null) Modifier.guided(title, 10.dp, across = 8.dp, along = (-2).dp) else Modifier
+    Row(ring.fillMaxWidth().then(target).heightIn(min = 68.dp).then(railHeight),
         verticalAlignment = Alignment.CenterVertically) {
         leading?.invoke()
         if (icon != null) {
@@ -277,7 +278,7 @@ internal fun LineItem(
 internal fun Primary(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Button(onClick = onClick, enabled = enabled, interactionSource = source, shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).pressScale(source)) {
+        modifier = Modifier.guided(text, 18.dp).fillMaxWidth().heightIn(min = 56.dp).pressScale(source)) {
         Text(text, style = type.titleMedium)
     }
 }
@@ -287,13 +288,13 @@ internal fun Secondary(text: String, enabled: Boolean = true, onClick: () -> Uni
     val source = remember { MutableInteractionSource() }
     FilledTonalButton(onClick = onClick, enabled = enabled, interactionSource = source,
         colors = ButtonDefaults.filledTonalButtonColors(containerColor = wash, contentColor = ink),
-        shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        shape = RoundedCornerShape(18.dp), modifier = Modifier.guided(text, 18.dp).fillMaxWidth().heightIn(min = 56.dp)
             .pressScale(source)) { Text(text, style = type.titleMedium, color = if (enabled) ink else muted) }
 }
 
 @Composable
 internal fun TextAction(text: String, danger: Boolean = false, accessibilityLabel: String? = null, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).semantics {
+    TextButton(onClick = onClick, modifier = Modifier.guided(text, 18.dp, across = 0.dp, along = (-4).dp).heightIn(min = 48.dp).semantics {
         if (accessibilityLabel != null) contentDescription = accessibilityLabel
     }) {
         Text(text, color = if (danger) MaterialTheme.colorScheme.error else blue, style = type.titleSmall)

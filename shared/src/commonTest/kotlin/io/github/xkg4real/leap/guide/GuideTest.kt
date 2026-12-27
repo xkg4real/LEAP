@@ -1,0 +1,64 @@
+package io.github.xkg4real.leap.guide
+
+import io.github.xkg4real.leap.assistant.Assistant
+import io.github.xkg4real.leap.assistant.welcome
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class GuideTest {
+    private fun GuideProgress.reopened(hasRecords: Boolean = true) = GuideProgress.opened(saved, hasRecords)
+
+    @Test
+    fun startsOnlyForSomeoneWithNothingWrittenDown() {
+        assertTrue(GuideProgress.opened(null, hasRecords = false).showing)
+        assertFalse(GuideProgress.opened(null, hasRecords = true).showing)
+        assertFalse(GuideProgress.done.reopened(hasRecords = false).showing, "지난 기록을 모두 지워도 다시 나오지 않는다")
+    }
+
+    @Test
+    fun keepsGoingAfterTheFirstExpenseAndARestart() {
+        val first = GuideProgress.started.visited(GuideTab.TODAY)
+        assertEquals("TODAY", first.saved)
+        val later = first.reopened()
+        assertTrue(later.showing)
+        assertEquals(GuideTab.SPACES, later.next(GuideTab.TODAY))
+        assertTrue(GuideProgress.started.reopened().showing)
+    }
+
+    @Test
+    fun nextGoesToTheFirstTabNotSeenYet() {
+        // 내 정보를 먼저 눌러도 나머지 네 곳을 마저 보여 준다.
+        var progress = GuideProgress.started.visited(GuideTab.MORE)
+        var tab = GuideTab.MORE
+        val order = mutableListOf<GuideTab>()
+        assertEquals(1, progress.count(tab))
+        while (true) {
+            tab = progress.next(tab) ?: break
+            progress = progress.visited(tab)
+            order += tab
+        }
+        assertEquals(GuideTab.entries - GuideTab.MORE, order)
+        assertEquals(5, progress.count(tab))
+        assertNull(progress.next(GuideTab.TODAY))
+    }
+
+    @Test
+    fun everyTabHasACardAndTheExampleIsTheOneOnScreen() {
+        assertEquals(GuideTab.entries.toList(), Guide.steps.map { it.tab })
+        for (step in Guide.steps) assertEquals(2, step.presses.size)
+        val examples = Assistant(emptyList(), 20_000, emptyList(), demo = false).welcome(writes = true).examples
+        assertTrue(Guide.step(GuideTab.ASSISTANT).tips.first().press in examples)
+    }
+
+    @Test
+    fun theManualListsEachPlaceOnceAndOnlyAndroidReadsNotifications() {
+        val android = Guide.manual(automatic = true).flatMap { it.items }.map { it.place }
+        val iphone = Guide.manual(automatic = false).flatMap { it.items }.map { it.place }
+        assertEquals(ManualPlace.entries.toSet(), android.toSet())
+        assertEquals(android.size, android.toSet().size)
+        assertEquals(android - ManualPlace.DETECTION, iphone)
+    }
+}

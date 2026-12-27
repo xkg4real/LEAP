@@ -54,6 +54,9 @@ class AssistantSession {
         history.add(turn)
     }
 
+    /** 처음 안내는 대화를 시작하기 전에만 보여 준다. */
+    val started get() = history.isNotEmpty()
+
     fun clear() {
         history.clear()
         topic = null

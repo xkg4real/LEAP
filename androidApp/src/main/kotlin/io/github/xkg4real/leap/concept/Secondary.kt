@@ -34,6 +34,7 @@ internal fun SecondaryScreen(c: Concept) {
         Page.BENEFIT -> BenefitDetails(c)
         Page.MORE -> More(c)
         Page.SCENARIOS -> Scenarios(c)
+        Page.HELP -> Manual(c)
         Page.PREFS -> Preferences(c)
         Page.SOURCES -> Sources(c)
         Page.LOG -> ActivityLog(c)
@@ -304,6 +305,10 @@ private fun More(c: Concept) {
         if (c.state.demo) {
             LineItem("내 기록으로 돌아가기", "예시 모드 종료", icon = "home", accent = true) { c.resumeLive() }
         }
+        // AI Lab은 예시만 다루므로 실제 기록을 적는 방법을 알려 주지 않는다.
+        if (!c.state.demo && !synthetic) LineItem("사용법", "하고 싶은 일마다 누를 곳", icon = "help") { c.open(Page.HELP) }
+        LineItem("체험 시나리오", if (c.state.demo) c.state.scenario.label else "예시 내역으로 둘러보기",
+            icon = "folder") { c.open(Page.SCENARIOS) }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
         if (synthetic) {
             LineItem("AI 모델 체험", "예시 내역으로 묻고 기록해 보기", icon = "income") { c.open(Page.AI_DEMO) }
@@ -314,8 +319,6 @@ private fun More(c: Concept) {
         LineItem("혜택", "예시로만 체험할 수 있어요", icon = "gift") {
             c.open(if (c.state.demo) Page.PERKS else Page.PERKS_INFO)
         }
-        LineItem("체험 시나리오", if (c.state.demo) c.state.scenario.label else "예시 내역으로 둘러보기",
-            icon = "folder") { c.open(Page.SCENARIOS) }
         if (!c.state.demo && LocalContext.current.applicationContext is CollectionLab) {
             LineItem("수집 시험", "개발자용", icon = "eye") { c.open(Page.LAB) }
         }

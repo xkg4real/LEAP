@@ -96,6 +96,7 @@ internal fun ExpenseEntry(c: Concept) {
     Gap(8)
     Note(when {
         c.state.demo -> "예시 내역에만 반영돼요. 실제 알림은 보내지 않아요."
+        draft.filled && !suggested -> "붙여 넣은 글에서 읽은 내용이에요. 정기적으로 나가는 돈이 맞는지 금액과 날짜를 확인해 주세요."
         suggested -> "알림에서 찾은 금액이에요. 매월 나가는 돈이 맞는지 금액과 날짜를 확인해 주세요."
         else -> "계획을 세우기 위한 기록이에요. 실제 결제나 자동이체는 일어나지 않아요."
     })
@@ -113,6 +114,14 @@ internal fun ExpenseEntry(c: Concept) {
             if (!saving) {
                 focus.clearFocus()
                 choosing = true
+            }
+        }
+        if (existing == null && !draft.filled && service.isEmpty()) {
+            LineItem("결제 문구 붙여 넣기", "카드 문자나 결제 알림을 복사해서", icon = "chat") {
+                if (!saving) {
+                    focus.clearFocus()
+                    c.open(Page.PASTE)
+                }
             }
         }
     }

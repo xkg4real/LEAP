@@ -18,6 +18,8 @@ import io.github.xkg4real.leap.entry.ExpenseInput
 internal class FormDraft {
     var bank: BankDraft? = null
     var expense: ExpenseDraft? = null
+    /** 붙여 넣은 결제 문구. 저장하지 않고 이 화면을 벗어나면 사라진다. */
+    val paste = mutableStateOf("")
     var asset: AssetDraft? = null
     /** 대화에서 읽은 값으로 채워 여는 목표 화면. */
     var goal: Entry.Goal? = null
@@ -47,7 +49,12 @@ internal class AssetDraft(item: Holding?) {
     val deleting = mutableStateOf(false)
 }
 
-internal class ExpenseDraft(service: String, item: Expense?, payment: Payment?, today: Long) {
+/** [paidDay]와 [paidEvery]는 [payment]에서 읽은 결제일과 주기다. 붙여 넣은 글에 날짜가 없으면 [paidDay]가 null이다. */
+internal class ExpenseDraft(
+    service: String, item: Expense?, payment: Payment?, today: Long, paidDay: Long? = payment?.day, paidEvery: Int? = null,
+) {
+    /** 결제에서 읽은 값으로 채웠는지. */
+    val filled = payment != null
     val service = mutableStateOf(item?.service ?: if (service == SHOP) CUSTOM_SERVICE else service)
     // Keep the shop name even if the user renames the item. Later charges are matched by it.
     val merchant = item?.merchant ?: payment?.shop.orEmpty()
@@ -56,14 +63,15 @@ internal class ExpenseDraft(service: String, item: Expense?, payment: Payment?, 
     val label = mutableStateOf(item?.label.orEmpty())
     val currency = mutableStateOf(payment?.currency ?: item?.currency ?: Currency.KRW)
     val amount = mutableStateOf(payment?.let { it.currency.plain(it.amount) } ?: item?.let { it.currency.plain(it.amount) } ?: "")
-    val day = mutableStateOf((item?.day ?: payment?.let { LocalDate.ofEpochDay(it.day).dayOfMonth })?.toString().orEmpty())
-    val every = mutableStateOf(item?.every ?: 1)
+    // 다른 요금에 포함된 구독의 결제일은 형식만 맞춘 1일이라 쓰지 않는다.
+    val day = mutableStateOf((item?.takeUnless { it.included && filled }?.day ?: paidDay?.let { LocalDate.ofEpochDay(it).dayOfMonth })?.toString().orEmpty())
+    val every = mutableStateOf(paidEvery ?: item?.every ?: 1)
     // A charge for an included subscription means it is paid separately now.
     val included = mutableStateOf(item?.included == true && payment == null)
     val trial = mutableStateOf(item?.inTrial(today) ?: false)
     /** The date shown for [Expense.first]. Saving it unchanged keeps the original day, such as the 31st. */
     val shown = item?.let { ExpenseInput.shownDate(it, today) }
-    val next = mutableStateOf(shown ?: payment?.day)
+    val next = mutableStateOf(shown ?: paidDay)
     val aliases = mutableStateOf(item?.aliases.orEmpty())
     val choosingCycle = mutableStateOf(false)
     val resumeFrom = mutableStateOf<YearMonth?>(null)

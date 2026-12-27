@@ -4,7 +4,9 @@ import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.assistant.PrivateInput
 import io.github.xkg4real.leap.assistant.SampleCharge
 import io.github.xkg4real.leap.assistant.won
+import io.github.xkg4real.leap.automation.Contract
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.automation.payeeMark
 import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.date.LocalDate
@@ -70,6 +72,9 @@ data class Expense(
     fun activeIn(month: YearMonth) = excludedFrom == null || month < excludedFrom
     val included get() = amount == 0L
     fun inTrial(today: Long) = trial && first != null && today < first
+    /** 결제를 이미 등록한 항목과 맞춰 볼 때 쓰는 값. */
+    fun contract(month: YearMonth) = Contract(id, if (custom) SHOP else service, amount, day, currency, activeIn(month),
+        if (custom) merchant.ifEmpty { name } else null, every, aliases)
 
     private fun monthsFrom(month: YearMonth) =
         if (first == null) 0L else YearMonth.from(LocalDate.ofEpochDay(first)).monthsUntil(month)

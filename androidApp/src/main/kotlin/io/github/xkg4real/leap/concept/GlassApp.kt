@@ -40,6 +40,9 @@ import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.Stage
 import io.github.xkg4real.leap.followup.goalViews
+import io.github.xkg4real.leap.guide.Guide
+import io.github.xkg4real.leap.guide.GuideProgress
+import io.github.xkg4real.leap.guide.GuideTab
 import io.github.xkg4real.leap.outside.OutsideAi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -69,7 +72,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
     DATA("데이터 관리"), BACKUP("백업 만들기"), RESTORE("백업에서 되살리기"),
     CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"), LICENSES("오픈소스 라이선스"), SENT(SENT_TITLE),
-    EXPENSE("정기지출"), LAB("수집 시험"), AI_DEMO("AI 모델 체험"), ACTIVITY("알림"), SUB("구독 상세");
+    EXPENSE("정기지출"), PASTE("결제 문구 붙여 넣기"), HELP("사용법"), LAB("수집 시험"), AI_DEMO("AI 모델 체험"), ACTIVITY("알림"), SUB("구독 상세");
 
     val isTab get() = icon.isNotEmpty()
     val tab get() = when (this) {
@@ -103,6 +106,8 @@ internal class Navigation : ViewModel() {
     val previous get() = stack.dropLast(1).lastOrNull()
 
     var pendingReminder by mutableStateOf<ReminderTarget?>(null)
+    /** 처음 안내가 옮겨 온 탭. 그 화면이 첫 단추를 보여 주면 비운다. */
+    var revealing by mutableStateOf<GuideTab?>(null)
 
     fun openReminder(model: ConceptModel) {
         val target = pendingReminder ?: return
@@ -123,7 +128,7 @@ internal class Navigation : ViewModel() {
         }
         // Keep an unfinished form reachable with Back when a notification interrupts it.
         val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE, Page.BANK_FORM, Page.ASSET_FORM,
-            Page.GOAL_FORM, Page.SPACE_FORM, Page.SAVE_PLAN, Page.TASK_FORM)
+            Page.GOAL_FORM, Page.SPACE_FORM, Page.SAVE_PLAN, Page.TASK_FORM, Page.PASTE)
         if (!keepForm) focusSubscription("records")
         if (item != null) push(Page.REVIEW, item.id, null)
         else if (keepForm) push(Page.ACTIVITY, "", null)
@@ -142,6 +147,11 @@ internal class Navigation : ViewModel() {
         val prior = stack.takeWhile { it.page !in listOf(Page.SERVICES, Page.GUIDE, Page.FORM) }
         stack = if (prior.lastOrNull()?.page == Page.REVIEW) prior
         else prior + Route(Page.REVIEW, id, visit = ++visit)
+    }
+    /** 붙여 넣기 화면과 그 앞의 빈 입력 화면을 채운 입력 화면 하나로 바꾼다. 저장하면 처음 시작한 화면으로 돌아간다. */
+    fun fillExpense(id: String, fill: FormDraft.() -> Unit) {
+        stack = stack.dropLastWhile { it.page == Page.PASTE || it.page == Page.EXPENSE && it.id.isEmpty() }
+        push(Page.EXPENSE, id, null, fill)
     }
     fun focusSubscription(id: String = "") {
         stack = listOf(Route(Page.HOME), Route(Page.SUBS, id, visit = ++visit))
@@ -172,6 +182,14 @@ internal class Concept(
     }
     fun back() { if (nav.current == route) nav.pop() }
     fun saved(id: String) = nav.saved(id)
+    fun fillExpense(id: String = "", fill: FormDraft.() -> Unit = {}) {
+        if (nav.current == route) nav.fillExpense(id, fill)
+    }
+    /** 기록이 있어도 처음부터 보여 준다. */
+    fun showGuide() {
+        vm.updateGuide(GuideProgress.started)
+        nav.guideTo(GuideTab.TODAY)
+    }
     fun showTracked(id: String) = nav.focusSubscription(id)
     fun showSubscriptions(records: Boolean) {
         if (nav.current == route) nav.focusSubscription(if (records) "records" else "using")
@@ -250,10 +268,25 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     val typing by remember(density, keyboard) { derivedStateOf { keyboard.getBottom(density) > 0 } }
     Surface(Modifier.fillMaxSize(), color = backdrop) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+            val step = model.guideStep(nav).takeUnless { typing }
+            LaunchedEffect(step) { if (step != null) model.updateGuide(model.guide.visited(step.tab)) }
+            val room = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
             Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
-                    CompositionLocalProvider(LocalSnackbar provides snackbar) {
+                    CompositionLocalProvider(LocalSnackbar provides snackbar,
+                        LocalGuide provides remember(step) { step?.let { GuideTarget(it, nav) } }) {
                         key(nav.epoch) { Screens(model, nav, notify) }
+                    }
+                }
+                if (step != null) GuideCard(step, model.guide, room, skip = {
+                    model.updateGuide(GuideProgress.done)
+                    notify("‘내 정보 → 사용법’에서 다시 볼 수 있어요", null)
+                }) {
+                    val next = model.guide.next(step.tab)
+                    if (next != null) nav.guideTo(next)
+                    else {
+                        model.updateGuide(GuideProgress.done)
+                        nav.select(Page.HOME)
                     }
                 }
                 nav.current.page.tab?.takeUnless { typing }?.let { TabBar(nav, it) }
@@ -356,7 +389,9 @@ private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> U
                 }
             }
             holder.SaveableStateProvider(route.key) {
-                CompositionLocalProvider(LocalMotion provides motion) {
+                // 화면이 바뀌는 동안 떠나는 화면에는 테두리를 두르지 않는다.
+                val guide = LocalGuide.current?.takeIf { it.step.tab == route.page.guide }
+                CompositionLocalProvider(LocalMotion provides motion, LocalGuide provides guide) {
                     PageBody(c, route == current)
                 }
             }
@@ -376,7 +411,7 @@ private fun PageBody(c: Concept, active: Boolean) {
     }
     val grouped = route.page.tab != null || route.page in setOf(
         Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
-        Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN,
+        Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN, Page.PASTE, Page.HELP,
     )
     val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width > PAGE_WIDTH.roundToPx() }
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
@@ -446,6 +481,7 @@ private fun PageBody(c: Concept, active: Boolean) {
             samples = state.charges,
             assets = state.balances,
             router = (LocalContext.current.applicationContext as? OutsideAi)?.router,
+            guided = LocalGuide.current?.step?.tab == GuideTab.ASSISTANT,
         )
         return
     }
@@ -491,6 +527,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                         }
                     Page.GOAL_FORM -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) { GoalForm(c) }
                     Page.EXPENSE, Page.DETECTED_EXPENSE -> ExpenseEntry(c)
+                    Page.PASTE -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) { PasteScreen(c) }
                     Page.DETECTION_SETTINGS, Page.BANK_SETTINGS -> DetectionSettings(c)
                     Page.CONSENT -> ConsentScreen(c)
                     Page.BANK_FORM -> BankForm(c)

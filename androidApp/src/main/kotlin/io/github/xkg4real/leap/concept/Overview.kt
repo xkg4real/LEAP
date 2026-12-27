@@ -61,6 +61,8 @@ private fun FirstHome(c: Concept) {
         Note("목록에 없는 구독이나 같은 서비스의 다른 계정, 달러로 내는 구독도 등록할 수 있어요.")
         Gap(20)
         AddExpense(c)
+        Gap(10)
+        Secondary("해지 방법 찾기") { c.open(Page.SERVICES) }
     }
     DetectionHome(c)
     Gap(12)
@@ -71,8 +73,6 @@ private fun FirstHome(c: Concept) {
         Gap(12)
         QuickServices(c)
     }
-    Gap(12)
-    Secondary("해지 방법 찾기") { c.open(Page.SERVICES) }
     Gap(18)
 }
 

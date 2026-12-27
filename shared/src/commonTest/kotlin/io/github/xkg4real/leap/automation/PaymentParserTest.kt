@@ -245,6 +245,12 @@ class PaymentParserTest {
         assertEquals("melon", shop("카드1234승인 4,500원 일시불 12/22 10:11 멜론 정기결제")?.merchantId)
     }
 
+    @Test fun anAmountPartlyPaidWithPointsIsNotReadAsTheRest() {
+        // 낸 돈이 전체 금액인지 나머지인지 글만으로는 알 수 없다. 포인트를 낸 돈으로 읽어서도 안 된다.
+        for (text in listOf("넷플릭스 결제완료 결제금액 13,500원 중 포인트 3,500원 사용", "티빙 결제금액 9,500원 중 4,500원 결제완료",
+            "넷플릭스 승인금액 17,000원 중 7,000원 카드 승인")) assertNull(parse(text), text)
+    }
+
     @Test fun refundsReadTheReturnedAmountAndNeverTheOriginalOne() {
         for ((text, amount, partial) in listOf(
             Triple("카드1234취소 홍*동\n-4,500원 일시불\n12/22 10:11 새봄카페", 4_500L, false),

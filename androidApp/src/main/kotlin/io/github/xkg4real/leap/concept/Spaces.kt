@@ -59,7 +59,7 @@ internal fun Spaces(c: Concept) {
         layout.visible.chunked(columns).forEach { group ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 group.forEach { space ->
-                    Box(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f).guided(space.title, 24.dp, across = 2.dp, along = 2.dp)) {
                         Panel(top = 16, bottom = 16, onClick = { c.open(Page.SPACE_DETAIL, space.key) }) {
                             SpaceMetric(c.state, space, layout.pinned == space, opens = true)
                         }

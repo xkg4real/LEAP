@@ -12,6 +12,9 @@ data class Prompt(val mark: AskMark, val question: String)
 /** 대화를 시작할 때 보여 줄 말과 질문. [examples]는 말로 적을 수 있는 기록의 예다. 금액을 그대로 적지 않게 입력란에만 넣는다. */
 data class Welcome(val headline: String, val asks: List<Prompt>, val examples: List<String>)
 
+/** 말로 적을 수 있는 정기지출의 예. 처음 안내도 이 문장을 가리킨다. */
+const val CHARGE_EXAMPLE = "넷플릭스 17,000원 매달 5일"
+
 /** 처음에 펼쳐 두는 추천 질문의 수. */
 const val SHOWN_ASKS = 5
 
@@ -30,7 +33,7 @@ private val Assistant.spending get() = samples != null
 
 /** [writes]는 이 화면에서 말로 기록할 수 있는지다. */
 fun Assistant.welcome(writes: Boolean): Welcome {
-    val examples = if (writes && spending) listOf("넷플릭스 17,000원 매달 5일", "월급 300만원 25일", "예금 500만원 있어") else emptyList()
+    val examples = if (writes && spending) listOf(CHARGE_EXAMPLE, "월급 300만원 25일", "예금 500만원 있어") else emptyList()
     return Welcome(if (examples.isEmpty()) "무엇이 궁금하세요?" else "묻거나, 말로 기록하세요", asks(), examples)
 }
 

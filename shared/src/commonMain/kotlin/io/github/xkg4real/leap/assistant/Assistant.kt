@@ -62,6 +62,8 @@ enum class DetectionAccess(internal val stopped: String? = null) {
     }
 }
 
+internal const val WRONG_PERIOD = "그 기간은 조회할 수 없어요"
+
 /** [SampleCharge.service] of a charge the user named. It has no cancellation guide or aliases. */
 const val CUSTOM_SERVICE = "custom"
 
@@ -256,7 +258,7 @@ class Assistant(
             QueryPeriod.LAST_MONTH -> detection || (demo && intent == QuestionIntent.FIXED && "지난달보다" in text)
         }
         if (!supportsPeriod && (intent != QuestionIntent.UNKNOWN || text.includes("지출", "구독", "고정비", "결제", "감지"))) {
-            return Reply("그 기간은 조회할 수 없어요", if (access == DetectionAccess.NONE) "정기지출은 이번 달 기준으로만 계산해요."
+            return Reply(WRONG_PERIOD, if (access == DetectionAccess.NONE) "정기지출은 이번 달 기준으로만 계산해요."
                 else "정기지출은 이번 달 기준이에요. 감지 내역은 오늘, 이번 달 또는 지난달로 물어보세요.")
         }
         if (intent != QuestionIntent.UNKNOWN && intent != QuestionIntent.HELP) {
@@ -479,7 +481,8 @@ class Assistant(
             else Reply("등록한 정기지출이 없어요",
                 "정기지출 추가에서 금액과 결제일을 등록하면 이번 달 합계와 다음 결제일을 알려드려요.", AssistantLink.AddExpense)
             if (intent == QuestionIntent.SAVINGS) access.settingsPrompt()?.let { return it }
-            return Reply("등록한 정기지출이 없어요",
+            // 다른 지출은 있으므로 무엇이 없는지 이름을 말한다.
+            return Reply("적어 둔 ${(bills.keys.singleOrNull() ?: if (fixed) "고정비" else "구독").let { "$it${subjectMark(it)}" }} 없어요",
                 "${if (fixed) "고정비" else "구독 또는 고정비"} → 정기지출 추가에서 금액과 결제일을 등록해 주세요.", link)
         }
 

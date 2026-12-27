@@ -12,6 +12,9 @@ sealed class Topic(val label: String, vararg val suggestions: String) {
     @ConsistentCopyVisibility
     data class Talk internal constructor(internal val drafts: List<Draft>, internal val slot: Slot?) : Topic("기록")
     data object Recorded : Topic("기록", "되돌려줘", FIRST_QUESTION)
+    /** 알아듣지 못해 되물었다. [times]번째라 같은 말로 다시 묻지 않는다. */
+    @ConsistentCopyVisibility
+    data class Lost internal constructor(internal val times: Int) : Topic("질문")
     data object Expenses : Topic("정기지출", "그중 구독료는?", "고정비는 얼마야?")
     data object Fees : Topic("구독료", "1년이면 얼마야?", "이번 달 구독료 얼마야?")
     data object Assets : Topic("자산", ASSET_CHANGE_QUESTION, MATURITY_QUESTION, ASSET_QUESTION)
@@ -90,7 +93,7 @@ private fun resolve(text: String, previous: Topic?): String? {
             amount.matches(rest) || rest in setOf("전부얼마야", "다합치면", "다합치면얼마야", "대출빼면") -> ASSET_QUESTION
             else -> null
         }
-        is Topic.Stopping, is Topic.Talk, is Topic.Looked, Topic.Recorded -> null
+        is Topic.Stopping, is Topic.Talk, is Topic.Looked, is Topic.Lost, Topic.Recorded -> null
         is Topic.Bank -> when {
             amount.matches(rest) || whenDue.matches(rest) || rest in setOf("납입일은", "일정은", "금액은") -> previous.kind.prompt
             else -> null
@@ -160,7 +163,23 @@ fun Assistant.respond(asked: String, previous: Topic?, reading: Boolean = false)
             "일정을 저장하기 전에는 예약되지 않아요. 목표와 연결하려면 해당 목표의 진행 내역에서 예약하세요.",
             AssistantLink.CheckSchedule()), null)
     }
-    if (previous !is Topic.Stopping) dictation.hear(asked, (previous as? Topic.Service)?.label ?: (previous as? Topic.Bill)?.name)?.let { return it }
+    // 기록은 적은 그대로만 읽는다. 오타를 고쳐야 묻는 말이 되는 문장도 기록으로 읽지 않는다.
+    val said = if (reading) asked else repaired(asked)
+    if (previous !is Topic.Stopping && (said == asked || asked.money().isNotEmpty() || asking.containsMatchIn(asked) || !asking.containsMatchIn(said)))
+        dictation.hear(asked, (previous as? Topic.Service)?.label ?: (previous as? Topic.Bill)?.name)?.let { return it }
+    return understand(said, previous, reading)
+}
+
+private val upcoming = Regex("^(그럼|근데)?(다음|담)(카드)?결제")
+private val asking = Regex("얼마|언제|며칠|몇\\s*(개|건|번|가지)|알려|보여|비교|목록")
+
+/** 묻는 말에 답한다. [asked]는 오타를 바로잡은 말이라 여기서는 기록을 만들지 않는다. */
+private fun Assistant.understand(asked: String, before: Topic?, reading: Boolean): ConversationReply {
+    val question = everyday(asked)
+    val text = IntentModel.compactQuery(question)
+    // "다음 결제 언제야"는 그 자체로 온전한 질문이다. 한 항목을 말하던 중일 때만 이어서 읽는다.
+    val previous = before.takeUnless { upcoming.containsMatchIn(text) && (focus(it)?.about as? About.Charges)?.let { about -> charges(about.ids).map { item -> item.service to item.name }.distinct().size } != 1 }
+    if (!reading) (greeted(text) ?: counted(asked, previous))?.let { return it }
     cancelReply(asked, previous)?.let { return it }
     goalReply((previous as? Topic.Goal)?.let { resolve(text, it) } ?: asked, previous)?.let { return it }
     adviceReply(asked)?.let { return it }
@@ -169,7 +188,11 @@ fun Assistant.respond(asked: String, previous: Topic?, reading: Boolean = false)
     val resolved = resolve(text, previous) ?: checked(asked) ?: claim ?: renamed(text) ?: names.charge(text)?.let { "${it.name} ${if (it.fixed) "고정비" else "구독료"} 얼마야?" }
         ?: question
     // 물은 말을 고쳐 읽지 않았고 정해진 형식에도 맞지 않으면 대상과 물은 것을 나눠 읽는다.
-    if (!reading && resolved == question && exact(question)?.understood != true) look(asked, previous)?.let { return it.unlessSame(asked) }
+    if (!reading && resolved == question && (exact(question)?.understood != true || picksOne(asked))) {
+        othersReply(asked)?.let { return it }
+        look(asked, previous)?.let { return it.unlessSame(asked) }
+        offPeriod(asked)?.let { return it }
+    }
     val reply = answer(resolved)
     val next = subject(IntentModel.compactQuery(resolved), reply) ?: trace(asked, reply)
     val plan = reply.plan
@@ -183,27 +206,21 @@ fun Assistant.respond(asked: String, previous: Topic?, reading: Boolean = false)
         return ConversationReply(Reply("자금 계획 계산 근거",
             "$calculation = ${won(plan.unallocated)}\n${reply.detail}"), next)
     }
-    // 막다른 답으로 끝내지 않는다. 짐작한 답 대신 가까운 질문을 고르게 한다.
-    if (!reply.understood) {
-        looseReply(asked)?.let { return it }
-        if (talk != null) dictation.again(talk)?.let { return it }
-        // 이미 한 번 바꿔 읽은 질문은 다시 바꾸지 않는다.
-        if (!reading) reread(asked)?.let { read ->
-            val result = respond(read.question, null, reading = true)
-            if (result.reply.understood) return result.copy(reply = result.reply.copy(readAs = read.question.takeIf { IntentModel.compactQuery(it) != text }))
-        }
-        missing(asked)?.let { return ConversationReply(if (it.spent) Reply("‘${it.name}’에 쓴 돈은 따로 모으지 않아요",
-            (if (access == DetectionAccess.NONE) "" else "저장한 결제 알림은 결제처별로 볼 수 있어요. ") +
-                "매달 나가는 돈이라면 ‘${it.name} 1만원 매달 5일’처럼 말해 주세요.",
-            choices = if (access == DetectionAccess.NONE) listOf("이번 달 정기지출 얼마야?") else listOf(TOP_QUESTION, "이번 달 지출 분류별로 보여줘"))
-        else Reply("‘${it.name}’ 기록이 없어요", "적어 두지 않은 금액은 알 수 없어요. ‘${it.name} 1만원 매달 5일’처럼 금액과 날짜를 말해 주면 적어 드려요.",
-            choices = listOf("이번 달 정기지출 얼마야?")), null) }
-        val near = nearby(asked)
-        if (otherTime.containsMatchIn(asked) && !outsideTopic.containsMatchIn(asked)) return ConversationReply(Reply("그 기간은 아직 답할 수 없어요",
-            if (access == DetectionAccess.NONE) "정기지출은 이번 달 기준으로만 계산해요. 이번 달로 다시 물어봐 주세요."
-            else "이번 달과 지난달 기록으로만 답해요. 기간을 바꿔 다시 물어봐 주세요.", choices = near, understood = false), null)
-        return ConversationReply(if (STATUS_QUESTION in near) reply.copy(choices = near) else
-            reply.copy(title = "이렇게 물어보신 건가요?", detail = "말을 다 알아듣지 못했어요. 비슷한 질문을 고르거나 다르게 말해 주세요.", choices = near), next)
+    return if (reading || reply.understood && reply.title != WRONG_PERIOD) ConversationReply(reply, next) else lost(asked, previous, reply)
+}
+
+/** 정해진 말에도 대상에도 맞지 않은 말. 막을 까닭부터 보고, 없으면 느슨하게 읽고, 그래도 모르면 아는 만큼 말하고 되묻는다. */
+private fun Assistant.lost(asked: String, previous: Topic?, plain: Reply): ConversationReply {
+    smallTalk(asked)?.let { return it }
+    if (previous is Topic.Talk) dictation.again(previous)?.let { return it }
+    offTopic(asked)?.let { return it }
+    missing(asked)?.let { return unrecorded(it) }
+    reread(asked)?.let { read ->
+        val result = respond(read.question, null, reading = true)
+        if (result.reply.understood) return result.copy(reply = result.reply.copy(readAs = read.question.takeIf { IntentModel.compactQuery(it) != IntentModel.compactQuery(everyday(asked)) }))
     }
-    return ConversationReply(reply, next)
+    looseReply(asked)?.let { return it }
+    // 무엇을 비교할지 묻는 안내는 비교 화면으로 이어진다.
+    if (plain.link == AssistantLink.Compare) return ConversationReply(plain, null)
+    return guess(asked) ?: if (plain.understood) ConversationReply(plain, null) else askAgain(asked, previous)
 }

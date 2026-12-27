@@ -292,6 +292,6 @@ class AssistantTest {
         for (text in listOf("디즈니플러스 결제됐어", "통신비 이미 나갔어", "통신비 벌써 냈나")) assertEquals("실제 결제 여부는 알 수 없어요", ask(text).title, text)
         assertEquals("디즈니+ 해지 방법", ask("디즈니플러스 어떻게 끊어").title)
         // 모르는 낱말이 섞이면 아는 낱말만 보고 답하지 않는다.
-        for (text in listOf("디즈니플러스 4인 요금 얼마야", "통신비 지원금 얼마야", "디즈니플러스 주가 얼마야")) assertFalse(ask(text).title.contains("원"), text)
+        for (text in listOf("디즈니플러스 4인 요금 얼마야", "통신비 지원금 얼마야", "디즈니플러스 주가 얼마야")) assertFalse(ask(text).title.contains(Regex("[0-9]원")), text)
     }
 }

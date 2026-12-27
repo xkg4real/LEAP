@@ -30,6 +30,8 @@ internal fun Assistant.cancelReply(asked: String, previous: Topic?): Conversatio
     if (waiting != null) channelIn(text, waiting.id)?.let { return guide(waiting.id, it, asked) }
     if (waiting != null && Regex("모르|모름|글쎄|기억").containsMatchIn(text)) return guide(waiting.id, BillingChannel.UNKNOWN, asked)
     if (!stopping.containsMatchIn(text) || "끊" in text && text.lowercase().money().isNotEmpty() || otherStop.containsMatchIn(text)) return null
+    // "회사 거만 끊으면?"은 방법이 아니라 얼마나 줄어드는지 묻는 말이다.
+    if (Regex(STOP_IF).containsMatchIn(text) && (focus(previous)?.about is About.Charges || subject(plainly(asked), null)?.firstOrNull() is About.Charges)) return null
     val found = dictation.servicesIn(asked)
     val channel = channelIn(text)
     if (found.size > 1) return ConversationReply(Reply("한 곳씩 알려드릴게요", "해지하는 곳이 서비스마다 달라요. 먼저 볼 서비스를 골라 주세요.",
@@ -41,7 +43,9 @@ internal fun Assistant.cancelReply(asked: String, previous: Topic?): Conversatio
     if (names.mentioned(IntentModel.compactQuery(text)).names.isNotEmpty() || fixedBills.keys.any { it in text } || "고정비" in text) return null
     if (channel == BillingChannel.GOOGLE_PLAY || channel == BillingChannel.APPLE) return ConversationReply(Reply("${channel.label}에서 해지하는 방법",
         steps(storeRoute(channel, "해지할").steps) + "\n" + direct(text), AssistantLink.Services), null)
-    val other = dictation.namesIn(asked).filterNot { name -> stopping.containsMatchIn(name) || name.split(" ").all(::plainWord) }.singleOrNull() ?: return null
+    val other = dictation.namesIn(asked).filterNot { name -> stopping.containsMatchIn(name) || name.endsWith(" 수") || name.split(" ").all(::plainWord) }.singleOrNull()
+        ?: return if (!doForMe.containsMatchIn(text)) null else ConversationReply(Reply("해지는 대신 해 드릴 수 없어요",
+            "어떤 구독인지 말해 주시면 직접 해지하는 순서를 알려드릴게요.", AssistantLink.Services), null)
     return ConversationReply(Reply("$other 해지 안내는 아직 없어요",
         "영수증이나 카드 명세서에서 결제처를 먼저 확인해 주세요. Google Play나 App Store로 결제했다면 그 스토어의 구독 목록에서, 아니면 가입한 곳의 계정 화면에서 해지해요.",
         AssistantLink.Services, choices = listOf("Google Play에서 해지하는 방법", "App Store에서 해지하는 방법")), null)
@@ -63,7 +67,7 @@ private fun Assistant.guide(id: String, channel: BillingChannel?, asked: String)
         AssistantLink.Guide(id, channel)), Topic.Service(id))
     val lead = if (channel == null) "" else "${channel.paid} 안내는 따로 없어요. "
     return ConversationReply(Reply("${service.name} 해지 방법",
-        "${lead}어디서 결제했는지에 따라 해지하는 곳이 달라요. 영수증이나 카드 명세서에 적힌 결제처를 알려 주세요. " + direct(text) + money,
+        "${lead}보통 서비스의 계정이나 멤버십 화면, 또는 스토어의 구독 관리에서 취소해요. 어디서 결제했는지에 따라 곳이 달라요. 어디서 결제하셨어요? 모르면 카드 명세서에 적힌 결제처를 보면 돼요. " + direct(text) + money,
         AssistantLink.Guide(id), choices = service.routes.mapNotNull { said[it.channel] }), Topic.Stopping(id))
 }
 
@@ -77,19 +81,33 @@ private val goalPace = Regex(
         "((매월|매달|한달에|월)?얼마(나|를|씩)?|(매월|매달|한달에|월)얼마(나|를|씩)?)(저축|모아야|저금|넣어야)(해야|해)?(해|돼|하나요|되나요|할까|될까)?")
 private val goalHow = Regex("목표[는은]?어떻게(계산|확인|재)(해|하는거야|돼)?")
 
+private val goalUntil = Regex("언제까지|기한|몇월까지|언제(야|였|지|죠|예요|더라)|마감")
+private val goalTarget = Regex("(총|전부|다해서|원래).{0,6}얼마|얼마(가|를|나)?(목표|모으기로|모으려)|목표(액|금액)[은이]?(얼마|뭐|알려)")
+private val goalMore = Regex("언제|기한|더(넣|모|필요|있어야)|남았|남은|모았|모였|모자라|부족|목표액|총얼마|얼마가목표")
+/** 적금이나 예금이라고 하지 않고 모은다고만 말해도 목표를 묻는 말이다. */
+private val gathering = Regex("모으는(거|것|게|중)|모으기로|모으려고|(얼마나?|잘|다|많이)(모았|모였|모이|모은)|모았(어|나|지|냐)|(가려면|사려면|하려면|모으려면|채우려면).*(얼마|더|모자|부족|필요)")
+
 /** 목표가 하나면 바로, 여러 개면 이름을 말한 것만 답한다. 이름이 없으면 모두 보여 주고 고르게 한다. */
 internal fun Assistant.goalReply(asked: String, previous: Topic?): ConversationReply? {
     val text = IntentModel.compactQuery(asked)
     if (goalHow.matches(text)) return ConversationReply(Reply("목표 종류에 따라 기준이 달라요",
         "저축은 연결한 일정에서 직접 확인한 금액을, 지출과 구독 상한은 이번 달 등록한 금액이나 개수를 비교해요.", AssistantLink.Goals), previous as? Topic.Goal)
+    val before = previous as? Topic.Goal
+    val saved = plans.any { IntentModel.compactQuery(it.label) in text } || assets.any { IntentModel.compactQuery(it.name) in text } || Regex("적금|예금|자산|통장").containsMatchIn(text)
     val named = goals.filter { goal -> IntentModel.compactQuery(goal.title).let { it.length >= 2 && it in text } }
-        .ifEmpty { if ("목표" in text || Regex("모으는(거|것|게|중)|(가려면|사려면|하려면|모으려면|채우려면).*(얼마|더|모자|부족|필요)").containsMatchIn(text)) goals.filter { goal -> goal.title.split(" ").any { it.length >= 2 && IntentModel.compactQuery(it) in text } } else emptyList() }
+        .ifEmpty { if ("목표" in text || !saved && gathering.containsMatchIn(text)) goals.filter { goal -> goal.title.split(" ").any { it.length >= 2 && IntentModel.compactQuery(it) in text } } else emptyList() }
         .let { found -> found.filter { goal -> found.none { it !== goal && goal.title in it.title } } }
-    val general = goalProgress.matches(text) || goalPace.matches(text) || "목표" in text && Regex("모자라|부족|얼마(나)?(남|더)|남은").containsMatchIn(text)
-    val aboutNamed = named.isNotEmpty() && ("목표" in text || Regex("얼마(나)?(남|모았|모였|더)|남은|남았|진행|달성|현황|기한|언제까지|모으기로|어디까지|더있어야|더필요|모자라|부족|채우려면").containsMatchIn(text)) &&
+    val general = goalProgress.matches(text) || goalPace.matches(text) || "목표" in text && Regex("모자라|부족|얼마(나)?(남|더|모아야|넣어야)|남은").containsMatchIn(text) || "목표" in text && goalUntil.containsMatchIn(text)
+    val aboutNamed = named.isNotEmpty() && ("목표" in text || Regex("얼마(나)?(남|모았|모였|더)|남은|남았|진행|달성|현황|기한|언제까지|모으기로|모이고|모았|모였|모으는|총얼마|어디까지|더있어야|더필요|모자라|부족|모아야|넣어야|채우려면|멀었|거의다|다모").containsMatchIn(text)) &&
         !names.items.any { it in text }
-    if (!general && !aboutNamed) return null
-    val goal = named.singleOrNull() ?: goals.singleOrNull() ?: goals.find { it.id == (previous as? Topic.Goal)?.id && named.isEmpty() }
+    // "그게 언제까지였죠?"는 방금 말한 목표를 묻는다.
+    val following = before != null && named.isEmpty() && !saved && goalMore.containsMatchIn(text) && text.length <= 24 && dictation.servicesIn(asked).isEmpty() && names.items.none { it in text }
+    if (!general && !aboutNamed && !following) return null
+    val goal = named.singleOrNull() ?: goals.find { it.id == before?.id && named.isEmpty() } ?: goals.singleOrNull()
+    if (goal != null && goalUntil.containsMatchIn(text)) return ConversationReply(Reply(goal.deadline?.let { "${goal.title}${topicMark(goal.title)} ${it.year}년 ${it.monthValue}월까지예요" } ?: "${goal.title}${topicMark(goal.title)} 기한을 정하지 않았어요",
+        goal.detail, AssistantLink.Goal(goal.id)), Topic.Goal(goal.id))
+    if (goal?.target != null && goalTarget.containsMatchIn(text)) return ConversationReply(Reply("${goal.title} 목표는 ${won(goal.target)}이에요",
+        goal.detail, AssistantLink.Goal(goal.id)), Topic.Goal(goal.id))
     if (goal != null) return ConversationReply(Reply(goal.title, goal.detail, AssistantLink.Goal(goal.id)), Topic.Goal(goal.id))
     if (goals.isEmpty()) return ConversationReply(Reply("아직 정한 목표가 없어요",
         "‘내년 6월까지 여행 자금 300만원 모으고 싶어’처럼 말하면 목표로 적어 드려요.", AssistantLink.Goals), null)
@@ -98,7 +116,7 @@ internal fun Assistant.goalReply(asked: String, previous: Topic?): ConversationR
 }
 
 private val statusQuestion = Regex("(재정|금융|돈|가계|지출|내)?\\s*(상태|상황|현황|형편)\\s*(은|는|이|가|을|를)?\\s*(어때|어떤|요약|정리|알려|보여|괜찮|한눈|분석|진단|좀|$)|한눈에|브리핑|요약\\s*(해|좀)|재정\\s*(요약|진단|점검)|잘\\s*(하고|쓰고|관리하고)\\s*있")
-private val firstQuestion = Regex("(뭐|뭘|무엇|무엇을|어떤\\s*거|어떤\\s*것)\\s*(부터|먼저)|챙(겨야|길|기)|신경\\s*(써야|쓸)|급한\\s*(거|것|일)|제안|조언|(뭐|뭘|무엇을)\\s*(해야|하면|할까)|할\\s*일|놓친|주의할")
+private val firstQuestion = Regex("(뭐|뭘|무엇|무엇을|어떤\\s*거|어떤\\s*것)\\s*(부터|먼저)|챙(겨야|길|기)|신경\\s*(써야|쓸)|급한\\s*(거|것|일)|제안|조언|(뭐|뭘|무엇을)\\s*(해야|하면|할까)|할\\s*일|놓친|주의할|(확인\\s*)?해야\\s*(할|되는|될|하는)\\s*(거|것|게|일|건)|확인\\s*(해야|할)\\s*(할|되는|될|하는)?\\s*(거|것|게|일|사항)")
 
 /** "뭐부터 챙겨야 해?"와 "재정 상태 어때?". 등록한 기록에서 계산한 값과 오늘 화면의 제안만 모은다. */
 internal fun Assistant.adviceReply(asked: String): ConversationReply? {
@@ -107,6 +125,7 @@ internal fun Assistant.adviceReply(asked: String): ConversationReply? {
     val status = statusQuestion.containsMatchIn(text)
     // "줄이려면 뭐부터 볼까", "확인할 구독"처럼 주제가 있는 말은 그 답이 맡는다.
     if (!status && !(firstQuestion.containsMatchIn(text) && !Regex("결제|나가|나갈|빠지|빠질|구독|고정비|통신비|줄이|줄일|아끼|아낄|절약|해지|목표|명세서|추천\\s*종목|투자|주식").containsMatchIn(text))) return null
+    if (blank && advice.isEmpty() && starting.containsMatchIn(text)) return ConversationReply(firstRecord, null)
     val first = advice.take(3)
     val lines = first.mapIndexed { index, it -> "${index + 1}. ${it.title}\n${it.reason}" }
     val more = if (advice.size > 3) "\n오늘 화면에서 나머지 ${advice.size - 3}건도 볼 수 있어요." else ""
@@ -121,6 +140,12 @@ internal fun Assistant.adviceReply(asked: String): ConversationReply? {
         if (first.isEmpty()) "지금 급하게 챙길 일은 없어요." else "먼저 챙길 일\n" + first.joinToString("\n") { "${it.title} · ${it.reason}" },
         "직접 적은 금액과 일정 기준이에요. 실제 계좌 잔액은 읽지 않아요.").filter { it.isNotEmpty() }.joinToString("\n\n"), link, usesDetection = true), null)
 }
+
+/** 아직 아무것도 적지 않았는지. */
+private val Assistant.blank get() = samples.orEmpty().isEmpty() && plans.isEmpty() && assets.isEmpty() && goals.isEmpty() && records.isEmpty()
+private val starting = Regex("(뭐|뭘|무엇|무엇을|어디|어떤\\s*거)\\s*(부터|먼저)?\\s*(를|을)?\\s*(적|기록|입력|시작|등록|넣|하면|해야\\s*(돼|되|해|하)|할까|할지)")
+private val firstRecord = Reply("매달 나가는 돈부터 적어 볼까요?", "‘넷플릭스 17,000원 매달 5일’처럼 이름, 금액, 날짜를 말해 주세요. 맞는지 보여 드리고 확인을 받은 뒤 적어요.\n" +
+    "월급은 ‘월급 300만원 25일’, 모아 둔 돈은 ‘예금 500만원 있어’처럼 말하면 돼요.")
 
 private val registered = Regex("등록\\s*(된|돼|되어|했|한|해).*(있|거|어|나)|구독\\s*(중|하고).*(\\?|나|야)|있나")
 private val confirming = Regex("맞아|맞나|맞지|맞는|이지\\?|인가\\?|아니야\\?|아냐\\?")
@@ -139,12 +164,14 @@ private val short = Regex("(돈|월급|생활비|잔고|통장)\\S*\\s*.{0,8}(�
 private val better = Regex("(돈|재정|가계|월급|소비|지출|자산)\\S*\\s*.{0,6}(관리|모으|모을|모아|불리|굴리)|(저축|저금|목돈)\\S*\\s*.{0,8}(늘리|늘려|늘릴|더\\s*하|더\\s*할|시작|하고\\s*싶|만들|마련|하려|방법|어떻)")
 private val spare = Regex("(뭐|뭘|무엇|어디|어떻게).{0,8}(할까|하지|하면|쓸까|쓰지|넣을까|넣지|좋을까)")
 private val cardBill = Regex("(이번달|이달)?(내)?카드(값|대금|청구액|요금)[은는이가]?(얼마|총|나왔|알려|보여)?.*")
-private val who = Regex("(너|넌|니|당신|넌뭐|이거|이앱|leap|리프)?[은는이가]?(누구|뭐하는애|정체|ai|인공지능|챗봇|사람|로봇|챗gpt)[가-힣]*")
+private val who = Regex("(너|넌|니|당신|넌뭐|이거|이앱|leap|리프)?[은는이가]?(누구|뭐하는애|정체|ai|인공지능|챗봇|사람|로봇|챗gpt)(?![가-힣0-9a-z]*(얼마|언제|며칠|몇|해지|합))[가-힣]*")
+private val laughing = Regex("[ㅋㅎㅠㅜ]+")
+private val upset = Regex("바보|멍청|병신|시발|씨발|ㅅㅂ|ㅂㅅ|^\\S*\\s*(답답|짜증|한심)\\S*$|말귀|못\\s*알아(먹|듣|들)|동문서답|딴\\s*(소리|말)|엉뚱")
 private val thanks = Regex("(정말|진짜|아주|너무)?(고마워|고맙|감사|땡큐|thankyou|thanks|수고|잘했어|최고|좋아|좋네|굿)[가-힣]*")
 
-private val fixing = Regex("(잘못|틀리|틀린|틀렸|실수).{0,10}(적|쓴|입력|기록|등록|고치|수정|바꾸)|(고치|수정하|바꾸)(려면|는\\s*(법|방법)|고\\s*싶)|(기록|금액|날짜|적은\\s*거).{0,6}(고치|수정|바꾸).{0,4}(어떻|어케|방법|가능|돼)")
+private val fixing = Regex("(잘못|틀리|틀린|틀렸|실수).{0,10}(적|쓴|넣|입력|기록|등록|고치|수정|바꾸)|(어디서|어디에서|어떻게|어케)\\s*(고치|고쳐|수정|바꾸|바꿔)|(고치|수정하|바꾸)(려면|는\\s*(법|방법)|고\\s*싶)|(기록|금액|날짜|적은\\s*거).{0,6}(고치|수정|바꾸).{0,4}(어떻|어케|방법|가능|돼)")
 private val restoring = Regex("(방금|아까).{0,8}(취소|지워|없던)|복구|되돌|복원|(지우|삭제하)면.{0,12}(돼|되|살|돌아|없어)")
-private val helping = Regex("(뭐라고|뭐라|어떻게|어케)\\s*(치|쳐|말하|말해|적으|적어|쓰|써|입력|물어)|사용법|쓰는\\s*(법|방법)|(여기|이거|이\\s*앱).{0,8}(뭐\\s*하는|어떻게)|예시|도움말|뭘\\s*할\\s*수")
+private val helping = Regex("(뭐라고|뭐라|어떻게|어케)\\s*(치|쳐|말하|말해|적으|적어|쓰|써|입력|물어)|사용법|쓰는\\s*(법|방법)|(여기|이거|이\\s*앱).{0,8}(뭐\\s*하는|어떻게)|예시|도움말|(어떻게|어디서|뭐부터)\\s*시작|다른\\s*앱|(뭐|뭘)\\s*할\\s*(수|줄)")
 private val tidying = Regex("(구독|정기|고정비|지출|나가는\\s*(거|돈|게)).{0,16}(정리|줄이|줄일|많|아까|부담|덜어|쳐내)|(뭐|뭘|뭔가|(어떤|어느|무슨)\\s*(거|걸|구독|것)).{0,8}(해지|끊|줄이|줄일|줄여|정리|없애|취소).{0,12}(좋|까|나아|낫|해야|하지)")
 
 /** 직접 적은 항목을 그만두려는 말. 업체마다 조건이 달라 확인할 것만 알려 준다. */
@@ -156,13 +183,28 @@ private fun Assistant.leaving(text: String): ConversationReply? {
         "다음 결제일 전에 신청하고, 접수됐다는 문자나 메일을 남겨 둬요.")) + "\n조건은 업체마다 달라요. 다 끝나면 ‘$name 지워줘’라고 말해 주세요."), null)
 }
 
-/** 정답이 없는 막연한 말. 조언을 지어내지 않고 등록한 기록에서 바로 볼 수 있는 것만 골라 보여 준다. */
-internal fun Assistant.looseReply(asked: String): ConversationReply? {
+private val greeting = Regex("(안녕|하이|ㅎㅇ|방가|헬로|반가|hello|hi|좋은아침|처음뵙|처음인사)(하세요|하십니까|하신가요|가워|가워요|갑습니다|겠습니다|드려요|드립니다|처음|뵙|인사|네|요|ㅎ|ㅋ)*")
+private val adding = Regex("(적으|적어\\s*두|기록하|등록하|추가하|입력하|넣으)\\S*려면|(적|기록하|등록하|추가하|입력하)(는|을)\\s*(법|방법)|(기록|등록|추가|입력)\\s*(은|는|을|를)?\\s*(방법|어떻게|어케)|(적|기록|등록|추가|입력)\\S*\\s*(하고|고)\\s*싶|(어떤\\s*식|어떻게|어케|뭐라고).{0,6}(입력|적|등록|기록|추가)")
+private val reads = Regex("(문자|알림|메시지|카드\\s*내역|결제\\s*내역).{0,14}(읽|인식|연동|가져|자동|알아서|켜)|알아서\\s*(읽|기록|적|등록)|자동으로\\s*(읽|기록|적|등록|인식)")
+
+private val privacy = Regex("(다른|딴|남이|남들|누가|누구|회사|서버|외부|밖으로).{0,12}(볼\\s*수|보나|보여|보이|봐|보내|전송|새어|유출)|(개인\\s*정보|내\\s*정보|보안|유출|해킹|안전(해|한|하)).{0,14}(나|까|요|지|어|해)")
+
+/** 인사만 한 말. 물은 것이 함께 있으면 그 답이 맡는다. */
+internal fun Assistant.greeted(text: String): ConversationReply? = if (!greeting.matches(text)) null
+    else ConversationReply(if (blank) firstRecord.copy(title = "안녕하세요, 반가워요") else Reply("안녕하세요",
+        "적어 둔 구독, 월급, 저축에 대해 편하게 물어보세요. ‘구독 몇 개야?’나 ‘이번 달 얼마 나가?’처럼 말하면 돼요."), null)
+
+/** 기록과 상관없이 답이 정해진 말. 쓰는 방법과 고치는 방법이다. */
+internal fun Assistant.smallTalk(asked: String): ConversationReply? {
     val text = asked.lowercase()
     val key = IntentModel.compactQuery(asked)
-    val money = text.money().isNotEmpty()
-    val leave = if (stopping.containsMatchIn(text) && !money) leaving(text) else null
+    val leave = if (stopping.containsMatchIn(text) && text.money().isEmpty()) leaving(text) else null
     return when {
+        privacy.containsMatchIn(text) -> ConversationReply(Reply("적은 기록은 이 휴대폰에만 저장해요", "운영자도 볼 수 없어요. 다만 휴대폰 잠금을 풀 수 있는 사람은 LEAP도 열 수 있으니 화면 잠금을 켜 두세요."), null)
+        reads.containsMatchIn(text) -> ConversationReply(access.settingsPrompt() ?: Reply("카드 결제 알림을 읽어서 모으고 있어요",
+            "문자함은 보지 않고, 휴대폰에 온 결제 알림만 기기 안에서 읽어요. 켜고 끄는 것은 자동 감지 설정에서 할 수 있어요.", AssistantLink.DetectionSettings), null)
+        adding.containsMatchIn(text) -> ConversationReply(Reply("말로 적으면 돼요",
+            "이름, 금액, 날짜를 말해 주세요. 맞는지 보여 드리고 확인을 받은 뒤 적어요.\n넷플릭스 17,000원 매달 5일\n월급 300만원 25일\n예금 500만원 있어"), null)
         fixing.containsMatchIn(text) -> ConversationReply(Reply("말로 바로 고칠 수 있어요",
             "이름과 바뀐 내용을 말해 주세요. 바뀌기 전과 후를 보여 드리고 확인을 받은 뒤 저장해요.\n넷플릭스 17,000원으로 바꿔줘\n통신비 결제일 25일로 바꿔줘\n멜론 지워줘",
             AssistantLink.Monthly), null)
@@ -170,11 +212,22 @@ internal fun Assistant.looseReply(asked: String): ConversationReply? {
             "카드의 되돌리기를 누르거나 ‘되돌려줘’라고 말해 주세요. 다른 기록을 바꾼 뒤에는 되돌릴 수 없어 다시 적어야 해요. 내 정보의 데이터 관리에서 백업 파일을 만들어 두면 그때의 기록으로 복원할 수 있어요."), null)
         helping.containsMatchIn(text) -> respond("무엇을 할 수 있어?", null, reading = true)
         leave != null -> leave
-        tidying.containsMatchIn(text) -> respond("지출을 줄이려면?", null, reading = true)
         thanks.matches(key) -> ConversationReply(Reply("언제든 말해 주세요", "묻거나, 바뀐 금액을 말하면 돼요."), null)
+        laughing.matches(key) -> ConversationReply(Reply(if (key.any { it in "ㅠㅜ" }) "무슨 일 있으세요?" else "더 궁금한 게 있으세요?", "구독 개수, 이번 달에 나갈 돈, 결제일을 물어보시면 바로 답할게요."), null)
+        upset.containsMatchIn(text) -> ConversationReply(Reply("말을 못 알아들어서 죄송해요", "궁금한 것을 짧게 한 번만 더 말해 주세요. 개수, 금액, 날짜를 물어보시면 바로 답할게요.", choices = listOf(COUNT, "이번 달 정기지출 얼마야?")), null)
         who.matches(key) -> ConversationReply(Reply("LEAP의 기기 안 도우미예요", "휴대폰 안에서만 작동하는 규칙과 작은 모델로 답해요. " +
             "외부 AI처럼 무엇이든 알지는 못하지만, 등록한 기록은 정확하게 계산해요."), null)
-        cardBill.matches(key) -> null
+        else -> null
+    }
+}
+
+/** 정답이 없는 막연한 말. 조언을 지어내지 않고 등록한 기록에서 바로 볼 수 있는 것만 골라 보여 준다. */
+internal fun Assistant.looseReply(asked: String): ConversationReply? {
+    val text = asked.lowercase()
+    val money = text.money().isNotEmpty()
+    return when {
+        tidying.containsMatchIn(text) -> respond("지출을 줄이려면?", null, reading = true)
+        cardBill.matches(IntentModel.compactQuery(asked)) -> null
         money && spare.containsMatchIn(text) -> ConversationReply(Reply("어디에 쓸지는 대신 정하지 않아요",
             "투자 상품이나 종목은 추천하지 않아요. 적어 둔 기록에서 먼저 챙길 일과 남는 돈은 알려드릴 수 있어요.",
             choices = listOf(FIRST_QUESTION, PLAN_QUESTION)), null)

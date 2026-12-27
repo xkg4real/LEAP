@@ -3,6 +3,9 @@ package io.github.xkg4real.leap.assistant
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.automation.Payment
+import io.github.xkg4real.leap.automation.PaymentDetector
+import io.github.xkg4real.leap.automation.sameShop
 import io.github.xkg4real.leap.automation.shopBrand
 import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.automation.text
@@ -32,33 +35,38 @@ internal data class Focus(val about: About, val ask: Ask, val last: Boolean = fa
 private fun cue(words: String) = Regex(words)
 
 private val strayTime = cue("작년|재작년|올해|내년|지지난|저저번|분기|반기|어제|그제|(이번|요번|지난|저번|다음|담)\\s*주|주말|(?<![0-9])([2-9]|[0-9]{2,4})\\s*년")
-private val thisMonth = cue("(이번|요번|이)\\s*달|이달")
-private val lastMonth = cue("(지난|저번)\\s*(번\\s*)?달|전월|전달")
-private val nextMonth = cue("(다음|담)\\s*달|내달")
-private val monthNumber = cue("(?<![0-9])(1[0-2]|[1-9])월(?!급)")
+internal val thisMonth = cue("(이번|요번|이)\\s*달|이달")
+/** 언제인지 정하지 않은 지난 한 번. "지난번 달", "저번 주", "저번보다"는 다르다. */
+private val lately = cue("(저번|지난번|요전번?|마지막으로|(제일|가장)\\s*최근)(에|엔|에는)?(?!\\s*(달|주|해|봄|여름|가을|겨울|분기|반기|보다|이랑|과|랑))")
+internal val lastMonth = cue("(지난|저번)\\s*(번\\s*)?달|전월|전\\s*달(?!러|라)")
+internal val nextMonth = cue("(다음|담)\\s*달|내달")
+internal val monthNumber = cue("(?<![0-9])(1[0-2]|[1-9])월(?!급)")
 private val dayNumber = cue("(?<![0-9])([0-9]{1,2})일(?!\\s*(뒤|후|동안|간|치|마다))")
 private val nearDay = cue("오늘|내일|모레")
-private val thisWeek = cue("(이번|요번)\\s*주(?![가-힣]*말)(까지|에|엔|안에)?|(일주일|7일)\\s*(안|내|동안)(에|으로)?")
-private val nextWeek = cue("(다음|담)\\s*주(?![가-힣]*말)(까지|에|엔)?")
+internal val thisWeek = cue("(이번|요번)\\s*주(?![가-힣]*말)(까지|에|엔|안에)?|(일주일|7일)\\s*(안|내|동안)(에|으로)?")
+internal val nextWeek = cue("(다음|담)\\s*주(?![가-힣]*말)(까지|에|엔)?")
 
 /** "반년"이나 "석 달 치"처럼 몇 달을 곱해 달라는 말. */
 private val span = cue("반년|(?<![0-9열])([2-9]|1[01]|두|세|석|넉|네|다섯|여섯)\\s*(달|개월)\\s*(이면|치|동안|간|넣으면|모으면|부으면|내면)")
-private val year = cue("해마다|한\\s*해(에)?|(?<![0-9])(일|1)\\s*년\\s*(치|간|동안|이면|으로|에|만|을|은)?|연간|년간|열두\\s*달|12\\s*개월(이면|에|치)?|일년")
-private val left = cue("(월급|급여|봉급)에서.*(빼면|제하면|제외하면|빼고)|(치르|빼|제하|제외|나가고|내고|내면|붓고|부으면|넣고|넣으면).*(남|여윳|여유|쓸\\s*수|쥐)|(남는|남을|여유)\\s*돈|여윳돈|돈\\s*(이|은)?\\s*(얼마나?|좀)?\\s*(남(아|을|지|나|냐|는|겠))")
+private val year = cue("(12|열두)\\s*(달|개월)|해마다|한\\s*해(에)?|(?<![0-9])(일|1)\\s*년\\s*(치|간|동안|이면|으로|에|만|을|은)?|연간|년간|(12|열두)\\s*(개월|달)|일년")
+private val remains = cue("얼마(나)?\\s*남(아|을|지|나|냐|니|는|겠)|저축\\s*(\\S+\\s+)?(가능|할\\s*(돈|수)|여력)")
+private val left = cue("(월급|급여|봉급)\\S*\\s*(에서\\s*)?빼기|(월급|급여|봉급)에서.*(빼면|제하면|제외하면|빼고)|(치르|빼|제하|제외|나가고|내고|내면|붓고|부으면|넣고|넣으면).*(남|여윳|여유|쓸\\s*수|쥐)|(남는|남을|여유)\\s*(돈|자금)|여윳돈|돈\\s*(이|은)?\\s*(얼마나?|좀)?\\s*(남(아|을|지|나|냐|는|겠))|(빠지면|나가면|빠지고|떼고|떼면).*남|(맘|마음)\\s*(대로|껏)\\s*쓸|쓸\\s*수\\s*있는\\s*(돈|금액)")
 private val count = cue("몇\\s*(개|건|군데|가지|곳|종류)|갯수|개수|가짓수|건수")
-private val most = cue("(제일|가장|젤|최고로?|최대)\\s*(많이\\s*)?(비싼|비싸|큰|크게|많이\\s*(나가|내|드|빠)|부담|높은|덩어리)")
+private val most = cue("(제일|가장|젤|최고로?|최대)\\s*(돈\\s*(을|이)?\\s*)?(많이\\s*)?(비싼|비싸|큰|크게|많이\\s*(나가|내|드|빠|먹|잡아)|부담|높은|덩어리)")
 private val least = cue("(제일|가장|젤|최저)\\s*(싼|싸|작은|적은|저렴|낮은|적게)")
-private val save = cue("(해지|끊|취소|없애|정리하|안\\s*(쓰|보|내|하)|그만\\s*(두|쓰|보|듣)|남기|줄이|빼)[가-힣]*(면|다면|으면).*(얼마|굳|아끼|아껴|아낄|아낀|절약|세이브|이득|줄어)")
+/** "회사 거만 끊으면?"처럼 묻는 말 없이 끝나도 얼마나 줄어드는지 묻는 말이다. */
+internal const val STOP_IF = "(해지하|끊으|취소하|없애|탈퇴하)면(은|요)?\\s*[?.!]*$"
+private val save = cue("(해지|끊|취소|없애|정리하|안\\s*(쓰|보|내|하)|그만\\s*(두|쓰|보|듣)|남기|줄이|빼)[가-힣]*(면|다면|으면).*(얼마|굳|아끼|아껴|아낄|아낀|절약|세이브|이득|줄어)|$STOP_IF")
 private val due = cue("언제|며칠|몇\\s*일|날짜|결제일|납부일|납입일|월급날|이체일")
-private val rank = cue("(큰|비싼|많은|높은|싼|작은|적은|금액)\\s*(순서|순위|순)|순서대로|순위|랭킹|줄\\s*세")
-private val amount = cue("어느\\s*정도|(드는|들어가는|나가는|내는)\\s*(돈|거|게)|어떻게\\s*(되|돼|됐)|원금|잔금|얼마|얼만|금액|총액|합계|합치|합쳐|합하|더하|더해|총|액수|요금|알려|보여|불러|적어놨|적혀|내역|뭐|뭔|있지|있나|있었")
-private val spent = cue("줬(는|지|더|었|나|어)|썼|쓴|긁(었|은|힌|혔|음)|질렀|지른|꼴아|지출한|지출했|나왔|나갔|나간|냈|시킨|시켰|얼마치|털렸|털린|갖다\\s*(바|줬)|태웠|쏟아|결제\\s*(됐|되었|했|한|된)|빠졌|빠져나갔|샀")
-private val change = cue("보다|비교|대비|(더|덜)\\s*(많이\\s*|적게\\s*)?(썼|쓴|나|냈)|늘었|줄었|차이")
+private val rank = cue("(큰|비싼|많은|높은|싼|작은|적은|금액)\\s*(순서|순위|순)|(큰|비싼|많은|높은|싼|작은)\\s*(거|것|금액|돈)\\s*부터|순서대로|순위|랭킹|줄\\s*세")
+private val amount = cue("어느\\s*정도|(드는|들어가는|나가는|내는)\\s*(돈|거|게)|(어떻게|어케|어찌|우째)\\s*(되|돼|됐|된|됨)|원금|잔금|얼마|얼만|금액|총액|합계|합치|합쳐|합하|더하|더해|총|액수|요금|알려|보여|불러|적어놨|적혀|내역|뭐|뭔|있지|있나|있었")
+private val spent = cue("줬(는|지|더|었|나|어)|썼|쓴|긁(었|은|힌|혔|음)|질렀|지른|꼴아|지출한|지출했|나왔|나갔|나간|냈|시킨|시켰|얼마치|털렸|털린|갖다\\s*(바|줬)|뜯(긴|겼)|태웠|쏟아|결제\\s*(됐|되었|했|한|된)|빠졌|빠져나갔|샀")
+private val change = cue("보다|비교|대비|(더|덜)\\s*(많이\\s*|적게\\s*)?(썼|쓴|나|냈)|늘었|늘어난|늘어났|줄었|줄어든|차이")
 private val checked = cue("(넣었|냈|보냈|들어왔|입금\\s*됐|이체\\s*했|이체\\s*됐|납입\\s*했|부었|빠졌|나갔|확인\\s*했)(나|니|어|냐|던가|는지|을까|지|나요|었나)|안\\s*(넣었|냈|보냈|들어왔|부었)")
 private val mature = cue("찾는\\s*날|찾을\\s*수|타는\\s*날|디데이|d-?day|만기|끝나|풀리|(며칠|얼마나)\\s*남")
 private val interest = cue("이자|금리|이율|수익률|수익")
 // 금액 앞뒤에 오면 기록한 금액을 물은 것이 아닌 말.
-private val otherFigure = cue("지원금|위약금|할인|환급|환불|수수료|연체|한도|포인트|마일리지|부가세|세금|배당|시세|평균|적정|남들|시중|정가|추천|혜택")
+private val otherFigure = cue("지원금|위약금|할인|환급|환불|수수료|연체|한도|포인트|마일리지|부가세|세금|배당|시세|평균|적정|적당|남들|얼마나\\s*(좋|힘들|행복|기쁘|편하|속상|답답|귀찮|아깝|아까)|시중|정가|추천|혜택")
 private val several = cue("(두\\s*개|세\\s*개|둘|셋|모두|전부|다)\\s*(이|다|를|을)?\\s*(합|더|해서)|둘\\s*다|합치면|합쳐서|합하면|더하면")
 private val joined = cue("(까지|도|랑|하고|과|와)\\s*(다\\s*)?(더하|더해|합치|합쳐|합하|합해|포함|넣으|넣고|치면|하면)|추가하면")
 private val following = cue("^\\s*(그\\s*)?(다음|담)\\s*(은|엔|에는|에|꺼|거|것|건|번)")
@@ -67,26 +75,28 @@ private val pointing = cue("^\\s*(그럼|그러면|근데|그런데)?\\s*(그거
 private val logs = cue("(해지|취소|탈퇴)\\s*(한\\s*)?(기록|내역|이력|신청|확인|여부)|중복|두\\s*번\\s*(결제|나가|빠)|감지|(요금|값|가격|금액)\\S*\\s*(\\S+\\s*)?(올랐|올라|오른|인상|비싸졌|내렸|내린|인하)")
 private val stopping = cue("해지|탈퇴|끊|취소")
 /** 앞에 말한 것을 뺀 나머지를 묻는 말. */
-private val without = cue("(\\S+(?:\\s\\S+)?)\\s*(말고|빼고|빼면|제외하고|제외하면|제외한|없으면|없이)")
+private val toPay = cue("나가|나갈|빠지|빠질|빠져|결제|내야|내는|낼|일정|예정")
+internal val without = cue("(\\S+(?:\\s\\S+)?)\\s*(말고|빼고|빼면|제외하고|제외하면|제외한|없으면|없이)")
 private val between = cue("(?:(1[0-2]|[1-9])월\\s*)?([0-9]{1,2})일?\\s*(?:부터|에서|~|-)\\s*(?:(1[0-2]|[1-9])월\\s*)?([0-9]{1,2})일")
+private val partOfMonth = cue("(?:(1[0-2]|[1-9])월|이번\\s*달|다음\\s*달|담\\s*달|(?<![가-힣0-9])월)\\s*(초|중순|말)(?!고|로|하|이야|까지)")
 private val oneLeft = cue("하나만|한\\s*(개|곳)만")
 private val afford = cue("감당|(사도|써도|내도|들어도|해도)\\s*(될|되|괜찮)|여유\\s*(가\\s*)?(될|있)|무리")
 
-private val groups = listOf(
+internal val chargeGroups = listOf(
     "구독" to cue("구독|멤버십"),
     "고정비" to cue("고정비|공과금|고정\\s*지출"),
-    "정기지출" to cue("정기\\s*적?\\s*(으로\\s*)?(결제|지출|나가)|자동\\s*결제|(매달|매월|달마다|다달이|한\\s*달에)\\s*(\\S+\\s*)?(나가|내는|결제|빠지|빠져|드는)"),
+    "정기지출" to cue("정기\\s*적?\\s*(으로\\s*)?(\\S+\\s+)?(결제|지출|나가|빠지|빠져)|자동\\s*(결제|이체)|자동으로\\s*(\\S+\\s+)?(나가|빠지|빠져|결제)|(매달|매월|달마다|다달이|한\\s*달에)\\s*(\\S+\\s+){0,3}(나가|내는|결제|빠지|빠져|드는)"),
 )
 private val planWords = listOf(
-    BankKind.SALARY to cue("월급|급여|봉급"), BankKind.SAVINGS to cue("적금|청약"), BankKind.CMA to cue("cma"),
+    BankKind.SALARY to cue("월급|급여|봉급"), BankKind.SAVINGS to cue("적금|청약|저축(?!\\s*(\\S+\\s+)?(할|하면|하려|가능|여력|은행))"), BankKind.CMA to cue("cma"),
 )
 private val assetWords = listOf(
     AssetKind.DEPOSIT to cue("예금"), AssetKind.LOAN to cue("갚아야\\s*(할|하는|되는|될)|갚을\\s*(돈|거|게)|대출|빚|부채|마통|마이너스\\s*통장"), AssetKind.CASH to cue("현금|통장\\s*잔"),
 )
-private val net = cue("순\\s*자산|총\\s*자산|전\\s*재산|재산|자산")
+private val net = cue("순\\s*자산|총\\s*자산|재산(?!세)|자산")
 private val owned = cue("(모아\\s*(둔|놓은|논)|모은|저축해\\s*둔|가진|가지고\\s*있는|갖고\\s*있는)\\s*(돈|거|것|금액|게)|(대출|빚)\\S*\\s*(말고|빼고|제외)")
 /** 흔히 줄여 부르는 상점. */
-private val nicknames = listOf("스벅" to "스타벅스", "배민" to "배달의민족", "올영" to "올리브영", "(?<!마켓)컬리" to "마켓컬리", "맥날" to "맥도날드", "쿠이(?=츠|\\s|에|$)" to "쿠팡이츠",
+private val nicknames = listOf("(?<![a-z챗])gpt" to "chatgpt", "스벅" to "스타벅스", "배민" to "배달의민족", "올영" to "올리브영", "(?<!마켓)컬리" to "마켓컬리", "맥날" to "맥도날드", "쿠이(?=츠|\\s|에|$)" to "쿠팡이츠",
     "투썸(?!플)" to "투썸플레이스", "파바" to "파리바게뜨", "뚜쥬" to "뚜레쥬르", "써브웨이|서브웨이" to "써브웨이", "세븐(?!일)" to "세븐일레븐", "메가\\s*커피" to "메가MGC커피", "컴포즈(?!커)" to "컴포즈커피", "이디야(?!커)" to "이디야커피")
     .map { (short, name) -> Regex(short) to name.lowercase() }
 
@@ -96,22 +106,25 @@ private fun key(text: String) = IntentModel.compactQuery(text)
 private fun Assistant.plainLabels(text: String) = samples.orEmpty().map { it.label.lowercase() }.filter { it.length >= 2 }.distinct()
     .fold(text) { rest, label -> rest.replace(Regex(Regex.escape(label) + "\\s*(용|계정)?\\s*(꺼|거|것|껀|건|걸)(?![가-힣]*\\s*없)(는|은|만|도|로|를|요)?(?=[\\s?.!,]|$)"), "$label ") }
 
-private fun Assistant.charges(ids: List<String>) = samples.orEmpty().filter { it.id in ids }
-private fun Assistant.group(name: String): About.Charges = About.Charges(samples.orEmpty().filter { name == "정기지출" || it.fixed == (name == "고정비") }.map { it.id }, name, group = true)
+internal fun Assistant.charges(ids: List<String>) = samples.orEmpty().filter { it.id in ids }
+internal fun Assistant.group(name: String): About.Charges = About.Charges(samples.orEmpty().filter { name == "정기지출" || it.fixed == (name == "고정비") }.map { it.id }, name, group = true)
 
-private fun Assistant.focus(topic: Topic?): Focus? = when (topic) {
+internal fun Assistant.focus(topic: Topic?): Focus? = when (topic) {
     is Topic.Looked -> topic.focus
     is Topic.Service -> samples.orEmpty().filter { it.service == topic.id }.takeIf { it.isNotEmpty() }?.let { Focus(About.Charges(it.map { item -> item.id }, topic.label), Ask.AMOUNT) }
     is Topic.Bill -> samples.orEmpty().filter { it.fixed && (it.name == topic.name || it.service == fixedBills[topic.name]) }.takeIf { it.isNotEmpty() }
         ?.let { Focus(About.Charges(it.map { item -> item.id }, topic.name), Ask.AMOUNT) }
     Topic.Fees -> Focus(group("구독"), Ask.AMOUNT)
     Topic.Expenses -> Focus(group("정기지출"), Ask.AMOUNT)
+    // "그거 끊으면 얼마 아껴"는 해지하려던 서비스를 말한다.
+    is Topic.Stopping -> focus(Topic.Service(topic.id))
+    Topic.Assets -> Focus(About.Held(assets.filter { it.amount > 0 }.map { it.name }, NET), Ask.AMOUNT)
     is Topic.Bank -> plans.filter { it.kind == topic.kind.kind }.takeIf { it.isNotEmpty() }?.let { Focus(About.Plans(it.map { plan -> plan.id }, topic.label), Ask.AMOUNT) }
     else -> null
 }
 
 /** 한 서비스나 고정비를 모두 가리키면 원래 주제로 둔다. "해지 방법은?"처럼 그 주제에서만 잇는 말이 있다. */
-private fun Assistant.topic(focus: Focus): Topic {
+internal fun Assistant.topic(focus: Focus): Topic {
     val about = focus.about
     if (about is About.Charges) {
         val items = charges(about.ids)
@@ -129,13 +142,28 @@ private fun Assistant.topic(focus: Focus): Topic {
     return Topic.Looked(focus)
 }
 
+/** 줄임말과 계정 이름을 화면 이름으로 바꾼 말. */
+internal fun Assistant.plainly(asked: String) =
+    nicknames.fold(plainLabels(mended(everyday(asked).lowercase().replace("\n", " ").replace(newYear, "내년 1월 ").replace(countOf, "$1개").replace(income, "월급 ").replace(Regex("다다음\\s*달"), "${now.plusMonths(2).monthValue}월")))) { text, (short, name) -> short.replace(text, name) }
+
+/** 결제 알림으로 답할 수 있는 달. 이번 달은 false, 지난달은 true이고 그 밖의 기간이면 null이다. */
+internal fun Assistant.timeOf(text: String): Boolean? {
+    val month = monthNumber.find(text)?.let { it.groupValues[1].toInt() }
+    val before = now.minusMonths(1).monthValue
+    return if (strayTime.containsMatchIn(text) || nextMonth.containsMatchIn(text) || month != null && month != now.monthValue && month != before) null else lastMonth.containsMatchIn(text) || month == before
+}
+
+/** 지금 기록으로 답할 수 있는 말인지. 지난 기간의 개수나 이름은 남아 있지 않다. */
+internal fun Assistant.timeKnown(text: String) = timeOf(text) == false && !past.containsMatchIn(text)
+private val past = cue("예전|옛날|[0-9]+\\s*(년|달|개월)\\s*전")
+
 /**
  * 물은 말을 대상, 알고 싶은 것, 기간으로 나눠 읽고 기록에서 계산한다. 대상이나 물은 것을 모르면 null이다.
  * 답의 제목에 무엇을 계산했는지 적어 잘못 읽었을 때 알아볼 수 있게 한다.
  */
 internal fun Assistant.look(asked: String, previous: Topic?): ConversationReply? {
     val mine = samples ?: return null
-    val said = nicknames.fold(plainLabels(mended(everyday(asked).lowercase().replace("\n", " ").replace(newYear, "내년 1월 ")))) { text, (short, name) -> short.replace(text, name) }
+    val said = plainly(asked)
     val figures = said.money()
     paidOff(said)?.let { return it }
     if (figures.isNotEmpty()) return figures.singleOrNull()?.let { supposed(said, it) }
@@ -146,11 +174,13 @@ internal fun Assistant.look(asked: String, previous: Topic?): ConversationReply?
     // "오늘 확인할 구독은?"은 결제일이 아니라 해지한 뒤 확인하기로 한 기록을 묻는다.
     if (Regex("확인\\s*(할|해야)").containsMatchIn(text)) return null
     paidOn(text)?.let { return it }
+    if (!spent.containsMatchIn(text) && toPay.containsMatchIn(text)) weekend(text)?.let { (label, from, to) ->
+        return if (stranger(text) != null) null else agenda(label, from, to, null) }
     val week = if (spent.containsMatchIn(text)) null else thisWeek.find(text) ?: nextWeek.find(text)
     if (outsideTopic.containsMatchIn(text) || week == null && strayTime.containsMatchIn(text) || logs.containsMatchIn(text)) return null
     val before = focus(previous)
     except(text, before)?.let { return it }
-    between.find(text)?.takeIf { !spent.containsMatchIn(text) && Regex("나가|나갈|빠지|빠질|빠져|결제|내야|내는|낼|일정|예정").containsMatchIn(text) }?.let { found ->
+    between.find(text)?.takeIf { !spent.containsMatchIn(text) && toPay.containsMatchIn(text) }?.let { found ->
         val (m1, d1, m2, d2) = found.destructured
         val first = m1.toIntOrNull() ?: now.monthValue
         val start = YearMonth.of(if (first < now.monthValue) now.year + 1 else now.year, first)
@@ -162,13 +192,32 @@ internal fun Assistant.look(asked: String, previous: Topic?): ConversationReply?
         return if (to < from) null else agenda("그동안", from, to, null)
     }
 
+    // "이번 달 말까지 더 나갈 돈"은 오늘부터 센다.
+    if (Regex("(이번\\s*달|이달)?\\s*말일?\\s*까지").containsMatchIn(text) && !nextMonth.containsMatchIn(text) && !monthNumber.containsMatchIn(text) && !spent.containsMatchIn(text) &&
+        toPay.containsMatchIn(text) && subject(text, null)?.all { it is About.Charges && it.group } == true && stranger(text) == null)
+        return agenda("이번 달 말까지", now, YearMonth.from(now).let { it.atDay(it.lengthOfMonth()) }, null)
+    partOfMonth.find(text)?.takeIf { !spent.containsMatchIn(text) && toPay.containsMatchIn(text) }?.let { found ->
+        val (number, part) = found.destructured
+        val month = when {
+            number.isNotEmpty() -> YearMonth.of(if (number.toInt() < now.monthValue) now.year + 1 else now.year, number.toInt())
+            // "월초"가 벌써 지났으면 다음 달을 말한 것이다.
+            thisMonth.containsMatchIn(found.value) || found.value.startsWith("월") && (part == "말" || now.dayOfMonth <= if (part == "초") 10 else 20) -> YearMonth.from(now)
+            else -> YearMonth.from(now).plusMonths(1)
+        }
+        val (from, to) = when (part) { "초" -> 1 to 10; "중순" -> 11 to 20; else -> 21 to month.lengthOfMonth() }
+        return if (stranger(text.replaceRange(found.range, " ")) != null) null else agenda("${month.monthValue}월 $part", month.atDay(from), month.atDay(to), null)
+    }
     if (left.containsMatchIn(text) && !otherFigure.containsMatchIn(text)) return remainder(text)
+    // "이번 달 얼마 남아"는 무엇이 남는지 말하지 않아도 월급에서 남는 돈이다. "얼마 남았어"는 목표나 대출일 수 있어 다르다.
+    if (remains.containsMatchIn(text) && previous == null && !otherFigure.containsMatchIn(text) && subject(text, null)?.isEmpty() == true && stranger(text) == null) return canonical(PLAN_QUESTION)
+    // "거기서 정기지출 빼면?"은 앞에서 말한 월급에서 뺀다.
+    if ((before?.about as? About.Plans)?.ids?.all { id -> plans.any { it.id == id && it.kind == BankKind.SALARY } } == true && Regex("빼면|빼고|제하면").containsMatchIn(text) && chargeGroups.any { it.second.containsMatchIn(text) }) return remainder(text)
 
     val back = lastMonth.containsMatchIn(text)
     val current = thisMonth.containsMatchIn(text)
     val numbered = monthNumber.findAll(text).map { it.groupValues[1].toInt() }.toList()
     val soon = nextMonth.containsMatchIn(text)
-    val twoMonths = !span.containsMatchIn(text) && (numbered.size == 2 && numbered.toSet() == setOf(now.monthValue, now.minusMonths(1).monthValue) || back && current || Regex("(?<!열)두\\s*달|(?<![0-9])2\\s*달").containsMatchIn(text) && numbered.isEmpty()) && Regex("더하|더해|둘\\s*다|다\\s|합|총").containsMatchIn(text)
+    val twoMonths = !span.containsMatchIn(text) && (numbered.size == 2 && numbered.toSet() == setOf(now.monthValue, now.minusMonths(1).monthValue) || back && current || Regex("(?<!열)두\\s*달|(?<![0-9])2\\s*달").containsMatchIn(text) && numbered.isEmpty()) && Regex("더하|더해|둘\\s*다|다\\s|합|총|각각|씩|따로").containsMatchIn(text)
     if (numbered.size > 1 && !twoMonths) return null
     val past = spent.containsMatchIn(text)
     val month = YearMonth.from(now)
@@ -187,7 +236,15 @@ internal fun Assistant.look(asked: String, previous: Topic?): ConversationReply?
     val day = dayNumber.find(text)?.groupValues?.get(1)?.toInt()?.takeIf { it in 1..31 }
     val near = nearDay.find(text)?.value
 
+    // 적어 둔 결제가 없으면 구독이나 정기지출을 무엇으로 물었든 적은 것이 없다고 답한다.
+    if (mine.isEmpty() && asksFigure.containsMatchIn(text) && chargeGroups.any { it.second.containsMatchIn(text) } && stranger(text) == null && dictation.servicesIn(text).isEmpty() && timeOf(text) == false)
+        return canonical("이번 달 정기지출 얼마야?")?.unread()
     var about = subject(text, before) ?: return null
+    if (lately.containsMatchIn(text)) about.ifEmpty { listOf(before?.about ?: About.Spent) }.singleOrNull()?.let { item ->
+        if (!asksFigure.containsMatchIn(text) && !spent.containsMatchIn(text)) return null
+        if (stranger(text, about) == null) latest(item)?.let { return it }
+    }
+    if (about.isEmpty() && week == null && "만기" in text && before?.about !is About.Held) return canonical(MATURITY_QUESTION)?.unread()
     if (about.isEmpty() && week != null && "만기" in text) about = listOf(About.Held(assets.filter { it.amount > 0 && it.kind.matures }.map { it.name }, ""))
     val wanted = when {
         save.containsMatchIn(text) && about.none { it is About.Held || it is About.Plans } -> Ask.SAVE
@@ -211,9 +268,9 @@ internal fun Assistant.look(asked: String, previous: Topic?): ConversationReply?
         return forMonths(about.singleOrNull() ?: before?.about ?: return null, months)
     }
     // "해지 방법 알려줘"의 "알려줘"를 보고 금액을 답하지 않는다.
-    if (stopping.containsMatchIn(text) && wanted != Ask.SAVE && wanted != Ask.YEAR) return null
-    // "새봄요가 구독료"처럼 등록하지 않은 이름이 앞에 있으면 구독 전체를 물은 것이 아니다.
-    val known = strayWords(text, about).isEmpty() && (about.none { it is About.Charges && it.group } || missing(asked) == null)
+    if (stopping.containsMatchIn(text) && wanted != Ask.SAVE && wanted != Ask.YEAR && !((wanted == Ask.MOST || wanted == Ask.LEAST) && !Regex("방법|어떻|어케|어디").containsMatchIn(text))) return null
+    // 금액이나 날짜를 물었으면 그 자리에 모르는 이름이 있을 때만 막는다. "뭐 있어"처럼 막연한 말은 모르는 낱말이 뜻을 바꾼다.
+    val known = !otherFigure.containsMatchIn(text) && if (asksFigure.containsMatchIn(text)) stranger(text, about) == null else strayWords(text, about).isEmpty()
 
     if (week != null && !mature.containsMatchIn(text)) {
         val items = about.filterIsInstance<About.Charges>()
@@ -239,19 +296,22 @@ internal fun Assistant.look(asked: String, previous: Topic?): ConversationReply?
     var ask = wanted ?: Ask.SPENT.takeIf { about.singleOrNull() is About.Shop }
     if (twoMonths) {
         val target = (about.singleOrNull() ?: before?.about) ?: return null
-        return if (known) bothMonths(target) else null
+        return if (known) bothMonths(target, Regex("각각|씩|따로").containsMatchIn(text)) else null
     }
     // "지난달에 제일 많이 쓴 곳", "지출 큰 순서로"는 어디에 썼는지를 묻는 말이다.
     if (about.isEmpty() && (rank.containsMatchIn(text) && Regex("지출|소비|쓴|썼").containsMatchIn(text) || Regex("(제일|가장|젤)\\s*(많이\\s*)?(돈\\s*)?(많이\\s*)?(쓴|썼)|많이\\s*(쓴|썼).{0,4}(곳|데|가게)").containsMatchIn(text)))
         return if (!known) null else if (last) topLastMonth() else canonical(TOP_QUESTION)
     // 이자는 적어 두지 않는다. 적금이나 대출의 금액을 이자처럼 답하지 않는다.
-    if (interest.containsMatchIn(text) && about.any { it !is About.Held }) return null
+    if (interest.containsMatchIn(text) && about.any { it !is About.Held }) return if (about.any { it !is About.Plans }) null
+        else ConversationReply(Reply("이자는 계산하지 않아요", "적어 둔 일정에는 금리가 없어요. 받을 이자는 금융사 앱에서 확인해 주세요.", AssistantLink.BankPlans), null)
     if (about.isEmpty()) {
         // 앞에서 물은 것을 이어 묻는 말. 모르는 말이 섞였으면 잇지 않는다.
+        if (usage.containsMatchIn(text)) return null
         if (before != null && following.containsMatchIn(text) && before.about is About.Next) return next(before.about.skip + 1)
-        if (Regex("(다음(에|번에)?|담(에|번에)?|제일\\s*(가까운|먼저)|가장\\s*(가까운|먼저))\\s*(카드\\s*)?(결제|나갈|나가는|빠지는|빠질|긁힐|긁히는)").containsMatchIn(text) && Regex("뭐|뭔|무슨|어디|누구").containsMatchIn(text) && known) return next(0)
+        if (Regex("(다음(에|번에)?|담(에|번에)?|(제일|가장|젤)\\s*(가까운|먼저|빨리))\\s*(카드\\s*)?(결제|나갈|나가는|빠지는|빠질|긁힐|긁히는)").containsMatchIn(text) && Regex("뭐|뭔|무슨|어디|누구|며칠\\s*(이나\\s*)?남").containsMatchIn(text) && known) return next(0)
         if (before == null || !known || key(text).length > 24) return if (ask == Ask.SPENT && everything(text) && !due.containsMatchIn(text) && Regex("얼마|전부|다\\s|총").containsMatchIn(text)) canonical(
-            if (last) "지난달 얼마 썼어?" else "이번 달 지출 분류별로 보여줘") else null
+            if (last) "지난달 얼마 썼어?" else "이번 달 지출 분류별로 보여줘")?.let { if (access == DetectionAccess.NONE) it else it.copy(topic = Topic.Looked(Focus(About.Spent, Ask.SPENT, last))) } else null
+        if (before.about is About.Spent && change.containsMatchIn(text)) return canonical(COMPARE_QUESTION)
         val whole = Regex("지출|소비|돈|정기|카드").containsMatchIn(text)
         if (whole && before.about !is About.Spent) return null
         val self = !pointing.containsMatchIn(text)
@@ -303,14 +363,30 @@ internal fun Assistant.look(asked: String, previous: Topic?): ConversationReply?
     return ConversationReply(reply, topic(focus))
 }
 
+/** "이번 주말"의 토요일과 일요일. 지난 주말은 앞으로 나갈 결제가 아니다. */
+internal fun Assistant.weekend(text: String): Triple<String, LocalDate, LocalDate>? {
+    val found = Regex("(이번|요번|다음|담|지난|저번)?\\s*주말(?!마다)").find(text)?.takeIf { it.groupValues[1] !in setOf("지난", "저번") } ?: return null
+    val next = found.groupValues[1] in setOf("다음", "담")
+    // 1970년 1월 1일은 목요일이다.
+    val sunday = now.plusDays(6 - (now.toEpochDay() + 3).mod(7L) + if (next) 7 else 0)
+    return Triple(if (next) "다음 주말" else "이번 주말", maxOf(sunday.minusDays(1), now), sunday)
+}
+
+/** "몇 개인지"의 "개인"은 계정 이름이 아니다. */
+/** 들어오는 돈으로 적어 두는 것은 월급뿐이다. "돈 언제 들어와?"는 월급날을 묻는 말이다. */
+private val income = Regex("(?<![가-힣])돈\\s*(이|은)?\\s*(?=((언제|며칠|몇\\s*일)(에|날)?\\s*)?들어(오|와|올))|(?<![가-힣])입금일\\s*(이|은)?\\s*")
+private val countOf = Regex("((?:몇|두|세|네|[0-9]+)\\s*)개인(?=지|가|데|거|걸|진|\\s|$)")
 private val newYear = Regex("새해(에|엔|에는|의)?\\s*")
+
+private val wholeMonth = Regex("^[0-9]+월 정기지출 예정")
 
 /** 정확히 읽은 물음에 이어 "이번 달은?", "얼마짜리야"라고 물을 수 있게 무엇을 답했는지 남긴다. */
 internal fun Assistant.trace(question: String, reply: Reply): Topic? {
     val text = everyday(question).lowercase()
     if (!reply.understood) return null
     if (Regex("(다음|담)(에|번에)?\\s*(결제|나갈|나가는|빠지는|빠질)").containsMatchIn(text) && samples.orEmpty().isNotEmpty()) return Topic.Looked(Focus(About.Next(0), Ask.WHEN))
-    if (reply.link == AssistantLink.Compare && everything(text.replace(Regex("분류별로|종류별로|어디에|가장|제일|많이"), " "))) return Topic.Looked(Focus(About.Spent, Ask.SPENT, lastMonth.containsMatchIn(text)))
+    if (reply.link == AssistantLink.Monthly && wholeMonth.containsMatchIn(reply.title)) return Topic.Expenses
+    if (reply.link == AssistantLink.Compare && everything(text)) return Topic.Looked(Focus(About.Spent, Ask.SPENT, lastMonth.containsMatchIn(text)))
     return null
 }
 
@@ -318,15 +394,18 @@ internal fun Assistant.trace(question: String, reply: Reply): Topic? {
 private fun Assistant.except(text: String, before: Focus?): ConversationReply? {
     if (Regex("월급|급여|봉급").containsMatchIn(text)) return null
     val cut = without.find(text) ?: return null
-    val gone = subject(cut.groupValues[1], null)?.takeIf { it.isNotEmpty() && it.all { about -> about is About.Charges && !about.group } } ?: return null
+    // "제일 비싼 거 빼면?"은 앞에서 말한 묶음에서 가장 큰 하나를 뺀다.
+    val pick = if (most.containsMatchIn(text)) Ask.MOST else if (least.containsMatchIn(text)) Ask.LEAST else null
+    val gone = if (pick != null) (subject(text, null)?.singleOrNull() ?: before?.about).let { it as? About.Charges }?.takeIf { it.group }?.let { extreme(it, pick) }?.takeIf { it.isNotEmpty() }?.map { About.Charges(listOf(it.id), it.title) } ?: return null
+        else subject(cut.groupValues[1], null)?.takeIf { it.isNotEmpty() && it.all { about -> about is About.Charges && !about.group } } ?: return null
     val ids = gone.flatMap { (it as About.Charges).ids }.toSet()
-    val rest = text.replaceRange(cut.range, " ")
+    val rest = text.replaceRange(cut.range, " ").let { if (pick == null) it else it.replace(Regex("제일|가장|젤"), " ") }
     if (strayWords(rest, gone).isNotEmpty()) return null
-    val base = subject(rest, null)?.singleOrNull() as? About.Charges ?: before?.about as? About.Charges ?: return null
+    val base = subject(rest, null)?.singleOrNull() as? About.Charges ?: before?.about as? About.Charges ?: group("정기지출").takeIf { Regex("나머지|다\\s|전부|모두|총|합").containsMatchIn(rest) } ?: return null
     if (subject(rest, null)?.isNotEmpty() == true && !base.group) return null
     val whole = charges(base.ids).filterNot { it.included }
     val kept = whole.filterNot { it.id in ids }
-    if (kept.isEmpty() || !amount.containsMatchIn(rest)) return null
+    if (kept.isEmpty() || !amount.containsMatchIn(rest) && !text.trimEnd(' ', '?', '.', '!').endsWith(cut.groupValues[2])) return null
     val name = gone.joinToString(", ") { it.title }
     if (kept.size == whole.size && base.group) return canonical(if (base.title == "정기지출") "이번 달 정기지출 얼마야?" else "이번 달 ${if (base.title == "구독") "구독료" else "고정비"} 얼마야?")
     val monthly = kept.all { it.every == 1 }
@@ -393,6 +472,17 @@ private fun Assistant.paidOn(text: String): ConversationReply? {
         items.take(8).joinToString("\n") { "${shopBrand(it.displayMerchant)} · ${it.currency.format(it.amount)}" } + more(items.size, 8) + "\n$RECEIPTS", AssistantLink.Compare, usesDetection = true), null)
 }
 
+/** "넷플 저번에 얼마 냈더라". 지난달이 아니라 가장 최근 결제를 묻는 말이다. 알림이 없으면 null이고 이번 달 답이 맡는다. */
+private fun Assistant.latest(about: About): ConversationReply? {
+    val each = if (about is About.Charges && about.group) charges(about.ids).mapNotNull { receiptsOf(About.Charges(listOf(it.id), it.title)) } else listOf(receiptsOf(about) ?: return null)
+    val match = { payment: Payment -> each.any { it(payment) } }
+    notReady()?.let { return ConversationReply(it, null) }
+    val paid = PaymentDetector.settled(receipts).filter(match).maxByOrNull { it.day } ?: return null
+    val name = if (each.size > 1 || about == About.Spent) shopBrand(paid.displayMerchant) else about.title
+    return ConversationReply(Reply("$name${topicMark(name)} ${shortDate(LocalDate.ofEpochDay(paid.day), now)}에 ${paid.currency.format(paid.amount)} 결제됐어요",
+        "저장한 결제 알림 가운데 가장 최근이에요. 실제 청구액은 명세서에서 확인해 주세요.", AssistantLink.Compare, usesDetection = true), topic(Focus(about, Ask.SPENT)))
+}
+
 private fun Assistant.topLastMonth(): ConversationReply? {
     notReady()?.let { return ConversationReply(it, null) }
     val report = SpendingReport(receipts, samples.orEmpty(), now)
@@ -405,26 +495,23 @@ private fun Assistant.topLastMonth(): ConversationReply? {
 }
 
 /** "11월 12월 더하면". 지난달과 이번 달에 저장한 결제 알림을 더한다. */
-private fun Assistant.bothMonths(about: About): ConversationReply? {
-    val first = (about as? About.Charges)?.let { charges(it.ids).firstOrNull() }
-    val match: (io.github.xkg4real.leap.automation.Payment) -> Boolean = when {
-        about is About.Shop -> { payment -> payment.merchantId == "shop" && shopBrand(payment.displayMerchant) == about.title }
-        about is About.Spent -> { _ -> true }
-        first != null && !about.group && first.service != CUSTOM_SERVICE -> { payment -> payment.merchantId == first.service }
-        else -> return null
-    }
+private fun Assistant.bothMonths(about: About, apart: Boolean): ConversationReply? {
+    val match = receiptsOf(about) ?: return null
     notReady()?.let { return ConversationReply(it, null) }
     val report = SpendingReport(receipts, samples.orEmpty(), now)
     val parts = listOf(report.previous.where(match), report.current.where(match))
     if (parts.all { it.count == 0 }) return ConversationReply(Reply("${about.title} 결제 알림이 없어요", "이번 달과 지난달에 저장된 알림이 없어요. $RECEIPTS", AssistantLink.Compare), null)
     val total = parts.flatMap { it.places() }.sumByCurrency({ it.currency }, { it.amount }).text()
-    return ConversationReply(Reply("${about.title} 두 달 합계 $total", parts.joinToString("\n") { "${it.from.monthValue}월 ${it.sums.text()}(${it.count}건)" } + "\n$RECEIPTS", AssistantLink.Compare),
+    return ConversationReply(Reply(if (apart) "${about.title} 지난달 ${parts[0].sums.text()}, 이번 달 ${parts[1].sums.text()}" else "${about.title} 두 달 합계 $total", parts.joinToString("\n") { "${it.from.monthValue}월 ${it.sums.text()}(${it.count}건)" } + "\n$RECEIPTS", AssistantLink.Compare),
         Topic.Looked(Focus(about, Ask.SPENT)))
 }
 
 /** 이미 정확하게 답하는 질문으로 바꿔 답한다. */
 private fun Assistant.canonical(question: String): ConversationReply? = respond(question, null, reading = true)
     .takeIf { it.reply.understood }?.let { it.copy(reply = it.reply.copy(readAs = question)) }
+
+/** 뜻이 하나뿐이라 어떻게 읽었는지 보여 주지 않아도 되는 답. */
+private fun ConversationReply.unread() = copy(reply = reply.copy(readAs = null))
 
 /** 물은 말 그대로면 어떻게 읽었는지 다시 보여 줄 것이 없다. */
 internal fun ConversationReply.unlessSame(asked: String) =
@@ -433,33 +520,146 @@ internal fun ConversationReply.unlessSame(asked: String) =
 /** 이름이 될 수 있는데 기록에 없는 낱말. 하나라도 있으면 그것을 물었을 수 있다. */
 private fun Assistant.strayWords(text: String, about: List<About>): List<String> {
     if (otherFigure.containsMatchIn(text)) return listOf("?")
-    val names = samples.orEmpty().flatMap { listOf(it.name, it.label) } + plans.map { it.label } + assets.map { it.name } + about.filterNot { it is About.Charges && it.group }.map { it.title } +
-        IntentModel.serviceAliases.values.flatten() + fixedBills.keys
     var rest = " $text "
-    for (name in names.filter { it.length >= 2 }.map { it.lowercase() }.distinct().sortedByDescending { it.length }) rest = rest.replace(name, " ")
+    for (name in spokenNames(about)) rest = rest.replace(name, " ")
     for (pattern in cues) rest = pattern.replace(rest, " ")
     // 등록된 상점을 물었으면 무엇을 샀는지는 답을 바꾸지 않는다.
-    if (about.any { it is About.Shop }) rest = rest.replace(Regex("(커피|음료|간식|물건|배달|밥|책|장|빵|옷)\\s*(값|비)?(으로|로|을|를|은|는)?|(사|먹|마)\\s*(마신|먹은|신|온|산)"), " ")
+    if (about.any { it is About.Shop }) rest = purchase.replace(rest, " ")
     return rest.split(Regex("[^\\p{L}\\p{Nd}]+")).filter { it.length >= 2 && strange(it) && !harmless.containsMatchIn(it) }
 }
 
+/** 답할 수 있는 이름. 긴 것부터 지워야 "헬스장 PT"의 "헬스장"만 지우지 않는다. */
+private fun Assistant.spokenNames(about: List<About>, services: Collection<String> = IntentModel.serviceAliases.keys) = (samples.orEmpty().flatMap { listOf(it.name, it.label) } + plans.map { it.label } + assets.map { it.name } +
+    about.filterNot { it is About.Charges && it.group }.map { it.title } + goals.map { it.title } + services.flatMap { IntentModel.serviceAliases[it].orEmpty() } + fixedBills.keys)
+    .filter { it.length >= 2 }.map { it.lowercase() }.distinct().sortedByDescending { it.length }
+private val purchase = Regex("(커피|음료|간식|물건|배달|밥|책|장|빵|옷)\\s*(값|비)?(으로|로|을|를|은|는)?|(사|먹|마)\\s*(마신|먹은|신|온|산)")
+
+/** 문장에서 낱말이 하는 일. 모르는 낱말([ODD])이 어디에 놓였는지 보고 답을 막을지 정한다. */
+private enum class Role { NAME, ASK, MONEY, ODD, PLAIN }
+private class Word(val text: String, val role: Role)
+
+private val asksFigure = cue("얼마|얼만|언제|며칠|몇\\s*일|금액|총액|총합|합계|요금|가격|비용|결제일|날짜|썼|쓴|긁|냈|나갔|나간|들어간|결제\\s*(됐|되었|했)")
+private val saving = cue("줄이|줄일|줄여|아끼|아낄|아껴|절약|낮추|낮출")
+private val askWord = cue("^(얼마|얼만|언제|며칠|몇|뭐|뭔|뭘|나가|나갈|나갔|나간|빠지|빠져|빠질|썼|쓴|긁|냈|내야|낼|샀|총|합쳐|합치|다$|다(해|합|더|하면|해서)|올랐|오른|늘었|늘어|줄었|줄어|줄이|줄일|줄여|아끼|아낄|아껴|절약|낮추|낮출|더|덜|비교)")
+private val moneyWord = cue("^(여유|여윳|전재산|순자산|총자산|이자|원금|금리|구독|멤버십|이용|사용|생활비|고정비|공과금|정기|자동(?!차)|월급|급여|봉급|적금|예금|청약|대출|자산|재산(?!세)|목표|요금|가격|금액|비용|값|총액|결제|납부|돈)")
+private val placed = cue("(에서|에다가?|한테|에게|에)$")
+/** "가진 돈", "시킨 거"처럼 앞의 말이 꾸미는 말임을 알려 주는 이름 자리. */
+private val thing = cue("^(거|것|건|게|걸|데|곳|돈|날|금액|만큼|채|서비스|앱|항목|가게|상점|업체|일정|카드|통장|종류|내역|목록|중|때|동안|적)")
+/** 이름이 아닌 말. 부사와 세는 말, 마음을 나타내는 말은 갈래가 정해져 있어 모두 적는다. */
+private val adverb = cue("^(월?(말|초|중순)일?(까지|에|엔|쯤|부터|에는)|(그때|이때|그날|여기|거기|저기|실제|진심|솔직히|대강|얼추|얼핏|실컷|왕창|펑펑|잔뜩|한번|여태껏|도합|통산|매번|어차피|내내|통째|만일|만약|가령|설마|겨우|고작|무려|순수|탈탈|날마다|꼭|굳이|괜히|일일이|낱낱이|따로|한꺼번|골고루|애초|당최|도통|통|그다지|그닥|이리|대관절|막상|정작|오히려|차라리|" +
+    "역시|과연|아마|어쩌면|글쎄|저기요|여보세요|느낌|기분|생각|걱정|고민|마음|정신|때문|덕분|대신|이상|미만|수준|사이|경우|상황|입장|버릇|습관|대략적|개인적|전체적|평소|보통|원래|갑자기|천천히|당분간)(은|는|이|가|을|를|에|로|으로|적으로|히|하게|인)?|" +
+    "(한|두|세|네|다섯|여섯|일곱|여덟|몇몇|여러)\\s*(개|건|번|가지|달|군데|곳|명|대)\\S?|[0-9,.]+(원|만|천|년|월|일|번|건|개|주|달|시|분|퍼센트|프로|배)\\S{0,3}|(하|되|치|지|빼|끊|넣|내|나|오르|사|가|보|합|쓰|주|두|살|알)면|ㅋ+|ㅎ+|ㅠ+|ㅜ+)$")
+private val feeName = cue("[가-힣]{2,}(비용|비|료|값|세|요금)$")
+// "파악한 구독"의 "파악한"처럼 뒤의 말을 꾸미는 말은 이름이 아니다.
+private val describing = cue("(?<![신유대])한$|(된|던|는|은|둔|쓴|할|될|있을|스러운|로운)$|(해|어|아|여|써|가져)(본|온|준)$|(들어|빠져|나|돌아)(간|온)$|^(산|간|본|온|든|준|볼|쓸|줄|갈|올)$")
+private val listener = cue("^(너|네|니)가$|^(넌|너는|너)$")
+private val filled = cue("(어|아|여|해|요|까|나|지|죠|네|냐|니|야|함|게|고|서|면|데|히|다|던|라|럼|려|며|음|도|은|는|이|가|을|를|로|만)$")
+private val tail = cue("(이랑|하고|한테|에게|에서|에다가?|에는|에도|으로|은|는|이|가|을|를|도|에|랑|로|의|만)$")
+/** 이름이 아니어도 적어 두지 않으면 금액을 알 수 없는 지출. */
+private val category = cue("^(월세|전세|할부|꽃|약|빵|떡|쌀|기름|주유|용돈|택시|버스|지하철|커피|배달|간식|술|옷|책|밥|세금|병원|약국|내과|외과|치과|안과|피부과|한의원|마트|시장|편의점|학원|미용실|식당|카페|백화점|문구|회비|물가|집값|[가-힣]{2,3}페이|주차|축의금|선물|여행|교통|식비|회식)(값|비)?$")
+/** "강아지"나 "타이어"처럼 말끝과 모양이 같은 이름. */
+private val nounEnd = cue("[가-힣](이어|헤어|케어|웨어|에어|장고|창고|광고|아지|습지|벽지|잡지|편지|휴지)$")
+/** "정수기는 얼마"의 "정수기는". 말끝만 보면 "사용하는"과 같은 모양이라 따로 본다. */
+private val topical = cue("[가-힣]{2,}(은|는)")
+private val verbal = cue("(하|되|있|없|나가|나오|오르|모르|빠지|걸리|올리|버리|들어가|들어오|해주|어주)는$|[좋같많적짧높낮]은$")
+private val glued = cue("(?<=[가-힣a-z0-9])(?=얼마|얼만|언제|며칠|몇개|몇건|몇번|몇가지|결제일|줄이|줄일|줄여|아끼|비교|늘었|줄었|쓴\\s*돈|쓴\\s*거|구독료)")
+private const val KNOWN = '●'
+
+private fun bare(word: String) = word.replace(tail, "").ifEmpty { word }
+/** 대상을 바꾸지 않는 말. 한 글자로 시작하는 말은 "제주"나 "두부"일 수 있어 뒤가 조사나 어미일 때만 그렇게 본다. */
+private fun filler(word: String) = harmless.find(word)?.let { it.value.length >= 2 || bare(word.replace(placed, "")).let { base -> base.length <= 1 || filled.containsMatchIn(base) } } == true
+
+private fun Assistant.words(text: String, about: List<About>): List<Word> {
+    // "과일은얼마나나갔더라"처럼 붙여 쓴 말은 묻는 말 앞에서 나눈다.
+    var rest = " ${glued.replace(text, " ")} "
+    for (name in spokenNames(about, dictation.servicesIn(text))) rest = rest.replace(name, KNOWN.toString())
+    // "쿠팡이츠"는 "쿠팡"이 아니다.
+    for (name in shopNames()) rest = shopWord(name).replace(rest, "$KNOWN ")
+    for (pattern in whens) rest = pattern.replace(rest, " ")
+    val shop = about.any { it is About.Shop }
+    if (shop) rest = purchase.replace(rest, " ")
+    val words = rest.split(Regex("[^\\p{L}\\p{Nd}$KNOWN]+")).filter { it.isNotEmpty() }
+    return words.mapIndexed { at, word -> Word(word, when {
+        KNOWN in word -> Role.NAME
+        IntentModel.hidesName(word) && !Regex("^[있없]").containsMatchIn(words.getOrNull(at + 1).orEmpty()) -> Role.ODD
+        askWord.containsMatchIn(word) -> Role.ASK
+        moneyWord.containsMatchIn(word) || (planWords + assetWords).any { it.second.containsMatchIn(word) } -> Role.MONEY
+        // "너가 파아관 구독"처럼 듣는 이가 한 일을 적은 말은 오타가 나도 이름이 아니다. 꾸미는 말은 대개 ㄴ이나 ㄹ 받침으로 끝난다.
+        listener.containsMatchIn(words.getOrNull(at - 1).orEmpty()) && word.last() in '가'..'힣' && (word.last().code - 0xAC00) % 28 in setOf(4, 8) -> Role.PLAIN
+        (category.matches(word) || category.matches(bare(word))) && !shop || (strange(word) || nounEnd.containsMatchIn(bare(word)) || plainWord(bare(word)) && IntentModel.onlyLetters(bare(word)) || topical.matches(word) && !verbal.containsMatchIn(word) && strange(bare(word))) && !filler(word) && !adverb.matches(word) -> Role.ODD
+        else -> Role.PLAIN
+    }) }
+}
+
+/** [at]의 말이 뒤의 이름을 꾸미는지. "지른 금액"의 "지른"은 이름이 아니지만 "와인 얼마"의 "와인"은 이름이다. */
+private fun List<Word>.describes(at: Int): Boolean {
+    val word = this[at].text
+    val next = getOrNull(at + 1) ?: return false
+    if (thing.containsMatchIn(next.text)) return word.last().let { it in '가'..'힣' && (it.code - 0xAC00) % 28 in setOf(4, 8) } && !category.matches(word)
+    return next.role != Role.ASK && next.role != Role.PLAIN && describing.containsMatchIn(word.replace(Regex("(은|는)$"), ""))
+}
+
+/** [at]의 모르는 낱말을 두고 바로 [ask]를 물었는지. 사이에 뜻을 바꾸지 않는 말이 있어도 된다. */
+private fun List<Word>.asks(at: Int, ask: (Word) -> Boolean = { it.role == Role.ASK }) = !describes(at) &&
+    drop(at + 1).take(3).firstOrNull { it.role != Role.PLAIN }?.let(ask) == true
+
+/**
+ * 금액이나 날짜를 물은 자리에 놓인, 기록에 없는 이름. 전체 금액이나 다른 항목의 금액으로 잘못 답하지 않게 막는 유일한 낱말이다.
+ * 다른 자리의 모르는 낱말은 답을 바꾸지 않으므로 그대로 두고 답한다.
+ */
+internal fun Assistant.stranger(text: String, about: List<About> = emptyList()): String? {
+    if (listOf(asksFigure, change, saving).none { it.containsMatchIn(text) }) return null
+    val words = words(text, about)
+    val at = words.indices.firstOrNull { at ->
+        val word = words[at].text
+        val money = words.getOrNull(at + 1)?.role == Role.MONEY
+        words[at].role == Role.ODD && (words.asks(at) || money && !words.describes(at) || placed.containsMatchIn(word) || feeName.containsMatchIn(bare(word)) ||
+            about.isEmpty() && !money && !words.describes(at) && Regex("[가-힣a-z0-9]{2,}(은|는)$").matches(word))
+    } ?: return null
+    val before = words.getOrNull(at - 1)?.takeIf { it.role == Role.ODD && bare(it.text) == it.text && !words.describes(at - 1) }
+    return (before?.let { "${it.text} " } ?: "") + bare(words[at].text)
+}
+
+private val uncounted = cue("카드|신용카드|체크카드|통장|계좌|은행")
+private val counter = cue("^(몇|개수|갯수)")
+
+/** "구독한 채널 몇 개야"의 "채널"처럼 앱이 세지 않는 것을 세어 달라는 말. */
+internal fun Assistant.countsOther(text: String): String? {
+    val words = words(text, emptyList())
+    return words.indices.firstOrNull { at ->
+        val other = words[at].role == Role.ODD || uncounted.matches(bare(words[at].text)) && words.getOrNull(at - 1)?.role != Role.MONEY
+        other && counter.containsMatchIn(words.getOrNull(at + 1)?.text.orEmpty())
+    }?.let { bare(words[it].text) }
+}
+
+/** [name]에 기록에 없는 이름이 될 만한 말이 들어 있는지. */
+internal fun Assistant.unlisted(text: String, name: String): Boolean {
+    val words = words(text, emptyList())
+    return words.indices.any { words[it].role == Role.ODD && !words.describes(it) && bare(words[it].text) in name }
+}
+
+/** "구독 중에 제일 비싼 거"처럼 묶음에서 하나를 고르거나 "통신비 말고 나머지"처럼 덜어 내는 말. 합계로 답하면 물은 것이 아니다. */
+internal fun Assistant.picksOne(asked: String): Boolean = plainly(asked).let { text ->
+    listOf(most, least, rank).any { it.containsMatchIn(text) } && chargeGroups.any { it.second.containsMatchIn(text) } || without.containsMatchIn(text) && !Regex("월급|급여|대출|빚").containsMatchIn(text) }
+
 /** 쓴 돈 전체를 물었는지. "내과"처럼 모르는 말이 하나라도 있으면 그곳에 쓴 돈을 물은 것이다. */
-private fun everything(text: String) = listOf(lastMonth, thisMonth, monthNumber, spent).fold(text) { rest, pattern -> Regex("(?:${pattern.pattern})(은|는|에|엔|에는|에만|어|지|냐|니|나|더라|는지|는데|던가|었지|었더라|었어|었나|었냐|었니)*").replace(rest, " ") }
-    .split(Regex("[^\\p{L}\\p{Nd}]+")).filter { it.isNotEmpty() }.all(ordinary::matches)
-private val ordinary = Regex("(나|난|내|내가|나는|제가|저|우리|총|총지출(이|은)?|들어서|궁금하구나|다|전부|모두|통틀어|합쳐서?|합계|합해서|다해서|(말해|불러|얘기해|정리해|알려|보여)(줘|주세요|줄래|봐)?요?|얼마나?|얼마(야|지|임|큼|였어|였지|예요|에요)|얼만큼|돈|돈을|돈이|카드|카드로|지출|지출은|지출이|소비|도?대체|벌써|지금까지|현재까지|여태|좀|거의|대충|대략|알려줘|보여줘|요|궁금해|그럼|근데|아니|진짜|한|거|게|거야|거지|걸까)")
+private fun Assistant.everything(text: String) = subject(text, null)?.isEmpty() == true && !otherFigure.containsMatchIn(text) && !outsideTopic.containsMatchIn(text) &&
+    !Regex("분류|종류|항목|카테고리|거기|저기|그때|그날").containsMatchIn(text) && stranger(text) == null
+
+private val whens = listOf(between, thisWeek, nextWeek, nextMonth, lastMonth, thisMonth, monthNumber, dayNumber, nearDay, span, year, strayTime).map { Regex("(?:${it.pattern})(초|말|중순|까지|부터|에는|에서|에|보다|이랑|랑|하고|대비)*((치(?!과|킨|료|약|즈|실)|만|도|로|은|는|엔|과|와)+(?![가-힣]))?") }
 
 private val cues = listOf(thisWeek, nextWeek, nextMonth, lastMonth, thisMonth, monthNumber, dayNumber, nearDay) +
     // "긁었어"의 "었어"나 "구독료만"의 "료만"이 모르는 말로 남지 않게 뒤에 붙은 글자까지 지운다.
     (listOf(rank, most, least, year, count, several, joined, owned, net, due, spent, change, mature, checked, oneLeft, interest, cue("구독(료|비)?|멤버십")) +
-        groups.map { it.second } + planWords.map { it.second } + assetWords.map { it.second }).map { Regex("(?:${it.pattern})[가-힣]*") }
+        chargeGroups.map { it.second } + planWords.map { it.second } + assetWords.map { it.second }).map { Regex("(?:${it.pattern})[가-힣]*") }
 // 대상을 바꾸지 않는 말.
-private val harmless = Regex("^(말이|쌓|말인|합산|들어|어느|정도|였드라|먼저|앞으로|긁힐|긁히|대봐|대줘|꼽|골라|드는|들이|쏟|투입|순서|줄|세워|정렬|걸어|가짓|원래|첫|처음|가까운|얼마치|몇|으로|로|에서|에는|에|까지|이면|이나|이랑|하고|씩|마다|부터|보다|만|않|했던|했|빼|거(니|야|지|냐)|그거|그걸|그것|그건|그게|이거|이걸|이건|둘이|하려|해야|때|은행|통장|카드|계좌|묶어|넣어|들어|맡겨|잡혀|돼|되|된|결제|나가|나갈|나감|빠지|빠져|내야|내는|내고|쓰고|쓰는|보고|듣고|두|한|세|둘|셋|개|하나|그중|거기|걔|그놈|놈|녀석|덩어리|비싼|비싸|싼|저렴|부담|" +
+private val harmless = Regex("^(나머지|문자|알림|한달치|계정|아이디|말이|쌓|말인|합산|들어|어느|정도|였드라|먼저|앞으로|긁힐|긁히|대봐|대줘|꼽|골라|드는|들이|쏟|투입|순서|줄|세워|정렬|걸어|가짓|원래|첫|처음|가까운|얼마치|몇|으로|로|에서|에는|에|까지|이면|이나|이랑|하고|씩|마다|부터|보다|만|않|했던|했|빼|거(니|야|지|냐)|그거|그걸|그것|그건|그게|이거|이걸|이건|둘이|하려|해야|때|은행|통장|카드|계좌|묶어|넣어|들어|맡겨|잡혀|돼|되|된|결제|나가|나갈|나감|빠지|빠져|내야|내는|내고|쓰고|쓰는|보고|듣고|두|한|세|둘|셋|개|하나|그중|거기|걔|그놈|놈|녀석|덩어리|비싼|비싸|싼|저렴|부담|" +
     "까먹|기억|헷갈|가물|궁금|알고|싶|불러|읊|쭉|싹|몽땅|죄다|죽|대충|얼만|얼마|총|합|더|계산|환산|따지|치면|남기|끊|해지|없애|굳|절약|아끼|아낄|아껴|이득|줄어|금액|총액|합계|액수|요금|구독료|이용료|월정액|" +
     "프리미엄|플러스|요금제|멤버십|잘|안|못|가지|자주|거의|별로|맨날|요새|요즘|진짜|대체|도대체|아니|근데|그런데|그럼|있잖|혹시|저기|제|내|나|우리|이제|아직|벌써|이미|당장|올|갈|한달|매달|매월|다달|달마다|꼬박|" +
     "정해|적어|적혀|적은|등록|기록|저장|설정|되어|돌아|다음|담|제일|가장|젤|뭐|뭔|뭘|무슨|어떤|어디|왜|좀|주세|주라|줘|줄래|부탁|요$|말해|말씀|갖다|바치|꼴아|내역|목록|리스트|있|없|봐|보여|알려|결제일|날|며칠|언제|받|들어오|입금|이체|넣|붓|부으|부어|모)")
 
 /** 말에 나온 대상. 등록하지 않은 서비스를 물었으면 null이고 원래 답이 안내한다. */
-private fun Assistant.subject(text: String, before: Focus?): List<About>? {
+internal fun Assistant.subject(text: String, before: Focus?): List<About>? {
     val mine = samples.orEmpty()
     val key = key(text)
     val found = mutableListOf<About>()
@@ -496,15 +696,14 @@ private fun Assistant.subject(text: String, before: Focus?): List<About>? {
             else if (mature.containsMatchIn(text)) found += About.Held(emptyList(), label)
             else found += About.Plans(plans.filter { it.kind == kind }.map { it.id }, plans.singleOrNull { it.kind == kind }?.label ?: label)
         }
-        if (Regex("(대출|빚|부채)\\S*\\s*(을|를)?\\s*(빼면|갚고\\s*나면|제하면)").containsMatchIn(text)) found += About.Held(assets.filter { it.amount > 0 }.map { it.name }, NET)
+        if (Regex("(대출|빚|부채)\\S*\\s*(을|를)?\\s*(퉁|상계|빼면|빼고\\s*나면|갚고\\s*나면|제하면|빼고도?\\s.*(실제|진짜|남))").containsMatchIn(text)) found += About.Held(assets.filter { it.amount > 0 }.map { it.name }, NET)
         else if (owned.containsMatchIn(text)) found += About.Held(assets.filter { it.amount > 0 && !it.kind.debt }.map { it.name }, "모아 둔 돈")
         else if (net.containsMatchIn(text)) found += About.Held(assets.filter { it.amount > 0 }.map { it.name }, NET)
         else for ((kind, word) in assetWords) if (word.containsMatchIn(text)) found += About.Held(assets.filter { it.amount > 0 && it.kind == kind }.map { it.name }, kind.label)
     }
-    val shops = receipts.filter { it.merchantId == "shop" }.map { shopBrand(it.displayMerchant) }.distinct().filter { shop ->
-        Regex(Regex.escape(shop.lowercase()) + "(에서|에다|에|은|는|이|가|을|를|도|랑|이랑|한테|으로|로|만|꺼|거)?(?=[\\s?!.,]|$|얼마|이번|저번|지난|요번|몇)").containsMatchIn(text) }
+    val shops = shopNames().filter { shopWord(it).containsMatchIn(text) }
     if (found.isEmpty()) shops.forEach { found += About.Shop(it) }
-    if (found.isEmpty()) groups.filter { it.second.containsMatchIn(text) }.let { hit ->
+    if (found.isEmpty()) chargeGroups.filter { it.second.containsMatchIn(text) }.let { hit ->
         if (hit.isNotEmpty() && mine.isEmpty()) return null
         when {
             hit.isEmpty() -> Unit
@@ -513,10 +712,16 @@ private fun Assistant.subject(text: String, before: Focus?): List<About>? {
             else -> found += group(hit.first().first)
         }
     }
+    // "구독이랑 통신비 다 합치면"은 두 가지를 모두 물은 것이다.
+    else if (found.all { it is About.Charges } && with.containsMatchIn(text)) chargeGroups.filter { it.first != "정기지출" && it.second.containsMatchIn(text) }.singleOrNull()?.let { found += group(it.first) }
     return found
 }
+private fun Assistant.shopNames() = receipts.filter { it.merchantId == "shop" }.map { shopBrand(it.displayMerchant) }.distinct()
+private fun shopWord(name: String) =
+    Regex(Regex.escape(name.lowercase()) + "(에서|에다|에|은|는|이|가|을|를|도|랑|이랑|한테|으로|로|만|꺼|거)?(?=[\\s?!.,]|$|얼마|이번|저번|지난|요번|몇)")
+private val with = cue("(구독|멤버십|고정비)\\S{0,2}(이랑|랑|하고|과|와|도|,)\\s|(이랑|랑|하고|과|와|및|,)\\s*(구독|멤버십|고정비)")
 
-private const val NET = "순자산"
+internal const val NET = "순자산"
 
 // ---- 등록한 정기지출 ----
 
@@ -528,7 +733,7 @@ private fun SampleCharge.schedule() = when {
 }
 
 /** 그 달에 결제되는 날. 나가지 않는 달이면 null이다. */
-private fun Assistant.dueIn(item: SampleCharge, month: YearMonth): LocalDate? {
+internal fun Assistant.dueIn(item: SampleCharge, month: YearMonth): LocalDate? {
     if (item.included) return null
     val next = item.next?.let(LocalDate::ofEpochDay)
     if (item.every == 1) {
@@ -540,20 +745,20 @@ private fun Assistant.dueIn(item: SampleCharge, month: YearMonth): LocalDate? {
     return date.takeIf { YearMonth.from(it) == month }
 }
 
-private fun Assistant.comingUp(item: SampleCharge): LocalDate? = item.next?.let(LocalDate::ofEpochDay)?.takeIf { it >= now }
+internal fun Assistant.comingUp(item: SampleCharge): LocalDate? = item.next?.let(LocalDate::ofEpochDay)?.takeIf { it >= now }
     ?: generateSequence(YearMonth.from(now)) { it.plusMonths(1) }.take(13).mapNotNull { dueIn(item, it) }.firstOrNull { it >= now }
 
-private fun short(date: LocalDate, now: LocalDate) = (if (date.year != now.year) "${date.year}년 " else "") + "${date.monthValue}월 ${date.dayOfMonth}일"
-private const val BASIS = "직접 등록한 일정 기준이에요."
+internal fun shortDate(date: LocalDate, now: LocalDate) = (if (date.year != now.year) "${date.year}년 " else "") + "${date.monthValue}월 ${date.dayOfMonth}일"
+internal const val BASIS = "직접 등록한 일정 기준이에요."
 
-private fun link(items: List<SampleCharge>) = when {
+internal fun link(items: List<SampleCharge>) = when {
     items.all { it.fixed } -> AssistantLink.Fixed
     items.none { it.fixed } -> AssistantLink.Subscriptions
     else -> AssistantLink.Monthly
 }
 
-private fun List<SampleCharge>.yearText() = sumByCurrency({ it.currency }, { it.yearly }).text()
-private fun more(size: Int, shown: Int = 5) = if (size > shown) "\n외 ${size - shown}건" else ""
+internal fun List<SampleCharge>.yearText() = sumByCurrency({ it.currency }, { it.yearly }).text()
+internal fun more(size: Int, shown: Int = 5) = if (size > shown) "\n외 ${size - shown}건" else ""
 
 private fun Assistant.charges(focus: Focus, about: About.Charges, text: String, narrowed: Boolean): Reply? {
     val items = charges(about.ids).takeIf { it.isNotEmpty() } ?: return null
@@ -579,15 +784,16 @@ private fun Assistant.charges(focus: Focus, about: About.Charges, text: String, 
         Ask.WHEN -> when {
             about.group -> null
             single != null -> if (single.included) null else Reply("${single.title} 결제일 · ${single.schedule()}",
-                (if (single.trial) "무료 체험 중이에요. " else "") + (comingUp(single)?.let { "다음 결제는 ${short(it, now)} ${single.price}이에요.\n" } ?: "예정된 결제가 없어요.\n") + BASIS, link(items))
+                (if (single.trial) "무료 체험 중이에요. " else "") + (comingUp(single)?.let { "다음 결제는 ${shortDate(it, now)} ${single.price}이에요.\n" } ?: "예정된 결제가 없어요.\n") + BASIS, link(items))
             else -> Reply("${about.title} 결제일", items.sortedBy { comingUp(it)?.toEpochDay() ?: Long.MAX_VALUE }.joinToString("\n") { item ->
-                "${item.title} · ${item.schedule()}" + (comingUp(item)?.let { " · 다음 ${short(it, now)} ${item.price}" } ?: "") } + "\n$BASIS", link(items))
+                "${item.title} · ${item.schedule()}" + (comingUp(item)?.let { " · 다음 ${shortDate(it, now)} ${item.price}" } ?: "") } + "\n$BASIS", link(items))
         }
-        Ask.SPENT, Ask.CHANGE -> spentOn(focus, about, items)
+        Ask.SPENT, Ask.CHANGE -> if (!about.group) spentOn(focus, about, items) else if (focus.ask == Ask.CHANGE || focus.last || !Regex("얼마|얼만|금액|총|합").containsMatchIn(text)) null
+            else charges(focus.copy(ask = Ask.AMOUNT), about, text, narrowed)?.let { it.copy(detail = "실제로 빠져나갔는지는 알 수 없어 등록한 금액으로 답해요.\n${it.detail}", readAs = null) }
         Ask.AMOUNT -> when {
             about.group -> canonical(if (about.title == "정기지출") "이번 달 정기지출 얼마야?" else "이번 달 ${if (about.title == "구독") "구독료" else "고정비"} 얼마야?")?.reply
             single != null && !narrowed -> canonical("${single.name} 얼마야?")?.reply?.copy(readAs = null)
-            single != null -> if (single.included) null else Reply("${single.title} ${single.rate}", listOfNotNull(single.schedule().takeIf { single.every == 1 }, comingUp(single)?.let { "다음 결제 ${short(it, now)}" }).joinToString(" · ") + "\n$BASIS", link(items))
+            single != null -> if (single.included) null else Reply("${single.title} ${single.rate}", listOfNotNull(single.schedule().takeIf { single.every == 1 }, comingUp(single)?.let { "다음 결제 ${shortDate(it, now)}" }).joinToString(" · ") + "\n$BASIS", link(items))
             paid.isEmpty() -> null
             !narrowed -> canonical("${items.first().name} 얼마야?")?.reply?.copy(readAs = null)
             else -> Reply(if (paid.all { it.every == 1 }) "${about.title} 합계 월 ${paid.sums().text()}" else "${about.title} 합계 1년에 ${paid.yearText()}", rates(items) + "\n$BASIS", link(items))
@@ -604,7 +810,8 @@ private fun Assistant.extreme(about: About.Charges, ask: Ask): List<SampleCharge
     return same.filter { it.yearly == value }
 }
 
-private fun topicMark(name: String) = if (name.last().hasFinal()) "은" else "는"
+internal fun subjectMark(name: String) = if (name.last().hasFinal()) "이" else "가"
+internal fun topicMark(name: String) = if (name.last().hasFinal()) "은" else "는"
 
 private fun saving(about: About.Charges, paid: List<SampleCharge>, text: String): Reply? {
     if (paid.isEmpty()) return null
@@ -629,10 +836,18 @@ private fun Assistant.next(skip: Int): ConversationReply? {
     val (date, item) = coming.getOrNull(skip) ?: return if (skip == 0) null else ConversationReply(Reply("그다음으로 등록한 결제가 없어요",
         "정기지출마다 다음 결제일을 한 번씩만 알려드려요.\n$BASIS", AssistantLink.Monthly), null)
     val after = coming.drop(skip + 1).take(2)
-    return ConversationReply(Reply("${if (skip == 0) "다음 결제는" else "그다음 결제는"} ${short(date, now)} ${item.title} ${item.price}",
-        (if (after.isEmpty()) "" else "그 뒤로 " + after.joinToString(", ") { "${short(it.first, now)} ${it.second.title}" } + " 결제가 있어요.\n") + BASIS, AssistantLink.Monthly),
+    return ConversationReply(Reply("${if (skip == 0) "다음 결제는" else "그다음 결제는"} ${shortDate(date, now)} ${item.title} ${item.price}",
+        (if (after.isEmpty()) "" else "그 뒤로 " + after.joinToString(", ") { "${shortDate(it.first, now)} ${it.second.title}" } + " 결제가 있어요.\n") + BASIS, AssistantLink.Monthly),
         Topic.Looked(Focus(About.Next(skip), Ask.WHEN)))
 }
+
+/** [from]부터 [to]까지 나갈 결제. */
+internal fun Assistant.dueBetween(items: List<SampleCharge>, from: LocalDate, to: LocalDate): List<Pair<LocalDate, SampleCharge>> =
+    listOf(YearMonth.from(from), YearMonth.from(to)).distinct().flatMap { month -> items.mapNotNull { item -> dueIn(item, month)?.let { it to item } } }.filter { it.first in from..to }.sortedBy { it.first }
+
+/** [after]가 지나고 가장 먼저 나갈 결제 한 줄. */
+internal fun Assistant.nearest(items: List<SampleCharge>, after: LocalDate): String = items.mapNotNull { item -> comingUp(item)?.takeIf { it > after }?.let { it to item } }.minByOrNull { it.first }
+    ?.let { (date, item) -> "가장 가까운 결제는 ${shortDate(date, now)} ${item.title} ${item.price}이에요.\n" }.orEmpty()
 
 /** 정해진 날이나 앞으로 올 달에 나갈 돈. [only]가 없으면 등록한 정기지출과 입출금 일정을 모두 본다. */
 private fun Assistant.calendar(ahead: YearMonth?, day: Int?, near: String?, only: About.Charges?): ConversationReply? {
@@ -646,9 +861,8 @@ private fun Assistant.calendar(ahead: YearMonth?, day: Int?, near: String?, only
     val what = only?.title ?: "정기지출"
     if (dates.isEmpty() && moves.isEmpty()) {
         if (samples.orEmpty().isEmpty()) return null
-        val coming = samples.orEmpty().mapNotNull { item -> comingUp(item)?.let { it to item } }.minByOrNull { it.first }
         return ConversationReply(Reply("$label ${if (only == null) "나갈 결제가" else "$what 결제가"} 없어요",
-            (coming?.let { "가장 가까운 결제는 ${short(it.first, now)} ${it.second.title} ${it.second.price}이에요.\n" } ?: "") + BASIS, AssistantLink.Monthly), null)
+            nearest(samples.orEmpty(), now.minusDays(1)) + BASIS, AssistantLink.Monthly), null)
     }
     val lines = dates.map { (date, item) -> "${date.dayOfMonth}일  ${item.title} · ${item.price}" } + moves.map { "${it.day}일  ${it.label} · ${won(it.amount)}" }
     val total = dates.map { it.second }.sums().text()
@@ -660,42 +874,51 @@ private fun Assistant.calendar(ahead: YearMonth?, day: Int?, near: String?, only
 private fun Assistant.agenda(label: String, from: LocalDate, to: LocalDate, only: List<String>?): ConversationReply? {
     val months = listOf(YearMonth.from(from), YearMonth.from(to)).distinct()
     val mine = samples.orEmpty().filter { only == null || it.id in only }
-    val dates = months.flatMap { month -> mine.mapNotNull { item -> dueIn(item, month)?.let { it to item } } }.filter { it.first in from..to }.sortedBy { it.first }
+    val dates = dueBetween(mine, from, to)
     val moves = if (only != null) emptyList() else months.flatMap { month -> plans.map { month.atDay(minOf(it.day, month.lengthOfMonth())) to it } }.filter { it.first in from..to }.sortedBy { it.first }
     if (samples.orEmpty().isEmpty() && moves.isEmpty()) return null
     val span = "${from.monthValue}월 ${from.dayOfMonth}일~${to.monthValue}월 ${to.dayOfMonth}일"
-    val coming = if (dates.isNotEmpty()) null else mine.mapNotNull { item -> comingUp(item)?.takeIf { it > to }?.let { it to item } }.minByOrNull { it.first }
     val lines = (dates.map { (date, item) -> date to "${date.monthValue}월 ${date.dayOfMonth}일  ${item.title} · ${item.price}" } + moves.map { (date, plan) -> date to "${date.monthValue}월 ${date.dayOfMonth}일  ${plan.label} · ${won(plan.amount)}" })
         .sortedBy { it.first }.map { it.second }
     return ConversationReply(Reply(if (dates.isEmpty()) "$label 나갈 결제가 없어요" else "$label 나갈 결제 ${dates.map { it.second }.sums().text()}",
-        "$span\n" + lines.take(8).joinToString("") { "$it\n" } + (coming?.let { "가장 가까운 결제는 ${short(it.first, now)} ${it.second.title} ${it.second.price}이에요.\n" } ?: "") + BASIS, AssistantLink.Monthly), null)
+        "$span\n" + lines.take(8).joinToString("") { "$it\n" } + (if (dates.isEmpty()) nearest(mine, to) else "") + BASIS, AssistantLink.Monthly), null)
 }
 
 // ---- 결제 알림 ----
 
-private fun Assistant.notReady(): Reply? = when (access) {
+internal fun Assistant.notReady(): Reply? = when (access) {
     DetectionAccess.LOADING -> Reply("알림을 확인하고 있어요", "잠시 뒤 다시 물어보세요.", usesDetection = true)
     DetectionAccess.FAILED -> Reply("감지 기록을 읽지 못했어요", "다시 읽어 주세요.", AssistantLink.RetryDetection)
     DetectionAccess.NONE -> access.settingsPrompt()
     else -> null
 }
 
-private const val RECEIPTS = "저장한 결제 알림만 더하고 취소는 뺐어요. 실제 청구액은 명세서에서 확인해 주세요."
+internal const val RECEIPTS = "저장한 결제 알림만 더하고 취소는 뺐어요. 실제 청구액은 명세서에서 확인해 주세요."
 
 private fun Assistant.shop(focus: Focus, about: About.Shop): Reply? {
     if (focus.ask !in setOf(Ask.SPENT, Ask.CHANGE, Ask.AMOUNT, Ask.COUNT)) return null
-    return spentAt(focus, about.title) { payment -> payment.merchantId == "shop" && shopBrand(payment.displayMerchant) == about.title }
+    return spentAt(focus, about.title, receiptsOf(about) ?: return null)
 }
 
 private fun Assistant.spentOn(focus: Focus, about: About.Charges, items: List<SampleCharge>): Reply? {
-    val first = items.first()
-    if (about.group || items.any { it.service != first.service || it.name != first.name }) return null
     if (receipts.isEmpty()) return null
-    return spentAt(focus, first.name) { payment -> if (first.service == CUSTOM_SERVICE) io.github.xkg4real.leap.automation.sameShop(first.merchant.ifEmpty { first.name }, payment.shop) else payment.merchantId == first.service }
-        ?.let { reply -> if (reply.understood) reply else null }
+    return spentAt(focus, items.first().name, receiptsOf(about) ?: return null)?.takeIf { it.understood }
 }
 
-private fun Assistant.spentAt(focus: Focus, name: String, match: (io.github.xkg4real.leap.automation.Payment) -> Boolean): Reply? {
+/** 저장한 결제 알림에서 그 대상의 결제를 가리는 기준. 묶음이나 여러 항목은 가릴 수 없다. */
+internal fun Assistant.receiptsOf(about: About): ((Payment) -> Boolean)? = when (about) {
+    is About.Shop -> { payment -> payment.merchantId == "shop" && shopBrand(payment.displayMerchant) == about.title }
+    is About.Spent -> { _ -> true }
+    is About.Charges -> charges(about.ids).let { items ->
+        val first = items.firstOrNull()
+        if (first == null || about.group || items.any { it.service != first.service || it.name != first.name }) null
+        else if (first.service == CUSTOM_SERVICE) { payment -> sameShop(first.merchant.ifEmpty { first.name }, payment.shop) }
+        else { payment -> payment.merchantId == first.service }
+    }
+    else -> null
+}
+
+private fun Assistant.spentAt(focus: Focus, name: String, match: (Payment) -> Boolean): Reply? {
     notReady()?.let { return it }
     val report = SpendingReport(receipts, samples.orEmpty(), now)
     val current = report.current.where(match)
@@ -766,8 +989,8 @@ private fun Assistant.held(focus: Focus, about: About.Held, text: String): Reply
 
 /** 월급에서 나갈 돈을 뺀 나머지. 적금을 말했거나 "다 빼면"이라고 하면 저축까지 뺀다. */
 private fun Assistant.remainder(text: String): ConversationReply? {
-    if (!Regex("월급|급여|나갈|정기|적금|고정비|구독|지출|결제|여윳돈|여유\\s*돈|남는\\s*돈|저축|다\\s|돈").containsMatchIn(text)) return null
-    val all = Regex("적금|저축|청약|cma|다\\s*(빼|나가|내|제)|전부|모두|싹|여윳돈|여유\\s*돈|남는\\s*돈|돈\\s*(이|은)?\\s*(얼마나?|좀)?\\s*남").containsMatchIn(text)
+    if (!Regex("월급|급여|나갈|정기|적금|고정비|구독|지출|결제|여윳돈|여유\\s*(돈|자금)|남는\\s*돈|저축|다\\s|돈").containsMatchIn(text)) return null
+    val all = Regex("적금|저축|청약|cma|다\\s*(빼|빠|나가|내|제|떼)|이것저것|맘|마음|쓸\\s*수|전부|모두|싹|여윳돈|여유\\s*(돈|자금)|남는\\s*돈|돈\\s*(이|은)?\\s*(얼마나?|좀)?\\s*남").containsMatchIn(text)
     return canonical(if (all) PLAN_QUESTION else if (Regex("고정비").containsMatchIn(text) && !Regex("구독|정기").containsMatchIn(text)) "월급에서 고정비 빼면 얼마 남아?" else PAY_QUESTION)
 }
 

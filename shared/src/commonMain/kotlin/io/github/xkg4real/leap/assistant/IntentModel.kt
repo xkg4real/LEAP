@@ -161,10 +161,26 @@ object IntentModel {
                 (names + services).none { word.startsWith(it) || it.startsWith(word) }
         }
 
+    /** "내과"나 "수도요금"처럼 짧은 낱말로 쪼개져 아는 말처럼 보이는 이름으로 시작하는지. */
+    internal fun hidesName(word: String) = hidden.find(word)?.range?.first == 0
+
+    /** "다이소"가 다 + 이 + 소처럼 한 글자 낱말로만 쪼개지는지. 아는 말이 아니라 모르는 이름이다. */
+    internal fun onlyLetters(word: String): Boolean {
+        val worded = BooleanArray(word.length + 1)
+        val reached = BooleanArray(word.length + 1)
+        reached[0] = true
+        for (start in word.indices) for (known in scopeWords[word[start]].orEmpty()) if (word.startsWith(known, start)) {
+            val end = start + known.length
+            if (reached[start]) reached[end] = true
+            if (worded[start] || reached[start] && known.length >= 2) worded[end] = true
+        }
+        return word.length >= 2 && reached.last() && !worded.last()
+    }
+
     private val notLetter = Regex("[^\\p{L}\\p{Nd}]+")
     private const val heads = "은는이가을를에도만의과와랑요죠지네음임냐니나다까로아어수일번게것거건곳데달돈값때내제총한두몇더또왜할볼쓴낸해후써"
     private val natural = Regex("^([돈것거건곳데달번일값때][은는이가을를에도만로]|[내제총한두몇이쓴낸할볼][돈것거건곳달번일값게]|[나저][는도만])")
-    private val hidden = Regex("내과|치과|네일|내의|과일(?!반)|만두|요가(?!장|입)|게임|수도|다과|다도|도수|왜건|아이(?!클라우드|폰)")
+    private val hidden = Regex("내과|치과|네일|내의|과일(?!반)|만두|요가(?!장|입)|게임|수도|다과|다도|도수|왜건|와인|요기요|다날(?!짜)|아이(?!클라우드|폰)")
 
     /** "전기세"나 "넷플"처럼 화면 이름과 다르게 부르는 말을 화면 이름으로 바꾼다. */
     fun everyday(question: String): String = spoken.fold(question.lowercase()) { text, (pattern, name) -> pattern.replace(text, name) }

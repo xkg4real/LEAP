@@ -1,13 +1,14 @@
 # LEAP의 서비스 표시와 서체
 
-서비스와 은행은 **이름**으로 구별하고, 로고 자리에는 머리글자나 범용 아이콘을 둔다. 다른 회사의 로고 그림은 앱에 넣지 않는다. 0.9.6까지 쓰던 로고 6개(ChatGPT, Claude, Spotify, YouTube Premium, 넷플릭스, 하나은행)는 0.9.7에서 뺐다. [판례 비교와 이유](logo-decision.md)
+결제처와 은행은 **이름**으로 구별하고, 로고 자리에는 업종을 나타내는 [카테고리 그림](../pictograms/README.md)이나 범용 아이콘을 둔다. 다른 회사의 로고는 [아래 표](#허락받은-로고를-넣을-때)에 근거를 적은 것만 넣는다. 0.9.6까지 쓰던 로고 6개(ChatGPT, Claude, Spotify, YouTube Premium, 넷플릭스, 하나은행)는 0.9.7에서 뺐고, 0.9.9까지는 그 자리에 이름의 머리글자를 보여 줬다. [판례 비교와 이유](logo-decision.md)
 
 | 화면 | 표시 |
 |---|---|
-| 구독 서비스 | 이름의 첫 글자. ChatGPT(Ch)와 Claude(Cl)처럼 첫 글자가 같으면 두 글자 |
-| 은행, 통신비, 전기요금, 직접 추가한 항목 | Lucide 범용 아이콘 |
+| 구독, 고정비, 직접 추가한 항목, 결제 알림의 가맹점 | 업종 그림 34개 중 하나. 업종을 모르면 영수증 그림 |
+| 로고 사용을 공개적으로 허락한 결제처 | 그 회사의 로고. 지금은 Figma 하나 |
+| 은행, 월급, 목표, 메뉴 | Lucide 범용 아이콘 |
 
-머리글자는 LEAP의 서체와 공통 색으로 그린다. **그 회사의 글꼴, 색 조합, 글자 모양을 흉내 내지 않는다.** 흉내 내면 로고를 쓴 것과 비슷해진다. 이름은 항상 옆에 글자로 적고, **내 정보 → 앱 정보**와 스토어 설명에서 제휴 관계가 아니라고 알린다.
+같은 업종의 서비스는 같은 그림을 쓴다. ChatGPT와 Claude는 모두 로봇이다. **그림에 특정 회사의 색 조합이나 모양을 흉내 내지 않는다.** 흉내 내면 로고를 쓴 것과 비슷해진다. 이름은 항상 옆에 글자로 적고, **내 정보 → 앱 정보**와 스토어 설명에서 제휴 관계가 아니라고 알린다.
 
 ## 허락받은 로고를 넣을 때
 
@@ -19,7 +20,7 @@
 |---|---|---|---|
 | Figma | “You may use the Figma marks to identify Figma or its products so long as you are truthful, fair, and not misleading”([사용 규정](https://www.figma.com/using-the-figma-brand/), [Brand Book](https://static.figma.com/uploads/6645755656177435f83e10b48d9947645b55a033)) | 2026-12-27 | 컬러 아이콘은 흰색이나 검은색 바탕에만 둔다. 색과 모양을 바꾸지 않고 여백을 넉넉히 둔다. LEAP의 표지가 더 크고 눈에 띄어야 하며 제휴로 보이면 안 된다. 회사가 허락을 거둘 수 있다. |
 
-Figma 로고 원본은 [`pictograms/logos/figma.svg`](../pictograms/logos/figma.svg)에 있고 **아직 앱에는 넣지 않았다.**
+Figma 로고 원본은 [`pictograms/logos/figma.svg`](../pictograms/logos/figma.svg)에 있다. 앱에는 원본을 고치지 않고 흰 타일 가운데에 놓는다. 회사가 허락을 거두면 `PayeeCategory.kt`의 `logos`와 두 앱의 그림을 지운다. 그러면 카테고리 그림이 나온다.
 
 아이콘 모음(Simple Icons, LobeHub 등)의 라이선스는 그림 파일의 저작권에 관한 것이며 상표 사용 허락이 아니다. 이전 로고 파일은 커밋 `e92b9b1`에 있다.
 

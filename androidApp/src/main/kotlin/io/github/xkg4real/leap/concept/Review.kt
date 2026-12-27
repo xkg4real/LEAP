@@ -51,7 +51,7 @@ internal fun ServiceScreen(c: Concept) {
     Note("서비스와 결제처에 맞는 해지 방법을 알려드려요.")
     Gap(20)
     subscriptionServices.forEach { service ->
-        LineItem(service.name, icon = service.id) { selectedId = service.id }
+        LineItem(service.name, icon = service.mark) { selectedId = service.id }
     }
     Gap(24)
     val selected = subscriptionServices.find { it.id == selectedId }
@@ -105,7 +105,7 @@ private fun BillingSheet(
 private fun ServiceHeading(service: SubscriptionService, caption: String? = null) {
     Gap(24)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Mark(service.id, size = 48)
+        Mark(service.mark, size = 48)
         Column(Modifier.weight(1f)) {
             Title(service.name, Modifier.joinName())
             if (caption != null) Note(caption)

@@ -17,7 +17,7 @@ extension TodayBook {
             let target: Destination = if !isExample { .sheet(.expense(item.id)) } else { .screen(item.fixed ? .bill(item.id) : .subscription(item.id)) }
             return Line(
                 id: item.id, title: item.title, note: note, price: item.included ? nil : item.price,
-                mark: item.autoDebit?.id ?? item.service, target: target
+                mark: item.mark, target: target
             )
         }
         func planned(_ item: Shared.Expense) -> Line {

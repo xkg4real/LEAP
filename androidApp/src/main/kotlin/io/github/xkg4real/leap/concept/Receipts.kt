@@ -158,7 +158,7 @@ internal fun ReceiptRow(c: Concept, payment: Payment) {
     Box(Modifier.testTag("receipt-${payment.id}").padding(bottom = 4.dp)) {
         Panel(top = 0, bottom = 0) {
             LineItem(payment.displayMerchant, "${receivedAt(payment.atMillis)} · ${payment.status}",
-                value = payment.price, icon = payment.merchantId, valueColor = if (payment.cancelled) muted else ink) {
+                value = payment.price, icon = payment.mark, valueColor = if (payment.cancelled) muted else ink) {
                 c.open(Page.RECEIPT, payment.id)
             }
         }
@@ -186,7 +186,7 @@ internal fun ReceiptDetail(c: Concept) {
     val items = c.state.itemsFor(payment)
     val shop = original.shop.takeIf { original.merchantId == SHOP }
     var linking by remember { mutableStateOf(false) }
-    Mark(payment.merchantId, 52)
+    Mark(payment.mark, 52)
     Gap(14)
     Title(payment.displayMerchant, Modifier.joinName())
     Gap(6)
@@ -210,7 +210,7 @@ internal fun ReceiptDetail(c: Concept) {
     if (items.isNotEmpty()) {
         Gap(18)
         Section("등록한 항목")
-        items.forEach { item -> LineItem(item.title, item.cycle, if (item.included) null else item.price, item.service) { c.open(Page.EXPENSE, item.id) } }
+        items.forEach { item -> LineItem(item.title, item.cycle, if (item.included) null else item.price, item.mark) { c.open(Page.EXPENSE, item.id) } }
     } else if (!payment.cancelled && !(c.state.demo && c.state.scenario != Scenario.DETECTION)) {
         Gap(20)
         Secondary("정기지출로 등록") { c.open(Page.EXPENSE, RECEIPT_ROUTE + payment.id) }
@@ -259,7 +259,7 @@ internal fun LinkSheet(c: Concept, shop: String, dismiss: () -> Unit) {
             Note("앞으로 이 이름으로 오는 결제를 고른 항목의 결제로 봐요. 항목의 수정 화면에서 연결을 해제할 수 있어요.")
             Gap(12)
             c.state.activeExpenses.forEach { item ->
-                LineItem(item.title, item.cycle, if (item.included) null else item.price, item.service) {
+                LineItem(item.title, item.cycle, if (item.included) null else item.price, item.mark) {
                     scope.launch {
                         sheet.hide()
                         dismiss()

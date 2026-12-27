@@ -78,7 +78,7 @@ private struct MonthlyChecks: View {
                 SectionTitle("이번 달 확인할 일")
                 ForEach(records.prefix(Self.limit)) { record in
                     Button { router.open(.record(record.id)) } label: {
-                        LineItem(title: record.service.name, note: record.stage == .due ? "결제 내역 확인" : "재결제 문의 확인", mark: record.service.id)
+                        LineItem(title: record.service.name, note: record.stage == .due ? "결제 내역 확인" : "재결제 문의 확인", mark: record.service.mark)
                     }
                     .buttonStyle(.press)
                 }

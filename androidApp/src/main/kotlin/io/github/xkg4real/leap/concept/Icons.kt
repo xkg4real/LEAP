@@ -1,18 +1,52 @@
 package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.R
-import io.github.xkg4real.leap.followup.subscriptionServices
+import io.github.xkg4real.leap.automation.PayeeCategory
 
-/**
- * 다른 회사의 로고 대신 보여 줄 이름의 첫 글자. 첫 글자가 같은 서비스는 두 글자로 구별한다.
- * 허락받지 않은 로고는 넣지 않는다. 근거는 docs/brand-services.md에 있다.
- */
-private val initials = subscriptionServices.associate { service ->
-    val same = subscriptionServices.count { it.name.first() == service.name.first() }
-    service.id to service.name.take(if (same > 1) 2 else 1)
+private val PayeeCategory.picture get() = when (this) {
+    PayeeCategory.AI -> R.drawable.pay_ai
+    PayeeCategory.VIDEO -> R.drawable.pay_video
+    PayeeCategory.MUSIC -> R.drawable.pay_music
+    PayeeCategory.BOOK -> R.drawable.pay_book
+    PayeeCategory.GAME -> R.drawable.pay_game
+    PayeeCategory.TICKET -> R.drawable.pay_ticket
+    PayeeCategory.CLOUD -> R.drawable.pay_cloud
+    PayeeCategory.SHOPPING -> R.drawable.pay_shopping
+    PayeeCategory.GROCERY -> R.drawable.pay_grocery
+    PayeeCategory.CONVENIENCE -> R.drawable.pay_convenience
+    PayeeCategory.CAFE -> R.drawable.pay_cafe
+    PayeeCategory.DINING -> R.drawable.pay_dining
+    PayeeCategory.DELIVERY -> R.drawable.pay_delivery
+    PayeeCategory.FASHION -> R.drawable.pay_fashion
+    PayeeCategory.BEAUTY -> R.drawable.pay_beauty
+    PayeeCategory.HOME -> R.drawable.pay_home
+    PayeeCategory.ELECTRONICS -> R.drawable.pay_electronics
+    PayeeCategory.KIDS -> R.drawable.pay_kids
+    PayeeCategory.PET -> R.drawable.pay_pet
+    PayeeCategory.HOBBY -> R.drawable.pay_hobby
+    PayeeCategory.SPORTS -> R.drawable.pay_sports
+    PayeeCategory.TRANSIT -> R.drawable.pay_transit
+    PayeeCategory.CAR -> R.drawable.pay_car
+    PayeeCategory.TRAVEL -> R.drawable.pay_travel
+    PayeeCategory.HEALTH -> R.drawable.pay_health
+    PayeeCategory.WASH -> R.drawable.pay_wash
+    PayeeCategory.TELECOM -> R.drawable.pay_telecom
+    PayeeCategory.UTILITY -> R.drawable.pay_utility
+    PayeeCategory.INSURANCE -> R.drawable.pay_insurance
+    PayeeCategory.FINANCE -> R.drawable.pay_finance
+    PayeeCategory.EDUCATION -> R.drawable.pay_education
+    PayeeCategory.GIVING -> R.drawable.pay_giving
+    PayeeCategory.BUSINESS -> R.drawable.pay_business
+    PayeeCategory.OTHER -> R.drawable.pay_other
 }
 
-internal fun initials(id: String) = initials[id]
+/**
+ * 결제처 앞에 놓는 그림. 이름은 공용 코어의 `payeeMark`가 고른다. 그림은 pictograms/build.py가 만들므로 직접 고치지 않는다.
+ * 허락받지 않은 회사의 로고는 넣지 않는다. 근거는 docs/brand-services.md에 있다.
+ */
+private val pictures = PayeeCategory.entries.associate { it.mark to it.picture } + ("brand-figma" to R.drawable.brand_figma)
+
+internal fun picture(name: String) = pictures[name]
 
 internal fun glyph(name: String) = when (name) {
     "home" -> R.drawable.ic_home
@@ -38,9 +72,6 @@ internal fun glyph(name: String) = when (name) {
     "chat" -> R.drawable.ic_chat
     "goal" -> R.drawable.ic_goal
     "receipt" -> R.drawable.ic_receipt
-    "mobile" -> R.drawable.ic_mobile
-    "insurance" -> R.drawable.ic_insurance
-    "power" -> R.drawable.ic_power
     "done" -> R.drawable.ic_done
     else -> R.drawable.ic_receipt
 }

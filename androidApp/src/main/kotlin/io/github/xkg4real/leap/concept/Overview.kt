@@ -46,7 +46,7 @@ private fun AddExpense(c: Concept) {
 @Composable
 private fun QuickServices(c: Concept) {
     subscriptionServices.filter { service -> service.routes.any { it.channel == BillingChannel.WEB && it.url != null } }.forEach { item ->
-        LineItem(item.name, icon = item.id) { c.open(Page.SERVICES, item.id) }
+        LineItem(item.name, icon = item.mark) { c.open(Page.SERVICES, item.id) }
     }
 }
 
@@ -115,7 +115,7 @@ internal fun Home(c: Concept) {
                     else {
                         val after = if (record.outcome == Outcome.NO_CHARGE) "확인 뒤" else "해지 신청 뒤"
                         LineItem(record.service.name, "$after ${signal.payment.price} 승인 알림",
-                            "대조하기", record.serviceId, accent = true) { c.open(Page.INSIGHTS, signal.id) }
+                            "대조하기", record.service.mark, accent = true) { c.open(Page.INSIGHTS, signal.id) }
                     }
                 }
             }
@@ -217,7 +217,7 @@ private fun ReviewRow(c: Concept, record: FollowUp) {
     val stage = record.stage(state.today)
     val recheck = stage == Stage.NO_CHARGE && c.vm.signals.any { it.reviewId == record.id }
     CompositionLocalProvider(LocalMarkKey provides "review-${record.id}") {
-        LineItem(record.service.name, record.caption(state.today), if (recheck) "재확인" else stage.chip, record.serviceId, accent = true,
+        LineItem(record.service.name, record.caption(state.today), if (recheck) "재확인" else stage.chip, record.service.mark, accent = true,
             valueColor = if (recheck) blue else stage.tone()) {
             c.open(Page.REVIEW, record.id)
         }
@@ -234,13 +234,13 @@ private fun ExpenseRow(c: Concept, item: Expense, dayMarker: (@Composable () -> 
             else -> item.status(LocalDate.ofEpochDay(c.state.today), c.state.demo)
         })
     }.joinToString(" · ")
-    LineItem(item.title, caption, item.price, item.autoDebit?.id ?: item.service, leading = dayMarker) { c.openExpense(item) }
+    LineItem(item.title, caption, item.price, item.mark, leading = dayMarker) { c.openExpense(item) }
 }
 
 /** An item that is not charged this month. The caption says why and when it is. */
 @Composable
 internal fun OtherRow(c: Concept, item: Expense) {
-    LineItem(item.title, item.absence(c.state.today), if (item.included) null else item.price, item.service) { c.openExpense(item) }
+    LineItem(item.title, item.absence(c.state.today), if (item.included) null else item.price, item.mark) { c.openExpense(item) }
 }
 
 /** "월평균 12,300원". Shown only when a monthly total alone would mislead. */
@@ -462,7 +462,7 @@ private fun CandidatePanel(c: Concept) {
 private fun CandidateRow(c: Concept) {
     val item = c.state.candidate ?: return
     CompositionLocalProvider(LocalMarkKey provides "tracking-${item.id}") {
-        LineItem(item.name, "매월 ${won(item.amount)} 추정", "살펴보기", item.id, accent = true) {
+        LineItem(item.name, "매월 ${won(item.amount)} 추정", "살펴보기", item.mark, accent = true) {
             c.open(Page.CANDIDATE, item.id)
         }
     }
@@ -475,7 +475,7 @@ internal fun Candidate(c: Concept) {
     val before = remember { c.state.total }
     Gap(22)
     CompositionLocalProvider(LocalMarkKey provides "tracking-${item.id}") {
-        Mark(item.id, 52)
+        Mark(item.mark, 52)
         Gap(16)
         Title(item.name, Modifier.joinName())
     }
@@ -623,7 +623,7 @@ internal fun SubscriptionDetail(c: Concept) {
         return
     }
     CompositionLocalProvider(LocalMarkKey provides "tracking-${item.id}") {
-        Mark(item.id, 52)
+        Mark(item.mark, 52)
         Gap(14)
         Title(item.name, Modifier.joinName())
     }

@@ -1,6 +1,6 @@
 # 결제처 픽토그램
 
-결제 목록에서 회사 로고 대신 보여 줄 카테고리 그림 34개와, 결제처를 카테고리로 나누는 규칙입니다. 아직 앱에는 넣지 않았습니다.
+안드로이드와 아이폰 앱이 결제처 앞에 회사 로고 대신 보여 주는 카테고리 그림 34개입니다.
 
 ![픽토그램 34개](preview/all.png)
 
@@ -9,8 +9,9 @@
 1. 로고 사용을 공개적으로 허락한 결제처는 그 회사의 로고를 쓴다. 조건을 확인한 뒤 [표](../docs/brand-services.md#허락받은-로고를-넣을-때)에 적고 넣는다.
 2. 나머지는 모두 카테고리 그림을 쓴다. 회사 이름은 옆에 글자로 적는다.
 3. 업종을 모르면 영수증 그림(기타)을 쓴다. 틀린 그림보다 낫다.
+4. 같은 업종은 같은 그림을 쓴다. ChatGPT와 Claude는 모두 로봇이고, 옆의 이름으로 구별한다.
 
-로고를 허락한 곳은 조사한 613,935곳 중 [22곳](../docs/logo-survey.md#로고-사용을-허락한-22곳)입니다. 지금은 Figma의 규정을 확인하고 로고 원본을 `logos/`에 두었습니다. 나머지 21곳은 지금의 규정을 확인하기 전까지 카테고리 그림을 씁니다.
+로고를 허락한 곳은 조사한 613,935곳 중 [22곳](../docs/logo-survey.md#로고-사용을-허락한-22곳)입니다. 지금은 규정을 확인한 Figma의 로고만 앱에 넣었습니다. 나머지 21곳은 지금의 규정을 확인하기 전까지 카테고리 그림을 씁니다.
 
 ## 그리는 규칙
 
@@ -23,15 +24,9 @@
 
 Higgsfield로 만든 아이디어 그림 8장은 물건을 고르는 데만 참고했고, 여기 있는 그림은 모두 `art.py`에서 새로 그렸습니다.
 
-![네 가지 화면 모드에서 실제 크기로 본 목록](preview/themes.png)
+![화이트 글래스, 라이트, 그레이, 다크에서 본 안드로이드 앱의 결제 내역](preview/app.png)
 
-이름과 금액은 지어냈습니다. 웹 화면으로 흉내 낸 모습이며 실제 휴대폰에서는 아직 확인하지 않았습니다.
-
-## 정할 것
-
-AI 서비스는 로봇 하나를 함께 씁니다. 글자 표시를 붙일지는 정하지 않았습니다.
-
-![로봇만 쓴 목록과 글자를 붙인 목록](preview/badge.png)
+안드로이드 앱의 화면을 컴퓨터에서 그려 찍었습니다. GS25, 넷플릭스 같은 상표 말고는 이름과 금액을 지어냈습니다. 실제 휴대폰과 아이폰에서는 아직 확인하지 않았습니다.
 
 ## 결제처 나누기
 
@@ -56,18 +51,22 @@ AI 서비스는 로봇 하나를 함께 씁니다. 글자 표시를 붙일지는
 
 ### 카드 알림의 가맹점명
 
-`merchant_rules.json`에 상표와 업종 끝말을 적었습니다. 정답을 먼저 적어 둔 이름 125개에서 처음에 111개(88.8%)를 맞혔고, 11개는 기타로 두었으며, 3개를 다른 업종으로 골랐습니다. 그 뒤 빠진 상표를 채웠습니다. 이름은 모두 시험용으로 지어낸 것이라 실제 알림에서는 다를 수 있습니다.
+상표와 업종 끝말은 두 앱이 함께 쓰는 공용 코어의 [`PayeeRules.kt`](../shared/src/commonMain/kotlin/io/github/xkg4real/leap/automation/PayeeRules.kt)에 있고, [`PayeeCategory.kt`](../shared/src/commonMain/kotlin/io/github/xkg4real/leap/automation/PayeeCategory.kt)가 이름을 읽어 그림을 고릅니다. 앱에 직접 적은 이름도 같은 규칙으로 고릅니다. 정답을 먼저 적어 둔 이름 125개에서 처음에 111개(88.8%)를 맞혔고, 11개는 기타로 두었으며, 3개를 다른 업종으로 골랐습니다. 그 뒤 빠진 상표를 채웠고, 지금은 시험용 이름 535개 중 533개를 맞히고 2개를 기타로 둡니다. 이 535개를 보며 규칙을 고쳤으므로 **실제 정확도로 볼 수 없습니다.** 이름은 모두 시험용으로 지어낸 것이라 실제 알림에서는 다를 수 있습니다.
 
 ## 쓰는 법
 
 ```bash
 pip install skia-pathops wordninja
-python build.py            # art.py에서 svg, android, ios 파일을 다시 만든다
+python build.py            # art.py에서 svg와 두 앱의 그림을 다시 만든다
 python build.py --check    # 파일이 art.py와 같은지, 대비가 충분한지 확인한다
-python merchants.py "달빛정육식당" "푸른솔약국 서초점"
-python merchants.py --test merchants_test.tsv
 python preview.py <폴더>   # 미리보기 HTML
 python payees.py <목록.csv> <결과 폴더> <저장할 폴더>
+```
+
+가맹점명 규칙을 고치면 저장소 맨 위 폴더에서 시험을 돌립니다. 정답은 `shared/src/jvmTest/data/payee-categories.tsv`에 있습니다.
+
+```bash
+./gradlew :shared:jvmTest --tests '*PayeeCategory*'
 ```
 
 결제처 목록 원본, 결제처별 분류표, 직접 적은 183곳의 표는 저장소에 올리지 않습니다. 개수만 `research/summary.json`에 있습니다. 분류를 다시 돌릴 때는 183곳의 표를 이 폴더에 `web_hosts.json`으로 둡니다. 표가 없어도 스크립트는 돌지만 그 183곳은 대부분 기타가 됩니다.
@@ -77,6 +76,5 @@ python payees.py <목록.csv> <결과 폴더> <저장할 폴더>
 | `art.py`, `shapes.py` | 그림의 원본과 도형 함수 |
 | `categories.json` | 카테고리 이름, 그림에 쓴 물건, 앱 예시 |
 | `logos.json`, `logos/` | 사용을 허락한 회사의 로고 원본과 근거. 고치지 않는다 |
-| `svg/`, `android/`, `ios/` | 만들어진 그림. 직접 고치지 않는다 |
-| `merchant_rules.json`, `merchants.py` | 가맹점명 규칙과 시험 |
+| `svg/` | 만들어진 그림. 직접 고치지 않는다. `build.py`가 안드로이드의 `drawable/pay_*.xml`과 아이폰의 `Assets.xcassets/Payees`도 함께 만든다 |
 | `web_keywords.json`, `web_rules.json`, `classify_*.py` | 웹 주소와 약관 본문 분류 |

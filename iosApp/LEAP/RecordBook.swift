@@ -233,6 +233,7 @@ struct RecordRow: Identifiable, Equatable, Sendable {
 struct CancelService: Identifiable, Hashable, Sendable {
     let id: String
     let name: String
+    let mark: String
     let routes: [CancelRoute]
 }
 

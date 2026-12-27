@@ -61,7 +61,7 @@ struct TodayTests {
         let board = model.book.board
         #expect(board.headline == .next && board.later == ["claude"] && board.reviewLater?.service.id == "chatgpt")
         #expect(board.next == TodayBook.Line(
-            id: "power", title: "전기요금", note: "12월 22일 · 하나은행 자동이체", price: "30,000원", mark: "hana", target: .screen(.bill("power"))
+            id: "power", title: "전기요금", note: "12월 22일 · 하나은행 자동이체", price: "30,000원", mark: "pay-utility", target: .screen(.bill("power"))
         ))
         #expect(board.ideas.map(\.title) == ["전기요금 변동"] && board.ideas.first?.target == .screen(.bill("power")))
 

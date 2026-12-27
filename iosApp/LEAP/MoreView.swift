@@ -50,7 +50,7 @@ struct MoreView: View {
                 row("오픈소스 라이선스", nil, nil, to: .licenses)
                 // 문의할 때 알려 줄 수 있어야 한다.
                 LineItem(title: "버전", value: version, ending: .none)
-                // 이름과 머리글자만 써도 제휴로 보이지 않게 한다. 근거는 docs/logo-decision.md에 있다.
+                // 이름이나 허락받은 로고를 써도 제휴로 보이지 않게 한다. 근거는 docs/brand-services.md에 있다.
                 Note("앱에 나오는 서비스 이름과 상표는 각 회사의 것이에요. LEAP은 이 회사들과 제휴하지 않았어요.").padding(.top, 8)
             }
         }

@@ -41,7 +41,7 @@ private struct ServicePicker: View {
             if services.isEmpty { Note("일치하는 항목이 없어요.") }
             VStack(spacing: 0) {
                 ForEach(services) { service in
-                    NavigationLink { RoutePicker(service: service) } label: { LineItem(title: service.name, mark: service.id) }
+                    NavigationLink { RoutePicker(service: service) } label: { LineItem(title: service.name, mark: service.mark) }
                         .buttonStyle(.press)
                 }
             }
@@ -60,7 +60,7 @@ private struct ServiceHeading: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            if !typeSize.isAccessibilitySize { Mark(name: service.id, size: 48) }
+            if !typeSize.isAccessibilitySize { Mark(name: service.mark, size: 48) }
             VStack(alignment: .leading, spacing: 0) {
                 Text(service.name)
                     .textStyle(.title)

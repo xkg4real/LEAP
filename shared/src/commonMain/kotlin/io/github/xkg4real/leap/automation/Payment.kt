@@ -20,6 +20,8 @@ data class Payment(
     init { require(!partial || cancelled) }
     val displayMerchant: String get() = shop ?: merchantName(merchantId)
     val price: String get() = currency.format(amount)
+    /** 이름 앞에 보여 줄 그림. */
+    val mark: String get() = payeeMark(displayMerchant)
 }
 
 /**

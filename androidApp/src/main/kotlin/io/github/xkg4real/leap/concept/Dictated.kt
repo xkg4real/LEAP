@@ -9,7 +9,7 @@ internal fun Concept.edit(entry: Entry) {
     val s = state
     when (entry) {
         is Entry.Charge -> open(Page.EXPENSE, entry.id.orEmpty()) {
-            expense = ExpenseDraft("", s.expenses.find { it.id == entry.id }, null, s.today).apply {
+            expense = ExpenseDraft("", s.expenses.find { it.id == entry.id }, null, s.today, handed = true).apply {
                 service.value = entry.service
                 if (entry.id == null) {
                     name.value = entry.name
@@ -28,7 +28,7 @@ internal fun Concept.edit(entry: Entry) {
             }
         }
         is Entry.Plan -> open(Page.BANK_FORM, entry.id?.let { "plan:$it" }.orEmpty()) {
-            bank = BankDraft(s.bankPlans.find { it.id == entry.id }, null, entry.kind).apply {
+            bank = BankDraft(s.bankPlans.find { it.id == entry.id }, null, entry.kind, handed = true).apply {
                 if (entry.id == null) label.value = entry.label
                 entry.amount?.let { amount.value = it.toString() }
                 entry.day?.let { day.value = it.toString() }
@@ -37,18 +37,15 @@ internal fun Concept.edit(entry: Entry) {
         is Entry.Asset -> {
             val old = s.holdings.find { it.name == entry.before }
             open(Page.ASSET_FORM, old?.id.orEmpty()) {
-                asset = AssetDraft(old).apply {
+                asset = AssetDraft(old, handed = true).apply {
                     kind.value = entry.kind
                     name.value = entry.name
                     entry.amount?.let { amount.value = it.toString() }
-                    entry.maturity?.let {
-                        dated.value = true
-                        maturity.value = it
-                    }
+                    entry.maturity?.let { maturity.value = it }
                 }
             }
         }
-        is Entry.Goal -> entry.id?.let { open(Page.GOAL_REVIEW, it) } ?: open(Page.GOAL_FORM) { goal = entry }
+        is Entry.Goal -> entry.id?.let { open(Page.GOAL_REVIEW, it) } ?: open(Page.GOAL_FORM) { goal = GoalDraft(null, entry, null, s.currentMonth) }
         is Entry.Check -> open(Page.BANK_FORM, "plan:${entry.planId}")
         is Entry.Stop -> open(Page.FORM, entry.service, entry.channel) { due = entry.due }
         is Entry.Remove -> when (entry.shelf) {

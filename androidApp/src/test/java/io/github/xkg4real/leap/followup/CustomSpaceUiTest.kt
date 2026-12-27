@@ -11,6 +11,7 @@ import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.answer
 import io.github.xkg4real.leap.concept.tapTab
 import org.junit.Assert.*
 import org.junit.Rule
@@ -76,8 +77,10 @@ class CustomSpaceUiTest {
         tap("다시 시작")
         tap("계획 보기")
         tap("공간에 계산 저장")
-        rule.onNodeWithText("이 공간에 계획 저장").assertIsNotEnabled()
-        rule.onNodeWithTag("spaceTitle").performTextReplacement("여행 준비")
+        // 어디에 담을지 정하기 전에는 저장할 수 없다.
+        rule.onNodeWithText("이 공간에 계획 저장").assertDoesNotExist()
+        rule.onNodeWithText("다음").assertIsNotEnabled()
+        rule.answer("spaceTitle", "여행 준비")
         fun state() = rule.runOnIdle { ViewModelProvider(rule.activity)[ConceptModel::class.java].state }
         assertTrue(state().spaces.isEmpty())
         tap("이 공간에 계획 저장")
@@ -99,9 +102,10 @@ class CustomSpaceUiTest {
         rule.tapTab("공간")
         tap("새로운 공간 만들기")
         rule.onNodeWithTag("spaceTitle").performTextReplacement("인증번호 123456")
-        rule.onNodeWithText("공간 만들기").assertIsNotEnabled()
-        rule.onNodeWithTag("spaceTitle").performTextReplacement("여행 경비")
+        rule.onNodeWithText("다음").assertIsNotEnabled()
+        rule.answer("spaceTitle", "여행 경비")
         tap("여행 적금")
+        tap("다음")
         tap("공간 만들기")
         await("공간 편집")
         fun space() = FollowUpStore.read(context).spaces.single()

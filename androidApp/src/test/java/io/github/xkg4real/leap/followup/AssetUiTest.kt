@@ -7,6 +7,9 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.concept.Holding
+import io.github.xkg4real.leap.concept.answer
+import io.github.xkg4real.leap.concept.assertRow
+import io.github.xkg4real.leap.concept.fix
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.*
@@ -72,14 +75,20 @@ class AssetUiTest {
         rule.onNodeWithContentDescription("2,000,000원").assertExists()
 
         tap("자산 추가")
-        rule.onNodeWithTag("assetName").performTextInput("110-123-456789")
+        tap("예금")
         rule.onNodeWithTag("assetAmount").performTextInput("50000000")
         rule.onNodeWithText("5,000만 원").assertExists()
-        rule.onNodeWithText("자산 저장").assertIsNotEnabled()
-        rule.onNodeWithTag("assetName").performTextReplacement("비상금 통장")
+        tap("다음")
+        rule.onNodeWithTag("assetName").performTextInput("110-123-456789")
+        rule.onNodeWithText("다음").assertIsNotEnabled()
+        rule.answer("assetName", "비상금 통장")
+        rule.onNodeWithText("만기가 언제인가요?").assertExists()
+        // 앞의 답을 누르면 그 질문으로 돌아간다. 현금에는 만기가 없다.
+        tap(hasText("종류"))
         tap("입출금·현금")
-        rule.onNodeWithText("만기일 적기").assertDoesNotExist()
-        rule.onNodeWithTag("assetAmount").performTextReplacement("500000")
+        rule.assertRow("이름", "비상금 통장")
+        rule.onNodeWithText("만기일").assertDoesNotExist()
+        rule.fix("잔액", "assetAmount", "500000")
         tap("자산 저장")
         await(hasText("비상금 통장"))
         assertEquals(500_000L, ledger().holdings.single { it.name == "비상금 통장" }.amount)
@@ -89,9 +98,11 @@ class AssetUiTest {
         rule.onNodeWithText("자산 구성").assertExists()
 
         tap("청년 적금")
-        rule.onNodeWithTag("assetAmount").assertTextContains("3000000")
+        rule.assertRow("잔액", "3,000,000원")
+        tap("잔액")
         rule.onNodeWithTag("assetAmount").performTextReplacement("3500000")
         rule.onNodeWithText("적어 둔 금액보다 +500,000원", substring = true).assertExists()
+        tap("바꾸기")
         tap("오늘 금액으로 저장")
         await(hasText("+500,000원", substring = true))
         val savings = ledger().holdings.single { it.id == "old" }
@@ -109,7 +120,7 @@ class AssetUiTest {
         await(hasText("월별 순자산"))
 
         tap("학자금 대출")
-        rule.onNodeWithTag("assetAmount").performTextReplacement("0")
+        rule.fix("남은 대출금", "assetAmount", "0")
         tap("오늘 금액으로 저장")
         await(hasText("정리한 항목"))
         tap("비상금 통장")

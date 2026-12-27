@@ -34,7 +34,7 @@ import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 
-private const val WEEKDAYS = "일월화수목금토"
+internal const val WEEKDAYS = "일월화수목금토"
 
 /** 오늘 화면 맨 위의 카드. 합계, 달 이동, 달력, 고른 날의 일정 순서다. */
 @Composable

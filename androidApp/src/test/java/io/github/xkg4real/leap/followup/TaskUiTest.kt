@@ -5,6 +5,8 @@ import android.util.AtomicFile
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.concept.answer
+import io.github.xkg4real.leap.concept.fix
 import io.github.xkg4real.leap.concept.tapTab
 import org.junit.Assert.*
 import org.junit.Rule
@@ -59,15 +61,18 @@ class TaskUiTest {
         tap("점검 일정")
         tap("점검 추가")
         rule.onNodeWithTag("taskTitle").performTextReplacement("비밀번호 1234")
-        rule.onNodeWithText("점검 저장").assertIsNotEnabled()
-        rule.onNodeWithTag("taskTitle").performTextReplacement("월말 정산")
+        rule.onNodeWithText("다음").assertIsNotEnabled()
+        rule.answer("taskTitle", "월말 정산")
+        tap("다음")
+        tap("한 번만")
+        tap("건너뛰기")
         tap("점검 저장")
         await(hasText("검토 완료") and hasClickAction())
         val initial = ledger()
         val task = initial.tasks.single()
         assertFalse(task.remind || task.monthly || task.done)
         tap("수정")
-        rule.onNodeWithTag("taskTitle").performTextReplacement("월말 지출 확인")
+        rule.fix("이름", "taskTitle", "월말 지출 확인")
         tap("수정 저장")
         await(hasText("검토 완료") and hasClickAction())
         val edited = ledger()

@@ -14,7 +14,10 @@ import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.answer
+import io.github.xkg4real.leap.concept.assertRow
 import io.github.xkg4real.leap.concept.bottomTab
+import io.github.xkg4real.leap.concept.fix
 import io.github.xkg4real.leap.concept.tapTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -167,8 +170,8 @@ class DetectionUiTest {
         tap("KB Pay 열기")
         await(hasText("앱을 열 수 없어요.", substring = true))
         tap("정기지출로 등록")
-        rule.onNodeWithTag("expenseName").assertTextContains("한빛헬스장")
-        rule.onNodeWithTag("expenseAmount").assertTextContains("55000")
+        rule.assertRow("이름", "한빛헬스장")
+        rule.assertRow("금액", "55,000원")
         tap("지출 저장")
         await(hasText("등록한 항목"))
         val saved = FollowUpStore.read(context).expenses.single()
@@ -203,7 +206,7 @@ class DetectionUiTest {
         shops("넷플릭스 13,500원 승인")
         await(hasText("따로 결제 의심"))
         tap("등록 금액 검토")
-        rule.onNodeWithTag("expenseAmount").assertTextContains("13500")
+        rule.assertRow("금액", "13,500원")
         tap("수정 저장")
         rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.single().amount == 13_500L }
         rule.onNodeWithText("따로 결제 의심").assertDoesNotExist()
@@ -408,7 +411,7 @@ class DetectionUiTest {
         }
         await(hasText("정기지출 등록") and hasClickAction())
         tap("정기지출 등록")
-        rule.onNodeWithTag("expenseAmount").assertTextContains("20.00")
+        rule.assertRow("금액", "USD 20.00")
         tap("지출 저장")
         await(hasText("감지 설정") and hasClickAction())
         val saved = FollowUpStore.read(context).expenses.single()
@@ -431,9 +434,9 @@ class DetectionUiTest {
         await(hasText("정기결제 후보"))
         rule.onNodeWithText("우연히 반복된 구매일 수도 있으니", substring = true).assertExists()
         tap("정기지출 등록")
-        rule.onNodeWithTag("expenseName").assertTextContains("한빛피트니스")
-        rule.onNodeWithTag("expenseAmount").assertTextContains("55000")
-        rule.onNodeWithTag("expenseName").performScrollTo().performTextReplacement("헬스장")
+        rule.assertRow("이름", "한빛피트니스")
+        rule.assertRow("금액", "55,000원")
+        rule.fix("이름", "expenseName", "헬스장")
         tap("지출 저장")
         await(hasText("감지 설정") and hasClickAction())
         val saved = FollowUpStore.read(context).expenses.single()
@@ -479,12 +482,15 @@ class DetectionUiTest {
         await(hasText("이번 달 정기지출"))
         receive()
         tap("등록 금액 검토")
-        rule.onNodeWithText("금액과 결제일을 수정해요").assertExists()
+        rule.onNodeWithText("이렇게 고칠까요?").assertExists()
+        rule.onNodeWithText("수정 저장").assertExists()
         tap("다른 계정의 결제예요")
-        rule.onNodeWithText("매달 나가는 돈을 기록해요").assertExists()
-        rule.onNodeWithTag("expenseAmount").assertTextContains("15000")
-        rule.onNode(hasText("지출 저장") and hasClickAction()).assertIsNotEnabled()
-        rule.onNodeWithTag("expenseLabel").performScrollTo().performTextInput("부모님")
+        // 빠진 것은 계정 이름 하나다. 그것만 묻고 확인 화면으로 간다.
+        rule.onNodeWithText("어느 계정의 결제인가요?").assertExists()
+        rule.assertRow("금액", "15,000원")
+        rule.onNode(hasText("다음") and hasClickAction()).assertIsNotEnabled()
+        rule.answer("expenseLabel", "부모님")
+        rule.onNodeWithText("이대로 저장할까요?").assertExists()
         tap("지출 저장")
         await(hasText("감지 설정") and hasClickAction())
         assertEquals(setOf("넷플릭스" to 9_500L, "넷플릭스 · 부모님" to 15_000L),
@@ -495,7 +501,7 @@ class DetectionUiTest {
     @Test fun onlyConfirmedExpenseCountsAndClearingDetectionKeepsIt() {
         receivePriceIncrease()
         tap("정기지출 등록")
-        rule.onNodeWithTag("expenseAmount").assertTextContains("15000")
+        rule.assertRow("금액", "15,000원")
         assertTrue(FollowUpStore.read(context).expenses.isEmpty())
         tap("지출 저장")
         await(hasText("감지 설정") and hasClickAction())

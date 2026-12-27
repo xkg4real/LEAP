@@ -4,8 +4,6 @@ import android.Manifest
 import androidx.lifecycle.Lifecycle
 import io.github.xkg4real.leap.automation.Currency
 import android.app.Application
-import android.app.DatePickerDialog
-import android.content.DialogInterface
 import android.content.Intent
 import android.util.AtomicFile
 import androidx.compose.ui.test.*
@@ -15,7 +13,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.DisplayMode
+import io.github.xkg4real.leap.concept.answer
+import io.github.xkg4real.leap.concept.assertRow
 import io.github.xkg4real.leap.concept.bottomTab
+import io.github.xkg4real.leap.concept.fix
+import io.github.xkg4real.leap.concept.pickDate
+import io.github.xkg4real.leap.concept.pickDay
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.assertArrayEquals
@@ -31,7 +34,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.LocalDate
 
@@ -81,15 +83,6 @@ class FollowUpUiTest {
         rule.waitForIdle()
     }
 
-    private fun selectDate(date: LocalDate) {
-        rule.runOnIdle {
-            val dialog = ShadowDialog.getLatestDialog() as DatePickerDialog
-            dialog.updateDate(date.year, date.monthValue - 1, date.dayOfMonth)
-            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-        }
-        rule.waitForIdle()
-    }
-
     private fun await(label: String) {
         rule.waitUntil(6_000) {
             rule.onAllNodesWithText(label, substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -103,9 +96,9 @@ class FollowUpUiTest {
         tap("ChatGPT")
         tap("Google Play")
         tap("해지 신청 기록하기")
-        tap("다음 결제 예정일")
-        selectDate(LocalDate.now())
-        if (remind) tap("결제일 알림")
+        tap("다음")
+        rule.pickDate(LocalDate.now())
+        tap(if (remind) "알림 받기" else "건너뛰기")
         tap("기록 저장")
         await("명세서 확인 필요")
     }
@@ -133,7 +126,7 @@ class FollowUpUiTest {
         ask("이번 달 정기지출 얼마야?")
         await("정기지출 추가하기")
         tap("정기지출 추가하기")
-        await("지출 저장")
+        await("무엇을 내고 있나요?")
         back()
         await("등록한 정기지출이 없어요")
 
@@ -252,28 +245,29 @@ class FollowUpUiTest {
 
     @Test fun searchAliasAndSaveNewService() {
         tap("정기지출 추가")
-        tap("항목 선택")
         rule.onNodeWithTag("service-search").performTextInput("tving")
         tap("티빙")
-        rule.onNodeWithTag("expenseAmount").performTextInput("9900")
-        rule.onNodeWithTag("expenseDay").performTextInput("21")
+        rule.answer("expenseAmount", "9900")
+        tap("매월")
+        rule.pickDay(21)
+        tap("건너뛰기")
         tap("지출 저장")
         await("이번 달 정기지출")
         assertEquals("tving", ledger().expenses.single().id)
     }
 
-    private fun type(tag: String, text: String) = rule.onNodeWithTag(tag).performScrollTo().performTextInput(text)
-
     @Test fun anUnlistedSubscriptionInDollarsIsKeptApartFromTheWonTotal() {
         tap("정기지출 추가")
-        tap("항목 선택")
         rule.onNodeWithTag("service-search").performTextInput("노션")
         tap("‘노션’ 직접 입력")
         rule.onNodeWithTag("expenseName").assertTextContains("노션")
+        tap("다음")
         tap("통화")
         tap("미국 달러")
-        type("expenseAmount", "10.5")
-        type("expenseDay", "21")
+        rule.answer("expenseAmount", "10.5")
+        tap("매월")
+        rule.pickDay(21)
+        tap("건너뛰기")
         rule.onNodeWithText("매월 21일 · USD 10.50").assertExists()
         tap("지출 저장")
         await("이번 달 정기지출")
@@ -288,16 +282,16 @@ class FollowUpUiTest {
     @Test fun aYearlyChargeIsShownWithItsNextDateAndLeavesTheMonthlyTotal() {
         val paid = LocalDate.now().minusMonths(2)
         tap("정기지출 추가")
-        tap("항목 선택")
         rule.onNodeWithTag("service-search").performTextInput("tving")
         tap("티빙")
-        tap("결제 주기")
+        rule.answer("expenseAmount", "95000")
         tap("매년")
-        type("expenseAmount", "95000")
+        // 매년 내는 돈은 며칠이 아니라 날짜를 묻는다. 고르기 전에는 넘어갈 단추가 없다.
         rule.onNodeWithTag("expenseDay").assertDoesNotExist()
-        rule.onNode(hasText("지출 저장") and hasClickAction()).assertIsNotEnabled()
-        tap("결제일")
-        selectDate(paid)
+        rule.onNodeWithTag("expenseDate").assertExists()
+        rule.onNodeWithText("다음").assertDoesNotExist()
+        rule.pickDate(paid)
+        tap("건너뛰기")
         rule.onNodeWithText("매년 ${paid.monthValue}월 ${paid.dayOfMonth}일 · 95,000원 · 월평균 7,917원").assertExists()
         tap("지출 저장")
         await("이번 달에 나갈")
@@ -307,7 +301,7 @@ class FollowUpUiTest {
         rule.onNodeWithText("매년 · 다음 결제", substring = true).assertExists()
         // 날짜를 건드리지 않고 저장하면 처음 고른 결제일이 그대로 남는다.
         tap("티빙")
-        rule.onNodeWithTag("expenseAmount").performScrollTo().performTextReplacement("119000")
+        rule.fix("한 번에 내는 금액", "expenseAmount", "119000")
         tap("수정 저장")
         await("이번 달에 나갈")
         assertEquals(saved.copy(amount = 119_000, previous = 119_000), ledger().expenses.single())
@@ -315,18 +309,20 @@ class FollowUpUiTest {
 
     @Test fun aFreeTrialNeedsAFutureFirstChargeAndAnIncludedOneNeedsNoAmount() {
         tap("정기지출 추가")
-        tap("항목 선택")
         rule.onNodeWithTag("service-search").performTextInput("spotify")
         tap("Spotify Premium")
-        type("expenseAmount", "10900")
+        rule.answer("expenseAmount", "10900")
+        tap("매월")
+        rule.pickDay(5)
         tap("무료 체험 중")
-        tap("첫 결제일")
-        selectDate(LocalDate.now())
+        tap("다음")
+        // 체험 중이면 첫 결제일을 이어서 묻고, 내일 이후여야 넘어간다.
+        rule.onNodeWithText("처음 결제되는 날이 언제인가요?").assertExists()
+        rule.pickDate(LocalDate.now())
         rule.onNodeWithText("체험이 끝나고 처음 결제되는 날은 내일 이후여야 해요.").assertExists()
-        rule.onNode(hasText("지출 저장") and hasClickAction()).assertIsNotEnabled()
-        tap("첫 결제일")
+        rule.onNodeWithText("지출 저장").assertDoesNotExist()
         val start = LocalDate.now().plusDays(1)
-        selectDate(start)
+        rule.pickDate(start)
         tap("지출 저장")
         await("LEAP의 제안")
         val saved = ledger().expenses.single()
@@ -334,12 +330,12 @@ class FollowUpUiTest {
         rule.onNodeWithText("무료 체험이 끝나고", substring = true).assertExists()
 
         tap("정기지출 추가")
-        tap("항목 선택")
         rule.onNodeWithTag("service-search").performTextInput("wavve")
         tap("웨이브")
-        tap("결제 주기")
-        tap("따로 내지 않음")
-        rule.onNodeWithTag("expenseAmount").assertDoesNotExist()
+        tap("따로 내지 않아요")
+        rule.onNodeWithText("이대로 저장할까요?").assertExists()
+        rule.assertRow("결제 주기", "따로 내지 않음")
+        rule.onNodeWithText("금액").assertDoesNotExist()
         tap("지출 저장")
         rule.waitUntil(6_000) { ledger().expenses.size == 2 }
         assertTrue(ledger().expenses.single { it.id == "wavve" }.included)
@@ -348,16 +344,17 @@ class FollowUpUiTest {
     @Test fun aSecondAccountNeedsItsOwnNameAndBothCanBeEdited() {
         fun add(amount: String, label: String?) {
             tap("정기지출 추가")
-            tap("항목 선택")
             rule.onNodeWithTag("service-search").performTextInput("netflix")
             tap("넷플릭스")
-            type("expenseAmount", amount)
-            type("expenseDay", LocalDate.now().dayOfMonth.toString())
+            rule.answer("expenseAmount", amount)
+            tap("매월")
+            rule.pickDay(LocalDate.now().dayOfMonth)
             if (label != null) {
                 rule.onNodeWithText("이미 등록한 서비스예요. 구분할 이름을 붙여 주세요.").assertExists()
-                rule.onNode(hasText("지출 저장") and hasClickAction()).assertIsNotEnabled()
-                type("expenseLabel", label)
+                rule.onNode(hasText("다음") and hasClickAction()).assertIsNotEnabled()
+                rule.answer("expenseLabel", label)
             } else rule.onNodeWithTag("expenseLabel").assertDoesNotExist()
+            tap("건너뛰기")
             tap("지출 저장")
             await("이번 달 정기지출")
         }
@@ -371,7 +368,7 @@ class FollowUpUiTest {
         // 오늘 나갈 결제는 달력 아래와 남은 일정에 함께 나온다.
         rule.onAllNodes(hasText("넷플릭스 · 부모님") and hasClickAction()).assertCountEquals(2).onFirst().performScrollTo().performClick()
         rule.waitForIdle()
-        rule.onNodeWithTag("expenseAmount").performScrollTo().performTextReplacement("18000")
+        rule.fix("금액", "expenseAmount", "18000")
         tap("수정 저장")
         await("이번 달 정기지출")
         assertEquals(setOf(13_500L, 18_000L), ledger().expenses.map { it.amount }.toSet())
@@ -404,11 +401,12 @@ class FollowUpUiTest {
     @Test fun expenseNotificationOpensTodaysActualSchedule() {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         tap("정기지출 추가")
-        tap("항목 선택")
         tap("전기요금")
-        rule.onNodeWithTag("expenseAmount").performTextInput("54000")
-        rule.onNodeWithTag("expenseDay").performTextInput(LocalDate.now().dayOfMonth.toString())
+        rule.answer("expenseAmount", "54000")
+        tap("매월")
+        rule.pickDay(LocalDate.now().dayOfMonth)
         tap("매월 결제일 알림")
+        tap("다음")
         tap("지출 저장")
         await("이번 달 정기지출")
         assertTrue(ledger().expenses.single().remind)
@@ -430,14 +428,14 @@ class FollowUpUiTest {
         tap("결제처 다시 선택")
         tap("Google Play")
         tap("해지 신청 기록하기")
-        rule.onNodeWithText("기록 저장").assertIsNotEnabled()
-        tap("해지 신청일")
-        selectDate(today.plusDays(1))
+        rule.onNodeWithText("기록 저장").assertDoesNotExist()
+        rule.pickDate(today.plusDays(1))
         rule.onNodeWithText("신청일은 오늘까지 선택할 수 있어요.").assertExists()
-        tap("해지 신청일")
-        selectDate(today.minusDays(5))
-        tap("다음 결제 예정일")
-        selectDate(today.minusDays(2))
+        rule.onNodeWithText("다음").assertIsNotEnabled()
+        rule.pickDate(today.minusDays(5))
+        rule.onNodeWithText("다음 결제 예정일이 언제인가요?").assertExists()
+        rule.pickDate(today.minusDays(2))
+        tap("건너뛰기")
         tap("기록 저장")
         await("명세서 확인 필요")
         tap("결제 내역이 있어요")
@@ -456,7 +454,7 @@ class FollowUpUiTest {
         assertEquals(null, ledger().records.single().checkedAtMillis)
         tap("날짜 및 알림 수정")
         tap("다음 결제 예정일")
-        selectDate(today.plusDays(7))
+        rule.pickDate(today.plusDays(7))
         tap("수정 저장")
         await("확인 예정")
         rule.onNodeWithText("결제 내역이 없어요").assertDoesNotExist()
@@ -479,10 +477,11 @@ class FollowUpUiTest {
         saveDueToday()
         back()
         tap("정기지출 추가")
-        tap("항목 선택")
         tap("ChatGPT")
-        rule.onNodeWithTag("expenseAmount").performTextInput("20000")
-        rule.onNodeWithTag("expenseDay").performTextInput("31")
+        rule.answer("expenseAmount", "20000")
+        tap("매월")
+        rule.pickDay(31)
+        tap("건너뛰기")
         tap("지출 저장")
         await("이번 달 정기지출")
         val original = ledger().expenses.single()
@@ -507,13 +506,17 @@ class FollowUpUiTest {
 
     @Test fun manualExpenseIsValidatedIncludedInAiAndEditableFromSubscriptions() {
         tap("정기지출 추가")
-        tap("항목 선택")
         tap("ChatGPT")
-        rule.onNodeWithTag("expenseAmount").performTextInput("12345")
-        val day = rule.onNodeWithTag("expenseDay")
-        day.performTextInput("32")
-        rule.onNodeWithText("지출 저장").assertIsNotEnabled()
-        day.performTextReplacement("15")
+        rule.onNodeWithTag("expenseAmount").performTextInput("100000001")
+        rule.onNodeWithText("1원부터 1억 원까지 숫자로 입력해 주세요.").assertExists()
+        rule.onNodeWithText("다음").assertIsNotEnabled()
+        rule.answer("expenseAmount", "12345")
+        tap("매월")
+        // 없는 날은 고를 수 없다.
+        rule.onNodeWithContentDescription("31일").assertExists()
+        rule.onNodeWithContentDescription("32일").assertDoesNotExist()
+        rule.pickDay(15)
+        tap("건너뛰기")
         tap("지출 저장")
         await("이번 달 정기지출")
         val expense = ledger().expenses.single()
@@ -529,7 +532,7 @@ class FollowUpUiTest {
         tap("구독")
         tap("이용 중")
         tap("ChatGPT")
-        rule.onNodeWithTag("expenseAmount").performTextReplacement("23456")
+        rule.fix("금액", "expenseAmount", "23456")
         tap("수정 저장")
         await("이번 달 구독료")
         rule.onNodeWithText("23,456원").assertExists()

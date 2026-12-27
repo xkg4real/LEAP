@@ -3,24 +3,15 @@ package io.github.xkg4real.leap.concept
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.date.YearMonth
-import io.github.xkg4real.leap.entry.GoalInput
 import io.github.xkg4real.leap.followup.Stage
-import java.util.UUID
 
 private fun YearMonth.label() = "${year}년 ${monthValue}월"
 
@@ -198,119 +189,5 @@ private fun GoalActions(c: Concept, goal: Goal) {
     }
     if (!goal.kind.cap && state.planSnapshot() != null) {
         TextAction("전체 자금 계획 보관") { c.open(Page.SAVE_PLAN, "goal:" + goal.id) }
-    }
-}
-
-@Composable
-internal fun GoalForm(c: Concept) {
-    val fromPlan = c.route.id == PLAN_DRAFT
-    val id = if (fromPlan) "" else c.route.id
-    val s = c.state
-    val existing = s.goals.find { it.id == id }
-    Gap(16)
-    if (id.isNotEmpty() && existing == null) {
-        Title("목표가 변경됐어요")
-        Secondary("돌아가기", onClick = c::back)
-        return
-    }
-    val saving = c.vm.saving
-    val focus = LocalFocusManager.current
-    val month = s.currentMonth
-    // Private drafts stay in memory, never in the activity saved-state bundle.
-    val spoken = c.route.draft.goal.takeIf { existing == null }
-    var title by remember(existing) { mutableStateOf(existing?.title ?: spoken?.title.orEmpty()) }
-    var kind by remember(existing) { mutableStateOf(existing?.kind ?: GoalKind.COMBINED) }
-    var input by remember(existing) { mutableStateOf((existing?.target ?: spoken?.target)?.toString().orEmpty()) }
-    var duration by remember(existing, month) {
-        mutableStateOf(GoalInput.shownMonths(existing?.deadline ?: spoken?.deadline, month))
-    }
-    var selected by remember(existing) {
-        val initial = if (fromPlan) s.bankPlans.filter(GoalKind.COMBINED::accepts).map { it.id }.toSet()
-            else existing?.planIds ?: spoken?.planIds.orEmpty()
-        mutableStateOf(initial)
-    }
-    var deleting by remember(existing) { mutableStateOf(false) }
-    val count = kind == GoalKind.SUBSCRIPTION_CAP
-    val typed = GoalInput(kind, title, input, duration, existing, month)
-    Title(if (existing == null) "목표 만들기" else "목표 수정")
-    Gap(12)
-    if (fromPlan) {
-        Note("자금 계획의 적금과 CMA 일정을 미리 선택했어요. 생활비를 빼기 전 금액은 목표로 잡지 않아요.")
-        Gap(10)
-    }
-    if (existing == null) {
-        Column(Modifier.selectableGroup()) {
-            for (option in GoalKind.entries) {
-                val chosen = kind == option
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(chosen, !saving, Role.RadioButton) {
-                    if (kind != option) {
-                        if ((kind == GoalKind.SUBSCRIPTION_CAP) != (option == GoalKind.SUBSCRIPTION_CAP)) input = ""
-                        kind = option
-                        selected = emptySet()
-                    }
-                }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(chosen, null)
-                    Gap(12)
-                    Text(option.label, color = if (chosen) blue else ink, style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
-    } else Note(kind.label)
-    Gap(12)
-    OutlinedTextField(title, { if (it.length <= 24 && !it.any { ch -> ch.isISOControl() }) title = it },
-        modifier = Modifier.fillMaxWidth().testTag("goalTitle"), enabled = !saving, singleLine = true, isError = typed.titleProblem != null,
-        label = { Text("목표 이름") }, placeholder = { Text(if (kind.cap) "이번 달 지출 관리" else "여행 자금") },
-        shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
-    Gap(6)
-    typed.titleProblem?.let { Note(it, color = danger) } ?: Note("24자 이내로 입력하세요. 실명과 계좌번호는 빼 주세요.")
-    Gap(12)
-    ExpenseNumber(if (kind.cap) "매월 상한" else "목표 금액", if (count) "개" else "원", "goalAmount", input, !saving,
-        if (kind.cap) ImeAction.Done else ImeAction.Next,
-        typed.amountProblem,
-    ) { if (it.length <= 12 && it.all { ch -> ch in '0'..'9' }) input = it }
-    Gap(12)
-    if (kind.cap) Note("매달 등록된 ${if (count) "구독 수" else "구독료와 고정비 합계"}를 기준으로 비교해요.")
-    else {
-        ExpenseNumber("이번 달 포함 남은 기간", "개월", "goalMonths", duration, !saving, ImeAction.Done,
-            typed.monthsProblem,
-        ) { if (it.length <= 3 && it.all { ch -> ch in '0'..'9' }) duration = it }
-        typed.until?.let { Note(it, color = blue) }
-        Gap(20)
-        Section("연결할 일정")
-        Gap(8)
-        Note("직접 확인한 일정만 매월 한 번 반영해요. 같은 이체는 한쪽만 연결하세요. 지난달까지의 확인액은 유지돼요.")
-        val choices = s.bankPlans.filter(kind::accepts)
-        if (choices.isEmpty()) Note("목표 저장 후 입출금에서 일정을 만들고 목표 수정에서 연결하세요.", color = blue)
-        for (plan in choices) {
-            ToggleRow(plan.label, "${plan.kind.title} · 매월 ${bankWon(plan.amount)}", plan.id in selected) {
-                if (!saving) selected = if (it) selected + plan.id else selected - plan.id
-            }
-        }
-    }
-    if (s.demo) Note("예시 내역에만 반영돼요.", color = blue)
-    if (existing != null) {
-        Gap(12)
-        TextAction("목표 삭제", danger = true) { if (!saving) deleting = true }
-        if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("목표를 삭제할까요?") },
-            text = { Text("이 목표와 월별 진행 내역만 지워져요. 연결한 일정은 유지돼요.") },
-            confirmButton = { TextAction("삭제", danger = true) {
-                deleting = false
-                c.vm.deleteGoal(id) { undo ->
-                    c.back()
-                    c.feedback("목표를 삭제했어요.", undo)
-                }
-            } }, dismissButton = { TextAction("취소") { deleting = false } })
-    }
-    Gap(24)
-    FixedAction {
-        Primary(if (existing == null) "목표 저장" else "수정 저장",
-            enabled = !saving && typed.ready) {
-            focus.clearFocus()
-            val goal = typed.goal(UUID.randomUUID().toString(), selected) ?: return@Primary
-            c.vm.saveGoal(goal) { undo ->
-                if (fromPlan) c.replace(Page.GOAL_REVIEW, goal.id) else c.back()
-                c.feedback(if (existing == null) "목표를 만들었어요." else "목표를 수정했어요.", undo)
-            }
-        }
     }
 }

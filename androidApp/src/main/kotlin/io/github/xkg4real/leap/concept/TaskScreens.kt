@@ -1,20 +1,10 @@
 package io.github.xkg4real.leap.concept
 
-import io.github.xkg4real.leap.entry.TaskInput
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
-import java.util.UUID
 
 private fun ConceptUiState.pendingTasks() = pendingTasks(today)
 
@@ -126,104 +116,4 @@ private fun PendingTask(c: Concept, task: CheckTask, source: Idea?) {
             dismissButton = { TextAction("나중에") { confirming = false } },
         )
     }
-}
-
-@Composable
-internal fun TaskForm(c: Concept) {
-    val s = c.state
-    val id = c.route.id
-    val existing = s.tasks.find { it.id == id }
-    val idea = id.takeIf { it.startsWith("idea:") }?.removePrefix("idea:")
-    val ideaKey = idea?.substringBefore(':')?.takeIf { it.isNotBlank() } ?: existing?.ideaKey
-    val goalId = if (id.startsWith("goal:")) id.removePrefix("goal:") else existing?.goalId
-    val goal = s.goals.find { it.id == goalId }
-    Gap(12)
-    if ((goalId != null && goal == null) || (existing == null && id.isNotEmpty() && goal == null && ideaKey == null)) {
-        Title("점검 일정이나 목표가 변경됐어요")
-        Gap(12)
-        Secondary("돌아가기", onClick = c::back)
-        return
-    }
-    val goalName = goal?.let { "${it.title} 점검" }
-    val ideaName = idea?.substringAfter(':', "")?.takeIf(::validTaskTitle) ?: if (ideaKey != null) "제안 다시 확인" else ""
-    val originalDay = existing?.nextDue(s.today) ?: TaskInput.firstDay(goal != null, ideaKey != null, s.today)
-    val saving = c.vm.saving
-    val focus = LocalFocusManager.current
-    val askPermission = rememberNotificationRequest(c)
-    var title by remember(existing) { mutableStateOf(existing?.title ?: goalName ?: ideaName) }
-    var due by remember(existing) { mutableLongStateOf(originalDay) }
-    var monthly by remember(existing) { mutableStateOf(existing?.monthly == true) }
-    var remind by remember(existing) { mutableStateOf(existing?.remind == true) }
-    var savePlan by remember(existing) { mutableStateOf(false) }
-    var deleting by remember(existing) { mutableStateOf(false) }
-    val canSavePlan = existing == null && goalId != null && s.planSnapshot() != null
-    val completed = existing?.done == true
-    val typed = TaskInput(title, due, monthly, existing, s.today)
-    if (completed) {
-        Title(requireNotNull(existing).title)
-        Gap(10)
-        Note("검토 완료 · 납입액과 목표 달성률은 바뀌지 않았어요.")
-        for (day in existing.completedDays) LineItem(date(day, c.state.today), "검토 완료", icon = "check")
-        if (goal != null) LineItem(goal.title, "연결한 목표 보기", icon = "goal") { c.open(Page.GOALS, goal.id) }
-    } else {
-        Title(if (existing == null) "점검 추가" else "점검 수정")
-        Gap(8)
-        Note("정한 날에 ‘오늘’에서 확인해요. 결제나 이체는 실행하지 않아요.")
-        if (goal != null) Note("연결한 목표 · ${goal.title}", color = blue)
-        Gap(16)
-        CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-            OutlinedTextField(title, { if (it.length <= 32 && !it.any { ch -> ch.isISOControl() }) title = it },
-                label = { Text("점검 이름") }, placeholder = { Text("카드 명세서 확인") },
-                enabled = !saving, singleLine = true, isError = typed.titleProblem != null,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().testTag("taskTitle"))
-        }
-        Gap(8)
-        typed.titleProblem?.let { Note(it, color = danger) } ?: Note("실명이나 계좌번호를 빼고 32자 이내로 입력하세요.")
-        DateField("다음 점검일", due, s.today) { due = it }
-        typed.dateProblem?.let { Note(it, color = danger) }
-        ToggleRow("매월 반복", typed.frequency, monthly) { monthly = it }
-        if (s.demo) Note("예시 내역에만 저장해요. 실제 알림을 보내지 않아요.", color = blue)
-        else {
-            ToggleRow("점검 알림", if (remind && !s.reminders) "내 정보에서 결제 알림을 켜세요."
-                else "점검일 오전 9시 무렵에 알려드려요.", remind) {
-                focus.clearFocus()
-                remind = it
-                if (it && s.reminders) askPermission()
-            }
-            if (remind && s.reminders) NotificationAccess(c)
-        }
-        if (canSavePlan) {
-            ToggleRow("자금 계획도 공간에 보관", "보관할 공간 · ${s.targetSpaceTitle(goalId)}", savePlan) { savePlan = it }
-            if (savePlan) Note("월급·정기지출·적금·CMA 합계와 기준일만 기기에 저장해요. 같은 날 보관한 계산은 교체돼요.")
-        }
-        FixedAction {
-            Primary(if (existing == null) "점검 저장" else "수정 저장", enabled = !saving && typed.ready) {
-                focus.clearFocus()
-                val task = typed.task(UUID.randomUUID().toString(), remind, goalId, ideaKey) ?: return@Primary
-                val storePlan = canSavePlan && savePlan
-                c.vm.saveTask(task, savePlan = storePlan) {
-                    c.back()
-                    c.feedback(if (storePlan) "점검 일정을 저장하고 계획을 보관했어요." else "${date(due, c.state.today)} 점검을 저장했어요.")
-                }
-            }
-        }
-    }
-    if (existing != null) {
-        Gap(12)
-        TextAction(if (completed) "점검 기록 삭제" else "점검 취소", danger = true) { if (!saving) deleting = true }
-        if (deleting) AlertDialog(onDismissRequest = { deleting = false },
-            title = { Text(if (completed) "점검 기록을 삭제할까요?" else "점검을 취소할까요?") },
-            text = { Text("이 점검과 관련된 예약과 검토 기록이 지워져요. 보관한 자금 계획, 목표와 납입 기록은 유지돼요.") },
-            confirmButton = { TextAction(if (completed) "기록 삭제" else "예약 취소", danger = true) {
-                deleting = false
-                c.vm.deleteTask(existing.id) {
-                    c.back()
-                    c.feedback(if (completed) "점검 기록을 삭제했어요." else "점검을 취소했어요.")
-                }
-            } },
-            dismissButton = { TextAction("유지") { deleting = false } },
-        )
-    }
-    Gap(24)
 }

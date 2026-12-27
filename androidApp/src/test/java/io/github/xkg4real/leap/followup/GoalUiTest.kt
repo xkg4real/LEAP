@@ -8,6 +8,7 @@ import androidx.test.core.app.ActivityScenario
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.concept.answer
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.assertEquals
@@ -69,8 +70,8 @@ class GoalUiTest {
         fun addCap(title: String) {
             tap("목표 만들기")
             tap("정기지출 상한")
-            rule.onNodeWithTag("goalTitle").performTextReplacement(title)
-            rule.onNodeWithTag("goalAmount").performTextReplacement("100000")
+            rule.answer("goalAmount", "100000")
+            rule.answer("goalTitle", title)
             tap("목표 저장")
             await(hasText(title))
         }
@@ -99,11 +100,14 @@ class GoalUiTest {
     @Test fun checkedGoalSurvivesRestartAndUndoAndLimitsAssistantToItsOwnProgress() {
         rule.tapTab("목표")
         tap("목표 만들기")
-        rule.onNodeWithTag("goalTitle").performTextReplacement("계좌번호 123456")
-        rule.onNodeWithTag("goalAmount").performTextReplacement("1000000")
-        rule.onNodeWithText("목표 저장").assertIsNotEnabled()
-        rule.onNodeWithTag("goalTitle").performTextReplacement("가족 여행")
+        tap("통합 저축")
+        rule.answer("goalAmount", "1000000")
+        tap("다음")
         tap(plan.label)
+        tap("다음")
+        rule.onNodeWithTag("goalTitle").performTextReplacement("계좌번호 123456")
+        rule.onNodeWithText("다음").assertIsNotEnabled()
+        rule.answer("goalTitle", "가족 여행")
         tap("목표 저장")
         await(hasText("가족 여행"))
         assertTrue(ledger().goals.single().history.isEmpty())

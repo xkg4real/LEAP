@@ -21,9 +21,11 @@ extension View {
         navigationDestination(for: ExpenseStep.self) { step in
             switch step {
             case .form(let draft): ExpenseForm(draft, canCancel: false)
-            case .paste: PasteView()
+            case .paste: PasteView().environment(\.isInSheet, true)
             case .pick(let charge): ExpensePicker(charge: charge)
             case .record(let id): ReviewView(id: id).environment(\.isInSheet, true)
+            case .guide(let service, let route): GuideView(service: service, route: route).environment(\.isInSheet, true)
+            case .followUp(let id): FollowUpSheet(id: id, canCancel: false).environment(\.isInSheet, true)
             }
         }
     }
@@ -141,7 +143,9 @@ struct ExpenseForm: View {
                 DeleteButton(
                     title: "지출 삭제", question: "지출을 삭제할까요?",
                     message: "\(model.check(original).fullTitle) 항목을 정기지출에서 지워요. 실제 구독이나 자동이체는 유지돼요.",
-                    delete: { await model.deleteExpense(id) }, done: { router.sheet = nil }
+                    delete: { await model.deleteExpense(id) },
+                    // 붙여 넣은 글에서 왔으면 글이 남아 있는 그 화면으로 돌아간다.
+                    done: { if canCancel { router.sheet = nil } else { router.back() } }
                 )
             }
         }

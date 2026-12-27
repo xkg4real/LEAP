@@ -33,7 +33,10 @@ enum DebugStart {
         if has("-sample") { await fill(model) }
         if let example = UserDefaults.standard.string(forKey: "example") { model.startExample(example) }
         switch UserDefaults.standard.string(forKey: "screen") {
-        case "spaces", "space-edit": router.tab = .spaces
+        case "spaces": router.tab = .spaces
+        case "space-edit":
+            router.tab = .spaces
+            router.isEditingSpaces = true
         case "custom-space": open(.customSpace(tripSpace), in: .spaces, router)
         case "goals": router.tab = .goals
         case "more": router.tab = .more

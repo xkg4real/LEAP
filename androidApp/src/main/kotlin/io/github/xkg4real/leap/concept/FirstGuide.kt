@@ -55,9 +55,9 @@ internal val Page.guide get() = when (this) {
 
 private val GuideTab.page get() = Page.entries.first { it.guide == this }
 
-/** 지금 화면에 띄울 카드. 특정 목표처럼 하위 화면으로 연 탭과 예시, 대화를 시작한 뒤에는 띄우지 않는다. */
+/** 지금 화면에 띄울 카드. 특정 목표처럼 하위 화면으로 연 탭과 예시, 대화를 시작한 뒤와 공간의 순서를 바꾸는 동안에는 띄우지 않는다. */
 internal fun ConceptModel.guideStep(nav: Navigation) = nav.current.takeIf { it.id.isEmpty() }?.page?.guide
-    ?.takeIf { guide.showing && !state.demo && !(it == GuideTab.ASSISTANT && nav.assistant.started) }
+    ?.takeIf { guide.showing && !state.demo && !(it == GuideTab.ASSISTANT && nav.assistant.started) && !(it == GuideTab.SPACES && nav.editingSpaces) }
     ?.let(Guide::step)
 
 /** 카드가 말하는 단추의 이름과, 그 카드가 막 나온 화면인지. */
@@ -153,6 +153,7 @@ internal fun GuideCard(step: GuideStep, progress: GuideProgress, room: Dp, skip:
 /** 안내를 시작하거나 다음 탭으로 옮긴다. 옮긴 화면에서 첫 단추가 보이게 한 번 밀어 준다. */
 internal fun Navigation.guideTo(tab: GuideTab) {
     revealing = tab
+    editingSpaces = false
     select(tab.page)
 }
 

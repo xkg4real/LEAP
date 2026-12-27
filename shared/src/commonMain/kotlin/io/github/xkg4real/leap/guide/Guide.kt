@@ -15,6 +15,10 @@ data class GuideTip(val press: String, val result: String) {
 class GuideStep(val tab: GuideTab, val title: String, val tips: List<GuideTip>, val note: String? = null) {
     /** 테두리를 둘러 알려 줄 단추의 이름. */
     val presses get() = tips.map { it.press }.toSet()
+
+    /** 숨겨서 화면에 없는 것은 누르라고 하지 않는다. */
+    fun without(hidden: Set<String>) =
+        if (tips.none { it.press in hidden }) this else GuideStep(tab, title, tips.filterNot { it.press in hidden }, note)
 }
 
 /**

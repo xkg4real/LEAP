@@ -91,7 +91,16 @@ final class Router {
             if tab != oldValue { snack = nil }
         }
     }
-    var sheet: Sheet?
+    var sheet: Sheet? {
+        // 닫히는 동안 앞 화면으로 되돌아가 보이지 않게, 비우는 일은 다음에 열 때 한다.
+        didSet { if sheet != nil, sheet != oldValue { steps = [] } }
+    }
+    /// 정기지출을 추가하는 시트 안에 쌓인 화면.
+    var steps: [ExpenseStep] = [] {
+        didSet { if steps != oldValue { snack = nil } }
+    }
+    /// 공간의 순서를 바꾸는 중이다. 그동안에는 누르면 열리는 카드가 없어 처음 안내를 감춘다.
+    var isEditingSpaces = false
     /// 목표 탭에서 먼저 보여 줄 목표. 목표 화면이 보여 준 뒤에 비운다.
     var focusedGoal: String?
     /// 다른 화면에서 고른 목표를 보러 왔다. 탭을 다시 고를 때까지 처음 안내를 띄우지 않는다.
@@ -137,13 +146,15 @@ final class Router {
         self[path: tab] = self[path: tab].dropLast() + [screen]
     }
 
+    /// 보고 있는 화면을 닫는다. 시트 안에서 이어 보던 화면이면 시트 안에서 한 단계만 돌아간다.
     func back() {
-        _ = self[path: tab].popLast()
+        if sheet == nil { _ = self[path: tab].popLast() } else { _ = steps.popLast() }
     }
 
     /// 탭의 첫 화면으로 간다.
     func select(_ next: AppTab) {
         sheet = nil
+        isEditingSpaces = false
         self[path: next] = []
         tab = next
     }
@@ -161,8 +172,9 @@ final class Router {
         isShowingGoal = true
     }
 
-    /// 지운 기록의 화면을 모든 탭에서 닫는다.
+    /// 지운 기록의 화면을 모든 탭과 시트에서 닫는다.
     func close(_ screen: Screen) {
+        if case .record(let id) = screen { steps.removeAll { $0 == .record(id) } }
         for tab in AppTab.allCases { self[path: tab].removeAll { $0 == screen } }
     }
 

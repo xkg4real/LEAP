@@ -145,6 +145,14 @@ struct GuideTests {
         #expect(step.tips[1].press == FirstGuide.askField)
     }
 
+    /// 숨긴 공간은 화면에 없으므로 누르라고 하지 않는다.
+    @Test func aHiddenSpaceIsNotNamed() throws {
+        let guide = try open(hasRecords: false)
+        let hidden = SpaceOrder(SpaceOrder("").toggling("asset").text).items.filter { !$0.isShown }.map(\.title)
+        #expect(hidden == ["자산"])
+        #expect(guide.step(on: .spaces, without: hidden)?.tips.map(\.press) == ["정기지출"])
+    }
+
     /// 고른 목표를 보러 갔을 때는 그 목표를 가리지 않는다. 탭을 다시 고르면 안내가 이어진다.
     @Test func aChosenGoalIsNotCovered() {
         let router = Router()

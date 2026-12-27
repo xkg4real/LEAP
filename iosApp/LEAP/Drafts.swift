@@ -33,6 +33,9 @@ enum ExpenseStep: Hashable, Sendable {
     case pick(PaidCharge?)
     /// 해지를 신청한 기록. 보고 돌아와도 붙여 넣은 글이 남아 있게 시트 안에서 연다.
     case record(String)
+    /// 그 기록에서 이어 보는 해지 방법과 일정 수정.
+    case guide(CancelService, CancelRoute)
+    case followUp(String)
 }
 
 /// 붙여 넣은 결제 문구에서 읽어 입력란에 채울 값. 원문은 담지 않는다.

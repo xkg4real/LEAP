@@ -35,11 +35,12 @@ internal fun Space.metric(state: ConceptUiState) = metric(state, state.today).le
 internal fun Spaces(c: Concept) {
     val preferences = if (c.state.demo) null else LocalContext.current.getSharedPreferences("spaces", Context.MODE_PRIVATE)
     var settings by rememberSaveable { mutableStateOf(preferences?.getString("layout", null).orEmpty()) }
-    var editing by rememberSaveable { mutableStateOf(false) }
+    val editing = c.editingSpaces
     val layout = remember(settings) { SpaceLayout.decode(settings) }
+    SideEffect { c.hideSpaces(layout.hidden.map { it.title }.toSet()) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Title("나의 공간", Modifier.weight(1f))
-        TextAction(if (editing) "완료" else "편집") { editing = !editing }
+        TextAction(if (editing) "완료" else "편집") { c.editSpaces(!editing) }
     }
     if (editing) {
         EditSpaces(layout) { updated ->

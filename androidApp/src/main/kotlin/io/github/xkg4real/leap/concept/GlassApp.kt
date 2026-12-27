@@ -109,6 +109,10 @@ internal class Navigation : ViewModel() {
     var pendingReminder by mutableStateOf<ReminderTarget?>(null)
     /** 안내 카드가 막 나온 탭. 그 화면이 첫 단추를 보여 주면 비운다. */
     var revealing by mutableStateOf<GuideTab?>(null)
+    /** 공간의 순서를 바꾸는 중이다. 그동안에는 누르면 열리는 카드가 없어 처음 안내를 감춘다. */
+    var editingSpaces by mutableStateOf(false)
+    /** 숨겨서 화면에 없는 공간의 이름. */
+    var hiddenSpaces by mutableStateOf(emptySet<String>())
 
     fun openReminder(model: ConceptModel) {
         val target = pendingReminder ?: return
@@ -159,6 +163,7 @@ internal class Navigation : ViewModel() {
     }
     fun restart() {
         select(Page.HOME)
+        editingSpaces = false
         assistant.clear()
         epoch++
     }
@@ -171,6 +176,9 @@ internal class Concept(
 ) {
     val state get() = vm.state
     val assistant get() = nav.assistant
+    val editingSpaces get() = nav.editingSpaces
+    fun editSpaces(editing: Boolean) { nav.editingSpaces = editing }
+    fun hideSpaces(names: Set<String>) { nav.hiddenSpaces = names }
     /** [fill] puts values into the form before it is shown. */
     fun open(page: Page, id: String = "", channel: BillingChannel? = null, fill: FormDraft.() -> Unit = {}) {
         if (nav.current == route) nav.push(page, id, channel, fill)
@@ -269,7 +277,9 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     val typing by remember(density, keyboard) { derivedStateOf { keyboard.getBottom(density) > 0 } }
     Surface(Modifier.fillMaxSize(), color = backdrop) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-            val step = model.guideStep(nav).takeUnless { typing }
+            val card = model.guideStep(nav).takeUnless { typing }
+            val hidden = nav.hiddenSpaces.takeIf { card?.tab == GuideTab.SPACES }.orEmpty()
+            val step = remember(card, hidden) { card?.without(hidden) }
             LaunchedEffect(step) {
                 val seen = model.guide.visited(step?.tab ?: return@LaunchedEffect)
                 if (seen != model.guide) nav.revealing = step.tab

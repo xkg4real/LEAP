@@ -6,6 +6,24 @@ import Testing
 /// 결제 문구는 모두 지어냈다.
 @MainActor
 struct PasteTests {
+    /// 붙여 넣은 글이 남아 있게, 시트에서 이어 연 화면은 한 단계씩 돌아온다.
+    @Test func screensInsideTheSheetGoBackOneStep() {
+        let router = Router()
+        router.open(.notices)
+        router.sheet = .paste
+        router.steps = [.record("a"), .followUp("a")]
+        router.back()
+        router.say("고쳤어요")
+        #expect(router.steps == [.record("a")] && router[path: .today] == [.notices] && router.snack != nil)
+        router.close(.record("a"))
+        #expect(router.steps.isEmpty && router.sheet == .paste && router.snack == nil)
+        // 닫았다가 새로 열면 처음 화면부터 보인다.
+        router.steps = [.paste]
+        router.sheet = nil
+        router.sheet = .expense(nil)
+        #expect(router.steps.isEmpty)
+    }
+
     private func open(_ expenses: ExpenseDraft...) async -> LedgerModel {
         let model = LedgerModel(file: LedgerFile(folder: .temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)))
         await model.reload()

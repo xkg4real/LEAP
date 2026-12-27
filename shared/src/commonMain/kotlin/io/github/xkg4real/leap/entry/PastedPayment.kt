@@ -94,8 +94,10 @@ class PastedPayment private constructor(
         private val unfinished = Regex("인증 ?번호|승인(?: ?예정| ?요청|을 ?위해)")
         private val declined = Regex("거절|거부|실패|불능|미승인|잔액 ?부족|한도 ?초과")
         // 영수증에서 실제로 낸 돈을 적는 자리와, 이번 결제가 아닌 합계를 적는 자리.
-        private val total = Regex("(?:합계|총액|결제 ?(?:금액|액)|(?:총|최종|실) ?(?:결제|납부|청구|주문) ?(?:금액|액))[^0-9가-힣]{0,4}$")
-        private val running = Regex("누적|누계|잔액|한도|이번|지난|당월|[0-9] ?월|이용(?!권|기간|료)|사용")
+        private const val TOTAL = "(?:합계|총액|결제 ?(?:금액|액)|(?:총|최종|실) ?(?:결제|납부|청구|주문) ?(?:금액|액))[^0-9가-힣]{0,4}$"
+        private val total = Regex(TOTAL)
+        // 바로 앞에 붙은 말만 본다. "포인트 사용 4,400P 총 결제금액"의 사용은 합계를 꾸미지 않는다.
+        private val running = Regex("(?:누적|누계|잔액|한도|이번|지난|당월|[0-9] ?월|이용(?!권|기간|료|상품)|사용)[^0-9\\n]{0,6}$TOTAL")
         // YouTube Music과 채널 멤버십은 YouTube Premium과 따로 내는 상품이다. 해지 안내에는 Premium만 있어 해지 기록은 그대로 이어 본다.
         private val otherProduct = Regex("(?:YOUTUBE|유튜브) ?(?:MUSIC|뮤직|MEMBER(?:SHIP)?S?|채널 ?멤버십)(?![가-힣A-Z])")
         private val sender = Regex("WEB ?발신", RegexOption.IGNORE_CASE)
@@ -207,7 +209,8 @@ private object PaidDay {
     private val date = Regex(DATE)
     private val period = Regex("(?:$DATE)(?: ?$TIME)? ?(?:[~∼〜]|-(?= ?$DATE)) ?(?:$DATE)?")
     // 다음 결제일, 유효기간, 가입일처럼 이번 결제일이 아닌 날짜.
-    private val other = Regex("(?:다음|예정|갱신|만료|종료|유효|기간|기한|마감|가입|시작|개시|개통|주문|배송|점검|공지|개정|변경|발급|등록)[^\\n0-9]{0,8}$|[~∼〜] ?$")
+    // "주문 결제완료 12/05"나 "배송비 3,000원 12/05"의 날짜는 결제일이다. 금액은 |로 바꿔 두었다.
+    private val other = Regex("(?:다음|예정|갱신|만료|종료|유효|기간|기한|마감|(?:가입|시작|개시|개통|주문|배송|점검|공지|개정|변경|발급|등록)(?![^\\n0-9]{0,8}(?:결제|승인|납부|금액|[|])))[^\\n0-9]{0,8}$|[~∼〜] ?$")
     private val otherAfter = Regex("^(?: ?$TIME)? ?(?:까지|부터|예정|만료|갱신|종료|에 ?(?:결제|청구|출금|갱신)(?:될|돼|되|됩|예))|^(?:회|개월|차)")
     // 카드 문자의 "결제일 12/25"는 카드 대금을 내는 날이다. 다른 날짜가 없을 때만 쓴다.
     private val billing = Regex("(?:결제|출금|이체|납부|청구) ?일자? ?[:：]? ?$")

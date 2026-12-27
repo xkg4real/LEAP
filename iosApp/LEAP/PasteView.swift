@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 사용법에서 바로 여는 붙여 넣기 화면.
 struct PasteSheet: View {
-    var body: some View { PasteView(canCancel: true).expenseSteps() }
+    var body: some View { PasteView(canCancel: true).environment(\.isInSheet, true).expenseSteps() }
 }
 
 /// 결제 문자 한 건을 읽어 정기지출의 입력란을 채운다. 저장은 다음 화면에서 사용자가 한다.

@@ -68,7 +68,7 @@ struct SnackBar: View {
 extension EnvironmentValues {
     /// 화면을 원하는 곳으로 밀 때 쓴다. 적는 입력란과 처음 안내가 말하는 단추를 보이게 한다.
     @Entry var scroller: ScrollViewProxy?
-    /// 시트 안에서 연 화면. 방금 한 일을 뒤의 화면이 아니라 여기서 알린다.
+    /// 정기지출을 추가하는 시트에서 이어 보는 화면. 방금 한 일을 뒤의 화면이 아니라 여기서 알리고, 저장하면 한 단계만 돌아간다.
     @Entry var isInSheet = false
 }
 
@@ -708,6 +708,7 @@ struct FormPage<Content: View>: View {
 
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(\.isInSheet) private var isInSheet
     @State private var problem: String?
     @State private var isLeaving = false
 
@@ -743,7 +744,7 @@ struct FormPage<Content: View>: View {
         Task {
             problem = await save()
             guard problem == nil else { return }
-            router.sheet = nil
+            if isInSheet { router.back() } else { router.sheet = nil }
             saved()
         }
     }

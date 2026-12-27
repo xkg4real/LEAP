@@ -68,6 +68,7 @@ private struct MainTabs: View {
     @Environment(Conversation.self) private var conversation
     @Environment(FirstGuide.self) private var guide
     @Environment(\.accessibilityVoiceOverEnabled) private var isReading
+    @AppStorage(SpaceOrder.key) private var spaces = ""
     @State private var isTyping = false
     /// 안내 카드까지 넣은 첫 화면의 높이.
     @State private var room: CGFloat = 0
@@ -84,7 +85,10 @@ private struct MainTabs: View {
             Tab("내 정보", image: Icon.more.name, value: AppTab.more) { stack(.more) { MoreView() } }
         }
         .sheet(item: $router.sheet) { sheet in
-            NavigationStack { SheetContent(sheet: sheet) }
+            switch sheet {
+            case .expense(nil), .paste: NavigationStack(path: $router.steps) { SheetContent(sheet: sheet) }
+            default: NavigationStack { SheetContent(sheet: sheet) }
+            }
         }
         .sensoryFeedback(.success, trigger: router.snack?.id) { _, shown in shown != nil }
         .task(id: router.snack?.id) { await showSnack() }
@@ -97,16 +101,21 @@ private struct MainTabs: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
     }
 
-    /// 지금 보여 줄 안내. 탭의 첫 화면에서만 보여 주고, 예시나 고른 목표를 보거나 글을 적거나 대화를 시작한 뒤에는 감춘다.
+    /// 지금 보여 줄 안내. 탭의 첫 화면에서만 보여 주고, 예시나 고른 목표를 보거나 글을 적거나 공간의 순서를 바꾸거나 대화를 시작한 뒤에는 감춘다.
     private var step: GuideCardStep? {
         guard !model.isExample, !isTyping, !router.isShowingGoal, router[path: router.tab].isEmpty,
-              router.tab != .assistant || conversation.turns.isEmpty else { return nil }
-        return guide.step(on: router.tab)
+              router.tab != .assistant || conversation.turns.isEmpty,
+              router.tab != .spaces || !router.isEditingSpaces else { return nil }
+        // 숨긴 공간은 화면에 없으므로 누르라고 하지 않는다.
+        let hidden = router.tab == .spaces ? SpaceOrder(spaces).items.filter { !$0.isShown }.map(\.title) : []
+        return guide.step(on: router.tab, without: hidden)
     }
 
     /// 카드가 바뀐 것을 한 곳에서만 알린다. 안내가 데려왔으면 카드의 제목으로 초점을 옮기고, 탭을 직접 눌렀으면 말로만 알린다.
     private func arrive() async {
         guard let step else { return }
+        // 모두 지우거나 다시 보기로 처음부터 시작했으면 전에 알린 탭도 새로 알린다.
+        if guide.isWaiting(for: step.tab) { announced = nil }
         guide.visit(step.tab)
         // 새 화면과 카드가 놓이고 탭의 이름을 읽은 뒤에 알린다.
         guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }

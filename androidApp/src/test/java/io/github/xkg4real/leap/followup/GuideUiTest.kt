@@ -36,7 +36,7 @@ class GuideUiTest {
     val storage = object : ExternalResource() {
         private fun clear() {
             listOf("follow-ups.v1", "detection.v1").forEach { File(context.noBackupFilesDir, it).delete() }
-            context.getSharedPreferences("guide", Context.MODE_PRIVATE).edit().clear().commit()
+            listOf("guide", "spaces").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
         }
         override fun before() { clear(); TestKeys.register() }
         override fun after() = try { clear() } finally { TestKeys.unregister() }
@@ -183,6 +183,28 @@ class GuideUiTest {
         awaitCard(GuideTab.MORE, 5)
         tap("시작하기")
         assertEquals("DONE", saved())
+    }
+
+    /** 순서를 바꾸는 동안에는 누르면 열리는 카드가 없고, 숨긴 공간은 화면에 없다. */
+    @Test fun aSpaceThatIsNotOnTheScreenIsNotNamed() {
+        rule.tapTab(Page.SPACES.label)
+        awaitCard(GuideTab.SPACES, 2)
+        tap("편집")
+        noCard()
+        rule.onNode(hasText("자산") and isToggleable()).performScrollTo().performClick()
+        rule.onNodeWithText("완료").performScrollTo()
+        tap("완료")
+        awaitCard(GuideTab.SPACES, 2)
+        val (shown, hidden) = Guide.step(GuideTab.SPACES).tips
+        rule.onNodeWithText(shown.sentence).assertExists()
+        rule.onNodeWithText(hidden.sentence).assertDoesNotExist()
+        // 순서를 바꾸다 말고 안내를 다시 시작해도 카드가 나온다.
+        tap("편집")
+        rule.runOnUiThread { pages.push(Page.HELP, "", null) }
+        tap("처음 안내 다시 보기")
+        awaitCard(GuideTab.TODAY, 1)
+        tap("다음")
+        awaitCard(GuideTab.SPACES, 2)
     }
 
     @Test fun aTabOpenedForOneRecordHasNoCard() {

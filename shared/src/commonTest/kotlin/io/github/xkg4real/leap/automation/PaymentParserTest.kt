@@ -80,6 +80,14 @@ class PaymentParserTest {
         assertNull(shop(message("승인거절")))
         assertNull(shop(message("홍길동")))
         assertNull(shop("12/22 10:11 새봄카페 12/22 10:12 연두서점 4,500원 승인"))
+        // 문장처럼 끝나는 상점 이름은 자리를 보고 이름으로 읽는다.
+        for (name in listOf("어서오세요", "맛있네요", "별보러가기")) {
+            assertEquals(name, shop(message(name))?.displayMerchant)
+            assertEquals(name, shop("카드1234승인\n홍*동님\n4,500원 일시불\n12/22 10:11\n$name\n누적1,234,567원")?.displayMerchant)
+        }
+        assertNull(shop("신한카드 4,500원 결제완료 12/22 10:11\n리뷰를 남겨 보세요"))
+        assertNull(shop("신한카드 4,500원 결제완료\n늘 저희와 함께 좋은 하루 되세요"))
+        assertNull(shop("신한카드 4,500원 결제완료 저희 매장을 이용해 주셔서 감사합니다"))
     }
 
     @Test fun theOnlyUnexplainedPartOfACardMessageIsTheShop() {

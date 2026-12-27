@@ -20,6 +20,14 @@ class GuideTest {
     }
 
     @Test
+    fun aHiddenSpaceIsNotSomethingToPress() {
+        val step = Guide.step(GuideTab.SPACES)
+        assertEquals(setOf("정기지출"), step.without(setOf("자산", "예·적금")).presses)
+        assertEquals(emptySet(), step.without(step.presses).presses)
+        assertTrue(step.without(setOf("예·적금")) === step)
+    }
+
+    @Test
     fun keepsGoingAfterTheFirstExpenseAndARestart() {
         val first = GuideProgress.started.visited(GuideTab.TODAY)
         assertEquals("TODAY", first.saved)

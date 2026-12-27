@@ -326,6 +326,13 @@ final class FlowTests: XCTestCase {
         tap("처음 안내 다시 보기")
         expect("구독과 고정비를 적어 보세요")
         expect("탭 5개 가운데 1개를 봤어요")
+        // 숨긴 공간은 누르라고 하지 않고, 순서를 바꾸는 동안에는 카드가 없다.
+        select("공간")
+        expect("돈을 종류별로 모아 봐요")
+        tap("편집")
+        XCTAssertTrue(app.buttons["건너뛰기"].waitForNonExistence(timeout: 4))
+        tap("완료")
+        expect("돈을 종류별로 모아 봐요")
         // 다시 시작한 단추가 있던 사용법은 닫혀 있어, 탭을 직접 눌러도 카드가 나온다.
         select("내 정보")
         expect("막히면 여기를 보세요")
@@ -418,9 +425,21 @@ final class FlowTests: XCTestCase {
         launch("-sample", "-screen", "paste-review")
         tap("해지 기록 확인")
         expect("해지 신청일")
+        // 기록에서 더 들어가도 시트 안에서 한 단계씩 돌아온다.
+        tap(row: "해지 방법 보기")
+        tap("기록으로 돌아가기")
+        tap("날짜 및 알림 수정")
+        tap("수정 저장")
+        expect("확인 일정을 수정했어요")
         goBack()
         expect("해지 기록이 있어요")
         shot("flow-paste-review")
+        tap("해지 기록 확인")
+        tap("기록 삭제")
+        app.alerts.buttons["삭제"].tap()
+        expect("기록을 삭제했어요")
+        expect("붙여 넣어 주세요")
+        XCTAssertFalse(element("해지 기록이 있어요").exists)
     }
 
     /// 읽을 수 없는 글이면 까닭을 알려 주고, 직접 적을 화면으로 되돌아간다.

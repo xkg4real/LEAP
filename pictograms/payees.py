@@ -6,6 +6,9 @@
 import collections, csv, gzip, json, pathlib, sys
 
 HERE = pathlib.Path(__file__).parent
+# 직접 적은 주소. 저장소에는 올리지 않으므로 없으면 건너뛴다.
+OWN = HERE / "web_hosts.json"
+HOSTS = json.loads(OWN.read_text(encoding="utf-8")) if OWN.exists() else {}
 NAMES = {k: v["name"] for k, v in json.loads((HERE / "categories.json").read_text(encoding="utf-8")).items()}
 HOW = {"k": "잘 알려진 서비스", "d": "주소의 업종 낱말", "w": "주소의 약한 낱말", "t": "이용약관 본문", "n": "알 수 없음"}
 FONT = HERE.parent / "androidApp/src/main/res/font/pretendard.ttf"
@@ -22,11 +25,14 @@ def main(listing, result, target):
         hosts = [row[0] for row in list(csv.reader(f))[1:]]
     if not len(hosts) == len(codes) == len(how):
         raise SystemExit(f"줄 수가 다르다: 목록 {len(hosts)}, 카테고리 {len(codes)}, 근거 {len(how)}")
+    # 주소 목록은 본문 분류를 돌린 뒤에 늘렸으므로 여기서 덮어쓴다.
+    rows = [(h, HOSTS[h], "k") if h in HOSTS else (h, letter[c], w) for h, c, w in zip(hosts, codes, how)]
     with open(target / "결제처_카테고리.csv", "w", encoding="utf-8-sig", newline="") as f:
         out = csv.writer(f)
         out.writerow(["결제처(주소)", "카테고리", "픽토그램", "근거"])
-        out.writerows((h, NAMES[letter[c]], letter[c], HOW[w]) for h, c, w in zip(hosts, codes, how))
-    count = collections.Counter(letter[c] for c in codes)
+        out.writerows((h, NAMES[cat], cat, HOW[w]) for h, cat, w in rows)
+    count = collections.Counter(cat for _, cat, _ in rows)
+    (target / "summary.json").write_text(json.dumps({"rows": len(rows), "categories": dict(count.most_common()), "how": {HOW[w]: n for w, n in collections.Counter(w for *_, w in rows).most_common()}}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     chart(count, target / "counts.html")
     print(f"{len(hosts):,}개를 저장했다. 기타 {count['other']:,}개({count['other'] / len(hosts):.1%})")
 

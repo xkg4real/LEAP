@@ -14,6 +14,9 @@ RULES = json.loads((HERE / "web_rules.json").read_text(encoding="utf-8"))
 WEAK = set(RULES["weak"])
 SKIP = set(RULES["skip"])
 KNOWN = RULES["known"]
+# 주소에 업종 낱말이 없는 국내 결제처. 이름이 같은 해외 사이트와 섞이지 않게 주소 전체로 찾는다. 저장소에는 올리지 않으므로 없으면 건너뛴다.
+OWN = HERE / "web_hosts.json"
+HOSTS = json.loads(OWN.read_text(encoding="utf-8")) if OWN.exists() else {}
 STEMS = {stem: cat for cat, stems in RULES["stems"].items() for stem in stems}
 STEM = re.compile("|".join(sorted(map(re.escape, STEMS), key=len, reverse=True)))
 PAIRS = {tuple(pair.split()): cat for cat, pairs in RULES["pairs"].items() for pair in pairs}
@@ -39,6 +42,8 @@ def tokens(host):
 def classify(host):
     """(카테고리, 확신). 확신은 known, strong, weak, none 가운데 하나다."""
     host = host.lower()
+    if host.removeprefix("www.") in HOSTS:
+        return HOSTS[host.removeprefix("www.")], "known"
     name, words = tokens(host)
     if name in KNOWN:
         return KNOWN[name], "known"

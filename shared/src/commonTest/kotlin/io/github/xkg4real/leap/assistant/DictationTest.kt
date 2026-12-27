@@ -55,6 +55,10 @@ class DictationTest {
         for (text in listOf("넷플릭스 17,000원으로 올랐어", "넷플릭스 17,000원으로 바꿔줘", "넷플릭스 17,000원")) assertEquals(price, changed(text), text)
         assertEquals(price.copy(amount = null, currency = null, day = 25), changed("넷플릭스 결제일 25일로 바꿔줘"))
         assertEquals(Entry.Plan("pay", BankKind.SALARY, "월급", 3_200_000, null), changed("월급 20만원 올랐어"))
+        // 지금 금액보다 작은 "5천원"은 오른 만큼이고, 더 큰 "17,000원"은 오른 뒤의 금액이다.
+        for (text in listOf("넷플릭스 5천원 올려줘", "넷플릭스 5천원 올랐어")) assertEquals(price.copy(amount = 18_500), changed(text), text)
+        assertEquals(price, changed("넷플릭스 17000원 올랐네"))
+        assertEquals(price.copy(amount = 11_500), changed("넷플릭스 2천원 내려줘"))
         assertEquals(Entry.Asset("정기예금", AssetKind.DEPOSIT, "정기예금", 1_500_000), changed("정기예금 150만원 됐어"))
         assertEquals(Entry.Check("s"), changed("여행 적금 넣었어"))
         assertEquals(Entry.Remove(Shelf.CHARGE, "m"), changed("통신비 지워줘"))

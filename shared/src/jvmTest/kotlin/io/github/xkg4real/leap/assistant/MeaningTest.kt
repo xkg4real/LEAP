@@ -119,6 +119,19 @@ class MeaningTest {
         assertEquals("정기지출은 5건이에요", phone.respond("내가 뭐에 돈 내고 사는지 한번 싹 정리해봐", null).reply.title)
     }
 
+    @Test fun whoSeesTheRecordsIsAnsweredWithTheConnectedCompany() {
+        for (asked in listOf("내 정보 다른 사람이 볼 수 있어?", "개인정보 안전해?")) {
+            val alone = Assistant(emptyList(), full.today, emptyList(), demo = false).respond(asked, null).reply
+            val connected = Assistant(emptyList(), full.today, emptyList(), demo = false, outside = "OpenAI").respond(asked, null).reply
+            assertFalse("외부 AI" in alone.detail, alone.detail)
+            assertTrue("외부 AI(OpenAI)에는 ‘보내기’를 누른 문장만" in connected.detail, connected.detail)
+        }
+        val alone = Assistant(emptyList(), full.today, emptyList(), demo = false).respond("너 누구야?", null).reply
+        val connected = Assistant(emptyList(), full.today, emptyList(), demo = false, outside = "OpenAI").respond("너 누구야?", null).reply
+        assertFalse("OpenAI" in alone.detail, alone.detail)
+        assertTrue("‘보내기’를 눌렀을 때만 외부 AI(OpenAI)" in connected.detail, connected.detail)
+    }
+
     private companion object {
         const val MISTAKEN = 3
     }

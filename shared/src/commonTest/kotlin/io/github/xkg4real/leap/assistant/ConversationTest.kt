@@ -55,7 +55,11 @@ class ConversationTest {
         val all = engine.respond(YEAR_QUESTION, previous)
         assertEquals(Topic.Fees, all.topic)
         assertTrue(all.reply.title.contains("270,000원"))
-        for (raw in listOf("이체해 줘", "그럼 OTP 1234", "지난달 얼마였어?",
+        // 항목을 말하지 않은 지난달은 쓴 돈 전체다. 앞에서 물은 넷플릭스로 답하지 않는다.
+        val last = engine.respond("지난달 얼마였어?", previous)
+        assertEquals(About.Spent, (last.topic as Topic.Looked).focus.about)
+        assertFalse((last.reply.title + last.reply.detail).contains("13,500"))
+        for (raw in listOf("이체해 줘", "그럼 OTP 1234",
             "그거 1년이면?".padEnd(IntentModel.MAX_LENGTH + 1))) {
             val result = engine.respond(raw, previous)
             assertNull(result.topic, raw)

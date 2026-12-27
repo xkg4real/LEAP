@@ -8,6 +8,7 @@ import kotlin.test.*
  * ask-fresh는 뜻 모델을 붙인 뒤 새로 지은 120개다. 처음 돌린 점수는 docs/assistant.md에 있다.
  * ask-tester는 만들지 않은 시험자가 두 번에 나눠 지은 234개다. 처음 돌린 점수도 같은 문서에 있다.
  * ask-sealed는 다 만들 때까지 열지 않은 200개다. 0.10.0과 같은 문제로 견준 점수가 같은 문서에 있다.
+ * ask-last는 0.11.0을 다 만든 뒤 구현을 보지 않은 작성자가 새로 지은 120개다. 처음 돌린 점수는 같은 문서에 있고, 그 뒤에 고쳤다.
  * 모두 결과를 보고 고쳤으므로 지금 점수는 성능이 아니라 나빠지지 않았는지 보는 기준이다.
  */
 class AskTest {
@@ -74,6 +75,12 @@ class AskTest {
         assertTrue(score.right >= SEALED, (score.wrong + score.unsure).joinToString("\n"))
     }
 
+    @Test fun questionsWrittenAfterTheWorkWasDoneAreStillAnswered() {
+        val score = score("ask-last", said = 5)
+        assertTrue(score.wrong.size <= LAST_WRONG, score.wrong.joinToString("\n"))
+        assertTrue(score.right >= LAST, (score.wrong + score.unsure).joinToString("\n"))
+    }
+
     /** `must`는 `;`로 나눈 말이 모두 들어가야 하고 `|`는 그중 하나다. `?`이면 모른다고 해야 한다. `never`는 말하면 안 되는 값이다. */
     @Test fun questionsAnIndependentTesterAskedAreStillAnswered() {
         val topics = mutableMapOf<String, Topic?>()
@@ -130,7 +137,7 @@ class AskTest {
     private companion object {
         const val QUESTIONS = 170
         const val WRONG = 0
-        const val MORE = 463
+        const val MORE = 533
         const val MORE_WRONG = 1
         const val SEEN = 169
         /** s148은 "‘정수기 렌탈비’ 기록이 없어요"라고 맞게 답하지만, 적는 법을 알려 주는 보기 "매달 5일"이 말하면 안 되는 날짜에 걸린다. */
@@ -139,5 +146,7 @@ class AskTest {
         const val SEALED = 192
         /** 없는 기록을 있다고 한 것이 아니라 없다고 하거나 비슷한 이름을 고르게 한 것이다. */
         const val SEALED_WRONG = 4
+        const val LAST = 118
+        const val LAST_WRONG = 1
     }
 }

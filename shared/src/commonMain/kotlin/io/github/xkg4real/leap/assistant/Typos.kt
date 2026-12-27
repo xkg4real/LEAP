@@ -36,6 +36,44 @@ internal fun gap(a: String, b: String) = a.indices.sumOf { at ->
 private fun slip(a: String, b: String) = gap(a, b) == 1 && a.indices.first { a[it] != b[it] }.let { at -> listOf(parts(a[at]).second, parts(b[at]).second).sorted() in slips }
 private val slips = listOf(listOf(0, 2), listOf(4, 6), listOf(8, 12), listOf(13, 17), listOf(1, 5), listOf(3, 7))
 
+/** 가운데가 띄어지는 일이 없는 묻는 말. "제목 표시"의 "목표"처럼 두 낱말에 걸칠 수 있는 말은 넣지 않는다. */
+private val unbroken = "얼마 언제 어디 며칠 날씨 어떻게 지금까지 통신비 통신사 구독료 고정비 알려줘 보여줘".split(' ')
+private val looseTail = Regex("(?<=[가-힣])\\s(에서|에게|한테|까지|부터)(?=[가-힣]{2})|(?<=[가-힣])\\s(는거|은거|는게|은게|에돈|에얼마)|(?<=십)\\s(?=[일이]월)")
+private val askWord = Regex("(?<=[가-힣0-9a-z])(?<!어디)(?=얼마|언제|며칠|어디|몇[번개건]|지금까지|어떻게|어케|다음결제)")
+private val monthHead = Regex("(?<=[가-힣]{2})(?<!십|유|시)(?=(십일|십이|유|시|십)월에)")
+private val monthTail = Regex("(?<=월에)(?=[가-힣])|(?<=(?:월급|급여)에서)(?=[가-힣])")
+private const val JOSA = "은는이가을를도만에의랑하고까부한로으와과께보요"
+
+/**
+ * "넷플릭 스다음결제 일이언제야"처럼 이름이나 묻는 말의 가운데가 띄어진 문장. 말로 입력하면 이렇게 들어온다. 띄어쓰기를 지우고 이름과 묻는 말의 경계에서 다시 띄운다.
+ * 띄어쓰기가 하나도 없는 문장도 같은 곳에서 띄운다. 제대로 띄어 쓴 문장은 그대로 둔다. 묻는 말을 읽을 때만 쓴다.
+ */
+internal fun Assistant.respaced(said: String): String {
+    val text = said.trim().lowercase()
+    if (Regex("[0-9]\\s+[0-9]").containsMatchIn(text)) return said
+    val names = (samples.orEmpty().map { it.name } + receipts.filter { it.merchantId == "shop" }.map { shopBrand(it.displayMerchant) } + IntentModel.serviceAliases.values.flatten())
+        .map { it.lowercase().replace(" ", "") }.filter { it.length >= 3 }.distinct()
+    val at = text.indices.filter { !text[it].isWhitespace() }
+    val flat = at.map { text[it] }.joinToString("")
+    if (flat.length < 6) return said
+    val spaced = at.size < text.length
+    // "이번달다도얼마나가"의 "다도"처럼 붙여 쓴 말에 모르는 이름이 있으면 나누지 않는다. "다"와 "도"로 읽으면 전체 금액을 답하게 된다.
+    if (!spaced && names.none { it in flat } && joined(said) != null) return said
+    // 이름이 띄어쓰기에 걸쳐 있으면서 낱말 가운데에서 시작하거나 끝나야 잘못 띄어진 것이다. "유튜브 프리미엄 얼마"는 그렇지 않다.
+    fun split(word: String, natural: Boolean): Boolean = generateSequence(flat.indexOf(word)) { flat.indexOf(word, it + 1) }.takeWhile { it >= 0 }.any { start ->
+        val from = at[start]
+        val end = at[start + word.length - 1]
+        val inside = from == 0 || text[from - 1].isWhitespace()
+        val closed = end == text.lastIndex || text[end + 1].isWhitespace() || text[end + 1] in JOSA || !text[end + 1].isLetterOrDigit()
+        end - from >= word.length && (!natural || !inside || !closed)
+    }
+    if (spaced && !looseTail.containsMatchIn(text) && unbroken.none { split(it, natural = false) } && names.none { split(it, natural = true) }) return said
+    val apart = names.sortedByDescending { it.length }.firstOrNull { it in flat }?.let { name ->
+        val end = flat.indexOf(name) + name.length
+        if (end < flat.length && flat[end].isLetterOrDigit() && flat[end] !in JOSA) flat.take(end) + " " + flat.drop(end) else flat } ?: flat
+    return monthTail.replace(askWord.replace(monthHead.replace(apart, " "), " "), " ")
+}
+
 /** "헬스 얼마야"의 헬스는 적어 둔 헬스장이다. "헬스 끊어 둔 거"는 그만둔 것이 아니라 등록한 것이다. 묻는 말을 읽을 때만 쓴다. */
 internal fun Assistant.fullNames(said: String): String = samples.orEmpty().map { it.name }.distinct()
     .filter { name -> name.length >= 3 && name.last() in "장비료" && name.all { it in '가'..'힣' } && name !in said }
@@ -64,7 +102,23 @@ internal fun Assistant.repaired(asked: String, more: List<String> = emptyList())
 }
 
 /** 직접 지은 이름이나 알림에서 읽은 가맹점을 한 글자 틀리게 적은 말인지. */
-internal fun Assistant.misspelled(asked: String) = dictation.holdsPrivate(repaired(asked, dictation.ownWords))
+internal fun Assistant.misspelled(asked: String): Boolean {
+    if (dictation.holdsPrivate(repaired(asked, dictation.ownWords))) return true
+    // 바로잡지 못한 짧은 이름과 한글이 아닌 이름은 낱말마다 견준다. "민지"를 "민자"라고 적으면 고르라고 되묻지만 밖으로 보내지도 않는다.
+    val said = asked.split(' ').flatMap { listOf(IntentModel.compactQuery(it), bare(IntentModel.compactQuery(it))) }.filter { it.length >= 2 && !plainWord(it) }.distinct()
+    val pairs = said + asked.split(' ').zipWithNext { a, b -> IntentModel.compactQuery(a + b) }.filter { it.length >= 4 }
+    return (dictation.ownWords + dictation.shortWords).any { name -> name.length >= 2 && pairs.any { near(it, name) } }
+}
+
+/** 한글은 자모 하나, 다른 글자는 한 글자가 다르거나 빠진 말인지. 영문은 네 글자부터 견준다. */
+private fun near(said: String, name: String): Boolean = when {
+    said.all { it in '가'..'힣' } -> said.length == name.length && gap(said, name) == 1
+    said.length < 4 || name.length < 4 -> false
+    said.length == name.length -> said.indices.count { said[it] != name[it] } == 1
+    said.length + 1 == name.length -> name.indices.any { name.removeRange(it, it + 1) == said }
+    said.length == name.length + 1 -> said.indices.any { said.removeRange(it, it + 1) == name }
+    else -> false
+}
 
 /** "여행자긍"처럼 띄어쓰기까지 다른 이름도 그 이름으로 본다. */
 private fun named(text: String, name: String, names: List<String>): String {

@@ -178,7 +178,8 @@ private val firstQuestion = Regex("(뭐|뭘|무엇|무엇을|어떤\\s*거|어�
 /** "뭐부터 챙겨야 해?"와 "재정 상태 어때?". 등록한 기록에서 계산한 값과 오늘 화면의 제안만 모은다. */
 internal fun Assistant.adviceReply(asked: String): ConversationReply? {
     val text = asked.lowercase()
-    if (text.money().isNotEmpty()) return null
+    // "내일 날씨 어때 우산 챙겨야 돼"는 적어 둔 기록에서 챙길 일이 아니다.
+    if (text.money().isNotEmpty() || outsideTopic.containsMatchIn(text) && subject(text, null)?.isEmpty() == true) return null
     val status = statusQuestion.containsMatchIn(text)
     // "줄이려면 뭐부터 볼까", "확인할 구독"처럼 주제가 있는 말은 그 답이 맡는다.
     if (!status && !(firstQuestion.containsMatchIn(text) && !Regex("결제|나가|나갈|빠지|빠질|구독|고정비|통신비|줄이|줄일|아끼|아낄|절약|해지|목표|명세서|추천\\s*종목|투자|주식").containsMatchIn(text))) return null
@@ -242,11 +243,11 @@ internal fun Assistant.leaving(text: String): ConversationReply? {
     val name = names.mentioned(key).names.singleOrNull() ?: fixedBills.keys.singleOrNull { it in key } ?: return null
     return ConversationReply(Reply("$name 그만두기 전에 확인하세요", steps(listOf(
         "계약서나 앱에서 남은 기간과 위약금을 확인해요.", "이미 낸 돈을 돌려받을 수 있는지 물어봐요.",
-        "다음 결제일 전에 신청하고, 접수됐다는 문자나 메일을 남겨 둬요.")) + "\n조건은 업체마다 달라요. 다 끝나면 ‘$name 지워줘’라고 말해 주세요."), null)
+        "다음 결제일 전에 가입한 곳의 고객센터나 매장, 앱에서 신청하고, 접수됐다는 문자나 메일을 남겨 둬요.")) + "\n조건은 업체마다 달라요. 다 끝나면 ‘$name 지워줘’라고 말해 주세요."), null)
 }
 
 private val greeting = Regex("(안녕|하이|ㅎㅇ|방가|헬로|반가|hello|hi|좋은아침|처음뵙|처음인사)(하세요|하십니까|하신가요|가워|가워요|갑습니다|겠습니다|드려요|드립니다|처음|뵙|인사|네|요|ㅎ|ㅋ)*")
-private val adding = Regex("(적으|적어\\s*두|기록하|등록하|추가하|입력하|넣으)\\S*려면|(적|기록하|등록하|추가하|입력하)(는|을)\\s*(법|방법)|(기록|등록|추가|입력)\\s*(은|는|을|를)?\\s*(방법|어떻게|어케)|(적|기록|등록|추가|입력)\\S*\\s*(하고|고)\\s*싶|(어떤\\s*식|어떻게|어케|뭐라고).{0,6}(입력|적|등록|기록|추가)")
+internal val adding = Regex("(하나|한\\s*개|새로|여기에?|직접)\\s*넣(는|을)\\s*(법|방법)|(적으|적어\\s*두|기록하|등록하|추가하|입력하|넣으)\\S*려면|(적|기록하|등록하|추가하|입력하)(는|을)\\s*(법|방법)|(기록|등록|추가|입력)\\s*(은|는|을|를)?\\s*(방법|어떻게|어케)|(적|기록|등록|추가|입력)\\S*\\s*(하고|고)\\s*싶|(어떤\\s*식|어떻게|어케|뭐라고).{0,6}(입력|적|등록|기록|추가)")
 private val reads = Regex("(문자|알림|메시지|카드\\s*내역|결제\\s*내역).{0,14}(읽|인식|연동|가져|자동|알아서|켜)|알아서\\s*(읽|기록|적|등록)|자동으로\\s*(읽|기록|적|등록|인식)")
 
 private val privacy = Regex("(다른|딴|남이|남들|누가|누구|회사|서버|외부|밖으로).{0,12}(볼\\s*수|보나|보여|보이|봐|보내|전송|새어|유출)|(개인\\s*정보|내\\s*정보|보안|유출|해킹|안전(해|한|하)).{0,14}(나|까|요|지|어|해)")
@@ -256,7 +257,9 @@ internal fun Assistant.greeted(text: String): ConversationReply? = if (!greeting
     else ConversationReply(if (blank) firstRecord.copy(title = "안녕하세요, 반가워요") else Reply("안녕하세요",
         "적어 둔 구독, 월급, 저축에 대해 편하게 물어보세요. ‘구독 몇 개야?’나 ‘이번 달 얼마 나가?’처럼 말하면 돼요."), null)
 
-internal val keptHere = Reply("적은 기록은 이 휴대폰에만 저장해요", "운영자도 볼 수 없어요. 다만 휴대폰 잠금을 풀 수 있는 사람은 LEAP도 열 수 있으니 화면 잠금을 켜 두세요.")
+internal fun Assistant.keptHere() = Reply("적은 기록은 이 휴대폰에만 저장해요", "운영자도 볼 수 없어요. " +
+    (outside?.let { "연결한 외부 AI($it)에는 ‘보내기’를 누른 문장만 가요. 적어 둔 기록과 결제 알림은 보내지 않아요. " } ?: "") +
+    "다만 휴대폰 잠금을 풀 수 있는 사람은 LEAP도 열 수 있으니 화면 잠금을 켜 두세요.")
 internal val sayToAdd = Reply("말로 적으면 돼요",
     "이름, 금액, 날짜를 말해 주세요. 맞는지 보여 드리고 확인을 받은 뒤 적어요.\n넷플릭스 17,000원 매달 5일\n월급 300만원 25일\n예금 500만원 있어")
 internal fun Assistant.readsReply() = access.settingsPrompt() ?: Reply("카드 결제 알림을 읽어서 모으고 있어요",
@@ -268,12 +271,10 @@ internal fun Assistant.smallTalk(asked: String): ConversationReply? {
     val key = IntentModel.compactQuery(asked)
     val leave = if (stopping.containsMatchIn(text) && text.money().isEmpty()) leaving(text) else null
     return when {
-        privacy.containsMatchIn(text) -> ConversationReply(keptHere, null)
+        privacy.containsMatchIn(text) -> ConversationReply(keptHere(), null)
         reads.containsMatchIn(text) -> ConversationReply(readsReply(), null)
         adding.containsMatchIn(text) -> ConversationReply(sayToAdd, null)
-        fixing.containsMatchIn(text) -> ConversationReply(Reply("말로 바로 고칠 수 있어요",
-            "이름과 바뀐 내용을 말해 주세요. 바뀌기 전과 후를 보여 드리고 확인을 받은 뒤 저장해요.\n넷플릭스 17,000원으로 바꿔줘\n통신비 결제일 25일로 바꿔줘\n멜론 지워줘",
-            AssistantLink.Monthly), null)
+        fixing.containsMatchIn(text) -> ConversationReply(fixByWord, null)
         restoring.containsMatchIn(text) -> ConversationReply(Reply("저장한 바로 뒤에는 되돌릴 수 있어요",
             "카드의 되돌리기를 누르거나 ‘되돌려줘’라고 말해 주세요. 다른 기록을 바꾼 뒤에는 되돌릴 수 없어 다시 적어야 해요. 내 정보의 데이터 관리에서 백업 파일을 만들어 두면 그때의 기록으로 복원할 수 있어요."), null)
         helping.containsMatchIn(text) -> respond("무엇을 할 수 있어?", null, reading = true)
@@ -282,7 +283,7 @@ internal fun Assistant.smallTalk(asked: String): ConversationReply? {
         laughing.matches(key) -> ConversationReply(Reply(if (key.any { it in "ㅠㅜ" }) "무슨 일 있으세요?" else "더 궁금한 게 있으세요?", "구독 개수, 이번 달에 나갈 돈, 결제일을 물어보시면 바로 답할게요."), null)
         upset.containsMatchIn(text) -> ConversationReply(Reply("말을 못 알아들어서 죄송해요", "궁금한 것을 짧게 한 번만 더 말해 주세요. 개수, 금액, 날짜를 물어보시면 바로 답할게요.", choices = listOf(COUNT, "이번 달 정기지출 얼마야?")), null)
         who.matches(key) -> ConversationReply(Reply("LEAP의 기기 안 도우미예요", "휴대폰 안에서만 작동하는 규칙과 작은 모델로 답해요. " +
-            "외부 AI처럼 무엇이든 알지는 못하지만, 등록한 기록은 정확하게 계산해요."), null)
+            (outside?.let { "못 알아들은 말은 ‘보내기’를 눌렀을 때만 외부 AI($it)가 뜻을 읽어요. 금액은 언제나 휴대폰이 계산해요." } ?: "외부 AI처럼 무엇이든 알지는 못하지만, 등록한 기록은 정확하게 계산해요.")), null)
         else -> null
     }
 }

@@ -89,6 +89,12 @@ internal fun String.places(names: List<String>): List<IntRange> {
         }.filter { name.length > 1 || whole(it.first) }.toList()
     }
 }
+/** [names]가 낱말로 놓인 자리. 뒤에는 조사나 묻는 말만 이어지고, 세 글자까지는 앞에 다른 글자가 붙어 있어도 다른 낱말로 본다. */
+internal fun String.words(names: List<String>): List<IntRange> = names.groupBy { it.length > 3 }.flatMap { (long, some) ->
+    places(some).filter { (long || getOrNull(it.first - 1)?.isLetterOrDigit() != true) && askedEnd.matchesAt(this, it.last + 1) }
+}
+private val askedEnd = Regex("(이|가|은|는|을|를|도|의|에|에서|랑|이랑|하고|한테|에게|네)?(?![가-힣a-z0-9])|(에|에서|이|가|은|는)?(얼마|얼만|언제|며칠|몇|결제|이번|지난|매달)")
+
 private const val OPENING = "([{「『《"
 private val closing = setOf(')', ']', '}', '」', '』', '》')
 private val wordEnd = Regex("(이|가|은|는|을|를|도|의|에|랑|이랑|한테|에게|네)?(?![가-힣a-z0-9])")
@@ -105,14 +111,25 @@ private const val DAY_ENDS = "에|날|이야|이고|이요|이지|이래|이면|
 // "오일"은 기름이고 "일일이"는 하나하나라는 말이다. 날짜 뒤에 붙는 말이 있을 때만 날짜로 본다.
 private val dayAlone = Regex("(?<![가-힣])(?:([이삼]?십)([$ONES])?\\s일(?=$DAY_ENDS)|([이삼사육칠팔구])일(?=$DAY_ENDS|[^가-힣]|$)|([일오])일(?=$DAY_ENDS))")
 
+/** "십일월에 쓴 돈"을 "11월에 쓴 돈"으로 바꾼다. */
+internal fun monthsInDigits(text: String): String = spokenMonth.replace(text) { found ->
+    val word = found.groupValues[1]
+    "${when (word) { "유" -> 6; "시", "십" -> 10; "십일" -> 11; "십이" -> 12; else -> ONES.indexOf(word) + 1 }}월"
+}
+
+private val askedDay = Regex("(?<![가-힣])[이삼]?십[$ONES]?\\s?일(?=(에|날|은|까지|부터|마다|자|쯤)|[^가-힣]|$)")
+
+/** "이십일에 뭐 나가"를 "20일에 뭐 나가"로 바꾼다. 묻는 말을 읽을 때 쓴다. "십일조"처럼 다른 말이 이어지면 그대로 둔다. */
+internal fun daysInDigits(text: String): String = askedDay.replace(text) { found ->
+    val said = found.value.dropLast(1).trim()
+    val day = (if (said.startsWith("이")) 20 else if (said.startsWith("삼")) 30 else 10) + if (said.endsWith("십")) 0 else ONES.indexOf(said.last()) + 1
+    if (day > 31) found.value else "${day}일"
+}
+
 /** "유월 육일"과 "칠일에"를 "6월 6일"과 "7일에"로 바꾼다. 가릴 때만 쓴다. */
 internal fun datesInDigits(text: String): String {
     fun number(tens: String, ones: String) = (when (tens) { "" -> 0; "십" -> 10; "이십" -> 20; else -> 30 }) + ONES.indexOf(ones.ifEmpty { " " }) + 1
-    val months = spokenMonth.replace(text) { found ->
-        val word = found.groupValues[1]
-        "${when (word) { "유" -> 6; "시", "십" -> 10; "십일" -> 11; "십이" -> 12; else -> ONES.indexOf(word) + 1 }}월"
-    }
-    return dayAlone.replace(dayOfMonth.replace(months) { found ->
+    return dayAlone.replace(dayOfMonth.replace(monthsInDigits(text)) { found ->
         val (tens, ones) = found.destructured
         if (tens.isEmpty() && ones.isEmpty()) found.value else " ${number(tens, ones)}일"
     }) { found ->

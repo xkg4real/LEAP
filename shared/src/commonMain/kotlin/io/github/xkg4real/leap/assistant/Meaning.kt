@@ -83,7 +83,7 @@ internal fun Sense.mended(said: String): Sense {
         this in Sense.TOTAL_AMOUNT..Sense.FIXED_COUNT -> {
             val read = if (this >= Sense.FIXED_AMOUNT) ordinal - Sense.FIXED_AMOUNT.ordinal else ordinal % GROUP
             // "해마다"나 "일 년 치"라고 했으면 1년이고, 그런 말이 없으면 이번 달이다.
-            val at = if (read == 0 && year && !fixed && screen != Screen.FIXED) YEAR else if (read == YEAR && !Regex("년|녀|연|(한|매|올|이번)\\s*해|해마다|해로|12|열두|열둘").containsMatchIn(said)) 0 else read
+            val at = if (read == 0 && year && !fixed && screen != Screen.FIXED) YEAR else if (read == YEAR && !Regex("년|녀|연|(?<![가-힣])(한|매|올|이번)\\s*해(?!외)|해마다|해로|12|열두|열둘").containsMatchIn(said)) 0 else read
             val first = when {
                 subs && !fixed && !all && (this < Sense.SUBS_AMOUNT || left == "고정비") -> Sense.SUBS_AMOUNT
                 fixed && !subs && at < 3 && (this < Sense.SUBS_AMOUNT || left == "구독") -> Sense.FIXED_AMOUNT
@@ -115,11 +115,13 @@ internal fun Sense.mended(said: String): Sense {
 /** 정기지출과 구독의 뜻은 금액, 목록, 개수, 가장 큰 것, 1년의 순서로 같다. 고정비는 앞의 셋만 있다. */
 private const val GROUP = 5
 private const val YEAR = 4
-internal val yearly = Regex("(일|1)\\s*년(?!\\s*에\\s*한)|한\\s*해|해마다|해로|연간|연\\s*(얼마|총액|합계|단위)|(?<![0-9])12(?![0-9])\\s*(달|개월)|열두\\s*달|매년|일년")
+internal val yearly = Regex("(일|1)\\s*년(?!\\s*에\\s*한)|(?<![가-힣])한\\s*해(?!외)|해마다|해로|연간|연\\s*(얼마|총액|합계|단위)|(?<![0-9])12(?![0-9])\\s*(달|개월)|열두\\s*달|매년|일년")
 private val monthly = Regex("(한|매)\\s*달|다달이|달달이|달마다|매월")
 internal fun better(said: String) = better.containsMatchIn(said) && !Regex("얼마|요금|금액|가격|돈|비싸|비싼|싼").containsMatchIn(said)
 private val better = Regex("(뭐|머|어느|어떤|누)\\S*\\s*(더|제일|젤|가장)\\s*(똑똑|재밌|재미|맛있|좋은\\s*(거|건|가)|좋아|예뻐|빨라|유명)")
 private val popular = Regex("인기|재미|재밌|추천|(볼|할)\\s*만한")
+/** 대출을 물은 말. "얼마 남았어"만으로는 무엇이 남았는지 모른다. */
+private val owing = Regex("대출|빚|빛|부채|융자|할부|갚|상환|원금|론(?![가-힣])|꾼|꿨|빌린|빌렸|담보|학자금|마통|마이너스")
 private val excluded = Regex("(구독|고정비)\\S*\\s*(말고|빼고|빼면|제외|외에)")
 private val everything = Regex("정기지출|고정|다\\s*합|월세|보험|통신비|공과금|관리비|유지비|생활비|전부|전체|자동|까지|의무")
 /** 금액, 목록, 개수 가운데 하나만 또렷이 물었으면 그것으로 본다. "개수 말고"처럼 뺀 것은 묻지 않은 것이다. */
@@ -229,7 +231,7 @@ private class Scene(private val me: Assistant, private val said: String, private
         Sense.DUE_SOON -> soon()
         Sense.DUE_LEFT -> if (span != null && !span.left && ahead == null && !thisMonth.containsMatchIn(text)) soon() else ahead?.let { amount("정기지출") } ?: rule(sense.question)
         Sense.SPENT_AMOUNT -> spent { period -> if (Regex("분류|종류별|항목별").containsMatchIn(text)) sorted(period) else rule(if (period) "지난달 얼마 썼어?" else "이번 달 얼마 썼어?") }
-        Sense.SPENT_LIST -> spent { period -> rule(if (period) "지난달 결제 내역 보여줘" else if (thisMonth.containsMatchIn(text)) sense.question else "최근 결제 내역 보여줘") }
+        Sense.SPENT_LIST -> spent { period -> rule(if (period) "지난달 결제 내역 보여줘" else if (thisMonth.containsMatchIn(text) || monthNumber.containsMatchIn(text)) sense.question else "최근 결제 내역 보여줘") }
         Sense.SPENT_COUNT -> spent { period -> me.spentCount(period)?.told(if (period) "지난달에 몇 번 결제했어?" else sense.question) }
         Sense.SPENT_MAX -> spent { period -> me.biggest(period, smallest)?.told("${if (period) "지난달" else "이번 달"} 제일 ${if (smallest) "작은" else "큰"} 결제는?") }
         Sense.SPENT_PLACE -> spent(shops = false) { period -> (if (period) me.topLastMonth() else me.ruled(TOP_QUESTION))?.told(if (period) "지난달 어디에 가장 많이 썼어?" else TOP_QUESTION) }
@@ -245,14 +247,14 @@ private class Scene(private val me: Assistant, private val said: String, private
         Sense.ASSET_LIST -> me.tally(About.Held(me.assets.filter { it.amount > 0 }.map { it.name }, NET)).told(sense.question)
         Sense.DEPOSIT_AMOUNT -> deposit()
         Sense.MATURITY -> named.filterIsInstance<About.Held>().singleOrNull()?.let { me.compute(Focus(it, Ask.MATURITY), text) }?.told("${named.single().title} 만기 언제야?") ?: rule(MATURITY_QUESTION)
-        Sense.LOAN_AMOUNT -> held(named.filterIsInstance<About.Held>().singleOrNull() ?: About.Held(me.assets.filter { it.amount > 0 && it.kind.debt }.map { it.name }, "대출"), sense.question)
-        Sense.GOAL_PROGRESS, Sense.GOAL_TARGET -> if (asksCount(text)) me.goalTally().told("목표 몇 개야?") else me.goalReply(said, previous, target = sense == Sense.GOAL_TARGET).told(sense.question)
+        Sense.LOAN_AMOUNT -> if (!owing.containsMatchIn(text) && named.none { it is About.Held } && (before?.about as? About.Held)?.names.orEmpty().none { name -> me.assets.any { it.name == name && it.kind.debt } }) null else held(named.filterIsInstance<About.Held>().singleOrNull() ?: About.Held(me.assets.filter { it.amount > 0 && it.kind.debt }.map { it.name }, "대출"), sense.question)
+        Sense.GOAL_PROGRESS, Sense.GOAL_TARGET -> if (time == null && "목표" !in text && "모은" !in text && me.goals.none { IntentModel.compactQuery(it.title) in IntentModel.compactQuery(said) }) away() else if (asksCount(text)) me.goalTally().told("목표 몇 개야?") else me.goalReply(said, previous, target = sense == Sense.GOAL_TARGET).told(sense.question)
         Sense.ADVICE -> me.adviceReply(status = false).told(sense.question)
         Sense.SAVE_HOW -> trim() ?: rule(sense.question)
         Sense.CHECK_CHARGE, Sense.HELP -> rule(sense.question)
         Sense.HOW_ADD -> ConversationReply(if (me.blank) firstRecord else sayToAdd, null).told(sense.question)
         Sense.HOW_DETECT -> ConversationReply(me.readsReply(), null).told(sense.question)
-        Sense.PRIVACY -> ConversationReply(keptHere, null).told(sense.question)
+        Sense.PRIVACY -> ConversationReply(me.keptHere(), null).told(sense.question)
         Sense.CHAT -> chat().told("")
         Sense.THEN_LAST, Sense.THEN_AMOUNT, Sense.THEN_DATE, Sense.THEN_MAX, Sense.THEN_MORE, Sense.THEN_SUM -> follow(sense)
         Sense.DO_IT -> (if (ending.containsMatchIn(text)) leave() else null) ?: ConversationReply(cannotDo, null).told(sense.question)
@@ -418,6 +420,7 @@ private class Scene(private val me: Assistant, private val said: String, private
 
     /** 결제 알림에서 답하는 말. 가게를 말했으면 그 가게만 본다. */
     private fun spent(shops: Boolean = true, answer: (last: Boolean) -> Told?): Told? = when {
+        shops && named.singleOrNull() is About.Shop -> shop()
         shops && named.isNotEmpty() -> item(Ask.SPENT, Sense.SHOP_AMOUNT)
         shops && me.paidThatDay(text) != null -> me.paidThatDay(text)?.told("")
         ahead != null -> amount("정기지출")
@@ -594,7 +597,7 @@ internal fun Assistant.ruled(question: String): ConversationReply? = understand(
 internal fun Assistant.suspect(said: String): String? = (missing(said)?.name ?: stranger(plainly(said))).let { if (it == null || it.length == 1) joined(said) ?: it else it }
 
 /** "이번달수도얼마나가"처럼 붙여 쓴 문장에서 물은 말 바로 앞의 낱말. 아는 낱말로만 되어 있으면 null이다. */
-private fun Assistant.joined(said: String): String? = if (said.trim().any { it == ' ' }) null else joinedName.find(everyday(said).lowercase())?.groupValues?.get(1)
+internal fun Assistant.joined(said: String): String? = if (said.trim().any { it == ' ' }) null else joinedName.find(everyday(said).lowercase())?.groupValues?.get(1)
     ?.takeIf { !plainWord(it) && nounLike(it) && !Regex("매달|매월|한달|다음달|일년|전부|모두|통틀|합쳐|합해|다해|구독|고정|정기|자동|돈").containsMatchIn(it) && subject(plainly(it), null)?.isEmpty() == true }
 private val joinedName = Regex("^(?:(?:이번|지난|저번|요번|이|저)달(?:에)?(?:이랑|보다)?)?([가-힣a-z]{2,7}?)(?:(?:이번|지난|저번)달(?:에|보다|이랑)?)?(?:얼마|언제|결제|비싸|늘었|줄었|비교|줄이)")
 

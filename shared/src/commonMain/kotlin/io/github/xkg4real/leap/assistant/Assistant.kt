@@ -6,6 +6,7 @@ import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
+import io.github.xkg4real.leap.automation.shopBrand
 import io.github.xkg4real.leap.automation.shopNames
 import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.automation.text
@@ -184,9 +185,13 @@ class Assistant(
     internal val advice: List<Advice> = emptyList(),
     /** 답에는 쓰지 않지만 사용자가 직접 지은 이름. 예시를 둘러볼 때 내 기록의 이름처럼, 문장을 밖으로 보낼 때 가리기만 한다. */
     otherNames: List<String> = emptyList(),
+    /** 보내기를 누른 문장을 받는 바깥 회사나 모델의 이름. 연결하지 않았으면 비워 둔다. */
+    internal val outside: String? = null,
 ) {
     internal val goals = goals.filterNot { PrivateInput.mayContainSecret(it.title) }
     internal val names = OwnNames(samples.orEmpty())
+    /** 결제 알림에 나온 가게와 문장에서 그 이름을 찾는 규칙. 물을 때마다 새로 만들지 않는다. */
+    internal val shopWords: List<Pair<String, Regex>> by lazy { receipts.filter { it.merchantId == "shop" }.map { shopBrand(it.displayMerchant) }.distinct().map { it to shopWord(it) } }
     internal val now: LocalDate = LocalDate.ofEpochDay(today)
     internal val plans = bankPlans
     internal val dictation = Dictation(now, samples.orEmpty(), plans, assets, records, goals, access != DetectionAccess.NONE,
@@ -201,7 +206,7 @@ class Assistant(
 
     /**
      * 기기 밖으로 보내도 되는 문장인지. 사용자가 직접 붙인 이름이나 결제 알림에서 읽은 가맹점이 들어 있으면 보내지 않는다. 바깥에서는 그 이름의 뜻도 알 수 없다.
-     * 한 글자 틀리게 적은 이름도 답할 때 알아듣는 만큼 보낼 때도 알아본다.
+     * 줄여 부르거나 한 글자 틀리게 적은 이름도 답할 때 알아듣는 만큼 보낼 때도 알아본다.
      * 보내기 전에 문장을 그대로 보여 주고 한 번씩 허락받는 절차는 화면이 맡는다.
      * 둘러보기와 내 기록 가운데 통로가 맡는 쪽인지는 [reach]로 확인한다.
      */
@@ -296,7 +301,7 @@ class Assistant(
             if (!IntentModel.supportsScope(question, names.spoken)) return Reply("조회할 대상을 확인하지 못했어요",
                 "지원하는 서비스 이름이나 고정비 항목을 확인해 주세요. 전체 금액은 ‘이번 달 정기지출 합계’로 물어보세요.", understood = false)
             if (own.names.isNotEmpty() && intent == QuestionIntent.CANCEL) return Reply("결제처에서 해지 방법을 확인해 주세요",
-                "직접 추가한 항목은 해지 안내가 없어요. 영수증에 적힌 결제처에 문의해 주세요.", AssistantLink.Subscriptions)
+                "직접 추가한 항목은 따로 안내가 없어요. 가입한 곳의 고객센터나 매장, 앱에서 신청해 주세요. 남은 기간과 위약금도 함께 물어보세요.", AssistantLink.Subscriptions)
             if (own.names.isNotEmpty() && !detection && intent in listOf(QuestionIntent.INQUIRY, QuestionIntent.REVIEW)) {
                 return Reply("직접 추가한 항목은 해지 기록이 없어요",
                     (if (access == DetectionAccess.NONE) "등록한 금액과 날짜만 알려드려요." else "등록한 금액과 날짜, 저장한 결제 알림만 알려드려요.") +

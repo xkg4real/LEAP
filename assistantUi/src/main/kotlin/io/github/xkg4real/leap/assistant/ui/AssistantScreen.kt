@@ -101,8 +101,9 @@ fun AssistantScreen(
     val seen = remember(records, today, samples, bankPlans, assets, goals, signals, access, hiddenSignals, receipts) {
         Seen(listOf(records, today, samples, bankPlans, assets, goals), listOf(signals, access, hiddenSignals, receipts))
     }
-    val engine = remember(seen, demo, advice, otherNames) {
-        Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans, receipts, assets, goals, advice, otherNames)
+    val engine = remember(seen, demo, advice, otherNames, router) {
+        Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans, receipts, assets, goals, advice, otherNames,
+            router?.takeIf { it.reach.covers(demo) }?.provider)
     }
     // Each send captures the latest engine. Only clearing the conversation or changing modes resets it.
     // 보내는 동안 기록이 바뀌었는지는 지금 기록으로 확인한다.

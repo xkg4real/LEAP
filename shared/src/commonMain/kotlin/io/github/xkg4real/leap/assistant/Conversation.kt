@@ -198,7 +198,8 @@ private fun Assistant.paired(asked: String, previous: Topic?, topic: Topic?): To
     return Topic.Kept(topic!!, asksOnly(asked) ?: here.ask, with = with)
 }
 
-private fun Assistant.replied(asked: String, previous: Topic?, kept: Topic.Kept?, reading: Boolean): ConversationReply {
+private fun Assistant.replied(typed: String, previous: Topic?, kept: Topic.Kept?, reading: Boolean): ConversationReply {
+    val asked = asksHowMuch(typed)
     val talk = previous as? Topic.Talk
     if (asked.length > IntentModel.MAX_LENGTH || holdsSecret(asked, previous)) {
         return ConversationReply(answer(asked), null)
@@ -218,7 +219,7 @@ private fun Assistant.replied(asked: String, previous: Topic?, kept: Topic.Kept?
             AssistantLink.CheckSchedule()), null)
     }
     // 기록은 적은 그대로만 읽는다. 오타를 고쳐야 묻는 말이 되는 문장도 기록으로 읽지 않는다.
-    val said = if (reading) asked else fullNames(repaired(asked))
+    val said = if (reading) asked else fullNames(repaired(daysInDigits(monthsInDigits(respaced(asked)))))
     if (previous !is Topic.Stopping && (said == asked || asked.money().isNotEmpty() || asking.containsMatchIn(asked) || !asking.containsMatchIn(said)))
         dictation.hear(asked, (previous as? Topic.Service)?.label ?: (previous as? Topic.Bill)?.name)?.let { return it }
     val plain = understand(said, kept ?: previous, reading)
@@ -231,6 +232,8 @@ private fun Assistant.replied(asked: String, previous: Topic?, kept: Topic.Kept?
 private fun Assistant.oneByOne(asked: String, previous: Topic?): ConversationReply? {
     val parts = asked.split(Regex("(?<=[?!.\n])\\s+|\n+")).map { it.trim() }.filter { it.count { char -> char.isLetterOrDigit() } >= 3 }
     if (parts.size !in 2..4) return null
+    // "내년에 결혼해. 얼마 모아야 돼?"의 앞말처럼 답할 수 없는 때를 말했으면 뒤만 떼어 답하지 않는다.
+    if (parts.any { timeOf(plainly(it)) == null }) return null
     return parts.filter { asking.containsMatchIn(it) || it.endsWith("?") }.map { replied(it, previous, null, reading = false) }
         .filter { it.reply.understood && it.reply.cards.isEmpty() && it.topic !is Topic.Talk }.singleOrNull()
 }
@@ -275,7 +278,7 @@ internal fun Assistant.understand(asked: String, last: Topic?, reading: Boolean)
     if (!reading) {
         greeted(text)?.let { return it.by(Step.GREET) }
         precise(asked, if (previous == null) null else last)?.let { return it.by(Step.PRECISE) }
-        counted(asked, previous)?.let { return it.by(if (!it.reply.understood) Step.UNCOUNTED else if (countsDue(asked) || without.containsMatchIn(plainly(asked))) Step.PRECISE else Step.COUNT) }
+        counted(asked, previous)?.let { return it.by(if (countsDue(asked) || without.containsMatchIn(plainly(asked))) Step.PRECISE else if (!it.reply.understood) Step.UNCOUNTED else Step.COUNT) }
     }
     cancelReply(asked, previous)?.let { return it.by(if (it.guessedStop) Step.UNGUIDED else Step.CANCEL) }
     val continued = previous?.let { resolve(text, it) }
@@ -375,6 +378,8 @@ private fun Assistant.strange(plain: Answered, sense: Sense, first: Sense, sure:
         Regex("[가-힣a-z+] " + Regex.escape(word) + "\\s*(요금|금액|값)?\\s*얼마").containsMatchIn(plainly(said))) return plain.answer
     // "수도 줄이는 방법"에 다른 항목의 금액을 보여 주지 않는다.
     if (sense == Sense.SAVE_HOW) return if (nounLike(word) && Regex(Regex.escape(word) + "(을|를|비|값|요금)?\\s*(좀|더|덜)?\\s*(줄이는|줄일|아끼는|아낄|절약하는|절약)\\s*(방)?법").containsMatchIn(plainly(said))) unsorted() else null
+    // "월세 매달 나가는 거 다 더하면"은 월세를 묻는 말이다. 적어 두지 않았으면 전체 금액으로 바꿔 답하지 않는다.
+    if (plain.step == Step.MISSING && nounLike(word) && leading.find(said)?.groupValues?.get(1) == word) return plain.answer
     val name = unknown(said)
     val broad = sense.screen == Screen.SPENT && sense != Sense.SPENT_LIST || first == Sense.SPENT_AMOUNT || sense == Sense.SPENT_CHANGE || sense == Sense.THEN_AMOUNT
     if (plain.step == Step.COMPARE) return if (!broad && sense != Sense.ITEM_CHANGE || word.length > 1 && !nounLike(word)) null
@@ -391,6 +396,7 @@ private fun Assistant.strange(plain: Answered, sense: Sense, first: Sense, sure:
     }
 }
 
+private val leading = Regex("^\\s*([가-힣a-zA-Z0-9]{2,})(?:은|는)?\\s+(?:매달|매월|다달이|달마다|한\\s*달에|자동으로)\\s")
 private val feeWord = Regex("회비|료$|비$|요금|금액|유료|무료|이용권|구독권|멤버십|결제")
 
 /** 앞 대화가 없는데 스스로 대상을 말한 문장은 이어 묻는 말이 아니다. */

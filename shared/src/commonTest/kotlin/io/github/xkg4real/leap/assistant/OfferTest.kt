@@ -97,6 +97,23 @@ class OfferTest {
         assertSame(Offer.Unmasked, app.offer("장모님 용든 이제 안 보내", own))
     }
 
+    /** 답하는 쪽은 줄여 부르거나 조금 틀린 이름도 알아듣는다. 보내는 쪽이 그만큼 알아보지 못하면 가려야 할 이름이 나간다. */
+    @Test fun aShortenedOrSlightlyWrongNameIsStillAnOwnName() {
+        val today = LocalDate.of(2026, 12, 27).toEpochDay()
+        val app = Assistant(emptyList(), today, listOf("민지과외비", "민지", "Sumin's Gym", "헬스장", "통신비 가족", "넷플릭스 가족").mapIndexed { i, name ->
+            SampleCharge("c$i", name, 55_000, 10, false, 0, service = CUSTOM_SERVICE) }, demo = false, bankPlans = listOf(BankPlan("b", BankKind.TRANSFER, "장모님 용돈", 100_000, 5)),
+            receipts = listOf(Payment("p", SHOP, 30_000, today, 0, source = "KB Pay", shop = "별빛정신과의원")))
+        for (text in listOf("민지과외 얼마야?", "민지과외가 얼마더라", "민자 얼마야?", "sumins gim 얼마야?", "sumin gym 얼마야?", "헬스 얼마야?", "장모님 얼마 보냈지?",
+            "별빛정신과 얼마 썼어?", "별빛정 신과에 얼마 썼어?", "지난달별빛정신과얼마나왔어", "별빛정신 얼마 썼어?", "별빗정신과 얼마 썼어?")) {
+            assertSame(Offer.Private, app.offer(text, own), text)
+            assertFalse(app.maySend(text, Reach.BOTH), text)
+        }
+        assertEquals("[항목1] [금액1]으로 올랐네", assertIs<Offer.Record>(app.offer("별빛정신과 6만원으로 올랐네", own)).masked.text)
+        assertSame(Offer.Unmasked, app.offer("별빗정신과 6만원으로 올랐네", own))
+        // 이름의 앞부분이 누구나 쓰는 말이면 이름이 아니다. 가리면 통신비를 묻는 말을 맡길 수 없다.
+        for (text in listOf("통신비 저번에 얼마나 뜯긴 거려나", "넷플릭스 저번에 얼마나 뜯긴 거려나", "요새 구독이 뭐가 있더라")) assertSame(Offer.Question, app.offer(text, own), text)
+    }
+
     @Test fun aPathWithoutRecordsAlsoKeepsAmountsAndGoalNames() {
         val questions = Path(Reach.RECORDS, takesRecords = false)
         for (text in listOf("5월 이사 자금 저번에 뭐였더라", "이혼 준비방 저번에 뭐가 있었더라", "연봉 오천인데 구독은 적당한가", "대출이 이억이야"))

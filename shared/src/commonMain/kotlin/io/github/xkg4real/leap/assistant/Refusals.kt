@@ -26,7 +26,7 @@ internal const val COUNT = "내 구독 몇 개야?"
 private val season = Regex("(지난|저번|작년|올)\\s*(봄|여름|가을|겨울)")
 private val farTime = Regex("$YEARS_AGO|재작년|작년|올해|내후년|내년|지지난\\s*(달|주|해)?|저저번\\s*(달|주)?|(이번|지난|저번)?\\s*(상|하)?반기|(이번|지난|저번)?\\s*분기|그제|그저께|어제|(이번|지난|저번|다음)\\s*주말?|([0-9]+|두|세|석|네|넉|다섯|여섯|몇)\\s*(년|달|개월)\\s*전|(20)?[0-9]{2}\\s*년(?!\\s*(치|간|동안|뒤|후|모|넣|부))|(1[0-2]|[1-9])월|(다음|담)\\s*달|예전|옛날")
 /** "5년 동안 낸 돈"처럼 지난 몇 해를 모아 달라는 말. 앞으로 낼 돈은 지금 금액으로 계산할 수 있다. */
-private val longPast = Regex("[0-9]+\\s*년\\s*(동안|간|치)?(?=.*(쓴|썼|낸|냈))")
+internal val longPast = Regex("[0-9]+\\s*년\\s*(동안|간|치)?(?=.*(쓴|썼|낸|냈))|((?<![가-힣])(세|석|넉|네|다섯|여섯|일곱|여덟|아홉|열|열두|몇)|(?<![0-9])([3-9]|1[0-9]))\\s*(달|개월)\\s*(동안|간|치)(?=.*(쓴|썼|낸|냈|나갔|긁))|((?<![가-힣])(일|한|이|삼|몇)\\s*|반)년\\s*(동안|간)(?=.*(쓴|썼|낸|냈|나갔|긁))")
 private val notThen = Regex("(재작년|작년|지난\\s*해|내년|올해)\\s*(거|꺼|건|것)?\\s*(말고|빼고)")
 private val aboutMoney = Regex("얼마|얼만|금액|총|합계|돈|지출|썼|쓴|구독|고정비|결제|냈|나갔|자산|몇")
 
@@ -48,7 +48,7 @@ internal fun Assistant.offPeriod(asked: String): ConversationReply? {
         Regex("올해|반기|분기|올").containsMatchIn(named) -> "$named 전체는 모아 두지 않았어요"
         Regex("내년|내후년|다음|담|주말").containsMatchIn(named) && !Regex("지난|저번").containsMatchIn(named) -> "$named 금액은 아직 알 수 없어요"
         Regex("주").containsMatchIn(named) -> "${named}만 따로 모으지는 않아요"
-        Regex("(동안|간)$").containsMatchIn(named) -> "${named}의 기록은 가지고 있지 않아요"
+        Regex("(동안|간|치)$").containsMatchIn(named) -> "${named}의 기록은 가지고 있지 않아요"
         else -> "$named 기록은 가지고 있지 않아요"
     }
     // 기간만 바꿔 다시 물을 수 있게 한다. 두 기간을 견준 말은 바꾸면 뜻이 달라진다.

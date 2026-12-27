@@ -8,6 +8,10 @@ import io.github.xkg4real.leap.followup.Outcome
 import io.github.xkg4real.leap.followup.subscriptionServices
 
 private val howMany = Regex("몇이(나|야|냐|지|죠|예요|에요)|몇\\s*(개(?!월)|갠|갭|갤|건|가지|종류|군데|곳|번(?!째|호)|차례|회(?!사))|개수|갯수|가짓수|건수|(구독|고정비|지출|결제|목표|자산|서비스)\\S?\\s*(수|숫자)(?![가-힣])|(구독|고정비|지출|결제|목표|자산|서비스)\\S?\\s*(수|숫자)(가|는|를|만|도)|구독[을를]?\\s*얼마나\\s*(많이\\s*)?(하|있)")
+/** "구독료가 몇이야"는 몇 개인지가 아니라 얼마인지를 묻는다. */
+private val howMuch = Regex("(료|비|세|금액|요금|월급|급여|봉급|가격|값|돈|잔액|총액|합계|보험)(이|가|은|는|을|를|도|만)?\\s*(총|다|전부|모두|대략|대체|도대체)?\\s*몇이(나|야|냐|지|죠|예요|에요)")
+/** 금액을 "몇"으로 물은 말을 "얼마"로 바꾼다. */
+internal fun asksHowMuch(asked: String) = howMuch.replace(asked) { it.value.replace("몇이", "얼마") }
 private val times = Regex("몇\\s*(번|차례|회)")
 private val list = Regex("뭐\\s*뭐|뭐가?\\s*(들어|등록|있|나가|빠지)|뭘\\s*(구독|내고|쓰고)|(무슨|어떤)\\s*(구독|고정비|서비스)|목록|어디\\s*어디|리스트|나열|이름(들)?\\s*(좀\\s*)?(알려|말해|보여|뭐)|(뭐|무엇|어디)\\S*\\s*(돈\\s*(을|이)?\\s*)?(내고|나가고|빠지고|빠져나가고)\\s*있|쭉\\s*(불러|말해|알려|보여)|읊|(다|전부|모두|싹)\\s*(좀\\s*)?(보여|불러|알려|말해)|볼\\s*(수|래)|" +
     "뭐(임|야|지|예요|에요|냐|니|죠|더라|였지|였죠|였나|였더라|였어)?(요)?\\s*[?.!~]*$|(구독|고정비|목표|정기\\s*(지출|결제)|자산|(세운|정한|세워\\s*둔|적은|적어\\s*둔|등록한|등록해\\s*둔|가입한)\\s*(거|것|게))\\S?\\s*(하나라도\\s*|아직\\s*|좀\\s*)?있(어|나|니|냐|지|는지|을까|었)")
@@ -59,7 +63,11 @@ internal fun Assistant.counted(said: String, previous: Topic?): ConversationRepl
     if (text.money().isNotEmpty() || kind == null && outsideTopic.containsMatchIn(text) || others(text)) return null
     if (stopped.containsMatchIn(text) || counting && stopping.containsMatchIn(text))
         return if (Regex("또|다시|재청구|언제|얼마|방법|어떻게|기록|내역").containsMatchIn(text)) null else stops(said)
+    if (counting && sameOnce.containsMatchIn(text)) return distinct(text)
     if (counting && beyond.containsMatchIn(text)) return null
+    // "넷플릭스랑 헬스장 빼고 몇 개"에서 무엇을 뺐는지 모르면 빼지 않은 개수를 말하지 않는다.
+    if (counting && removing.containsMatchIn(text) && cutGroup(text) == null && cutOut(text) == null) return ConversationReply(Reply("무엇을 빼고 셀지 못 찾았어요",
+        "적어 둔 이름으로 말해 주세요. ‘${samples.orEmpty().firstOrNull()?.name ?: "넷플릭스"} 빼고 몇 개야’처럼 물어보시면 바로 세어 드릴게요.", choices = listOf(COUNT), understood = false), null)
     if (counting && times.containsMatchIn(text)) return timesOf(text, previous)
     if (counting && !advised.containsMatchIn(text)) countsOther(text)?.let { return ConversationReply(Reply("‘$it’${topicMark(it)} 몇 개인지 알 수 없어요", "구독, 고정비, 정기지출, 목표, 자산은 바로 세어 드릴게요.",
         choices = listOf(COUNT), understood = false), null) }
@@ -74,6 +82,33 @@ internal fun Assistant.counted(said: String, previous: Topic?): ConversationRepl
         tallies.filter { it.count > 0 }.joinToString("\n") { "${it.name}\n" + it.lines.take(5).joinToString("\n") + more(it.count) }, AssistantLink.Monthly), null)
     val asides = listOf(if (grew.containsMatchIn(text)) "언제 늘고 줄었는지는 적어 두지 않아요." else "", if (kind != null) "‘${kind.groupValues[1]}’처럼 종류로는 나누지 못해 모두 세었어요." else "")
     return ConversationReply(Reply(only.said, (asides + only.shown).filter { it.isNotEmpty() }.joinToString("\n"), only.link), only.topic)
+}
+
+private val removing = Regex("빼고|말고|제외하고|제외한|뺀|뺐을")
+private val largest = Regex("제일|가장|젤")
+private val sameOnce = Regex("(똑같은|겹치는|겹친|중복\\S*|이름\\S*\\s*같은)\\s*(거|것|건|애|게|구독)?\\S*\\s*(빼|말고|제외|하나로)")
+
+/** "구독 말고"처럼 통째로 뺀 묶음. "제일 비싼 구독 빼고"는 하나만 뺀 것이다. */
+private fun Assistant.cutGroup(text: String): String? = without.find(text)?.takeIf { !largest.containsMatchIn(text.substring(0, it.range.last + 1)) }
+    ?.let { cut -> chargeGroups.filter { it.first != "정기지출" && it.second.containsMatchIn(cut.groupValues[1]) } }?.singleOrNull()?.first?.takeIf { cutOut(text) == null }
+
+/** "넷플릭스랑 헬스장 빼고", "제일 비싼 거 빼고"에서 뺀 항목. 무엇인지 모르면 null이다. */
+private fun Assistant.cutOut(text: String): Set<String>? {
+    val said = text.substring(0, (without.find(text) ?: return null).range.last + 1)
+    val named = subject(said, null) ?: return null
+    if (named.isNotEmpty() && named.all { it is About.Charges && !it.group }) return if (stranger(said, named) != null) null else named.flatMap { (it as About.Charges).ids }.toSet()
+    if (!largest.containsMatchIn(said) || !bySize.containsMatchIn(said) || named.size > 1) return null
+    val pool = (named.singleOrNull() as? About.Charges) ?: if (named.isEmpty()) group(chargeGroups.firstOrNull { it.first != "정기지출" && it.second.containsMatchIn(text) }?.first ?: "정기지출") else return null
+    return extreme(pool, if (cheap.containsMatchIn(said)) Ask.LEAST else Ask.MOST).map { it.id }.toSet().ifEmpty { null }
+}
+
+/** "구독 똑같은 거 빼고 몇 개야". 이름이 같은 것은 하나로 센다. */
+private fun Assistant.distinct(text: String): ConversationReply? {
+    val pool = group(chargeGroups.firstOrNull { it.first != "정기지출" && it.second.containsMatchIn(text) }?.first ?: "정기지출")
+    val names = charges(pool.ids).bySize().groupBy { it.name }
+    if (names.isEmpty()) return null
+    return ConversationReply(Reply("이름이 같은 것을 하나로 세면 ${pool.title}${topicMark(pool.title)} ${names.size}${if (pool.title == "정기지출") "건이에요" else "개예요"}",
+        names.entries.take(8).joinToString("\n") { (name, items) -> if (items.size == 1) name else "$name · ${items.size}개" } + more(names.size, 8) + "\n$BASIS", link(charges(pool.ids))), topic(Focus(pool, Ask.AMOUNT)))
 }
 
 private const val HOW = "‘넷플릭스 17,000원 매달 5일’처럼 말하면 적어 드려요."
@@ -124,12 +159,11 @@ private fun Assistant.tallies(text: String, previous: Topic?, counting: Boolean)
     if (goals.isEmpty() && hit.isEmpty() && moves.containsMatchIn(text) && "결제" !in text) return listOf(tally(plans.map { it.id }))
     if (samples == null) return goals
     // "구독 말고 매달 나가는 거 뭐야"는 말한 묶음을 뺀 나머지다.
-    without.find(text)?.let { cut -> chargeGroups.filter { it.first != "정기지출" && it.second.containsMatchIn(cut.groupValues[1]) } }?.singleOrNull()?.let { gone ->
-        return listOf(tally(group(if (gone.first == "구독") "고정비" else "구독"))) }
+    cutGroup(text)?.let { gone -> return listOf(tally(group(if (gone == "구독") "고정비" else "구독"))) }
     // "통신비 빼고 몇 개"는 그 항목을 뺀 나머지다.
-    without.find(text)?.let { cut -> (subject(cut.groupValues[1], null)?.singleOrNull() as? About.Charges)?.takeIf { !it.group } }?.let { gone ->
+    cutOut(text)?.let { gone ->
         val whole = group(hit.firstOrNull { it != "정기지출" } ?: "정기지출")
-        val rest = whole.ids - gone.ids.toSet()
+        val rest = whole.ids - gone
         return listOf(if (rest.size == whole.ids.size) tally(whole) else tally(About.Charges(rest, "나머지 ${whole.title}")))
     }
     if ("구독" in hit && "고정비" in hit && (Regex("각각|씩|따로").containsMatchIn(text) || !together.containsMatchIn(text))) return listOf(tally(group("구독")), tally(group("고정비")))
@@ -165,6 +199,7 @@ internal fun Assistant.stops(said: String): ConversationReply {
 
 /** 넣은 횟수는 적어 두지 않는다. 결제 알림에 남은 횟수만 센다. */
 private fun Assistant.timesOf(text: String, previous: Topic?): ConversationReply? {
+    if (removing.containsMatchIn(text)) return null
     val about = (subject(text, null) ?: return null).ifEmpty { listOfNotNull(focus(previous)?.about) }.singleOrNull()
     return when {
         about is About.Plans || about is About.Held -> {
@@ -251,6 +286,12 @@ internal fun Assistant.span(text: String): Span? {
 internal fun Assistant.dueCount(span: Span, text: String): ConversationReply? {
     val all = samples ?: return null
     if (all.isEmpty()) return ConversationReply(Reply("적어 둔 결제가 아직 없어요", HOW, AssistantLink.AddExpense), null)
+    if (removing.containsMatchIn(text)) cutOut(text)?.let { gone ->
+        val dates = dueBetween(all.filter { it.id !in gone }, span.from, span.to)
+        val names = charges(gone.toList()).map { it.name }.distinct().joinToString(", ")
+        return ConversationReply(Reply("${span.label} ${if (span.left) "" else "나갈 "}나머지 결제는 " + if (dates.isEmpty()) "없어요" else "${dates.size}건이에요", "$names${objectMark(names)} 빼고 세었어요.\n" +
+            dates.take(8).joinToString("") { (date, item) -> "${shortDate(date, now)} ${item.title} · ${item.price}\n" } + (if (dates.isEmpty()) "" else "모두 더하면 ${dates.map { it.second }.sums().text()}이에요. ") + BASIS, AssistantLink.Monthly), null)
+    }
     val about = (subject(text, null) ?: return null).filterIsInstance<About.Charges>()
     val dates = dueBetween(if (about.isEmpty()) all else charges(about.flatMap { it.ids }.distinct()), span.from, span.to)
     val what = "${span.label} ${if (span.left) "" else "나갈 "}${about.singleOrNull()?.title?.takeIf { it != "정기지출" }?.let { "$it " } ?: ""}결제는"

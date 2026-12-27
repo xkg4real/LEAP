@@ -541,7 +541,10 @@ internal class Dictation(
                     charge(base.copy(service = item.service, name = item.name, label = item.label, fixed = item.fixed, target = item.id), part, whole, order)
                 }
                 Shelf.PLAN -> plans.first { it.id == subject.id }.let { item ->
-                    bank(base.copy(shelf = Shelf.PLAN, name = item.label, bank = item.kind, target = item.id), part, order)
+                    val held = when (item.kind) { BankKind.SAVINGS -> AssetKind.SAVINGS; BankKind.CMA -> AssetKind.CMA; else -> null }
+                    // "여행 적금 만기 내년 6월 30일"은 매달 넣는 날을 바꾸라는 말이 아니라 모아 둔 돈의 만기다.
+                    if (held != null && "만기" in part && (base.date != null || base.month != null)) asset(base.copy(shelf = Shelf.ASSET, name = item.label, asset = held), part, order)
+                    else bank(base.copy(shelf = Shelf.PLAN, name = item.label, bank = item.kind, target = item.id), part, order)
                 }
                 else -> assets.first { it.name == subject.id }.let { item ->
                     asset(base.copy(shelf = Shelf.ASSET, name = item.name, asset = item.kind, target = item.name), part, order)
@@ -554,8 +557,8 @@ internal class Dictation(
     /** 금액 바로 뒤의 말이 오르거나 내린 폭을 뜻하는지. */
     private fun stepped(after: String) = when {
         Regex("\\s*(으로|로)").matchesAt(after, 0) -> 0
-        Regex("\\s*(을|를|씩|이|만)?\\s*(더|추가로|올랐|오른|인상|늘었|보탰|벌었)").matchesAt(after, 0) -> 1
-        Regex("\\s*(을|를|씩|이|만)?\\s*(내렸|내린|인하|줄었|뺐|썼|갚|상환|할인|찾았|덜|싸졌)").matchesAt(after, 0) -> -1
+        Regex("\\s*(을|를|씩|이|만)?\\s*(더|추가로|올랐|올렸|올려|오른|인상|늘었|늘려|보탰|벌었)").matchesAt(after, 0) -> 1
+        Regex("\\s*(을|를|씩|이|만)?\\s*(내렸|내려|내린|낮춰|깎|인하|줄었|줄여|뺐|썼|갚|상환|할인|찾았|덜|싸졌)").matchesAt(after, 0) -> -1
         else -> 0
     }
 
@@ -734,7 +737,7 @@ internal class Dictation(
             rest = time.rest
         }
         fun IntRange.meets(other: IntRange) = first <= other.last && other.first <= last
-        for (place in text.places(ownWords)) {
+        for (place in text.places(ownWords) + text.words(shortWords)) {
             val met = pieces.filter { it.range.meets(place) }
             // "5월 이사 자금"의 "5월"은 날짜가 아니라 이름이다. "적금 2만원"의 "적금 2"처럼 값의 일부만 겹치면 값으로 본다.
             if (met.any { it.kind == "항목" || it.range.first < place.first || it.range.last > place.last }) continue
@@ -775,15 +778,26 @@ internal class Dictation(
     /** 직접 지은 이름이나 금액처럼 읽은 숫자가 있는 말인지. */
     fun holdsPrivate(raw: String): Boolean {
         val text = raw.lowercase()
-        return text.places(ownWords).isNotEmpty() || spokenNumber.containsMatchIn(text) || brokenAmount.containsMatchIn(text)
+        return text.places(ownWords).isNotEmpty() || text.words(shortWords + nameParts).isNotEmpty() || spokenNumber.containsMatchIn(text) || brokenAmount.containsMatchIn(text)
     }
+
+    private val ownNames by lazy { charges.flatMap { listOf(it.name, it.label) } + plans.map { it.label } + assets.map { it.name } + goals.map { it.title } + otherNames.filterNot { IntentModel.supportsScope(it) } }
+    private val shared by lazy { (IntentModel.serviceAliases.values.flatten() + fixedBills.keys + (plainWords + genericWords + commonLabels).map(IntentModel::compactQuery)).toSet() }
+
+    /**
+     * 이름을 줄여 부른 말. "별빛정신과의원"의 "별빛정신과", "헬스장"의 "헬스"다.
+     * 답할 때 이렇게 불러도 알아듣는 만큼 밖으로 보낼 때도 알아본다. 누구나 쓰는 말만 남으면 이름으로 보지 않는다.
+     */
+    val shortWords by lazy {
+        ownWords.flatMap { name -> (1 until name.length).map(name::dropLast).filter { it.length >= 4 || it.length == 3 && name.length <= 5 } + listOfNotNull(name.dropLast(1).takeIf { name.length >= 3 && name.last() in "장비료" }) }.telling() - nameParts.toSet()
+    }
+    /** 여러 낱말로 지은 이름의 한 낱말. "장모님 용돈"의 "장모님"이다. 어느 기록인지 정해지지 않으므로 가려서 보내지 않고 아예 보내지 않는다. */
+    val nameParts by lazy { ownNames.flatMap { name -> name.split(' ').let { words -> words + words.indices.map { words.take(it + 1).joinToString("") } } }.map(IntentModel::compactQuery).filter { it.length >= 3 }.telling() }
+    private fun List<String>.telling() = distinct().filter { word -> word.any { it.isLetter() } && word !in shared && word !in ownWords && !plainWord(word) && !IntentModel.supportsScope(word) }.sortedByDescending { it.length }
 
     /** 사용자가 직접 붙인 이름과 결제 알림에서 읽은 가맹점. 지점을 빼고 불러도 같은 이름이다. 서비스와 고정비의 정해진 이름, "월급"처럼 종류를 뜻하는 말은 누구나 쓰므로 가리지 않는다. */
     val ownWords by lazy {
-        val shared = IntentModel.serviceAliases.values.flatten() + fixedBills.keys + (plainWords + genericWords + commonLabels).map(IntentModel::compactQuery)
-        (charges.flatMap { listOf(it.name, it.label) } + plans.map { it.label } + assets.map { it.name } + goals.map { it.title } +
-            otherNames.filterNot { IntentModel.supportsScope(it) })
-            .flatMap { listOf(it, it.replace(branch, "")) }.map(IntentModel::compactQuery).distinct()
+        ownNames.flatMap { listOf(it, it.replace(branch, "")) }.map(IntentModel::compactQuery).distinct()
             .filter { name -> name.any { it.isLetter() } && name !in shared }.sortedByDescending { it.length }
     }
 
@@ -1064,7 +1078,9 @@ internal class Dictation(
             Entry.Charge(null, draft.service, draft.name, draft.label, draft.fixed == true, if (draft.included) 0 else draft.amount, draft.currency, day ?: 1, every, first, draft.trial),
             draft.title(), listOf("구분" to if (draft.fixed == true) "고정비" else "구독") + if (draft.included) listOf("금액" to "다른 요금에 포함")
             else listOf("금액" to draft.currency.format(draft.amount!!), "결제일" to schedule(every, day!!, dated) + if (draft.trial) " · 무료 체험 뒤" else ""))
-        val amount = if (draft.included) 0L else if (draft.currency != old.currency && draft.step == 0) draft.amount else moved(old.amount, draft)
+        val amount = if (draft.included) 0L else if (draft.currency != old.currency && draft.step == 0) draft.amount
+            // 13,500원짜리가 "17,000원 올랐어"라면 오른 폭이 아니라 새 요금이다.
+            else if (draft.step == 1 && draft.amount.let { it != null && it > old.amount }) draft.amount else moved(old.amount, draft)
         val newAmount = amount?.takeIf { it != old.amount || draft.currency != old.currency }
         val newEvery = every.takeIf { it != old.every }
         val newDay = day?.takeIf { it != old.registered || newEvery != null || first != null && first != old.next }
@@ -1248,7 +1264,7 @@ internal class Dictation(
         /** "만기일 좀 확인해 주세요"는 적어 둔 날짜를 보여 달라는 말이다. */
         val confirming = Regex("(만기일?|날짜|결제일|금액|일정|내역|잔액|요금)\\s*(이|을|를|은|는)?\\s*(한\\s*번|좀|다시)?\\s*확인\\s*(좀\\s*)?(해\\s*(줘|주|봐|볼)|부탁|하고\\s*싶|할래|되나|돼)")
         /** 화면에 보여 달라는 말. "이제 안 볼래"는 그만두겠다는 말이다. */
-        val viewing = Regex("불러\\s*(와|줘|주)|(?<!안)(?<!안\\s)(보고\\s*싶|볼래)|봅시다|보자|(?<!적어)\\s*봐\\s*(줘|주)|더해\\s*(보|봐)|띄워\\s*(줘|주)")
+        val viewing = Regex("불러\\s*(와|줘|주)|(?<!안|그만)(?<!안\\s|그만\\s)(보고\\s*싶|볼래)|봅시다|보자|(?<!적어)\\s*봐\\s*(줘|주)|더해\\s*(보|봐)|띄워\\s*(줘|주)")
         /** "만원짜리 구독 있어"는 그 금액의 구독이 있는지를 묻는다. */
         val priced = Regex("짜리\\s*([가-힣]+\\s*)?(구독|고정비|결제|지출|거|것|게|건)[가-힣]*\\s*(있|없)(음|어|어요|나|나요|니|냐|지|을까)?\\s*[?.!~]*$")
         val anyLeft = Regex("(는|은|ㄴ|던|될|갈|질|낼|한)\\s*(거|게|건|것|곳|데|날)\\s*(있|없)(음|어|어요|나|나요|니|냐|지|을까)?\\s*[?.!~]*$")

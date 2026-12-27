@@ -49,6 +49,8 @@ final class FlowTests: XCTestCase {
             if let target = matches.allElementsBoundByIndex.first(where: \.isHittable) { return target.tap() }
             app.swipeUp()
         }
+        // 무엇이 가렸는지 작업 기록의 그림으로 확인한다.
+        shot("flow-stuck")
         XCTFail("‘\(name)’ 단추를 누를 수 없어요", file: file, line: line)
     }
 
@@ -406,6 +408,8 @@ final class FlowTests: XCTestCase {
         // 되돌아가면 붙여 넣은 글이 그대로 있다.
         goBack()
         expect("붙여 넣어 주세요")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8), "돌아왔을 때 자판이 단추를 덮지 않아야 해요")
+        shot("flow-paste-back")
         XCTAssertTrue(write.waitForExistence(timeout: 8) && write.isEnabled)
         tap("이 내용으로 적기")
         let save = app.buttons["지출 저장"].firstMatch

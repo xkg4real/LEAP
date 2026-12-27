@@ -55,6 +55,8 @@ struct PasteView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .bottomAction { actions(read) }
+        // 자판을 띄운 채 넘어가면 돌아왔을 때 자판이 다시 올라와 아래 단추를 덮는다.
+        .onChange(of: router.steps) { isWriting = false }
         .barTitle("결제 문구 붙여 넣기")
         .toolbar {
             if canCancel {

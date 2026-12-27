@@ -14,7 +14,7 @@ import io.github.xkg4real.leap.outside.SentLog
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
-/** 체험판. 본인 API 키를 넣으면 LEAP이 모르는 말을 실제 AI에 한 문장씩 맡길 수 있다. */
+/** 체험판. 본인 API 키를 넣으면 LEAP이 못 알아들었거나 잘못 읽은 말을 실제 AI에 한 문장씩 맡길 수 있다. */
 internal class OwnKeyApplication : Application(), OwnKeyAi {
     private val spec by lazy { RequestSpec(assets.open("requests.json").bufferedReader().use { it.readText() }) }
     private val real by lazy { VendorClient(spec) }

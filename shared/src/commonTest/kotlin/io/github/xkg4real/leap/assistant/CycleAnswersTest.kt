@@ -46,6 +46,14 @@ class CycleAnswersTest {
         assertEquals("12월 구독료 예정 13,500원", ask("넷플릭스 구독료 얼마야?").title)
     }
 
+    @Test fun aCountSaysHowManyArePaidSeparately() {
+        // 구독 개수 목표는 따로 내는 넷만 센다. 같은 화면을 본 사람이 두 숫자를 맞춰 볼 수 있어야 한다.
+        val count = ask("구독 몇 개야?")
+        assertEquals("구독은 5개예요", count.title)
+        assertTrue(count.detail.contains("따로 내는 것은 4개예요."), count.detail)
+        assertFalse(ask("구독 몇 개야?", listOf(netflix)).detail.contains("따로 내는 것은"))
+    }
+
     @Test fun yearlyCostUsesEachCycle() {
         val year = ask(YEAR_QUESTION)
         // (13,500 + 14,900 + 10,900) × 12 + 95,000

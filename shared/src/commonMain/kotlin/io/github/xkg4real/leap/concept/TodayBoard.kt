@@ -20,7 +20,7 @@ enum class Headline {
     NEXT,
     /** 아직 오지 않은 확인일. */
     REVIEW,
-    /** 정기지출은 있지만 이번 달에 나가는 것이 없다. */
+    /** 정기지출은 있지만 이번 달에 나가는 것이 없다. 모두 합계에서 뺐을 때도 그렇다. */
     NONE_THIS_MONTH,
     /** 이번 달 예정일이 모두 지났다. */
     ALL_PASSED,
@@ -51,7 +51,7 @@ class TodayBoard(book: LedgerView, today: LocalDate, linked: Set<String> = empty
         upcoming.isNotEmpty() -> Headline.NEXT
         nextReview != null -> Headline.REVIEW
         demo -> Headline.EXPLORE
-        schedule.active.isEmpty() -> Headline.REVIEWED
+        schedule.active.isEmpty() && book.records.isNotEmpty() -> Headline.REVIEWED
         schedule.billed.isEmpty() -> Headline.NONE_THIS_MONTH
         else -> Headline.ALL_PASSED
     }

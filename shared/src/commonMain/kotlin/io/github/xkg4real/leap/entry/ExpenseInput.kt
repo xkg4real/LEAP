@@ -83,6 +83,8 @@ class ExpenseInput(
     val amountProblem = when {
         amountText.isEmpty() || amount != null -> null
         currency == Currency.KRW -> "1원부터 1억 원까지 숫자로 입력해 주세요."
+        // 적은 모양은 맞고 크기만 벗어났으면 자릿수를 탓하지 않는다.
+        currency.parse(amountText) != null -> listOf(1L, MAX_PRICE).map { currency.format(it).removePrefix("${currency.name} ") }.let { (low, high) -> "${low}부터 ${high}까지 입력해 주세요." }
         currency.digits == 0 -> "숫자로 입력해 주세요."
         else -> "20.00처럼 소수점 둘째 자리까지 입력해 주세요."
     }

@@ -11,6 +11,7 @@ import io.github.xkg4real.leap.automation.Contract
 import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.resolved
+import io.github.xkg4real.leap.automation.shopNames
 import io.github.xkg4real.leap.automation.sameShop
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -159,7 +160,8 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     private var lastCandidate: Expense? = null
     /** 예시를 둘러보는 동안에도 내 기록의 이름은 밖으로 보낼 문장에서 가려야 하므로 이름만 남겨 둔다. */
     private var liveNames = emptyList<String>()
-    val names get() = state.names() + liveNames
+    private val shops by derivedStateOf { detection.data.payments.shopNames() }
+    val names get() = state.names() + liveNames + shops
     private var syncVersion = 0
 
     val detection = DetectionController(app, app?.let { viewModelScope })

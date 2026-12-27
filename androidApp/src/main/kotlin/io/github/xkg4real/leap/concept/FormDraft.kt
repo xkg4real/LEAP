@@ -36,7 +36,8 @@ internal class FormDraft {
 internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?, handed: Boolean = false) {
     val planId = plan?.id
     val kind = mutableStateOf(plan?.kind ?: event?.kind ?: preset ?: BankKind.SALARY)
-    val label = mutableStateOf(plan?.label.orEmpty())
+    // 이름을 짓지 않은 일정은 종류의 이름으로 저장된다. 빈칸으로 열어야 종류를 고칠 때 이름도 따라간다.
+    val label = mutableStateOf(plan?.label?.takeUnless { it == plan.kind.title }.orEmpty())
     val amount = mutableStateOf((plan?.amount ?: event?.amount)?.toString().orEmpty())
     val day = mutableStateOf((plan?.day ?: event?.let { LocalDate.ofEpochDay(it.day).dayOfMonth })?.toString().orEmpty())
     val checkedMonth = mutableStateOf(plan?.checkedMonth)
@@ -47,7 +48,7 @@ internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?, 
 
 internal class AssetDraft(item: Holding?, handed: Boolean = false) {
     val kind = mutableStateOf(item?.kind ?: AssetKind.DEPOSIT)
-    val name = mutableStateOf(item?.name.orEmpty())
+    val name = mutableStateOf(item?.name?.takeUnless { it == item.kind.label }.orEmpty())
     val amount = mutableStateOf(item?.amount?.toString().orEmpty())
     val maturity = mutableStateOf(item?.maturity)
     val remind = mutableStateOf(item?.remind ?: false)

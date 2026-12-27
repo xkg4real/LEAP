@@ -727,22 +727,17 @@ internal const val NET = "순자산"
 
 private fun SampleCharge.schedule() = when {
     included -> "다른 요금에 포함"
-    every == 1 -> if (day == 31) "매월 말일" else "매월 ${day}일"
+    every == 1 -> if (registered == 31) "매월 말일" else "매월 ${registered}일"
     next == null -> "${every}개월마다"
     else -> LocalDate.ofEpochDay(next).let { if (every == 12) "매년 ${it.monthValue}월 ${it.dayOfMonth}일" else "${every}개월마다 · 다음 ${it.monthValue}월 ${it.dayOfMonth}일" }
 }
 
-/** 그 달에 결제되는 날. 나가지 않는 달이면 null이다. */
+/** 그 달에 결제되는 날. 나가지 않는 달이면 null이다. 오늘 화면의 달력과 같은 규칙이라 첫 결제일부터 세고, 등록한 날을 그 달의 길이에 맞춘다. */
 internal fun Assistant.dueIn(item: SampleCharge, month: YearMonth): LocalDate? {
-    if (item.included) return null
-    val next = item.next?.let(LocalDate::ofEpochDay)
-    if (item.every == 1) {
-        val date = month.atDay(minOf(maxOf(item.day, next?.dayOfMonth ?: 0), month.lengthOfMonth()))
-        return date.takeUnless { item.trial && next != null && it < next }
-    }
-    var date = next ?: return null
-    while (YearMonth.from(date) < month) date = date.plusMonths(item.every.toLong())
-    return date.takeIf { YearMonth.from(it) == month }
+    if (item.included || item.excludedFrom?.let { month >= it } == true) return null
+    val first = item.first ?: item.next.takeIf { item.every > 1 || item.trial }
+    val passed = if (first == null) { if (item.every > 1) return null else 0L } else YearMonth.from(LocalDate.ofEpochDay(first)).monthsUntil(month)
+    return month.atDay(minOf(item.registered, month.lengthOfMonth())).takeIf { passed >= 0 && passed % item.every == 0L }
 }
 
 internal fun Assistant.comingUp(item: SampleCharge): LocalDate? = item.next?.let(LocalDate::ofEpochDay)?.takeIf { it >= now }
@@ -843,7 +838,9 @@ private fun Assistant.next(skip: Int): ConversationReply? {
 
 /** [from]부터 [to]까지 나갈 결제. */
 internal fun Assistant.dueBetween(items: List<SampleCharge>, from: LocalDate, to: LocalDate): List<Pair<LocalDate, SampleCharge>> =
-    listOf(YearMonth.from(from), YearMonth.from(to)).distinct().flatMap { month -> items.mapNotNull { item -> dueIn(item, month)?.let { it to item } } }.filter { it.first in from..to }.sortedBy { it.first }
+    monthsIn(from, to).flatMap { month -> items.mapNotNull { item -> dueIn(item, month)?.let { it to item } } }.filter { it.first in from..to }.sortedBy { it.first }
+
+private fun monthsIn(from: LocalDate, to: LocalDate) = generateSequence(YearMonth.from(from)) { it.plusMonths(1) }.takeWhile { it <= YearMonth.from(to) }.toList()
 
 /** [after]가 지나고 가장 먼저 나갈 결제 한 줄. */
 internal fun Assistant.nearest(items: List<SampleCharge>, after: LocalDate): String = items.mapNotNull { item -> comingUp(item)?.takeIf { it > after }?.let { it to item } }.minByOrNull { it.first }
@@ -856,7 +853,8 @@ private fun Assistant.calendar(ahead: YearMonth?, day: Int?, near: String?, only
     val month = ahead ?: YearMonth.from(today ?: now)
     val wanted = today?.dayOfMonth ?: day
     val dates = mine.mapNotNull { item -> dueIn(item, month)?.let { it to item } }.filter { wanted == null || it.first.dayOfMonth == minOf(wanted, month.lengthOfMonth()) }.sortedBy { it.first }
-    val moves = if (only != null || wanted == null) emptyList() else plans.filter { it.day == wanted }
+    // 짧은 달에는 31일 적금도 말일에 나간다.
+    val moves = if (only != null || wanted == null) emptyList() else plans.filter { minOf(it.day, month.lengthOfMonth()) == minOf(wanted, month.lengthOfMonth()) }
     val label = near ?: (if (ahead == null) "" else "${month.monthValue}월") + (if (wanted == null) "" else (if (ahead == null) "매월 " else " ") + "${wanted}일")
     val what = only?.title ?: "정기지출"
     if (dates.isEmpty() && moves.isEmpty()) {
@@ -864,7 +862,7 @@ private fun Assistant.calendar(ahead: YearMonth?, day: Int?, near: String?, only
         return ConversationReply(Reply("$label ${if (only == null) "나갈 결제가" else "$what 결제가"} 없어요",
             nearest(samples.orEmpty(), now.minusDays(1)) + BASIS, AssistantLink.Monthly), null)
     }
-    val lines = dates.map { (date, item) -> "${date.dayOfMonth}일  ${item.title} · ${item.price}" } + moves.map { "${it.day}일  ${it.label} · ${won(it.amount)}" }
+    val lines = dates.map { (date, item) -> "${date.dayOfMonth}일  ${item.title} · ${item.price}" } + moves.map { "${minOf(it.day, month.lengthOfMonth())}일  ${it.label} · ${won(it.amount)}" }
     val total = dates.map { it.second }.sums().text()
     return ConversationReply(Reply(if (dates.isEmpty()) "$label 일정 ${moves.size}건" else "$label $what 예정 $total",
         lines.take(8).joinToString("\n") + more(lines.size, 8) + "\n$BASIS", if (dates.isEmpty()) AssistantLink.BankPlans else AssistantLink.Monthly), null)
@@ -872,16 +870,15 @@ private fun Assistant.calendar(ahead: YearMonth?, day: Int?, near: String?, only
 
 /** 한 주처럼 짧은 기간에 나갈 돈과 입출금 일정. */
 private fun Assistant.agenda(label: String, from: LocalDate, to: LocalDate, only: List<String>?): ConversationReply? {
-    val months = listOf(YearMonth.from(from), YearMonth.from(to)).distinct()
     val mine = samples.orEmpty().filter { only == null || it.id in only }
     val dates = dueBetween(mine, from, to)
-    val moves = if (only != null) emptyList() else months.flatMap { month -> plans.map { month.atDay(minOf(it.day, month.lengthOfMonth())) to it } }.filter { it.first in from..to }.sortedBy { it.first }
+    val moves = if (only != null) emptyList() else monthsIn(from, to).flatMap { month -> plans.map { month.atDay(minOf(it.day, month.lengthOfMonth())) to it } }.filter { it.first in from..to }.sortedBy { it.first }
     if (samples.orEmpty().isEmpty() && moves.isEmpty()) return null
     val span = "${from.monthValue}월 ${from.dayOfMonth}일~${to.monthValue}월 ${to.dayOfMonth}일"
     val lines = (dates.map { (date, item) -> date to "${date.monthValue}월 ${date.dayOfMonth}일  ${item.title} · ${item.price}" } + moves.map { (date, plan) -> date to "${date.monthValue}월 ${date.dayOfMonth}일  ${plan.label} · ${won(plan.amount)}" })
         .sortedBy { it.first }.map { it.second }
     return ConversationReply(Reply(if (dates.isEmpty()) "$label 나갈 결제가 없어요" else "$label 나갈 결제 ${dates.map { it.second }.sums().text()}",
-        "$span\n" + lines.take(8).joinToString("") { "$it\n" } + (if (dates.isEmpty()) nearest(mine, to) else "") + BASIS, AssistantLink.Monthly), null)
+        "$span\n" + lines.take(8).joinToString("") { "$it\n" } + (if (lines.size > 8) "외 ${lines.size - 8}건\n" else "") + (if (dates.isEmpty()) nearest(mine, to) else "") + BASIS, AssistantLink.Monthly), null)
 }
 
 // ---- 결제 알림 ----

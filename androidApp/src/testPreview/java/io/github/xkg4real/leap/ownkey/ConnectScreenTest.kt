@@ -15,6 +15,7 @@ import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.assistant.Assistant
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.followup.TestKeys
+import io.github.xkg4real.leap.outside.SentLog
 import io.github.xkg4real.leap.outside.SentResult
 import org.junit.After
 import org.junit.Assert.*
@@ -51,6 +52,23 @@ internal fun ComposeTestRule.ask(question: String) {
     onNodeWithContentDescription("보내기").performClick()
     waitUntil(6_000) { onAllNodesWithContentDescription("답을 준비하고 있어요").fetchSemanticsNodes().isEmpty() }
     waitForIdle()
+}
+
+internal const val REREAD = "잘못 읽었나요? 외부 AI로 읽기"
+/**
+ * 물은 뒤에 보낼 문장을 편다. 휴대폰이 알아들은 말에는 링크가 먼저 있고 못 알아들은 말에는 바로 나온다.
+ * 이 시험들이 지키는 것은 나가는 문장이므로, 질문을 얼마나 알아듣는지가 바뀌어도 같은 것을 시험해야 한다.
+ */
+internal fun ComposeTestRule.offer(said: String) {
+    ask(said)
+    waitUntil(12_000) { listOf(REREAD, "이 문장 보내기").any { onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() } }
+    if (onAllNodesWithText("이 문장 보내기").fetchSemanticsNodes().isEmpty()) tap(REREAD)
+    await("이 문장 보내기")
+}
+/** 보낼 길이 하나도 없다. */
+internal fun ComposeTestRule.assertNothingToSend() {
+    onNodeWithText("이 문장 보내기").assertDoesNotExist()
+    onNodeWithText("외부 AI로 읽기", substring = true).assertDoesNotExist()
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -100,7 +118,7 @@ class ConnectScreenTest {
         tap("예시 내역으로 연습하기")
         await("외부 AI는 보내기를 누를 때만 사용")
         rule.onNodeWithText("예시 내역 · 외부 AI는 보내기를 누를 때만").assertExists()
-        rule.ask("넷플에 저번에 얼마나 뜯긴 거려나")
+        rule.offer("넷플에 저번에 얼마나 뜯긴 거려나")
         await("본인 API 키로 OpenAI에 바로 보내요")
         rule.onNodeWithText("LEAP 서버를 거쳐", substring = true).assertDoesNotExist()
         assertEquals(1, vendor.sent.size)
@@ -121,8 +139,7 @@ class ConnectScreenTest {
         vendor.text = { if ("왓챠" in it) WATCHA else NETFLIX }
         rule.connect(KEYS.getValue("luna"))
         tap("예시 내역으로 연습하기")
-        rule.ask("왓챠를 요새 본다고 매달 3일에 9900원")
-        tap("잘못 읽었나요? 외부 AI로 읽기")
+        rule.offer("왓챠를 요새 본다고 매달 3일에 9900원")
         await("왓챠를 요새 본다고 매달 [날짜1]에 [금액1]")
         await("새로 말한 이름은 가려지지 않으니")
         assertEquals(1, vendor.sent.size)
@@ -136,6 +153,32 @@ class ConnectScreenTest {
         rule.onNodeWithText("기록했어요").assertDoesNotExist()
         tap("기록하기")
         await("기록했어요")
+    }
+
+    @Test fun aRecordKeptByAWordCannotBeSentAway() {
+        rule.tapTab("LEAP AI")
+        val kept = "외부 AI에 보낸 문장만 따로 ${SentLog.MAX_DAYS}일까지 적어 둬요."
+        rule.onNodeWithText(kept, substring = true).assertDoesNotExist()
+        rule.connect(KEYS.getValue("luna"))
+        tap("예시 내역으로 연습하기")
+        // 대화는 남기지 않지만 보낸 문장은 남는다. 두 가지를 한자리에서 말한다.
+        await(kept)
+        rule.ask("왓챠 9900원 매달 3일")
+        await(REREAD)
+        // 카드에 답한 말은 읽을 문장이 아니다. 맡기면 기록했다는 답이 사라지고 되돌릴 수도 없다.
+        rule.ask("응")
+        await("기록했어요")
+        rule.assertNothingToSend()
+        rule.ask("되돌려줘")
+        await("되돌렸어요")
+        rule.assertNothingToSend()
+        rule.ask("왓챠 9900원 매달 3일")
+        rule.ask("아니")
+        rule.assertNothingToSend()
+        rule.ask("전기요금 지워줘")
+        await("이 기록을 지울까요?")
+        rule.assertNothingToSend()
+        assertEquals(1, vendor.sent.size)
     }
 
     @Test fun aWrongKeyIsExplainedAndIsNeverSentWhenItCannotBeRight() {
@@ -251,8 +294,7 @@ class ConnectScreenTest {
         tap("내 기록으로 대화하기")
         await("내 기록 · 외부 AI는 보내기를 누를 때만")
         rule.onNodeWithText("실제 AI 연결").assertDoesNotExist()
-        rule.ask("넷플에 저번에 얼마나 뜯긴 거려나")
-        await("이 문장 보내기")
+        rule.offer("넷플에 저번에 얼마나 뜯긴 거려나")
         assertEquals(1, vendor.sent.size)
     }
 }

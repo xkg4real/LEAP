@@ -106,7 +106,7 @@ data class Expense(
     fun charge(today: LocalDate): SampleCharge {
         val month = YearMonth.from(today)
         return SampleCharge(id, name, amount, day.coerceAtMost(month.lengthOfMonth()), fixed, previous, service, label, currency, merchant,
-            every, billedIn(month), nextCharge(today)?.toEpochDay(), inTrial(today.toEpochDay()))
+            every, billedIn(month), nextCharge(today)?.toEpochDay(), inTrial(today.toEpochDay()), first, excludedFrom, day)
     }
 
     companion object {

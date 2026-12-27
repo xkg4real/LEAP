@@ -167,7 +167,7 @@ fun AssistantScreen(
             }
             return undoing
         }
-        fun ask(raw: String, previous: Topic?) {
+        fun ask(raw: String, previous: Topic?, typed: Boolean = false) {
             val question = raw.trim()
             if (question.isEmpty() || pending || raw.length > IntentModel.MAX_LENGTH) return
             input = ""
@@ -203,7 +203,7 @@ fun AssistantScreen(
                             if (result.act == Act.DECLINE) waiting?.state = CardState.DECLINED
                             if (result.act == Act.REVISE) waiting?.state = CardState.REPLACED
                             conversation.topic = result.topic
-                            conversation.add(Turn(question, result.reply, seen, previous))
+                            conversation.add(Turn(question, result.reply, seen, previous, typed = typed && result.act == null))
                         }
                     }
                 } finally {
@@ -256,7 +256,7 @@ fun AssistantScreen(
                 }
             }
         }
-        fun send(raw: String) = ask(raw, if (editing != null) editing?.previous else topic)
+        fun send(raw: String, typed: Boolean = false) = ask(raw, if (editing != null) editing?.previous else topic, typed)
         fun edit(turn: Turn) {
             if (pending) return
             blocked = false
@@ -327,7 +327,8 @@ fun AssistantScreen(
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).gliding(moves, scroll).padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)) {
                 val welcome = remember(engine, onRecord != null) { engine.welcome(writes = onRecord != null) }
-                Bubble(welcome.headline, Modifier.pushed(moves), detail = "대화는 저장하지 않아요. 앱을 닫으면 사라져요. 계좌번호나 카드번호는 입력하지 마세요.")
+                Bubble(welcome.headline, Modifier.pushed(moves), detail = "대화는 저장하지 않아요. 앱을 닫으면 사라져요. " +
+                    (if (router != null && router.reach.covers(demo)) "외부 AI에 보낸 문장만 따로 90일까지 적어 둬요. " else "") + "계좌번호나 카드번호는 입력하지 마세요.")
                 if (blank) {
                     if (onConnect != null && input.isEmpty()) Pill("실제 AI 연결", open = true, onClick = onConnect)
                     Starters(welcome, "최근 어디서 결제했어?".takeIf { receipts.isNotEmpty() }, places, ::send) {
@@ -358,7 +359,7 @@ fun AssistantScreen(
                             }
                             if (turn?.outdated(seen) == true) {
                                 Bubble("감지 내역이나 접근 상태가 변경됐어요.", Modifier.padding(bottom = 8.dp))
-                                Pill("다시 물어보기", enabled = !pending && input.isEmpty()) { ask(turn.readAs ?: turn.question.orEmpty(), turn.previous) }
+                                Pill("다시 물어보기", enabled = !pending && input.isEmpty()) { ask(turn.readAs ?: turn.question.orEmpty(), turn.previous, turn.typed) }
                                 return@Column
                             }
                             val heard = when {
@@ -373,7 +374,7 @@ fun AssistantScreen(
                             if (turn != null) Following(place.answer, Modifier.pushed(moves)) {
                                 val reply = turn.reply
                                 val moved = turn.seen.ledger != seen.ledger
-                                val again = { ask(turn.readAs ?: turn.question.orEmpty(), turn.previous) }
+                                val again = { ask(turn.readAs ?: turn.question.orEmpty(), turn.previous, turn.typed) }
                                 reply.plan?.let { PlanCard(it, reply.detail, goalActionLabel, onGoal, onSavePlan) }
                                 reply.inquiry?.let { Draft(it) }
                                 reply.link?.takeIf { reply.plan == null }?.let { link -> Pill(link.label, open = true) { onOpen(link) } }
@@ -382,7 +383,7 @@ fun AssistantScreen(
                                     decline = {
                                         turn.state = CardState.DECLINED
                                         if (latest) conversation.topic = null
-                                    }, again = { ask(turn.question.orEmpty(), turn.previous) },
+                                    }, again = { ask(turn.question.orEmpty(), turn.previous, turn.typed) },
                                     edit = reply.cards.singleOrNull()?.entry?.takeIf { it.editable }?.let { entry -> onEdit?.let { open -> { open(entry) } } })
                                 if (moved && reply.fromLedger) {
                                     Caption("이 답 뒤에 기록이 바뀌었어요.")
@@ -396,14 +397,17 @@ fun AssistantScreen(
                                 }
                                 val question = turn.question
                                 if (router != null && question != null && latest && !pending && turn.provider == null && turn.state == CardState.WAITING) {
+                                    // 알아들은 말에는 링크만 두고, 누르면 보낼 문장을 편다. 편 것은 다시 접을 수 있다.
+                                    val open = reread || !reply.understood
+                                    val close = { reread = false; routeProblem = null }.takeIf { reply.understood }
                                     when (val offer = remember(turn, engine, router) { engine.offer(question, router, answering = turn.previous is Topic.Talk) }) {
-                                        is Offer.Record -> if (reread || !reply.understood)
-                                            RouteOffer(offer.masked.text, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }, record = true) { sendOutside(turn, offer.masked) }
-                                        else Pill("잘못 읽었나요? 외부 AI로 읽기", plain = true) { reread = true }
-                                        Offer.Question -> if (reread || !reply.understood)
-                                            RouteOffer(question, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }) { sendOutside(turn, null) }
-                                        else Pill("잘못 읽었나요? 외부 AI로 읽기", plain = true) { reread = true }
-                                        Offer.Private -> if (!reply.understood) Caption("묻는 말에 금액이나 날짜, 직접 지은 이름이 있으면 외부 AI에 보내지 않아요. 빼고 다시 물어봐 주세요.")
+                                        is Offer.Record -> if (open)
+                                            RouteOffer(offer.masked.text, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }, record = true, onClose = close) { sendOutside(turn, offer.masked) }
+                                        else if (turn.typed && reply.cards.none { it.entry is Entry.Remove }) Reread { reread = true }
+                                        Offer.Question -> if (open)
+                                            RouteOffer(question, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }, onClose = close) { sendOutside(turn, null) }
+                                        else if (remember(turn, engine) { turn.mayReread(engine) }) Reread { reread = true }
+                                        Offer.Private -> if (!reply.understood) Caption("묻는 말에 금액이나 날짜, 직접 지은 이름이 있으면 외부 AI에 보내지 않아요. 알림에서 읽은 가맹점도 마찬가지예요. 빼고 다시 물어봐 주세요.")
                                         Offer.Unmasked -> if (!reply.understood) Caption("가리지 못한 숫자나 표현이 있어 외부 AI에 보낼 수 없어요. 금액에 ‘원’을 붙이고 번호는 빼 주세요.")
                                         Offer.None -> Unit
                                     }
@@ -429,11 +433,21 @@ fun AssistantScreen(
                     blocked = false
                     if (it.isEmpty()) editing = null
                     input = it
-                }, !pending && !tooLong, inputFocus) { send(input) }
+                }, !pending && !tooLong, inputFocus) { send(input, typed = true) }
             }
         }
     }
 }
+
+@Composable
+private fun Reread(onClick: () -> Unit) = Pill("잘못 읽었나요? 외부 AI로 읽기", plain = true, onClick = onClick)
+
+/**
+ * 알아듣고 답한 질문을 외부 AI로 다시 읽어 볼 만한지. 질문으로 다시 읽으면 확인을 기다리던 카드나 묻던 말이 사라진다.
+ * 인사와 쓰는 방법, 해지한 개수는 바깥의 코드에 없어 다시 읽어도 나아지지 않는다.
+ */
+private fun Turn.mayReread(engine: Assistant) = question != null && typed && reply.cards.isEmpty() && previous !is Topic.Talk &&
+    !engine.chatted(question, reply) && !engine.asksStopped(question)
 
 /** 감지 내역으로 답한 뒤에 그 내역이 바뀌었는지. */
 private fun Turn.outdated(now: Seen) = reply.usesDetection && seen.detected != now.detected

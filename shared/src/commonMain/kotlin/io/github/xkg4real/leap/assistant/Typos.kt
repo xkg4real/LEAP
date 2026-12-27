@@ -40,8 +40,8 @@ private val slips = listOf(listOf(0, 2), listOf(4, 6), listOf(8, 12), listOf(13,
  * 자모 하나만 어긋난 "구돗", "언재", "통신미"를 아는 말로 바로잡는다. 두 가지로 읽히거나 따로 뜻이 있는 말이면 그대로 둔다.
  * 묻는 말을 읽을 때만 쓴다. 고친 문장으로 기록하지 않는다.
  */
-internal fun Assistant.repaired(asked: String): String {
-    val names = (samples.orEmpty().flatMap { listOf(it.name, it.label) } + plans.map { it.label } + assets.map { it.name } + goals.map { it.title } +
+internal fun Assistant.repaired(asked: String, more: List<String> = emptyList()): String {
+    val names = (more + samples.orEmpty().flatMap { listOf(it.name, it.label) } + plans.map { it.label } + assets.map { it.name } + goals.map { it.title } +
         receipts.filter { it.merchantId == "shop" }.map { shopBrand(it.displayMerchant) } + IntentModel.serviceAliases.values.flatten())
         .distinct().filter { name -> name.count { it != ' ' } >= 2 && name.all { it == ' ' || it in '가'..'힣' } }
     val keys = names.map { it.replace(" ", "") }
@@ -51,6 +51,9 @@ internal fun Assistant.repaired(asked: String): String {
     // "5일마다"의 "일마"는 "얼마"가 아니다.
     return Regex("(?<![0-9가-힣])[가-힣]+").replace(named) { fixed(it.value, keys) }
 }
+
+/** 직접 지은 이름이나 알림에서 읽은 가맹점을 한 글자 틀리게 적은 말인지. */
+internal fun Assistant.misspelled(asked: String) = dictation.holdsPrivate(repaired(asked, dictation.ownWords))
 
 /** "여행자긍"처럼 띄어쓰기까지 다른 이름도 그 이름으로 본다. */
 private fun named(text: String, name: String, names: List<String>): String {

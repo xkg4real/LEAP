@@ -41,6 +41,10 @@ class TodayBoardTest {
         assertEquals(Headline.ALL_PASSED, board(ledger(emptyList(), expense("a", 5))).headline)
         assertEquals(Headline.NONE_THIS_MONTH, board(ledger(emptyList(), expense("a", 5).copy(every = 12, first = now + 40))).headline)
         assertEquals(Headline.REVIEWED, board(ledger(listOf(record.recordResult(Outcome.NO_CHARGE, now)))).headline)
+        // 합계에서 모두 뺐을 뿐 해지 기록은 없다. 하지 않은 확인을 마쳤다고 하지 않는다.
+        val gone = expense("a", 25).copy(excludedFrom = month)
+        assertEquals(Headline.NONE_THIS_MONTH, board(ledger(emptyList(), gone)).headline)
+        assertEquals(Headline.REVIEWED, board(ledger(listOf(record.recordResult(Outcome.NO_CHARGE, now)), gone)).headline)
         assertEquals(Headline.EXPLORE, TodayBoard(ledger(), today, demo = true).headline)
     }
 

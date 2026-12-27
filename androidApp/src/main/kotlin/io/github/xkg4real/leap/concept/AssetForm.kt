@@ -103,7 +103,7 @@ internal fun AssetForm(c: Concept) {
     StepFlow(c, draft.steps, ::questions, Saving(if (existing == null) "자산 저장" else "오늘 금액으로 저장", { input().ready }) {
         val item = input().holding(UUID.randomUUID().toString(), draft.remind.value, c.state.today)
         if (item != null) c.vm.saveHolding(item) { c.back() }
-    }, reviewTitle(existing == null, draft.steps), kind.icon, existing?.name ?: "${kind.label} 등록",
+    }, reviewTitle(existing == null, draft.steps), kind.icon, if (existing == null) "${kind.label} 등록" else existing.name.takeUnless { it == existing.kind.label } ?: kind.label,
         existing?.let { "${date(it.checkedDay, c.state.today)}에 확인한 금액 ${bankWon(it.amount)}" },
         top = {
             if (c.state.demo) {

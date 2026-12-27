@@ -197,6 +197,37 @@ class RouteOfferTest {
         assertEquals(4, router.sent.size)
     }
 
+    @Test fun anUnderstoodAnswerCanBeReadAgainOnlyWhenThatCouldHelp() {
+        val router = FakeRouter(netflix, reach = Reach.BOTH, takesRecords = true, ownKey = true)
+        val link = "잘못 읽었나요? 외부 AI로 읽기"
+        show(router)
+        ask("넷플릭스 요금 얼마야?")
+        rule.onNodeWithText(link).performScrollTo().performClick()
+        await("이 문장 보내기")
+        // 열어 본 사람이 보내지 않기로 하면 앞의 답으로 돌아간다.
+        rule.onNodeWithText("보내지 않고 닫기").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        rule.onNodeWithText("구독료 예정", substring = true).assertExists()
+        rule.onNodeWithText(link).assertExists()
+        // 인사와 쓰는 방법, 해지한 개수는 바깥의 코드에 없어 맡겨도 나아지지 않는다.
+        for (said in listOf("안녕", "고마워", "너는 누구야?", "내 정보 다른 사람이 볼 수 있어?", "구독 몇 개 해지했어?")) {
+            ask(said)
+            rule.onNodeWithText("외부 AI로 읽기", substring = true).assertDoesNotExist()
+        }
+        // 앱이 권한 질문은 앱이 만든 말이라 잘못 읽을 일이 없다.
+        show(router)
+        rule.onNodeWithText("이번 달 정기지출 얼마야?").performScrollTo().performClick()
+        rule.waitUntil(6_000) { rule.onAllNodesWithContentDescription("답을 준비하고 있어요").fetchSemanticsNodes().isEmpty() }
+        await("12월 정기지출")
+        rule.onNodeWithText("외부 AI로 읽기", substring = true).assertDoesNotExist()
+        // 못 알아들은 말의 카드는 답을 대신하므로 닫지 않는다.
+        ask(unclear)
+        await("이 문장 보내기")
+        rule.onNodeWithText("보내지 않고 닫기").assertDoesNotExist()
+        assertTrue(router.sent.isEmpty())
+    }
+
     @Test fun aQuestionWithAnAmountStaysOnThePhoneAndSaysWhy() {
         val router = FakeRouter(netflix, reach = Reach.BOTH, takesRecords = true, ownKey = true)
         show(router)

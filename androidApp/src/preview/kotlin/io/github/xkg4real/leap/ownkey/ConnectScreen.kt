@@ -152,9 +152,9 @@ private fun KeyForm(
         }
     }
     Gap(8)
-    Title("모르는 말만\n실제 AI에게 맡겨요", Modifier.padding(horizontal = 14.dp))
+    Title("보내기를 누른 말만\n실제 AI에게 맡겨요", Modifier.padding(horizontal = 14.dp))
     Gap(10)
-    Note("LEAP은 휴대폰 안에서 답해요. 못 알아들은 말이 있을 때만, 본인 API 키로 물어볼 수 있어요.", Modifier.padding(horizontal = 14.dp))
+    Note("LEAP은 휴대폰 안에서 답해요. 못 알아들었거나 잘못 읽은 말을, 보내기를 누를 때만 본인 API 키로 맡겨요.", Modifier.padding(horizontal = 14.dp))
     Gap(18)
     if (connection.expired) {
         Panel(top = 14, bottom = 14) { Note("앱을 떠난 지 10분이 지나 키를 지웠어요. 다시 넣어 주세요.", color = ink) }
@@ -265,7 +265,7 @@ private fun Connected(
             Section("${model.name} 연결됨", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         Gap(8)
-        Note("LEAP이 못 알아들은 말에는 보낼 문장과 ‘이 문장 보내기’가 함께 나와요. 누르지 않으면 나가지 않아요.")
+        Note("LEAP이 못 알아들은 말에는 보낼 문장과 ‘이 문장 보내기’가 함께 나와요. 잘못 읽었으면 답 아래의 ‘외부 AI로 읽기’를 눌러 주세요. 보내기를 누르지 않으면 나가지 않아요.")
         connection.check?.let { check ->
             Gap(8)
             Note("시험 삼아 보낸 “$CHECK_QUESTION”를 " + (check.value?.let(::routedQuestion)?.let { "“$it”로 ${seconds(check.millis)} 만에 알아들었어요." } ?: "알아듣지 못했어요."))

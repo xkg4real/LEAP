@@ -19,6 +19,8 @@ internal class Turn(
     val provider: String? = null, val readAs: String? = null,
     /** 가린 문장을 바깥에 맡긴 답이다. 금액과 날짜는 이 휴대폰에서 채웠다. */
     val filled: Boolean = false,
+    /** 직접 적어 물은 말. 누른 추천 질문이나 카드에 답한 "응"은 외부 AI로 다시 읽을 까닭이 없다. */
+    val typed: Boolean = false,
 ) {
     var state by mutableStateOf(CardState.WAITING)
     var problem by mutableStateOf<String?>(null)

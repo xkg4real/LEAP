@@ -759,12 +759,12 @@ internal class Dictation(
         return text.places(ownWords).isNotEmpty() || spokenNumber.containsMatchIn(text) || brokenAmount.containsMatchIn(text)
     }
 
-    /** 사용자가 직접 붙인 이름. 서비스와 고정비의 정해진 이름, "월급"처럼 종류를 뜻하는 말은 누구나 쓰므로 가리지 않는다. */
-    private val ownWords by lazy {
+    /** 사용자가 직접 붙인 이름과 결제 알림에서 읽은 가맹점. 지점을 빼고 불러도 같은 이름이다. 서비스와 고정비의 정해진 이름, "월급"처럼 종류를 뜻하는 말은 누구나 쓰므로 가리지 않는다. */
+    val ownWords by lazy {
         val shared = IntentModel.serviceAliases.values.flatten() + fixedBills.keys + (plainWords + genericWords + commonLabels).map(IntentModel::compactQuery)
         (charges.flatMap { listOf(it.name, it.label) } + plans.map { it.label } + assets.map { it.name } + goals.map { it.title } +
             otherNames.filterNot { IntentModel.supportsScope(it) })
-            .map(IntentModel::compactQuery).distinct()
+            .flatMap { listOf(it, it.replace(branch, "")) }.map(IntentModel::compactQuery).distinct()
             .filter { name -> name.any { it.isLetter() } && name !in shared }.sortedByDescending { it.length }
     }
 
@@ -1048,13 +1048,13 @@ internal class Dictation(
         val amount = if (draft.included) 0L else if (draft.currency != old.currency && draft.step == 0) draft.amount else moved(old.amount, draft)
         val newAmount = amount?.takeIf { it != old.amount || draft.currency != old.currency }
         val newEvery = every.takeIf { it != old.every }
-        val newDay = day?.takeIf { it != old.day || newEvery != null || first != null && first != old.next }
+        val newDay = day?.takeIf { it != old.registered || newEvery != null || first != null && first != old.next }
         if (newAmount == null && newEvery == null && newDay == null && !draft.trial) return null
         val oldDate = old.next?.let(LocalDate::ofEpochDay)
         return Card(Entry.Charge(old.id, old.service, old.name, old.label, old.fixed, newAmount, if (newAmount == null) null else draft.currency, newDay, newEvery, first, draft.trial),
             old.title, listOfNotNull(
                 newAmount?.let { "금액" to "${if (old.included) "포함" else old.price} → ${if (it == 0L) "다른 요금에 포함" else draft.currency.format(it)}" },
-                if (newDay != null || newEvery != null) "결제일" to "${schedule(old.every, old.day, oldDate)} → ${schedule(every, newDay ?: old.day, dated ?: oldDate)}" else null,
+                if (newDay != null || newEvery != null) "결제일" to "${schedule(old.every, old.registered, oldDate)} → ${schedule(every, newDay ?: old.registered, dated ?: oldDate)}" else null,
             ))
     }
 
@@ -1145,6 +1145,7 @@ internal class Dictation(
     private companion object {
         const val MAX_LABEL = 24
         const val NEW_GOAL = "저축 목표"
+        val branch = Regex("\\s+\\S{1,11}점$")
         val anyDigits = Regex("[0-9０-９]+")
         val commonLabels = setOf("개인", "회사", "가족", "업무", "공용")
         val bankKinds = mapOf("salary" to BankKind.SALARY, "income" to BankKind.DEPOSIT, "savings" to BankKind.SAVINGS, "cma" to BankKind.CMA, "transfer" to BankKind.TRANSFER)

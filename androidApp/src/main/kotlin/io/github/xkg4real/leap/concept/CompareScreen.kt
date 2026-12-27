@@ -153,8 +153,9 @@ private fun KindBars(kind: SpendKind, now: SpendPeriod, same: SpendPeriod, compa
 @Composable
 private fun Bar(amount: Long, scale: Long, color: Color) {
     val shape = RoundedCornerShape(8.dp)
-    Box(Modifier.fillMaxWidth().height(8.dp).background(wash, shape)) {
+    val growth = rememberGrowth()
+    Box(growth.watched.fillMaxWidth().height(8.dp).background(wash, shape)) {
         if (amount > 0) Box(Modifier.fillMaxWidth((amount.toFloat() / scale.coerceAtLeast(1)).coerceIn(.01f, 1f))
-            .fillMaxHeight().background(color, shape))
+            .fillMaxHeight().growing(growth, dx = -1).background(color, shape))
     }
 }

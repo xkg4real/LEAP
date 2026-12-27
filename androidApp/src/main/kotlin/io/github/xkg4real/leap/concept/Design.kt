@@ -238,7 +238,7 @@ internal fun Panel(
         paper == backdrop -> Modifier.clip(shape).background(paper).border(1.dp, line, shape)
         else -> Modifier.clip(shape).background(paper)
     }
-    Column(Modifier.fillMaxWidth().then(press).then(surface).then(tap)
+    Column(Modifier.fillMaxWidth().rising().then(press).then(surface).then(tap)
         .padding(horizontal = if (compact) 16.dp else 20.dp).padding(top = top.dp, bottom = bottom.dp),
         content = content)
 }

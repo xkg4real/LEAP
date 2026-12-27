@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- 바탕색이 없는 그림은 시스템이 288dp로 화면 가운데에 그린다. launch.xml과 같은 크기다. -->
+    <style name="Theme.Leap" parent="Theme.Leap.Base">
+        <item name="android:windowSplashScreenBackground">@color/brand</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/brand_mark</item>
+        <!-- 다른 앱에서 열어도 그림이 빠지지 않는다. -->
+        <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
+    </style>
+</resources>

@@ -74,8 +74,9 @@ private val names = subscriptionServices.associate { it.id to it.name } + fixedB
 /**
  * 받은 코드를 기기가 이미 이해하는 질문으로 바꾼다. 답은 평소와 같은 경로에서 계산하므로 바깥에서 온 값이 금액이 되는 길이 없다.
  * 모르는 코드이거나 앱이 답하지 않는 조합이면 null이다. 가까운 다른 질문으로 바꾸지 않는다.
+ * 코드에는 개수가 따로 없다. 물은 말이 개수였으면([count], [Assistant.asksCount]) 같은 묶음의 금액 대신 개수를 묻는다.
  */
-fun routedQuestion(route: RouteResult.Found): String? {
+fun routedQuestion(route: RouteResult.Found, count: Boolean = false): String? {
     val (intent, service, period) = route
     val name = if (service == "none") null else names[service] ?: return null
     val month = when (period) {
@@ -86,6 +87,11 @@ fun routedQuestion(route: RouteResult.Found): String? {
     return when (intent) {
         "TOTAL", "SUBSCRIPTIONS", "FIXED" -> when {
             name != null -> if (month) "지난달 $name 얼마였지?" else "$name 요금 얼마야?"
+            !month && count -> when (intent) {
+                "TOTAL" -> "정기지출 몇 개야?"
+                "SUBSCRIPTIONS" -> "구독 몇 개야?"
+                else -> "고정비 몇 개야?"
+            }
             intent == "TOTAL" -> if (month) "지난달 정기지출 얼마였지?" else "이번 달 정기지출 얼마야?"
             intent == "SUBSCRIPTIONS" -> if (month) "지난달 구독료 얼마였지?" else "구독료 얼마야?"
             else -> if (month) "지난달 고정비 얼마였지?" else "고정비 얼마야?"

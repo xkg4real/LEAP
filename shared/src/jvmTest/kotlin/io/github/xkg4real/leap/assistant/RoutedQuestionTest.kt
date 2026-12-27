@@ -79,6 +79,16 @@ class RoutedQuestionTest {
         }
     }
 
+    @Test fun aQuestionThatAskedHowManyIsAnsweredWithTheNumber() {
+        // 코드에는 개수가 없어 금액을 묻는 코드가 온다. 물은 말을 보고 개수로 답한다.
+        for ((intent, said) in listOf("SUBSCRIPTIONS" to "지금 너가 파악한 구독은 몇개 있어?", "FIXED" to "고정비가 총 몇 개더라", "TOTAL" to "매달 나가는 게 몇 건이야")) {
+            val question = routedQuestion(RouteResult.Found(intent, "none", "none"), app.asksCount(said))!!
+            val title = app.respond(question, null).reply.title
+            assertTrue(Regex("\\d+(개|건)").containsMatchIn(title) && "원" !in title, "$said → $question → $title")
+        }
+        for (said in listOf("구독료 얼마야", "이번 달에 몇 번 결제했어", "구독 몇 개 줄이면 될까")) assertFalse(app.asksCount(said), said)
+    }
+
     @Test fun onlyPlainQuestionsMayLeaveThePhone() {
         val gym = SampleCharge("a", "한빛피트니스", 55_000, 10, false, 0, service = CUSTOM_SERVICE)
         fun app(demo: Boolean = false, charges: List<SampleCharge>? = listOf(gym)) = Assistant(emptyList(), today.toEpochDay(), charges, demo = demo,

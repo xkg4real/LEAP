@@ -87,7 +87,7 @@ class ModelTest {
     @Test fun screensNameOnlyPicturesThatExist() {
         val marks = Regex("""(?:icon = |\bMark\()"([^"]+)"""")
         val symbols = Regex("""\bSymbol\("([^"]+)"""")
-        val missing = listOf("src/main/kotlin", "src/lab/kotlin").flatMap { File(it).walk().filter { file -> file.extension == "kt" } }.flatMap { file ->
+        val missing = listOf("src/main/kotlin", "src/preview/kotlin", "src/online/kotlin", "src/debug/kotlin").flatMap { File(it).walk().filter { file -> file.extension == "kt" } }.flatMap { file ->
             val code = file.readText()
             fun names(regex: Regex) = regex.findAll(code).map { it.groupValues[1] }
             val lost = names(marks).filter { picture(it) == R.drawable.pay_other } + names(symbols).filter { it != "receipt" && glyph(it) == R.drawable.ic_receipt }

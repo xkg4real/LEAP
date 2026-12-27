@@ -1,7 +1,5 @@
 package io.github.xkg4real.leap.concept
 
-import android.content.Context
-import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -43,6 +41,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.assistant.ui.still
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -366,9 +365,6 @@ internal fun Modifier.popIn(lively: Boolean, order: Int = 0, from: Int = -18): M
         compositingStrategy = CompositingStrategy.ModulateAlpha
     }
 }
-
-/** 휴대폰 설정에서 애니메이션을 껐는지. */
-private val Context.still get() = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** 확인 화면의 제목. 새로 적은 것, 넘어온 값으로 고칠 것, 고치려고 연 것이 다르다. */
 internal fun reviewTitle(new: Boolean, steps: Steps) = when {

@@ -243,7 +243,7 @@ fun AssistantScreen(
                         routeProblem = found
                         return@launch
                     }
-                    val readAs = routedQuestion(found)
+                    val readAs = routedQuestion(found, engine.asksCount(question))
                     val result = readAs?.let { withContext(Dispatchers.Default) { engine.respond(it, null) } }
                     // 기다리는 사이 대화를 지웠으면 답을 놓을 자리가 없다.
                     if (history.lastOrNull() !== turn) return@launch
@@ -400,7 +400,9 @@ fun AssistantScreen(
                                         is Offer.Record -> if (reread || !reply.understood)
                                             RouteOffer(offer.masked.text, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }, record = true) { sendOutside(turn, offer.masked) }
                                         else Pill("잘못 읽었나요? 외부 AI로 읽기", plain = true) { reread = true }
-                                        Offer.Question -> if (!reply.understood) RouteOffer(question, router, routeProblem) { sendOutside(turn, null) }
+                                        Offer.Question -> if (reread || !reply.understood)
+                                            RouteOffer(question, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }) { sendOutside(turn, null) }
+                                        else Pill("잘못 읽었나요? 외부 AI로 읽기", plain = true) { reread = true }
                                         Offer.Private -> if (!reply.understood) Caption("묻는 말에 금액이나 날짜, 직접 지은 이름이 있으면 외부 AI에 보내지 않아요. 빼고 다시 물어봐 주세요.")
                                         Offer.Unmasked -> if (!reply.understood) Caption("가리지 못한 숫자나 표현이 있어 외부 AI에 보낼 수 없어요. 금액에 ‘원’을 붙이고 번호는 빼 주세요.")
                                         Offer.None -> Unit

@@ -30,6 +30,9 @@ private val written = Regex("등록|기록|적어|적은|넣어|넣은|입력|�
 private val together = Regex("뭐고|합쳐|합치|합해|통틀|포함|총|전부|모두|다\\s")
 private val kinds = Regex("(ott|음악|영상|스트리밍|영화|게임|클라우드|운동|ai|인공지능|뉴스|쇼핑|업무)[^\\s]{0,2}\\s*(구독|서비스|멤버십)")
 
+/** 개수를 물은 말. 횟수를 묻거나 센 다음에 할 일을 묻는 말은 뺀다. */
+fun Assistant.asksCount(said: String) = plainly(said).let { howMany.containsMatchIn(it) && !times.containsMatchIn(it) && !beyond.containsMatchIn(it) }
+
 /** 개수로 답할 수 있는 묶음 하나. [topic]은 이어서 "금액은?"이라고 물었을 때 가리킬 대상이다. */
 private class Tally(val name: String, val lines: List<String>, val link: AssistantLink, val topic: Topic? = null,
     val unit: String = "개", val note: String = "", val empty: String = "", val none: String = "적어 둔 $name${topicMark(name)} 아직 없어요") {

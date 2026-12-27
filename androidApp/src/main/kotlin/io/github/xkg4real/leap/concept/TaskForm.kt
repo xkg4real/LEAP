@@ -75,7 +75,7 @@ internal fun TaskForm(c: Concept) {
             c.back()
             c.feedback(if (storePlan) "점검 일정을 저장하고 계획을 보관했어요." else "${date(task.dueDay, c.state.today)} 점검을 저장했어요.")
         }
-    }, reviewTitle(existing == null, draft.steps), "calendar", existing?.title ?: "점검 등록", goal?.let { "연결한 목표 · ${it.title}" },
+    }, reviewTitle(existing == null, draft.steps), "task", existing?.title ?: "점검 등록", goal?.let { "연결한 목표 · ${it.title}" },
         top = {
             Gap(8)
             Hint("정한 날에 ‘오늘’에서 확인해요. 결제나 이체는 실행하지 않아요.")
@@ -98,7 +98,7 @@ private fun Completed(c: Concept, draft: TaskDraft, task: CheckTask, goal: Goal?
     Gap(10)
     Note("검토 완료 · 납입액과 목표 달성률은 바뀌지 않았어요.")
     for (day in task.completedDays) LineItem(date(day, c.state.today), "검토 완료", icon = "check")
-    if (goal != null) LineItem(goal.title, "연결한 목표 보기", icon = "goal") { c.open(Page.GOALS, goal.id) }
+    if (goal != null) LineItem(goal.title, "연결한 목표 보기", icon = goal.kind.icon) { c.open(Page.GOALS, goal.id) }
     Removal(c, draft, task)
     Gap(24)
 }

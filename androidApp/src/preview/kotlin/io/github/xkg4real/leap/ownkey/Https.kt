@@ -42,10 +42,10 @@ internal class Https(private val open: (URL) -> HttpsURLConnection = { it.openCo
         if (CookieHandler.getDefault() != null) throw HttpsException(HttpsFailure.COOKIES)
         try {
             open(URL(url)).postJson(headers, body, readMillis)
-        } catch (_: SocketTimeoutException) {
-            throw HttpsException(HttpsFailure.LATE)
-        } catch (_: IOException) {
-            throw HttpsException(HttpsFailure.OFFLINE)
+        } catch (e: IOException) {
+            // Closing the connection for a caller who left or waited too long fails the same way as having no internet.
+            ensureActive()
+            throw HttpsException(if (e is SocketTimeoutException) HttpsFailure.LATE else HttpsFailure.OFFLINE)
         }
     }
 }

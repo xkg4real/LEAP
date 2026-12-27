@@ -6,28 +6,20 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.date.YearMonth
-import io.github.xkg4real.leap.entry.HoldingInput
-import io.github.xkg4real.leap.entry.koreanAmount
-import java.util.UUID
 
 // 종류마다 그 픽토그램에 쓴 색을 쓴다. 예금 파랑, 적금 노랑, CMA 분홍, 투자 주황, 현금 초록, 기타 회색이고 금액 순서가 바뀌어도 그대로다.
 // 적어 두지 않은 종류가 빠지면 어느 두 색이든 이웃할 수 있다. 그래서 색각 이상에서 모든 두 색이 구별되는지 계산으로 확인했다.
@@ -191,116 +183,4 @@ private fun MonthBars(months: List<Pair<YearMonth, Long>>) {
     }
     Gap(8)
     Note("그달에 마지막으로 적은 금액이에요. 확인하지 않은 달은 앞서 적은 금액으로 이어서 계산해요.")
-}
-
-@Composable
-internal fun AssetForm(c: Concept) {
-    val existing = c.state.holdings.find { it.id == c.route.id }
-    Gap(18)
-    if (c.route.id.isNotEmpty() && existing == null) {
-        Title("이 자산은 삭제됐어요")
-        Gap(12)
-        Secondary("돌아가기", onClick = c::back)
-        return
-    }
-    val draft = c.route.draft.asset ?: AssetDraft(existing).also { c.route.draft.asset = it }
-    var kind by draft.kind
-    var name by draft.name
-    var amountText by draft.amount
-    var maturity by draft.maturity
-    var dated by draft.dated
-    var remind by draft.remind
-    var deleting by draft.deleting
-    val saving = c.vm.saving
-    val focus = LocalFocusManager.current
-    val requestPermission = rememberNotificationRequest(c)
-    val input = HoldingInput(kind, name, amountText, dated, maturity, existing, c.state.holdings)
-    val amount = input.amount
-
-    Title(if (existing == null) "지금 금액을 적어 주세요" else "금액을 확인하고 고쳐요")
-    Gap(8)
-    Note(if (existing == null) "금융사 앱에서 본 금액을 그대로 적으세요. 계좌를 연결하지 않고 이 휴대폰에만 저장해요."
-        else "저장하면 오늘 확인한 금액으로 기록해요. 지난달까지 적은 금액은 그대로 남아요.")
-    if (c.state.demo) Note("예시에만 반영돼요.", color = blue)
-    Gap(16)
-    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (option in AssetKind.entries) {
-            val selected = kind == option
-            Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (selected) blue else wash)
-                .selectable(selected, enabled = !saving, role = Role.RadioButton) { kind = option }
-                .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                Text(option.label, style = MaterialTheme.typography.titleSmall, color = if (selected) paper else ink)
-            }
-        }
-    }
-    Gap(16)
-    val nameProblem = input.nameProblem
-    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-        OutlinedTextField(
-            value = name, isError = nameProblem != null, onValueChange = { name = it.take(40) },
-            label = { Text("이름 (선택)") }, placeholder = { Text(kind.label) }, singleLine = true, enabled = !saving,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().testTag("assetName"),
-        )
-    }
-    Gap(6)
-    Note(nameProblem ?: "예: 청년 적금, 비상금. 계좌번호는 적지 마세요.", color = if (nameProblem != null) danger else muted)
-    Gap(12)
-    ExpenseNumber(if (kind.debt) "남은 대출금" else if (kind == AssetKind.INVEST) "평가액" else "잔액", "원", "assetAmount", amountText, !saving, ImeAction.Done,
-        input.amountProblem,
-    ) { amountText = it }
-    Gap(6)
-    if (amount != null && amount > 0) Note(listOfNotNull(koreanAmount(amount), existing?.let { item ->
-        (amount - item.amount).takeIf { it != 0L }?.let { "적어 둔 금액보다 ${signedWon(it)}" }
-    }).joinToString(" · "), color = blue)
-    else Note(if (amount == 0L) "정리한 항목으로 옮기고 지난 기록은 남겨요." else "외화 자산은 원화로 바꿔 적어 주세요.")
-    if (kind.matures) {
-        Gap(8)
-        ToggleRow("만기일 적기", if (kind.debt) "연장이나 상환을 준비할 수 있게 알려드려요." else "만기 뒤에는 이자가 줄 수 있어 미리 알려요.", dated) {
-            focus.clearFocus()
-            dated = it
-        }
-        if (dated) {
-            DateField("만기일", maturity, c.state.today) { if (!saving) maturity = it }
-            if (!c.state.demo) {
-                ToggleRow("만기 알림", if (remind && !c.state.reminders) "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요."
-                    else "일주일 전과 만기일 오전 9시 무렵에 알려드려요.", remind) {
-                    focus.clearFocus()
-                    remind = it
-                    if (it && c.state.reminders) requestPermission()
-                }
-                if (remind && c.state.reminders) NotificationAccess(c)
-            }
-        }
-    }
-    if (existing != null) {
-        val months = listOf(existing).months(c.state.currentMonth, 12).reversed().drop(1)
-        if (months.isNotEmpty()) {
-            Gap(18)
-            Section("지난 기록")
-            Gap(6)
-            for ((month, _) in months) Note("${month.year}년 ${month.monthValue}월  ·  ${bankWon(existing.at(month)!!)}", Modifier.padding(vertical = 4.dp), ink)
-        }
-        Gap(12)
-        TextAction("자산 삭제", danger = true) { if (!saving) deleting = true }
-        if (deleting) AlertDialog(
-            onDismissRequest = { deleting = false }, containerColor = paper,
-            title = { Section("${existing.name} 항목을 삭제할까요?") },
-            text = { Note("지난 기록도 함께 지워져서 월별 금액이 다시 계산돼요. 통장을 해지했다면 삭제하지 말고 금액을 0원으로 저장하세요.") },
-            confirmButton = { TextAction("삭제", danger = true) {
-                deleting = false
-                c.vm.deleteHolding(existing.id) { c.back() }
-            } },
-            dismissButton = { TextAction("취소") { deleting = false } },
-        )
-    }
-    Gap(24)
-    FixedAction {
-        Primary(if (existing == null) "자산 저장" else "오늘 금액으로 저장", enabled = !saving && input.ready) {
-            if (c.vm.saving) return@Primary
-            focus.clearFocus()
-            val item = input.holding(UUID.randomUUID().toString(), remind, c.state.today) ?: return@Primary
-            c.vm.saveHolding(item) { c.back() }
-        }
-    }
 }

@@ -152,7 +152,7 @@ class TodayCalendarUiTest {
         click(day("12월 10일, 들어올 돈 1건, 3,000,000원"))
         exists("12월 10일 일정이 1건 있었어요")
         click(hasText("+3,000,000원"))
-        rule.onNodeWithTag("bankAmount").assertTextContains("3000000")
+        rule.assertRow("금액", "3,000,000원")
     }
 
     @Test fun everythingElseFollowsTheCalendarInOrder() {

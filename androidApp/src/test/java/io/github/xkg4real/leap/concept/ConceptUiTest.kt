@@ -1,7 +1,5 @@
 package io.github.xkg4real.leap.concept
 
-import android.app.DatePickerDialog
-import android.content.DialogInterface
 import android.content.res.Configuration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -19,7 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowDialog
+import java.time.LocalDate
 
 // A tab can share its name with a page title, shortcut or date in the schedule.
 internal fun bottomTab(label: String) = hasText(label) and hasClickAction() and
@@ -162,19 +160,13 @@ class ConceptUiTest {
         tap("결제처 다시 선택")
         tap("Google Play")
         tap("해지 신청 기록하기")
-        rule.onNodeWithText("기록 저장").assertIsNotEnabled()
-        fun day(value: Int) {
-            tap("다음 결제 예정일")
-            rule.runOnIdle {
-                val d = ShadowDialog.getLatestDialog() as DatePickerDialog
-                d.updateDate(2026, 11, value)
-                d.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-            }
-            rule.waitForIdle()
-        }
-        day(16)
-        rule.onNodeWithText("기록 저장").assertIsNotEnabled()
-        day(25)
+        rule.onNodeWithText("기록 저장").assertDoesNotExist()
+        tap("다음")
+        rule.pickDate(LocalDate.of(2026, 12, 16))
+        // 신청일보다 앞선 날에서는 넘어가지 않는다.
+        rule.onNodeWithText("다음 결제 예정일이 언제인가요?").assertExists()
+        rule.pickDate(LocalDate.of(2026, 12, 25))
+        tap("건너뛰기")
         tap("기록 저장")
         rule.onNodeWithText("확인 예정").assertExists()
         rule.onNodeWithText("결제 내역이 없어요").assertDoesNotExist()

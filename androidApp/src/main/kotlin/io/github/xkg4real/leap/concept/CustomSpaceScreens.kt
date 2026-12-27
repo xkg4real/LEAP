@@ -1,22 +1,14 @@
 package io.github.xkg4real.leap.concept
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import io.github.xkg4real.leap.entry.SpaceInput
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.UUID
 import kotlin.math.abs
 
 @Composable
@@ -50,20 +42,7 @@ internal fun CustomSpaces(c: Concept) {
 }
 
 @Composable
-private fun spaceNameField(c: Concept, name: String, exclude: String?, change: (String) -> Unit): SpaceInput {
-    val typed = SpaceInput(name, exclude, c.state)
-    val warning = typed.problem
-    OutlinedTextField(name, { if (it.length <= 24 && it.none { ch -> ch.isISOControl() }) change(it) },
-        modifier = Modifier.fillMaxWidth().testTag("spaceTitle"), label = { Text("공간 이름") },
-        placeholder = { Text("가족 여행") }, shape = RoundedCornerShape(16.dp),
-        singleLine = true, enabled = !c.vm.saving, isError = warning != null)
-    Gap(6)
-    if (warning != null) Note(warning, color = danger) else Note("24자 이내로 입력하세요. 실명과 계좌번호는 빼 주세요.")
-    return typed
-}
-
-@Composable
-private fun Unavailable(c: Concept) {
+internal fun Unavailable(c: Concept) {
     Gap(16)
     Note("연결한 항목이 사라졌어요. 이전 화면에서 다시 선택해 주세요.")
     Gap(12)
@@ -71,61 +50,7 @@ private fun Unavailable(c: Concept) {
 }
 
 @Composable
-internal fun SpaceForm(c: Concept) {
-    val s = c.state
-    val old = s.spaces.find { it.id == c.route.id }
-    if (old == null && c.route.id.isNotEmpty()) return Unavailable(c)
-    var title by remember(old) { mutableStateOf(old?.title.orEmpty()) }
-    var goals by remember(old) { mutableStateOf(old?.goalIds.orEmpty()) }
-    var plans by remember(old) { mutableStateOf(old?.planIds.orEmpty()) }
-    val focus = LocalFocusManager.current
-    Gap(12)
-    Title(if (old == null) "새로운 공간 만들기" else "공간 편집")
-    Gap(12)
-    val typed = spaceNameField(c, title, old?.id) { title = it }
-    Gap(20)
-    Section("연결할 항목")
-    Gap(6)
-    Note("같은 항목을 여러 공간에 표시할 수 있어요. 연결을 바꿔도 원래 금액과 기록은 유지돼요.")
-    if (s.goals.isNotEmpty()) {
-        Gap(14)
-        Panel {
-            Section("목표")
-            for (goal in s.goals) {
-                ToggleRow(goal.title, goal.kind.label, goal.id in goals) {
-                    goals = if (it) goals + goal.id else goals - goal.id
-                }
-            }
-        }
-    }
-    if (s.bankPlans.isNotEmpty()) {
-        Gap(12)
-        Panel {
-            Section("입출금 일정")
-            for (plan in s.bankPlans) {
-                ToggleRow(plan.label, "${plan.kind.title} · 매월 ${plan.day}일 · ${bankWon(plan.amount)}", plan.id in plans) {
-                    plans = if (it) plans + plan.id else plans - plan.id
-                }
-            }
-        }
-    }
-    if (s.goals.isEmpty() && s.bankPlans.isEmpty()) Note("목표와 입출금 일정을 등록하면 여기서 연결할 수 있어요.")
-    if (s.demo) Note("예시 내역에만 반영돼요.", color = blue)
-    Gap(18)
-    FixedAction {
-        Primary(if (old == null) "공간 만들기" else "공간 수정 저장", enabled = typed.ready && !c.vm.saving) {
-            focus.clearFocus()
-            val value = typed.space(UUID.randomUUID().toString(), old, goals, plans) ?: return@Primary
-            c.vm.saveSpace(value) {
-                if (old == null) c.replace(Page.CUSTOM_SPACE, value.id) else c.back()
-                c.feedback(if (old == null) "공간을 만들었어요." else "공간을 수정했어요.")
-            }
-        }
-    }
-}
-
-@Composable
-private fun SnapshotValues(plan: PlanSnapshot) {
+internal fun SnapshotValues(plan: PlanSnapshot) {
     fun amount(value: Long?) = value?.let(::bankWon) ?: "미등록"
     for ((name, value) in listOf("월급" to plan.salary, "정기지출" to plan.expenses,
         "적금 납입" to plan.savings, "CMA 이체" to plan.cma)) {
@@ -140,11 +65,11 @@ private fun SnapshotValues(plan: PlanSnapshot) {
     Note(if (over) "월급을 초과한 금액" else "생활비 차감 전 남은 금액")
     Text(bankWon(abs(plan.unallocated)), color = if (over) danger else blue, style = MaterialTheme.typography.titleLarge)
     Gap(6)
-    Note("생활비, 변동지출, 기타 이체, 외화 결제는 빠져 있어요. 실제 잔액이나 저축 가능액과 달라요.")
+    Hint("생활비, 변동지출, 기타 이체, 외화 결제는 빠져 있어요. 실제 잔액이나 저축 가능액과 달라요.")
 }
 
 private val snapshotDate = DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.KOREA)
-private val PlanSnapshot.dateLabel get() = LocalDate.ofEpochDay(day).format(snapshotDate)
+internal val PlanSnapshot.dateLabel get() = LocalDate.ofEpochDay(day).format(snapshotDate)
 
 @Composable
 private fun SavedCalculation(c: Concept, space: CustomSpace, snapshot: PlanSnapshot, current: PlanSnapshot?) {
@@ -254,63 +179,4 @@ internal fun CustomSpaceDetail(c: Concept) {
             }
         } }, dismissButton = { TextAction("취소") { deleting = false } })
     Gap(18)
-}
-
-@Composable
-internal fun SavePlan(c: Concept) {
-    val s = c.state
-    val snapshot = s.planSnapshot() ?: return Unavailable(c)
-    val source = c.route.id
-    val goal = s.goals.singleOrNull { "goal:${it.id}" == source }
-    val fixed = s.spaces.singleOrNull { "space:${it.id}" == source }
-    if (source.isNotEmpty() && goal == null && fixed == null) return Unavailable(c)
-    val suggested = if (goal == null) s.spaces.singleOrNull() else s.spaces.singleOrNull { goal.id in it.goalIds }
-    var selected by remember { mutableStateOf((fixed ?: suggested)?.id.orEmpty()) }
-    var title by remember { mutableStateOf(goal?.title.orEmpty()) }
-    val existing = s.spaces.find { it.id == selected }
-    if (selected.isNotEmpty() && existing == null) return Unavailable(c)
-    val focus = LocalFocusManager.current
-    Gap(12)
-    Title("이번 달 전체 자금 계획")
-    Gap(6)
-    Note("${snapshot.dateLabel} 기준 · 공간에 연결하지 않은 일정도 포함해요.")
-    Gap(12)
-    Panel(bottom = 18) { SnapshotValues(snapshot) }
-    Gap(16)
-    Section("저장할 공간")
-    if (fixed != null) {
-        LineItem(fixed.title, icon = "space")
-    } else {
-        Column(Modifier.selectableGroup()) {
-            for ((id, name) in s.spaces.map { it.id to it.title } + ("" to "새 공간에 저장")) {
-                val chosen = selected == id
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(chosen, role = Role.RadioButton) { selected = id },
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(chosen, null)
-                    Gap(8)
-                    Text(name, color = if (chosen) blue else ink, style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
-    }
-    val typed = if (existing != null) null else spaceNameField(c, title, null) { title = it }
-    val replace = existing?.snapshots?.any { it.day == snapshot.day } == true
-    if (goal != null && goal.id !in existing?.goalIds.orEmpty()) {
-        Note("저장하면 ‘${goal.title}’ 목표도 이 공간에 연결돼요.", color = blue)
-    }
-    Gap(8)
-    Note(if (s.demo) "예시 공간에만 저장해요." else "계산 결과는 기준일과 항목별 합계만 이 기기에 보관해요. 대화 원문은 남기지 않아요.")
-    if (replace) Note("같은 날짜에 저장한 계산을 교체해요.", color = danger)
-    Gap(18)
-    FixedAction {
-        Primary(if (replace) "오늘 계산 교체" else "이 공간에 계획 저장", enabled = typed?.ready != false && !c.vm.saving) {
-            focus.clearFocus()
-            val space = existing ?: typed?.space(UUID.randomUUID().toString(), null, emptySet(), emptySet()) ?: return@Primary
-            val linked = if (goal == null) space else space.copy(goalIds = space.goalIds + goal.id)
-            c.vm.saveSpace(linked.withSnapshot(snapshot)) {
-                if (fixed == null) c.replace(Page.CUSTOM_SPACE, space.id) else c.back()
-                c.feedback("자금 계획을 저장했어요.")
-            }
-        }
-    }
 }

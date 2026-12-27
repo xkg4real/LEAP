@@ -59,7 +59,9 @@ internal class Asking(
 
 /** 하나를 고치는 동안 앞의 값을 기억한다. */
 internal class OpenAnswer(val key: String, holds: List<MutableState<*>>) {
-    private val undo = holds.map { it.keep() }
+    private var undo = holds.map { it.keep() }
+    /** 바꾸기로 했다. 창이 내려가는 동안 뒤로 가기를 눌러도 되돌리지 않는다. */
+    fun settle() { undo = emptyList() }
     fun cancel() = undo.forEach { it() }
 }
 
@@ -70,9 +72,9 @@ private fun <T> MutableState<T>.keep(): () -> Unit {
 
 /**
  * 지금 어느 질문에 있는지. 초안과 함께 두므로 다른 화면에 다녀오거나 화면을 돌려도 같은 자리에서 이어 적는다.
- * [filled]면 적힌 것을 먼저 보여 주고 빠진 답만 묻는다.
+ * [saved]는 저장해 둔 기록, [handed]는 대화나 알림에서 값이 넘어온 기록이다. 둘 다 적힌 것을 한 장으로 보여 준다.
  */
-internal class Steps(private val filled: Boolean = false, val handed: Boolean = false, answered: Set<String> = emptySet()) {
+internal class Steps(private val saved: Boolean = false, val handed: Boolean = false, answered: Set<String> = emptySet()) {
     private var passed by mutableStateOf(answered)
     /** 지나온 자리. 뒤로 가면 하나씩 되돌아간다. */
     private var trail by mutableStateOf(emptyList<String>())
@@ -81,12 +83,13 @@ internal class Steps(private val filled: Boolean = false, val handed: Boolean = 
     var seen: String? = null
 
     /** 차례대로 묻는 중인지. 적힌 것을 먼저 보여 주는 화면은 차례가 없다. */
-    val counting get() = !filled
+    val counting get() = !saved && !handed
 
     fun begin(questions: List<Question>) {
         if (trail.isNotEmpty()) return
-        if (filled) passed = passed + questions.filterNot { it.missing }.map { it.key }
-        trail = listOf(next(questions))
+        if (!counting) passed = passed + questions.filterNot { it.missing }.map { it.key }
+        // 저장해 둔 기록에 고칠 것이 있어도 한 장이 먼저다. 기한이 지난 목표도 그대로 지울 수 있어야 한다.
+        trail = listOf(if (saved && !handed) REVIEW else next(questions))
     }
 
     /** 묻고 있는 질문. 모두 답했으면 null이다. */
@@ -100,7 +103,9 @@ internal class Steps(private val filled: Boolean = false, val handed: Boolean = 
     /** [questions]는 이 답으로 달라진 질문 목록이다. */
     fun pass(question: Question, questions: List<Question>) {
         passed = passed + question.key
-        trail = trail + next(questions)
+        // 화면이 바뀌기 전에 두 번 눌려도 한 번만 넘어간다.
+        val to = next(questions)
+        if (trail.lastOrNull() != to) trail = trail + to
     }
 
     fun answered(vararg keys: String) { passed = passed + keys }

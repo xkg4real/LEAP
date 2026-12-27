@@ -42,7 +42,7 @@ internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?, 
     val checkedMonth = mutableStateOf(plan?.checkedMonth)
     val remind = mutableStateOf(plan?.remind ?: false)
     val deleting = mutableStateOf(false)
-    val steps = Steps(plan != null || event != null || handed, handed, if (preset != null) setOf("kind") else emptySet())
+    val steps = Steps(plan != null, handed || event != null, if (preset != null) setOf("kind") else emptySet())
 }
 
 internal class AssetDraft(item: Holding?, handed: Boolean = false) {
@@ -52,7 +52,7 @@ internal class AssetDraft(item: Holding?, handed: Boolean = false) {
     val maturity = mutableStateOf(item?.maturity)
     val remind = mutableStateOf(item?.remind ?: false)
     val deleting = mutableStateOf(false)
-    val steps = Steps(item != null || handed, handed)
+    val steps = Steps(item != null, handed)
 }
 
 internal class ExpenseDraft(service: String, item: Expense?, payment: Payment?, today: Long, handed: Boolean = false) {
@@ -80,7 +80,7 @@ internal class ExpenseDraft(service: String, item: Expense?, payment: Payment?, 
     val separate = mutableStateOf(false)
     val choosingCurrency = mutableStateOf(false)
     val deleting = mutableStateOf(false)
-    val steps = Steps(item != null || payment != null || handed, handed || payment != null)
+    val steps = Steps(item != null, handed || payment != null)
 }
 
 /** [spoken]은 대화에서 읽은 목표, [preselected]는 자금 계획에서 넘어온 일정이다. */
@@ -91,7 +91,7 @@ internal class GoalDraft(goal: Goal?, spoken: Entry.Goal?, preselected: Set<Stri
     val months = mutableStateOf(GoalInput.shownMonths(goal?.deadline ?: spoken?.deadline, month))
     val plans = mutableStateOf(goal?.planIds ?: preselected ?: spoken?.planIds.orEmpty())
     val deleting = mutableStateOf(false)
-    val steps = Steps(goal != null || spoken != null, spoken != null, if (preselected != null) setOf("kind", "plans") else emptySet())
+    val steps = Steps(goal != null, spoken != null, if (preselected != null) setOf("kind", "plans") else emptySet())
 }
 
 /** [ready]는 목표나 제안에서 이름과 날짜가 정해져 온 점검이다. */
@@ -102,7 +102,7 @@ internal class TaskDraft(task: CheckTask?, title: String, due: Long, ready: Bool
     val remind = mutableStateOf(task?.remind == true)
     val savePlan = mutableStateOf(false)
     val deleting = mutableStateOf(false)
-    val steps = Steps(task != null || ready)
+    val steps = Steps(task != null, handed = task == null && ready)
 }
 
 internal class SpaceDraft(space: CustomSpace?) {
@@ -116,7 +116,7 @@ internal class SpaceDraft(space: CustomSpace?) {
 internal class SavePlanDraft(space: String, title: String) {
     val space = mutableStateOf(space)
     val title = mutableStateOf(title)
-    val steps = Steps(filled = true)
+    val steps = Steps(handed = true)
 }
 
 internal class StopDraft(record: FollowUp?, due: Long?, today: Long) {
@@ -124,5 +124,5 @@ internal class StopDraft(record: FollowUp?, due: Long?, today: Long) {
     val requested = mutableStateOf(record?.requestedDay ?: today)
     val due = mutableStateOf(record?.dueDay ?: due)
     val remind = mutableStateOf(record?.remind ?: false)
-    val steps = Steps(record != null || due != null, due != null)
+    val steps = Steps(record != null, due != null)
 }

@@ -288,6 +288,160 @@ class StepFlowUiTest {
         rule.onNodeWithText("평가액").assertDoesNotExist()
     }
 
+    /** 급하게 여러 번 누른 것. 첫 번째로 화면이 바뀐 뒤 같은 자리에 나머지가 닿는다. */
+    private fun hurriedTap(label: String, times: Int = 2) {
+        val at = rule.onAllNodes(hasText(label) and hasClickAction()).onLast().fetchSemanticsNode().boundsInRoot.center
+        rule.mainClock.autoAdvance = false
+        repeat(times) {
+            rule.onRoot().performTouchInput { down(at); advanceEventTime(40); up() }
+            rule.mainClock.advanceTimeBy(120)
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    @Test fun aHurriedDoubleTapAnswersOnlyOneQuestion() {
+        open(Page.EXPENSE)
+        rule.press("디즈니+")
+        rule.onNodeWithTag("expenseAmount").performTextInput("9900")
+        hurriedTap("다음")
+        asks("얼마나 자주 내나요?")
+        // 두 번째가 새로 놓인 날짜 칸을 누르면 고르지 않은 결제일이 적힌다.
+        hurriedTap("매월")
+        asks("매월 며칠에 나가나요?")
+        rule.pickDay(21)
+        asks("더 챙길 게 있나요?")
+    }
+
+    @Test fun aHurriedDoubleTapDoesNotSaveAnUnseenSummary() {
+        open(Page.ASSET_FORM)
+        rule.press("투자")
+        rule.onNodeWithTag("assetAmount").performTextInput("70000")
+        // 멈추지 않고 네 번 눌러도 이름을 묻는 자리에 선다.
+        hurriedTap("다음", times = 4)
+        asks("어떤 이름으로 부를까요?")
+        rule.onNodeWithTag("assetName").performTextInput("연습 투자")
+        // 이름을 치는 동안 흐른 시간.
+        rule.mainClock.advanceTimeBy(500)
+        hurriedTap("다음")
+        asks("이대로 저장할까요?")
+        assertEquals(1, ledger().holdings.size)
+        rule.press("자산 저장")
+        rule.waitUntil(6_000) { ledger().holdings.size == 2 }
+    }
+
+    @Test fun aHurriedDoubleTapOnARowStillOpensItsSheet() {
+        open(Page.ASSET_FORM, "old")
+        val at = rule.onNode(hasText("잔액") and hasClickAction()).fetchSemanticsNode().boundsInRoot.center
+        rule.mainClock.autoAdvance = false
+        fun tap(root: SemanticsNodeInteraction) = root.performTouchInput { down(at); advanceEventTime(40); up() }
+        tap(rule.onRoot())
+        repeat(7) {
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeByFrame()
+        }
+        // 두 번째는 올라오는 창의 바깥에 닿는다.
+        tap(rule.onAllNodes(isRoot()).assertCountEquals(2).onLast())
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNode(isDialog()).assertExists()
+        rule.answer("assetAmount", "4000000", "바꾸기")
+        rule.assertRow("잔액", "4,000,000원")
+    }
+
+    @Test fun twoTapsBeforeTheScreenChangesLeaveOneStepToGoBack() {
+        open(Page.ASSET_FORM)
+        val at = rule.onNode(hasText("투자") and hasClickAction()).fetchSemanticsNode().boundsInRoot.center
+        rule.mainClock.autoAdvance = false
+        rule.onRoot().performTouchInput { repeat(2) { down(at); up() } }
+        rule.mainClock.autoAdvance = true
+        asks("지금 얼마가 됐나요?")
+        systemBack()
+        asks("무엇을 적을까요?")
+    }
+
+    @Test fun theArrowAtTheTopGoesToTheEarlierQuestionToo() {
+        open(Page.ASSET_FORM)
+        rule.press("적금")
+        rule.answer("assetAmount", "700000")
+        rule.press(hasContentDescription("뒤로"))
+        asks("얼마가 들어 있나요?")
+        rule.onNodeWithTag("assetAmount").assertTextContains("700,000원")
+        repeat(2) { rule.press(hasContentDescription("뒤로")) }
+        rule.runOnIdle { assertEquals(Page.HOME, nav.current.page) }
+    }
+
+    @Test fun backWhileTheSheetGoesDownKeepsTheConfirmedAnswer() {
+        open(Page.ASSET_FORM, "old")
+        rule.press("잔액")
+        rule.onNodeWithTag("assetAmount").performTextReplacement("4000000")
+        rule.mainClock.autoAdvance = false
+        rule.onNode(hasText("바꾸기") and hasClickAction()).performClick()
+        rule.mainClock.advanceTimeBy(80)
+        @Suppress("DEPRECATION")
+        rule.runOnUiThread { ShadowDialog.getLatestDialog().onBackPressed() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.assertRow("잔액", "4,000,000원")
+    }
+
+    @Test fun aGoalPastItsDeadlineOpensTheSummaryAndCanBeDeleted() {
+        FollowUpStore.write(context, ledger().copy(goals =
+            listOf(Goal("past", "지난 여행", GoalKind.COMBINED, 1_000_000, month.minusMonths(5), month.minusMonths(1), setOf("saving")))))
+        rule.runOnUiThread { ViewModelProvider(rule.activity)[ConceptModel::class.java].load() }
+        open(Page.GOAL_FORM, "past")
+        asks("무엇을 고칠까요?")
+        rule.assertRow("기간", "적어 주세요")
+        rule.onNode(hasText("수정 저장") and hasClickAction()).assertIsNotEnabled()
+        rule.press("목표 삭제")
+        rule.press("삭제")
+        rule.waitUntil(6_000) { ledger().goals.isEmpty() }
+    }
+
+    @Test fun anExcludedExpenseSaysFirstWhyItCannotBeSaved() {
+        FollowUpStore.write(context, ledger().run { copy(expenses = expenses.map { it.copy(excludedFrom = month) } + Expense("tving", "티빙", 9_900, 5)) })
+        rule.runOnUiThread { ViewModelProvider(rule.activity)[ConceptModel::class.java].load() }
+        open(Page.EXPENSE, "netflix")
+        rule.onNode(hasText("수정 저장") and hasClickAction()).assertIsNotEnabled()
+        val resume = rule.onNode(hasText("일정 다시 포함") and hasClickAction()).assertIsDisplayed()
+        assertTrue(resume.getBoundsInRoot().bottom < rule.onNodeWithText("금액").getBoundsInRoot().top)
+        resume.performClick()
+        rule.save("수정 저장")
+        assertNull(ledger().expenses.single { it.id == "netflix" }.excludedFrom)
+    }
+
+    @Test fun aPastedAmountIsReadWithItsSpacesAndUnits() {
+        open(Page.ASSET_FORM)
+        rule.press("예금")
+        val field = rule.onNodeWithTag("assetAmount")
+        for (pasted in listOf("3,000,000 원", " ₩3,000,000", "3 000 000원")) {
+            field.performTextReplacement(pasted)
+            field.assertTextContains("3,000,000원")
+            rule.onNode(hasText("다음") and hasClickAction()).assertIsEnabled()
+        }
+        // 숫자로 읽을 수 없는 말은 고치지 않고 알린다.
+        field.performTextReplacement("300만원")
+        rule.onNode(hasText("다음") and hasClickAction()).assertIsNotEnabled()
+    }
+
+    @Test fun backDuringTheExitOfASavedFormActsOnThePageUnderIt() {
+        open(Page.SPACES)
+        rule.runOnUiThread { nav.push(Page.ASSET_FORM, "", null) }
+        rule.press("투자")
+        rule.answer("assetAmount", "70000")
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { nav.pop() }
+        repeat(3) {
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeByFrame()
+        }
+        // 나가는 화면이 아직 보인다.
+        rule.onNodeWithTag("assetName", useUnmergedTree = true).assertExists()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.mainClock.autoAdvance = true
+        rule.runOnIdle { assertEquals(Page.HOME, nav.current.page) }
+    }
+
     @Test fun nothingWaitsForTheMovement() {
         open(Page.ASSET_FORM)
         rule.mainClock.autoAdvance = false

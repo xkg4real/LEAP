@@ -83,15 +83,18 @@ internal fun ExpenseEntry(c: Concept) {
                     c.route.draft.expense = draft
                 }
             }
+            // 제외한 일정은 이것을 켜야 저장된다. 이유를 단추보다 먼저 보게 한다.
+            if (excluded != null) {
+                Gap(16)
+                Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 6.dp)) {
+                    SwitchLine("일정 다시 포함", "${excluded.year}년 ${excluded.monthValue}월부터 제외돼요. 켜고 저장하면 합계와 알림에 다시 반영돼요.", resume) {
+                        draft.resumeFrom.value = if (it) excluded else null
+                    }
+                }
+            }
         },
     ) {
         Outlook(input)
-        if (excluded != null) {
-            Gap(8)
-            SwitchLine("일정 다시 포함", "${excluded.year}년 ${excluded.monthValue}월부터 제외돼요. 켜고 저장하면 합계와 알림에 다시 반영돼요.", resume) {
-                draft.resumeFrom.value = if (it) excluded else null
-            }
-        }
         if (draft.remind.value && form.alarmed(input) && c.state.reminders) NotificationAccess(c)
         Payees(c, draft, input.fullTitle)
         if (existing != null && !suggested) Removal(c, draft, existing)

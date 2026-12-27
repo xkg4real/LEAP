@@ -11,6 +11,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -25,15 +27,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -61,8 +71,9 @@ internal fun StepFlow(
     val here = question?.key.orEmpty()
     val still = LocalContext.current.still
     val lively = remember(here) { !still && steps.seen != here }
+    val tap = remember { LastTap() }
     SideEffect { steps.seen = here }
-    BackHandler(enabled = steps.canGoBack(list)) { steps.back(questions()) }
+    BackHandler(enabled = c.showing && steps.canGoBack(list)) { steps.back(questions()) }
 
     if (steps.counting) {
         Gap(4)
@@ -70,15 +81,48 @@ internal fun StepFlow(
         Progress(if (question == null) asked.size else asked.indexOf(question), asked.size, still)
     }
     key(here) {
-        if (question == null) Review(c, steps, list, questions, saving, review, icon, title, subtitle, lively, top, more)
-        else Ask(c, steps, question, list, questions, saving, about, lively)
+        Column(Modifier.fillMaxWidth().ignoreSecondTap(tap, here)) {
+            if (question == null) Review(c, steps, list, questions, saving, review, icon, title, subtitle, lively, tap, top, more)
+            else Ask(c, steps, question, list, questions, saving, about, lively, tap)
+        }
+    }
+}
+
+/** 마지막으로 누른 때와 자리, 그때의 질문. */
+private class LastTap(var time: Long = 0, var at: Offset = Offset.Zero, var question: String? = null)
+
+/**
+ * 급하게 두 번 누른 것을 한 번으로 센다. 첫 번째에 질문이 바뀌면, 두 번째는 같은 자리에 막 놓인 답이나 저장 단추를 누르게 된다.
+ * 다른 자리를 누르면 막지 않는다. 움직임이 끝나기 전에도 다음 답을 고를 수 있어야 한다.
+ */
+@Composable
+private fun Modifier.ignoreSecondTap(last: LastTap, question: String): Modifier {
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    return onPlaced { place[0] = it }.pointerInput(question) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val at = place[0]?.takeIf { it.isAttached }?.localToRoot(down.position) ?: down.position
+            val again = last.question != question && down.uptimeMillis - last.time < viewConfiguration.doubleTapTimeoutMillis &&
+                (at - last.at).getDistance() < 48.dp.toPx()
+            if (again) down.consume()
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                // 멈추지 않고 이어서 누르는 동안은 모두 같은 한 번이다.
+                last.time = event.changes.first().uptimeMillis
+                if (again) event.changes.forEach { it.consume() }
+                else {
+                    last.at = at
+                    last.question = question
+                }
+            } while (event.changes.any { it.pressed })
+        }
     }
 }
 
 @Composable
 private fun Ask(
     c: Concept, steps: Steps, question: Question, list: List<Question>, questions: () -> List<Question>, saving: Saving,
-    about: String?, lively: Boolean,
+    about: String?, lively: Boolean, tap: LastTap,
 ) {
     val heading = remember { FocusRequester() }
     val asking = Asking(!c.vm.saving, steps.passed(question), false, lively, remember { FocusRequester() }) {
@@ -122,18 +166,20 @@ private fun Ask(
     FixedAction {
         val go = { if (!c.vm.saving && question.ready()) { question.onAction(); asking.done() } }
         val pass = { if (!c.vm.saving) { skip?.invoke(); steps.pass(question, questions()) } }
-        Buttons(
-            first = action, firstReady = !c.vm.saving && question.ready(), onFirst = go,
-            second = if (skip != null) "건너뛰기" else if (shortcut) "바로 저장" else null,
-            secondReady = !c.vm.saving, onSecond = if (skip != null) pass else saving.save,
-        )
+        Box(Modifier.ignoreSecondTap(tap, question.key)) {
+            Buttons(
+                first = action, firstReady = !c.vm.saving && question.ready(), onFirst = go,
+                second = if (skip != null) "건너뛰기" else if (shortcut) "바로 저장" else null,
+                secondReady = !c.vm.saving, onSecond = if (skip != null) pass else saving.save,
+            )
+        }
     }
 }
 
 @Composable
 private fun Review(
     c: Concept, steps: Steps, list: List<Question>, questions: () -> List<Question>, saving: Saving, review: String,
-    icon: String, title: String, subtitle: String?, lively: Boolean, top: @Composable () -> Unit, more: @Composable () -> Unit,
+    icon: String, title: String, subtitle: String?, lively: Boolean, tap: LastTap, top: @Composable () -> Unit, more: @Composable () -> Unit,
 ) {
     val heading = remember { FocusRequester() }
     Gap(24)
@@ -179,7 +225,11 @@ private fun Review(
         val question = list.find { it.key == open.key }
         if (question == null) SideEffect { steps.open = null } else key(open) { OneAnswer(c, steps, open, question, questions) }
     }
-    FixedAction { Primary(saving.label, enabled = !c.vm.saving && saving.ready()) { if (!c.vm.saving) saving.save() } }
+    FixedAction {
+        Box(Modifier.ignoreSecondTap(tap, "")) {
+            Primary(saving.label, enabled = !c.vm.saving && saving.ready()) { if (!c.vm.saving) saving.save() }
+        }
+    }
 }
 
 /** 고칠 것 하나만 아래에서 올라온다. 닫으면 고치기 전으로 돌아간다. */
@@ -189,7 +239,14 @@ private fun OneAnswer(c: Concept, steps: Steps, open: OpenAnswer, question: Ques
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val heading = remember { FocusRequester() }
+    // 줄을 급하게 두 번 누르면 두 번째는 올라오는 창에 닿는다. 그것으로 창이 닫히거나 답이 바뀌지 않게 한다.
+    val doubleTap = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    val settled by produceState(false) {
+        delay(doubleTap)
+        value = true
+    }
     fun close() {
+        open.settle()
         scope.launch { sheet.hide() }.invokeOnCompletion { if (steps.open == open) steps.open = null }
     }
     val asking = Asking(!c.vm.saving, answered = question.answer != null, editing = true, lively = false, remember { FocusRequester() }) {
@@ -201,8 +258,12 @@ private fun OneAnswer(c: Concept, steps: Steps, open: OpenAnswer, question: Ques
     ModalBottomSheet(
         onDismissRequest = { open.cancel(); if (steps.open == open) steps.open = null },
         sheetState = sheet, containerColor = paper, modifier = Modifier.semantics { paneTitle = question.ask },
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true, shouldDismissOnClickOutside = settled),
     ) {
-        Column(Modifier.fillMaxWidth().imePadding().padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
+        val touch = if (settled) Modifier else Modifier.pointerInput(Unit) {
+            awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+        }
+        Column(Modifier.fillMaxWidth().then(touch).imePadding().padding(start = 24.dp, end = 24.dp, bottom = 20.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 Heading(question.ask, MaterialTheme.typography.headlineSmall, heading)
                 LandOn(heading, asking.field.takeIf { question.typing })
@@ -301,6 +362,8 @@ internal fun Modifier.popIn(lively: Boolean, order: Int = 0, from: Int = -18): M
         translationY = (1 - shown.value) * from.dp.toPx()
         scaleX = .96f + .04f * shown.value
         scaleY = scaleX
+        // 따로 그려 흐리게 하면 카드의 그림자가 네모나게 잘린다.
+        compositingStrategy = CompositingStrategy.ModulateAlpha
     }
 }
 

@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.R
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -166,7 +167,9 @@ internal class Concept(
             nav.push(page, id, null)
         }
     }
-    fun back() { if (nav.current == route) nav.pop() }
+    /** 이 화면이 맨 위에 있다. 나가는 움직임이 이어지는 동안에는 아니다. */
+    val showing get() = nav.current == route
+    fun back() { if (showing) nav.pop() }
     fun saved(id: String) = nav.saved(id)
     fun showTracked(id: String) = nav.focusSubscription(id)
     fun showSubscriptions(records: Boolean) {
@@ -380,6 +383,8 @@ private fun PageBody(c: Concept, active: Boolean) {
         Page.PERKS, Page.AI_CONNECT, Page.AI_EXAM, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
         Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN,
     )
+    // 한 번에 하나씩 묻는 화면은 바탕이 달라도 글의 왼쪽 끝이 같다.
+    val narrow = grouped && route.page != Page.SAVE_PLAN
     val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width > PAGE_WIDTH.roundToPx() }
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val above = bars.getTop(LocalDensity.current)
@@ -467,7 +472,7 @@ private fun PageBody(c: Concept, active: Boolean) {
         } else if (route.page == Page.RECEIPTS) {
             ReceiptSearch(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
         } else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
-            .padding(horizontal = if (grouped) 12.dp else 24.dp)) {
+            .padding(horizontal = if (narrow) 12.dp else 24.dp)) {
             CompositionLocalProvider(LocalAction provides slot) {
                 when (route.page) {
                     Page.HOME -> Home(c)
@@ -522,7 +527,7 @@ private fun PageBody(c: Concept, active: Boolean) {
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
         }
         slot.render?.let { block ->
-            Column(Modifier.fillMaxWidth().padding(horizontal = if (grouped) 16.dp else 24.dp, vertical = 10.dp)) { block() }
+            Column(Modifier.fillMaxWidth().padding(horizontal = if (narrow) 16.dp else 24.dp, vertical = 10.dp)) { block() }
         }
     }
 }
@@ -570,7 +575,9 @@ private fun AppBar(c: Concept) {
                 }
             }
         } else {
-            IconButton(onClick = c::back, modifier = Modifier.semantics { contentDescription = "뒤로" }) { Symbol("back") }
+            // 한 번에 하나씩 묻는 화면에서는 휴대폰의 뒤로 가기와 똑같이 앞 질문으로 간다.
+            val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            IconButton(onClick = { back?.onBackPressed() ?: c.back() }, modifier = Modifier.semantics { contentDescription = "뒤로" }) { Symbol("back") }
             Text(if (page == Page.FORM && c.route.channel == null) "일정 수정" else page.label,
                 style = MaterialTheme.typography.titleMedium, color = ink, modifier = Modifier.weight(1f))
             if (c.state.demo) Text("예시", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 12.dp))

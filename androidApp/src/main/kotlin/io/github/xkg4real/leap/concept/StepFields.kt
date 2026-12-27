@@ -126,8 +126,8 @@ internal fun AmountField(
 
 private val AMOUNT_SIZES = listOf(42, 36, 31, 26, 22, 18)
 
-/** 붙여 넣은 쉼표와 단위는 뺀다. 다른 글자는 그대로 두어 잘못 적었다고 알린다. */
-private fun String.typedAmount() = replace(",", "").trim().removeSuffix("원")
+/** 붙여 넣은 쉼표와 띄어쓰기, 단위는 뺀다. 다른 글자는 그대로 두어 잘못 적었다고 알린다. */
+private fun String.typedAmount() = filterNot { it == ',' || it.isWhitespace() }.removePrefix("₩").removeSuffix("원")
 
 /** 이름을 적는 한 줄. 테두리 없이 밑줄과 커서만 둔다. */
 @Composable
@@ -201,6 +201,7 @@ internal fun SwitchLine(title: String, note: String, checked: Boolean, onChange:
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, color = ink, style = MaterialTheme.typography.titleMedium.phrased())
+            Gap(2)
             Hint(note)
         }
         Gap(12)

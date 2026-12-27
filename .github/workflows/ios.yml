@@ -4,10 +4,11 @@ name: iOS
 on:
   workflow_dispatch:
     inputs:
-      app_only:
-        description: 앱 빌드와 Swift 시험만 하기 (공용 코어 시험과 실기기용 빌드는 건너뜀)
-        type: boolean
-        default: false
+      part:
+        description: 돌릴 부분. app은 앱 빌드와 Swift 시험, core는 공용 코어 시험과 실기기용 빌드
+        type: choice
+        options: [all, app, core]
+        default: all
       screens_in_log:
         description: 찍은 화면을 작업 기록에도 남기기 (아티팩트를 받을 수 없을 때)
         type: boolean
@@ -17,14 +18,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ inputs.part }}
   cancel-in-progress: true
 
 jobs:
   simulator:
     name: 공용 코어 시험과 아이폰 빌드
     runs-on: xcode-27
-    # 느린 맥이 걸리면 30분을 넘긴다. 나누어 돌리면 공용 코어를 두 번 빌드하고 맥도 두 대를 기다려야 해서 한 작업으로 둔다.
+    # 전부 돌리면 47분쯤 걸린다. app과 core를 따로 실행하면 맥 두 대에서 동시에 돌아 빨리 끝나지만, 공용 코어를 두 번 빌드해 요금은 더 든다.
     timeout-minutes: 60
     defaults:
       run:
@@ -64,7 +65,7 @@ jobs:
           xcrun simctl boot "$udid"
 
       - name: 공용 코어 시험 (아이폰 시뮬레이터)
-        if: ${{ !inputs.app_only }}
+        if: ${{ inputs.part != 'app' }}
         run: |
           status=0
           ./gradlew --configure-on-demand :shared:iosSimulatorArm64Test --console=plain || status=$?
@@ -83,7 +84,7 @@ jobs:
 
       - name: 앱 빌드와 Swift 시험
         id: app
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.part != 'core' }}
         run: |
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           mkdir -p build
@@ -168,7 +169,7 @@ jobs:
 
       # 서명하지 않습니다. 실제 아이폰에 설치하려면 Apple 개발자 계정이 필요합니다.
       - name: 실기기용 빌드 확인
-        if: ${{ !cancelled() && !inputs.app_only }}
+        if: ${{ !cancelled() && inputs.part != 'app' }}
         run: |
           xcodebuild build -project iosApp/LEAP.xcodeproj -scheme LEAP -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO | tail -n 60
@@ -180,7 +181,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: leap-ios
+          name: leap-ios-${{ inputs.part }}
           path: |
             build/ios-screens/*.png
             shared/build/test-results/iosSimulatorArm64Test/*.xml

@@ -152,7 +152,9 @@ private fun chart(onLight: Long, onGray: Long, onDark: Long) =
     Color(if (paper == gray.surface) onGray else if (paper == dark.surface) onDark else onLight)
 internal val chartBlue: Color @Composable get() = chart(0xFF267EE0, 0xFF0F55C0, 0xFF4B95F0)
 internal val chartMint: Color @Composable get() = chart(0xFF00917A, 0xFF00664F, 0xFF00A888)
-internal val chartOrange: Color @Composable get() = chart(0xFFEB6224, 0xFFA03C06, 0xFFF16B2D)
+internal val chartOrange: Color @Composable get() = chart(0xFFE65C1E, 0xFFA03C06, 0xFFF16B2D)
+/** 비교하려고 옆에 두는 지난달과 고르지 않은 달. 카드 위에서 겨우 3:1을 넘겨 지금 달보다 앞에 나서지 않게 한다. */
+internal val lastMonth: Color @Composable get() = chart(0xFF838B96, 0xFF656D79, 0xFF6A707B)
 
 internal fun won(amount: Long) = NumberFormat.getIntegerInstance(Locale.KOREA).format(amount) + "원"
 internal fun date(day: Long, today: Long) = shortDate(day, today)

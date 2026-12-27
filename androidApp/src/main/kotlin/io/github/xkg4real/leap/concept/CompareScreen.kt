@@ -106,8 +106,6 @@ internal fun Compare(c: Concept) {
     Gap(24)
 }
 
-internal val lastMonth: Color @Composable get() = muted.copy(alpha = .5f)
-
 @Composable
 private fun Key(color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -15,6 +15,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.time.LocalDate
 
 class ModelTest {
@@ -80,6 +81,19 @@ class ModelTest {
         assertEquals(BankKind.entries.size, BankKind.entries.map { picture(it.icon) }.toSet().size)
         assertEquals(GoalKind.entries.size, GoalKind.entries.map { picture(it.icon) }.toSet().size)
         assertEquals(Space.entries.size, Space.entries.map { picture(it.picture) }.toSet().size)
+    }
+
+    /** 모르는 이름은 조용히 영수증이 된다. 이름을 잘못 적거나 없앤 그림을 다시 부르면 여기서 알려 준다. */
+    @Test fun screensNameOnlyPicturesThatExist() {
+        val marks = Regex("""(?:icon = |\bMark\()"([^"]+)"""")
+        val symbols = Regex("""\bSymbol\("([^"]+)"""")
+        val missing = listOf("src/main/kotlin", "src/lab/kotlin").flatMap { File(it).walk().filter { file -> file.extension == "kt" } }.flatMap { file ->
+            val code = file.readText()
+            fun names(regex: Regex) = regex.findAll(code).map { it.groupValues[1] }
+            val lost = names(marks).filter { picture(it) == R.drawable.pay_other } + names(symbols).filter { it != "receipt" && glyph(it) == R.drawable.ic_receipt }
+            lost.map { "${file.name} $it" }
+        }
+        assertEquals(emptyList<String>(), missing)
     }
 
     @Test fun ideasUseThePictureOfTheAssetOrGoalTheyName() {

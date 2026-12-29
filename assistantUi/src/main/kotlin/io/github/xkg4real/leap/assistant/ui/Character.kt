@@ -33,6 +33,8 @@ private const val WIDE = 120f
 private const val TALL = 116f
 internal const val CHARACTER_RATIO = WIDE / TALL
 private const val FLOOR = 110f
+/** 윗부분의 빛이 막대 길이에서 차지하는 만큼. 눈에 닿지 않는다. */
+private const val SHINE = .2f
 /** 로고의 막대가 누운 만큼. */
 private val lean = atan(17 / 36f) * 180 / PI.toFloat()
 
@@ -41,7 +43,8 @@ private class Bar(val x: Float, val y: Float, val long: Float, val thick: Float,
 
 private val bars = listOf(
     Bar(36.5f, 65f, 78f, 27f, listOf(Color(0xFF2FA683), Color(0xFF1B7A64), Color(0xFF125446))),
-    Bar(65.5f, 65f, 78f, 27f, listOf(Color(0xFF6CCDAD), Color(0xFF3BA888), Color(0xFF1F866B))),
+    // 흰 눈이 또렷하도록 눈이 있는 곳의 대비를 3:1보다 크게 둔다.
+    Bar(65.5f, 65f, 78f, 27f, listOf(Color(0xFF55BC9B), Color(0xFF2B9477), Color(0xFF1A7A62))),
     Bar(94f, 87f, 34f, 24f, listOf(Color(0xFFD6F5EA), Color(0xFFA6E4D0), Color(0xFF7CD3B8))),
 )
 
@@ -156,7 +159,7 @@ private fun CacheDrawScope.body(pose: Pose): DrawResult {
     }
     val shines = bars.map {
         val top = it.y - it.long / 2 + 4
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = .5f), Color.Transparent), top * unit, (top + it.long * .42f) * unit)
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = .5f), Color.Transparent), top * unit, (top + it.long * SHINE) * unit)
     }
     val shade = Brush.radialGradient(listOf(Color(0x471C5F6B), Color(0x001C5F6B)), Offset.Zero, 17 * unit)
     val smile = Path()
@@ -183,7 +186,7 @@ private fun CacheDrawScope.body(pose: Pose): DrawResult {
                 rotate(lean, at) {
                     val alpha = (near * 2).coerceAtMost(1f)
                     drawRoundRect(fills[order], Offset(left, top), Size(bar.thick * unit, bar.long * unit), corner, alpha = alpha)
-                    drawRoundRect(shines[order], Offset(left + 4 * unit, top + 4 * unit), Size(bar.thick * .28f * unit, bar.long * .42f * unit), corner, alpha = alpha)
+                    drawRoundRect(shines[order], Offset(left + 4 * unit, top + 4 * unit), Size(bar.thick * .28f * unit, bar.long * SHINE * unit), corner, alpha = alpha)
                     val pen = 1.2f * unit
                     drawRoundRect(rims[order], Offset(left + pen / 2, top + pen / 2), Size(bar.thick * unit - pen, bar.long * unit - pen), corner, alpha = alpha, style = Stroke(pen))
                 }

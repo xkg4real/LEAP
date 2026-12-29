@@ -128,7 +128,7 @@ class ConnectScreenTest {
         await("약 \$0.0001")
         assertFalse(secure())
         tap("예시 내역으로 연습하기")
-        await("외부 AI에 보낸 문장만 따로")
+        await("외부 AI에 보낸 문장만 이 휴대폰에")
         rule.onNodeWithText("예시 내역 · 외부 AI는 보내기를 누를 때만").assertExists()
         rule.offer("넷플에 저번에 얼마나 뜯긴 거려나")
         await("본인 API 키로 OpenAI에 바로 보내요")
@@ -169,7 +169,7 @@ class ConnectScreenTest {
 
     @Test fun aRecordKeptByAWordCannotBeSentAway() {
         rule.tapTab("LEAP AI")
-        val kept = "외부 AI에 보낸 문장만 따로 ${SentLog.MAX_DAYS}일까지 적어 둬요."
+        val kept = "외부 AI에 보낸 문장만 이 휴대폰에 ${SentLog.MAX_DAYS}일까지 적어 둬요."
         rule.onNodeWithText(kept, substring = true).assertDoesNotExist()
         rule.connect(KEYS.getValue("luna"))
         tap("예시 내역으로 연습하기")
@@ -340,7 +340,7 @@ class ConnectScreenTest {
         tap("내 기록으로 대화하기")
         await("내 기록 · 외부 AI는 보내기를 누를 때만")
         tap("내 기록 · 외부 AI는 보내기를 누를 때만")
-        await("외부 AI는 보내기를 누를 때만 사용하고")
+        await("받은 회사는 그 회사의 정책대로 보관해요")
         rule.onNodeWithText("실제 AI 연결").assertDoesNotExist()
         rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
         rule.waitForIdle()

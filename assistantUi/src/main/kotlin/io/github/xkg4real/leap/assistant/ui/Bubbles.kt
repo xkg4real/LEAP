@@ -177,10 +177,10 @@ private fun DrawScope.bubble(size: Size, fill: Color, line: Color) {
 internal fun Caption(text: String, modifier: Modifier = Modifier, failed: Boolean = false) = Text(text, modifier.widthIn(max = bubbleWidth).padding(horizontal = 6.dp),
     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.run { if (failed) error else onSurfaceVariant })
 
-/** 답 쪽에서 고를 말. 글자 길이만큼만 차지한다. 높이는 40dp이고 위아래 4dp까지 눌린다. [open]은 누르면 화면을 여는 것이다. [places]를 주면 고른 자리를 적어 두어 보낸 말풍선이 여기서 출발한다. */
+/** 답 쪽에서 고를 말. 글자 길이만큼만 차지한다. 높이는 40dp이고 위아래 4dp까지 눌린다. [open]은 누르면 화면을 여는 것이다. [lead]는 말 앞에 작게 적는 종류다. [places]를 주면 고른 자리를 적어 두어 보낸 말풍선이 여기서 출발한다. */
 @Composable
 internal fun Pill(text: String, modifier: Modifier = Modifier, open: Boolean = false, plain: Boolean = open,
-    label: String? = null, enabled: Boolean = true, places: Places? = null, onClick: () -> Unit) {
+    label: String? = null, lead: String? = null, enabled: Boolean = true, places: Places? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
     var spot by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -192,7 +192,8 @@ internal fun Pill(text: String, modifier: Modifier = Modifier, open: Boolean = f
             onClick()
         }
         .heightIn(min = 40.dp).padding(start = 14.dp, end = if (open) 8.dp else 14.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (lead == null) 4.dp else 6.dp)) {
+        if (lead != null) Text(lead, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         Text(text, if (open) Modifier.weight(1f, fill = false) else Modifier, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
             color = if (plain) colors.primary else colors.onPrimaryContainer)
         if (open) Arrow()

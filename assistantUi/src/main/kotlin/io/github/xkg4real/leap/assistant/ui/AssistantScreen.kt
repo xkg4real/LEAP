@@ -5,6 +5,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -122,7 +123,10 @@ fun AssistantScreen(
     }
     val still = context.still
     // 대화를 지우면 큰 모습으로 내려오도록 대화보다 오래 둔다.
-    val host = remember(held) { Host(blank = conversation.history.isEmpty() && openPlan == null, still) }
+    val host = remember(held) {
+        val blank = conversation.history.isEmpty() && openPlan == null
+        Host(blank, arriving = blank && !still && !held.greeted, still)
+    }
     // Each send captures the latest engine. Only clearing the conversation or changing modes resets it.
     // 보내는 동안 기록이 바뀌었는지는 지금 기록으로 확인한다.
     val current by rememberUpdatedState(seen)
@@ -343,16 +347,17 @@ fun AssistantScreen(
         }
         val outside = router != null && router.reach.covers(demo)
         val note = privacy(outside)
-        var guiding by remember { mutableStateOf(false) }
+        /** 처음 할 말이나 이어서 물을 말의 줄이 차지하던 높이. */
+        @Composable fun rowHeight() = with(LocalDensity.current) { rest.row?.toDp() ?: 48.dp }
+        var guiding by remember { mutableStateOf<Guided?>(null) }
         var writing by remember { mutableStateOf(false) }
         /** 기록했거나 캐릭터를 건드렸을 때 잠깐 웃는다. */
         var cheers by remember { mutableIntStateOf(0) }
         var cheering by remember { mutableStateOf(false) }
         val saved = history.count { it.state == CardState.SAVED }
-        val counted = remember { intArrayOf(saved) }
         LaunchedEffect(saved) {
-            if (saved > counted[0]) cheers++
-            counted[0] = saved
+            if (saved > conversation.cheered) cheers++
+            conversation.cheered = saved
         }
         LaunchedEffect(cheers) {
             if (cheers == 0) return@LaunchedEffect
@@ -360,40 +365,52 @@ fun AssistantScreen(
             delay(1_100)
             cheering = false
         }
-        // 낮은 화면이나 큰 글자에서는 인사가 들어갈 자리를 남기려고 캐릭터가 먼저 올라가 있다.
-        var room by remember { mutableIntStateOf(Int.MAX_VALUE) }
-        val needed = with(LocalDensity.current) { HANGING.roundToPx() + (40.dp + 110.sp.toDp()).roundToPx() }
-        val hanging = blank && room >= needed
+        LaunchedEffect(blank) { if (blank) held.greeted = true }
+        // 낮은 화면이나 큰 글자에서는 인사가 들어갈 자리를 남기려고 캐릭터가 머리글에 올라가 있다.
+        val fits = host.fits
+        val hanging = blank && fits != false
         // 같은 안내가 두 곳에 겹쳐 보이지 않게, 첫 화면의 것이 사라진 뒤에 나타난다.
         val noted = animateFloatAsState(if (blank) 0f else 1f, if (still) snap() else tween(200, 110), label = "Note")
-        LaunchedEffect(hanging) { host.move(up = !hanging) }
-        if (guiding) GuideSheet(welcome, recent, outside, onConnect, { guiding = false }, ::send, fill)
+        LaunchedEffect(blank, fits) { if (!blank || fits != null) host.move(up = !hanging) }
+        guiding?.let { from ->
+            val hold = when {
+                pending -> "답이 나온 뒤에 고를 수 있어요."
+                input.isNotEmpty() -> "쓰던 말을 보내거나 지운 뒤에 고를 수 있어요."
+                else -> null
+            }
+            GuideSheet(from, hold, welcome, recent, outside, onConnect, { guiding = null }, ::send, fill)
+        }
         Box(modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 // 첫 화면에서는 머리글의 글자가 아래까지 내려와 있다. 대화보다 위에 두어야 누를 수 있다.
-                Row(Modifier.zIndex(1f).fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
+                Header(Modifier.zIndex(1f).fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp), back = {
                     IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "뒤로" }) {
                         BackArrow()
                     }
-                    Column(Modifier.weight(1f).padding(bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                }, title = {
+                    Column(Modifier.padding(bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Spacer(Modifier.size(HEAD_ROOM).semantics {
                             contentDescription = "LEAP AI"
                             heading()
                         })
-                        Box(host.caption().clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "대화와 개인정보 안내 보기", role = Role.Button) { guiding = true }
-                            .padding(horizontal = 6.dp)) { LockedText((if (demo) "예시 내역" else "내 기록") + when {
-                            conversation.sentOut -> " · 보낸 문장만 외부에서 해석"
-                            router != null && router.ownKey && router.reach.covers(demo) -> " · 외부 AI는 보내기를 누를 때만"
-                            else -> " · 기기에서만 처리"
-                        }, locked = !conversation.sentOut) }
+                        Row(host.caption().roomy(hanging, Modifier.clip(RoundedCornerShape(14.dp))
+                            .clickable(onClickLabel = "대화와 개인정보 안내 보기", role = Role.Button) { guiding = Guided.PRIVACY }).padding(start = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            LockedText((if (demo) "예시 내역" else "내 기록") + when {
+                                conversation.sentOut -> " · 보낸 문장만 외부에서 해석"
+                                router != null && router.ownKey && router.reach.covers(demo) -> " · 외부 AI는 보내기를 누를 때만"
+                                else -> " · 기기에서만 처리"
+                            }, locked = !conversation.sentOut, Modifier.weight(1f, fill = false))
+                            Arrow(colors.onSurfaceVariant, with(LocalDensity.current) { 14.sp.toDp() })
+                        }
                     }
-                    if (history.isNotEmpty() || topic != null || pending || input.isNotEmpty() || blocked) {
+                }, clear = if (history.isEmpty() && topic == null && !pending && input.isEmpty() && !blocked) null else {
+                    {
                         TextButton(onClick = { conversation.clear() }, modifier = Modifier.semantics {
                             contentDescription = "대화 지우기"
                         }) { Text("지우기") }
-                    } else Spacer(Modifier.width(48.dp))
-                }
+                    }
+                })
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     Column(Modifier.fillMaxSize().verticalScroll(scroll).gliding(moves, scroll).padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)) {
@@ -479,9 +496,8 @@ fun AssistantScreen(
                     // 인사는 첫 말이 떠날 때 함께 사라진다.
                     androidx.compose.animation.AnimatedVisibility(blank, Modifier.fillMaxSize(), EnterTransition.None,
                         if (still) ExitTransition.None else fadeOut(tween(110))) {
-                        Front(currentGreeting(today, hour), host, hanging, note,
-                            "앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요.".takeIf { localCheck == false },
-                            Modifier.onSizeChanged { room = it.height })
+                        Front(currentGreeting(today, hour), host, note,
+                            "앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요.".takeIf { localCheck == false })
                     }
                 }
                 val tooLong = input.length > IntentModel.MAX_LENGTH
@@ -494,12 +510,18 @@ fun AssistantScreen(
                 if (last != null && !pending && input.isEmpty() && !reread && !last.outdated(seen)) {
                     val questions = remember(last, engine, topic) { engine.related(last.question.orEmpty(), last.reply, topic) }
                     if (questions.isNotEmpty()) FollowUps(questions, places, shown.last().answer, Modifier.onSizeChanged { rest.row = it.height }, ::send)
-                } else if (blank && input.isEmpty()) {
+                } else if (blank) {
                     // 물어볼 것이 거의 없는 첫날에는 기록하는 말을 먼저 보인다.
                     val asks = listOfNotNull(recent) + welcome.asks.map { it.question }
-                    Openers(asks.take(3), welcome.examples.firstOrNull().takeIf { asks.size < 3 }, places, host.coming(LAG * 2).onSizeChanged { rest.row = it.height },
-                        ::send, fill) { guiding = true }
-                } else if (pending) Spacer(Modifier.height(with(LocalDensity.current) { rest.row?.toDp() ?: 48.dp }))
+                    // 적기 시작해도 줄의 자리는 비워 둔다. 인사와 캐릭터가 글자 하나에 오르내리지 않는다.
+                    Box(Modifier.heightIn(min = rowHeight())) {
+                        androidx.compose.animation.AnimatedVisibility(input.isEmpty(), enter = if (still) EnterTransition.None else fadeIn(tween(160)),
+                            exit = if (still) ExitTransition.None else fadeOut(tween(90))) {
+                            Openers(asks.take(3), welcome.examples.firstOrNull().takeIf { asks.size < 3 }, places,
+                                host.coming(LAG * 2).onSizeChanged { rest.row = it.height }, { if (input.isEmpty()) send(it) }, { if (input.isEmpty()) fill(it) }) { guiding = Guided.TALK }
+                        }
+                    }
+                } else if (pending) Spacer(Modifier.height(rowHeight()))
                 CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
                     Composer(input, {
                         blocked = false
@@ -514,7 +536,7 @@ fun AssistantScreen(
                 writing || input.isNotEmpty() -> Mood.LISTEN
                 else -> Mood.REST
             }
-            HostCharacter(host, mood, still, Modifier.align(Alignment.TopCenter)) { cheers++ }
+            HostCharacter(host, mood, still, Modifier.align(Alignment.TopCenter)) { if (hanging) cheers++ else guiding = Guided.PRIVACY }
         }
     }
 }

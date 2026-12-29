@@ -212,7 +212,7 @@ class ChatUiTest {
         val asks = hasClickAction() and hasText("?", substring = true)
         rule.onAllNodes(asks).onFirst().assertIsDisplayed()
         rule.onNodeWithText("실제 AI 연결").assertDoesNotExist()
-        rule.onNodeWithText("내 기록 · 기기에서만 처리").performClick()
+        rule.onNodeWithText("더 보기").performClick()
         rule.waitForIdle()
         val inGuide = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle))
         val starters = rule.onAllNodes(asks and inGuide).fetchSemanticsNodes().map { it.positionInRoot.y }

@@ -154,7 +154,6 @@ LEAP은 만 14세 이상을 위한 앱입니다. 만 14세 미만 아동의 개�
 
 - 개인정보분쟁조정위원회: 1833-6972, www.kopico.go.kr
 - 개인정보침해신고센터: 118, privacy.kisa.or.kr
-- 대검찰청: 1301, www.spo.go.kr
 - 경찰청: 182, ecrm.police.go.kr
 
 ## 14. 방침의 변경

@@ -65,21 +65,27 @@ class StoreShotsTest {
             TestKeys.register()
             val day = today.toEpochDay()
             // 웹사이트의 소개 영상에는 가스레인지가 나온다. 영상과 앱 화면의 항목을 맞춘다.
-            val bill = if (test.methodName == "site") "도시가스" else "통신비"
+            val site = test.methodName == "site"
+            val bill = if (site) "도시가스" else "통신비"
+            // 웹사이트는 월급에서 남는 돈을 항목별로 나누어 보여 준다. 월평균의 합이 867,950원이다 (web/README.md).
+            val more = if (site) listOf(
+                own("insurance", "보험료", 45_050, 15, fixed = true), own("mobile", "휴대폰 요금", 59_000, 20, fixed = true),
+                own("upkeep", "관리비", 72_000, 25, fixed = true),
+            ) else emptyList()
             val saving = BankPlan("save", BankKind.SAVINGS, "여행 적금", 300_000, 25)
             FollowUpStore.write(context, Ledger(
                 emptyList(),
                 listOf(
                     own("video", "영상 구독", 13_500, 1, merchant = "한빛영상"), own("music", "음악 구독", 10_900, 12),
-                    own("cloud", "클라우드 저장", 29_000, 18, every = 12, first = month.plusMonths(1).atDay(18).toEpochDay()),
+                    own("cloud", "클라우드 저장", if (site) 30_000 else 29_000, 18, every = 12, first = month.plusMonths(1).atDay(18).toEpochDay()),
                     own("rent", "월세", 550_000, 1, fixed = true, merchant = "행복부동산"), own("phone", bill, 55_000, 28, fixed = true),
                     own("gym", "헬스장", 60_000, 27, fixed = true),
-                ),
+                ) + more,
                 bankPlans = listOf(BankPlan("pay", BankKind.SALARY, "월급", 3_100_000, 25), saving),
                 goals = listOf(
                     Goal("trip", "가족 여행", GoalKind.SAVINGS, 3_000_000, month.minusMonths(5), month.plusMonths(6), setOf("save"),
                         (1L..5L).associate { month.minusMonths(it) to 300_000L }),
-                    Goal("cap", "정기지출 줄이기", GoalKind.EXPENSE_CAP, 750_000, month),
+                    Goal("cap", "정기지출 줄이기", GoalKind.EXPENSE_CAP, if (site) 900_000 else 750_000, month),
                 ),
                 holdings = listOf(
                     Holding("1", AssetKind.DEPOSIT, "정기예금", worth(10_000_000, 10_000_000, 10_000_000, 10_000_000, 10_000_000, 10_000_000), day, day + 20, true),

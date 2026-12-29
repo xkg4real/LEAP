@@ -223,7 +223,7 @@ private struct SpokenSheet: View {
         switch draft {
         case .expense(let draft): ExpenseForm(draft)
         case .plan(let draft): PlanForm(draft)
-        case .asset(let draft): AssetForm(draft)
+        case .asset(let draft): AssetForm(draft, isHanded: true)
         case .followUp(let draft): FollowUpForm(draft)
         }
     }

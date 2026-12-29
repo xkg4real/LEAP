@@ -26,6 +26,10 @@ enum TypeStyle: CaseIterable {
     /// 행의 제목과 금액.
     case item
     case label, body, note, caption
+    /// 달력의 날. 오늘과 고른 날은 굵게 적는다.
+    case day, today
+    /// 요일과 타일의 설명, 달력에서 더 있는 일정의 수.
+    case mini, count
 
     fileprivate var spec: (size: CGFloat, line: CGFloat, face: Pretendard, anchor: Font.TextStyle) {
         switch self {
@@ -39,17 +43,23 @@ enum TypeStyle: CaseIterable {
         case .body: (16, 25, .regular, .body)
         case .note: (14, 20, .medium, .subheadline)
         case .caption: (13, 19, .medium, .footnote)
+        case .day: (16, 24, .medium, .body)
+        case .today: (16, 24, .bold, .body)
+        case .mini: (12, 17, .medium, .caption)
+        case .count: (11, 14, .medium, .caption2)
         }
     }
 }
 
 private struct TypeModifier: ViewModifier {
     private let style: TypeStyle
+    private let face: Pretendard?
     private let isLine: Bool
     @ScaledMetric private var size: CGFloat
 
-    init(_ style: TypeStyle, isLine: Bool) {
+    init(_ style: TypeStyle, _ face: Pretendard?, isLine: Bool) {
         self.style = style
+        self.face = face
         self.isLine = isLine
         _size = ScaledMetric(wrappedValue: style.spec.size, relativeTo: style.spec.anchor)
     }
@@ -58,7 +68,7 @@ private struct TypeModifier: ViewModifier {
         let spec = style.spec
         let spacing = max(0, spec.line / spec.size - Pretendard.lineHeight) * size
         content
-            .font(.custom(spec.face.face, fixedSize: size))
+            .font(.custom((face ?? spec.face).face, fixedSize: size))
             .monospacedDigit()
             .tracking(-0.023 * size)
             .lineSpacing(spacing)
@@ -67,13 +77,14 @@ private struct TypeModifier: ViewModifier {
 }
 
 extension View {
-    func textStyle(_ style: TypeStyle, _ color: Color = Palette.ink) -> some View {
-        modifier(TypeModifier(style, isLine: false)).foregroundStyle(color)
+    /// `face`는 크기는 같고 굵기만 다른 글에만 넘긴다.
+    func textStyle(_ style: TypeStyle, _ color: Color = Palette.ink, _ face: Pretendard? = nil) -> some View {
+        modifier(TypeModifier(style, face, isLine: false)).foregroundStyle(color)
     }
 
     /// 입력란처럼 높이를 스스로 정하는 곳에 쓴다. 위아래 여백을 더하지 않는다.
-    func typeface(_ style: TypeStyle, _ color: Color = Palette.ink) -> some View {
-        modifier(TypeModifier(style, isLine: true)).foregroundStyle(color)
+    func typeface(_ style: TypeStyle, _ color: Color = Palette.ink, _ face: Pretendard? = nil) -> some View {
+        modifier(TypeModifier(style, face, isLine: true)).foregroundStyle(color)
     }
 }
 

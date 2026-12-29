@@ -254,6 +254,8 @@ struct ReminderSwitch: View {
     let note: String
     /// 전체 스위치가 꺼져 있을 때 대신 보여 줄 말.
     var offNote = "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요."
+    /// 권한이 없다는 안내를 화면의 다른 곳에 따로 두면 끈다.
+    var showsNotice = true
     @Binding var isOn: Bool
 
     @Environment(LedgerModel.self) private var model
@@ -263,14 +265,14 @@ struct ReminderSwitch: View {
         let works = reminders.isOn(model)
         VStack(alignment: .leading, spacing: 0) {
             SwitchRow(title: title, note: isOn && !works ? offNote : note, isOn: $isOn)
-            if isOn, works { ReminderNotice() }
+            if isOn, works, showsNotice { ReminderNotice() }
         }
         .onChange(of: isOn) { if isOn, reminders.isOn(model) { reminders.ask(model) } }
     }
 }
 
 /// 알림을 켰지만 울리지 않을 때의 까닭과 할 일. 문제가 없으면 보이지 않는다.
-private struct ReminderNotice: View {
+struct ReminderNotice: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Reminders.self) private var reminders
     /// 설정 앱을 열지 못했다.

@@ -363,15 +363,16 @@ struct ReminderTests {
         let model = await open()
         #expect(await model.save(AssetDraft(kind: "DEPOSIT", name: "비상금", amount: "1000000")) == nil)
         var draft = try #require(model.assetDraft(model.book.assets.first?.id))
-        #expect(model.check(draft).reading == "100만 원")
+        func amount() -> StepItem? { model.questions(draft, reminders: true).first { $0.key == "amount" } }
+        #expect(amount()?.reading == "100만 원")
         draft.amount = "1500000"
-        #expect(model.check(draft).reading == "150만 원 · 적어 둔 금액보다 +500,000원")
+        #expect(amount()?.reading == "150만 원 · 적어 둔 금액보다 +500,000원")
         draft.amount = "400000"
-        #expect(model.check(draft).reading == "40만 원 · 적어 둔 금액보다 −600,000원")
+        #expect(amount()?.reading == "40만 원 · 적어 둔 금액보다 −600,000원")
         draft.amount = "0"
-        #expect(model.check(draft).reading == nil && model.check(draft).hint == "정리한 항목으로 옮기고 지난 기록은 남겨요.")
+        #expect(amount()?.reading == nil && amount()?.hint == "정리한 항목으로 옮기고 지난 기록은 남겨요.")
         draft.amount = ""
-        #expect(model.check(draft).hint == "외화 자산은 원화로 바꿔 적어 주세요.")
+        #expect(amount()?.hint == "금융사 앱에서 본 금액을 원화로 적어 주세요.")
 
         #expect(await model.save(PlanDraft(kind: "SAVINGS", amount: "10000", day: "1")) == nil)
         let single = try #require(model.planDraft(model.book.plans.first?.id))

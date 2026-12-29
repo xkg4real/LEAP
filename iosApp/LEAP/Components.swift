@@ -6,13 +6,15 @@ import UniformTypeIdentifiers
 /// 카드를 세로로 쌓는 화면.
 struct Page<Content: View>: View {
     var isQuiet = false
+    /// 화면 옆 여백. 비우면 카드가 있는 화면은 좁게, 없는 화면은 넓게 둔다.
+    var side: CGFloat?
     @ViewBuilder let content: Content
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) { content }
-                    .padding(.horizontal, isQuiet ? 20 : 12)
+                    .padding(.horizontal, side ?? (isQuiet ? 20 : 12))
                     .padding(.top, 6)
                     .padding(.bottom, 24)
                     .frame(maxWidth: 600)
@@ -839,10 +841,12 @@ private struct BottomAction<Action: View>: ViewModifier {
 
 /// 아래에 붙인 단추 밑으로 글이 비치지 않게 가린다.
 struct BottomFade: View {
+    var color = Palette.base
+
     var body: some View {
         VStack(spacing: 0) {
-            LinearGradient(colors: [Palette.base.opacity(0), Palette.base], startPoint: .top, endPoint: .bottom).frame(height: 12)
-            Palette.base
+            LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom).frame(height: 12)
+            color
         }
         .padding(.top, -12)
         .ignoresSafeArea()

@@ -518,7 +518,8 @@ private struct PasswordInput: UIViewRepresentable {
     }
 }
 
+/// 떠 있는 자판을 내린다.
 @MainActor
-private func endTyping() {
+func endTyping() {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }

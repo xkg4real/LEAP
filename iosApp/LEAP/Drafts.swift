@@ -186,18 +186,29 @@ struct AssetDraft: Hashable, Sendable {
     var reminds = false
 }
 
+extension AssetDraft: StepDraft {
+    /// 만기일을 고르거나 비운다. `hasMaturity`는 늘 날짜가 있는지와 같다.
+    mutating func mature(on day: Int64?) {
+        (maturity, hasMaturity) = (day, day != nil)
+        if day == nil { reminds = false }
+    }
+
+    mutating func skip(_ key: String) {
+        switch key {
+        case "name": name = ""
+        case "maturity": mature(on: nil)
+        default: break
+        }
+    }
+}
+
 struct AssetCheck: Equatable, Sendable {
-    let title: String
-    let amountTitle: String
-    let canMature: Bool
-    /// 만기일을 적으면 좋은 까닭.
-    let maturityNote: String
-    let nameProblem: String?
-    let amountProblem: String?
-    /// "1억 2,000만 원"처럼 자릿수를 확인하기 쉽게 읽은 금액과, 적어 둔 금액에서 달라진 만큼.
-    let reading: String?
-    /// 읽어 줄 금액이 없을 때의 안내.
-    let hint: String
+    /// 확인 화면 카드의 첫 줄. 고치는 자산이면 언제 얼마로 확인했는지를 덧붙인다.
+    let mark: String
+    let header: String
+    let subtitle: String?
+    /// 저장한 뒤에 알리는 말.
+    let message: String
     let isReady: Bool
 }
 

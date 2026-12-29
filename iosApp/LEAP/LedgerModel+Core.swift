@@ -39,7 +39,7 @@ extension LedgerModel {
 
     static let currencies = Currency.entries.map { Choice(id: $0.name, title: $0.label) }
     static let planKinds = BankKind.entries.map { Choice(id: $0.name, title: $0.title) }
-    static let assetKinds = AssetKind.entries.map { Choice(id: $0.name, title: $0.label) }
+    static let assetTiles = AssetKind.entries.map { StepChoice(value: $0.name, title: $0.label, mark: $0.icon) }
     /// 몇 달에 한 번 내는지와 그 이름.
     static let cycles = ExpenseKt.CYCLES.map { Cycle(id: $0.intValue, title: ExpenseKt.cycleName(every: $0.int32Value)) }
 
@@ -223,24 +223,40 @@ extension LedgerModel {
         )
     }
 
+    /// 자산 하나를 적으며 차례로 물을 것. `reminders`는 전체 알림을 켰는지다.
+    func questions(_ draft: AssetDraft, reminders: Bool) -> [StepItem] {
+        _ = book
+        return input(draft).questions(alarms: !isExample, remind: draft.reminds, reminders: reminders).map { StepItem($0) }
+    }
+
     func check(_ draft: AssetDraft) -> AssetCheck {
+        _ = book
         let kind = kind(draft)
-        let input = input(draft)
-        let amountTitle: String = if kind.debt { "남은 대출금" } else if kind == .invest { "평가액" } else { "잔액" }
-        let amount = input.amount?.int64Value ?? 0
-        let change = ledger.holdings.first { $0.id == draft.id }.map { amount - $0.amount } ?? 0
-        let reading = [
-            RecordInputsKt.koreanAmount(amount: amount),
-            change == 0 ? nil : "적어 둔 금액보다 \(Won.signed(change))",
-        ]
+        let old = ledger.holdings.first { $0.id == draft.id }
+        let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         return AssetCheck(
-            title: kind.label, amountTitle: amountTitle, canMature: kind.matures,
-            maturityNote: kind.debt ? "연장이나 상환을 준비할 수 있게 알려드려요." : "만기 뒤에는 이자가 줄 수 있어 미리 알려요.",
-            nameProblem: input.nameProblem, amountProblem: input.amountProblem,
-            reading: amount == 0 ? nil : reading.compactMap(\.self).joined(separator: " · "),
-            hint: input.amount == nil ? "외화 자산은 원화로 바꿔 적어 주세요." : "정리한 항목으로 옮기고 지난 기록은 남겨요.",
-            isReady: input.ready
+            mark: kind.icon,
+            // 이름을 짓지 않은 자산은 종류의 이름으로 부르므로, 종류를 바꾸면 함께 바뀐다.
+            header: old.map { $0.name == $0.kind.label ? kind.label : $0.name } ?? "\(kind.label) 등록",
+            subtitle: old.map { "\(DateTextKt.shortDate(day: $0.checkedDay, today: today))에 확인한 금액 \(Won($0.amount).text)" },
+            message: RecordWordsKt.savedAsset(name: name.isEmpty ? kind.label : name, adding: old == nil), isReady: input(draft).ready
         )
+    }
+
+    /// 금액에 바로 더하는 단추. 종류마다 자주 적는 자릿수가 다르다.
+    func amountAdds(_ draft: AssetDraft, change: @escaping @MainActor (String) -> Void) -> [QuickAdd] {
+        kind(draft).chips.map { chip in
+            QuickAdd(label: chip.label, spoken: chip.spoken) { change(Currency.krw.added(text: draft.amount, size: chip.size)) }
+        }
+    }
+
+    /// 만기를 몇 달씩 뒤로 옮기는 단추. 아직 고르지 않았으면 오늘부터 센다.
+    func maturityAdds(_ draft: AssetDraft, change: @escaping @MainActor (Int64) -> Void) -> [QuickAdd] {
+        kind(draft).maturityChips.map { [today] chip in
+            QuickAdd(label: chip.label, spoken: chip.spoken) {
+                change(AmountsKt.later(day: draft.maturity.map { KotlinLong(value: $0) }, today: today, months: chip.months))
+            }
+        }
     }
 
     /// `day`는 시험과 예시에서 지난달 금액을 적을 때만 넘긴다.
@@ -252,6 +268,15 @@ extension LedgerModel {
 
     func deleteAsset(_ id: String) async -> String? {
         await save("자산 삭제") { $0.withoutHolding(id: id) }
+    }
+
+    /// 자산을 저장하거나 지운 일을 되돌렸을 때 활동 기록에 적는 말.
+    static var assetUndone: String { RecordWordsKt.ASSET_UNDONE }
+
+    /// 지울지 물을 때 부르는 이름과, 지운 뒤에 알리는 말.
+    func removal(ofAsset id: String) -> (name: String, message: String) {
+        let name = ledger.holdings.first { $0.id == id }?.name ?? ""
+        return (name, RecordWordsKt.removedAsset(name: name))
     }
 
     // MARK: 답변
@@ -327,12 +352,20 @@ extension LedgerModel {
         return draft
     }
 
-    /// 붙여 넣은 "1,200,000"의 쉼표를 뺀다. 소수점을 쉼표로 적는 지역에서는 숫자판의 쉼표가 소수점이다.
+    /// 붙여 넣은 "1,200,000원"의 쉼표와 단위를 뺀다. 소수점을 쉼표로 적는 지역에서는 숫자판의 쉼표가 소수점이다.
     /// 다른 글자는 그대로 두어 문제로 알려 준다.
     func number(_ text: String, in currency: Currency = .krw) -> String {
         let isPoint = currency.digits > 0 && Locale.current.decimalSeparator == ","
-        return text.replacing(",", with: isPoint ? "." : "")
+        return AmountText.typed(isPoint ? text.replacing(",", with: ".") : text)
     }
 
     func boxed(_ day: Int64?) -> KotlinLong? { day.map { KotlinLong(value: $0) } }
+}
+
+extension AssetDraft {
+    /// 종류를 고른다. 만기가 없는 종류에서는 적어 둔 만기를 비운다.
+    mutating func choose(_ kind: String) {
+        self.kind = kind
+        if AssetKind.entries.first(where: { $0.name == kind })?.matures != true { mature(on: nil) }
+    }
 }

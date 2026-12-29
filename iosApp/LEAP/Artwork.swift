@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 화면을 조작하는 선 아이콘. 안드로이드와 같은 Lucide 그림이다. 항목의 종류는 `KindMark`로 나타낸다.
 enum Icon: String, CaseIterable {
-    case bell, chat, done, goal, home, lock, more, next, send, subs
+    case bell, chat, done, down, goal, home, lock, more, next, send, subs
 
     var name: String { "icon-\(rawValue)" }
 }

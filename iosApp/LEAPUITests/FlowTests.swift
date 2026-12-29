@@ -11,7 +11,7 @@ final class FlowTests: XCTestCase {
 
     override func tearDown() async throws {
         // 맥에서만 도는 시험이라, 실패했을 때의 그림과 화면의 구조를 작업 기록에 남긴다.
-        if testRun?.hasSucceeded == false, app?.state == .runningForeground {
+        if let run = testRun, run.totalFailureCount > 0, app?.state == .runningForeground {
             let test = name.split(separator: " ").last?.replacing("]", with: "") ?? ""
             shot("flow-stuck-\(test)")
             print("실패한 화면의 구조\n\(app.debugDescription)")
@@ -312,7 +312,8 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["월급 300만원 25일"].firstMatch.waitForNonExistence(timeout: 8))
         XCTAssertEqual(field.value as? String, "월급 300만원 25일")
         // 적는 동안 처음 할 말은 사라지고, 쓰던 말은 다른 것을 골라 덮어쓸 수 없다.
-        XCTAssertTrue(app.buttons["더 보기"].firstMatch.waitForNonExistence(timeout: 8))
+        // 화면 읽기에서 뺀 것도 시험에는 있다고 나오므로 누를 수 있는지를 본다.
+        XCTAssertTrue(app.buttons["더 보기"].firstMatch.wait(for: \.isHittable, toEqual: false, timeout: 8))
         tap(row: "기기에서만 처리")
         expect("쓰던 말을 보내거나 지운 뒤에 고를 수 있어요.")
         XCTAssertFalse(app.buttons["예금 500만원 있어"].firstMatch.isEnabled)

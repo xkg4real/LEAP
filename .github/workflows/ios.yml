@@ -98,12 +98,13 @@ jobs:
           mkdir -p build
           # 앱이 30초쯤 쉬지 않고 일하면 멈춘 것으로 보고 어디를 돌고 있는지 남긴다.
           (
-            high=0
+            high=0 before=
             while sleep 10; do
               pid=$(pgrep -x LEAP | head -n 1) || { high=0; continue; }
+              if [ "$pid" != "$before" ]; then high=0 before=$pid; fi
               load=$(ps -o %cpu= -p "$pid" | cut -d. -f1 | tr -d ' ') || true
               if [ "${load:-0}" -ge 90 ]; then high=$((high + 1)); else high=0; fi
-              if [ $high -eq 3 ]; then sample "$pid" 2 -mayDie -file "build/hang-$(date +%H%M%S).txt" > /dev/null 2>&1 || true; fi
+              if [ $high -eq 3 ]; then sudo sample "$pid" 2 -file "build/hang-$(date +%H%M%S).txt" > /dev/null 2>&1 || true; fi
             done
           ) &
           watcher=$!
@@ -113,7 +114,7 @@ jobs:
             -derivedDataPath build/ios -resultBundlePath build/ios-test.xcresult > build/ios-test.log 2>&1 || status=$?
           kill $watcher 2> /dev/null || true
           for hang in build/hang-*.txt; do
-            if [ -f "$hang" ]; then echo "멈춘 자리 $hang"; sed -n '/^Call graph/,/^Total number/p' "$hang" | head -n 150 | cut -c1-260; fi
+            if [ -f "$hang" ]; then echo "멈춘 자리 $hang"; sed -n '/^Physical footprint/p;/^Call graph/,/^Total number/p' "$hang" | head -n 150 | cut -c1-260; fi
           done
           grep -E '(error|warning): |Invalid frame' build/ios-test.log | sort -u | head -n 80 || true
           # 실패한 시험은 아래 목록에서 잘리지 않게 까닭과 함께 먼저 적는다.

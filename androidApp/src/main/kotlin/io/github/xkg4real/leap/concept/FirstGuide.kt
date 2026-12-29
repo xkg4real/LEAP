@@ -59,11 +59,14 @@ private val GuideTab.page get() = Page.entries.first { it.guide == this }
 /** 지금 화면에 띄울 카드. 특정 목표처럼 하위 화면으로 연 탭과 예시, 대화를 시작한 뒤와 공간의 순서를 바꾸는 동안에는 띄우지 않는다. */
 internal fun ConceptModel.guideStep(nav: Navigation, route: Route) = route.takeIf { it.id.isEmpty() }?.page?.guide
     ?.takeIf { guide.showing && !state.demo && !(it == GuideTab.ASSISTANT && nav.assistant.run { started || waiting }) && !(it == GuideTab.SPACES && nav.editingSpaces) }
-    ?.let { Guide.step(it, recorded = state.fillsToday) }
+    ?.let { Guide.step(it, recorded = it == GuideTab.TODAY && state.fillsToday) }
 
-/** 적은 내용이 오늘 화면의 첫 단추보다 먼저 나오는지. 정기지출이 없어도 달력과 목표, 점검이 [Home]의 맨 위에 와서 단추를 아래로 민다. */
+/**
+ * 적은 내용이 오늘 화면의 첫 단추보다 먼저 나오는지. 정기지출이 없어도 달력과 목표, 점검, 제안이 [Home]의 맨 위에 와서 단추를 아래로 민다.
+ * 결제 알림에서만 찾은 내용은 직접 적은 것이 아니라서 세지 않는다.
+ */
 private val ConceptUiState.fillsToday get() = expenses.isNotEmpty() || records.isNotEmpty() || goals.isNotEmpty() ||
-    pendingTasks().isNotEmpty() || hasCalendar(LocalDate.ofEpochDay(today))
+    pendingTasks().isNotEmpty() || hasCalendar(LocalDate.ofEpochDay(today)) || hasPausedIdeas(today) || ideas(emptyList(), emptyList()).isNotEmpty()
 
 /** 카드가 말하는 단추의 이름과, 그 카드가 막 나온 화면인지. */
 internal class GuideTarget(val step: GuideStep, private val nav: Navigation) {

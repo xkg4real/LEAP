@@ -7,6 +7,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.CheckTask
@@ -14,10 +15,13 @@ import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
+import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.GuideStore
 import io.github.xkg4real.leap.concept.Navigation
 import io.github.xkg4real.leap.concept.Page
 import io.github.xkg4real.leap.concept.tapTab
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.guide.Guide
 import io.github.xkg4real.leap.guide.GuideTab
 import org.junit.Assert.*
@@ -295,6 +299,11 @@ class GuideUiTest {
         shortensTheCard { saveBankPlan(BankPlan("salary", BankKind.SALARY, "월급", 3_000_000, 25)) {} }
     @Test fun aGoalAloneShortensTheCardOnToday() =
         shortensTheCard { saveGoal(Goal("trip", "여행", GoalKind.SAVINGS, 1_000_000, state.currentMonth, state.currentMonth.plusMonths(12))) {} }
+    /** 만기가 없는 자산은 오늘 화면에 없지만, 한 달 넘게 확인하지 않으면 제안이 맨 위에 온다. */
+    @Test fun anOldBalanceAloneShortensTheCardOnToday() = shortensTheCard {
+        val day = state.today - 40
+        saveHolding(Holding("old", AssetKind.DEPOSIT, "예금", mapOf(YearMonth.from(LocalDate.ofEpochDay(day)) to 1_000_000L), day)) {}
+    }
     @Test fun aCheckAloneShortensTheCardOnToday() =
         shortensTheCard { saveTask(CheckTask("check", "월말 확인", state.today + 11)) {} }
 

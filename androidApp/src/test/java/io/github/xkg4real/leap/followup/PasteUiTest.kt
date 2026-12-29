@@ -15,6 +15,7 @@ import io.github.xkg4real.leap.concept.Navigation
 import io.github.xkg4real.leap.concept.Page
 import io.github.xkg4real.leap.concept.assertRow
 import io.github.xkg4real.leap.concept.fix
+import io.github.xkg4real.leap.concept.pickDate
 import io.github.xkg4real.leap.concept.pickDay
 import io.github.xkg4real.leap.concept.press
 import io.github.xkg4real.leap.concept.save
@@ -189,6 +190,24 @@ class PasteUiTest {
         rule.save("수정 저장")
         rule.waitUntil(8_000) { ledger().expenses.first { it.id == "netflix" }.amount == 17_000L }
         assertEquals(Triple(5, 1, null), ledger().expenses.first { it.id == "netflix" }.run { Triple(day, every, first) })
+    }
+
+    /** 글에 날짜가 없어 직접 고른 날은 주기를 되돌려도 남고, 결제 주기를 고치다가 닫으면 날짜도 그대로다. */
+    @Test fun aDateChosenByHandStaysWhenTheCycleGoesBack() {
+        val chosen = today.withDayOfMonth(if (today.dayOfMonth == 20) 21 else 20)
+        openPaste()
+        write("넷플릭스 연간 구독 17,000원 결제완료")
+        tap("넷플릭스")
+        await(hasText("결제일이 언제인가요?"))
+        rule.pickDate(chosen)
+        await(hasText("이렇게 고칠까요?"))
+        rule.assertRow("결제일", fullDate(chosen.toEpochDay()))
+        rule.press("결제 주기")
+        rule.press("매월")
+        rule.assertRow("결제일", "${chosen.dayOfMonth}일")
+        rule.save("수정 저장")
+        rule.waitUntil(8_000) { ledger().expenses.first { it.id == "netflix" }.amount == 17_000L }
+        assertEquals(Triple(chosen.dayOfMonth, 1, null), ledger().expenses.first { it.id == "netflix" }.run { Triple(day, every, first) })
     }
 
     @Test fun aChargeAfterCancellingLeadsToItsRecordFirst() {

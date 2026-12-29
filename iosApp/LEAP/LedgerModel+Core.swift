@@ -355,17 +355,3 @@ extension LedgerModel {
 
     func boxed(_ day: Int64?) -> KotlinLong? { day.map { KotlinLong(value: $0) } }
 }
-
-extension ExpenseDraft {
-    /// 결제 주기를 바꾼다. 날짜를 고르던 항목을 매월로 바꾸면 고른 날짜의 일을 이어서 쓴다.
-    /// 글의 주기를 잘못 읽어서 적어 둔 주기로 되돌리면 결제일도 적어 둔 날로 돌아온다. 직접 고친 날짜는 그대로 둔다.
-    mutating func pay(every cycle: Int) {
-        self.cycle = cycle
-        if let moved, cycle > 0 {
-            let isBack = cycle == moved.cycle
-            if day == moved.writtenDay || day == moved.readDay { day = isBack ? moved.writtenDay : moved.readDay }
-            if next == moved.writtenNext || next == moved.readNext { next = isBack ? moved.writtenNext : moved.readNext }
-        }
-        if cycle == 1, day.isEmpty, let next { day = "\(LocalDate.companion.ofEpochDay(epochDay: next).dayOfMonth)" }
-    }
-}

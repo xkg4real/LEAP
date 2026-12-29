@@ -169,7 +169,7 @@ struct Popping: ViewModifier, Animatable {
 }
 
 /// 옅어졌다가 돌아온다. `opacity`를 바로 움직이면 다시 나타난 단추를 화면 읽기가 짚지 못할 때가 있어, 매 순간의 값을 직접 그린다.
-struct Fading: ViewModifier, Animatable {
+struct Returning: ViewModifier, Animatable {
     var shown: Double
 
     nonisolated var animatableData: Double {

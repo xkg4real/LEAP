@@ -303,7 +303,7 @@ struct AssistantView: View {
             example: isGuided ? welcome.guidedOpener : welcome.opener, asks: welcome.openers, isHeld: isGuided && isWritten,
             send: ask, fill: fill, more: { openGuide(from: .talk) }
         )
-        .modifier(Fading(shown: isHidden ? 0 : 1))
+        .modifier(Returning(shown: isHidden ? 0 : 1))
         .animation(reduceMotion ? nil : .easeOut(duration: isHidden ? 0.09 : 0.16), value: isHidden)
         .allowsHitTesting(!isHidden)
         .accessibilityHidden(isHidden)

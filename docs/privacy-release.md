@@ -68,12 +68,13 @@ Play의 대상 연령은 13~15세, 16~17세, 18세 이상으로 나뉘어 만 14
 
 | 방침의 내용 | 근거 |
 |---|---|
-| 인터넷 권한 없음 | [AndroidManifest.xml](../androidApp/src/main/AndroidManifest.xml)에서 제거하고 [ci.yml](../.github/workflows/ci.yml)에서 최종 APK를 검사합니다. 0.9.3 Preview APK에서 확인한 권한은 알림 표시와 부팅 완료 수신뿐이며, 나머지 하나는 앱 내부용입니다. |
+| 인터넷 권한 없음 (스토어용 앱) | [AndroidManifest.xml](../androidApp/src/main/AndroidManifest.xml)에서 제거하고 [ci.yml](../.github/workflows/ci.yml)에서 최종 APK를 검사합니다. 0.9.3 Preview APK에서 확인한 권한은 알림 표시와 부팅 완료 수신뿐이며, 나머지 하나는 앱 내부용입니다. |
+| 체험판에만 있는 실제 AI 연결 (15번) | 코드는 `androidApp/src/preview/`에만 있습니다. 보내는 내용은 `VendorClient`, 연결할 수 있는 곳은 [network_security.xml](../androidApp/src/preview/res/xml/network_security.xml), 키 보관은 `KeptKey`, 전송 기록은 `SentLog`에서 정합니다. CI가 스토어용 앱에 이 코드가 없는지 검사합니다. |
 | 고르지 않은 앱의 알림은 내용을 읽지 않음 | `PaymentListener.onNotificationPosted`와 `PaymentIntake.accept`가 앱 이름과 선택 여부를 먼저 확인합니다. |
 | 저장 항목 | `DetectionStore.encode`, 공용 코어의 `LedgerFormat.encode` |
 | 90일, 500건, 석 달 | `DetectionState.retained`. 새 알림을 처리할 때와 앱에서 기록을 불러올 때 실행합니다. 정해진 시각에 지우는 작업은 없으므로 “90일 뒤 자동 삭제”라고 쓰면 안 됩니다. |
 | 일반 결제처는 처음에 꺼짐 | `DetectionState.includeShops`의 기본값 `false` |
-| 암호화 | 두 저장소 모두 Android Keystore의 AES-256 키와 GCM을 씁니다. 알림 설정, 공간 배치, 화면 모드는 `SharedPreferences`에 있으며 암호화하지 않습니다. |
+| 암호화 | 두 저장소 모두 Android Keystore의 AES-256 키와 GCM을 씁니다. 알림 설정, 공간 배치, 화면 모드, 앱을 마지막으로 연 날은 `SharedPreferences`에 있으며 암호화하지 않습니다. |
 | 백업과 기기 간 이전 제외 | `allowBackup="false"`, [data_extraction_rules.xml](../androidApp/src/main/res/xml/data_extraction_rules.xml), `noBackupFilesDir` |
 | 백업 파일은 직접 만들 때만, 비밀번호로 암호화 | `BackupFile`(PBKDF2-HMAC-SHA256 60만 회, AES-256-GCM)과 `BackupController`. 위치는 Android의 파일 선택 화면에서 고르고 저장한 뒤 다시 읽어 확인합니다. 감지 내역은 기본으로 담지 않으며, 되살려도 감지는 켜지지 않습니다. |
 | 모든 기록 지우기 | Android의 `clearApplicationUserData`를 부릅니다. 파일, 설정, 암호화 키, 예약한 알림을 시스템이 지우고 앱을 닫습니다. 실기기에서는 확인하지 않았습니다. |

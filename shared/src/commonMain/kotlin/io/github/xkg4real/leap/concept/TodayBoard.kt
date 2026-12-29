@@ -20,7 +20,7 @@ enum class Headline {
     NEXT,
     /** 아직 오지 않은 확인일. */
     REVIEW,
-    /** 정기지출은 있지만 이번 달에 나가는 것이 없다. */
+    /** 정기지출은 있지만 이번 달에 나가는 것이 없다. 모두 합계에서 뺐을 때도 그렇다. */
     NONE_THIS_MONTH,
     /** 이번 달 예정일이 모두 지났다. */
     ALL_PASSED,
@@ -51,7 +51,7 @@ class TodayBoard(book: LedgerView, today: LocalDate, linked: Set<String> = empty
         upcoming.isNotEmpty() -> Headline.NEXT
         nextReview != null -> Headline.REVIEW
         demo -> Headline.EXPLORE
-        schedule.active.isEmpty() -> Headline.REVIEWED
+        schedule.active.isEmpty() && book.records.isNotEmpty() -> Headline.REVIEWED
         schedule.billed.isEmpty() -> Headline.NONE_THIS_MONTH
         else -> Headline.ALL_PASSED
     }
@@ -70,9 +70,9 @@ fun LedgerView.bankToday(today: LocalDate): List<BankPlan> {
 /** 이레 안에 만기가 오는 자산. 가까운 날부터다. */
 fun LedgerView.maturing(today: Long) = holdings.filter { it.endsSoon(today) }.sortedBy { it.maturity }
 
-/** 알림 화면에 보여 줄 해지 기록. 알림을 켜 둔 기록만 보여 준다. [linked]는 [TodayBoard]와 같다. */
+/** 알림 화면에 보여 줄 해지 기록. 오늘 화면의 [TodayBoard.due]와 같은 기록이어야 두 화면이 다른 말을 하지 않는다. */
 fun LedgerView.recordsToReview(today: Long, linked: Set<String> = emptySet()): List<FollowUp> =
-    records.filter { it.remind && it.stage(today) == Stage.DUE || it.id in linked }.forReview(today)
+    records.filter { it.stage(today) == Stage.DUE || it.id in linked }.forReview(today)
 
 /** 종에 점을 찍을지. 알림을 켜 둔 기록 가운데 오늘 볼 것이 있을 때만이다. */
 fun LedgerView.hasReminder(today: LocalDate, demo: Boolean = false): Boolean {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- 체험판. 결제 알림 서비스는 그대로 두고, 본인 API 키로 실제 AI를 시험할 수 있게 인터넷 권한을 더합니다.
+         연결할 수 있는 곳은 network_security.xml의 두 곳뿐이고, 보내는 코드는 ownkey 폴더에만 있습니다. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="replace" />
+    <application
+        android:name=".ownkey.OwnKeyApplication"
+        android:networkSecurityConfig="@xml/network_security" />
+</manifest>

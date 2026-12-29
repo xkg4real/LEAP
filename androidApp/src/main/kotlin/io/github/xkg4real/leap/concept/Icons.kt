@@ -40,38 +40,65 @@ private val PayeeCategory.picture get() = when (this) {
     PayeeCategory.OTHER -> R.drawable.pay_other
 }
 
+/** 앱이 정한 종류와 메뉴의 그림. 앞의 일곱 이름은 공용 코어가 정해 두 앱이 함께 쓰므로 바꾸지 않는다. */
+private val kinds = mapOf(
+    "savings" to R.drawable.kind_savings,
+    "bank" to R.drawable.kind_bank,
+    "income" to R.drawable.kind_salary,
+    "receipt" to R.drawable.kind_expense,
+    "subs" to R.drawable.kind_subs,
+    "goal" to R.drawable.kind_goal,
+    "calendar" to R.drawable.kind_calendar,
+    "deposit" to R.drawable.kind_deposit,
+    "cma" to R.drawable.kind_cma,
+    "invest" to R.drawable.kind_invest,
+    "cash" to R.drawable.kind_cash,
+    "loan" to R.drawable.kind_loan,
+    "asset" to R.drawable.kind_asset,
+    "transfer" to R.drawable.kind_transfer,
+    "incoming" to R.drawable.kind_incoming,
+    "outgoing" to R.drawable.kind_outgoing,
+    "fixed" to R.drawable.kind_fixed,
+    "together" to R.drawable.kind_together,
+    "cap" to R.drawable.kind_cap,
+    "task" to R.drawable.kind_task,
+    "check" to R.drawable.kind_done,
+    "history" to R.drawable.kind_history,
+    "detect" to R.drawable.kind_detect,
+    "search" to R.drawable.kind_search,
+    "chat" to R.drawable.kind_chat,
+    "bell" to R.drawable.kind_bell,
+    "lock" to R.drawable.kind_lock,
+    "gift" to R.drawable.kind_gift,
+    "space" to R.drawable.kind_space,
+    "storage" to R.drawable.kind_storage,
+    "sample" to R.drawable.kind_sample,
+    "guide" to R.drawable.kind_guide,
+)
+
 /**
- * 결제처 앞에 놓는 그림. 이름은 공용 코어의 `payeeMark`가 고른다. 그림은 pictograms/build.py가 만들므로 직접 고치지 않는다.
+ * 목록 앞에 놓는 그림. 결제처의 이름은 공용 코어의 `payeeMark`가 고른다. 그림은 pictograms/build.py가 만들므로 직접 고치지 않는다.
  * 허락받지 않은 회사의 로고는 넣지 않는다. 근거는 docs/brand-services.md에 있다.
  */
-private val pictures = PayeeCategory.entries.associate { it.mark to it.picture } + ("brand-figma" to R.drawable.brand_figma)
+private val pictures = PayeeCategory.entries.associate { it.mark to it.picture } + kinds + ("brand-figma" to R.drawable.brand_figma)
 
-internal fun picture(name: String) = pictures[name]
+/** 모르는 이름에는 업종을 모르는 결제처와 같은 영수증 그림을 쓴다. */
+internal fun picture(name: String) = pictures[name] ?: R.drawable.pay_other
 
+/** 화면을 조작하는 자리에만 쓰는 선 아이콘. 목록 앞에는 [picture]의 그림을 쓴다. */
 internal fun glyph(name: String) = when (name) {
     "home" -> R.drawable.ic_home
-    "bank" -> R.drawable.ic_bank
-    "income" -> R.drawable.ic_salary
-    "savings" -> R.drawable.ic_savings
     "subs" -> R.drawable.ic_subs
-    "fixed" -> R.drawable.ic_fixed
-    "gift" -> R.drawable.ic_gift
+    "chat" -> R.drawable.ic_chat
+    "goal" -> R.drawable.ic_goal
     "more" -> R.drawable.ic_more
     "bell" -> R.drawable.ic_bell
     "next" -> R.drawable.ic_next
     "back" -> R.drawable.ic_back
     "down" -> R.drawable.ic_down
-    "external" -> R.drawable.ic_external
-    "check" -> R.drawable.ic_check
-    "calendar" -> R.drawable.ic_calendar
-    "shield" -> R.drawable.ic_shield
-    "history" -> R.drawable.ic_history
-    "eye" -> R.drawable.ic_eye
-    "folder" -> R.drawable.ic_folder
-    "help" -> R.drawable.ic_help
-    "chat" -> R.drawable.ic_chat
-    "goal" -> R.drawable.ic_goal
-    "receipt" -> R.drawable.ic_receipt
     "done" -> R.drawable.ic_done
+    "check" -> R.drawable.ic_check
+    "shield" -> R.drawable.ic_shield
+    "external" -> R.drawable.ic_external
     else -> R.drawable.ic_receipt
 }

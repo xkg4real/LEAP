@@ -24,8 +24,9 @@ class SpacesUiTest {
     @Before fun openDemoSpaces() {
         rule.tapTab("내 정보")
         tap("체험 시나리오")
+        tap("자동 탐지 후보")
         tap("선택한 상황 체험하기")
-        tap("다시 시작")
+        tap("둘러보기")
         rule.tapTab("공간")
         rule.onNodeWithText("나의 공간").assertIsDisplayed()
     }
@@ -88,6 +89,8 @@ class SpacesUiTest {
         rule.onNodeWithTag("assistant-input").performTextReplacement("")
         tap("되돌리기")
         rule.waitUntil(6_000) { state().bankPlans.none { it.label == "여행 적금" } }
+        awaitReply("여행 적금 기록을 뺐어요.")
+        rule.onNodeWithText("되돌리기").assertDoesNotExist()
     }
 
     private fun state() = rule.runOnIdle { ViewModelProvider(rule.activity)[ConceptModel::class.java].state }

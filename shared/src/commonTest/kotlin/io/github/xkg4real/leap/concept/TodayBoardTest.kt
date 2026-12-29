@@ -41,6 +41,10 @@ class TodayBoardTest {
         assertEquals(Headline.ALL_PASSED, board(ledger(emptyList(), expense("a", 5))).headline)
         assertEquals(Headline.NONE_THIS_MONTH, board(ledger(emptyList(), expense("a", 5).copy(every = 12, first = now + 40))).headline)
         assertEquals(Headline.REVIEWED, board(ledger(listOf(record.recordResult(Outcome.NO_CHARGE, now)))).headline)
+        // 합계에서 모두 뺐을 뿐 해지 기록은 없다. 하지 않은 확인을 마쳤다고 하지 않는다.
+        val gone = expense("a", 25).copy(excludedFrom = month)
+        assertEquals(Headline.NONE_THIS_MONTH, board(ledger(emptyList(), gone)).headline)
+        assertEquals(Headline.REVIEWED, board(ledger(listOf(record.recordResult(Outcome.NO_CHARGE, now)), gone)).headline)
         assertEquals(Headline.EXPLORE, TodayBoard(ledger(), today, demo = true).headline)
     }
 
@@ -69,8 +73,9 @@ class TodayBoardTest {
         val quiet = ledger(listOf(record.copy(remind = false)), expense("a", 20)).copy(bankPlans = listOf(plan), holdings = listOf(asset),
             tasks = listOf(CheckTask("t", "점검", now)))
         assertFalse(quiet.hasReminder(today))
-        assertEquals(emptyList(), quiet.recordsToReview(now))
-        // 화면에는 알림을 켜지 않은 오늘 일정도 보여 준다.
+        // 화면에는 알림을 켜지 않은 것도 오늘 화면과 똑같이 보여 준다. 한쪽에서만 '확인할 것이 없다'고 하지 않는다.
+        assertEquals(listOf("r"), quiet.recordsToReview(now).map { it.id })
+        assertEquals(board(quiet).due, quiet.recordsToReview(now))
         assertEquals(listOf("p") to listOf("h"), quiet.bankToday(today).map { it.id } to quiet.maturing(now).map { it.id })
         assertTrue(quiet.copy(records = listOf(record)).hasReminder(today))
         assertTrue(quiet.copy(bankPlans = listOf(plan.copy(remind = true))).hasReminder(today))

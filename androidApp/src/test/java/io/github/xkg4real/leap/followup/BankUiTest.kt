@@ -14,7 +14,12 @@ import io.github.xkg4real.leap.automation.PaymentIntake
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import io.github.xkg4real.leap.concept.ConceptModel
+import io.github.xkg4real.leap.concept.Navigation
+import io.github.xkg4real.leap.concept.answer
+import io.github.xkg4real.leap.concept.assertRow
 import io.github.xkg4real.leap.concept.bottomTab
+import io.github.xkg4real.leap.concept.fix
+import io.github.xkg4real.leap.concept.pickDay
 import io.github.xkg4real.leap.concept.tapTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,19 +90,22 @@ class BankUiTest {
 
     @Test fun monthlyComparisonUsesLocalPlansAndKeepsSecretsOutOfTheChat() {
         tap("정기지출 추가")
-        tap("항목 선택")
         tap("넷플릭스")
-        rule.onNodeWithTag("expenseAmount").performTextInput("13500")
-        rule.onNodeWithTag("expenseDay").performTextInput("15")
+        rule.answer("expenseAmount", "13500")
+        tap("매월")
+        rule.pickDay(15)
+        tap("건너뛰기")
         tap("지출 저장")
         await(hasText("이번 달 정기지출"))
         openBank()
         tapInFeed(hasText("일정 추가") and hasClickAction())
-        rule.onNodeWithTag("bankAmount").performTextInput("3000000")
-        rule.onNodeWithTag("bankDay").performTextInput("25")
+        tap("월급")
+        rule.answer("bankAmount", "3000000")
+        rule.pickDay(25)
         rule.onNodeWithTag("bankLabel").performTextReplacement("123-456-789")
-        rule.onNodeWithText("일정 저장").assertIsNotEnabled()
-        rule.onNodeWithTag("bankLabel").performTextReplacement("매월 급여")
+        rule.onNodeWithText("다음").assertIsNotEnabled()
+        rule.answer("bankLabel", "매월 급여")
+        tap("건너뛰기")
         tap("일정 저장")
         await(hasTestTag("bank-feed"))
         val before = ledger()
@@ -122,27 +130,32 @@ class BankUiTest {
     @Test fun anUnsubmittedPlanSurvivesRecreationButNeverEntersTheLedger() {
         openBank()
         tapInFeed(hasText("일정 추가") and hasClickAction())
+        tap("월급")
+        rule.answer("bankAmount", "3141592")
+        rule.pickDay(28)
         rule.onNodeWithTag("bankLabel").performTextReplacement("연습용 월급")
-        rule.onNodeWithTag("bankAmount").performTextReplacement("3141592")
-        rule.onNodeWithTag("bankDay").performTextReplacement("28")
         rule.activityRule.scenario.recreate()
-        await(hasTestTag("bankAmount"))
+        // 적던 질문에서 이어지고, 앞의 답도 그대로다.
+        await(hasTestTag("bankLabel"))
         rule.onNodeWithTag("bankLabel").assertTextContains("연습용 월급")
-        rule.onNodeWithTag("bankAmount").assertTextContains("3141592")
-        rule.onNodeWithTag("bankDay").assertTextContains("28")
+        rule.assertRow("금액", "3,141,592원")
+        rule.assertRow("날짜", "매월 28일")
         assertTrue(ledger().bankPlans.isEmpty())
-        rule.onNodeWithContentDescription("뒤로").performClick()
+        rule.runOnIdle { ViewModelProvider(rule.activity)[Navigation::class.java].pop() }
         tapInFeed(hasText("일정 추가") and hasClickAction())
-        rule.onNodeWithText("3141592", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("3,141,592", substring = true).assertDoesNotExist()
+        tap("월급")
+        rule.onNodeWithTag("bankAmount").assert(hasText(""))
     }
 
     @Test fun manualSavingsPlanCanBeCheckedEditedAndDeletedWithoutEnablingDetection() {
         openBank()
         tapInFeed(hasText("일정 추가") and hasClickAction())
         tap("적금")
-        rule.onNodeWithTag("bankLabel").performTextReplacement("여행 적금")
-        rule.onNodeWithTag("bankAmount").performTextReplacement("500000")
-        rule.onNodeWithTag("bankDay").performTextReplacement("31")
+        rule.answer("bankAmount", "500000")
+        rule.pickDay(31)
+        rule.answer("bankLabel", "여행 적금")
+        tap("건너뛰기")
         tap("일정 저장")
         await(hasTestTag("bank-feed"))
         rule.onNodeWithTag("bank-feed").performScrollToNode(hasText("일정 추가") and hasClickAction())
@@ -158,8 +171,8 @@ class BankUiTest {
 
         val row = hasTestTag("bank-plan-${original.id}")
         tapInFeed(row)
-        rule.onNodeWithTag("bankLabel").assertTextContains("여행 적금")
-        rule.onNodeWithTag("bankAmount").performTextReplacement("600000")
+        rule.assertRow("이름", "여행 적금")
+        rule.fix("금액", "bankAmount", "600000")
         tap("이번 달 확인 완료")
         tap("수정 저장")
         await(hasTestTag("bank-feed"))
@@ -171,7 +184,7 @@ class BankUiTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             openBank()
             tapInFeed(row)
-            rule.onNodeWithTag("bankAmount").assertTextContains("600000")
+            rule.assertRow("금액", "600,000원")
             rule.onNode(hasText("이번 달 확인 완료") and isToggleable()).assertIsOn()
             tap("일정 삭제")
             tap("삭제")
@@ -200,7 +213,7 @@ class BankUiTest {
         rule.runOnIdle { assertTrue(event in model.journal.bankEvents) }
         tapInFeed(hasText("입출금 내역") and hasClickAction())
         tapInFeed(hasText("일정 등록") and hasClickAction())
-        rule.onNodeWithTag("bankAmount").assertTextContains("3215000")
+        rule.assertRow("금액", "3,215,000원")
         assertTrue(ledger().bankPlans.isEmpty())
         tap("일정 저장")
         await(hasTestTag("bank-feed"))
@@ -219,8 +232,8 @@ class BankUiTest {
         tapInFeed(hasText("예시 입출금 보기") and hasClickAction())
         tapInFeed(hasText("반복 후보 3건만 보기") and hasClickAction())
         rule.onAllNodes(hasText("일정 등록") and hasClickAction()).onFirst().performClick()
-        await(hasTestTag("bankAmount"))
-        rule.onNodeWithTag("bankAmount").assertTextContains("300000")
+        await(hasText("일정 저장"))
+        rule.assertRow("금액", "300,000원")
         tap("일정 저장")
         tapInFeed(hasText("입출금 내역") and hasClickAction())
         val all = hasText("전체 알림 보기") and hasClickAction()
@@ -242,7 +255,7 @@ class BankUiTest {
         tap("KB스타뱅킹")
         await(bank and isOn())
         assertFalse(journal().enabled)
-        tap("자동 감지")
+        tap("자동 감지 켜기")
         await(hasText("입출금 알림을\n읽어도 될까요?"))
         assertFalse(journal().enabled)
         tap("동의하고 계속")

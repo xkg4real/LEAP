@@ -33,9 +33,9 @@ class PlanningUiTest {
         tap("체험 시나리오")
         tap("가족 여행 자금 계획")
         tap("선택한 상황 체험하기")
-        tap("다시 시작")
+        tap("둘러보기")
         tap("제안 관리")
-        rule.onNodeWithContentDescription("이번 달 자금 계획 오늘은 숨기기").performClick()
+        rule.onNodeWithContentDescription("이번 달 자금 계획 오늘은 숨기기").performScrollTo().performClick()
         rule.onNodeWithText("계획 보기").assertDoesNotExist()
         tap("오늘 숨긴 제안 다시 보기")
         tap("닫기")
@@ -62,13 +62,13 @@ class PlanningUiTest {
         }
         rule.onNodeWithContentDescription("뒤로").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("이어서 묻기", substring = true).assertExists()
+        rule.onNodeWithTag("follow-ups").assertIsDisplayed()
         // 목록에 다녀와도 대화는 그대로 이어진다.
         rule.onNodeWithText("2,104,000원").assertExists()
         tap("어떻게 계산했어?")
         rule.waitUntil(10_000) { rule.onAllNodesWithText("2,104,000원").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("대화 지우기").performClick()
-        rule.onNodeWithText("이어서 묻기", substring = true).assertDoesNotExist()
+        rule.onNodeWithTag("follow-ups").assertDoesNotExist()
         rule.tapTab("공간")
         tap("가족 여행")
         rule.onNodeWithText("목표 점검").assertExists()

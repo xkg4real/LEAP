@@ -38,14 +38,15 @@ class ConversationTest {
         assertTrue(start.reply.title.contains("13,500원"))
         val yearly = engine.respond("그럼 그거 1년이면?", start.topic)
         assertTrue(yearly.reply.title.contains("162,000원"))
-        assertEquals(start.topic, yearly.topic)
+        // 물은 항목은 그대로이고, 1년 금액을 물었다는 것도 이어 간다.
+        assertEquals(start.topic, (yearly.topic as Topic.Kept).topic)
         val savings = engine.respond("해지하면 얼마나 아껴?", yearly.topic)
         assertEquals(AssistantLink.Guide("netflix"), savings.reply.link)
         val date = engine.respond("결제일은 언제야?", savings.topic)
         assertTrue(date.reply.detail.contains("23일"))
         assertFalse(date.reply.detail.contains("25일"))
         val changed = engine.respond("그럼 클로드는 얼마야?", date.topic)
-        assertEquals(Topic.Service("claude"), changed.topic)
+        assertEquals(Topic.Service("claude"), (changed.topic as Topic.Kept).topic)
         assertTrue(engine.respond("1년에 얼마야?", changed.topic).reply.title.contains("108,000원"))
     }
 
@@ -54,7 +55,11 @@ class ConversationTest {
         val all = engine.respond(YEAR_QUESTION, previous)
         assertEquals(Topic.Fees, all.topic)
         assertTrue(all.reply.title.contains("270,000원"))
-        for (raw in listOf("이체해 줘", "그럼 OTP 1234", "지난달 얼마였어?",
+        // 항목을 말하지 않은 지난달은 쓴 돈 전체다. 앞에서 물은 넷플릭스로 답하지 않는다.
+        val last = engine.respond("지난달 얼마였어?", previous)
+        assertEquals(About.Spent, (last.topic as Topic.Looked).focus.about)
+        assertFalse((last.reply.title + last.reply.detail).contains("13,500"))
+        for (raw in listOf("이체해 줘", "그럼 OTP 1234",
             "그거 1년이면?".padEnd(IntentModel.MAX_LENGTH + 1))) {
             val result = engine.respond(raw, previous)
             assertNull(result.topic, raw)
@@ -135,7 +140,7 @@ class ConversationTest {
         for (service in subscriptionServices) {
             val engine = Assistant(emptyList(), today, listOf(SampleCharge(service.id, service.name, 9_900, 25, false, 9_900)), demo = false)
             val first = engine.respond("${service.name} 얼마야?", null)
-            assertEquals("12월 구독료 예정 9,900원", first.reply.title, service.name)
+            assertEquals("12월 ${service.name} 구독료 예정 9,900원", first.reply.title, service.name)
             assertEquals(Topic.Service(service.id), first.topic, service.name)
             assertTrue(engine.respond("결제일은 언제야?", first.topic).reply.title.startsWith("12월 남은 결제 예정"), service.name)
             assertTrue(engine.respond("1년이면 얼마야?", first.topic).reply.title.contains("118,800원"), service.name)

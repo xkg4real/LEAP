@@ -55,7 +55,7 @@ private fun allocationReply(charges: List<SampleCharge>, plans: List<BankPlan>):
         "매월 받을 월급을 등록하면 이번 달 자금 계획을 계산할 수 있어요.", AssistantLink.BankPlans)
     val plan = monthlyPlan(charges, plans) ?: return Reply("정기지출을 먼저 등록해 주세요",
         "구독료나 고정비를 등록하면 월급에서 남는 금액을 계산할 수 있어요." + charges.foreignNote(), AssistantLink.Monthly)
-    return Reply("이번 달 등록된 자금 계획",
+    return Reply(if (plan.unallocated < 0) "등록한 지출과 저축이 월급보다 ${won(-plan.unallocated)} 많아요" else "이번 달 월급에서 다 빼면 ${won(plan.unallocated)} 남아요",
         "월급에서 등록한 정기지출과 적금·CMA 일정을 뺐어요. 생활비·변동지출과 기타 이체는 반영하지 않아 실제 잔액이나 저축 가능액과 달라요." + charges.foreignNote(),
         AssistantLink.Monthly, plan = plan)
 }
@@ -222,7 +222,23 @@ private fun List<SampleCharge>.named(text: String, asks: (String) -> Boolean): N
 private fun List<SampleCharge>.yearly() = sumByCurrency({ it.currency }, { it.yearly })
 
 // Only won amounts enter arithmetic with a salary. State what was left out instead of converting it.
-private fun List<SampleCharge>.monthly() = filter { it.billed && it.currency == Currency.KRW }.sumOf { it.amount }
+private val shareAsked = "(몇\\s*(프로|퍼센트|%)|비율|비중|대비)".let { Regex("(월급|급여|봉급)(?![일날]).*$it|$it.*(월급|급여|봉급)(?![일날])") }
+
+/** "월급에서 구독이 몇 퍼센트야". 직접 적은 월급과 이번 달 예정 금액을 견준다. */
+internal fun Assistant.payShare(said: String): ConversationReply? {
+    if (!shareAsked.containsMatchIn(said) || Regex("썼|쓴|남|여유|올랐|오른|인상").containsMatchIn(said)) return null
+    val plan = monthlyPlan(samples.orEmpty(), plans) ?: return ruled(SHARE)
+    val whole = listOf("구독", "고정비").filter { it in said }.map { group(it) }
+    val about = whole.ifEmpty { subject(plainly(said), null).orEmpty().filterIsInstance<About.Charges>().filter { it.ids.isNotEmpty() && it.title != "정기지출" } }
+    val (name, part) = when {
+        about.isNotEmpty() -> about.joinToString("+") { it.title } to charges(about.flatMap { it.ids }.distinct()).monthly()
+        Regex("적금|저축").containsMatchIn(said) -> "적금" to (plan.savings ?: return null)
+        else -> return ruled(SHARE)
+    }
+    return ConversationReply(Reply("$name${topicMark(name)} 월급의 ${percentOf(part, plan.salary)}%예요", "월급 ${won(plan.salary)} 가운데 ${won(part)}이에요.\n직접 적은 이번 달 예정 금액 기준이에요.", AssistantLink.Monthly), null)
+}
+private const val SHARE = "월급 대비 정기지출 비율 알려줘"
+internal fun List<SampleCharge>.monthly() = filter { it.billed && it.currency == Currency.KRW }.sumOf { it.amount }
 internal fun List<SampleCharge>.foreignNote(): String {
     val foreign = filter { it.billed && it.currency != Currency.KRW }.sums()
     return if (foreign.isEmpty()) "" else "\n외화 ${foreign.text()}는 환산하지 않아 계산에서 뺐어요."

@@ -43,7 +43,15 @@ class CycleAnswersTest {
         assertTrue(ask("스포티파이 구독료 얼마야?").detail.contains("무료 체험 중 · 2027년 1월 3일부터 월 10,900원"))
         assertTrue(ask("웨이브 구독료 얼마야?").detail.contains("다른 요금에 포함돼 따로 내지 않아요"))
         assertTrue(ask("보험료 얼마야?").detail.contains("3개월에 120,000원 · 다음 결제 2027년 2월 10일"))
-        assertEquals("12월 구독료 예정 13,500원", ask("넷플릭스 구독료 얼마야?").title)
+        assertEquals("12월 넷플릭스 구독료 예정 13,500원", ask("넷플릭스 구독료 얼마야?").title)
+    }
+
+    @Test fun aCountSaysHowManyArePaidSeparately() {
+        // 구독 개수 목표는 따로 내는 넷만 센다. 같은 화면을 본 사람이 두 숫자를 맞춰 볼 수 있어야 한다.
+        val count = ask("구독 몇 개야?")
+        assertEquals("구독은 5개예요", count.title)
+        assertTrue(count.detail.contains("따로 내는 것은 4개예요."), count.detail)
+        assertFalse(ask("구독 몇 개야?", listOf(netflix)).detail.contains("따로 내는 것은"))
     }
 
     @Test fun yearlyCostUsesEachCycle() {

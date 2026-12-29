@@ -208,6 +208,7 @@ internal class Navigation : ViewModel() {
     fun restart() {
         select(Page.HOME)
         assistant.clear()
+        browsed = null
         epoch++
     }
 }

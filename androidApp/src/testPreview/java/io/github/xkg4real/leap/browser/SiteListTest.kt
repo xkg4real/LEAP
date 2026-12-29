@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.browser
 
 import android.app.Application
+import io.github.xkg4real.leap.browse.CancelSite
 import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.outside.SiteRule
@@ -63,6 +64,17 @@ class SiteListTest {
         assertEquals("laftel.net", typed("www.laftel.net")?.domain)
         for (host in listOf("both.com", "stop.kr", "unknown.com", "co.kr", "netflix.com")) assertNull(host, typed(host))
         for (channel in BillingChannel.entries - BillingChannel.WEB) assertNull("$channel", typed("moon.co.kr", channel))
+    }
+
+    /** 확인한 순서는 그 구독의 것이다. 같은 사이트에서 파는 다른 구독에 주면 엉뚱한 것을 해지한다. */
+    @Test fun aCheckedOrderIsGivenOnlyToItsOwnSubscription() {
+        val list = SiteList(ByteArray(0), ByteArray(0))
+        fun typed(name: String, host: String) = list.site(offer(name, null).copy(site = host))!!
+        assertEquals(CancelSite("github.com", "https://github.com/"), typed("GitHub Pro", "github.com"))
+        assertEquals(CancelSite("github.com", "https://www.github.com/"), typed("GitHub Pro", "www.github.com"))
+        assertEquals(CancelSite("account.microsoft.com", "https://account.microsoft.com/"), typed("Xbox Game Pass", "account.microsoft.com"))
+        assertEquals(list.site(offer("GitHub Copilot", null)), typed("회사 GitHub Copilot", "github.com"))
+        assertEquals(CancelSite("laftel.net", "https://laftel.net/"), typed("GitHub Copilot", "laftel.net"))
     }
 
     /** 앱에 든 목록이 조사 결과와 같은 형식인지. 이름은 앱에 담지 않으므로 이름난 몇 곳만 본다. */

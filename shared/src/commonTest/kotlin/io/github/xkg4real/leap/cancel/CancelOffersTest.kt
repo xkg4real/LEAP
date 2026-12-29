@@ -169,6 +169,13 @@ class CancelOffersTest {
             assertFalse(told.copy(channel = channel).lacksSite, "$channel")
             assertFalse((cancelWay(told.copy(channel = channel)) as? CancelWay.Open)?.url == "https://example.com/", "$channel")
         }
+        // 카탈로그에 있어도 해지 화면을 모르면 적은 사이트를 연다. 결제처를 바꾸면 그 결제처의 길로 간다.
+        val naver = CancelOffer("네이버플러스 멤버십", "naverplus", null, BillingChannel.WEB, emptyList(), null)
+        assertTrue(naver.lacksSite)
+        assertEquals("https://naver.com/", (cancelWay(naver.copy(site = "naver.com")) as CancelWay.Open).url)
+        assertTrue(naver.copy(site = "naver.com").lacksSite, "사이트를 바꿀 수 있다")
+        for (channel in listOf(BillingChannel.GOOGLE_PLAY, BillingChannel.APPLE, BillingChannel.UNKNOWN))
+            assertEquals(cancelWay(naver.copy(channel = channel)), cancelWay(naver.copy(channel = channel, site = "naver.com")), "$channel")
         // 앱이 아는 곳은 사용자가 적은 주소보다 확인한 주소를 연다.
         assertFalse(CancelOffer("넷플릭스", "netflix", null, BillingChannel.WEB, emptyList(), null).lacksSite)
     }

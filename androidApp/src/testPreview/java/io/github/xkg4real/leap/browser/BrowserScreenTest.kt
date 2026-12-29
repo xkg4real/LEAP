@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -35,6 +38,7 @@ import io.github.xkg4real.leap.concept.DisplayMode
 import io.github.xkg4real.leap.followup.TestKeys
 import io.github.xkg4real.leap.outside.SiteRule
 import io.github.xkg4real.leap.ownkey.*
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -298,6 +302,78 @@ class BrowserScreenTest {
         open = false
         rule.waitForIdle()
         assertEquals("끝은 한 번만 알린다", 1, ends.size)
+    }
+
+    /** 닫을지 묻는 동안 비서가 해지까지 가지 않고, 그사이 나온 결과는 버리지 않는다. */
+    @Test fun askingToCloseHoldsTheSecretaryAndKeepsAnEndingThatCame() {
+        connect()
+        lateinit var turn: () -> Turn
+        val read = CompletableDeferred<Unit>()
+        val done = BrowseEnd.Cancelled("해지가 완료되었어요", null)
+        app.errand = { _, _, desk, _, _ -> turn = { desk.turn.value }; read.await(); done }
+        show()
+        assertEquals(Turn.Agent, turn())
+        rule.onNodeWithContentDescription("브라우저 닫기").performClick()
+        rule.waitForIdle()
+        assertEquals(BrowserDesk.TAKEN, turn())
+        tap("계속 보기")
+        tap("이어서 맡기기")
+        assertEquals(Turn.Agent, turn())
+        rule.onNodeWithContentDescription("브라우저 닫기").performClick()
+        read.complete(Unit)
+        until { turn() is Turn.Over }
+        rule.onNode(hasText("닫기") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf<BrowseEnd>(done), ends)
+    }
+
+    /** 어떻게 끝났는지를 제목과 위의 상태 줄이 같게 말한다. */
+    @Test fun eachEndingHasItsOwnWords() {
+        connect()
+        fun ended(end: BrowseEnd, state: String, title: String, body: String, button: String) {
+            waitsFor { end }
+            open = true
+            show()
+            for (text in listOf(state, title, body)) rule.onNodeWithText(text).assertIsDisplayed()
+            tap(button)
+            assertEquals(end, ends.last())
+            open = false
+            rule.waitForIdle()
+        }
+        ended(BrowseEnd.Cancelled("해지가 완료되었어요", null), "비서가 할 일을 마쳤어요", "해지됐다는 글을 확인했어요", "아래 글과 화면이 맞는지 봐 주세요.", "확인")
+        for (reason in listOf("15분 안에 해지까지 가지 못했어요", "15분 안에 해지까지 가지 못했어요."))
+            ended(BrowseEnd.Stopped(reason), "비서가 멈췄어요", "여기부터는 직접 해 주세요", "15분 안에 해지까지 가지 못했어요. 화면은 그대로 두었어요.", "마치고 닫기")
+        ended(BrowseEnd.Declined, "비서가 멈췄어요", "해지하지 않기로 했어요", "화면은 그대로 두었어요.", "확인")
+    }
+
+    /** 뒤의 입력란이 글자판을 쥐고 있으면 멈추기와 직접 하기가 나오지 않는다. */
+    @Test fun openingTakesTheKeyboardFromTheScreenBehind() {
+        connect()
+        waitsFor { awaitCancellation() }
+        var typing = false
+        open = false
+        rule.runOnUiThread { rule.activity.setContent { ConceptTheme(DisplayMode.GLASS) {
+            BasicTextField("", {}, Modifier.testTag("behind").onFocusChanged { typing = it.isFocused })
+            if (open) app.BrowserScreen(offer(), laftel) { ends += it }
+        } } }
+        rule.onNodeWithTag("behind").performClick()
+        rule.waitForIdle()
+        assertTrue(typing)
+        open = true
+        rule.waitForIdle()
+        assertFalse(typing)
+        rule.onNodeWithText("멈추기").assertIsDisplayed()
+    }
+
+    /** 사이트의 긴 글이 잘리면 뒤에 적힌 환불 안내를 못 보고 확인을 누른다. */
+    @Test @Config(fontScale = 2f, qualifiers = "ko-rKR-w780dp-h360dp-land-xhdpi") fun aLongQuestionFromTheSiteCanBeReadToTheEnd() {
+        connect()
+        val text = "해지하면 쿠폰이 사라져요. ".repeat(18) + "환불되지 않습니다."
+        app.errand = { _, _, desk, _, _ -> desk.raise(Question("사이트가 물어요", text, "확인", "취소") {}); awaitCancellation() }
+        show()
+        val scroll = rule.onNodeWithText(text).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertTrue(scroll.maxValue() > 0)
+        for (button in listOf("확인", "취소")) rule.onNode(hasText(button) and hasClickAction()).assertIsDisplayed()
     }
 
     /** 부르는 쪽이 화면을 그냥 걷어도 흔적은 남지 않는다. */

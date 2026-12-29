@@ -121,7 +121,9 @@ fun cancelWay(offer: CancelOffer): CancelWay {
     val place = if (offer.serviceId == null) cancelPlace(offer.name) else null
     val route = offer.route ?: if (offer.channel == BillingChannel.GOOGLE_PLAY || offer.channel == BillingChannel.APPLE) storeRoute(offer.channel, offer.name) else null
     return when {
-        route != null -> route.url?.let { CancelWay.Open(it, route.linkLabel, route.steps) } ?: CancelWay.Guide(cancelRequest(offer), route.steps)
+        route?.url != null -> CancelWay.Open(route.url, route.linkLabel, route.steps)
+        // 앱이 화면을 모르면 사용자가 적은 사이트를 연다. 결제처를 바꿔도 적은 사이트는 남아 있다.
+        route != null && (offer.channel != BillingChannel.WEB || offer.site == null) -> CancelWay.Guide(cancelRequest(offer), route.steps)
         offer.channel == BillingChannel.PARTNER -> CancelWay.Guide(cancelRequest(offer), carrierSteps(offer.name))
         offer.channel != BillingChannel.WEB -> CancelWay.Guide(cancelRequest(offer), listOf(
             "영수증이나 카드 명세서에서 실제로 청구한 곳을 찾으세요.",

@@ -64,8 +64,9 @@ class MainActivity : ComponentActivity() {
                         delay(60_000)
                     }
                 }
-                LaunchedEffect(navigation.pendingReminder, model.state.demo, model.loading, model.saving, model.loadFailed) {
-                    if (!model.loading && !model.saving && !model.loadFailed) {
+                LaunchedEffect(navigation.pendingReminder, navigation.browsing, model.state.demo, model.loading, model.saving, model.loadFailed) {
+                    // 브라우저 뒤의 대화를 옮기면 해지 카드가 결과를 읽지 못한다. 닫은 뒤에 연다.
+                    if (navigation.browsing == null && !model.loading && !model.saving && !model.loadFailed) {
                         navigation.openReminder(model)
                     }
                 }

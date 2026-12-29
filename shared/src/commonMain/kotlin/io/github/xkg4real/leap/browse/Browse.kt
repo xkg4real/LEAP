@@ -61,6 +61,8 @@ sealed interface BrowseEnd {
     data class Cancelled(val seen: String, val until: LocalDate?) : BrowseEnd
     /** 이미 해지돼 있었다. */
     data class Already(val seen: String, val until: LocalDate?) : BrowseEnd
+    /** 해지 단추를 누르기 전에 물었더니 누르지 않기로 했다. */
+    data object Declined : BrowseEnd
     /** 끝까지 가지 못했다. 화면을 그대로 두고 사용자가 이어서 할 수 있게 한다. */
     data class Stopped(val reason: String) : BrowseEnd
 }

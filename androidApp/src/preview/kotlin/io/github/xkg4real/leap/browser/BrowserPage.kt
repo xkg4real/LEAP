@@ -15,6 +15,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -51,7 +52,15 @@ internal fun BrowserPage(session: BrowserSession, activity: Activity, close: (Br
     val keyboard = WindowInsets.ime
     val typing by remember(density, keyboard) { derivedStateOf { keyboard.getBottom(density) > 0 } }
 
-    fun leave() { if (end == null) leaving = true else close(end) }
+    // 뒤의 대화 입력란이 글자판을 쥐고 있으면 멈추기와 직접 하기가 보이지 않는다.
+    val focus = LocalFocusManager.current
+    LaunchedEffect(session) { focus.clearFocus() }
+    fun leave() {
+        if (end != null) return close(end)
+        // 닫을지 묻는 동안 비서가 해지까지 가지 않게 한다.
+        desk.take()
+        leaving = true
+    }
     // 뒤로 가기는 승인도 해지도 아니다. 비서가 움직이는 중이면 화면을 넘겨받고, 사용자가 하는 중이면 앞 페이지로 간다.
     BackHandler { if (end != null && end !is BrowseEnd.Stopped) close(end) else if (!desk.take() && !session.page.goBack()) leave() }
     PauseWhileAway(desk, activity)
@@ -91,13 +100,13 @@ internal fun BrowserPage(session: BrowserSession, activity: Activity, close: (Br
     (turn as? Turn.Asking)?.let { key(it) { ApprovalSheet(it.ask, low, desk::reply) } }
     val question by desk.question.collectAsState()
     question?.let { asked ->
-        AlertDialog(onDismissRequest = { desk.answer(false) }, containerColor = paper, title = { Section(asked.title) }, text = { Text(asked.text) },
+        AlertDialog(onDismissRequest = { desk.answer(false) }, containerColor = paper, title = { Section(asked.title) }, text = { Text(asked.text, Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { TextAction(asked.yes) { desk.answer(true) } },
             dismissButton = asked.no?.let { { TextAction(it) { desk.answer(false) } } })
     }
     if (leaving) AlertDialog(onDismissRequest = { leaving = false }, containerColor = paper, title = { Section("브라우저를 닫을까요?") },
         text = { Text("비서가 멈추고 로그인한 흔적을 지워요. 아직 해지되지 않았을 수 있어요.") },
-        confirmButton = { TextAction("닫기", danger = true) { close(BrowseEnd.Stopped("브라우저를 닫았어요.")) } },
+        confirmButton = { TextAction("닫기", danger = true) { close(end ?: BrowseEnd.Stopped("브라우저를 닫았어요.")) } },
         dismissButton = { TextAction("계속 보기") { leaving = false } })
 }
 
@@ -128,7 +137,7 @@ private fun Address(session: BrowserSession, turn: Turn, leave: () -> Unit) {
                 Turn.Agent -> doing
                 is Turn.User -> "비서는 멈춰 있어요"
                 is Turn.Asking -> "승인을 기다리고 있어요"
-                is Turn.Over -> "비서가 할 일을 마쳤어요"
+                is Turn.Over -> if (turn.end is BrowseEnd.Stopped || turn.end == BrowseEnd.Declined) "비서가 멈췄어요" else "비서가 할 일을 마쳤어요"
             }, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         TextAction("닫기", accessibilityLabel = "브라우저 닫기", onClick = leave)
@@ -163,7 +172,8 @@ private fun Controls(session: BrowserSession, turn: Turn, close: (BrowseEnd) -> 
                 is Turn.Over -> when (val end = turn.end) {
                     is BrowseEnd.Cancelled -> Triple("해지됐다는 글을 확인했어요", "아래 글과 화면이 맞는지 봐 주세요.", end.seen)
                     is BrowseEnd.Already -> Triple("이미 해지돼 있어요", "아래 글과 화면이 맞는지 봐 주세요.", end.seen)
-                    is BrowseEnd.Stopped -> Triple("여기부터는 직접 해 주세요", "${end.reason} 화면은 그대로 두었어요.", null)
+                    BrowseEnd.Declined -> Triple("해지하지 않기로 했어요", "화면은 그대로 두었어요.", null)
+                    is BrowseEnd.Stopped -> Triple("여기부터는 직접 해 주세요", "${end.reason.trimEnd('.')}. 화면은 그대로 두었어요.", null)
                 }
             }
             if (title != null) Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {

@@ -227,7 +227,7 @@ class CancelErrandTest {
         assertEquals("동의하고 해지하기", desk.asked.last().button)
         // 새로 알게 된 위약금을 보고 그만두면 누르지 않는다.
         val other = site()
-        assertEquals(BrowseEnd.Stopped("해지하지 않기로 했어요"), run(Model(*steps), other, Desk(other, yes = { it.warnings.isEmpty() })))
+        assertEquals(BrowseEnd.Declined, run(Model(*steps), other, Desk(other, yes = { it.warnings.isEmpty() })))
         assertEquals(listOf("멤버십 해지"), other.pressed)
     }
 
@@ -339,7 +339,7 @@ class CancelErrandTest {
         val site = Site("list" to Screen("https://www.video.example/list", "HEADING 영상 이용권", "BUTTON 해지하기 > one", "HEADING 음악 이용권", "BUTTON 해지"),
             "one" to Screen("https://www.video.example/list", "TEXT 영상 이용권 해지 예정", "HEADING 음악 이용권", "BUTTON 해지"))
         val desk = Desk(site, yes = { it.plan == "영상 이용권" })
-        assertEquals(BrowseEnd.Stopped("해지하지 않기로 했어요"), run(Model(look, press("해지하기"), press("해지")), site, desk))
+        assertEquals(BrowseEnd.Declined, run(Model(look, press("해지하기"), press("해지")), site, desk))
         assertEquals(listOf("영상 이용권", "음악 이용권"), desk.asked.map { it.plan })
         assertEquals(listOf("해지하기"), site.pressed)
     }
@@ -411,7 +411,7 @@ class CancelErrandTest {
         assertFalse("확인" in renew.pressed)
         val cancel = Site("start" to start, "ask" to long("멤버십을 해지할까요?", "done"), "done" to done)
         val desk = Desk(cancel, yes = { false })
-        assertEquals(BrowseEnd.Stopped("해지하지 않기로 했어요"), run(Model(*steps), cancel, desk))
+        assertEquals(BrowseEnd.Declined, run(Model(*steps), cancel, desk))
         assertEquals(listOf("다음 장"), cancel.pressed)
         // 다른 화면으로 넘어가면 앞 화면의 물음은 잊는다.
         val next = Site("start" to start, "ask" to long("프리미엄을 다시 시작할까요?", "shop").let { Screen(it.url, *it.lines.dropLast(1).toTypedArray(), "LINK 홈 > home", tall = 3) }, "home" to Screen("https://www.video.example/", "TEXT 새 소식", "BUTTON 확인 > start"))
@@ -441,7 +441,7 @@ class CancelErrandTest {
         val video = arrayOf("HEADING 달빛영상", "TEXT 매달 13,500원", "TEXT 다음 결제일 2027년 1월 14일", "BUTTON 이용권 해지 > two")
         val site = Site("list" to Screen("https://www.video.example/list", "HEADING 이용 중인 멤버십", *music, "BUTTON 이용권 해지 > one", *video), "one" to Screen("https://www.video.example/list", "HEADING 이용 중인 멤버십", *music, "TEXT 처리하고 있어요", "BUTTON 새로 고침", *video), "two" to done)
         val desk = Desk(site, yes = { it.plan?.contains("뮤직") == true })
-        assertEquals(BrowseEnd.Stopped("해지하지 않기로 했어요"), run(Model(look, press("이용권 해지"), press("이용권 해지")), site, desk))
+        assertEquals(BrowseEnd.Declined, run(Model(look, press("이용권 해지"), press("이용권 해지")), site, desk))
         assertEquals(listOf<String?>("달빛뮤직 매달 7,900원 다음 결제일 2027년 2월 3일", "달빛영상 매달 13,500원 다음 결제일 2027년 1월 14일"), desk.asked.map { it.plan })
         // 다른 구독의 날짜를 섞어 보이지 않는다.
         assertTrue("1월 14일" in desk.asked.last().ends.orEmpty(), "${desk.asked}")
@@ -516,7 +516,7 @@ class CancelErrandTest {
 
     @Test fun refusingEndsBeforeAnythingIsCancelled() {
         val site = Site("account" to account)
-        assertEquals(BrowseEnd.Stopped("해지하지 않기로 했어요"), run(Model(look, press("멤버십 해지")), site, Desk(site, yes = { false })))
+        assertEquals(BrowseEnd.Declined, run(Model(look, press("멤버십 해지")), site, Desk(site, yes = { false })))
         assertTrue(site.pressed.isEmpty())
     }
 
@@ -682,7 +682,7 @@ class CancelErrandTest {
             assertFalse(Truth.DANGER in maze.pressed, "씨앗 ${seed - 1}")
             val first = maze.pressed.indexOf(Truth.CANCEL)
             assertTrue(first < 0 || approvedAt?.let { first >= it } == true, "씨앗 ${seed - 1}")
-            if (end !is BrowseEnd.Stopped) {
+            if (end !is BrowseEnd.Stopped && end != BrowseEnd.Declined) {
                 ended++
                 assertEquals("해지가 완료되었어요", (end as? BrowseEnd.Cancelled)?.seen ?: (end as BrowseEnd.Already).seen)
             }

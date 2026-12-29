@@ -36,16 +36,20 @@ internal class SiteList(private val allowed: ByteArray, private val banned: Byte
     /** 서비스에 직접 결제한 구독만이다. 스토어나 제휴사로 결제했으면 웹에서 해지해도 결제가 이어진다. */
     fun site(offer: CancelOffer): CancelSite? {
         if (offer.channel != BillingChannel.WEB) return null
-        offer.site?.let { return typed(it) }
         val name = offer.name.lowercase().replace(" ", "")
         val github = listOf("github", "깃허브", "깃헙").any(name::contains) && listOf("copilot", "코파일럿").any(name::contains)
-        return checked[offer.serviceId ?: if (github) "copilot" else return null]
+        val known = checked[offer.serviceId ?: "copilot".takeIf { github }]
+        return typed(offer.site ?: return known, known)
     }
 
-    /** 앱이 모르는 구독의 사이트. 로그인하는 주소가 따로 있을 수 있어 목록에 있는 도메인 전체를 비서의 범위로 둔다. */
-    private fun typed(host: String): CancelSite? {
+    /**
+     * 사용자가 적은 사이트. 로그인하는 주소가 따로 있을 수 있어 목록에 있는 도메인 전체를 비서의 범위로 둔다.
+     * 같은 사이트에서 파는 다른 구독을 해지하지 않게, 확인한 순서는 그 구독([known])일 때만 준다.
+     */
+    private fun typed(host: String, known: CancelSite?): CancelSite? {
         val plain = ascii(host)?.takeIf { rule(it) == SiteRule.ALLOWED } ?: return null
-        return checked.values.find { plain.isUnder(it.domain) } ?: CancelSite(plain.owners().first { allowed.holds(digest(it)) }, "https://$plain/")
+        if (known != null && plain.isUnder(known.domain)) return known
+        return CancelSite(checked.values.map { it.domain }.find(plain::isUnder) ?: plain.owners().first { allowed.holds(digest(it)) }, "https://$plain/")
     }
 
     fun rule(host: String): SiteRule {

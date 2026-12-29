@@ -389,7 +389,7 @@ class CancelErrand(
             val known = agreed
             val other = agreedPlan?.let { old -> here != null && old.letters() !in here.letters() && here.letters() !in old.letters() } == true
             if (known != null && !other && known.containsAll(notices.keys)) return
-            if (!resting { desk.approve(Approval(offer.name, item.text.clean().clip(MAX_BUTTON), here?.clip(MAX_NOTE), ends(row?.let(::listOf) ?: read.toList()), notices.shown())) }) stop("해지하지 않기로 했어요")
+            if (!resting { desk.approve(Approval(offer.name, item.text.clean().clip(MAX_BUTTON), here?.clip(MAX_NOTE), ends(row?.let(::listOf) ?: read.toList()), notices.shown())) }) throw Over(BrowseEnd.Declined)
             agreed = known.orEmpty() + notices.keys
             agreedPlan = here ?: agreedPlan
         }

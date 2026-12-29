@@ -19,6 +19,7 @@ import io.github.xkg4real.leap.concept.pickDate
 import io.github.xkg4real.leap.concept.pickDay
 import io.github.xkg4real.leap.concept.press
 import io.github.xkg4real.leap.concept.save
+import io.github.xkg4real.leap.concept.saved
 import io.github.xkg4real.leap.date.fullDate
 import org.junit.Assert.*
 import org.junit.Rule
@@ -153,8 +154,9 @@ class PasteUiTest {
         }
         await(hasText("정기지출 추가") and hasClickAction())
         val old = Expense("class", "새봄클래스", 17_000, 1, service = CUSTOM_SERVICE, every = 6, first = today.plusDays(40).withDayOfMonth(1).toEpochDay())
-        rule.runOnUiThread { ViewModelProvider(rule.activity)[ConceptModel::class.java].saveExpense(old) {} }
-        rule.waitUntil(8_000) { ledger().expenses.any { it.id == "class" } }
+        val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
+        rule.runOnUiThread { model.saveExpense(old) {} }
+        rule.saved(model)
         change("새봄클래스 연간 이용권 170,000원 승인 $stamp")
         await(hasText("이렇게 고칠까요?"))
         rule.assertRow("한 번에 내는 금액", "170,000원")

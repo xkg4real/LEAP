@@ -132,6 +132,7 @@ class LeavingUiTest {
             rule.onNodeWithText(said).assertIsDisplayed()
             rule.press("되돌리기")
             rule.waitUntil(8_000) { ledger() == before }
+            rule.saved(model)
         }
         val delete: (String) -> () -> Unit = { label -> { rule.press(label) } }
         check(Page.ASSET_FORM, "h1", delete("자산 삭제"), "삭제", "예금 1 자산을 삭제했어요.")

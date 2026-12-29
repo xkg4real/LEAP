@@ -7,8 +7,7 @@ import build
 POLICY = build.POLICY.read_text(encoding="utf-8")
 READY = re.sub("【[^】]*】", "값", re.sub("(?m)^> .*$", "", POLICY)) + "\n가나다 주식회사\n"
 OPERATOR = {
-    "company": "가나다 주식회사", "ceo": "김값", "registration": "000-00-00000", "address": "값시 <값>로",
-    "email": "help@example.com", "phone": "000-0000-0000", "domain": "example.com",
+    "company": "가나다 주식회사", "ceo": "김 <값>", "email": "help@example.com", "domain": "example.com",
 }
 BLANK = {key: f"【{key}】" for key in OPERATOR}
 MADE = {file.name for file in build.SITE_DIR.iterdir() if file.suffix in build.ASSETS} | {f"{name}.html" for name in build.PAGES}
@@ -103,7 +102,7 @@ class Site(unittest.TestCase):
         self.assertEqual("", "".join(sorted({letter for letter in page if "가" <= letter <= "힣" and len(letter.encode("euc-kr", "replace")) != 2})))
 
     def test_text_is_never_read_as_markup(self):
-        self.assertIn("값시 &lt;값&gt;로", build.render(READY, OPERATOR)["index.html"])
+        self.assertIn("김 &lt;값&gt;", build.render(READY, OPERATOR)["index.html"])
         self.assertEqual("&lt;b&gt; <strong>a &amp; b</strong>", build.inline("<b> **a & b**"))
         self.assertEqual("문서", build.inline("[문서](a.md)"))
         for broken in ("**열림", ):

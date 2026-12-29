@@ -6,9 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
-
-/** 적은 것을 한 장으로 보여 주는 마지막 자리. */
-private const val REVIEW = ""
+import io.github.xkg4real.leap.entry.FormSteps
+import io.github.xkg4real.leap.entry.StepKey
 
 /** 질문 하나. 답은 화면의 초안에 두고, 여기에는 묻는 말과 답할 곳만 적는다. */
 internal class Question(
@@ -74,54 +73,42 @@ private fun <T> MutableState<T>.keep(): () -> Unit {
  * 지금 어느 질문에 있는지. 초안과 함께 두므로 다른 화면에 다녀오거나 화면을 돌려도 같은 자리에서 이어 적는다.
  * [saved]는 저장해 둔 기록, [handed]는 대화나 알림에서 값이 넘어온 기록이다. 둘 다 적힌 것을 한 장으로 보여 준다.
  */
-internal class Steps(private val saved: Boolean = false, val handed: Boolean = false, answered: Set<String> = emptySet()) {
-    private var passed by mutableStateOf(answered)
-    /** 지나온 자리. 뒤로 가면 하나씩 되돌아간다. */
-    private var trail by mutableStateOf(emptyList<String>())
+internal class Steps(saved: Boolean = false, val handed: Boolean = false, answered: Set<String> = emptySet()) {
+    private var place by mutableStateOf(FormSteps(saved, handed, answered, emptyList()))
     var open by mutableStateOf<OpenAnswer?>(null)
     /** 마지막으로 보인 자리. 화면에 돌아왔을 때 같은 질문이 또 튀어나오지 않게 한다. */
     var seen: String? = null
 
     /** 차례대로 묻는 중인지. 적힌 것을 먼저 보여 주는 화면은 차례가 없다. */
-    val counting get() = !saved && !handed
+    val counting get() = place.counting
 
     fun begin(questions: List<Question>) {
-        if (trail.isNotEmpty()) return
-        if (!counting) passed = passed + questions.filterNot { it.missing }.map { it.key }
-        // 저장해 둔 기록에 고칠 것이 있어도 한 장이 먼저다. 기한이 지난 목표도 그대로 지울 수 있어야 한다.
-        trail = listOf(if (saved && !handed) REVIEW else next(questions))
+        if (place.trail.isEmpty()) place = place.begin(questions.keys)
     }
 
     /** 묻고 있는 질문. 모두 답했으면 null이다. */
     fun current(questions: List<Question>): Question? {
-        val at = walked(questions).lastOrNull() ?: next(questions)
+        val at = place.current(questions.keys)
         return questions.find { it.key == at }
     }
 
-    fun passed(question: Question) = question.key in passed
+    fun passed(question: Question) = question.key in place.passed
 
     /** [questions]는 이 답으로 달라진 질문 목록이다. */
-    fun pass(question: Question, questions: List<Question>) {
-        passed = passed + question.key
-        // 화면이 바뀌기 전에 두 번 눌려도 한 번만 넘어간다.
-        val to = next(questions)
-        if (trail.lastOrNull() != to) trail = trail + to
-    }
+    fun pass(question: Question, questions: List<Question>) { place = place.pass(question.key, questions.keys) }
 
-    fun answered(vararg keys: String) { passed = passed + keys }
+    fun answered(vararg keys: String) { place = place.answered(keys.toSet()) }
     /** 답한 것으로 두었던 질문을 다시 묻는다. */
-    fun ask(vararg keys: String) { passed = passed - keys.toSet() }
+    fun ask(vararg keys: String) { place = place.askAgain(keys.toSet()) }
 
-    fun goTo(question: Question) {
-        trail = if (question.key in trail) trail.take(trail.indexOf(question.key) + 1) else trail + question.key
-    }
+    fun goTo(question: Question) { place = place.goTo(question.key) }
 
-    fun canGoBack(questions: List<Question>) = walked(questions).size > 1
-    fun back(questions: List<Question>) { trail = walked(questions).dropLast(1) }
+    fun canGoBack(questions: List<Question>) = place.canGoBack(questions.keys)
+    fun back(questions: List<Question>) { place = place.back(questions.keys) }
 
-    /** 종류를 바꿔 사라진 질문은 지나온 자리에서 뺀다. */
-    private fun walked(questions: List<Question>) = trail.filter { at -> at == REVIEW || questions.any { it.key == at } }
-
-    private fun next(questions: List<Question>) =
-        questions.firstOrNull { it.missing || (it.asked && it.key !in passed) }?.key ?: REVIEW
+    /** 여기서 바로 저장해도 되는지. */
+    fun shortcut(question: Question, questions: List<Question>, savable: Boolean) =
+        place.shortcut(question.key, questions.keys, savable, question.action != null)
 }
+
+private val List<Question>.keys get() = map { StepKey(it.key, it.ready(), it.skip != null, it.asked) }

@@ -136,6 +136,13 @@ struct PasteTests {
         #expect(draft.next == paid - 1)
         draft.pay(every: 1)
         #expect(draft.day == "\(date(paid - 1).day ?? 0)")
+        // 글의 날짜를 다시 골라도 직접 고른 것이라, 이미 고른 주기를 눌러 덮지 않는다.
+        draft.pay(every: 12)
+        draft.next = paid
+        draft.pay(every: 12)
+        #expect(draft.next == paid)
+        draft.pay(every: 1)
+        #expect(draft.day == "\(date(paid).day ?? 0)")
         draft.day = "26"
         draft.pay(every: 1)
         #expect(draft.day == "26")

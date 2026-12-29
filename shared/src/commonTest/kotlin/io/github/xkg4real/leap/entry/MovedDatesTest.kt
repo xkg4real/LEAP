@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.fail
 
 class MovedDatesTest {
     private val today = LocalDate.of(2026, 12, 27).toEpochDay()
@@ -55,33 +56,38 @@ class MovedDatesTest {
             listOf(MovedDates.of(monthly, 12, day, today) to 12, MovedDates.of(yearly, 1, day, today) to 1,
                 MovedDates.fresh(12, day) to 12, MovedDates.fresh(null, day) to 1)
         }
-        for ((start, read) in starts) for (order in 0 until 4096) {
-            var moved = assertNotNull(start)
+        for ((made, read) in starts) for (order in 0 until 6 * 6 * 6 * 6 * 6) {
+            val start = assertNotNull(made)
+            var moved = start
             var cycle = read
-            var now = moved.filled
-            var typed: String? = null
-            var chosen: Long? = null
-            repeat(6) { step ->
-                when (val move = order shr (step * 2) and 3) {
-                    3 -> if (cycle == 1) {
-                        typed = "${10 + step}"
-                        now = now.copy(day = "${10 + step}")
-                    } else {
-                        chosen = paid + 40 + step
-                        now = now.copy(next = chosen)
+            var now = start.filled
+            // 직접 고친 날. 주기를 바꾸기 전에 보이던 날로 되돌렸으면 고친 것이 아니다.
+            var day: String? = null
+            var next: Long? = null
+            var rest = order
+            var seen = now
+            repeat(5) { step ->
+                val move = rest % 6
+                rest /= 6
+                if (move < 3) {
+                    if (now.day != seen.day) day = now.day
+                    if (now.next != seen.next) {
+                        next = now.next
+                        day = next?.let { "${LocalDate.ofEpochDay(it).dayOfMonth}" }
                     }
-                    else -> {
-                        cycle = listOf(1, 6, 12)[move]
-                        moved.pay(cycle, now).let {
-                            now = it.now
-                            moved = it.moved
-                        }
+                    cycle = listOf(1, 6, 12)[move]
+                    moved.pay(cycle, now).let {
+                        now = it.now
+                        moved = it.moved
                     }
+                    seen = now
+                    val to = if (cycle == start.every) start.written else start.read
+                    if (if (cycle == 1) now.day != (day ?: to.day) else now.next != (next ?: to.next)) fail("$start, $order, ${step + 1}번째: $now")
+                } else {
+                    // 새 날, 글의 날, 적어 둔 날을 고른다. 달력에서는 날짜를 비울 수 없다.
+                    now = if (cycle == 1) now.copy(day = listOf("${10 + step}", start.read.day, start.written.day)[move - 3])
+                        else now.copy(next = listOf(paid + 40 + step, start.read.next, start.written.next)[move - 3] ?: now.next)
                 }
-                val to = if (cycle == moved.every) moved.written else moved.read
-                val name = "$start, $order, ${step + 1}번째"
-                if (cycle == 1) assertEquals(typed ?: chosen?.let { "${LocalDate.ofEpochDay(it).dayOfMonth}" } ?: to.day, now.day, name)
-                else assertEquals(chosen ?: to.next, now.next, name)
             }
         }
     }

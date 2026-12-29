@@ -204,6 +204,11 @@ internal fun List<PageItem>.row(at: Int): String? {
     return told.drop(maxOf(0, told.indexOfLast { it.role == PageRole.HEADING })).joinToString(" ") { it.text.clean() }.ifEmpty { null }
 }
 
+private val clock = Regex("[0-9]+(?: ?: ?[0-9]+)+|[0-9]+ ?(?:(?:분 ?[0-9]+ ?)?초(?!과)|min(?:utes?)? ?[0-9]+ ?s(?:ec(?:onds?)?)?|s(?:ec(?:onds?)?)?(?![a-z]))", RegexOption.IGNORE_CASE)
+
+/** 저절로 흐르는 시간을 뺀 글. 남은 시간만 다른 줄은 같은 줄이다. 금액과 날짜는 남긴다. */
+internal fun String.untimed() = replace(clock, "")
+
 /** 할인이 끝나는 날은 구독이 끝나는 날이 아니다. */
 private val event = Regex("할인|이벤트|쿠폰|특가|프로모션|offer|sale|discount|promo")
 private val ending = Regex("까지|종료|만료|끝나|until|ends?(?![a-z])|ending|expires?|expiration")

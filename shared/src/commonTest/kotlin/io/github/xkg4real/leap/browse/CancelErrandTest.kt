@@ -390,6 +390,21 @@ class CancelErrandTest {
         assertEquals(2, stuck.pressed.size)
     }
 
+    @Test fun aClockOnThePageIsNotAnotherSubscription() {
+        val site = Site("list" to Screen("https://www.video.example/list", "HEADING 달빛영상 이용권", "BUTTON 이용권 해지 > why"),
+            "why" to Screen("https://www.video.example/why", "HEADING 왜 해지하시나요?", "RADIO [v] 자주 보지 않아요", "TEXT 설문이 0MM:SS 뒤에 닫혀요", "BUTTON 다음 > done", "TEXT 도움말", "TEXT 문의", tall = 5), "done" to done)
+        var seconds = 175
+        val driver = object : PageDriver by site {
+            override suspend fun look() = site.look().let { view ->
+                seconds -= 7
+                PageView(view.url, view.title, view.items.map { it.copy(text = it.text.replace("0MM:SS", "0${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}")) }, view.more, view.version)
+            }
+        }
+        val desk = Desk(site)
+        assertIs<BrowseEnd.Cancelled>(now { CancelErrand(Model(look, press("이용권 해지"), press("다음"), finish("cancelled", "해지가 완료되었어요")), driver, desk, offer, home, today) { now }.run() })
+        assertEquals(1, desk.asked.size, "${desk.asked}")
+    }
+
     @Test fun anEndlessPageIsNotReadForever() {
         val page = Site("feed" to Screen("https://www.video.example/feed", "HEADING 내 멤버십", "BUTTON 해지하기", "TEXT 추천 작품", tall = 2))
         var scrolls = 0

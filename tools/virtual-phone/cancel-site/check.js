@@ -224,6 +224,22 @@ async function check(browser, base, apart) {
   assert.equal(await driver.run('click', driver.number, driver.ref('이용권 해지')), true)
   assert.equal(await page.title(), '달빛뮤직 해지')
 
+  // 느린 휴대폰에서 뒤늦게 온 앱의 터치는 막아 두 번 눌리지 않고, 그 뒤에 사용자가 댄 손은 막지 않는다.
+  await open('confirm')
+  const box = driver.ref('위 내용을 확인했어요')
+  const spot = await driver.run('aim', driver.number, box)
+  const at = { x: spot.x * 360, y: spot.y * 360 }, early = Date.now() / 1000
+  await page.waitForTimeout(50)
+  assert.equal(await driver.run('click', driver.number, box), true)
+  assert(await page.isChecked('#ok'))
+  await driver.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at], timestamp: early })
+  await driver.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: early + 0.01 })
+  await page.waitForTimeout(150)
+  assert(await page.isChecked('#ok'), '늦은 터치가 체크를 되돌렸다')
+  await page.touchscreen.tap(at.x, at.y)
+  await page.waitForTimeout(150)
+  assert(!await page.isChecked('#ok'), '사용자의 손을 막았다')
+
   for (const [html, expected] of pieces) {
     await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width"><body>${html}`)
     const state = () => page.evaluate(() => Array.from(document.querySelectorAll('*'), el => [el.localName, el.hasAttribute('style'), el.style.cssText, getComputedStyle(el).pointerEvents]))

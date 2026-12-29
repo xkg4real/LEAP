@@ -315,7 +315,7 @@ class CancelErrand(
             val at = before.indexOf(item)
             if (looked.add(listOf(view.place, item.text, same.take(at).lastOrNull { it.told }?.text))) {
                 desk.doing("누르기 전에 아래의 안내를 읽고 있어요")
-                val rows = (passed + listOf(before) + below()).flatMap { seen -> seen.indices.filter { seen[it].role.pressed && seen[it].text.letters() == item.text.letters() }.mapNotNull(seen::row) }
+                val rows = (passed + listOf(before) + below()).flatMap { seen -> seen.indices.filter { seen[it].role.pressed && seen[it].text.letters() == item.text.letters() }.mapNotNull { at -> seen.row(at)?.untimed() } }
                 // 화면 끝에서 잘린 같은 줄은 하나로 본다.
                 if (rows.any { one -> rows.any { !it.endsWith(one) && !one.endsWith(it) } }) listed += item.text.letters()
             }
@@ -387,7 +387,7 @@ class CancelErrand(
             val row = if (item.text.letters() in listed) all.row(all.lastIndexOf(item)) else null
             val here = row ?: view.plan(view.items.indexOf(item)) ?: agreedPlan ?: plan
             val known = agreed
-            val other = agreedPlan?.let { old -> here != null && old.letters() !in here.letters() && here.letters() !in old.letters() } == true
+            val other = agreedPlan?.let { old -> here != null && old.untimed().letters() !in here.untimed().letters() && here.untimed().letters() !in old.untimed().letters() } == true
             if (known != null && !other && known.containsAll(notices.keys)) return
             if (!resting { desk.approve(Approval(offer.name, item.text.clean().clip(MAX_BUTTON), here?.clip(MAX_NOTE), ends(row?.let(::listOf) ?: read.toList()), notices.shown())) }) stop("해지하지 않기로 했어요")
             agreed = known.orEmpty() + notices.keys

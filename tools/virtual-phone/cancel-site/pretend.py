@@ -33,6 +33,8 @@ def browse(screen):
     if "비밀번호" in screen:
         return calls(("hand_over", {"why": "login", "note": None}))
     step = ref("자주 보지 않아요") if "왜 해지하시나요" in screen and "(켜짐)" not in screen else None
+    if "달빛뮤직" in screen and not re.search(r'달빛TV 스탠다드"\n\[\d+\] 단추 "이용권 해지"', screen):
+        return calls(("scroll", {"down": True}))  # 위에 있는 것은 다른 구독의 단추다.
     step = step or ref("위 내용을 확인했어요", "계속 해지하기", "해지하기", "이용권 해지", "멤버십 관리", "다음")
     if step:
         return step

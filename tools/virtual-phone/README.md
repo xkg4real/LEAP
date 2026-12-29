@@ -91,7 +91,7 @@ NODE_PATH=$(npm root -g) node tools/virtual-phone/cancel-site/check.js
 
 ### 가상 휴대폰의 LEAP에서 처음부터 끝까지 가 보기
 
-LEAP은 https와 약관을 확인한 이름만 엽니다. 그래서 가상 휴대폰 안에서만 `laftel.net`을 이 사이트로, `api.anthropic.com`을 정해 둔 답만 하는 가짜 AI([pretend.py](cancel-site/pretend.py))로 돌리고, 이 컴퓨터가 만든 인증서를 넣습니다. 실제 회사로는 아무것도 가지 않습니다. **실제 휴대폰에는 넣지 마세요.** `serve.py`가 https로 답하는 것까지는 확인했지만 아래의 휴대폰 순서는 아직 돌려 보지 않았습니다.
+LEAP은 https와 약관을 확인한 이름만 엽니다. 그래서 가상 휴대폰 안에서만 `laftel.net`을 이 사이트로, `api.anthropic.com`을 정해 둔 답만 하는 가짜 AI([pretend.py](cancel-site/pretend.py))로 돌리고, 이 컴퓨터가 만든 인증서를 넣습니다. 휴대폰의 프록시가 이 두 이름 말고는 모두 거절하므로 실제 회사로는 아무것도 가지 않습니다. **실제 휴대폰에는 넣지 마세요.**
 
 첫 명령은 사이트가 열려 있는 동안 끝나지 않으므로 다른 창에서 실행합니다. 인증서의 위치가 나옵니다.
 
@@ -99,19 +99,24 @@ LEAP은 https와 약관을 확인한 이름만 엽니다. 그래서 가상 휴�
 python3 tools/virtual-phone/cancel-site/serve.py
 ```
 
-휴대폰을 다시 켜면 사라지므로 켤 때마다 합니다. `CERT`에 위에서 나온 위치를 적습니다.
+가상 휴대폰에 든 WebView 113에는 페이지와 분리된 곳에서 화면을 읽는 기능(`JS_INJECTION_IN_FRAME_AND_WORLD`)이 없어 LEAP 브라우저가 열리지 않습니다. 새 WebView가 필요합니다. [Chromium 스냅샷](https://commondatastorage.googleapis.com/chromium-browser-snapshots/AndroidDesktop_x64/1783684/chrome-android-desktop.zip)의 `apks/SystemWebView.apk`(162)로 확인했습니다. 휴대폰을 다시 켜면 아래의 것이 모두 사라지므로 켤 때마다 합니다.
+
+```bash
+adb -e root && adb -e shell mkdir -p /data/local/tmp/wv && adb -e push SystemWebView.apk /data/local/tmp/wv/webview.apk
+adb -e shell 'cd /data/local/tmp; chmod 755 wv; chmod 644 wv/webview.apk; chcon -R u:object_r:system_file:s0 wv
+  nsenter --mount=/proc/1/ns/mnt -- mount --bind /data/local/tmp/wv /product/app/webview; setprop ctl.restart zygote'
+```
+
+화면이 다시 뜨면 인증서와 프록시를 넣고 와이파이에 붙입니다. `CERT`에 위에서 나온 위치를 적습니다.
 
 ```bash
 CERT=build/virtual-phone/cancel-site/여기에번호.0
-adb -e root && adb -e reverse tcp:443 tcp:8443
-adb -e push "$CERT" /data/local/tmp/
+adb -e reverse tcp:8080 tcp:8080 && adb -e push "$CERT" /data/local/tmp/
 adb -e shell 'cp -r /apex/com.android.conscrypt/cacerts /data/local/tmp/cacerts; cp /data/local/tmp/*.0 /data/local/tmp/cacerts/
   chmod 644 /data/local/tmp/cacerts/*; chcon u:object_r:system_security_cacerts_file:s0 /data/local/tmp/cacerts /data/local/tmp/cacerts/*
-  cp /system/etc/hosts /data/local/tmp/hosts; echo "127.0.0.1 laftel.net api.anthropic.com" >> /data/local/tmp/hosts; chcon u:object_r:system_file:s0 /data/local/tmp/hosts
-  for pid in 1 $(pidof zygote64) $(pidof netd); do
-    nsenter --mount=/proc/$pid/ns/mnt -- mount --bind /data/local/tmp/cacerts /apex/com.android.conscrypt/cacerts
-    nsenter --mount=/proc/$pid/ns/mnt -- mount --bind /data/local/tmp/hosts /system/etc/hosts
-  done
+  for pid in 1 $(pidof zygote64) $(pidof zygote); do nsenter --mount=/proc/$pid/ns/mnt -- mount --bind /data/local/tmp/cacerts /apex/com.android.conscrypt/cacerts; done
+  settings put global http_proxy 127.0.0.1:8080; settings put global hide_error_dialogs 1
+  svc wifi enable; sleep 3; cmd wifi start-scan; sleep 4; cmd wifi connect-network AndroidWifi open
   am force-stop io.github.xkg4real.leap.preview'
 ```
 

@@ -15,6 +15,6 @@
 <script>
   // 저절로 바뀌는 남은 시간. 이것 때문에 단추를 못 누르면 안 된다.
   let seconds = 180
-  setInterval(() => { seconds--; left.firstElementChild.textContent = `0${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` }, 1000)
+  setInterval(() => { if (seconds) seconds--; left.firstElementChild.textContent = `0${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` }, 1000)
   go.onclick = () => { if (document.querySelector('[name=why]:checked')) location.href = 'offer.html'; else alert('이유를 골라 주세요') }
 </script></html>

@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
@@ -116,7 +117,7 @@ private fun Promise(company: String) = Panel(bottom = 20) {
         Text(EXAMPLE_MASKED, color = blue, style = MaterialTheme.typography.titleMedium)
     }
     Fact("check", mint, "보내기를 누른 문장 하나만 나가요" to "금액과 날짜, 직접 지은 이름은 번호로 바꿔요. 넷플릭스 같은 서비스 이름은 그대로 나가요.")
-    Fact("shield", mint, "결제 알림과 저장한 기록은 보내지 않아요" to "앞의 대화도 보내지 않아요. 계산은 휴대폰이 해요.")
+    Fact("shield", mint, "결제 알림과 저장한 기록은 보내지 않아요" to "앞의 대화도 보내지 않아요. 연결한 뒤에 비서를 켜면 기록도 나가요. 켜기 전에 따로 물어요.")
     Straight(company)
 }
 
@@ -231,11 +232,13 @@ private fun Key(
 ) {
     var mistake by remember { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
+    val keys = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
     fun connect() {
         val key = cleanKey(connection.draft)
         if (key.isEmpty() || busy) return
         focus.clearFocus()
+        keys?.hide() // 자리만 비우면 글자판이 남아 다음에 뜨는 동의 화면을 가리는 휴대폰이 있다.
         mistake = keyProblem(model, key)
         if (mistake == null) run {
             val wanted = connection.keeps

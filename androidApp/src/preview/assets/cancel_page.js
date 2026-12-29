@@ -456,7 +456,13 @@
     kept.hit = 'none'
     const said = wording(item.el)
     const windows = new Set([window, item.el.ownerDocument.defaultView])
+    kept.late = null
     const guard = event => {
+      // 앱이 대신 누른 뒤에 도착한 터치. 그 뒤에 사용자가 댄 손은 막지 않는다.
+      if (kept.late !== null) {
+        if (event.isTrusted && event.timeStamp <= kept.late) { event.stopImmediatePropagation(); event.preventDefault() }
+        return
+      }
       const path = event.composedPath()
       const mine = path.includes(item.el) || (item.control && path.includes(item.control))
       if (mine && (event.type !== 'click' || wording(item.el) === said)) {
@@ -493,11 +499,13 @@
       // 터치가 어디에 닿았는지. 그사이 다른 페이지로 넘어갔으면 gone이다.
       case 'hit': return kept.look === args[0] ? kept.hit : 'gone'
       case 'disarm': return disarm()
-      // 터치가 페이지에 아예 닿지 않았을 때만 부른다.
+      // 터치가 페이지에 닿지 않았을 때만 부른다.
       case 'click': {
         const item = found(args[0], args[1])
         if (!item || !spot(item.el, boxes(item.el, item.el))) return false
+        if (kept.hit && kept.hit !== 'none') return kept.hit !== 'other' // 살펴보는 사이에 닿았다.
         lower()
+        kept.late = now()
         item.el.click()
         return true
       }

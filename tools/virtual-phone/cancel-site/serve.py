@@ -2,9 +2,12 @@
 import http.server
 import json
 import pathlib
+import socket
+import socketserver
 import ssl
 import subprocess
 import sys
+import threading
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -17,6 +20,7 @@ NAME = "laftel.net"
 # 이 이름으로 온 것은 정해 둔 답만 하는 pretend.py가 받는다. 실제 회사로는 아무것도 가지 않는다.
 AI = "api.anthropic.com"
 PORT = 8443
+PROXY = 8080
 
 
 def certificate():
@@ -59,7 +63,33 @@ class Pages(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(reply)
 
 
+class Gate(socketserver.StreamRequestHandler):
+    """가상 휴대폰의 프록시. 위의 두 이름만 이 컴퓨터로 잇고 나머지는 모두 거절한다."""
+    def handle(self):
+        words = self.rfile.readline().decode("latin-1").split()
+        while self.rfile.readline().strip():
+            pass
+        if len(words) < 2 or words[0] != "CONNECT" or words[1] not in (f"{NAME}:443", f"{AI}:443"):
+            self.wfile.write(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+            return
+        with socket.create_connection(("127.0.0.1", PORT)) as there:
+            self.wfile.write(b"HTTP/1.1 200 OK\r\n\r\n")
+            threading.Thread(target=self.pump, args=(there, self.connection), daemon=True).start()
+            self.pump(self.connection, there)
+
+    @staticmethod
+    def pump(source, target):
+        try:
+            while data := source.recv(65536):
+                target.sendall(data)
+            target.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass  # 한쪽이 먼저 끊었다.
+
+
 if __name__ == "__main__":
+    socketserver.ThreadingTCPServer.allow_reuse_address = socketserver.ThreadingTCPServer.daemon_threads = True
+    threading.Thread(target=socketserver.ThreadingTCPServer(("127.0.0.1", PROXY), Gate).serve_forever, daemon=True).start()
     print("가상 휴대폰에 넣을 인증서:", certificate())
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Pages)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

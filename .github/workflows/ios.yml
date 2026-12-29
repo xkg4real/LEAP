@@ -9,6 +9,10 @@ on:
         type: choice
         options: [all, app, core]
         default: all
+      only:
+        description: 이 시험만 돌리고 화면은 찍지 않기 (예 LEAPUITests/FlowTests/testManualOpensThePlaces). 여러 개는 띄어 적는다
+        type: string
+        default: ''
       screens_in_log:
         description: 찍은 화면을 작업 기록에도 남기기 (아티팩트를 받을 수 없을 때)
         type: boolean
@@ -85,12 +89,16 @@ jobs:
       - name: 앱 빌드와 Swift 시험
         id: app
         if: ${{ !cancelled() && inputs.part != 'core' }}
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
+          only=()
+          for test in $ONLY; do only+=("-only-testing:$test"); done
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           mkdir -p build
           status=0
           xcodebuild test -project iosApp/LEAP.xcodeproj -scheme LEAP \
-            -destination "id=$UDID" -parallel-testing-enabled NO \
+            -destination "id=$UDID" -parallel-testing-enabled NO "${only[@]}" \
             -derivedDataPath build/ios -resultBundlePath build/ios-test.xcresult > build/ios-test.log 2>&1 || status=$?
           grep -E '(error|warning): |Invalid frame' build/ios-test.log | sort -u | head -n 80 || true
           # 실패한 시험은 아래 목록에서 잘리지 않게 까닭과 함께 먼저 적는다.
@@ -127,7 +135,7 @@ jobs:
 
       - name: 화면 찍기
         # 시험이 실패해도 앱을 만들었으면 원인을 볼 수 있게 화면을 남깁니다.
-        if: ${{ !cancelled() && steps.app.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.app.outcome != 'skipped' && inputs.only == '' }}
         run: |
           mkdir -p build/ios-screens
           app=build/ios/Build/Products/Debug-iphonesimulator/LEAP.app

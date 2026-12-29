@@ -10,6 +10,12 @@ final class FlowTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        // 맥에서만 도는 시험이라, 실패했을 때의 그림과 화면의 구조를 작업 기록에 남긴다.
+        if testRun?.hasSucceeded == false, app?.state == .runningForeground {
+            let test = name.split(separator: " ").last?.replacing("]", with: "") ?? ""
+            shot("flow-stuck-\(test)")
+            print("실패한 화면의 구조\n\(app.debugDescription)")
+        }
         XCUIDevice.shared.orientation = .portrait
     }
 
@@ -57,9 +63,8 @@ final class FlowTests: XCTestCase {
         stuck("‘\(name)’ 단추를 누를 수 없어요", file, line)
     }
 
-    /// 맥에서만 도는 시험이라, 실패했을 때 무엇이 보였는지 작업 기록에 글과 그림으로 남긴다.
+    /// 무엇이 보였는지 실패의 까닭에 함께 적는다.
     private func stuck(_ message: String, _ file: StaticString, _ line: UInt) {
-        shot("flow-stuck")
         let shown = app.staticTexts.allElementsBoundByIndex.prefix(16).map(\.label).joined(separator: " | ")
         XCTFail("\(message). 보이는 글: \(shown)", file: file, line: line)
     }

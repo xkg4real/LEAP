@@ -114,7 +114,13 @@ struct BackdropFade: View {
     var body: some View {
         GeometryReader { area in
             let place = area.frame(in: .global)
-            BackdropPicture(isQuiet: false).frame(width: place.width, height: place.maxY).offset(y: -place.minY)
+            // 그림은 화면 위부터 그려 이 자리 밖까지 나간다. 잘라 보여도 누름은 받으므로, 이 자리만 한 색이 대신 받는다.
+            Palette.base.overlay(alignment: .topLeading) {
+                BackdropPicture(isQuiet: false)
+                    .frame(width: place.width, height: place.maxY)
+                    .offset(y: -place.minY)
+                    .allowsHitTesting(false)
+            }
         }
         .mask {
             VStack(spacing: 0) {

@@ -36,20 +36,24 @@ internal enum class HttpsFailure {
 internal class HttpsException(val why: HttpsFailure, val sent: Boolean = false) : Exception()
 
 internal const val MAX_BYTES = 64 * 1024
+/** 앱이 스스로 연결하는 곳 전부. */
+internal val HOSTS = setOf("api.openai.com", "api.anthropic.com")
 private val errorCode = Regex("[A-Za-z_]{3,48}")
 
 /**
- * The only file of the app that reaches the internet. A test fails when any other file uses java.net, a socket or a WebView,
- * and res/xml/network_security.xml trusts no host but the two AI companies.
+ * The only file of the app that sends to a server. A test fails when any other file uses java.net or a socket. The cancellation
+ * browser needs network_security.xml to trust the system's certificates for every site, so this file refuses other hosts itself.
  */
 internal class Https(private val open: (URL) -> HttpsURLConnection = { it.openConnection() as HttpsURLConnection }) {
     suspend fun post(
         url: String, headers: Map<String, String>, body: ByteArray, readMillis: Int, maxBytes: Int = MAX_BYTES,
     ): HttpsReply = withContext(Dispatchers.IO) {
+        val address = URL(url)
+        require(address.protocol == "https" && address.host in HOSTS && address.port == -1)
         if (CookieHandler.getDefault() != null) throw HttpsException(HttpsFailure.COOKIES)
         var sent = false
         try {
-            open(URL(url)).postJson(headers, body, readMillis, maxBytes) { sent = true }
+            open(address).postJson(headers, body, readMillis, maxBytes) { sent = true }
         } catch (e: IOException) {
             // Closing the connection for a caller who left or waited too long fails the same way as having no internet.
             ensureActive()

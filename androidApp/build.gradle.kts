@@ -149,6 +149,8 @@ dependencies {
     // 밖으로 나가는 코드는 online 빌드에만 들어간다. CI가 다른 APK에 없는지 확인한다.
     "onlineImplementation"(project(":aiGate"))
     "onlineImplementation"(libs.play.integrity)
+    // 해지할 때 쓰는 앱 안의 브라우저. 체험판에만 들어간다.
+    "previewImplementation"(libs.androidx.webkit)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

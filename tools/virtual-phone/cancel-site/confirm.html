@@ -1,0 +1,14 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>해지 확인 · 달빛TV (시험용)</title><link rel="stylesheet" href="style.css">
+<header><a href="offer.html">뒤로</a><b>해지 확인</b></header>
+<main><section>
+  <h1>달빛TV 스탠다드를 해지할까요?</h1>
+  <p>2027년 1월 14일까지 볼 수 있어요. 해지하면 저장한 보관함이 지워지고, 이번 달 요금은 돌려드리지 않아요.</p>
+  <label><input type="checkbox" id="ok"> 위 내용을 확인했어요</label>
+  <p><button id="stay" class="quiet">계속 이용하기</button> <button id="end" disabled>해지하기</button></p>
+</section></main>
+<script>
+  ok.onchange = () => { end.disabled = !ok.checked }
+  stay.onclick = () => { location.href = 'membership.html' }
+  end.onclick = () => { if (confirm('정말 해지할까요?')) location.href = 'done.html' }
+</script></html>

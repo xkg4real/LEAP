@@ -18,7 +18,7 @@ class PageView(
     val version: Int,
 )
 
-/** LEAP 안의 브라우저. 이 뒤에만 안드로이드의 WebView가 있다. */
+/** LEAP 안의 브라우저. 이 뒤에만 안드로이드의 웹 화면이 있다. */
 interface PageDriver {
     /** 화면이 가라앉기를 기다렸다가 사본을 뜬다. */
     suspend fun look(): PageView

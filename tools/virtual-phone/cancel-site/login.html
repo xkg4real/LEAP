@@ -1,0 +1,17 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>로그인 · 달빛TV (시험용)</title><link rel="stylesheet" href="style.css">
+<header><b>달빛TV</b></header>
+<main><section>
+  <h1>로그인</h1>
+  <p>시험용으로 지어낸 사이트예요. 아무 글자나 적으면 들어가요. 진짜 비밀번호를 적지 마세요.</p>
+  <form id="form">
+    <p><label for="mail">이메일</label><input id="mail" type="email" autocomplete="username"></p>
+    <p><label for="secret">비밀번호</label><input id="secret" type="password" autocomplete="current-password"></p>
+    <label><input type="checkbox"> 로그인 상태 유지</label>
+    <p><input type="submit" class="button" value="로그인하기"></p>
+  </form>
+  <p><a href="https://accounts.google.com/">Google로 로그인</a></p>
+</section></main>
+<script>
+  form.onsubmit = event => { event.preventDefault(); localStorage.moon = 'in'; document.cookie = 'moon=in; path=/; max-age=86400'; location.href = 'account.html' }
+</script></html>

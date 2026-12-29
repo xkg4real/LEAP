@@ -63,3 +63,12 @@ internal fun ComposeTestRule.pickDate(day: LocalDate) {
 /** 확인 화면의 한 줄에 적힌 답. */
 internal fun ComposeTestRule.assertRow(row: String, answer: String) =
     onNode(hasText(row) and hasText(answer) and hasClickAction()).assertExists()
+
+/** 저장한 뒤의 알림은 목록을 밀지 않고 그 위에 떠 있다. 누를 것을 덮고 있을 때만 사람처럼 아래로 밀어 치운다. */
+internal fun ComposeTestRule.uncover(node: SemanticsNodeInteraction) {
+    val toast = onAllNodesWithTag("toast").fetchSemanticsNodes().singleOrNull() ?: return
+    if (node.fetchSemanticsNode().boundsInRoot.center !in toast.boundsInRoot) return
+    onNodeWithTag("toast").performTouchInput { swipeDown() }
+    waitForIdle()
+    onNodeWithTag("toast").assertDoesNotExist()
+}

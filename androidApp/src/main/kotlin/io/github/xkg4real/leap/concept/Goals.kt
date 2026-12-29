@@ -1,7 +1,5 @@
 package io.github.xkg4real.leap.concept
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -80,7 +78,7 @@ internal fun Goals(c: Concept) {
                 }
             }
             Gap(14)
-            GoalBar(goal, progress)
+            GoalBar(goal, s)
             Gap(10)
             Note(progress.status)
             goal.leftOut(s.currentMonth, s.expenses).let { if (it > 0) Note("다른 요금에 포함된 ${it}개는 뺐어요.") }
@@ -101,7 +99,7 @@ internal fun Goals(c: Concept) {
                     c.open(Page.ASSISTANT)
                 }
             }
-            if (details) {
+            Unfold(details) {
                 Rule()
                 GoalActions(c, goal)
                 Rule()
@@ -134,19 +132,19 @@ internal fun Goals(c: Concept) {
 }
 
 @Composable
-internal fun GoalBar(goal: Goal, progress: GoalProgress) {
+internal fun GoalBar(goal: Goal, state: ConceptUiState) {
+    val progress = state.goalProgress(goal)
     val percent = progress.percent(goal)
-    val ratio by animateFloatAsState(
-        (progress.value.toFloat() / goal.target).coerceIn(0f, 1f), tween(260), label = "goalProgress",
-    )
+    val ratio = (progress.value.toFloat() / goal.target).coerceIn(0f, 1f)
+    val length = rememberLength(ratio, goal.id to state.book)
     val over = goal.kind.cap && progress.value > goal.target
     val tone = if (over) danger else if (goal.kind.cap) blue else mint
     val amount = goal.kind.format(progress.value) + " / " + goal.kind.format(goal.target)
     val status = if (over) "상한 초과" else if (goal.kind.cap) "$percent% 사용" else "$percent% 달성"
     Text("$amount  ·  $status", color = if (over) danger else ink, style = MaterialTheme.typography.titleSmall)
     Gap(8)
-    LinearProgressIndicator(progress = { ratio }, color = tone, trackColor = wash, gapSize = 0.dp, drawStopIndicator = {},
-        modifier = Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(5.dp)))
+    LinearProgressIndicator(progress = { length.value }, color = tone, trackColor = wash, gapSize = 0.dp, drawStopIndicator = {},
+        modifier = Modifier.reached(ratio).fillMaxWidth().height(9.dp).clip(RoundedCornerShape(5.dp)))
 }
 
 @Composable
@@ -154,7 +152,7 @@ internal fun GoalsPreview(c: Concept) {
     val goal = c.state.goals.firstOrNull() ?: return
     Panel(top = 8, bottom = 18, onClick = { c.open(Page.GOALS, goal.id) }) {
         LineItem(goal.title, "나의 목표 · ${goal.kind.label}", icon = goal.kind.icon, arrow = true)
-        GoalBar(goal, c.state.goalProgress(goal))
+        GoalBar(goal, c.state)
     }
     Gap(12)
 }
@@ -168,7 +166,7 @@ internal fun GoalPicker(c: Concept) {
     for (goal in c.state.planGoals) {
         Panel(onClick = { c.open(Page.GOAL_REVIEW, goal.id) }) {
             LineItem(goal.title, goal.kind.label, icon = goal.kind.icon) { c.open(Page.GOAL_REVIEW, goal.id) }
-            GoalBar(goal, c.state.goalProgress(goal))
+            GoalBar(goal, c.state)
         }
         Gap(12)
     }

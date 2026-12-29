@@ -1,7 +1,10 @@
 package io.github.xkg4real.leap.concept
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.util.AtomicFile
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -66,7 +69,9 @@ class TodayCalendarUiTest {
     }
 
     private fun click(matcher: SemanticsMatcher) {
-        rule.onNode(matcher and hasClickAction()).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        val node = rule.onNode(matcher and hasClickAction()).performScrollTo()
+        rule.uncover(node)
+        node.assertIsDisplayed().assertIsEnabled().performClick()
         rule.waitForIdle()
     }
 
@@ -123,6 +128,120 @@ class TodayCalendarUiTest {
         click(hasText("다음 결제", substring = true))
         rule.onNode(day("12월 22일, 결제 1건, 30,000원")).assertIsSelected()
         exists("12월 22일 결제가 1건 있어요")
+    }
+
+    /** 날을 바꾸면 고른 표시와 그날의 일정이 이어서 바뀐다. 떠나는 일정은 바로 읽을 수 없게 된다. */
+    @Test fun anotherDaySwapsItsPlansWithoutReadingBoth() {
+        example(Scenario.DISCOVERY)
+        click(day("12월 25일, 결제 1건, 9,000원"))
+        rule.onNode(day("12월 25일, 결제 1건, 9,000원")).performScrollTo()
+        rule.waitForIdle()
+        val rows = hasText("구독료 · 예정") or hasText("고정비 · 예정") or hasText("다음 결제", substring = true)
+        fun picture() = rule.onNode(day("12월 26일, 일정 없음")).captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
+        val plain = picture()
+        rule.mainClock.autoAdvance = false
+        rule.onNode(day("12월 26일, 일정 없음")).performClick()
+        val frames = List(30) {
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+            assertEquals("일정 목록은 하나만 읽힌다", 0, rule.onAllNodes(rows).fetchSemanticsNodes().size)
+            assertEquals(1, rule.onAllNodesWithText("12월 26일은 나갈 돈이 없어요").fetchSemanticsNodes().size)
+            rule.onNode(day("12월 26일, 일정 없음")).assertIsSelected()
+            top("LEAP의 제안")
+        }
+        assertTrue("카드가 한 번에 줄지 않는다 $frames", frames.distinct().size > 3)
+        assertEquals("줄어드는 동안 튕기지 않는다", frames.sortedDescending(), frames)
+        rule.mainClock.advanceTimeBy(2_000)
+        assertFalse(plain.sameAs(picture()))
+    }
+
+    /** 고른 날의 제목은 새 말로 바뀌는 동안 한 장면도 비지 않는다. 읽히는 말은 처음부터 새 말 하나다. */
+    @Test fun theDayTitleNeverBlinksOut() {
+        example(Scenario.DISCOVERY)
+        click(day("12월 25일, 결제 1건, 9,000원"))
+        rule.onNodeWithText("12월 25일 결제가 1건 있어요").performScrollTo()
+        rule.waitForIdle()
+        fun ink(title: String): Int {
+            val shot = rule.onNodeWithText(title).captureToImage().asAndroidBitmap()
+            return (0 until shot.height).sumOf { y -> (0 until shot.width / 2).sumOf { x -> (200 - android.graphics.Color.red(shot.getPixel(x, y))).coerceAtLeast(0) } }
+        }
+        val before = ink("12월 25일 결제가 1건 있어요")
+        rule.mainClock.autoAdvance = false
+        rule.onNode(day("12월 26일, 일정 없음")).performClick()
+        val inks = List(16) {
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+            ink("12월 26일은 나갈 돈이 없어요")
+        }
+        assertTrue("$before $inks", inks.all { it > before / 3 })
+    }
+
+    /** 떠나는 일정은 눌리지 않지만, 그 위에서 시작한 밀기는 화면이 바로 받는다. */
+    @Test fun thePageScrollsFromWhereOldPlansAreLeaving() {
+        example(Scenario.DISCOVERY)
+        click(day("12월 25일, 결제 1건, 9,000원"))
+        val row = rule.onNode(hasText("구독료 · 예정") and hasClickAction()).performScrollTo()
+        rule.waitForIdle()
+        val at = row.fetchSemanticsNode().boundsInRoot.center
+        rule.mainClock.autoAdvance = false
+        rule.onNode(day("12월 26일, 일정 없음")).performClick()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(48)
+        rule.waitForIdle()
+        val before = top("12월 26일은 나갈 돈이 없어요")
+        rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipe(at, at - Offset(0f, 120.dp.toPx()), 100) }
+        rule.waitForIdle()
+        val after = top("12월 26일은 나갈 돈이 없어요")
+        assertTrue("$before $after", before - after > 100)
+        rule.onAllNodes(isRoot()).onFirst().performTouchInput { click(at) }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.onNodeWithContentDescription("뒤로").assertDoesNotExist()
+    }
+
+    /** 다음 달은 오른쪽에서, 이전 달은 왼쪽에서 온다. */
+    @Test fun monthsComeFromTheSideTheyAreOn() {
+        example(Scenario.TRIP)
+        rule.mainClock.autoAdvance = false
+        fun left(matcher: SemanticsMatcher) = rule.onNode(matcher).fetchSemanticsNode().boundsInRoot.left
+        fun turn(arrow: String, cell: SemanticsMatcher, name: String): Pair<Float, Float> {
+            rule.onNodeWithContentDescription(arrow).performClick()
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(64)
+            // 떠나는 달의 날짜는 읽히지 않는다.
+            assertEquals(31, cells().size)
+            val early = left(cell) to left(hasText(name))
+            rule.mainClock.advanceTimeBy(1_000)
+            return (early.first - left(cell)) to (early.second - left(hasText(name)))
+        }
+        val (nextGrid, nextName) = turn("다음 달 보기", day("1월 5일, 결제 1건, 24,000원"), "2027년 1월")
+        assertTrue("$nextGrid $nextName", nextGrid > 0 && nextName > 0)
+        val (backGrid, backName) = turn("이전 달 보기", day("12월 14일, 결제 1건, 15,000원, 저축·이체 1건, 500,000원"), "12월")
+        assertTrue("$backGrid $backName", backGrid < 0 && backName < 0)
+    }
+
+    @Test fun swipingTheCalendarTurnsTheMonth() {
+        example(Scenario.TRIP)
+        fun grid(gesture: TouchInjectionScope.() -> Unit) {
+            rule.onAllNodes(hasContentDescription("15일", substring = true) and hasClickAction()).onFirst().performTouchInput(gesture)
+            rule.waitForIdle()
+        }
+        grid { swipe(center, center + Offset(-120.dp.toPx(), 0f), 300) }
+        exists("2027년 1월")
+        rule.onNode(day("1월 5일, 결제 1건, 24,000원")).assertIsSelected()
+        // 조금만 밀다 멈추면 그대로고, 누른 날이 골라지지도 않는다.
+        grid { down(center); moveBy(Offset(-30.dp.toPx(), 0f)); repeat(5) { move(100) }; up() }
+        exists("2027년 1월")
+        rule.onNode(day("1월 5일, 결제 1건, 24,000원")).assertIsSelected()
+        // 밀다가 마음을 바꿔 반대로 튕기면 그대로다. 반대쪽 달로 넘어가지 않는다.
+        grid { down(center); repeat(5) { moveBy(Offset(-24.dp.toPx(), 0f)) }; repeat(4) { moveBy(Offset(20.dp.toPx(), 0f)) }; up() }
+        exists("2027년 1월")
+        grid { swipe(center, center + Offset(120.dp.toPx(), 0f), 300) }
+        exists("12월")
+        // 이번 달보다 앞으로는 가지 않는다.
+        grid { swipe(center, center + Offset(120.dp.toPx(), 0f), 300) }
+        rule.onNode(day("오늘 12월 20일, 일정 없음")).assertIsSelected()
     }
 
     @Test fun theNextMonthsShowTheirOwnTotalAndStopAfterAYear() {

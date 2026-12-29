@@ -38,6 +38,10 @@ class AssistantSession {
     /** 답을 받지 못했어도 문장은 나갔을 수 있다. 지울 때까지 기기에서만 처리했다고 표시하지 않는다. */
     internal var sentOut by mutableStateOf(false)
     internal var openedPlan: Any? = null
+    /** 캐릭터가 인사했는지. 다른 화면에 다녀오거나 휴대폰을 돌려도 처음처럼 다시 나타나지 않는다. */
+    internal var greeted = false
+    /** 캐릭터가 함께 기뻐한 기록의 수. 화면을 떠나 있는 동안 입력 화면에서 저장한 것도 돌아와서 센다. */
+    internal var cheered = 0
     internal var generation by mutableIntStateOf(0)
         private set
     private var day: Long? = null
@@ -67,6 +71,7 @@ class AssistantSession {
         topic = null
         input = ""
         sentOut = false
+        cheered = 0
         waiting = false
         generation++
     }

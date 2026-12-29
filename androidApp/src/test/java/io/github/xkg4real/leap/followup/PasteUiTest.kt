@@ -20,6 +20,7 @@ import io.github.xkg4real.leap.concept.pickDay
 import io.github.xkg4real.leap.concept.press
 import io.github.xkg4real.leap.concept.save
 import io.github.xkg4real.leap.concept.saved
+import io.github.xkg4real.leap.concept.uncover
 import io.github.xkg4real.leap.date.fullDate
 import org.junit.Assert.*
 import org.junit.Rule
@@ -73,6 +74,7 @@ class PasteUiTest {
         await(hasText(label) and hasClickAction())
         val node = rule.onAllNodes(hasText(label) and hasClickAction()).onFirst()
         if (!node.isDisplayed()) node.performScrollTo()
+        rule.uncover(node)
         node.assertIsEnabled().performClick()
         rule.waitForIdle()
     }

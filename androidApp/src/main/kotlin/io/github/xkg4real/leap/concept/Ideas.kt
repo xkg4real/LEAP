@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -36,12 +37,13 @@ internal fun IdeaPanel(c: Concept) {
         Gap(4)
         Note("적어 둔 기록과 결제 알림에서 챙길 일을 골랐어요.")
         Gap(6)
-        for (idea in if (expanded || manage) ideas else ideas.picks(3)) {
+        val picks = ideas.picks(3)
+        for (idea in ideas) key(idea.key) { Unfold(expanded || manage || idea in picks) {
             LineItem(idea.title, idea.reason, idea.action, c.state.icon(idea), accent = true,
                 valueColor = if (idea.priority == Priority.BILLING) danger else blue) {
                 c.open(idea.route, idea.id)
             }
-            if (manage) {
+            Unfold(manage) {
                 val task = c.state.scheduledFor(idea)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextAction("오늘은 숨기기", accessibilityLabel = "${idea.title} 오늘은 숨기기", flush = true) {
@@ -54,7 +56,7 @@ internal fun IdeaPanel(c: Concept) {
                     }
                 }
             }
-        }
+        } }
         if (!manage && ideas.size > 3) TextAction(if (expanded) "접기" else "전체 ${ideas.size}건", flush = true) { expanded = !expanded }
         if (paused) TextAction("오늘 숨긴 제안 다시 보기", flush = true) {
             c.vm.pauseIdea(null) { c.feedback("숨긴 제안을 다시 표시해요.") }

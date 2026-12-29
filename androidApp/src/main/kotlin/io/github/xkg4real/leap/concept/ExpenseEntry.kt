@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.concept
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.assistant.ui.pressScale
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.entry.ExpenseInput
 import io.github.xkg4real.leap.entry.FormQuestion
@@ -253,8 +255,9 @@ private fun Currencies(d: ExpenseDraft, asking: Asking) {
     FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (option in Currency.entries) {
             val chosen = option == d.currency.value
-            Box(Modifier.stepSurface(shape).then(if (chosen) Modifier.background(blue) else Modifier)
-                .selectable(chosen, asking.enabled, Role.RadioButton) {
+            val source = remember { MutableInteractionSource() }
+            Box(Modifier.pressScale(source).stepSurface(shape).then(if (chosen) Modifier.background(blue) else Modifier)
+                .selectable(chosen, source, ripple(), asking.enabled, Role.RadioButton) {
                     d.currency.value = option
                     d.choosingCurrency.value = false
                 }.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {

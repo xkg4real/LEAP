@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,11 +21,12 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.assistant.ui.PressText
 import io.github.xkg4real.leap.entry.backupQuestions
-import io.github.xkg4real.leap.followup.RecordCount
-import io.github.xkg4real.leap.followup.counts
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BackupFile
+import io.github.xkg4real.leap.followup.RecordCount
+import io.github.xkg4real.leap.followup.counts
 import io.github.xkg4real.leap.outside.OutsideAi
 import io.github.xkg4real.leap.outside.OwnKeyAi
 import java.time.Instant
@@ -107,7 +107,7 @@ internal fun BackupForm(c: Concept) {
         if (uri == null) backup.reset()
         else backup.save(uri) {
             c.back()
-            c.feedback("백업 파일을 저장했어요")
+            c.done("백업 파일을 저장했어요")
         }
     }
     val long = { d.password.value.length >= BackupFile.MIN_PASSWORD }
@@ -208,7 +208,7 @@ internal fun LoadFailure(vm: ConceptModel) {
     var erasing by remember { mutableStateOf(false) }
     vm.error?.let { message ->
         AlertDialog(onDismissRequest = { vm.error = null }, title = { Text("기록 확인") }, text = { Text(message) },
-            confirmButton = { TextButton(onClick = { vm.error = null }) { Text("확인") } })
+            confirmButton = { PressText({ vm.error = null }) { Text("확인") } })
     }
     if (restoring) {
         Title("백업에서 되살리기")

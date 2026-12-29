@@ -2,10 +2,12 @@ package io.github.xkg4real.leap.assistant.ui
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -48,9 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
-import io.github.xkg4real.leap.assistant.CHARGE_EXAMPLE
-import io.github.xkg4real.leap.assistant.SHOWN_ASKS
-import io.github.xkg4real.leap.assistant.Welcome
 
 /** 말풍선과 그 아래에 붙는 카드의 가장 넓은 폭. */
 internal val bubbleWidth: Dp @Composable get() =
@@ -86,7 +85,7 @@ internal fun Sent(text: String, modifier: Modifier = Modifier, edit: (() -> Unit
 @Composable
 internal fun EditLast(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Box(modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled, role = Role.Button, onClick = onClick)
+    Box(modifier.clip(RoundedCornerShape(12.dp)).clickable(null, PressRipple(Pressed.TEXT), enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = "질문 수정하기" }.sizeIn(minWidth = 48.dp, minHeight = 32.dp)
         .padding(horizontal = 10.dp, vertical = 5.dp), contentAlignment = Alignment.TopEnd) {
         Text("수정", style = MaterialTheme.typography.labelMedium, color = if (enabled) color else color.copy(alpha = .5f))
@@ -180,22 +179,24 @@ private fun DrawScope.bubble(size: Size, fill: Color, line: Color) {
 internal fun Caption(text: String, modifier: Modifier = Modifier, failed: Boolean = false) = Text(text, modifier.widthIn(max = bubbleWidth).padding(horizontal = 6.dp),
     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.run { if (failed) error else onSurfaceVariant })
 
-/** 답 쪽에서 고를 말. 글자 길이만큼만 차지한다. 높이는 40dp이고 위아래 4dp까지 눌린다. [open]은 누르면 화면을 여는 것이다. [places]를 주면 고른 자리를 적어 두어 보낸 말풍선이 여기서 출발한다. */
+/** 답 쪽에서 고를 말. 글자 길이만큼만 차지한다. 높이는 40dp이고 위아래 4dp까지 눌린다. [open]은 누르면 화면을 여는 것이다. [lead]는 말 앞에 작게 적는 종류다. [places]를 주면 고른 자리를 적어 두어 보낸 말풍선이 여기서 출발한다. */
 @Composable
 internal fun Pill(text: String, modifier: Modifier = Modifier, open: Boolean = false, plain: Boolean = open,
-    label: String? = null, enabled: Boolean = true, places: Places? = null, onClick: () -> Unit) {
+    label: String? = null, lead: String? = null, enabled: Boolean = true, places: Places? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
     var spot by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    Row(modifier.onPlaced { spot = it }.alpha(if (enabled) 1f else .5f).clip(shape)
+    val source = remember { MutableInteractionSource() }
+    Row(modifier.onPlaced { spot = it }.alpha(if (enabled) 1f else .5f).pressScale(source).clip(shape)
         .background(if (plain) colors.surface else colors.primaryContainer)
         .border(1.dp, if (plain) colors.outlineVariant else colors.primary.copy(alpha = .24f), shape)
-        .clickable(enabled, onClickLabel = label, role = Role.Button) {
+        .clickable(source, LocalIndication.current, enabled, label, Role.Button) {
             places?.picked = spot?.takeIf { it.isAttached }?.let { Rect(it.positionInRoot(), it.size.toSize()) }
             onClick()
         }
         .heightIn(min = 40.dp).padding(start = 14.dp, end = if (open) 8.dp else 14.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (lead == null) 4.dp else 6.dp)) {
+        if (lead != null) Text(lead, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         Text(text, if (open) Modifier.weight(1f, fill = false) else Modifier, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
             color = if (plain) colors.primary else colors.onPrimaryContainer)
         if (open) Arrow()
@@ -207,25 +208,3 @@ internal fun Pill(text: String, modifier: Modifier = Modifier, open: Boolean = f
 internal fun Pills(content: @Composable FlowRowScope.() -> Unit) =
     FlowRow(Modifier.widthIn(max = bubbleWidth), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-
-/** 처음 말을 고르게 돕는다. 예시 금액을 그대로 기록하지 않게 [examples][Welcome.examples]는 입력란에만 넣는다. */
-@Composable
-internal fun Starters(welcome: Welcome, recent: String?, places: Places, guided: Modifier?, send: (String) -> Unit, fill: (String) -> Unit) {
-    if (welcome.examples.isNotEmpty()) {
-        Bubble("이렇게 말하면 확인한 뒤 기록해요")
-        Pills {
-            welcome.examples.forEach { example ->
-                Pill(example, guided?.takeIf { example == CHARGE_EXAMPLE } ?: Modifier, plain = true, label = "$example 입력란에 넣기") { fill(example) }
-            }
-        }
-    }
-    val asks = listOfNotNull(recent) + welcome.asks.map { it.question }
-    if (asks.isEmpty()) return
-    var all by remember { mutableStateOf(false) }
-    val shown = SHOWN_ASKS + if (recent != null) 1 else 0
-    Bubble("이런 것도 물어보세요")
-    Pills {
-        (if (all) asks else asks.take(shown)).forEach { ask -> Pill(ask, places = places) { send(ask) } }
-        if (!all && asks.size > shown) Pill("질문 ${asks.size - shown}개 더 보기", plain = true) { all = true }
-    }
-}

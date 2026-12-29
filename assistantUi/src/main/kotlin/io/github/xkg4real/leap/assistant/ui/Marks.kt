@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -63,11 +64,11 @@ internal fun StatusMark(mark: Mark, tint: Color, glyph: Color) {
 
 /** 글자가 여러 줄로 나뉘어도 첫 줄 바로 앞에 붙는 자물쇠. */
 @Composable
-internal fun LockedText(text: String, locked: Boolean) {
+internal fun LockedText(text: String, locked: Boolean, modifier: Modifier = Modifier) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     val space = with(LocalDensity.current) { 18.sp.toDp() }
     var line by remember { mutableStateOf(Offset.Zero) }
-    Text(text, if (!locked) Modifier else Modifier.padding(start = space).drawBehind {
+    Text(text, if (!locked) modifier else modifier.padding(start = space).drawBehind {
         val unit = 15.sp.toPx() / 24f
         val pen = Stroke(2f * unit, cap = StrokeCap.Round)
         translate(line.x - space.toPx(), line.y - 12 * unit) {
@@ -81,15 +82,14 @@ internal fun LockedText(text: String, locked: Boolean) {
 }
 
 @Composable
-internal fun Arrow() {
-    val color = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(18.dp)) {
-        val d = size.width * .21f
+internal fun Arrow(color: Color = MaterialTheme.colorScheme.primary, size: Dp = 18.dp) {
+    Canvas(Modifier.size(size)) {
+        val d = this.size.width * .21f
         drawPath(Path().apply {
             moveTo(center.x - d / 2, center.y - d)
             lineTo(center.x + d / 2, center.y)
             lineTo(center.x - d / 2, center.y + d)
-        }, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        }, color, style = Stroke(this.size.width / 9, cap = StrokeCap.Round))
     }
 }
 

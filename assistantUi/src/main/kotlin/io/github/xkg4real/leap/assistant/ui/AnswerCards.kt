@@ -44,20 +44,20 @@ internal fun RouteOffer(question: String, router: QuestionRouter, problem: Route
                 else -> "지금은 확인하지 못했어요. 인터넷 연결을 확인하고 다시 보내 주세요."
             },
             Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = colors.error)
-        if (problem != RouteResult.Limit) Button(onClick = {
+        if (problem != RouteResult.Limit) PressButton({
             if (first) {
                 router.agree()
                 first = false
                 details = false
             }
             onSend()
-        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(if (first) "동의하고 보내기" else "이 문장 보내기")
         }
-        if (router.terms.isNotEmpty() && !first) TextButton(onClick = { details = !details }, modifier = Modifier.heightIn(min = 48.dp)) {
+        if (router.terms.isNotEmpty() && !first) PressText({ details = !details }, Modifier.heightIn(min = 48.dp)) {
             Text(if (details) "자세한 내용 접기" else "받는 곳과 보관 기간 보기")
         }
-        if (onClose != null) TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("보내지 않고 닫기") }
+        if (onClose != null) PressText(onClose, Modifier.heightIn(min = 48.dp)) { Text("보내지 않고 닫기") }
     }
 }
 
@@ -81,10 +81,8 @@ internal fun PlanCard(
         Text(limits, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val actionPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
-            Button(onClick = onGoal, contentPadding = actionPadding,
-                modifier = Modifier.heightIn(min = 48.dp)) { Text(goalLabel) }
-            FilledTonalButton(onClick = { expanded = !expanded }, contentPadding = actionPadding,
-                modifier = Modifier.heightIn(min = 48.dp)) {
+            PressButton(onGoal, Modifier.heightIn(min = 48.dp), padding = actionPadding) { Text(goalLabel) }
+            PressButton({ expanded = !expanded }, Modifier.heightIn(min = 48.dp), look = Look.SOFT, padding = actionPadding) {
                 Text(if (expanded) "계산 근거 접기" else "계산 근거 보기")
             }
         }
@@ -104,7 +102,7 @@ internal fun PlanCard(
             }
         }
         if (onSavePlan != null) {
-            TextButton(onClick = onSavePlan, modifier = Modifier.heightIn(min = 48.dp)) { Text("공간에 계산 저장") }
+            PressText(onSavePlan, Modifier.heightIn(min = 48.dp)) { Text("공간에 계산 저장") }
         }
     }
 }
@@ -122,10 +120,10 @@ internal fun Draft(inquiry: InquiryDraft) {
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         FlowRow {
-            TextButton(onClick = { polished = !polished }) {
+            PressText({ polished = !polished }) {
                 Text(if (polished) "원문 보기" else "문장 다듬기")
             }
-            TextButton(onClick = {
+            PressText({
                 val clip = ClipData.newPlainText("문의 초안", draft)
                 clip.description.extras = PersistableBundle().apply {
                     putBoolean("android.content.extra.IS_SENSITIVE", true)

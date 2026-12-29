@@ -11,15 +11,17 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import io.github.xkg4real.leap.agent.AgentRunner
 import io.github.xkg4real.leap.agent.Secretary
+import io.github.xkg4real.leap.outside.CancelPilotHost
 import io.github.xkg4real.leap.outside.KeyLinks
 import io.github.xkg4real.leap.outside.LoggedRouter
 import io.github.xkg4real.leap.outside.OwnKeyAi
 import io.github.xkg4real.leap.outside.SentLog
+import io.github.xkg4real.leap.pilot.Pilot
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
 /** 체험판. 본인 API 키를 넣으면 LEAP이 못 알아들었거나 잘못 읽은 말을 실제 AI에 한 문장씩 맡길 수 있다. */
-internal class OwnKeyApplication : Application(), OwnKeyAi {
+internal class OwnKeyApplication : Application(), OwnKeyAi, CancelPilotHost {
     private val spec by lazy { RequestSpec(assets.open("requests.json").bufferedReader().use { it.readText() }) }
     private val real by lazy { VendorClient(spec) }
     /** Tests replace the network and nothing else. It is looked up for every request, so none can slip past. */
@@ -32,6 +34,7 @@ internal class OwnKeyApplication : Application(), OwnKeyAi {
     val exam by lazy { Exam(connection, spec.questions, spec.sentences) }
     override val sent by lazy { SentLog(this) }
     override val router get() = connection.router
+    override val pilot by lazy { Pilot(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -61,7 +64,8 @@ internal class OwnKeyApplication : Application(), OwnKeyAi {
         })
     }
 
-    override fun eraseKey() = connection.erase()
+    /** 기록을 모두 지우면 접근성 서비스에 한 동의도 처음으로 돌린다. 켜 둔 것은 앱의 파일이 아니라서 따로 꺼야 한다. */
+    override fun eraseKey() = try { connection.erase() } finally { pilot.withdraw() }
 
     @Composable override fun ConnectScreen(links: KeyLinks) = Connect(connection, spec.models, links)
     @Composable override fun ExamScreen() = ExamPage(exam, connection)

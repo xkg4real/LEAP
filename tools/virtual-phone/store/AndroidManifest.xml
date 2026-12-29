@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.android.vending" android:versionCode="1">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34" />
+    <application android:label="모의 스토어">
+        <activity android:name="leap.store.Store" android:exported="true" android:launchMode="singleTask" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="play.google.com" android:pathPrefix="/store/account/subscriptions" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -467,6 +467,18 @@ class AgentToolsTest {
         for (wrong in listOf("""{"subscription":" "}""", """{"subscription":"c99"}""")) desk.refused("offer_cancel", wrong)
     }
 
+    /** 카드는 하나뿐이라 앞의 것이 사라지면 비서에게 알린다. */
+    @Test
+    fun offerCancelTellsWhichCardIsGone() {
+        val desk = Desk(book())
+        fun offer(name: String) = desk.ask("offer_cancel", """{"subscription":"$name"}""").stringOrNull("removed")
+        assertNull(offer("c1"))
+        assertNull(offer("넷플릭스"), "같은 카드다")
+        assertEquals("앞의 넷플릭스 해지 카드는 거뒀어요. 지금 답 아래의 해지 카드는 디즈니+뿐이에요", offer("디즈니+"))
+        assertEquals("앞의 디즈니+ 해지 카드는 거뒀어요. 지금 답 아래에는 해지 카드가 없어요", offer("암보험"))
+        assertNull(offer("암보험"))
+    }
+
     @Test
     fun offerCancelKeepsAHiddenServiceHidden() {
         for (service in listOf("netflix", "youtube", "spotify")) {
@@ -475,6 +487,8 @@ class AgentToolsTest {
             val sent = desk.run("offer_cancel", """{"subscription":"[가게1]"}""").content
             assertFalse(listOf("netflix", "넷플릭스", "youtube", "유튜브", "spotify", "스포티파이").any { it in sent.lowercase() }, sent)
             assertEquals(service, desk.tools.cancel?.serviceId)
+            val gone = desk.run("offer_cancel", """{"subscription":"암보험"}""").content
+            assertTrue("거뒀어요" in gone && listOf("netflix", "넷플릭스", "youtube", "유튜브", "spotify", "스포티파이").none { it in gone.lowercase() }, gone)
         }
     }
 

@@ -18,6 +18,7 @@ import io.github.xkg4real.leap.assistant.channelIn
 import io.github.xkg4real.leap.assistant.charges
 import io.github.xkg4real.leap.assistant.fixedBills
 import io.github.xkg4real.leap.assistant.focus
+import io.github.xkg4real.leap.assistant.guide
 import io.github.xkg4real.leap.assistant.likely
 import io.github.xkg4real.leap.assistant.money
 import io.github.xkg4real.leap.assistant.namedIn
@@ -143,6 +144,21 @@ private val notYet = Regex("(아니|아니요|응|음)*(아직(도)?(이야|이�
 private val unsure = Regex("(어디|어떻게|뭘로|뭐로|무엇으로).*(결제|가입|구독|샀|산).*(모르|몰라|기억)|결제처.*(모르|몰라|기억)|^(글쎄요?|음|아|나도|저도|잘|기억이?)*(모르겠|몰라|모름|안나|글쎄).{0,3}$")
 /** 결제처를 고르는 말이 아닌 것. "구글 플레이에서 해지했어"와 "내 카드 내역 보여줘"가 그렇다. */
 private val notPaidAt = Regex("해지|해약|취소|탈퇴|끊|얼마|언제|며칠|몇|줘|주세요|보여|내역|추가|썼|값")
+/** "구글플레이인가?"처럼 자신 없이 한 답. */
+private val doubtful = Regex("(인가|일까|일걸|아닌가|아니야|같은데)요?$")
+
+/** 어디에서 결제했는지에 한 답. 모르겠다는 말도 답이다. 다른 것을 묻는 말에 섞인 "통신사"나 "카드"는 답이 아니다. */
+private fun Assistant.biller(asked: String): BillingChannel? {
+    val key = IntentModel.compactQuery(asked)
+    if (unsure.containsMatchIn(key)) return BillingChannel.UNKNOWN
+    return paidIn(asked)?.takeUnless { notPaidAt.containsMatchIn(asked) || dictation.asks(asked) && !doubtful.containsMatchIn(key) || asked.money().isNotEmpty() || cancelPlacesIn(asked).isNotEmpty() }
+}
+
+/** 앞에서 되물은 결제처에 답한 말인지. */
+fun Assistant.answersBiller(said: String) = biller(said) != null
+
+/** 해지 카드에 한 말인지. 카드 다음에 다른 것을 물었으면 거짓이다. */
+fun Assistant.answersCancel(said: String, ending: Topic.Ending) = cancelAnswer(said, ending) != null
 
 /** 해지 카드가 나온 뒤의 말. "응"으로는 시작하지 않고, 결제처를 말하면 카드에 담는다. 다른 말이면 null이다. 카드가 어디까지 갔는지는 대화가 모른다. */
 internal fun Assistant.cancelAnswer(asked: String, ending: Topic.Ending): ConversationReply? {
@@ -150,15 +166,26 @@ internal fun Assistant.cancelAnswer(asked: String, ending: Topic.Ending): Conver
     val act = dictation.decide(asked)?.act
     if (act == Act.ACCEPT || notYet.matches(key))
         return ConversationReply(Reply("카드에서 골라 주세요", "해지는 되돌리기 어려워서 말로는 정하지 않아요. 위 카드의 단추를 눌러 주세요."), ending)
-    if (act == Act.DECLINE || declining.containsMatchIn(asked))
+    // "안 끊으면 1년에 얼마야?"는 그만두지 않겠다는 답이 아니라 묻는 말이다.
+    if (act == Act.DECLINE || declining.containsMatchIn(asked) && !dictation.asks(asked))
         return ConversationReply(Reply("그대로 둘게요", "말로는 해지하거나 기록을 바꾸지 않아요. 이어서 하려면 위 카드의 단추를 눌러 주세요."), null)
     val offer = ending.offer
     if (Regex("되돌려|되돌리|원래대로").containsMatchIn(asked)) return ConversationReply(Reply("카드에서 되돌릴 수 있어요", "해지 기록을 남긴 카드의 ‘되돌리기’를 눌러 주세요."), ending)
     if (doneIt.matches(key)) return if (offer.serviceId == null && offer.chargeId == null) ConversationReply(outsideRecords(offer.name), null)
         else respond(paidName(offer.name, offer.channel.takeIf { offer.route != null }) + " 해지했어", null)
-    val channel = if (offer.channel == null && unsure.containsMatchIn(key)) BillingChannel.UNKNOWN
-        else paidIn(asked)?.takeUnless { notPaidAt.containsMatchIn(asked) || asking.containsMatchIn(asked) || asked.money().isNotEmpty() || cancelPlacesIn(asked).isNotEmpty() } ?: return null
+    val channel = biller(asked)?.takeUnless { it == BillingChannel.UNKNOWN && offer.channel != null } ?: return null
     return offer.copy(channel = channel).let { ConversationReply(Reply("결제처를 바꿨어요", "고르기 전에는 아무 화면도 열지 않아요.", cancel = it), Topic.Ending(it)) }
+}
+
+/** 카드 다음의 말에 결제처를 되물으려는 답이면, 카드에 적힌 결제처의 순서로 바꾼다. */
+internal fun Assistant.knownBiller(found: ConversationReply, offer: CancelOffer, asked: String): ConversationReply =
+    offer.route?.takeIf { (found.topic as? Topic.Stopping)?.id == offer.serviceId && paidIn(asked) == null }
+        ?.let { guide(checkNotNull(offer.serviceId), it.channel, asked) } ?: found
+
+/** 카드가 떠 있는 사이 정기지출을 고쳤거나 결제일이 지났으면 지금 값으로 바꾼 것. 결제처는 카드에서 고른 그대로 둔다. */
+fun CancelOffer.renewed(charges: List<SampleCharge>): CancelOffer {
+    val now = charges.find { it.id == chargeId } ?: return this
+    return cancelOffer(CancelTarget(name, serviceId, listOf(now)), emptyList(), channel).let { copy(rows = it.rows, due = it.due) }
 }
 
 /** 해지 기록은 카탈로그의 구독만 담는다. */

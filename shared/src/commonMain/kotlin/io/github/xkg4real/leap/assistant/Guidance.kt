@@ -39,7 +39,7 @@ internal fun Assistant.cancelReply(asked: String, previous: Topic?): Conversatio
     val text = IntentModel.everyday(asked)
     val waiting = previous as? Topic.Stopping
     if (waiting != null) channelIn(text, waiting.id)?.let { return guide(waiting.id, it, asked) }
-    if (waiting != null && Regex("모르|모름|글쎄|기억").containsMatchIn(text)) return guide(waiting.id, BillingChannel.UNKNOWN, asked)
+    if (waiting != null && Regex("모르|몰라|모름|글쎄|기억").containsMatchIn(text)) return guide(waiting.id, BillingChannel.UNKNOWN, asked)
     if ("끊" in text && text.lowercase().money().isNotEmpty() || otherStop.containsMatchIn(text)) return null
     cancelTalk(asked, text, previous)?.let { return it }
     if (!stopping.containsMatchIn(text)) return null
@@ -83,7 +83,7 @@ private fun Assistant.direct(text: String) = if (!asksToCancel && doForMe.contai
 // "서비스 직접 결제"는 이미 결제라는 말로 끝난다.
 private val BillingChannel.paid get() = label.removeSuffix(" 결제") + " 결제"
 
-private fun Assistant.guide(id: String, channel: BillingChannel?, asked: String): ConversationReply {
+internal fun Assistant.guide(id: String, channel: BillingChannel?, asked: String): ConversationReply {
     val service = subscriptionServices.first { it.id == id }
     val text = IntentModel.everyday(asked)
     val route = service.routes.find { it.channel == channel }

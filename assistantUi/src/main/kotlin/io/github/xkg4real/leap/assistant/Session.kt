@@ -20,8 +20,8 @@ internal enum class CardState(val told: String) {
     WAITING("저장 전"), SAVING("저장 전"), SAVED("저장함"), UNDONE("저장했다가 되돌림"), DECLINED("그만둠"), REPLACED("다른 제안으로 바뀜"), FAILED("저장하지 못함"),
 }
 
-/** 답을 만들 때의 기록. 지금 기록과 다르면 화면에서 알려 준다. */
-internal data class Seen(val ledger: List<Any?>, val detected: List<Any?>)
+/** 답을 만들 때의 기록. 지금 기록과 다르면 화면에서 알려 준다. [stops]는 해지 카드가 남기는 해지 기록과 할 일이다. */
+internal data class Seen(val ledger: List<Any?>, val detected: List<Any?>, val stops: List<Any?> = emptyList())
 
 /** "Anthropic · Claude Haiku"에서 회사만. */
 internal val String.company get() = substringBefore(" · ")

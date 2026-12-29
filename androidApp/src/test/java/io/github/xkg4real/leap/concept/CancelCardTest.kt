@@ -16,8 +16,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.MainActivity
@@ -27,6 +29,7 @@ import io.github.xkg4real.leap.assistant.Recorded
 import io.github.xkg4real.leap.assistant.UNDO_TOO_LATE
 import io.github.xkg4real.leap.assistant.ui.CancelCard
 import io.github.xkg4real.leap.assistant.ui.CancelFlow
+import io.github.xkg4real.leap.assistant.ui.CancelHands
 import io.github.xkg4real.leap.assistant.ui.CancelHost
 import io.github.xkg4real.leap.assistant.ui.CancelStage
 import io.github.xkg4real.leap.cancel.CancelOffer
@@ -72,6 +75,16 @@ class CancelCardTest {
     private val pilot = Pilot()
     private var consents = 0
     private var shown by mutableStateOf(true)
+    private var example = false
+    private val browser = Browser()
+
+    /** 화면의 글을 밖으로 보내며 진행하고, 마지막에 해지하지 않기로 할 수 있는 방법. */
+    private class Browser {
+        var on = false
+        var doing by mutableStateOf<String?>(null)
+        var declined by mutableStateOf(false)
+        fun hands() = if (!on) null else CancelHands(listOf("비서가 해지하는 화면을 찾아요."), true, doing, false, null, { doing = "해지하고 있어요"; true }, {}, { declined = false }, {}, declined = declined)
+    }
 
     private class Pilot : CancelPilot {
         var steps: List<String>? = null
@@ -90,7 +103,7 @@ class CancelCardTest {
         val host = CancelHost({ opened += it; opens }, { about, done -> asked += about; saved = done }, { entries, done ->
             recorded += entries
             done(problem?.let { Recorded.Failed(it) } ?: Recorded.Done(undo))
-        }, { pilot.hands(it) { consents++ } })
+        }, { browser.hands() ?: pilot.hands(it) { consents++ } }, example = example)
         rule.runOnUiThread {
             rule.activity.setContent {
                 ConceptTheme(DisplayMode.LIGHT) {
@@ -323,6 +336,82 @@ class CancelCardTest {
         rule.waitForIdle()
         sees("해지됐다는 글을 확인했어요")
         assertTrue(recorded.isEmpty() && asked.isEmpty())
+    }
+
+    /** 마지막에 묻는 창에서 그만두면 멈춘 것이 아니라 아무것도 하지 않은 것이다. */
+    @Test fun decliningAtTheLastQuestionStartsOver() {
+        browser.on = true
+        val flow = show(netflix.copy(channel = BillingChannel.WEB))
+        tap("해지하기")
+        assertEquals(CancelStage.PRESSING, flow.stage)
+        rule.runOnUiThread { browser.doing = null; browser.declined = true }
+        rule.waitForIdle()
+        assertEquals(CancelStage.ASKING, flow.stage)
+        assertEquals(null to false, flow.problem to browser.declined)
+        sees("넷플릭스를 해지할까요?")
+        misses("해지를 마쳤나요?")
+        tap("해지하기")
+        assertEquals("다시 맡길 수 있다", CancelStage.PRESSING, flow.stage)
+        assertTrue(opened.isEmpty() && recorded.isEmpty())
+    }
+
+    /** 앞에서 맡긴 해지가 같은 앱을 누르는 동안에는 직접 하는 화면도 열지 않는다. */
+    @Test fun anotherCancellationHasToEndFirst() {
+        pilot.steps = listOf("‘정기 결제 취소’를 눌러요.")
+        pilot.state = PilotState.Running("다른 구독을 해지하고 있어요")
+        val flow = show(netflix.copy(channel = BillingChannel.GOOGLE_PLAY))
+        tap("해지하기")
+        sees("하고 있는 해지가 끝난 뒤에 해 주세요.")
+        tap("화면만 열고 직접 누를게요")
+        tap("해지하기")
+        sees("하고 있는 해지가 끝난 뒤에 해 주세요.")
+        assertTrue(flow.stage == CancelStage.ASKING && opened.isEmpty())
+        pilot.state = null
+        tap("해지하기")
+        misses("하고 있는 해지가")
+        assertEquals(CancelStage.OPENED to 1, flow.stage to opened.size)
+    }
+
+    @Test fun theExampleSaysWhereTheRecordStays() {
+        val note = "예시 내역이라 기록은 예시에만 남아요. 실제로 해지하려면 내 기록에서 해 주세요."
+        show(netflix)
+        misses(note)
+        example = true
+        show(netflix)
+        sees(note)
+    }
+
+    private val unknown = CancelOffer("별빛서재", null, "b", BillingChannel.WEB, listOf("금액" to "월 9,900원"), due)
+    private fun site() = rule.onNodeWithTag("cancel-site").performScrollTo()
+
+    /** 적기만 한 사이트를 버리지 않는다. 그 사이트로 무엇을 하는지 보인 뒤 한 번 더 눌러야 시작한다. */
+    @Test fun aSiteThatWasTypedButNotConfirmedIsNotDropped() {
+        val flow = show(unknown)
+        site().performTextInput("example")
+        tap("해지하기")
+        sees("사이트 주소로 읽을 수 없어요")
+        assertEquals(CancelStage.ASKING, flow.stage)
+        site().performTextReplacement("https://www.example.com/plans")
+        misses("사이트 주소로 읽을 수 없어요")
+        tap("해지하기")
+        sees("www.example.com 화면을 열어요")
+        assertTrue(flow.stage == CancelStage.ASKING && opened.isEmpty())
+        tap("해지하기")
+        assertEquals("https://www.example.com/", (opened.single() as CancelWay.Open).url)
+        assertEquals(CancelStage.OPENED, flow.stage)
+    }
+
+    /** 칸이 사라져도 적던 글은 남고, 사이트를 묻지 않는 결제처로 바꾸면 막지 않는다. */
+    @Test fun aTypedSiteWaitsOnlyWhereItIsAsked() {
+        val flow = show(unknown)
+        site().performTextInput("example.com")
+        tap("결제처 바꾸기")
+        tap("서비스 직접 결제")
+        site().assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("example.com")))
+        tap("결제처 바꾸기")
+        tap("Google Play")
+        tap("해지하기")
+        assertEquals(CancelStage.OPENED to 1, flow.stage to opened.size)
     }
 
     private fun assertTwins() {

@@ -138,6 +138,26 @@ class AgentRunnerTest {
         assertIs<AgentOutcome.Failed>(runner(stubborn).ask("넷플릭스 해지해 줘"))
     }
 
+    /** 카드로 이끄는 말에 든 "마쳤으면"은 해지했다는 말이 아니다. 전에 적힌 기록은 어떻게 쓰는지 알려 준다. */
+    @Test fun leadingToTheCancelCardIsNotAFalseClaim() {
+        for (text in listOf("해지를 마쳤으면 카드에서 ‘마쳤어요’를 눌러 주세요.", "해지를 완료했다는 화면을 남겨 두세요."))
+            assertEquals(1, Model(calls("offer_cancel"), says(text)).also { assertIs<AgentOutcome.Answered>(runner(it).ask("넷플릭스 해지해 줘"), text) }.told.size, text)
+        for (text in listOf("해지를 마쳤어요.", "해지를 완료했습니다.", "왓챠는 이미 해지했어요.")) {
+            val model = Model(calls("offer_cancel"), says(text))
+            assertIs<AgentOutcome.Failed>(runner(model).ask("넷플릭스 해지해 줘"), text)
+            assertTrue("‘적혀 있어요’" in model.told.last(), text)
+        }
+    }
+
+    /** 해지 카드는 마지막에 부른 구독의 것이다. 앞에서 불렀던 구독을 다시 불러도 그렇다. */
+    @Test fun theLastCancelCardIsTheOneShown() {
+        fun offer(name: String) = calls("offer_cancel", arguments = "{\"subscription\":\"$name\"}")
+        val model = Model(offer("넷플릭스"), offer("디즈니+"), offer("넷플릭스"), says("넷플릭스를 해지할지 카드에서 골라 주세요."))
+        val outcome = assertIs<AgentOutcome.Answered>(AgentRunner(model, "가짜 회사 · 가짜 모델", Share()) { now }.ask("넷플릭스랑 디즈니플러스 해지해 줘"))
+        assertEquals("넷플릭스", outcome.reply.cancel?.name)
+        assertTrue("앞의 디즈니+ 해지 카드는 거뒀어요" in model.results.last().single().content)
+    }
+
     @Test fun severalStepsWithAProposalAndAnAssumption() {
         val model = Model(calls("list_charges", "calculate"), calls("propose_changes"), says("매달 340,000원씩 모으면 돼요.\n\n- 넷플릭스는 **19,500원**으로 바꾸자고 카드에 적었어요."))
         val outcome = assertIs<AgentOutcome.Answered>(runner(model).ask())

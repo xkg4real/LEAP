@@ -5,6 +5,7 @@ import io.github.xkg4real.leap.automation.payeeCategory
 import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.cancel.cancelAnswer
 import io.github.xkg4real.leap.cancel.cancelPicked
+import io.github.xkg4real.leap.cancel.knownBiller
 import io.github.xkg4real.leap.cancel.subject
 import io.github.xkg4real.leap.followup.subscriptionServices
 
@@ -214,7 +215,7 @@ private fun Assistant.replied(typed: String, previous: Topic?, kept: Topic.Kept?
     }
     // 제안에 한 "응"과 "아니"는 기기가 처리한다. 그 밖의 말은 앞에 아무 말도 없었을 때처럼 읽는다.
     if (previous == Topic.Proposed) return dictation.decide(asked) ?: replied(typed, null, null, reading)
-    if (previous is Topic.Ending) return cancelAnswer(asked, previous) ?: replied(typed, subject(previous), null, reading)
+    if (previous is Topic.Ending) return cancelAnswer(asked, previous) ?: knownBiller(replied(typed, subject(previous), null, reading), previous.offer, asked)
     if (talk != null) dictation.resume(asked, talk)?.let { return it }
     val question = everyday(asked)
     val text = IntentModel.compactQuery(question)

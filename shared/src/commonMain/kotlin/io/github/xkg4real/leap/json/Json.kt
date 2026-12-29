@@ -28,6 +28,12 @@ internal class JsonObject {
     fun stringOrNull(name: String): String? = if (has(name)) string(name) else null
     fun longOrNull(name: String): Long? = if (has(name)) long(name) else null
 
+    /** 모델이 쓴 인자처럼 비운 자리에 null을 적는 글을 읽는다. 기록 파일은 위의 함수로 엄격하게 읽는다. */
+    fun textOrNull(name: String): String? = if (values[name] == null) null else string(name)
+    fun wholeOrNull(name: String): Long? = if (values[name] == null) null else long(name)
+    fun flagOrNull(name: String): Boolean? = if (values[name] == null) null else boolean(name)
+    fun textsOrNull(name: String): List<String>? = if (values[name] == null) null else list(name).strings()
+
     // 잘못된 파일의 내용은 사용자의 기록이므로 오류 문구에 넣지 않는다.
     private inline fun <reified T> take(name: String): T =
         requireNotNull(values[name] as? T) { "$name 항목이 없거나 형식이 달라요" }

@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.agent
 
+import io.github.xkg4real.leap.assistant.AssistantLink
+import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Reply
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
@@ -7,19 +9,32 @@ import io.github.xkg4real.leap.concept.BankRow
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.LedgerView
 
-/** 이 대화에서 앞서 주고받은 말. [mine]은 사용자가 한 말이다. 검사를 지나 화면에 나온 말만 넣는다. */
-data class Said(val mine: Boolean, val text: String)
+/** 동의 화면에서 고른 범위. 기본값이 가장 좁다. */
+data class Share(
+    /** 알림에서 읽은 결제와 입출금을 한 건씩, 결제한 곳의 이름까지 보낸다. 끄면 합계만 보낸다. */
+    val shops: Boolean = false,
+)
+
+/** 비서와 앞서 주고받은 말. [mine]은 사용자가 한 말이다. 기기가 쓴 답은 본문을 넣지 않는다. */
+data class Said(
+    val mine: Boolean, val text: String,
+    /** 그 답에 붙었던 제안. 앱이 쓴 내용만 다시 알려 준다. */
+    val cards: List<Card> = emptyList(),
+    /** "저장 전", "저장함", "그만둠"처럼 카드가 지금 어디까지 왔는지. */
+    val state: String? = null,
+)
 
 /** 비서가 볼 수 있는 기록. 물은 순간의 사본이고 비서는 이것을 바꿀 수 없다. */
 class AgentBook(
     val ledger: LedgerView,
     val today: LocalDate,
-    /** 알림에서 읽은 결제. 원문은 여기에도 없다. */
+    /** 알림에서 읽어 정리한 결제. `Payment.resolved`를 거친 목록이고 원문은 여기에도 없다. */
     val payments: List<Payment> = emptyList(),
     val signals: List<Signal> = emptyList(),
     val rows: List<BankRow> = emptyList(),
     /** 예시 내역으로 둘러보는 중인지. */
     val demo: Boolean = false,
+    val share: Share = Share(),
 )
 
 /** 모델에 알려 주는 도구 하나. [schema]는 두 회사가 모두 받는 JSON 형식이다. */
@@ -28,7 +43,11 @@ class ToolSpec(val name: String, val description: String, val schema: String)
 /** 모델이 부른 도구. [arguments]는 모델이 쓴 JSON이라 믿지 않고 읽는다. */
 class ToolCall(val id: String, val name: String, val arguments: String)
 
-class ToolResult(val id: String, val name: String, val content: String, val failed: Boolean = false)
+class ToolResult(
+    val id: String, val name: String, val content: String, val failed: Boolean = false,
+    /** 이 결과에 담긴 기록의 종류와 건수. "정기지출"은 12처럼 보낸 내역에 적는다. */
+    val kinds: Map<String, Int> = emptyMap(),
+)
 
 sealed interface AgentStep {
     /** 도구를 불렀다. 부른 도구의 답을 모두 돌려주어야 이어진다. */
@@ -38,17 +57,21 @@ sealed interface AgentStep {
     class Stopped(val reason: String) : AgentStep
 }
 
-/** 모델과 이어 가는 대화 하나. 주고받은 것을 회사의 형식 그대로 쌓아 두고 앞부분을 고치지 않는다. */
+/**
+ * 모델과 이어 가는 대화 하나. 주고받은 것을 회사의 형식 그대로 쌓아 두고 앞부분을 고치지 않는다.
+ * 부를 때마다 보내기 직전에 연결과 동의가 처음 그대로인지 보고, 달라졌으면 보내지 않고 취소한다. [millis]가 지나면 [AgentStep.Stopped]다.
+ */
 interface AgentChat {
-    suspend fun say(text: String): AgentStep
+    suspend fun say(text: String, millis: Long): AgentStep
 
     /** [note]는 도구의 답과 함께 전할 말이다. 한도에 닿아 이제 답하라고 할 때 쓴다. */
-    suspend fun answer(results: List<ToolResult>, note: String? = null): AgentStep
+    suspend fun answer(results: List<ToolResult>, note: String?, millis: Long): AgentStep
 }
 
 /** 모델과 대화를 여는 통로. 회사의 이름과 주소는 이 뒤에만 있다. */
 fun interface AgentBrain {
-    fun open(instructions: String, tools: List<ToolSpec>, before: List<Said>): AgentChat
+    /** [daily]는 누르지 않았는데 먼저 살펴보는 요청이다. */
+    fun open(instructions: String, tools: List<ToolSpec>, before: List<Said>, daily: Boolean): AgentChat
 }
 
 /** 비서가 하고 있는 일을 화면에 알린다. */
@@ -60,20 +83,26 @@ fun interface AgentWatch {
 /** 답을 쓰면서 확인한 기록. 앱의 값으로 쓰며 모델이 쓴 글이 아니다. */
 data class Checked(val title: String, val lines: List<String>)
 
+/** 먼저 살펴보고 고른 오늘 할 일 하나. [ideaKey]는 이 할 일이 다룬 앱의 제안이다. */
+data class TodayItem(val title: String, val reason: String, val link: AssistantLink?, val ideaKey: String?)
+
 sealed interface AgentOutcome {
     /** 검사를 지난 답. 확인을 기다리는 제안은 [Reply.cards]에 있다. */
     data class Answered(val reply: Reply, val checked: List<Checked>) : AgentOutcome
+    /** 먼저 살펴본 결과. [items]는 세 개까지이고 할 일이 없으면 비어 있다. */
+    data class Reviewed(val items: List<TodayItem>, val cards: List<Card>, val checked: List<Checked>) : AgentOutcome
     /** 답을 쓰지 못했다. 화면은 기기의 답으로 바꾸고 [reason]을 한 줄로 보여 준다. */
     data class Failed(val reason: String) : AgentOutcome
 }
 
 /**
  * 기록을 보고 답하는 비서. 본인 키를 연결하고 동의한 동안에만 있다.
- * 부르기 전에 화면이 비밀번호나 계좌번호로 보이는 말을 막는다.
+ * 부르기 전에 화면이 `holdsSecret`에 걸리는 말을 막는다.
  */
 interface Secretary {
-    /** 답을 만드는 회사와 모델. "Claude Haiku (Anthropic)"처럼 답 아래에 적는다. */
+    /** 답을 만드는 회사와 모델. "Anthropic · Claude Haiku"처럼 답 아래에 적는다. */
     val provider: String
+    val share: Share
 
     suspend fun ask(question: String, before: List<Said>, book: AgentBook, watch: AgentWatch): AgentOutcome
 

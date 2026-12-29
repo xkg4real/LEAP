@@ -1,0 +1,134 @@
+<section class="story">
+  <div class="stage">
+    <div class="film">
+      <video muted loop playsinline preload="metadata" aria-label="열쇠는 월세 550,000원, 가스레인지는 도시가스 55,000원, 헤드폰은 음악 구독 10,900원을 뜻합니다. 마지막에 이번 달 정기지출을 더한 LEAP 화면이 나옵니다. 20초이고 소리는 없습니다.">
+        <source src="film-tall.mp4" type="video/mp4" media="(orientation: portrait)">
+        <source src="film-wide.mp4" type="video/mp4">
+      </video>
+    </div>
+    <div class="opening">
+      <h1>가만히 있어도<br>돈은 나갑니다</h1>
+      <p>월세, 가스비, 음악 구독. LEAP은 매달 나갈 돈을 휴대폰 안에 모아 보여 주는 안드로이드 앱입니다.</p>
+      <p class="acts"><a class="button" href="roadmap.html">출시 준비 상황 보기</a></p>
+      <div class="reel" hidden>
+        <button type="button" data-at="0.4" data-sum="550,000원">월세</button>
+        <button type="button" data-at="4.5" data-sum="55,000원">도시가스</button>
+        <button type="button" data-at="8.9" data-sum="10,900원">음악 구독</button>
+        <button type="button" data-at="15.4">LEAP</button>
+        <p class="sum" aria-hidden="true"><span></span></p>
+        <button type="button" class="pause" aria-label="영상 멈추기"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/><path class="play" d="M8 5l11 7-11 7z"/></svg></button>
+      </div>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="words">
+          <h2>매달 나가는 돈, 한눈에</h2>
+          <p>구독과 고정비를 한 번 적어 두면 이번 달 합계와 다음 결제일이 첫 화면에 나옵니다.</p>
+        </div>
+        <figure class="phone"><img src="shot-today.webp" width="800" height="1733" alt="LEAP 첫 화면. 이번 달 정기지출 689,400원, 다음 결제 예정일 27일, 헬스장 60,000원"></figure>
+      </div>
+      <div class="step">
+        <div class="words">
+          <h2>무엇이 얼마나 나가는지</h2>
+          <p>구독료와 고정비를 나누어 보여 줍니다. 연간과 분기 결제는 월평균으로 풀어서 함께 계산합니다.</p>
+        </div>
+        <figure class="phone"><img src="shot-recurring.webp" width="800" height="1733" alt="정기지출 화면. 구독료 24,400원과 고정비 665,000원, 앞으로 나갈 헬스장과 도시가스 일정"></figure>
+      </div>
+      <div class="step">
+        <div class="words">
+          <h2>지난달보다 늘었는지</h2>
+          <p>달이 끝나기 전에도 지난달의 같은 날짜까지만 더해 비교합니다. 결제 알림 읽기를 켜면 볼 수 있습니다.</p>
+        </div>
+        <figure class="phone"><img src="shot-compare.webp" width="800" height="1733" alt="지난달과 비교 화면. 지난달 같은 기간보다 7,100원 줄었고 구독, 고정비, 일반 결제를 나누어 비교"></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alerts" aria-labelledby="alerts">
+  <div class="wide">
+    <div class="head">
+      <h2 id="alerts">결제 알림에서<br>확인할 일만 골라냅니다</h2>
+      <p>직접 고른 카드사와 은행 앱의 새 알림만 읽습니다. 처음에는 꺼져 있고, 읽을 정보를 확인하고 동의한 뒤에만 켜집니다.</p>
+    </div>
+    <fieldset>
+      <legend>예시 알림 고르기</legend>
+      <label><input type="radio" name="alert" id="a1" checked><span>금액이 오른 결제</span></label>
+      <label><input type="radio" name="alert" id="a2"><span>두 번 온 결제</span></label>
+      <label><input type="radio" name="alert" id="a3"><span>거절된 결제</span></label>
+      <label><input type="radio" name="alert" id="a4"><span>광고</span></label>
+    </fieldset>
+    <div class="cases">
+      <article class="case">
+        <p class="alert"><i>[새봄카드]</i> <b>승인</b> <i>김*수</i> <b>17,000원</b> <i>일시불 12/05 09:12</i> <b>한빛영상</b> <i>누적 412,300원</i></p>
+        <p class="found"><strong>가격 인상 후보로 알려 줍니다.</strong> 한 달 전에는 13,500원이었습니다. 요금제와 할인 종료일을 확인하도록 안내합니다.</p>
+      </article>
+      <article class="case">
+        <p class="alert"><i>[새봄카드]</i> <b>승인</b> <i>김*수</i> <b>13,500원</b> <i>일시불 12/05 10:12</i> <b>한빛영상</b> <i>누적 422,300원</i></p>
+        <p class="found"><strong>중복 결제 후보로 알려 줍니다.</strong> 한 시간 전에도 같은 금액이 승인됐습니다. 실제로 두 번 청구됐는지 명세서에서 확인하도록 안내합니다.</p>
+      </article>
+      <article class="case">
+        <p class="alert"><i>[새봄카드]</i> <b>승인거절</b> <i>김*수 13,500원 12/05 09:12 한빛영상 한도초과</i></p>
+        <p class="found"><strong>기록하지 않습니다.</strong> 돈이 나가지 않은 알림입니다.</p>
+      </article>
+      <article class="case">
+        <p class="alert"><i>[새봄카드]</i> <b>(광고)</b> <i>12월 혜택 한빛영상 구독하면 5,000원 할인</i></p>
+        <p class="found"><strong>기록하지 않습니다.</strong> 금액이 있어도 결제가 아닙니다.</p>
+      </article>
+    </div>
+    <p class="small">지어낸 문구를 앱의 알림 해석기에 넣어 확인한 결과입니다. 실제 카드사 알림으로는 아직 확인하고 있습니다. 알림이 오지 않거나 형식이 다르면 결제를 읽지 못할 수 있습니다.</p>
+  </div>
+</section>
+
+<section class="ask" aria-labelledby="ask">
+  <h2 id="ask">이번 달 정기지출 얼마야?</h2>
+  <p>이렇게 물으면 저장한 기록으로 계산해 답합니다. “월급 300만원 25일”처럼 말하면 맞는지 확인받은 뒤 적어 둡니다. 질문은 휴대폰 밖으로 보내지 않습니다.</p>
+  <figure class="phone"><img src="shot-ask.webp" width="800" height="1733" loading="lazy" alt="LEAP AI 화면. ‘이번 달 정기지출 얼마야?’라는 질문에 12월 정기지출 예정 689,400원, 구독료 24,400원, 고정비 665,000원이라고 답함"></figure>
+</section>
+
+<section class="goals" aria-labelledby="goals">
+  <div class="wide">
+    <div class="head">
+      <h2 id="goals">모으는 돈도<br>같은 곳에서</h2>
+      <p>적금을 목표에 연결하면 지금까지 모은 금액과 남은 달에 얼마씩 넣으면 되는지 보여 줍니다.</p>
+      <p>예금, 투자, 대출은 직접 적은 금액으로 순자산과 만기일을 정리합니다.</p>
+    </div>
+    <figure class="phone"><img src="shot-goals.webp" width="800" height="1733" loading="lazy" alt="목표 화면. 가족 여행 3,000,000원 가운데 1,500,000원을 모아 50% 달성"></figure>
+    <figure class="phone"><img src="shot-assets.webp" width="800" height="1733" loading="lazy" alt="자산 화면. 순자산 7,900,000원과 예금, 적금, CMA의 비율"></figure>
+  </div>
+</section>
+
+<section class="inside" aria-labelledby="inside" data-light>
+  <span class="light" aria-hidden="true"></span>
+  <div class="wide">
+    <h2 id="inside">LEAP에는<br>인터넷 권한이 없습니다</h2>
+    <p class="lead">적은 기록과 읽은 결제는 암호화해 휴대폰 안에만 둡니다. 회원 가입도, 광고도, 분석 도구도 없습니다. 만든 사람도 이용자의 결제 내역을 볼 수 없습니다.</p>
+    <dl>
+      <div><dt>알림에서 남기는 것</dt><dd>결제처, 금액, 시각, 승인이나 취소 여부, 알림을 보낸 앱</dd></div>
+      <div><dt>남기지 않는 것</dt><dd>알림 원문, 카드번호, 계좌번호, 잔액</dd></div>
+      <div><dt>휴대폰을 바꿀 때</dt><dd>비밀번호로 잠근 백업 파일을 직접 만들어 옮깁니다. 파일이 없으면 되살릴 수 없습니다.</dd></div>
+    </dl>
+    <p><a href="privacy.html">개인정보 처리방침 읽기</a></p>
+  </div>
+</section>
+
+<section class="wont" aria-labelledby="wont">
+  <div class="wide">
+    <h2 id="wont">대신하지 않는 일</h2>
+    <ul>
+      <li><strong>결제와 송금</strong> 기록하고 계산할 뿐, 돈을 움직이지 않습니다.</li>
+      <li><strong>해지 신청</strong> 결제한 곳에서 직접 합니다. 해지한 날을 적어 두면 다음 결제일이 지난 뒤 명세서를 확인하라고 알려 줍니다.</li>
+      <li><strong>계좌 조회</strong> 잔액과 청구액은 금융사 앱에서 확인해야 합니다. LEAP의 금액은 적은 일정과 읽은 알림으로 계산한 값입니다.</li>
+      <li><strong>상품 추천</strong> 대출이나 투자 상품을 권하지 않습니다.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="now" aria-labelledby="now" data-light>
+  <span class="light" aria-hidden="true"></span>
+  <div class="wide">
+    <h2 id="now">지금은 출시를<br>준비하고 있습니다</h2>
+    <p>0.10.0 체험판을 실제 휴대폰에서 확인하는 단계입니다. 다음 단계로 넘어가는 조건을 로드맵에 적었습니다.</p>
+    <p class="acts"><a class="button" href="roadmap.html">로드맵 보기</a> <a href="support.html#contact">문의하기</a></p>
+  </div>
+</section>

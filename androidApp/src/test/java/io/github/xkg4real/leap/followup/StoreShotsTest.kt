@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -52,6 +53,9 @@ class StoreShotsTest {
 
     private fun worth(vararg values: Long) = values.reversed().mapIndexed { i, value -> month.minusMonths(i.toLong()) to value }.toMap()
 
+    @get:Rule(order = -1)
+    val test = TestName()
+
     @get:Rule(order = 0)
     val storage = object : ExternalResource() {
         private fun clear() = listOf("follow-ups.v1", "detection.v1").forEach { File(context.noBackupFilesDir, it).delete() }
@@ -60,13 +64,15 @@ class StoreShotsTest {
             clear()
             TestKeys.register()
             val day = today.toEpochDay()
+            // 웹사이트의 소개 영상에는 가스레인지가 나온다. 영상과 앱 화면의 항목을 맞춘다.
+            val bill = if (test.methodName == "site") "도시가스" else "통신비"
             val saving = BankPlan("save", BankKind.SAVINGS, "여행 적금", 300_000, 25)
             FollowUpStore.write(context, Ledger(
                 emptyList(),
                 listOf(
                     own("video", "영상 구독", 13_500, 1, merchant = "한빛영상"), own("music", "음악 구독", 10_900, 12),
                     own("cloud", "클라우드 저장", 29_000, 18, every = 12, first = month.plusMonths(1).atDay(18).toEpochDay()),
-                    own("rent", "월세", 550_000, 1, fixed = true, merchant = "행복부동산"), own("phone", "통신비", 55_000, 28, fixed = true),
+                    own("rent", "월세", 550_000, 1, fixed = true, merchant = "행복부동산"), own("phone", bill, 55_000, 28, fixed = true),
                     own("gym", "헬스장", 60_000, 27, fixed = true),
                 ),
                 bankPlans = listOf(BankPlan("pay", BankKind.SALARY, "월급", 3_100_000, 25), saving),
@@ -141,6 +147,10 @@ class StoreShotsTest {
 
     @Config(qualifiers = "ko-rKR-w810dp-h1440dp-xhdpi")
     @Test fun tablet() = shots("tablet", 1620, 2880)
+
+    /** 웹사이트의 휴대폰 그림에 넣는 화면 (web/README.md). */
+    @Config(qualifiers = "ko-rKR-w360dp-h780dp-xxhdpi")
+    @Test fun site() = shots("site", 1080, 2340)
 
     // 태블릿에서는 가운데 열에만 배경 무늬가 있다. 열의 양 끝이 바깥 배경과 이어져야 한다.
     @Config(qualifiers = "ko-rKR-w1280dp-h720dp-mdpi")

@@ -1,4 +1,6 @@
-"""docs/privacy-policy.md로 공개용 웹페이지 하나를 만든다. 표준 라이브러리만 쓴다.
+"""LEAP 웹사이트를 만든다. 표준 라이브러리만 쓴다.
+
+소개, 로드맵, 지원은 site/의 글로, 처리방침은 docs/privacy-policy.md로 만든다. 운영자 정보는 site.json 한 곳에 적는다.
 
     python web/build.py            공개용. 빈칸 【 】이나 초안 표시가 남아 있으면 실패한다.
     python web/build.py --draft    검토용. 초안 표시를 붙이고 검색에 나오지 않게 한다.
@@ -7,13 +9,26 @@
 """
 import argparse
 import html
+import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 POLICY = ROOT.parent / "docs" / "privacy-policy.md"
-OUT = ROOT / "public" / "index.html"
+SITE_DIR = ROOT / "site"
+OPERATOR = ROOT / "site.json"
+OUT = ROOT / "public"
+ASSETS = (".css", ".js", ".webp", ".mp4", ".woff2")
+
+# 파일 이름: (메뉴 이름, body의 class, 제목, 검색 결과에 나오는 설명)
+PAGES = {
+    "index": ("소개", "home", "LEAP: 매달 나가는 돈, 한눈에", "구독료, 고정비, 월급과 저축 일정을 휴대폰 안에서만 정리하는 안드로이드 앱 LEAP을 소개합니다."),
+    "roadmap": ("로드맵", "roadmap", "LEAP 로드맵", "LEAP이 지금 확인하고 있는 것과 다음 단계로 넘어가는 조건입니다."),
+    "support": ("지원", "support", "LEAP 지원", "LEAP의 결제 알림, 백업, 기록 삭제에 관한 답과 문의처입니다."),
+    "privacy": ("처리방침", "policy", "LEAP 개인정보 처리방침", "LEAP 앱이 이용자의 정보를 다루는 방법입니다."),
+}
 
 LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 # 문의 이메일과 기관 주소는 눌러서 열 수 있어야 한다.
@@ -113,40 +128,94 @@ def convert(markdown):
     return title, notices, lead, sections
 
 
-def render(markdown, draft=False):
-    blank = "【" in markdown
+def fill(template, values):
+    for key, value in values.items():
+        template = template.replace(f"@@{key}@@", value)
+    left = re.search(r"@@[A-Z]+@@", template)
+    if left:
+        raise ValueError(f"채우지 않은 자리가 있습니다: {left[0]}")
+    return template
+
+
+def policy(markdown):
+    """처리방침 문서의 본문."""
     title, notices, lead, sections = convert(markdown)
-    if (blank or notices) and not draft:
-        raise SystemExit("빈칸 【 】이나 초안 표시가 남아 있어 공개용 페이지를 만들지 않았습니다. 검토하려면 --draft를 붙이세요.")
-    name = title.split(" (")[0]
-    links = "".join(f'<li><a href="#s{number}">{html.escape(heading)}</a></li>' for number, heading, _ in sections)
-    body = "".join(
-        f'<section id="s{number}" aria-labelledby="h{number}"><h2 id="h{number}"><span>{number}.</span> {html.escape(heading)}</h2>{"".join(parts)}</section>'
-        for number, heading, parts in sections
-    )
-    page = (ROOT / "page.html").read_text(encoding="utf-8")
-    for key, value in {
-        "ROBOTS": '<meta name="robots" content="noindex">' if draft else "",
-        "NAME": html.escape(name),
-        "HEADING": html.escape(name.removeprefix("LEAP ")),
+    return {
+        "HEADING": html.escape(title.split(" (")[0].removeprefix("LEAP ")),
         "NOTICE": "".join(f'<p class="notice">{notice}</p>' for notice in notices),
         "LEAD": "".join(lead),
-        "LINKS": links,
-        "BODY": body,
-    }.items():
-        assert page.count(f"@@{key}@@") >= 1, key
-        page = page.replace(f"@@{key}@@", value)
-    return page
+        "LINKS": "".join(f'<li><a href="#s{number}">{html.escape(heading)}</a></li>' for number, heading, _ in sections),
+        "BODY": "".join(
+            f'<section id="s{number}" aria-labelledby="h{number}"><h2 id="h{number}"><span>{number}.</span> {html.escape(heading)}</h2>{"".join(parts)}</section>'
+            for number, heading, parts in sections
+        ),
+    }
+
+
+def problems(markdown, operator):
+    """공개하면 안 되는 까닭."""
+    found = []
+    if "【" in markdown or re.search(r"(?m)^> ", markdown):
+        found.append("처리방침에 빈칸 【 】이나 초안 표시가 남아 있습니다.")
+    blank = [key for key, value in operator.items() if "【" in value or not value.strip()]
+    if blank:
+        found.append(f"site.json에 채우지 않은 값이 있습니다: {', '.join(blank)}")
+    elif operator["company"] not in markdown:
+        found.append("처리방침의 운영자가 site.json의 상호와 다릅니다.")
+    return found
+
+
+def render(markdown, operator, draft=False):
+    """{파일 이름: HTML}"""
+    found = problems(markdown, operator)
+    if found and not draft:
+        raise SystemExit("\n".join(found) + "\n공개용 페이지를 만들지 않았습니다. 검토하려면 --draft를 붙이세요.")
+    written = {key.upper(): html.escape(value) for key, value in operator.items()}
+    if "@" in operator["email"]:
+        written["EMAIL"] = f'<a href="mailto:{written["EMAIL"]}">{written["EMAIL"]}</a>'
+    base = (SITE_DIR / "base.html").read_text(encoding="utf-8")
+    pages = {}
+    for name, (_, look, title, description) in PAGES.items():
+        source = (SITE_DIR / f"{'home' if name == 'index' else name}.html").read_text(encoding="utf-8")
+        address = f"https://{operator['domain']}/{'' if name == 'index' else name + '.html'}"
+        meta = '<meta name="robots" content="noindex">' if draft else "\n".join((
+            f'<link rel="canonical" href="{html.escape(address)}">',
+            f'<meta property="og:title" content="{html.escape(title)}">',
+            f'<meta property="og:description" content="{html.escape(description)}">',
+            f'<meta property="og:image" content="https://{html.escape(operator["domain"])}/feature.png">',
+            '<meta property="og:type" content="website">',
+        ))
+        pages[f"{name}.html"] = fill(base, {
+            "MAIN": fill(source, {**written, **(policy(markdown) if name == "privacy" else {})}),
+            **written,
+            "TITLE": html.escape(title),
+            "DESCRIPTION": html.escape(description),
+            "META": meta,
+            "PAGE": look,
+            "NAV": "".join(
+                f'<a href="{to}.html"{" aria-current=" + chr(34) + "page" + chr(34) if to == name else ""}>{label}</a>' for to, (label, *_) in PAGES.items()
+            ),
+            "DRAFT": '<p class="notice">검토용 초안입니다. 【 】는 공개하기 전에 채웁니다.</p>' if draft else "",
+        })
+    return pages
 
 
 def main():
-    parser = argparse.ArgumentParser(description="개인정보 처리방침 웹페이지 만들기")
+    parser = argparse.ArgumentParser(description="LEAP 웹사이트 만들기")
     parser.add_argument("--draft", action="store_true", help="빈칸이 있어도 검토용으로 만든다")
     draft = parser.parse_args().draft
-    page = render(POLICY.read_text(encoding="utf-8"), draft)
-    OUT.parent.mkdir(exist_ok=True)
-    OUT.write_text(page, encoding="utf-8", newline="\n")
-    print(f"{'검토용' if draft else '공개용'} 페이지: {OUT}")
+    pages = render(POLICY.read_text(encoding="utf-8"), json.loads(OPERATOR.read_text(encoding="utf-8")), draft)
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    OUT.mkdir()
+    for name, page in pages.items():
+        (OUT / name).write_text(page, encoding="utf-8", newline="\n")
+    for file in SITE_DIR.iterdir():
+        if file.suffix in ASSETS:
+            shutil.copy(file, OUT)
+    shutil.copy(ROOT.parent / "docs" / "store" / "feature.png", OUT)
+    shutil.copy(ROOT.parent / "androidApp" / "src" / "main" / "assets" / "Pretendard-LICENSE.txt", OUT)
+    print(f"{'검토용' if draft else '공개용'} 사이트: {OUT}")
 
 
 if __name__ == "__main__":

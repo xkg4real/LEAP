@@ -175,7 +175,7 @@ private fun KeyForm(
             Gap(16)
         }
         Heading(when (step) {
-            KeyStep.ABOUT -> "보내기를 누른 말만 실제 AI에게 맡겨요"
+            KeyStep.ABOUT -> if (connection.agreed == null) "보내기를 누른 말만 실제 AI에게 맡겨요" else "키를 다시 넣으면 비서가 켜져요"
             KeyStep.PICK -> "어떤 AI를 쓸까요?"
             KeyStep.KEY -> "${model!!.company} API 키를 넣어 주세요"
         }, MaterialTheme.typography.headlineMedium, heading, Modifier.popIn(lively))
@@ -192,10 +192,15 @@ private fun KeyForm(
 
 @Composable
 private fun About(connection: OwnKeyConnection, models: List<VendorModel>, busy: Boolean, links: KeyLinks, run: (suspend () -> String?) -> Unit) {
+    val given = connection.agreed
     Gap(10)
-    Hint("LEAP은 휴대폰 안에서 답해요. 못 알아들었거나 잘못 읽은 말을, 보내기를 누를 때만 본인 API 키로 맡겨요.")
+    Hint(if (given == null) "LEAP은 휴대폰 안에서 답해요. 못 알아들었거나 잘못 읽은 말을, 보내기를 누를 때만 본인 API 키로 맡겨요."
+        else "전에 한 비서 동의가 남아 있어요. ${given.company} 키를 넣으면 다시 묻지 않고 켜요. 다른 회사를 고르면 새로 물어요.")
     Gap(18)
-    Promise(models.joinToString("나 ") { it.company } + " 중 고른 곳")
+    if (given == null) Promise(models.joinToString("나 ") { it.company } + " 중 고른 곳") else {
+        AgentPromise(given.company, given)
+        Withdraw(connection, busy, run)
+    }
     StuckKey(connection, busy, run)
     if (connection.requests > 0) {
         Gap(12)
@@ -268,7 +273,8 @@ private fun Key(
         StuckKey(connection, busy, run)
     }
     Gap(12)
-    Hint("연결할 때 앱이 정한 문장 하나를 보내 확인해요. $0.001보다 적게 들어요.")
+    Hint("연결할 때 앱이 정한 문장 하나를 보내 확인해요. $0.001보다 적게 들어요." +
+        if (connection.agreed?.company == model.company) " 연결하면 전에 동의한 비서도 다시 켜져요." else "")
     FixedAction {
         Box(EDGE) { Primary(if (busy) "키를 확인하고 있어요" else "연결하기", enabled = !busy && connection.draft.isNotBlank()) { connect() } }
     }

@@ -45,9 +45,9 @@ internal fun AiConsentScreen(
     }
     Gap(12)
     Panel(bottom = 8) {
-        Section("더 맡길 수 있어요")
+        Section(terms.more.first)
         Gap(4)
-        Hint("켜지 않아도 비서를 쓸 수 있어요.")
+        Hint(terms.more.second)
         Gap(4)
         SwitchLine(terms.shops.first, terms.shops.second, chosen.shops) { if (!busy) connection.asking = chosen.copy(shops = it) }
         Rule()
@@ -109,10 +109,14 @@ internal fun SecretaryPanel(connection: OwnKeyConnection, model: VendorModel, bu
         if (!busy) if (it) connection.asking = given.copy(daily = true) else change(given.copy(daily = false))
     }
     TextAction("동의한 내용 보기", flush = true) { if (!busy) connection.asking = given }
-    TextAction("비서 동의 거두기", danger = true, flush = true) {
-        if (!busy) run {
-            connection.withdraw()
-            null
-        }
+    Withdraw(connection, busy, run)
+}
+
+/** 동의는 키보다 오래 남으므로 연결돼 있지 않아도 거둘 수 있어야 한다. */
+@Composable
+internal fun Withdraw(connection: OwnKeyConnection, busy: Boolean, run: (suspend () -> String?) -> Unit) = TextAction("비서 동의 거두기", danger = true, flush = true) {
+    if (!busy) run {
+        connection.withdraw()
+        null
     }
 }

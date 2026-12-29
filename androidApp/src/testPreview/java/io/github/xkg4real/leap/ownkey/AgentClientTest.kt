@@ -221,13 +221,26 @@ class AgentClientTest {
         val card = Card(Entry.Check("custom:secret-id"), "넷플릭스 삭제", listOf("금액" to "13,500원", "결제일" to "매달 12일"))
         val before = listOf(Said(false, "잘린 앞의 답"), Said(true, "넷플릭스 지워줘"), Said(false, "지울까요?", listOf(card), "저장 전"), Said(true, "이번 달 얼마야?"), Said(false, ""))
         connected(company, server).chat(before).say("그럼 다음 달은?", 60_000)
+        val lead = "앞서 보여 준 답: 잘린 앞의 답"
         val told = "앞의 답에 붙은 확인 카드. 앱이 쓴 내용이에요.\\n- 넷플릭스 삭제, 금액 13,500원, 결제일 매달 12일\\n상태: 저장 전"
         val body = server.sent.single().body
-        if (company == Company.ANTHROPIC) assertJson("앞말", """[{"role":"user","content":[{"type":"text","text":"넷플릭스 지워줘"}]},{"role":"assistant","content":[{"type":"text","text":"지울까요?"}]},
+        if (company == Company.ANTHROPIC) assertJson("앞말", """[{"role":"user","content":[{"type":"text","text":"$lead"},{"type":"text","text":"넷플릭스 지워줘"}]},{"role":"assistant","content":[{"type":"text","text":"지울까요?"}]},
             {"role":"user","content":[{"type":"text","text":"$told"},{"type":"text","text":"이번 달 얼마야?"}]},{"role":"assistant","content":[{"type":"text","text":"앱이 답함"}]},{"role":"user","content":[{"type":"text","text":"그럼 다음 달은?"}]}]""", body.getJSONArray("messages"))
-        else assertJson("앞말", """[{"role":"user","content":"넷플릭스 지워줘"},{"role":"assistant","content":"지울까요?"},{"role":"user","content":"$told\n\n이번 달 얼마야?"},{"role":"assistant","content":"앱이 답함"},{"role":"user","content":"그럼 다음 달은?"}]""", body.getJSONArray("input"))
+        else assertJson("앞말", """[{"role":"user","content":"$lead\n\n넷플릭스 지워줘"},{"role":"assistant","content":"지울까요?"},{"role":"user","content":"$told\n\n이번 달 얼마야?"},{"role":"assistant","content":"앱이 답함"},{"role":"user","content":"그럼 다음 달은?"}]""", body.getJSONArray("input"))
         assertFalse("secret-id" in server.sent.single().text)
         assertEquals("그럼 다음 달은?", log().single().text)
+    }
+
+    /** 먼저 살펴본 답은 묻기 전에 나온 말이다. 여기에 이어 물으면 그 말과 카드가 함께 가야 무엇을 가리키는지 안다. */
+    @Test fun whatWasSaidBeforeTheFirstQuestionIsNotLost() = each { company ->
+        val server = Scripted(company.says("답"))
+        val card = Card(Entry.Check("custom:secret-id"), "월급 확인", listOf("금액" to "3,000,000원"))
+        // 사용자의 말 하나가 거름막에 걸려 빠지면 비서의 말이 이어진다.
+        connected(company, server).chat(listOf(Said(false, "오늘은 월급날이에요", listOf(card), "저장 전"), Said(false, "더 볼 것은 없어요"))).say("그거 저장해줘", 60_000)
+        val first = server.sent.single().body.getJSONArray(if (company == Company.ANTHROPIC) "messages" else "input").getJSONObject(0)
+        assertEquals("user", first.getString("role"))
+        for (part in listOf("오늘은 월급날이에요", "월급 확인, 금액 3,000,000원", "상태: 저장 전", "더 볼 것은 없어요", "그거 저장해줘")) assertTrue(part, part in first.toString())
+        assertFalse("secret-id" in first.toString())
     }
 
     /** 모델 5.5까지는 비울 수 있는 자리가 모두 열여섯을 넘으면 요청을 통째로 거절한다. */

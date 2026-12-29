@@ -12,7 +12,7 @@ private fun keeping(company: String) = if (company == "OpenAI") "OpenAI는 잘�
 internal const val SHOPS = "결제한 곳까지 보내기"
 internal const val DAILY = "매일 먼저 살펴보기"
 
-/** 동의 화면에 보이는 글 전부. 동의하면 이대로 남기므로, 한 글자라도 고치면 다시 묻는다. */
+/** 동의 화면에서 제목과 단추를 뺀 글 전부. 동의하면 이대로 남기므로, 한 글자라도 고치면 다시 묻는다. */
 internal class ConsentTerms(company: String) {
     val opening = "LEAP AI가 내 기록을 직접 찾아보고 계산해서 답해요. 그러려면 찾아본 기록을 ${company}에 보내야 해요."
     val change = "전과 달라지는 점" to "알림 읽기를 켰다면 꼭 확인해 주세요. 전에는 알림에서 읽은 정보를 외부 AI에 보내지 않는다고 안내했어요. " +
@@ -23,6 +23,7 @@ internal class ConsentTerms(company: String) {
         "그대로 나가는 이름" to "‘엄마 용돈’처럼 직접 적은 이름은 바꾸지 않고 보내요. 정기지출로 등록한 이름은 알림에서 가져온 것이라도 보내요.",
         "보내지 않는 것" to "알림의 원문, 계좌번호, 카드번호, 비밀번호와 인증번호는 보내지 않아요. 결제한 곳의 이름, 결제나 입출금 한 건의 금액과 날짜는 아래에서 켤 때만 보내요.",
     )
+    val more = "더 맡길 수 있어요" to "켜지 않아도 비서를 쓸 수 있어요."
     val shops = SHOPS to "알림에서 읽은 결제와 입출금을 한 건씩, 가게 이름과 금액, 날짜까지 보내요. 병원처럼 건강이나 생활을 짐작하게 하는 이름도 나가요."
     val daily = DAILY to "누르지 않아도 하루 한 번, 앱을 처음 열 때 기록을 보내고 요금이 나가요. 키가 있어야 하므로 이 휴대폰에 암호화해 보관하는 것도 함께 켜요. 보관을 끄면 이것도 꺼져요."
     val receiver = listOf(
@@ -37,7 +38,8 @@ internal class ConsentTerms(company: String) {
         "AI가 답을 만들어요" to "생성형 AI라서 틀릴 수 있어요. 기록은 직접 확인을 눌러야 바뀌어요.",
     )
 
-    val text get() = (listOf("" to opening, change) + sends + shops + daily + receiver + rest).joinToString("\n") { (title, body) -> "$title: $body" }
+    val facts get() = listOf(change) + sends + more + shops + daily + receiver + rest
+    val text get() = opening + facts.joinToString("") { (title, body) -> "\n$title: $body" }
 }
 
 /** 비서에 한 동의. [text]는 그때 보여 준 글이다. */

@@ -204,14 +204,14 @@ internal class OwnKeyConnection(
         done
     }
 
-    /** The key in memory goes first, so nothing can be sent even when the file cannot be wiped. */
-    suspend fun disconnect(): Boolean {
+    /** The key in memory goes first, so nothing can be sent even when the file cannot be wiped. 누르자마자 화면을 떠나도 끝까지 지운다. */
+    suspend fun disconnect(): Boolean = withContext(NonCancellable) {
         forget()
         step = KeyStep.ABOUT
         choice = null
         keeps = false
         withdraw()
-        return wipe()
+        wipe()
     }
 
     /** For erasing the whole app, which ends the process right after. Throws when the file stays. */

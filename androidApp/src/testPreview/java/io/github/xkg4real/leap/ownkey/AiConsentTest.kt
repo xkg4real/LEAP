@@ -8,6 +8,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.followup.TestKeys
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -78,6 +81,18 @@ class AiConsentTest {
         assertFalse("연결을 끊으면 동의도 지운다", file.exists())
     }
 
+    /** 누르자마자 화면을 떠나면 하던 일이 취소된다. 그래도 키와 동의가 휴대폰에 남으면 안 된다. */
+    @Test fun leavingWhileDisconnectingStillErasesTheKeyAndTheConsent() = runBlocking {
+        val connection = connected()
+        connection.agree(connection.asking!!.copy(daily = true))
+        val key = File(context.noBackupFilesDir, "ai-key.v1")
+        assertTrue(key.exists() && file.exists())
+        launch(start = CoroutineStart.UNDISPATCHED) { connection.disconnect() }.cancelAndJoin()
+        assertFalse(file.exists())
+        assertFalse(key.exists())
+        assertNull(connection(Vendor()).also { it.restore() }.model)
+    }
+
     @Test fun changedWordsOrAnUnreadableFileMeanNoConsent() = runBlocking {
         val consent = KeptConsent(context)
         val now = AiConsent("OpenAI")
@@ -119,7 +134,7 @@ class AiConsentTest {
     @Test fun theTermsSayWhatTheLawAsksForEachCompany() {
         for ((company, contact, kept) in listOf(Triple("OpenAI", "dsar@openai.com", "30일까지"), Triple("Anthropic", "privacy@anthropic.com", "2년까지"))) {
             val terms = ConsentTerms(company)
-            val titles = (listOf(terms.change) + terms.sends + terms.shops + terms.daily + terms.receiver + terms.rest).map { it.first }
+            val titles = terms.facts.map { it.first }
             for (part in listOf("달라지는 점", "보내는 것", "보내지 않는 것", "받는 곳", "때와 방법", "목적", "보관 기간", "동의하지 않아도", "요금", "AI가 답을 만들어요"))
                 assertTrue(part, titles.any { part in it })
             for (part in listOf(company, "미국", contact, kept, "비서 동의 거두기", "여러 번", "틀릴 수 있어요", "엄마 용돈", "병원처럼", "누르지 않아도")) assertTrue(part, part in terms.text)
@@ -157,7 +172,7 @@ class AiConsentScreenTest {
         rule.await("기록을 보고 답하는 비서를 켤까요?")
         val terms = ConsentTerms("Anthropic")
         // 저장하는 글은 화면에 보인 글과 같다.
-        for ((title, text) in listOf(terms.change) + terms.sends + terms.shops + terms.daily + terms.receiver + terms.rest) {
+        for ((title, text) in terms.facts) {
             rule.onNodeWithText(title, substring = true).assertExists()
             rule.onNodeWithText(text, substring = true).assertExists()
         }
@@ -227,6 +242,26 @@ class AiConsentScreenTest {
         rule.await("한 문장씩, 가려서 보내요")
         assertNull(app.brain)
         assertNotNull(app.router)
+    }
+
+    /** 보관하지 않은 키는 잊어도 동의는 남는다. 같은 회사의 키를 넣으면 바로 비서가 켜지므로 그렇게 말하고, 키가 없어도 거둘 수 있다. */
+    @Test fun aConsentWaitingForTheKeyIsToldAndCanBeWithdrawnWithoutTheKey() {
+        rule.enterKey(KEYS.getValue("haiku"), "Claude Haiku 5.5")
+        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        agree("동의하고 비서 켜기")
+        rule.runOnUiThread { connection.expire() }
+        rule.await("Anthropic API 키를 넣어 주세요")
+        rule.onNodeWithText("연결하면 전에 동의한 비서도 다시 켜져요.", substring = true).assertExists()
+        repeat(2) {
+            rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            rule.waitForIdle()
+        }
+        for (old in listOf("보내기를 누른 말만", "보내기를 누른 문장 하나만 나가요", "결제 알림과 저장한 기록은 보내지 않아요")) rule.onNodeWithText(old, substring = true).assertDoesNotExist()
+        rule.onNodeWithText("질문과 비서가 찾아본 기록이 나가요").assertExists()
+        rule.tap("비서 동의 거두기")
+        rule.await("보내기를 누른 문장 하나만 나가요")
+        assertNull(connection.agreed)
+        assertFalse(File(app.noBackupFilesDir, "ai-consent.v1").exists())
     }
 
     /** 새 화면이 앞의 화면보다 먼저 시작해도 앱을 떠난 것으로 보지 않는다. */

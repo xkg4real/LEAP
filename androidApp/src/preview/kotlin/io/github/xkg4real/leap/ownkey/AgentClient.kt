@@ -75,21 +75,23 @@ internal class AgentClient(
         private val tools = wire.tools(tools)
         /** 주고받은 것 전부. 뒤에 붙이기만 한다. 앞을 고치면 회사가 요청을 거절하고, 캐시를 다시 쓰느라 요금도 더 든다. */
         private val messages = JSONArray()
-        /** 앞의 답에 붙었던 카드. 모델이 한 말이 아니므로 다음에 사용자 쪽에서 하는 말에 붙인다. */
-        private var cards: String? = null
+        /** 모델 쪽에 둘 수 없는 앞의 말. 다음에 사용자 쪽에서 하는 말에 붙인다. */
+        private val aside = mutableListOf<String>()
         private var entry: Long? = null
 
         init {
-            // 여섯 번까지만 넘어오므로 모델의 말이 맨 앞일 수 있다. 회사는 사용자의 말로 시작하는 대화만 받는다.
-            for (said in before.dropWhile { !it.mine }) if (said.mine) hear(said.text) else {
-                messages.put(wire.message(mine = false, listOf(said.text.ifBlank { "앱이 답함" })))
-                cards = said.cardText()
+            for (said in before) if (said.mine) hear(said.text) else {
+                val text = said.text.ifBlank { "앱이 답함" }
+                // 먼저 살펴본 답이나 여섯 번에서 잘린 말이 맨 앞일 수 있다. 회사는 사용자의 말로 시작하는 대화만 받는다.
+                if (messages.length() == 0) aside += "앞서 보여 준 답: $text" else messages.put(wire.message(mine = false, listOf(text)))
+                // 카드의 글은 모델이 한 말이 아니다.
+                said.cardText()?.let(aside::add)
             }
         }
 
         private fun hear(text: String) {
-            messages.put(wire.message(mine = true, listOfNotNull(cards, text)))
-            cards = null
+            messages.put(wire.message(mine = true, aside + text))
+            aside.clear()
         }
 
         override suspend fun say(text: String, millis: Long): AgentStep {

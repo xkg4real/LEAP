@@ -6,12 +6,14 @@ private const val HIDDEN = "[가림]"
 private const val NAME = "[이름]"
 private const val NUMBER = "[번호]"
 
-/** 전각 글자를 반각으로 바꾸고 보이지 않는 글자를 뺀다. 숨긴 글자로 숫자나 단추의 이름을 끊어 놓지 못하게 한다. */
+private val unseen = setOf(CharCategory.FORMAT, CharCategory.NON_SPACING_MARK, CharCategory.ENCLOSING_MARK)
+
+/** 전각 글자를 반각으로 바꾸고 보이지 않는 글자와 글자에 덧그린 선을 뺀다. 숨긴 글자로 숫자나 단추의 이름을 끊어 놓지 못하게 한다. */
 internal fun String.clean(): String = buildString {
     for (raw in this@clean) {
         val char = if (raw in '！'..'～') raw - 0xfee0 else raw
         if (char.isWhitespace() || char.category == CharCategory.CONTROL) { if (isNotEmpty() && last() != ' ') append(' ') }
-        else if (char.category != CharCategory.FORMAT) append(char)
+        else if (char.category !in unseen) append(char)
     }
 }.trimEnd()
 
@@ -41,12 +43,12 @@ private val plain = words("there again welcome back everyone all we you your you
     "january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec monday tuesday wednesday thursday friday saturday sunday")
 
 /** 뒤에 오는 값이 사람을 알려 주는 항목의 이름. "상품 이름"은 아니다. */
-private const val LABELS = "이름|성명|성함|회원명|고객명|예금주|명의자|소유자|카드 ?소유자|구독자|결제자|가입자|계약자|신청자|신청인|받는 ?분|받는 ?사람|수령인|닉네임|별명|아이디|회원 ?번호|생년월일|주소|배송지|청구지|이메일|이메일 ?주소|전화 ?번호|휴대폰|휴대폰 ?번호|휴대전화|연락처|" +
-    "name|full name|first name|last name|username|user name|user id|id|nickname|account holder|cardholder|name on card|address|billing address|shipping address|email|email address|phone|phone number|mobile|date of birth|birthday"
+private const val LABELS = "이름|성명|성함|회원명|고객명|예금주|명의자|소유자|카드 ?소유자|구독자|결제자|가입자|계약자|신청자|신청인|받는 ?분|받는 ?사람|수령인|닉네임|별명|아이디|회원 ?번호|생년월일|생일|주소|배송지|청구지|이메일|이메일 ?주소|전화 ?번호|휴대폰|휴대폰 ?번호|휴대전화|연락처|" +
+    "name|full name|first name|last name|username|user name|user id|id|nickname|account holder|account owner|owner|cardholder|name on card|address|billing address|shipping address|email|email address|phone|phone number|mobile|date of birth|birthday"
 private val label = Regex("(?:$LABELS) ?:?", RegexOption.IGNORE_CASE)
 private val labelled = Regex("(^|[·|,;(/] ?)($LABELS) ?: ?([^·|;/)]{0,79}[^·|;/) ])", RegexOption.IGNORE_CASE)
 
-private val email = Regex("[A-Za-z0-9._%+*•-]+@[A-Za-z0-9*•-]+(?:\\.[A-Za-z0-9*•-]+)*")
+private val email = Regex("[A-Za-z0-9._%+*•●·…-]+@[A-Za-z0-9*•-]+(?:\\.[A-Za-z0-9*•-]+)*")
 private val handle = Regex("(?<![A-Za-z0-9])@[A-Za-z0-9_.]{2,30}")
 
 private const val REGION = "(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청?[북남]|충북|충남|전라?[북남]|전북|전남|경상?[북남]|경북|경남|제주)(?:특별자치시|특별자치도|특별시|광역시|[시도])?"
@@ -57,7 +59,7 @@ private val englishAddress = Regex("(?<![0-9])[0-9]{1,6} (?:[A-Z][A-Za-z.']* ){1
 
 // 카드 끝자리가 "2027"이어도 연도로 보지 않도록 연도를 남기기 전에 가린다.
 private val tail = Regex("((?:끝 ?번호|끝 ?자리|뒷 ?자리|뒤 ?[네4] ?자리|마지막 ?[네4] ?자리)[^0-9가-힣A-Za-z]{0,4}|(?:끝 ?번호|끝 ?자리|뒷 ?자리)[는가이] ?)([0-9]{2,4})(?![0-9])")
-private val card = Regex("((?:카드|계좌|통장|은행|뱅크|페이|번호|visa|master ?card|amex|american express|jcb|unionpay|discover|checking|savings|card|account|number|ending(?: in| with)?|ends in|last (?:four|4)(?: digits)?|no\\.|#)[^0-9가-힣A-Za-z]{0,4})" +
+private val card = Regex("((?:카드|계좌|통장|은행|뱅크|페이|번호|visa|master ?card|amex|american express|jcb|unionpay|discover|checking|savings|card|account|number|ending(?: in| with)?|ends in|last (?:four|4)(?: digits)?|no\\.|#|·{2,})[^0-9가-힣A-Za-z]{0,4})" +
     "([0-9]{4})(?![0-9,]| ?[년원%]|[-./][0-9*•]|[ ][0-9*•]{3})", RegexOption.IGNORE_CASE)
 private val closing = Regex("[0-9]{2,4}(?= ?(?:으로|로|번으로) ?끝)")
 private val masked = Regex("(?<![A-Za-z])[0-9*•●∙xX][0-9*•●∙xX -]*[0-9*•●∙xX](?![A-Za-z])")
@@ -86,13 +88,15 @@ private val run = Regex("\\+?[0-9](?:[-. ()]{0,2}[0-9]){3,}")
 
 private val honored = Regex("([^ ,!?:;()<>\\[\\]\"'‘’“”·|/~]{1,30}) ?님(?=$|[^가-힣]|[의은이께도을과만아]|에게|한테)")
 private val titled = Regex("([가-힣]{2,4}|[A-Za-z][A-Za-z.]*(?: [A-Z][a-z]+)?) ?(?:고객|회원|사용자|이용자|구독자) ?님")
-private val greeting = Regex("(?<![A-Za-z가-힣])(?:hi|hello|hey|dear|welcome back|welcome|good (?:morning|afternoon|evening)|(?:signed|logged) in as|switch from|thanks|thank you|see you go|안녕하세요|안녕하십니까|반갑습니다|반가워요|환영합니다|환영해요|어서 ?오세요)[,!.]? ", RegexOption.IGNORE_CASE)
+private val greeting = Regex("(?<![A-Za-z가-힣])(?:hi|hello|hey|dear|welcome back|welcome|good (?:morning|afternoon|evening)|(?:signed|logged) in as|billed to|switch from|thanks|thank you|see you go|안녕하세요|안녕하십니까|반갑습니다|반가워요|환영합니다|환영해요|어서 ?오세요)[,!.]? ", RegexOption.IGNORE_CASE)
 private val notYou = Regex("(?<![A-Za-z])Not ([A-Z][A-Za-z]+)\\?")
 private val owned = Regex("(?<![A-Za-z])([A-Z][A-Za-z]+(?: [A-Z][a-z]+)?)['’]s (?:account|profile|plan|subscription|membership|library|workspace|space|team|family)", RegexOption.IGNORE_CASE)
 private val koreanOwned = Regex("(?<![가-힣])(?:([가-힣]{2,4})의 (?:계정|프로필|멤버십|구독|요금제|이용권|서재|보관함)|([가-힣]{3})(?:의 | ?씨(?![가-힣])| ?회원(?![가-힣])))")
+/** 호칭 없이 이메일과 나란히 적은 이름과 "John Smith님". */
+private val signed = Regex("(?<![A-Za-z])((?:[A-Z][A-Za-z'’-]+ ){1,2}[A-Z][A-Za-z'’-]+) ?(?:님|[(<]?[A-Za-z0-9._%+*•-]+@)")
 private val called = Regex("^([A-Z][a-z]+), (?:we|you|your|are|thanks|thank|here)(?![a-z])")
 /** 이름과 나란히 적히는 말. 이런 글에 든 석 자 이름은 호칭이 없어도 가린다. */
-private val beside = Regex("@|님|회원|고객|구독자|결제자|소유자|가입자|계약자|신청자|신청인|01[0-9][-. ]?[0-9]")
+private val beside = Regex("@|님|회원|고객|구독자|결제자|소유자|가입자|계약자|신청자|신청인|로그아웃|01[0-9][-. ]?[0-9]")
 private val single = Regex("(?<![가-힣])[가-힣]{3}(?![가-힣])")
 
 /**
@@ -157,6 +161,7 @@ internal class Veil {
         for (found in titled.findAll(text)) found.groupValues[1].let { if (it.first().latin || it.koreanName()) know(it) }
         for (found in greeting.findAll(text)) greeted(text.substring(found.range.last + 1))
         for (pattern in listOf(notYou, owned, called)) for (found in pattern.findAll(text)) know(found.groupValues[1])
+        for (found in signed.findAll(text)) found.groupValues[1].let { if (words(it.lowercase()).none { word -> word in plain }) know(it) }
         for (found in koreanOwned.findAll(text)) found.groupValues.drop(1).filter { it.koreanName() }.forEach(::know)
         if (beside.containsMatchIn(text)) for (found in single.findAll(text)) if (found.value.koreanName()) know(found.value)
     }

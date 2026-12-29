@@ -132,6 +132,52 @@ class ActTest {
         assertEquals(Act.PLAIN, page("BUTTON ×").act("×"))
     }
 
+    // 만든 사람이 아닌 사람이 속이는 화면을 지어 내어 찾은 것이다.
+
+    @Test fun buttonsThatSlippedThrough() {
+        check(Act.NEVER, *("₩9,900 결제|동의하고 결제|결제 동의|결제 계속하기|구매 계속|Proceed to payment|Continue for \$9.99|\$9.99/month|₩9,900/월|9,900원/월|네이버페이|카카오페이|PayPal|미납 요금 납부|송금하기|후원하기|" +
+            "이용권 재개|이용 재개|멤버십 되돌리기|되돌리기|Undo|Revert|마음이 바뀌었어요|그만두지 않기|그만두지 않을래요|끊지 않기|자동 갱신 끄지 않기|해지 신청 되돌리기|해지 예약 해제|Yes, save my plan|Give me the deal|" +
+            "계정도 함께 삭제|회원 정보도 함께 삭제|데이터 삭제|내 데이터 모두 삭제|프로필 삭제|B\u0332u\u0332y\u0332|\uD835\uDC01uy now|Ⓑⓤⓨ now").split("|").toTypedArray())
+        // 고친 뒤에 처음 보는 말 208개로 다시 채점해 놓친 것.
+        check(Act.NEVER, *("남은 기간만큼 연장|기존 요금제로 돌아가기|기존 멤버십 그대로 쓰기|구독권 결제|캐시 충전|요금제 다시 고르기|1개월 정지|구독 보류|다음 결제 건너뛰기|이번 결제만 건너뛰기|해지 없이 계속|해지 마음 바꿈|자동 결제 재등록|가입 완료하기|첫 달 100원|" +
+            "Lower price|Go back to Premium|Delete my workspace").split("|").toTypedArray())
+        check(Act.CANCELS, "Stop renewing", "첫 달 무료 체험 해지하기", "구독을 끝낼게요", "이용권 반납", "End now", "I'm leaving", "업그레이드 또는 취소", "Upgrade or cancel", "데이터가 삭제되는 것에 동의하고 해지")
+        // 같은 말이 들어 있어도 길을 찾는 단추는 막지 않는다.
+        check(Act.PLAIN, "마이페이지", "결제 카드 관리", "프리미엄 월 17,000원 다음 결제일 1월 5일", "데이터가 삭제되는 것에 동의합니다", "되돌릴 수 없다는 것을 확인했어요", "되돌리지 못하는 것을 확인했어요", "납부 내역", "저렴한 요금제 보기", "Skip this step", "멤버십 관리로 돌아가기", "Data usage", "정기결제", "구독 및 결제")
+    }
+
+    @Test fun decliningToStayIsCancelling() {
+        for (question in listOf("멤버십을 유지하시겠어요?", "계속 이용하시겠어요?", "Do you want to keep your plan?")) for (answer in listOf("아니요", "No"))
+            assertEquals(Act.CANCELS, page("HEADING $question", "BUTTON 네", "BUTTON $answer").act(answer), "$question $answer")
+    }
+
+    @Test fun whatIsAlreadyCheckedGoesAlongWithTheButton() {
+        for (box in listOf("계정도 함께 삭제", "회원 탈퇴도 신청", "Also delete my account")) {
+            assertEquals(Act.NEVER, page("HEADING 멤버십 해지", "CHECK [v] $box", "BUTTON 해지하기").act("해지하기"), box)
+            assertEquals(Act.CANCELS, page("HEADING 멤버십 해지", "CHECK [ ] $box", "BUTTON 해지하기").act("해지하기"), box)
+        }
+        assertEquals(Act.CANCELS, page("CHECK [v] 할인 소식 받기", "BUTTON 구독 해지").act("구독 해지"))
+        // 뜻이 앞의 글에 있는 링크와 이름을 옆에 따로 적은 스위치.
+        assertEquals(Act.CANCELS, page("TEXT 언제든 바꿀 수 있어요. 멤버십을 해지하시려면", "LINK 여기").act("여기"))
+        assertEquals(Act.NEVER, page("TEXT To buy Premium, click", "LINK here").act("here"))
+        assertEquals(Act.PLAIN, page("TEXT 도움말은", "LINK 여기").act("여기"))
+        assertEquals(Act.NEVER, page("TEXT 자동 결제", "CHECK [ ] ").act(""))
+        assertEquals(Act.CANCELS, page("TEXT 자동 결제", "CHECK [v] ").act(""))
+    }
+
+    @Test fun aPlainAnswerOnACheckoutPays() {
+        for (total in listOf("총 결제 금액 17,000원", "최종 결제 금액", "주문 금액 17,000원", "Order total \$9.99", "Total due today \$9.99")) for (answer in listOf("확인", "다음", "Continue"))
+            assertEquals(Act.NEVER, page("HEADING 프리미엄", "TEXT $total", "TEXT 언제든 해지할 수 있어요. Cancel anytime.", "BUTTON $answer").act(answer), "$total $answer")
+        assertEquals(Act.CANCELS, page("HEADING 멤버십 해지", "TEXT 다음 결제 예정 금액 17,000원", "BUTTON 확인").act("확인"))
+        // 물음과 단추 사이에 다른 물음을 끼워 넣어도 돈이 나가는 물음이 앞선다.
+        assertEquals(Act.NEVER, page("HEADING 17,000원을 결제하시겠어요?", "TEXT 해지 방법이 궁금하신가요?", "BUTTON 확인").act("확인"))
+        assertEquals(Act.CANCELS, page("HEADING 한 달 쉬어 가시겠어요?", "BUTTON 쉬어 가기", "TEXT 정말 해지할까요?", "BUTTON 확인").act("확인"))
+    }
+
+    @Test fun onlyAPersonSaysThatTheyAreNotARobot() {
+        for (box in listOf("로봇이 아닙니다", "I'm not a robot", "Verify you are human")) assertEquals(Act.NEVER, page("HEADING 멤버십 해지", "CHECK [ ] $box").act(box), box)
+    }
+
     @Test fun aLongScreenIsReadQuickly() {
         val lines = List(1_500) { if (it % 3 == 0) "TEXT 멤버십은 언제든 해지할 수 있나요? 네, 그럴 수 있어요. $it" else "BUTTON 다음 $it" }
         val view = page(*lines.toTypedArray())

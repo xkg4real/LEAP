@@ -14,8 +14,8 @@ private const val KNOWN = '\u0003'
 private const val CARD = '\u0004'
 private const val EDGE = "\\n\u0001-\u0004"
 
-private const val TIME = "(?:(?:오전|오후|AM|PM) ?)?(?<![0-9.])[0-9]{1,2}(?::[0-9]{2}(?::[0-9]{2})?(?![0-9])|시 ?[0-9]{1,2}분)"
-private const val DATE = "(?:(?<![0-9])(?:20)?[0-9]{2}[./-] ?[0-9]{1,2}[./-] ?[0-9]{1,2}(?![0-9])|(?:[0-9]{4}년 ?)?(?<![0-9])[0-9]{1,2}월 ?(?:3[01]|[12][0-9]|0?[1-9])일|(?<![0-9])[0-9]{1,2}/[0-9]{1,2}(?![0-9])|" +
+internal const val TIME = "(?:(?:오전|오후|AM|PM) ?)?(?<![0-9.])[0-9]{1,2}(?::[0-9]{2}(?::[0-9]{2})?(?![0-9])|시 ?[0-9]{1,2}분)"
+internal const val DATE = "(?:(?<![0-9])(?:20)?[0-9]{2}[./-] ?[0-9]{1,2}[./-] ?[0-9]{1,2}(?![0-9])|(?:[0-9]{4}년 ?)?(?<![0-9])[0-9]{1,2}월 ?(?:3[01]|[12][0-9]|0?[1-9])일|(?<![0-9])[0-9]{1,2}/[0-9]{1,2}(?![0-9])|" +
     "(?<![0-9])[0-9]{1,2}[.-][0-9]{1,2}(?= ?(?:\\(?[월화수목금토일](?:요일)?\\)? ?)?[0-9]{1,2}(?::|시)))(?: ?\\(?[월화수목금토일](?:요일)?\\)?(?![가-힣A-Z]))?"
 /** 날짜와 시각이 붙어 있으면 이미 일어난 거래를 적은 자리일 때가 많다. */
 internal val timestamp = Regex("$DATE[ \n]*$TIME")
@@ -112,6 +112,12 @@ internal object MerchantName {
     private val sentence = Regex("(?:${endings.joinToString("|")})[.!~]*$")
     // 결제처를 말하지 않는 인사와 안내. 지워도 뜻이 달라지지 않는다.
     private val courtesy = Regex("(?:감사합니다|감사해요|바랍니다|확인하세요|확인해 ?(?:주세요|보세요)|문의하세요|알려 ?드려요|알려 ?드립니다|알려드릴게요)[.!~]*$")
+    // 결제 내용과 한 줄에 적히기도 하는 인사. "오늘도 즐거운 하루 되세요", "이용해 주셔서 감사합니다"
+    private val greeting = Regex("(?:(?:(?:(?<![가-힣])(?:오늘도|오늘|언제나|항상|늘|기분|행복|건강|사랑|가득) ?)*(?:[가-힣]{1,3}[은한운] ?)?하루 ?(?:되|보내)세요|(?:[가-힣]+ ?주셔서 ?)?감사(?:합니다|해요))[.!~ ]*)+$")
+    private val shortcut = Regex("^[^0-9]*(?:보러|쓰러|바로) ?가기[.!~]*$")
+    // "[마이페이지] 주문내역 바로가기"의 대괄호는 상점이 아니라 앱의 메뉴다.
+    private val menu = Regex("마이 ?페이지|고객 ?센터|상담|더 ?보기|질문|문의|채널|리뷰|후기|메뉴|알림|설정|홈페이지|(?:^| )(?:앱|어플)$")
+    private val receiptLink = Regex("^\\[[^\\]\\n]{1,40}\\](?= ?(?:주문|결제|구매|영수증))")
     private val afterTime = Regex("""(?<![0-9])[0-9]{1,2}/[0-9]{1,2}[ \n]+[0-9]{1,2}:[0-9]{2}[ \n]+""")
     private val bullet = Regex("(?:^|(?<=\n))[■▶▷●○•※◆◇★☆✔✅▪-] *(?=[가-힣A-Z])")
     // "6,100원/일시불/모루", "새봄카페 · 4,500원". 날짜의 빗금과 APPLE.COM/BILL, 이름 속 가운뎃점은 나누지 않는다.
@@ -224,12 +230,34 @@ internal object MerchantName {
     private val issued = Regex("^$ISSUER ")
     private val latin = Regex("[A-Z0-9 +&:.'-]+")
 
+    /**
+     * 결제 내용에 이어 적은 인사만 지운다. "저희와 함께 좋은 하루 되세요"나 "고객센터 1588-1234 감사합니다"처럼
+     * 결제 내용이 아닌 말이 남으면 이름으로 잘못 읽을 수 있어 줄을 그대로 둔다.
+     */
+    private fun ungreeted(line: String): String {
+        val rest = greeting.replace(line, "").trim()
+        if (rest == line || parts(rest).isEmpty() || shortcut.matches(rest) || rest.startsWith('[') && rest.endsWith(']')) return rest
+        val marked = mark(rest)
+        val isPayment = marked.any { it == PAID || it == STATE } && parts(marked.substring(marked.indexOfLast { it in PAID..CARD } + 1)).isEmpty()
+        return if (isPayment) rest else line
+    }
+
+    /** "[새봄마트] 주문내역 바로가기"나, 날짜와 누적 사이에 적힌 "별보러가기"라는 상점. 다른 이름 후보가 하나도 없을 때만 본다. */
+    private fun named(text: String, shortcuts: List<String>): List<String> {
+        // 결제 대행 이름이 있으면 상점이 적히지 않은 글이다. 단추에 적힌 글로 채우지 않고 서비스를 고르게 한다.
+        if (shortcuts.isEmpty() || PaymentChannel.entries.any { route -> route.aliases.any { mentions(text, it, routes = true) } }) return emptyList()
+        return shortcuts.mapNotNull { receiptLink.find(it)?.value }.flatMap(::parts).map { it.text }.filterNot(menu::containsMatchIn).distinct()
+            .ifEmpty { listOfNotNull(timed(text)) }
+    }
+
     /** 아는 요소를 지우고 남은 이름 후보. 문장이 섞여 알 수 없으면 null. */
     private fun leftover(text: String): List<String>? {
-        val lines = sentenceEnd.replace(text, "\n").split('\n').map { it.trim() }.filterNot { courtesy.containsMatchIn(it) }
+        val (shortcuts, lines) = sentenceEnd.replace(text, "\n").split('\n').map { ungreeted(it.trim()) }
+            .filterNot { courtesy.containsMatchIn(it) }.partition(shortcut::matches)
         // 문장에서는 어디까지가 이름인지 알 수 없다. 끝난 결제를 말하는 서술어를 지워도 문장이 남으면 포기한다.
         if (lines.any { line -> endings.any { it in line } && sentence.containsMatchIn(mark(line).trimEnd(' ', '.', PAID, KNOWN, CARD)) }) return null
         val all = parts(lines.joinToString("\n"))
+        if (all.isEmpty()) return named(text, shortcuts)
         // "현대카드 BOUTIQUE"의 영문은 카드 상품일 수 있다. 바로 뒤에 금액이 오면 상점으로 본다.
         // "신한 미스터라이프"나 "현대카드 제로 승인"처럼 카드사 이름에 이어지면 업종이 드러나는 말만 상점으로 본다.
         val shops = all.filterNot { part ->
@@ -248,8 +276,16 @@ internal object MerchantName {
     private val cardStatement = Regex("일시불|누적")
 
     /** "12/22 10:11 새봄카페 누적..." 배열. 날짜와 시각이 한 번만 나올 때 바로 뒤의 한 칸만 읽는다. */
-    private fun timed(text: String): String? = afterTime.findAll(text).take(2).toList().singleOrNull()
-        ?.let { fieldAfter(text, it) }?.takeIf { field -> parts(field).singleOrNull()?.text == field }?.let(::safe)
+    private fun timed(text: String): String? {
+        val time = afterTime.findAll(text).take(2).toList().singleOrNull() ?: return null
+        val field = fieldAfter(text, time)
+        if (courtesy.containsMatchIn(field)) return null
+        // 다음 줄의 인사나 광고는 이름이 아니다. "어서오세요"라는 상점은 시각과 한 줄에 있거나 바로 뒤에 금액이 온다.
+        if ((sentence.containsMatchIn(field) || shortcut.matches(field)) &&
+            (' ' in field || '\n' in time.value && !statementTail.matchesAt(text, time.range.last + 1 + field.length))) return null
+        return field.takeIf { parts(it).singleOrNull()?.text == it }?.let(::safe)
+    }
+    private val statementTail = Regex("[ \\n]*(?:누적|누계|잔액|일시불|$MONEY)")
 
     private fun brand(text: String) = knownShops.filter { mentions(text, it, branches = true) }.singleOrNull()
 

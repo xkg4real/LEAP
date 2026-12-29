@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.ui.Feel
+import io.github.xkg4real.leap.assistant.ui.PressText
 import io.github.xkg4real.leap.assistant.ui.still
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -109,9 +110,8 @@ private fun Pill(data: SnackbarData, leaving: Boolean, still: Boolean, up: () ->
     }
     val undo = data.visuals.actionLabel?.let { label ->
         @Composable {
-            TextButton(onClick = data::performAction, modifier = Modifier.heightIn(min = 48.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = paper)) {
-                Text(label, style = MaterialTheme.typography.titleSmall)
+            PressText(data::performAction, Modifier.heightIn(min = 48.dp)) {
+                Text(label, color = paper, style = MaterialTheme.typography.titleSmall)
             }
         }
     }

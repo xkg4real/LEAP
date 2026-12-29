@@ -44,7 +44,7 @@ internal fun FollowUps(questions: List<String>, places: Places, arrival: Clock, 
 }
 
 @Composable
-internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, focus: FocusRequester, writing: (Boolean) -> Unit, submit: () -> Unit) {
+internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, focus: FocusRequester, guided: Boolean, writing: (Boolean) -> Unit, submit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ready = enabled && value.isNotBlank()
     var focused by remember { mutableStateOf(false) }
@@ -54,7 +54,7 @@ internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean,
     val shape = RoundedCornerShape(29.dp)
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
         .background(colors.surface, shape)
-        .border(1.dp, lerp(colors.outlineVariant, colors.primary, highlight), shape)
+        .border(if (guided) 2.dp else 1.dp, lerp(colors.outlineVariant, colors.primary, if (guided) 1f else highlight), shape)
         .padding(start = 18.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(value, change, modifier = Modifier.weight(1f).testTag("assistant-input")
@@ -68,7 +68,7 @@ internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean,
                     true
                 } else false
             }
-            .semantics { contentDescription = "질문 입력" }, singleLine = true,
+            .semantics { contentDescription = "질문 입력란" }, singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
             cursorBrush = SolidColor(colors.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),

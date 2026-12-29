@@ -383,7 +383,8 @@ internal fun LineItem(
     val beside = value != null && !stacked && !action
     // The date rail spans the full row, even when a service name wraps.
     val railHeight = if (leading != null) Modifier.height(IntrinsicSize.Min) else Modifier
-    Row(Modifier.fillMaxWidth().then(target).heightIn(min = 68.dp).then(railHeight),
+    val ring = if (onClick != null) Modifier.guided(title, 10.dp, across = 8.dp, along = (-2).dp) else Modifier
+    Row(ring.fillMaxWidth().then(target).heightIn(min = 68.dp).then(railHeight),
         verticalAlignment = if (wordy) Alignment.Top else Alignment.CenterVertically) {
         leading?.invoke()
         if (icon != null) {
@@ -435,7 +436,7 @@ private fun NextMark() {
 internal fun Primary(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Button(onClick = onClick, enabled = enabled, interactionSource = source, shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).pressScale(source, Pressed.BUTTON)) {
+        modifier = Modifier.guided(text, 18.dp).fillMaxWidth().heightIn(min = 56.dp).pressScale(source, Pressed.BUTTON)) {
         Text(text, style = type.titleMedium)
     }
 }
@@ -445,7 +446,7 @@ internal fun Secondary(text: String, enabled: Boolean = true, onClick: () -> Uni
     val source = remember { MutableInteractionSource() }
     FilledTonalButton(onClick = onClick, enabled = enabled, interactionSource = source,
         colors = ButtonDefaults.filledTonalButtonColors(containerColor = wash, contentColor = ink),
-        shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        shape = RoundedCornerShape(18.dp), modifier = Modifier.guided(text, 18.dp).fillMaxWidth().heightIn(min = 56.dp)
             .pressScale(source, Pressed.BUTTON)) { Text(text, style = type.titleMedium, color = if (enabled) ink else muted) }
 }
 
@@ -459,7 +460,7 @@ internal fun TextAction(
         layout(button.width - ACTION_SIDE.roundToPx() * 2, button.height) { button.place(-ACTION_SIDE.roundToPx(), 0) }
     } else Modifier
     val source = remember { MutableInteractionSource() }
-    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = ACTION_SIDE), modifier = edge.widthIn(min = 48.dp).heightIn(min = 48.dp).semantics {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = ACTION_SIDE), modifier = edge.guided(text, 18.dp, across = 0.dp, along = (-4).dp).widthIn(min = 48.dp).heightIn(min = 48.dp).semantics {
         if (accessibilityLabel != null) contentDescription = accessibilityLabel
     }.pressScale(source, Pressed.TEXT), interactionSource = source) {
         Text(text, color = if (danger) MaterialTheme.colorScheme.error else blue, style = type.titleSmall)

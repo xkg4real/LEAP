@@ -106,7 +106,8 @@ final class Conversation {
         /// 그때 이어 묻던 주제.
         let previous: Topic?
         let assistant: LedgerAssistant
-        var entries: [any Entry] = []
+        /// 확인 카드에 적은 기록. 저장하고, 되돌린 뒤 무엇으로 돌아갔는지 말할 때 쓴다.
+        var cards: [Card] = []
         var undo: (@MainActor () async -> String?)?
     }
 
@@ -231,7 +232,7 @@ final class Conversation {
     func record(_ id: Turn.ID, _ model: LedgerModel, reminds: Bool = true, spoken: String? = nil) async {
         refresh(model)
         guard let turn = turns.first(where: { $0.id == id }), turn.record?.state == .waiting, !turn.isStale, !isSaving,
-              let entries = memos[id]?.entries, !entries.isEmpty else { return }
+              let entries = memos[id]?.cards.map(\.entry), !entries.isEmpty else { return }
         change(id) { $0.state = .saving }
         let run = generation
         let result = await model.record(entries, reminds: reminds)
@@ -250,7 +251,7 @@ final class Conversation {
 
     /// 그 뒤에 다른 기록이 바뀌지 않았을 때만 되돌린다.
     func undo(_ id: Turn.ID, _ model: LedgerModel, spoken: String? = nil) async {
-        guard let undo = memos[id]?.undo else { return }
+        guard let memo = memos[id], let undo = memo.undo else { return }
         memos[id]?.undo = nil
         change(id) { $0.canUndo = false }
         let run = generation
@@ -262,7 +263,7 @@ final class Conversation {
         }
         forget()
         refresh(model)
-        if let spoken, let assistant { add(spoken, assistant.undone(question: spoken, problem: problem), model) }
+        if let spoken, let assistant { add(spoken, assistant.undone(question: spoken, cards: memo.cards, problem: problem), model) }
     }
 
     func decline(_ id: Turn.ID) {
@@ -326,7 +327,7 @@ final class Conversation {
                 form: answer.editable.flatMap { model.form(for: $0) }
             )
         }
-        memos[turn.id] = Memo(previous: previous, assistant: assistant, entries: reply.cards.map(\.entry))
+        memos[turn.id] = Memo(previous: previous, assistant: assistant, cards: reply.cards)
         turns.append(turn)
         count += 1
         if turns.count > Self.maxTurns { memos[turns.removeFirst().id] = nil }

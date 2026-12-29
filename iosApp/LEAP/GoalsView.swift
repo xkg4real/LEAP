@@ -13,7 +13,7 @@ struct GoalsView: View {
         ScrollViewReader { proxy in
             Page {
                 SplitRow { PageTitle("나의 목표") } trailing: {
-                    Button("목표 만들기") { router.sheet = .goal(nil) }.buttonStyle(.textAction)
+                    Button("목표 만들기") { router.sheet = .goal(nil) }.buttonStyle(.textAction).guidedText("목표 만들기")
                 }
                 .padding(.horizontal, 8)
                 .padding(.top, 8)
@@ -27,6 +27,7 @@ struct GoalsView: View {
                         )
                     }
                     .buttonStyle(.press)
+                    .guidedRow("점검 일정")
                 }
                 MonthlyChecks(records: book.records.filter { $0.stage == .due || $0.stage == .charged }, plans: book.goals.openPlans)
                 if book.goals.goals.isEmpty {
@@ -112,7 +113,7 @@ private struct GoalCard: View {
     var body: some View {
         Panel {
             SplitRow { SectionTitle(goal.title) } trailing: {
-                Button("목표 수정") { router.sheet = .goal(goal.id) }
+                Button("수정") { router.sheet = .goal(goal.id) }
                     .buttonStyle(.textAction)
                     .accessibilityLabel("\(goal.title) 목표 수정")
             }

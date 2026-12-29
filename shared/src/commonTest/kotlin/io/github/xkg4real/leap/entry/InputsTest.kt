@@ -23,9 +23,9 @@ class InputsTest {
     private fun input(
         service: String = "netflix", name: String = "", label: String = "", fixed: Boolean = false, currency: Currency = Currency.KRW,
         amount: String = "17000", day: String = "5", every: Int = 1, included: Boolean = false, trial: Boolean = false,
-        next: Long? = null, existing: Expense? = null, expenses: List<Expense> = emptyList(),
+        next: Long? = null, existing: Expense? = null, expenses: List<Expense> = emptyList(), trialDate: Long? = null,
     ) = ExpenseInput(service, name, label, fixed, currency, amount, day, every, included, trial, next,
-        existing?.let { ExpenseInput.shownDate(it, today) }, existing, expenses, today)
+        existing?.let { ExpenseInput.shownDate(it, today) }, existing, expenses, today, trialDate)
 
     private fun ExpenseInput.saved(remind: Boolean = false) = expense("new", remind, null, "가게", emptySet())
 
@@ -92,6 +92,15 @@ class InputsTest {
         assertTrue(input(trial = true, next = today + 7).saved()!!.inTrial(today))
         // 고정비는 무료 체험이 없다.
         assertFalse(input("mobile", trial = true, next = today + 7).saved()!!.trial)
+        // 체험에서 고른 첫 결제일은 체험을 켠 동안에만 쓴다. 끄면 평소 결제일이 그대로다.
+        val chosen = input(every = 12, trial = true, next = today, trialDate = today + 7)
+        assertEquals(today + 7, chosen.date)
+        assertEquals(today + 7, chosen.saved()!!.first)
+        assertNull(chosen.dateProblem)
+        val ended = input(every = 12, next = today, trialDate = today + 7)
+        assertEquals(today, ended.date)
+        assertEquals(today, ended.saved()!!.first)
+        assertEquals(today, input("mobile", every = 12, trial = true, next = today, trialDate = today + 7).saved()!!.first)
     }
 
     /** 31일에 내는 연간 결제를 날짜를 바꾸지 않고 저장해도 30일로 밀리지 않아야 한다. */

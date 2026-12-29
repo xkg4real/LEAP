@@ -74,6 +74,17 @@ struct GoalTests {
         #expect(model.goalDraft("없는 목표") == nil)
     }
 
+    /// 구독 수 상한에는 따로 내는 구독만 센다. 뺀 것이 있으면 몇 개인지 알린다.
+    @Test func saysHowManySubscriptionsAreNotCounted() async throws {
+        let model = await open()
+        #expect(await model.save(GoalDraft(kind: "SUBSCRIPTION_CAP", title: "구독 줄이기", amount: "2")).problem == nil)
+        #expect(await model.save(ExpenseDraft(service: "netflix", amount: "17000", day: "1")) == nil)
+        var goal: GoalRow? { model.book.goals.goals.first }
+        #expect(goal?.summary == "1개 / 2개  ·  50% 사용" && goal?.status.contains("뺐어요") == false)
+        #expect(await model.save(ExpenseDraft(service: "tving", cycle: 0)) == nil)
+        #expect(goal?.summary == "1개 / 2개  ·  50% 사용" && goal?.status.hasSuffix("\n다른 요금에 포함된 1개는 뺐어요.") == true)
+    }
+
     @Test func undoesAGoalOnlyWhenNothingElseChanged() async throws {
         let model = await open()
         let made = await model.save(GoalDraft(title: "여행", amount: "1000"))

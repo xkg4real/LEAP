@@ -74,6 +74,7 @@ private val kinds = mapOf(
     "storage" to R.drawable.kind_storage,
     "sample" to R.drawable.kind_sample,
     "guide" to R.drawable.kind_guide,
+    "paste" to R.drawable.kind_paste,
 )
 
 /**

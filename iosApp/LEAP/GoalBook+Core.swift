@@ -27,6 +27,9 @@ extension GoalRow {
         let percent = progress.percent(goal: goal)
         let isOver = kind.cap && progress.value > goal.target
         let status = isOver ? "상한 초과" : kind.cap ? "\(percent)% 사용" : "\(percent)% 달성"
+        // 따로 내지 않는 구독은 개수에서 뺐다고 알려 준다. 안드로이드와 같은 말이다.
+        let leftOut = goal.leftOut(month: month, expenses: ledger.expenses)
+        let note = leftOut > 0 ? "\n다른 요금에 포함된 \(leftOut)개는 뺐어요." : ""
         let months = goal.history
             .filter { $0.key.monthsUntil(other: month) >= 0 }
             .sorted { $0.key.monthsUntil(other: $1.key) < 0 }
@@ -35,7 +38,7 @@ extension GoalRow {
             progress: min(max(Double(progress.value) / Double(goal.target), 0), 1),
             summary: "\(kind.format(value: progress.value)) / \(kind.format(value: goal.target))  ·  \(status)", isOver: isOver,
             caption: "\(kind.label) · " + (kind.cap ? "\(month.monthValue)월 등록 기준" : "\(goal.deadline.yearAndMonth)까지"),
-            status: progress.status, countsSubscriptions: kind == .subscriptionCap,
+            status: progress.status + note, countsSubscriptions: kind == .subscriptionCap,
             confirmed: Won(goal.history[month]?.int64Value ?? 0).text,
             plans: ledger.bankPlans.filter { goal.planIds.contains($0.id) }.map {
                 GoalPlan($0, note: "\($0.kind.title) · \(Won($0.amount).text)", month: month)

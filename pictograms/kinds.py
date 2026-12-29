@@ -1,4 +1,4 @@
-"""앱이 정한 종류와 메뉴의 픽토그램 32개. 그리는 규칙과 색은 art.py와 같다. 함수 이름이 파일 이름이다."""
+"""앱이 정한 종류와 메뉴의 픽토그램 33개. 그리는 규칙과 색은 art.py와 같다. 함수 이름이 파일 이름이다."""
 from art import BERRY, BLUE, BROWN, DEEP, GRAY, INK, KRAFT, MINT, NAVY, ORANGE, PINK, RED, SKY, TEAL, WHITE, YELLOW, mix
 from shapes import ANGLE, along, bar, box, curve, cut, join, keep, move, oval, poly, shade, turn
 
@@ -216,3 +216,10 @@ def search():
 def detect():
     phone, glass, alert = box(20, 8, 56, 106, 12), box(26, 14, 44, 100, 7), box(8, 32, 80, 28, 10)
     return SKY, [(phone, INK), (glass, BLUE), (shade(glass, 52), DEEP), (alert, WHITE), (oval(23, 46, 8), ORANGE), (box(37, 38, 40, 5.5, 2.7), mix(WHITE, INK, .55)), (box(37, 48.5, 26, 5.5, 2.7), mix(WHITE, INK, .35))]
+
+
+def paste():
+    spin = lambda p: turn(p, -7)
+    note = cut(box(17, 24, 62, 62, 4), poly((80, 66), (80, 87), (59, 87)))
+    lines = join(box(27, 45, 42, 6, 3), box(27, 57, 32, 6, 3), box(27, 69, 22, 6, 3))
+    return BERRY, [(spin(note), YELLOW), (spin(poly((79, 67), (60, 86), (62, 67))), mix(YELLOW, ORANGE, .6)), (spin(lines), INK), (turn(box(32, 13, 34, 18, 2), 6), MINT)]

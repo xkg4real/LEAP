@@ -102,6 +102,10 @@ fun AssistantScreen(
     assets: List<AssetBalance> = emptyList(),
     /** 답에는 쓰지 않지만 밖으로 보낼 문장에서 가릴 이름. */
     otherNames: List<String> = emptyList(),
+    /** 처음 안내가 말하는 예시에 두를 테두리. 있으면 입력란에도 테두리를 두른다. */
+    guided: Modifier? = null,
+    /** 대화 아래에 있는 추천 질문과 입력란의 높이. 화면 위에 뜨는 알림이 가리지 않게 한다. */
+    footed: (Int) -> Unit = {},
     /** 지금 몇 시인지. 인사만 달라진다. */
     hour: () -> Int = { LocalTime.now().hour },
 ) {
@@ -215,6 +219,7 @@ fun AssistantScreen(
             }
             pending = true
             asking = question
+            conversation.waiting = true
             val generation = conversation.generation
             scope.launch {
                 var answered = false
@@ -242,6 +247,7 @@ fun AssistantScreen(
                 } finally {
                     pending = false
                     asking = null
+                    if (conversation.generation == generation) conversation.waiting = false
                     // 답이 나오기 전에 화면을 떠났으면 물은 말을 입력란에 남긴다.
                     if (!answered && conversation.generation == generation && conversation.input.isEmpty()) conversation.input = question
                 }
@@ -500,34 +506,36 @@ fun AssistantScreen(
                             "앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요.".takeIf { localCheck == false })
                     }
                 }
-                val tooLong = input.length > IntentModel.MAX_LENGTH
-                if (tooLong) Text("질문은 ${IntentModel.MAX_LENGTH}자까지 입력할 수 있어요.",
-                    modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodySmall, color = colors.error)
-                if (blocked) Text("번호나 이메일처럼 보이는 내용이 있어 입력을 지웠어요. 금액이면 ‘17,000원’처럼 ‘원’을 붙여 주세요.",
-                    modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodySmall, color = colors.error)
-                if (last != null && !pending && input.isEmpty() && !reread && !last.outdated(seen)) {
-                    val questions = remember(last, engine, topic) { engine.related(last.question.orEmpty(), last.reply, topic) }
-                    if (questions.isNotEmpty()) FollowUps(questions, places, shown.last().answer, Modifier.onSizeChanged { rest.row = it.height }, ::send)
-                } else if (blank) {
-                    // 물어볼 것이 거의 없는 첫날에는 기록하는 말을 먼저 보인다.
-                    val asks = listOfNotNull(recent) + welcome.asks.map { it.question }
-                    // 적기 시작해도 줄의 자리는 비워 둔다. 인사와 캐릭터가 글자 하나에 오르내리지 않는다.
-                    Box(Modifier.heightIn(min = rowHeight())) {
-                        androidx.compose.animation.AnimatedVisibility(input.isEmpty(), enter = if (still) EnterTransition.None else fadeIn(tween(160)),
-                            exit = if (still) ExitTransition.None else fadeOut(tween(90))) {
-                            Openers(asks.take(3), welcome.examples.firstOrNull().takeIf { asks.size < 3 }, places,
-                                host.coming(LAG * 2).onSizeChanged { rest.row = it.height }, { if (input.isEmpty()) send(it) }, { if (input.isEmpty()) fill(it) }) { guiding = Guided.TALK }
+                Column(Modifier.onSizeChanged { footed(it.height) }) {
+                    val tooLong = input.length > IntentModel.MAX_LENGTH
+                    if (tooLong) Text("질문은 ${IntentModel.MAX_LENGTH}자까지 입력할 수 있어요.",
+                        modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall, color = colors.error)
+                    if (blocked) Text("번호나 이메일처럼 보이는 내용이 있어 입력을 지웠어요. 금액이면 ‘17,000원’처럼 ‘원’을 붙여 주세요.",
+                        modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall, color = colors.error)
+                    if (last != null && !pending && input.isEmpty() && !reread && !last.outdated(seen)) {
+                        val questions = remember(last, engine, topic) { engine.related(last.question.orEmpty(), last.reply, topic) }
+                        if (questions.isNotEmpty()) FollowUps(questions, places, shown.last().answer, Modifier.onSizeChanged { rest.row = it.height }, ::send)
+                    } else if (blank) {
+                        // 물어볼 것이 거의 없는 첫날과 처음 안내를 보는 동안에는 기록하는 말을 먼저 보인다.
+                        val asks = listOfNotNull(recent) + welcome.asks.map { it.question }
+                        // 적기 시작해도 줄의 자리는 비워 둔다. 인사와 캐릭터가 글자 하나에 오르내리지 않는다.
+                        Box(Modifier.heightIn(min = rowHeight())) {
+                            androidx.compose.animation.AnimatedVisibility(input.isEmpty(), enter = if (still) EnterTransition.None else fadeIn(tween(160)),
+                                exit = if (still) ExitTransition.None else fadeOut(tween(90))) {
+                                Openers(asks.take(if (guided == null) 3 else 2), welcome.examples.firstOrNull().takeIf { guided != null || asks.size < 3 }, guided, places,
+                                    host.coming(LAG * 2).onSizeChanged { rest.row = it.height }, { if (input.isEmpty()) send(it) }, { if (input.isEmpty()) fill(it) }) { guiding = Guided.TALK }
+                            }
                         }
+                    } else if (pending) Spacer(Modifier.height(rowHeight()))
+                    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                        Composer(input, {
+                            blocked = false
+                            if (it.isEmpty()) editing = null
+                            input = it
+                        }, !pending && !tooLong, inputFocus, guided != null, { writing = it }) { send(input, typed = true) }
                     }
-                } else if (pending) Spacer(Modifier.height(rowHeight()))
-                CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-                    Composer(input, {
-                        blocked = false
-                        if (it.isEmpty()) editing = null
-                        input = it
-                    }, !pending && !tooLong, inputFocus, { writing = it }) { send(input, typed = true) }
                 }
             }
             val mood = when {

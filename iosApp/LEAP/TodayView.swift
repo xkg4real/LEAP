@@ -74,10 +74,10 @@ struct TodayView: View {
         }
         VStack(spacing: 12) {
             if !model.isExample {
-                Button("정기지출 추가") { router.sheet = .expense(nil) }.buttonStyle(.primary)
+                Button("정기지출 추가") { router.sheet = .expense(nil) }.buttonStyle(.primary).guided("정기지출 추가")
             }
             if !book.expenses.isEmpty || !book.records.isEmpty {
-                Button("해지 방법 찾기") { router.sheet = .cancel(nil) }.buttonStyle(.secondary)
+                Button("해지 방법 찾기") { router.sheet = .cancel(nil) }.buttonStyle(.secondary).guided("해지 방법 찾기")
             }
         }
         .padding(.top, 4)
@@ -338,7 +338,11 @@ private struct FirstDay<Bank: View>: View {
             Note("목록에 없는 구독이나 같은 서비스의 다른 계정, 달러로 내는 구독도 등록할 수 있어요.")
                 .padding(.top, 12)
                 .padding(.bottom, 20)
-            Button("정기지출 추가") { router.sheet = .expense(nil) }.buttonStyle(.primary)
+            // 처음 안내가 말하는 두 단추다. 밀지 않아도 보이는 곳에 함께 둔다.
+            VStack(spacing: 10) {
+                Button("정기지출 추가") { router.sheet = .expense(nil) }.buttonStyle(.primary).guided("정기지출 추가")
+                Button("해지 방법 찾기") { router.sheet = .cancel(nil) }.buttonStyle(.secondary).guided("해지 방법 찾기")
+            }
         }
         bank
         Panel {
@@ -348,6 +352,5 @@ private struct FirstDay<Bank: View>: View {
                 .padding(.bottom, 12)
             QuickServices()
         }
-        Button("해지 방법 찾기") { router.sheet = .cancel(nil) }.buttonStyle(.secondary)
     }
 }

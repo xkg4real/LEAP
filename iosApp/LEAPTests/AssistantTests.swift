@@ -110,6 +110,8 @@ struct AssistantTests {
         #expect(model.book.expenses.contains { $0.title == "티빙" })
         await conversation.ask("되돌려줘", model)
         #expect(conversation.turns.map(\.title).last == "되돌렸어요" && conversation.turns.first?.record?.state == .undone)
+        // 무엇을 되돌렸는지도 말한다.
+        #expect(conversation.turns.last?.detail == "티빙 기록을 뺐어요.")
         #expect(!model.book.expenses.contains { $0.title == "티빙" })
         // 단추로 되돌린 뒤에는 "되돌려줘"를 권하지 않는다.
         await conversation.ask(said, model)

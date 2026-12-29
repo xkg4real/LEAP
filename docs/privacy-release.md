@@ -74,12 +74,13 @@ Play의 대상 연령은 13~15세, 16~17세, 18세 이상으로 나뉘어 만 14
 | 저장 항목 | `DetectionStore.encode`, 공용 코어의 `LedgerFormat.encode` |
 | 90일, 500건, 석 달 | `DetectionState.retained`. 새 알림을 처리할 때와 앱에서 기록을 불러올 때 실행합니다. 정해진 시각에 지우는 작업은 없으므로 “90일 뒤 자동 삭제”라고 쓰면 안 됩니다. |
 | 일반 결제처는 처음에 꺼짐 | `DetectionState.includeShops`의 기본값 `false` |
-| 암호화 | 두 저장소 모두 Android Keystore의 AES-256 키와 GCM을 씁니다. 알림 설정, 공간 배치, 화면 모드, 앱을 마지막으로 연 날은 `SharedPreferences`에 있으며 암호화하지 않습니다. |
+| 암호화 | 두 저장소 모두 Android Keystore의 AES-256 키와 GCM을 씁니다. 알림 설정, 공간 배치, 화면 모드, 처음 안내에서 본 탭, 앱을 마지막으로 연 날은 `SharedPreferences`에 있으며 암호화하지 않습니다. |
 | 백업과 기기 간 이전 제외 | `allowBackup="false"`, [data_extraction_rules.xml](../androidApp/src/main/res/xml/data_extraction_rules.xml), `noBackupFilesDir` |
 | 백업 파일은 직접 만들 때만, 비밀번호로 암호화 | `BackupFile`(PBKDF2-HMAC-SHA256 60만 회, AES-256-GCM)과 `BackupController`. 위치는 Android의 파일 선택 화면에서 고르고 저장한 뒤 다시 읽어 확인합니다. 감지 내역은 기본으로 담지 않으며, 되살려도 감지는 켜지지 않습니다. |
 | 모든 기록 지우기 | Android의 `clearApplicationUserData`를 부릅니다. 파일, 설정, 암호화 키, 예약한 알림을 시스템이 지우고 앱을 닫습니다. 실기기에서는 확인하지 않았습니다. |
 | 동의한 뒤에만 읽음 | `Consent.kt`. 감지를 켜거나 읽는 종류를 늘리는 스위치는 모두 이 파일을 거칩니다. |
 | 감지 내역 삭제 | `DetectionStore.clear`가 파일과 암호화 키를 지웁니다. 직접 입력한 기록은 남습니다. |
+| 붙여 넣은 글을 저장하지 않음 | `PasteScreen`은 글을 그 화면의 `FormDraft`(메모리)에만 두고 `PastedPayment`에는 원문이 없습니다. 클립보드는 단추를 누를 때만 읽고 글이 아닌 것은 열지 않습니다. |
 | 대화를 저장하지 않음 | `AssistantScreen`의 대화 목록은 메모리에만 있고 최근 20개까지 유지합니다. |
 | 광고와 분석 도구 없음 | Preview의 외부 의존성은 Kotlin과 AndroidX뿐입니다. |
 
@@ -122,12 +123,12 @@ Play의 심사 결과는 아직 확인하지 않았습니다.
 
 ## 아이폰 앱의 방침
 
-아이폰은 다른 앱의 알림을 읽지 않고 저장 방식도 달라, [별도 초안](../iosApp/LEAP/privacy-policy.md)을 앱에 넣었습니다. 법률 확인 전이며 App Store에 올리지 않았습니다.
+아이폰은 다른 앱의 알림을 읽지 않고(사용자가 붙여 넣은 글만 읽음) 저장 방식도 달라, [별도 초안](../iosApp/LEAP/privacy-policy.md)을 앱에 넣었습니다. 법률 확인 전이며 App Store에 올리지 않았습니다.
 
 | 방침의 내용 | 근거 |
 |---|---|
 | 앱이 따로 암호화하지 않고 iOS 파일 보호를 씀 | `LedgerFile`의 `.complete` 등급. 시뮬레이터로는 확인할 수 없어 실제 아이폰에서 확인해야 합니다. |
-| iCloud와 컴퓨터 백업에서 제외 | `LedgerFile`의 `isExcludedFromBackup`. 화면 모드, 공간 배치, 알림 설정은 `UserDefaults`에 있어 백업에 들어갈 수 있습니다. |
+| iCloud와 컴퓨터 백업에서 제외 | `LedgerFile`의 `isExcludedFromBackup`. 화면 모드, 공간 배치, 알림 설정, 처음 안내에서 본 탭은 `UserDefaults`에 있어 백업에 들어갈 수 있습니다. |
 | 통신하지 않음 | iOS에는 인터넷 권한이 없어 권한으로 보여 줄 수 없습니다. 네트워크 코드를 넣지 않고 **앱 개인정보 보호 리포트**로 확인합니다. |
 | 모든 기록 지우기 | `LedgerModel.eraseEverything`이 기록 파일과 설정, 예약한 알림을 지웁니다. 앱은 닫지 않습니다. |
 

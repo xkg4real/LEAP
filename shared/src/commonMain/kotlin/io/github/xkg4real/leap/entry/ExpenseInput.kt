@@ -37,12 +37,13 @@ fun searchExpenseOptions(query: String): List<ExpenseOption> {
  *
  * [next]는 고른 결제일이고 [shown]은 화면을 열 때 [shownDate]로 보여 준 값이다. 둘이 같으면 처음 적은 결제일을 그대로 둔다.
  * 그래야 31일 결제를 30일까지 있는 달에 열어 저장해도 30일로 바뀌지 않는다.
+ * [trialDate]는 무료 체험을 켠 동안 고른 첫 결제일이다. 체험을 끄면 [next]가 그대로 남아 있게 따로 받는다. 고르기 전에는 [next]를 보여 준다.
  */
 class ExpenseInput(
     private val service: String, name: String, label: String, fixed: Boolean,
     private val currency: Currency, amountText: String, dayText: String,
     private val every: Int, included: Boolean, trial: Boolean, next: Long?, shown: Long?,
-    private val existing: Expense?, private val expenses: List<Expense>, today: Long,
+    private val existing: Expense?, private val expenses: List<Expense>, today: Long, trialDate: Long? = null,
 ) {
     val custom = service == CUSTOM_SERVICE
     private val option = expenseOptions.find { it.service == service }
@@ -73,8 +74,10 @@ class ExpenseInput(
     val onTrial = trial && !bill && !bundled
     /** 매달 같은 날이 아니라 날짜를 골라야 하는 결제. */
     val dated = !bundled && (every > 1 || onTrial)
+    /** 날짜 칸에 보여 줄 날. */
+    val date = if (onTrial) trialDate ?: next else next
     // 체험을 새로 켰으면 예전 첫 결제일이 아니라 고른 날이 첫 결제일이다.
-    private val first = if (!dated) null else if (!onTrial && next == shown && every == existing?.every) existing.first else next
+    private val first = if (!dated) null else if (!onTrial && next == shown && every == existing?.every) existing.first else date
     private val amount = if (bundled) 0L else currency.parse(amountText)?.takeIf { it in 1..MAX_PRICE }
     val day = when {
         bundled -> 1
@@ -90,7 +93,7 @@ class ExpenseInput(
         else -> "20.00처럼 소수점 둘째 자리까지 입력해 주세요."
     }
     val dayProblem = if (dated || dayText.isEmpty() || day != null) null else "1일부터 31일 사이의 날짜를 입력해 주세요."
-    val dateProblem = if (onTrial && next != null && next <= today) "체험이 끝나고 처음 결제되는 날은 내일 이후여야 해요." else null
+    val dateProblem = if (onTrial && date != null && date <= today) "체험이 끝나고 처음 결제되는 날은 내일 이후여야 해요." else null
 
     /** 알림 스위치 아래에 적는 말. 알리는 날은 [Expense.warnsOn]이 정한다. */
     val reminderNote = when {

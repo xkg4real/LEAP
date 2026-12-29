@@ -28,6 +28,8 @@ enum Screen: Hashable, Sendable {
     /// 앱에 하나뿐인 대화. `openPlan`은 열면서 자금 계획을 묻는다.
     case assistant, openPlan
     // 내 정보
+    /// 하고 싶은 일마다 누를 곳을 알려 주는 사용법. 해지 안내인 `guide`와 다르다.
+    case manual
     case reminders, log, scenarios, data, privacy, policy
     case perks, perksInfo, benefit
     case licenses, license(String)
@@ -38,6 +40,8 @@ enum Screen: Hashable, Sendable {
 /// 위로 올라오는 입력 화면. 식별자가 없으면 새로 추가한다.
 enum Sheet: Hashable, Identifiable, Sendable {
     case expense(String?), asset(String?)
+    /// 결제 문구를 붙여 넣어 정기지출을 적는 화면.
+    case paste
     /// 새 일정이면 종류(`BankKind`의 이름)를 미리 고를 수 있다.
     case plan(String?, kind: String? = nil)
     /// 해지할 서비스를 고르는 것부터. 서비스를 알면 결제처부터 고른다.
@@ -81,10 +85,26 @@ struct Snack: Identifiable {
 @MainActor
 @Observable
 final class Router {
-    var tab = AppTab.today { didSet { if tab != oldValue { snack = nil } } }
-    var sheet: Sheet?
+    var tab = AppTab.today {
+        didSet {
+            isShowingGoal = false
+            if tab != oldValue { snack = nil }
+        }
+    }
+    var sheet: Sheet? {
+        // 닫히는 동안 앞 화면으로 되돌아가 보이지 않게, 비우는 일은 다음에 열 때 한다.
+        didSet { if sheet != nil, sheet != oldValue { steps = [] } }
+    }
+    /// 정기지출을 추가하는 시트 안에 쌓인 화면.
+    var steps: [ExpenseStep] = [] {
+        didSet { if steps != oldValue { snack = nil } }
+    }
+    /// 공간의 순서를 바꾸는 중이다. 그동안에는 누르면 열리는 카드가 없어 처음 안내를 감춘다.
+    var isEditingSpaces = false
     /// 목표 탭에서 먼저 보여 줄 목표. 목표 화면이 보여 준 뒤에 비운다.
     var focusedGoal: String?
+    /// 다른 화면에서 고른 목표를 보러 왔다. 탭을 다시 고를 때까지 처음 안내를 띄우지 않는다.
+    private(set) var isShowingGoal = false
     /// 다른 화면에서 구독 목록을 보러 온 횟수. 이미 열려 있는 구독 화면의 갈래를 바꾸는 데 쓴다.
     private(set) var subscriptionVisit = 0
     private(set) var snack: Snack?
@@ -126,13 +146,15 @@ final class Router {
         self[path: tab] = self[path: tab].dropLast() + [screen]
     }
 
+    /// 보고 있는 화면을 닫는다. 시트 안에서 이어 보던 화면이면 시트 안에서 한 단계만 돌아간다.
     func back() {
-        _ = self[path: tab].popLast()
+        if sheet == nil { _ = self[path: tab].popLast() } else { _ = steps.popLast() }
     }
 
     /// 탭의 첫 화면으로 간다.
     func select(_ next: AppTab) {
         sheet = nil
+        isEditingSpaces = false
         self[path: next] = []
         tab = next
     }
@@ -147,10 +169,12 @@ final class Router {
     func showGoal(_ id: String) {
         select(.goals)
         focusedGoal = id
+        isShowingGoal = true
     }
 
-    /// 지운 기록의 화면을 모든 탭에서 닫는다.
+    /// 지운 기록의 화면을 모든 탭과 시트에서 닫는다.
     func close(_ screen: Screen) {
+        if case .record(let id) = screen { steps.removeAll { $0 == .record(id) } }
         for tab in AppTab.allCases { self[path: tab].removeAll { $0 == screen } }
     }
 
@@ -185,6 +209,15 @@ final class Router {
     /// 목표의 다음 점검을 연다. 없으면 새로 예약한다.
     func openGoalCheck(_ goal: String, _ book: RecordBook) {
         if let task = book.goals.tasks.first(where: { $0.goalID == goal }) { open(.tasks(task.id)) } else { sheet = .task(.goal(goal)) }
+    }
+
+    /// 사용법에서 고른 일을 하는 화면.
+    func open(_ target: ManualRow.Target) {
+        switch target {
+        case .open(let destination): open(destination)
+        case .tab(let tab): select(tab)
+        case .records: showSubscriptions(records: true)
+        }
     }
 
     /// 답에서 고른 화면. 여는 것만으로는 기록이 바뀌지 않는다.

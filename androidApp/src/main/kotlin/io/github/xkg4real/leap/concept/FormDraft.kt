@@ -15,6 +15,8 @@ import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.entry.ExpenseInput
 import io.github.xkg4real.leap.entry.GoalInput
+import io.github.xkg4real.leap.entry.MovedDates
+import io.github.xkg4real.leap.entry.PaidDates
 import io.github.xkg4real.leap.followup.FollowUp
 import java.util.UUID
 
@@ -23,6 +25,8 @@ import java.util.UUID
 internal class FormDraft {
     var bank: BankDraft? = null
     var expense: ExpenseDraft? = null
+    /** 붙여 넣은 결제 문구. 저장하지 않고 이 화면을 벗어나면 사라진다. */
+    val paste = mutableStateOf("")
     var asset: AssetDraft? = null
     var goal: GoalDraft? = null
     var task: TaskDraft? = null
@@ -68,24 +72,39 @@ internal class AssetDraft(item: Holding?, handed: Boolean = false) {
     val steps = Steps(item != null, handed)
 }
 
-internal class ExpenseDraft(service: String, item: Expense?, payment: Payment?, today: Long, handed: Boolean = false) {
+/**
+ * [paidDay]와 [paidEvery]는 [payment]에서 읽은 결제일과 주기다. 붙여 넣은 글에 날짜가 없으면 [paidDay]가 null이다.
+ * [pasted]면 글에서 읽은 가맹점을 이름 칸에만 넣는다. 사용자가 이름을 고치면 원래 이름은 어디에도 남기지 않는다.
+ */
+internal class ExpenseDraft(
+    service: String, item: Expense?, payment: Payment?, today: Long, paidDay: Long? = payment?.day, paidEvery: Int? = null,
+    val pasted: Boolean = false, handed: Boolean = false,
+) {
     val service = mutableStateOf(item?.service ?: if (service == SHOP) CUSTOM_SERVICE else service)
     val query = mutableStateOf("")
     // Keep the shop name even if the user renames the item. Later charges are matched by it.
-    val merchant = item?.merchant ?: payment?.shop.orEmpty()
+    val merchant = item?.merchant ?: payment?.shop?.takeUnless { pasted }.orEmpty()
     val name = mutableStateOf(item?.name ?: payment?.shop.orEmpty())
     val fixed = mutableStateOf(item?.fixed ?: false)
     val label = mutableStateOf(item?.label.orEmpty())
     val currency = mutableStateOf(payment?.currency ?: item?.currency ?: Currency.KRW)
     val amount = mutableStateOf(payment?.let { it.currency.plain(it.amount) } ?: item?.takeUnless { it.included }?.let { it.currency.plain(it.amount) } ?: "")
-    val day = mutableStateOf((item?.day ?: payment?.let { LocalDate.ofEpochDay(it.day).dayOfMonth })?.toString().orEmpty())
-    val every = mutableStateOf(item?.every ?: 1)
+    /** The date shown for [Expense.first]. Saving it unchanged keeps the original day, such as the 31st. */
+    val shown = item?.let { ExpenseInput.shownDate(it, today) }
+    /** 글이나 알림에서 읽은 결제일이 주기를 바꿀 때 어떻게 달라지는지. */
+    val moved = mutableStateOf(when {
+        payment == null -> null
+        item == null -> MovedDates.fresh(paidEvery, paidDay)
+        else -> MovedDates.of(item, paidEvery, paidDay, today)
+    })
+    val day = mutableStateOf(moved.value?.filled?.day ?: item?.day?.toString().orEmpty())
+    val every = mutableStateOf(paidEvery ?: item?.every ?: 1)
     // A charge for an included subscription means it is paid separately now.
     val included = mutableStateOf(item?.included == true && payment == null)
     val trial = mutableStateOf(item?.inTrial(today) ?: false)
-    /** The date shown for [Expense.first]. Saving it unchanged keeps the original day, such as the 31st. */
-    val shown = item?.let { ExpenseInput.shownDate(it, today) }
-    val next = mutableStateOf(shown ?: payment?.day)
+    val next = mutableStateOf(moved.value.let { if (it != null) it.filled.next else shown ?: paidDay })
+    /** 체험을 켠 동안 고른 첫 결제일. 체험을 끄면 [next]가 그대로 남는다. */
+    val trialDate = mutableStateOf<Long?>(null)
     val aliases = mutableStateOf(item?.aliases.orEmpty())
     val resumeFrom = mutableStateOf<YearMonth?>(null)
     val remind = mutableStateOf(item?.remind ?: false)
@@ -94,6 +113,18 @@ internal class ExpenseDraft(service: String, item: Expense?, payment: Payment?, 
     val choosingCurrency = mutableStateOf(false)
     val deleting = mutableStateOf(false)
     val steps = Steps(item != null, handed || payment != null)
+
+    /** 결제 주기를 바꾼다. 글에서 읽은 결제일이 어떻게 달라지는지는 [MovedDates]가 정한다. */
+    fun pay(picked: Int) {
+        every.value = picked
+        moved.value?.pay(picked, PaidDates(day.value, next.value))?.let {
+            moved.value = it.moved
+            day.value = it.now.day
+            next.value = it.now.next
+        }
+        // Moving between a day and a date keeps what the user already typed.
+        if (picked == 1 && day.value.isEmpty()) day.value = next.value?.let { LocalDate.ofEpochDay(it).dayOfMonth.toString() }.orEmpty()
+    }
 }
 
 /** [spoken]은 대화에서 읽은 목표, [preselected]는 자금 계획에서 넘어온 일정이다. */

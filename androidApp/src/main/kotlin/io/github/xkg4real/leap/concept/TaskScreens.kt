@@ -6,7 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-private fun ConceptUiState.pendingTasks() = pendingTasks(today)
+internal fun ConceptUiState.pendingTasks() = pendingTasks(today)
 
 @Composable
 internal fun TaskPreview(c: Concept) {

@@ -20,6 +20,7 @@ import io.github.xkg4real.leap.concept.answer
 import io.github.xkg4real.leap.concept.assertRow
 import io.github.xkg4real.leap.concept.bottomTab
 import io.github.xkg4real.leap.concept.fix
+import io.github.xkg4real.leap.concept.saved
 import io.github.xkg4real.leap.concept.tapTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -203,7 +204,7 @@ class DetectionUiTest {
     @Test fun aLinkedShopNameIsCountedAsTheRegisteredItemUntilItIsUnlinked() {
         val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
         rule.runOnIdle { model.saveExpense(Expense("tving", "티빙", 13_900, 20)) {} }
-        rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.size == 1 }
+        rule.saved(model)
         shops("가맹점: 씨제이이엔엠 13,900원 승인", "가맹점: 새봄카페 4,500원 승인")
         findInFeed("씨제이이엔엠")
         tap("씨제이이엔엠")
@@ -217,13 +218,14 @@ class DetectionUiTest {
         rule.onNodeWithContentDescription("씨제이이엔엠 연결 해제").performScrollTo().performClick()
         tap("수정 저장")
         rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.single().aliases.isEmpty() }
+        rule.saved(model)
         rule.runOnIdle { assertEquals(listOf("shop", "shop"), model.payments.map { it.merchantId }) }
     }
 
     @Test fun aSubscriptionIncludedInAnotherBillIsReportedWhenItIsCharged() {
         val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
         rule.runOnIdle { model.saveExpense(Expense("netflix", "넷플릭스", 0, 1)) {} }
-        rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.size == 1 }
+        rule.saved(model)
         shops("넷플릭스 13,500원 승인")
         await(hasText("따로 결제 의심"))
         tap("등록 금액 검토")

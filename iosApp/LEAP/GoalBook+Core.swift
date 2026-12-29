@@ -34,7 +34,7 @@ extension GoalRow {
             .filter { $0.key.monthsUntil(other: month) >= 0 }
             .sorted { $0.key.monthsUntil(other: $1.key) < 0 }
         self.init(
-            id: goal.id, title: goal.title, kind: kind.label, isCap: kind.cap,
+            id: goal.id, title: goal.title, kind: kind.label, mark: kind.icon, isCap: kind.cap,
             progress: min(max(Double(progress.value) / Double(goal.target), 0), 1),
             summary: "\(kind.format(value: progress.value)) / \(kind.format(value: goal.target))  ·  \(status)", isOver: isOver,
             caption: "\(kind.label) · " + (kind.cap ? "\(month.monthValue)월 등록 기준" : "\(goal.deadline.yearAndMonth)까지"),
@@ -51,7 +51,7 @@ extension GoalRow {
 
 extension GoalPlan {
     fileprivate init(_ plan: BankPlan, note: String, month: YearMonth) {
-        self.init(id: plan.id, title: plan.label, note: note, isChecked: plan.confirmed(month: month))
+        self.init(id: plan.id, title: plan.label, note: note, mark: plan.kind.icon, isChecked: plan.confirmed(month: month))
     }
 }
 
@@ -68,9 +68,9 @@ extension TaskRow {
 }
 
 extension TaskSource {
-    fileprivate init?(_ idea: Idea) {
+    fileprivate init?(_ idea: Idea, in ledger: Ledger) {
         guard let place = Destination(idea) else { return nil }
-        self.init(title: idea.title, reason: idea.reason, action: idea.action, mark: idea.icon, place: place)
+        self.init(title: idea.title, reason: idea.reason, action: idea.action, mark: KindIconsKt.icon(ledger, idea: idea), place: place)
     }
 }
 
@@ -129,17 +129,10 @@ extension LedgerModel {
         await changeGoals("목표 삭제", id: id) { $0.withoutGoal(id: id) }
     }
 
+    /// 그 뒤에 정기지출 같은 다른 기록을 고쳤어도 목표는 되돌린다.
     private func changeGoals(_ event: String, id: String, _ change: (Ledger) throws -> Ledger) async -> GoalChange {
-        let before = ledger
-        if let problem = await save(event, change) { return GoalChange(problem: problem) }
-        let (after, scenario, month) = (ledger, scenario, month)
-        return GoalChange(id: id) { [weak self] in
-            // 그 뒤에 다른 기록을 고쳤거나 예시를 오갔으면 그 내용을 덮지 않는다.
-            guard let self, self.scenario == scenario, self.month == month, let old = ledger.undoingGoals(before: before, after: after) else {
-                return "그사이 기록이 바뀌어 되돌리지 않았어요."
-            }
-            return await save("목표 변경 되돌리기") { _ in old }
-        }
+        let done = await undoing("목표 변경 되돌리기", past: { $0.undoingGoals(before: $1.before, after: $1.after) }) { await save(event, change) }
+        return done.problem == nil ? GoalChange(id: id, undo: done.undo) : GoalChange(problem: done.problem)
     }
 
     // MARK: 점검 일정
@@ -177,7 +170,7 @@ extension LedgerModel {
     func sources(of tasks: [TaskRow]) -> [String: TaskSource] {
         let keys = Set(tasks.compactMap(\.ideaKey))
         guard !keys.isEmpty else { return [:] }
-        let found = ideasForTasks.filter { keys.contains($0.key) }.compactMap { idea in TaskSource(idea).map { (idea.key, $0) } }
+        let found = ideasForTasks.filter { keys.contains($0.key) }.compactMap { idea in TaskSource(idea, in: ledger).map { (idea.key, $0) } }
         return Dictionary(found) { first, _ in first }
     }
 

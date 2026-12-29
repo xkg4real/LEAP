@@ -131,7 +131,7 @@ extension BankPlanRow {
         self.init(
             id: plan.id, title: plan.label, price: Won(plan.amount).text,
             note: "\(plan.on(month: month))일 · \(plan.kind.title) · \(plan.status(today: date))",
-            isChecked: plan.confirmed(month: month), mark: plan.kind.mark
+            isChecked: plan.confirmed(month: month), mark: plan.kind.icon
         )
     }
 }
@@ -140,7 +140,7 @@ extension AssetRow {
     init(_ item: Holding, today: Int64) {
         self.init(
             id: item.id, name: item.name, price: Currency.krw.format(amount: item.kind.debt ? -item.amount : item.amount),
-            note: item.summary(today: today), mark: item.kind.mark, isClosed: item.amount == 0
+            note: item.summary(today: today), mark: item.kind.icon, isClosed: item.amount == 0
         )
     }
 }
@@ -152,28 +152,6 @@ extension Won {
 
     /// 달라진 금액. 늘었으면 +, 줄었으면 −를 붙인다.
     static func signed(_ amount: Int64) -> String { HoldingKt.signedWon(amount: amount) }
-}
-
-extension BankKind {
-    var mark: String {
-        switch self {
-        case .salary, .deposit: "salary"
-        case .savings: "savings"
-        default: "bank"
-        }
-    }
-}
-
-extension AssetKind {
-    var mark: String {
-        switch self {
-        case .deposit, .savings: "savings"
-        case .invest: "goal"
-        case .loan: "receipt"
-        case .other: "folder"
-        default: "bank"
-        }
-    }
 }
 
 extension AssetTotal {
@@ -257,8 +235,13 @@ extension LocalDay {
 }
 
 extension Mark {
-    /// 결제처 앞에 놓는 그림의 이름.
+    /// 결제처 앞에 놓는 그림. 이름이 에셋의 이름과 같다.
     static let pictures = Set(PayeeCategoryKt.payeeMarks)
+    /// 앱이 정한 종류의 이름과 에셋.
+    static let kinds = KindIconsKt.kindPictures
+
+    /// 모르는 이름에는 안드로이드처럼 영수증 그림을 쓴다.
+    static func asset(_ name: String) -> String { kinds[name] ?? (pictures.contains(name) ? name : "pay-other") }
 }
 
 extension CancelService {

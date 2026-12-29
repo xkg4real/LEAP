@@ -497,7 +497,7 @@ private struct RecordPanel: View {
 
     @ViewBuilder
     private var fix: some View {
-        if let form = record.form { Button("화면에서 고치기") { router.sheet = .spoken(form) } }
+        if let form = record.form { Button("화면에서 고치기") { router.sheet = .spoken(form, turn: turn.id) } }
     }
 }
 

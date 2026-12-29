@@ -14,7 +14,7 @@ struct SpaceRow: Identifiable, Equatable, Sendable {
     /// 공용 코어의 `Space.key`.
     let id: String
     let title: String
-    let icon: Icon
+    let mark: String
     let amount: String
     let hint: String
     /// 공간을 열었을 때 금액 아래에 적는 설명.

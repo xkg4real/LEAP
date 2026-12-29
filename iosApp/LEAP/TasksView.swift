@@ -46,7 +46,7 @@ struct TasksView: View {
         Panel(top: 8) {
             ForEach(showsAll ? checked : Array(checked.prefix(Self.limit))) { item in
                 Button { router.sheet = .task(.edit(item.taskID)) } label: {
-                    LineItem(title: item.title, note: "\(item.day) · 검토 완료", mark: Icon.check.rawValue)
+                    LineItem(title: item.title, note: "\(item.day) · 검토 완료", mark: KindMark.check.rawValue)
                 }
                 .buttonStyle(.press)
             }
@@ -82,7 +82,7 @@ private struct TaskCard: View {
             Note(task.when, Palette.blue)
             Note(reminder)
             if let goal {
-                Button { router.showGoal(goal.id) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: Icon.goal.rawValue) }
+                Button { router.showGoal(goal.id) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: goal.mark) }
                     .buttonStyle(.press)
             }
             if let source {
@@ -215,9 +215,9 @@ private struct FinishedTaskPage: View {
                 Note("검토 완료 · 납입액과 목표 달성률은 바뀌지 않았어요.")
             }
             VStack(spacing: 0) {
-                ForEach(task.days, id: \.self) { LineItem(title: $0, note: "검토 완료", mark: Icon.check.rawValue, ending: .none) }
+                ForEach(task.days, id: \.self) { LineItem(title: $0, note: "검토 완료", mark: KindMark.check.rawValue, ending: .none) }
                 if let goal = model.book.goals.goals.first(where: { $0.id == task.goalID }) {
-                    Button { router.showGoal(goal.id) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: Icon.goal.rawValue) }
+                    Button { router.showGoal(goal.id) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: goal.mark) }
                         .buttonStyle(.press)
                 }
             }

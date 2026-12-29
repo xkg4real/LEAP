@@ -24,6 +24,7 @@ struct GoalTests {
         #expect(trip.status == "남은 450,000원 · 이번 달 포함 4개월\n월초 기준 월 목표 312,500원")
         #expect(trip.confirmed == "800,000원" && trip.missingPlan == nil)
         #expect(trip.plans.map(\.note) == ["적금 · 500,000원", "CMA · 300,000원"] && trip.plans.allSatisfy(\.isChecked))
+        #expect(trip.mark == "together" && trip.plans.map(\.mark) == ["savings", "cma"])
         #expect(trip.months.map(\.title) == ["2026년 12월"] && trip.months.map(\.price) == ["800,000원"])
         #expect(book.openPlans.isEmpty && book.tasks.isEmpty && book.checked.isEmpty)
     }
@@ -36,13 +37,13 @@ struct GoalTests {
         var goal: GoalRow? { model.book.goals.goals.first }
         #expect(goal?.title == "가족 여행" && goal?.summary == "0원 / 1,000,000원  ·  0% 달성" && goal?.confirmed == "0원")
         #expect(goal?.months.isEmpty == true && goal?.plans.first?.isChecked == false)
-        #expect(model.book.goals.openPlans.map(\.note) == ["1일 · 500,000원"])
+        #expect(model.book.goals.openPlans.map(\.note) == ["1일 · 500,000원"] && goal?.plans.first?.mark == "savings")
 
         var draft = try #require(model.planDraft(plan))
         draft.isChecked = true
         #expect(await model.save(draft) == nil)
         #expect(goal?.summary == "500,000원 / 1,000,000원  ·  50% 달성" && goal?.confirmed == "500,000원" && goal?.months.count == 1)
-        #expect(goal?.plans.first?.isChecked == true && model.book.goals.openPlans.isEmpty)
+        #expect(goal?.plans.first?.isChecked == true && goal?.plans.first?.mark == "savings" && model.book.goals.openPlans.isEmpty)
         #expect(await open().book == model.book)
     }
 
@@ -95,10 +96,12 @@ struct GoalTests {
         #expect(removed.problem == nil && model.book.goals.goals.isEmpty)
         // 예약한 점검은 남기고 연결만 푼다.
         #expect(model.book.goals.tasks.map(\.title) == ["여행 점검"] && model.book.goals.tasks.first?.goalID == nil)
-        #expect(await removed.undo?() == nil)
+        var undo = try #require(removed.undo)
+        #expect(await undo() == nil)
         #expect(model.book == before && model.events.first == "목표 변경 되돌리기")
         // 목표를 만든 뒤에 점검을 예약했으므로 만들기는 되돌리지 않는다.
-        #expect(await made.undo?() != nil)
+        undo = try #require(made.undo)
+        #expect(await undo() != nil)
         #expect(model.book == before)
     }
 

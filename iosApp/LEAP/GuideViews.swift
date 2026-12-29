@@ -221,7 +221,7 @@ struct ManualView: View {
                 Panel {
                     SectionTitle(section.title).padding(.bottom, 6)
                     ForEach(section.rows) { row in
-                        Button { router.open(row.target) } label: { LineItem(title: row.title, note: row.path, mark: row.icon.rawValue) }
+                        Button { router.open(row.target) } label: { LineItem(title: row.title, note: row.path, mark: row.mark) }
                             .buttonStyle(.press)
                     }
                 }

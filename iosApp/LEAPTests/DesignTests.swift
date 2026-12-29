@@ -26,6 +26,12 @@ struct DesignTests {
     @Test func everyPayeePictureIsInTheApp() {
         for name in Mark.pictures { #expect(UIImage(named: name) != nil, "\(name)") }
         #expect(CancelService.all.first { $0.id == "netflix" }?.mark == "pay-video")
-        #expect(Icon(core: "income") == .salary && Icon(core: "bank") == .bank && Icon(core: "netflix") == nil)
+    }
+
+    /// 이름이 어긋나면 그 줄만 조용히 영수증 그림이 된다.
+    @Test func everyKindPictureIsInTheApp() {
+        #expect(Set(KindMark.allCases.map(\.rawValue)) == Set(Mark.kinds.keys))
+        for name in Mark.kinds.values { #expect(UIImage(named: name) != nil, "\(name)") }
+        #expect(Mark.asset("income") == "kind-salary" && Mark.asset("pay-ai") == "pay-ai" && Mark.asset("없는 이름") == "pay-other")
     }
 }

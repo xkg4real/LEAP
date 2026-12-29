@@ -86,13 +86,29 @@ struct TodayTests {
 
         let hidden = await model.pauseIdea(idea.id)
         #expect(hidden.problem == nil && model.book.board.ideas.isEmpty && model.book.board.hasPausedIdeas)
-        #expect(await hidden.undo() == nil)
+        let undo = try #require(hidden.undo)
+        #expect(await undo() == nil)
         #expect(model.book.board.ideas == [idea] && !model.book.board.hasPausedIdeas)
 
         #expect(await model.pauseIdea(idea.id).problem == nil)
         #expect(await open().book.board.hasPausedIdeas)
         #expect(await model.pauseIdea(nil).problem == nil)
         #expect(model.book.board.ideas == [idea])
+    }
+
+    /// 공용 코어가 만기와 목표의 제안에 적은 그림은 하나뿐이라, 목록에서 본 그림을 다시 찾아 쓴다.
+    @Test func everyLineShowsTheKindItNames() async throws {
+        let model = await open()
+        #expect(await model.save(PlanDraft(kind: "TRANSFER", label: "생활비 이체", amount: "300000", day: "\(model.book.month.day)")) == nil)
+        #expect(await model.save(AssetDraft(kind: "DEPOSIT", name: "여행 예금", amount: "2400000", hasMaturity: true, maturity: model.today)) == nil)
+        #expect(await model.save(GoalDraft(kind: "EXPENSE_CAP", title: "지출 줄이기", amount: "10000")).problem == nil)
+        #expect(await model.save(ExpenseDraft(service: "netflix", amount: "17000", day: "1")) == nil)
+        let board = model.book.board
+        #expect(board.plans.map(\.mark) == ["transfer"] && board.maturing.map(\.mark) == ["deposit"])
+        #expect(board.ideas.first { $0.title == "지출 줄이기" }?.mark == "cap")
+        let end = try #require(board.ideas.first { $0.title == "여행 예금 만기" })
+        #expect(await model.save(try #require(model.taskDraft(end.start))) == nil)
+        #expect(end.mark == "deposit" && model.sources(of: model.book.goals.tasks)[end.id]?.mark == "deposit")
     }
 
     /// 접었을 때 보이는 세 건이 모두 같은 종류이면 다른 할 일을 놓친다.
@@ -113,7 +129,8 @@ struct TodayTests {
         #expect(await model.save(PlanDraft(kind: "SALARY", amount: "3000000", day: "\(model.book.month.day)")) == nil)
         let hidden = await model.pauseIdea(try #require(model.book.board.ideas.first?.id))
         #expect(await model.save(netflix(model)) == nil)
-        #expect(await hidden.undo() != nil)
+        let undo = try #require(hidden.undo)
+        #expect(await undo() != nil)
         #expect(model.book.records.count == 1 && model.book.board.hasPausedIdeas)
     }
 
@@ -131,9 +148,11 @@ struct TodayTests {
         let resolved = await model.recordResult(id, .resolved)
         #expect(model.book.board.headline == .reviewed)
 
-        #expect(await resolved.undo() == nil)
+        var undo = try #require(resolved.undo)
+        #expect(await undo() == nil)
         #expect(model.book.records.first?.stage == .charged && model.checkedTime(id) == checked)
-        #expect(await charged.undo() == nil)
+        undo = try #require(charged.undo)
+        #expect(await undo() == nil)
         #expect(model.book.records.first?.stage == .due && model.checkedTime(id) == nil)
         // 확인할 날이 아니면 까닭만 알리고 기록은 그대로 둔다.
         #expect(await model.recordResult(id, .resolved).problem != nil)

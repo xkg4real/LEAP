@@ -48,7 +48,7 @@ final class Conversation {
             let value: String
         }
 
-        let items: [Item]
+        var items: [Item]
         /// 저장하는 단추와, 저장한 뒤 그 자리에 적는 말.
         let confirmTitle: String
         let savedTitle: String
@@ -58,6 +58,8 @@ final class Conversation {
         /// 저장하거나 되돌리지 못한 까닭.
         var problem: String?
         var canUndo = false
+        /// 이 카드에서 연 입력 화면이 저장하거나 지웠다.
+        var isEntered = false
     }
 
     /// 재결제 문의 초안. 요청하는 문장만 다르고 서비스 이름과 날짜는 같다.
@@ -146,6 +148,8 @@ final class Conversation {
 
     var welcome: Welcome? { assistant.map { Welcome($0.welcome) } }
 
+    /// 대화를 시작했다. 처음 안내의 카드를 감춘다.
+    var hasStarted: Bool { !turns.isEmpty }
     private var isTooLong: Bool { question.utf16.count > Self.maxLength }
     /// 확인받은 기록을 저장하고 있다. 끝난 뒤의 기록으로 답하려고 기다린다.
     var isSaving: Bool { turns.contains { $0.record?.state == .saving } }
@@ -238,11 +242,11 @@ final class Conversation {
         let result = await model.record(entries, reminds: reminds)
         // 기다리는 사이 대화를 지웠으면 새 대화에 답을 붙이지 않는다.
         guard run == generation else { return }
-        if result.problem == nil { memos[id]?.undo = result.undo }
+        memos[id]?.undo = result.undo
         change(id) {
             $0.state = result.problem == nil ? .saved : .failed
             $0.problem = result.problem
-            $0.canUndo = result.problem == nil
+            $0.canUndo = result.undo != nil
         }
         topic = result.problem == nil ? Topic.Recorded.shared : nil
         refresh(model)
@@ -264,6 +268,28 @@ final class Conversation {
         forget()
         refresh(model)
         if let spoken, let assistant { add(spoken, assistant.undone(question: spoken, cards: memo.cards, problem: problem), model) }
+    }
+
+    /// 입력 화면의 저장이나 삭제를 대신 부른다. 대화의 카드에서 연 화면이면 말한 값이 아니라 저장한 값을 그 카드에 남긴다.
+    func keeping(_ id: Turn.ID?, _ model: LedgerModel, _ save: @MainActor () async -> String?) async -> String? {
+        guard let id, turns.first(where: { $0.id == id })?.record?.state == .waiting,
+              let entry = memos[id]?.cards.first?.entry else { return await save() }
+        let before = model.ledger
+        let run = generation
+        let done = await model.undoing(SavedCardsKt.undoEvent(entry), save)
+        guard done.problem == nil, run == generation,
+              let card = SavedCardsKt.savedCard(entry: entry, before: before, after: model.ledger) else { return done.problem }
+        memos[id]?.cards = [card]
+        memos[id]?.undo = done.undo
+        change(id) {
+            $0.items = [.init(id: 0, card)]
+            $0.isEntered = true
+            $0.state = .saved
+            $0.canUndo = done.undo != nil
+        }
+        if turns.last?.id == id { topic = Topic.Recorded.shared }
+        refresh(model)
+        return nil
     }
 
     func decline(_ id: Turn.ID) {

@@ -201,20 +201,6 @@ struct AssetCheck: Equatable, Sendable {
     let isReady: Bool
 }
 
-struct FollowUpDraft: Hashable, Sendable {
-    var id: String?
-    let service: String
-    let channel: String
-    var requested: Int64
-    var due: Int64?
-    var reminds = false
-}
-
-struct FollowUpCheck: Equatable, Sendable {
-    let problem: String?
-    let isReady: Bool
-}
-
 /// 대화에서 읽은 값을 채운 입력 화면. 저장은 사용자가 그 화면에서 한다.
 enum SpokenDraft: Hashable, Sendable {
     case expense(ExpenseDraft), plan(PlanDraft), asset(AssetDraft), followUp(FollowUpDraft)

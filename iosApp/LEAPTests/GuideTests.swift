@@ -188,7 +188,7 @@ struct GuideTests {
             .open(.sheet(.goal(nil))), .open(.screen(.data)),
         ])
         // 아이폰은 결제 알림을 읽지 않으므로 그 줄이 없어야 한다.
-        #expect(rows.allSatisfy { !$0.title.contains("자동으로") && !$0.path.isEmpty })
+        #expect(rows.allSatisfy { !$0.title.contains("자동으로") && !$0.path.isEmpty && Mark.kinds[$0.mark] != nil })
     }
 
     @Test func theManualGoesToTabsAndScreens() {

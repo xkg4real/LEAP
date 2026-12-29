@@ -274,7 +274,7 @@ struct MonthBars: View {
         let low = Double(max(0, -(months.map(\.amount).min() ?? 0)))
         let scale = Double(Self.height) / max(1, high + low)
         let size = CGFloat(max(2, abs(Double(month.amount)) * scale))
-        let color = isSelected ? Palette.blue : Palette.muted.opacity(0.5)
+        let color = isSelected ? Palette.blue : Palette.lastMonth
         return Button { picked = month.id } label: {
             VStack(spacing: 0) {
                 VStack {

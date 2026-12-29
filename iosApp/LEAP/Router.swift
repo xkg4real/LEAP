@@ -39,7 +39,9 @@ enum Screen: Hashable, Sendable {
 
 /// 위로 올라오는 입력 화면. 식별자가 없으면 새로 추가한다.
 enum Sheet: Hashable, Identifiable, Sendable {
-    case expense(String?), asset(String?)
+    /// `on`은 달력에서 고르고 온 날이다.
+    case expense(String?, on: Int64? = nil)
+    case asset(String?)
     /// 결제 문구를 붙여 넣어 정기지출을 적는 화면.
     case paste
     /// 새 일정이면 종류(`BankKind`의 이름)를 미리 고를 수 있다.
@@ -52,8 +54,8 @@ enum Sheet: Hashable, Identifiable, Sendable {
     case task(TaskStart)
     case customSpace(String?)
     case savePlan(PlanTarget)
-    /// 대화에서 읽은 값을 채운 입력 화면.
-    case spoken(SpokenDraft)
+    /// 대화에서 읽은 값을 채운 입력 화면. `turn`은 저장한 내용을 이어받을 카드다.
+    case spoken(SpokenDraft, turn: Conversation.Turn.ID? = nil)
     case backup, restore
 
     var id: Self { self }

@@ -86,7 +86,7 @@ private struct MainTabs: View {
         }
         .sheet(item: $router.sheet) { sheet in
             switch sheet {
-            case .expense(nil), .paste: NavigationStack(path: $router.steps) { SheetContent(sheet: sheet) }
+            case .expense(nil, _), .paste: NavigationStack(path: $router.steps) { SheetContent(sheet: sheet) }
             default: NavigationStack { SheetContent(sheet: sheet) }
             }
         }
@@ -104,7 +104,7 @@ private struct MainTabs: View {
     /// 지금 보여 줄 안내. 탭의 첫 화면에서만 보여 주고, 예시나 고른 목표를 보거나 글을 적거나 공간의 순서를 바꾸거나 대화를 시작한 뒤에는 감춘다.
     private var step: GuideCardStep? {
         guard !model.isExample, !isTyping, !router.isShowingGoal, router[path: router.tab].isEmpty,
-              router.tab != .assistant || conversation.turns.isEmpty,
+              router.tab != .assistant || !conversation.hasStarted,
               router.tab != .spaces || !router.isEditingSpaces else { return nil }
         // 숨긴 공간은 화면에 없으므로 누르라고 하지 않는다.
         let hidden = router.tab == .spaces ? SpaceOrder(spaces).items.filter { !$0.isShown }.map(\.title) : []
@@ -198,7 +198,7 @@ private struct SheetContent: View {
 
     var body: some View {
         switch sheet {
-        case .expense(let id): ExpenseSheet(id: id)
+        case .expense(let id, let day): ExpenseSheet(id: id, day: day)
         case .paste: PasteSheet()
         case .plan(let id, let kind): PlanSheet(id: id, kind: kind)
         case .asset(let id): AssetSheet(id: id)
@@ -208,7 +208,7 @@ private struct SheetContent: View {
         case .task(let start): TaskSheet(start: start)
         case .customSpace(let id): SpaceSheet(id: id)
         case .savePlan(let target): SavePlanSheet(target: target)
-        case .spoken(let draft): SpokenSheet(draft: draft)
+        case .spoken(let draft, let turn): SpokenSheet(draft: draft).environment(\.chatTurn, turn)
         case .backup: BackupSheet()
         case .restore: RestoreSheet()
         }

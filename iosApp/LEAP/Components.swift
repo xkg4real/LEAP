@@ -70,6 +70,8 @@ extension EnvironmentValues {
     @Entry var scroller: ScrollViewProxy?
     /// 정기지출을 추가하는 시트에서 이어 보는 화면. 방금 한 일을 뒤의 화면이 아니라 여기서 알리고, 저장하면 한 단계만 돌아간다.
     @Entry var isInSheet = false
+    /// 이 입력 화면을 연 대화의 카드. 저장하거나 지우면 그 내용을 카드가 이어받는다.
+    @Entry var chatTurn: Int?
 }
 
 struct Panel<Content: View>: View {
@@ -114,6 +116,35 @@ extension Set {
 
 struct Rule: View {
     var body: some View { Palette.line.frame(height: 1).accessibilityHidden(true) }
+}
+
+/// 한 줄에 놓다가 넘치면 다음 줄로 넘긴다.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = frames(in: proposal.width ?? .infinity, subviews)
+        return CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, frames(in: bounds.width, subviews)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func frames(in width: CGFloat, _ subviews: Subviews) -> [CGRect] {
+        var frames: [CGRect] = []
+        for view in subviews {
+            // 한 줄보다 긴 말은 그 안에서 줄을 바꾼다.
+            let size = view.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            var origin = frames.last.map { CGPoint(x: $0.maxX + spacing, y: $0.minY) } ?? .zero
+            // 잰 폭 그대로 놓을 때 반올림 때문에 줄이 바뀌지 않게 반 점을 봐준다.
+            if origin.x > 0, origin.x + size.width > width + 0.5 { origin = CGPoint(x: 0, y: (frames.map(\.maxY).max() ?? 0) + spacing) }
+            frames.append(CGRect(origin: origin, size: size))
+        }
+        return frames
+    }
 }
 
 /// 화면의 큰 제목.
@@ -346,15 +377,27 @@ struct LineItem: View {
         let length = value?.count ?? 0
         // 글자를 키우면 통화를 둘 이상 적은 값이 이름의 자리를 다 차지한다.
         let isStacked = isLarge || title.count + length > 24 || typeSize > .large && length > 12
-        HStack(spacing: 0) {
+        // 설명이 길면 누를 말을 이름 옆에 두고 설명은 아래를 넓게 쓴다. 나란히 두면 좁은 칸에서 여러 줄로 접힌다.
+        let isWordy = value != nil && isAction && !isStacked && (note?.count ?? 0) > 26
+        let isBeside = value != nil && !isAction && !isStacked
+        HStack(alignment: isWordy ? .top : .center, spacing: 0) {
             if let stop, !isLarge { StopMark(stop: stop).padding(.trailing, 8) }
             if let mark, !isLarge {
                 Mark(name: mark, size: stop == nil ? 42 : 38)
+                    .padding(.top, isWordy ? 9 : 0)
                     .padding(.trailing, stop == nil ? 12 : 9)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .textStyle(.item)
+                // 금액을 이름과 같은 줄에 두면 아래의 설명이 금액 밑까지 넓게 쓰인다.
+                HStack(alignment: isWordy ? .center : .firstTextBaseline, spacing: 0) {
+                    Text(title).textStyle(.item).frame(maxWidth: .infinity, alignment: .leading)
+                    if isWordy { pill }
+                    if let value, isBeside {
+                        Text(value).textStyle(.item, valueColor).lineLimit(1).fixedSize().padding(.leading, 8)
+                        // 그림에는 기준선이 없으므로 글자의 가운데에 오게 내린다.
+                        if ending == .arrow { arrow.alignmentGuide(.firstTextBaseline) { $0.height * 0.85 } }
+                    }
+                }
                 let caption = [isLarge ? stop?.day : nil, note].compactMap(\.self).filter { !$0.isEmpty }
                 if !caption.isEmpty { Text(caption.joined(separator: " · ")).textStyle(.note, Palette.muted) }
                 if let value, isStacked { Text(value).textStyle(.label, valueColor) }
@@ -362,29 +405,33 @@ struct LineItem: View {
             .multilineTextAlignment(.leading)
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-            if let value, !isStacked {
-                Group {
-                    if case .pill(let color) = ending {
-                        Text(value)
-                            .textStyle(.label, color)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 6)
-                            .background { if color == Palette.blue { TintSurface() } else { RoundedRectangle(cornerRadius: 12).fill(color.opacity(0.12)) } }
-                    } else {
-                        Text(value).textStyle(.item, valueColor)
-                    }
-                }
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.leading, 8)
-            }
-            if ending == .arrow { Symbol(.next, 17, Palette.muted).padding(.leading, 4) }
+            if isAction, !isStacked, !isWordy { pill }
+            if ending == .arrow, !isBeside { arrow }
         }
         // 날짜를 잇는 선이 행의 높이를 채우게 한다.
         .fixedSize(horizontal: false, vertical: true)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
+
+    /// 이 줄을 누르면 하게 될 일. 줄 전체가 눌리므로 단추로 따로 읽히지 않게 글자로만 둔다.
+    @ViewBuilder
+    private var pill: some View {
+        if let value {
+            Text(value)
+                .textStyle(.label, valueColor)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 13)
+                .padding(.vertical, 8)
+                .background { if valueColor == Palette.blue { TintSurface() } else { RoundedRectangle(cornerRadius: 12).fill(valueColor.opacity(0.12)) } }
+                .padding(.leading, 12)
+        }
+    }
+
+    private var arrow: some View { Symbol(.next, 17, Palette.muted).padding(.leading, 6) }
+
+    private var isAction: Bool { if case .pill = ending { true } else { false } }
 
     private var valueColor: Color {
         if case .pill(let color) = ending { color } else { tint ?? Palette.ink }
@@ -402,14 +449,14 @@ private struct StopMark: View {
             }
             .frame(width: 2)
             Text(stop.day)
-                .textStyle(.caption, stop.isPast ? Palette.muted : Palette.onSky)
+                .textStyle(.caption, stop.isPast ? Palette.muted : Palette.blue)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .padding(.vertical, 6)
+                .padding(.vertical, 7)
                 .frame(maxWidth: .infinity)
                 .background(stop.isPast ? Palette.wash : Palette.sky, in: .rect(cornerRadius: 12))
         }
-        .frame(width: 40)
+        .frame(width: 38)
     }
 }
 
@@ -643,7 +690,7 @@ struct DateRow: View {
 
     var body: some View {
         Button { isOpen = true } label: {
-            LineItem(title: title, note: day.map(LocalDay.text) ?? "날짜 선택", mark: Icon.calendar.rawValue)
+            LineItem(title: title, note: day.map(LocalDay.text) ?? "날짜 선택", mark: KindMark.calendar.rawValue)
         }
         .buttonStyle(.press)
         .accessibilityHint("달력을 열어요")
@@ -701,14 +748,16 @@ struct FormPage<Content: View>: View {
     let isChanged: Bool
     /// 앞 화면에서 들어왔으면 취소 대신 뒤로 가기가 보인다.
     var canCancel = true
-    let save: () async -> String?
+    let save: @MainActor () async -> String?
     /// 저장하고 화면을 닫은 뒤에 할 일. 갈 화면을 열거나 알리는 말을 띄운다.
     var saved: () -> Void = {}
     @ViewBuilder let content: Content
 
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(Conversation.self) private var conversation
     @Environment(\.isInSheet) private var isInSheet
+    @Environment(\.chatTurn) private var chatTurn
     @State private var problem: String?
     @State private var isLeaving = false
 
@@ -742,7 +791,7 @@ struct FormPage<Content: View>: View {
 
     private func finish() {
         Task {
-            problem = await save()
+            problem = await conversation.keeping(chatTurn, model, save)
             guard problem == nil else { return }
             if isInSheet { router.back() } else { router.sheet = nil }
             saved()
@@ -808,9 +857,12 @@ struct DeleteButton: View {
     let title: String
     let question: String
     let message: String
-    let delete: () async -> String?
+    let delete: @MainActor () async -> String?
     let done: () -> Void
 
+    @Environment(LedgerModel.self) private var model
+    @Environment(Conversation.self) private var conversation
+    @Environment(\.chatTurn) private var chatTurn
     @State private var isAsking = false
     @State private var problem: String?
 
@@ -820,7 +872,7 @@ struct DeleteButton: View {
             .alert(question, isPresented: $isAsking) {
                 Button("삭제", role: .destructive) {
                     Task {
-                        problem = await delete()
+                        problem = await conversation.keeping(chatTurn, model, delete)
                         if problem == nil { done() }
                     }
                 }

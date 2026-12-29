@@ -46,7 +46,7 @@ struct TodayView: View {
                 Button { router.open(.bank) } label: {
                     LineItem(
                         title: "월급과 정기이체",
-                        note: "\(book.month.number)월 일정 \(book.plans.count)건 · 미확인 \(book.planTotal.left)건", mark: Icon.bank.rawValue
+                        note: "\(book.month.number)월 일정 \(book.plans.count)건 · 미확인 \(book.planTotal.left)건", mark: KindMark.bank.rawValue
                     )
                 }
                 .buttonStyle(.press)
@@ -84,7 +84,7 @@ struct TodayView: View {
         if model.isExample {
             Panel(top: 4, bottom: 4) {
                 Button { router.open(.assistant) } label: {
-                    LineItem(title: "AI에게 묻기", note: "이번 달 정기지출 얼마야?", mark: Icon.chat.rawValue)
+                    LineItem(title: "AI에게 묻기", note: "이번 달 정기지출 얼마야?", mark: KindMark.chat.rawValue)
                 }
                 .buttonStyle(.press)
             }
@@ -152,7 +152,7 @@ private struct NextTasks: View {
             }
             ForEach(tasks.prefix(2)) { task in
                 Button { router.open(.tasks(task.id)) } label: {
-                    LineItem(title: task.title, note: task.when, mark: Icon.calendar.rawValue)
+                    LineItem(title: task.title, note: task.when, mark: KindMark.task.rawValue)
                 }
                 .buttonStyle(.press)
             }
@@ -280,7 +280,7 @@ private struct HeadlinePanel: View {
             case .reviewed:
                 Headline("해지 기록 확인을 마쳤어요").padding(.bottom, 12)
                 Button { router.showSubscriptions(records: true) } label: {
-                    LineItem(title: "확인한 기록 보기", mark: Icon.history.rawValue)
+                    LineItem(title: "확인한 기록 보기", mark: KindMark.history.rawValue)
                 }
                 .buttonStyle(.press)
             case .start, .explore:

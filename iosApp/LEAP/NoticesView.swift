@@ -16,7 +16,7 @@ struct NoticesView: View {
                     SectionTitle("확인할 점검 일정")
                     ForEach(tasks) { task in
                         Button { router.open(.tasks(task.id)) } label: {
-                            LineItem(title: task.title, note: task.when, mark: Icon.calendar.rawValue)
+                            LineItem(title: task.title, note: task.when, mark: KindMark.task.rawValue)
                         }
                         .buttonStyle(.press)
                     }
@@ -42,7 +42,7 @@ struct NoticesView: View {
         Rule()
         VStack(alignment: .leading, spacing: 0) {
             Note(status)
-            Button { router.open(.reminders) } label: { LineItem(title: "알림 설정", mark: Icon.bell.rawValue) }
+            Button { router.open(.reminders) } label: { LineItem(title: "알림 설정", mark: KindMark.bell.rawValue) }
                 .buttonStyle(.press)
         }
         .padding(.top, 8)

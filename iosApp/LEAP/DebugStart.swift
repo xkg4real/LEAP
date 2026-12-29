@@ -3,15 +3,16 @@ import Foundation
 
 /// 화면을 찍거나 UI 시험을 할 때만 쓰는 시작 방법. 배포 빌드에는 들어가지 않는다.
 ///
-/// `-empty`는 빈 임시 폴더로 시작한다. `-sample`은 거기에 지어낸 기록을 저장한다. 둘 다 실제 기록 파일은 열지 않는다.
+/// `-empty`는 빈 임시 폴더로 시작한다. `-sample`은 거기에 지어낸 기록을, `-salary`는 월급 하나만 저장한다. 모두 실제 기록 파일은 열지 않는다.
 /// `-broken`은 읽을 수 없는 기록 파일로 시작한다. `-example <이름>`은 그 예시를, `-screen <이름>`은 그 화면을 연다.
-/// 이 셋으로 시작하면 처음 안내를 끈다. `-guide`를 함께 넘기면 처음부터 보여 준다. 어느 쪽이든 휴대폰에 남긴 값은 바꾸지 않는다.
+/// `-today <2026-12-20>`은 오늘을 그날로 고정한다.
+/// 임시 폴더로 시작하면 처음 안내를 끈다. `-guide`를 함께 넘기면 처음부터 보여 준다. 어느 쪽이든 휴대폰에 남긴 값은 바꾸지 않는다.
 @MainActor
 enum DebugStart {
     private static let tripSpace = "trip"
 
     private static func has(_ argument: String) -> Bool { ProcessInfo.processInfo.arguments.contains(argument) }
-    static var usesTemporaryFile: Bool { has("-sample") || has("-empty") || has("-broken") }
+    static var usesTemporaryFile: Bool { ["-sample", "-salary", "-empty", "-broken"].contains(where: has) }
 
     static var showsGuide: Bool { has("-guide") }
 
@@ -28,11 +29,21 @@ enum DebugStart {
     static var firstQuestion: String?
     /// 붙여 넣기 화면에 처음부터 들어 있을 글.
     static var firstPaste: String?
+    /// 달력에서 처음부터 골라 둘 날. 이번 달부터 센 달과 그달의 날이다. 날이 없으면 그 달을 열 때 고르는 날이다.
+    static var firstDay: (month: Int, day: Int?)?
+    /// 첫 질문의 카드를 저장하고 바로 되돌린다.
+    static var undoesFirst = false
 
     static func prepare(_ model: LedgerModel, _ router: Router) async {
         if has("-sample") { await fill(model) }
+        if has("-salary") {
+            let problem = await model.save(PlanDraft(kind: "SALARY", amount: "3000000", day: "25"))
+            precondition(problem == nil, "월급을 저장하지 못했어요: \(problem ?? "")")
+        }
         if let example = UserDefaults.standard.string(forKey: "example") { model.startExample(example) }
         switch UserDefaults.standard.string(forKey: "screen") {
+        case "today-picked": firstDay = (0, 28)
+        case "today-next": firstDay = (1, nil)
         case "spaces": router.tab = .spaces
         case "space-edit":
             router.tab = .spaces
@@ -47,6 +58,16 @@ enum DebugStart {
         case "record":
             firstQuestion = "티빙 9,500원 매달 3일"
             router.tab = .assistant
+        case "chat-waiting":
+            firstQuestion = "이번 달 정기지출 얼마야?"
+            router.tab = .assistant
+        case "chat-choices":
+            firstQuestion = "챗GPT 해지하고 싶어"
+            router.tab = .assistant
+        case "chat-undone":
+            firstQuestion = "티빙 9,500원 매달 3일"
+            undoesFirst = true
+            router.tab = .assistant
         case "plan-answer": router.open(.openPlan)
         case "month": router.open(.month)
         case "subscriptions": router.showSubscriptions(records: false)
@@ -60,6 +81,12 @@ enum DebugStart {
         case "review-due": show(.due, model, router)
         case "review-charged": show(.charged, model, router)
         case "add-expense": router.sheet = .expense(nil)
+        case "add-asset": router.sheet = .asset(nil)
+        // 하나씩 묻는 화면. 비워 둔 값부터 묻고, 빠진 것이 없으면 확인 화면이 나온다.
+        case "ask-amount": router.sheet = .spoken(.asset(AssetDraft(kind: "SAVINGS")))
+        case "ask-day": router.sheet = .spoken(.expense(ExpenseDraft(service: "tving", amount: "9500")))
+        case "ask-date": router.sheet = .spoken(.expense(ExpenseDraft(service: "tving", amount: "95000", cycle: 12)))
+        case "ask-review": router.sheet = .spoken(.expense(ExpenseDraft(service: "tving", amount: "9500", day: "3")))
         case "paste": router.sheet = .paste
         // 금액이 오른 항목과, 해지를 신청한 뒤에 결제된 항목.
         case "paste-result": paste("스포티파이 12,900원 승인", model, router)

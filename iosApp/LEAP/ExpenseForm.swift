@@ -3,6 +3,8 @@ import SwiftUI
 /// 새로 추가할 때는 항목부터 고르고, 고칠 때는 바로 입력 화면을 연다.
 struct ExpenseSheet: View {
     let id: String?
+    /// 달력에서 고른 날.
+    var day: Int64?
 
     @Environment(LedgerModel.self) private var model
 
@@ -10,7 +12,7 @@ struct ExpenseSheet: View {
         if let id {
             if let draft = model.expenseDraft(id) { ExpenseForm(draft) } else { MissingRecord() }
         } else {
-            ExpensePicker(isRoot: true).expenseSteps()
+            ExpensePicker(isRoot: true, day: day).expenseSteps()
         }
     }
 }
@@ -36,6 +38,7 @@ private struct ExpensePicker: View {
     var isRoot = false
     /// 붙여 넣은 글에서 읽은 값. 서비스 이름을 몰라 고르러 왔을 때 있다.
     var charge: PaidCharge?
+    var day: Int64?
 
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
@@ -52,12 +55,12 @@ private struct ExpensePicker: View {
                 // 예시를 보는 동안에는 실제로 받은 문자를 넣지 않게 한다.
                 if isRoot, name.isEmpty, !model.isExample {
                     NavigationLink(value: ExpenseStep.paste) {
-                        LineItem(title: "결제 문구 붙여 넣기", note: "카드 문자나 결제 알림을 복사해서", mark: Icon.chat.rawValue)
+                        LineItem(title: "결제 문구 붙여 넣기", note: "카드 문자나 결제 알림을 복사해서", mark: KindMark.paste.rawValue)
                     }
                     .buttonStyle(.press)
                 }
                 NavigationLink(value: filled(LedgerModel.customExpense(named: query))) {
-                    LineItem(title: isMissing ? "‘\(name)’ 직접 입력" : "직접 입력", note: "목록에 없는 구독이나 고정비", mark: Icon.receipt.rawValue)
+                    LineItem(title: isMissing ? "‘\(name)’ 직접 입력" : "직접 입력", note: "목록에 없는 구독이나 고정비", mark: KindMark.receipt.rawValue)
                 }
                 .buttonStyle(.press)
             }
@@ -79,7 +82,9 @@ private struct ExpensePicker: View {
     /// 읽은 값이 있으면 채운다. 제외해 둔 일정은 되살릴지 먼저 정해야 하므로 적어 둔 그대로 연다.
     private func filled(_ draft: ExpenseDraft) -> ExpenseStep {
         var draft = draft
-        if let charge, draft.id == nil { draft.fill(charge) }
+        if draft.id == nil {
+            if let charge { draft.fill(charge) } else if let day { draft.fill(on: day) }
+        }
         return .form(draft)
     }
 
@@ -105,6 +110,7 @@ struct ExpenseForm: View {
 
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(\.chatTurn) private var chatTurn
     @State private var draft: ExpenseDraft
     @State private var picking: Pick?
     private let original: ExpenseDraft
@@ -127,7 +133,7 @@ struct ExpenseForm: View {
                 : "계획을 세우기 위한 기록이에요. 실제 결제나 자동이체는 일어나지 않아요.",
             action: isNew ? "지출 저장" : "수정 저장",
             isReady: check.isReady, isChanged: draft != original, canCancel: canCancel, save: { await model.save(draft) },
-            saved: { if draft.resumes { router.say("\(check.fullTitle) 일정을 다시 포함했어요.") } }
+            saved: { if draft.resumes, chatTurn == nil { router.say("\(check.fullTitle) 일정을 다시 포함했어요.") } }
         ) {
             item(check)
             payment(check)

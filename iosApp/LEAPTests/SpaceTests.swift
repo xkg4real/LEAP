@@ -49,7 +49,7 @@ struct SpaceTests {
         #expect(book.presets.map(\.id) == ["expense", "bank", "savings", "asset"])
         #expect(book.presets.map(\.amount) == ["96,000원", "3,000,000원", "8,000,000원", "8,200,000원"])
         #expect(book.presets.map(\.hint) == ["이번 달 일정 5건", "입금 예정액 · 전체 1건", "직접 적은 금액 · 납입 확인 1/1건", "직접 적은 순자산"])
-        #expect(book.presets.map(\.icon) == [.receipt, .salary, .savings, .bank])
+        #expect(book.presets.map(\.mark) == ["receipt", "income", "savings", "cash"])
         #expect(book.presets.map(\.planKind) == [nil, "SALARY", "SAVINGS", "CMA"])
         #expect(book.subscriptions == "27,000원" && book.fixed == "69,000원")
         let savings = try #require(book.presets.first { $0.id == "savings" }?.plans.first)
@@ -58,6 +58,16 @@ struct SpaceTests {
         let plan = try #require(book.plan)
         #expect(plan.rows.map(\.price) == ["3,000,000원", "96,000원", "500,000원", "300,000원"])
         #expect(plan.reserved == "800,000원" && plan.left == "2,104,000원" && !plan.isShort)
+    }
+
+    /// 입금과 출금이 한 공간에 섞이므로 공간의 그림을 되풀이하지 않는다.
+    @Test func everyPlanShowsItsOwnKind() async {
+        let model = await open()
+        for (day, kind) in ["SALARY", "TRANSFER", "DEPOSIT", "WITHDRAWAL"].enumerated() {
+            #expect(await model.save(PlanDraft(kind: kind, label: "일정 \(day + 1)", amount: "10000", day: "\(day + 1)")) == nil)
+        }
+        let bank = model.book.spaces.presets.first { $0.id == "bank" }
+        #expect(bank?.mark == "income" && Set(bank?.plans.map(\.mark) ?? []) == ["income", "transfer", "incoming", "outgoing"])
     }
 
     @Test func keepsWhatTheSpaceLinksTo() async throws {

@@ -349,7 +349,7 @@ struct ReviewView: View {
             Button {
                 if isInSheet { router.steps.append(.guide(record.service, record.channel)) } else { router.open(.guide(record.service, record.channel)) }
             } label: {
-                LineItem(title: "해지 방법 보기", mark: Icon.help.rawValue)
+                LineItem(title: "해지 방법 보기", mark: KindMark.guide.rawValue)
             }
             .buttonStyle(.press)
             DeleteButton(

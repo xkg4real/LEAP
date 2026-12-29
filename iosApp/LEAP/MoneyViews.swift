@@ -267,7 +267,7 @@ struct BankView: View {
         Panel(bottom: 18) {
             HStack(spacing: 12) {
                 PageTitle("월급부터 적금까지\n한눈에 관리해요")
-                if !typeSize.isAccessibilitySize { CalendarMark(day: day) }
+                if typeSize < .xxLarge { CalendarMark(day: day) }
             }
             Note("월급일과 적금 납입일, CMA 이체일을 기록하세요.").padding(.top, 10).padding(.bottom, 16)
             Button("일정 추가") { router.sheet = .plan(nil) }.buttonStyle(.primary)
@@ -311,7 +311,7 @@ struct BankStart: View {
         if model.book.plans.isEmpty, !model.isExample {
             Panel(top: 8, bottom: 8) {
                 Button { router.open(.bank) } label: {
-                    LineItem(title: "월급과 정기이체", note: "월급일, 적금 납입일, CMA 이체일 관리", mark: Icon.salary.rawValue)
+                    LineItem(title: "월급과 정기이체", note: "월급일, 적금 납입일, CMA 이체일 관리", mark: KindMark.bank.rawValue)
                 }
                 .buttonStyle(.press)
             }
@@ -365,21 +365,23 @@ struct AssetSpace: View {
             .padding(.top, 8)
             .padding(.bottom, 6)
             Button { router.open(.assistant) } label: {
-                LineItem(title: "AI에게 묻기", note: "예금 500만원으로 바꿔줘", mark: Icon.chat.rawValue)
+                LineItem(title: "AI에게 묻기", note: "예금 500만원으로 바꿔줘", mark: KindMark.chat.rawValue)
             }
             .buttonStyle(.press)
         }
     }
 
     private func list(held: [AssetRow], closed: [AssetRow]) -> some View {
-        Panel(top: 8, bottom: 8) {
+        Panel(bottom: 8) {
+            SplitRow { SectionTitle("적어 둔 자산") } trailing: {
+                Button("추가") { router.sheet = .asset(nil) }.buttonStyle(.textAction).accessibilityLabel("자산 추가")
+            }
             ForEach(held) { row($0) }
             if !closed.isEmpty {
                 if !held.isEmpty { Rule() }
                 Note("정리한 항목").padding(.top, 10)
                 ForEach(closed) { row($0) }
             }
-            Button("자산 추가") { router.sheet = .asset(nil) }.buttonStyle(.textAction)
         }
     }
 

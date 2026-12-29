@@ -30,10 +30,10 @@ struct DataView: View {
             Note("비밀번호로 잠근 파일 하나에 기록을 담아요. 자동으로 백업하지 않고, 저장할 위치도 직접 골라요.")
             VStack(spacing: 0) {
                 Button { router.sheet = .backup } label: {
-                    LineItem(title: "백업 파일 만들기", note: "휴대폰을 바꾸기 전에", mark: Icon.shield.rawValue)
+                    LineItem(title: "백업 파일 만들기", note: "휴대폰을 바꾸기 전에", mark: KindMark.lock.rawValue)
                 }
                 Button { router.sheet = .restore } label: {
-                    LineItem(title: "백업에서 되살리기", note: "만들어 둔 파일 열기", mark: Icon.history.rawValue)
+                    LineItem(title: "백업에서 되살리기", note: "만들어 둔 파일 열기", mark: KindMark.history.rawValue)
                 }
             }
             .buttonStyle(.press)

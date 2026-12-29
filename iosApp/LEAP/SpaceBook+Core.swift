@@ -22,21 +22,14 @@ extension SpaceRow {
         let month = YearMonth.companion.from(date: date)
         let metric = space.metric(book: ledger, today: today)
         self.init(
-            id: space.key, title: space.title, icon: space.mark, amount: metric.value, hint: metric.hint,
+            id: space.key, title: space.title, mark: space.picture, amount: metric.value, hint: metric.hint,
             basis: space.basis(book: ledger, today: today), prompt: space.prompt,
             plans: space.plans(book: ledger).inOrder(month).map { plan in
-                SpacePlanRow(
-                    plan, note: "\(plan.on(month: month))일 · \(plan.kind.title) · \(plan.status(today: date))", mark: space.mark.rawValue
-                )
+                SpacePlanRow(plan, note: "\(plan.on(month: month))일 · \(plan.kind.title) · \(plan.status(today: date))")
             },
             planKind: space.preset?.name
         )
     }
-}
-
-extension Space {
-    /// 안드로이드의 입금 아이콘은 아이폰에서 월급 아이콘과 같은 그림이다.
-    fileprivate var mark: Icon { Icon(rawValue: icon) ?? .salary }
 }
 
 extension [BankPlan] {
@@ -45,8 +38,8 @@ extension [BankPlan] {
 }
 
 extension SpacePlanRow {
-    fileprivate init(_ plan: BankPlan, note: String, mark: String) {
-        self.init(id: plan.id, title: plan.label, note: note, price: Won(plan.amount).text, mark: mark)
+    fileprivate init(_ plan: BankPlan, note: String) {
+        self.init(id: plan.id, title: plan.label, note: note, price: Won(plan.amount).text, mark: plan.kind.icon)
     }
 }
 
@@ -61,7 +54,7 @@ extension CustomSpaceRow {
             note: "목표 \(space.goalIds.count)개 · 일정 \(space.planIds.count)건 · 계획 \(space.snapshots.count)개",
             goals: space.goalIds,
             plans: ledger.bankPlans.filter { space.planIds.contains($0.id) }.inOrder(month).map {
-                SpacePlanRow($0, note: "\($0.kind.title) · \($0.on(month: month))일", mark: $0.kind.mark)
+                SpacePlanRow($0, note: "\($0.kind.title) · \($0.on(month: month))일")
             },
             checks: LedgerPlanningKt.pendingTasks(ledger, today: today).filter(isLinked).map { task in
                 let due = task.nextDue(today: today)
@@ -141,7 +134,7 @@ extension SpaceOrder {
 extension LedgerModel {
     /// 공간에 연결할 수 있는 입출금 일정. 등록한 순서다.
     func linkablePlans() -> [SpacePlanRow] {
-        ledger.bankPlans.map { SpacePlanRow($0, note: "\($0.kind.title) · 매월 \($0.day)일 · \(Won($0.amount).text)", mark: $0.kind.mark) }
+        ledger.bankPlans.map { SpacePlanRow($0, note: "\($0.kind.title) · 매월 \($0.day)일 · \(Won($0.amount).text)") }
     }
 
     func spaceDraft(_ id: String?) -> SpaceDraft? {

@@ -24,7 +24,7 @@ struct SpacesView: View {
                 editor(order)
             } else {
                 SpaceTiles(items: order.items.filter(\.isShown))
-                Panel(top: 4, bottom: 4) { shortcuts }
+                Panel(top: 8, bottom: 8) { shortcuts }
                 CustomSpaces()
             }
         }
@@ -37,11 +37,22 @@ struct SpacesView: View {
     }
 
     private var shortcuts: some View {
-        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        let isLarge = typeSize.isAccessibilitySize
+        let row = isLarge ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        let items: [(title: String, mark: KindMark, screen: Screen)] = [
+            ("구독", .subs, .subscriptions(records: nil)), ("고정비", .fixed, .fixed), ("입출금", .bank, .bank),
+        ]
         return row {
-            ForEach([("구독", Screen.subscriptions(records: nil)), ("고정비", .fixed), ("입출금", .bank)], id: \.0) { title, screen in
-                Button { router.open(screen) } label: { Text(title).frame(maxWidth: .infinity) }
-                    .buttonStyle(.textAction)
+            ForEach(items, id: \.title) { item in
+                Button { router.open(item.screen) } label: {
+                    VStack(spacing: 6) {
+                        if !isLarge { Mark(name: item.mark.rawValue, size: 40) }
+                        Text(item.title).textStyle(.label)
+                    }
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.press)
             }
         }
     }
@@ -104,22 +115,28 @@ private struct SpaceTiles: View {
 
     @Environment(LedgerModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var isNarrow = false
 
     var body: some View {
-        // 글자를 키우면 반쪽 카드에서 이름과 금액이 잘리므로 한 줄에 하나씩 놓는다.
-        if typeSize > .large {
-            ForEach(items) { tile($0) }
-        } else {
-            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { start in
-                    GridRow {
-                        tile(items[start])
-                        if start + 1 < items.count { tile(items[start + 1]) } else { Color.clear.frame(height: 0) }
+        VStack(spacing: 12) {
+            // 글자를 키우거나 화면이 360pt보다 좁으면 반쪽 카드에서 이름과 금액이 잘리므로 한 줄에 하나씩 놓는다.
+            if typeSize > .large || isNarrow {
+                ForEach(items) { tile($0) }
+            } else {
+                Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                    ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { start in
+                        GridRow {
+                            tile(items[start])
+                            if start + 1 < items.count { tile(items[start + 1]) } else { Color.clear.frame(height: 0) }
+                        }
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity)
+        // 양옆의 여백 24를 뺀 폭이다.
+        .onGeometryChange(for: Bool.self) { $0.size.width < 336 } action: { isNarrow = $0 }
     }
 
     @ViewBuilder
@@ -136,7 +153,7 @@ private struct SpaceTile: View {
 
     var body: some View {
         Button { router.open(.space(space.id)) } label: {
-            SpaceAmount(space: space, isPinned: isPinned, opens: true)
+            SpaceAmount(space: space, isPinned: isPinned)
                 .padding(16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background { CardSurface() }
@@ -147,44 +164,35 @@ private struct SpaceTile: View {
     }
 }
 
-/// 공간의 이름과 금액, 금액의 뜻.
+/// 공간의 이름과 금액, 금액의 뜻. 공간을 열면 더 크게 보여 준다.
 private struct SpaceAmount: View {
     let space: SpaceRow
     var isPinned = false
-    var opens = false
+    var isDetail = false
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(tint.opacity(0.12))
-                    .frame(width: 34, height: 34)
-                    .overlay { Image(space.icon.name).resizable().frame(width: 20, height: 20).foregroundStyle(tint) }
-                    .accessibilityHidden(true)
-                Text(space.title).textStyle(.label).frame(maxWidth: .infinity, alignment: .leading)
-                if opens { Symbol(.next, 16, Palette.muted) }
+            HStack(spacing: isDetail ? 12 : 10) {
+                if !typeSize.isAccessibilitySize { Mark(name: space.mark, size: isDetail ? 42 : 36) }
+                if isDetail {
+                    SectionTitle(space.title)
+                } else {
+                    Text(space.title).textStyle(.label).frame(maxWidth: .infinity, alignment: .leading)
+                    Symbol(.next, 17, Palette.muted)
+                }
             }
             .padding(.bottom, 14)
             // 외화가 섞여 길어지면 작게 적고 띄어쓰기에서 줄을 바꾼다.
             let isLong = space.amount.count > 10
             Text(space.amount)
-                .textStyle(isLong ? .label : .amount)
+                .textStyle(isDetail ? isLong ? .amount : .title : isLong ? .label : .amount)
                 .lineLimit(isLong ? nil : 1)
                 .minimumScaleFactor(0.6)
             Note(isPinned ? "고정 · \(space.hint)" : space.hint).padding(.top, 4)
         }
         .multilineTextAlignment(.leading)
-    }
-
-    private var tint: Color {
-        let color: UInt32 = switch space.id {
-        case "expense": 0x3978DE
-        case "bank": 0x16866B
-        case "savings": 0x168A92
-        default: 0x425B86
-        }
-        // 어두운 화면에서는 공간마다의 색이 묻히므로 파란색 하나로 통일한다.
-        return Palette.tone(glass: color, light: color, gray: color, dark: 0x75AEFF)
     }
 }
 
@@ -199,7 +207,7 @@ private struct CustomSpaces: View {
             SectionTitle("맞춤 공간")
             if spaces.isEmpty { Note("일정과 목표, 자금 계획을 한곳에 모아 보세요. 목표 없이 시작해도 돼요.").padding(.top, 8) }
             ForEach(spaces) { space in
-                Button { router.open(.customSpace(space.id)) } label: { LineItem(title: space.title, note: space.note, mark: Icon.folder.rawValue) }
+                Button { router.open(.customSpace(space.id)) } label: { LineItem(title: space.title, note: space.note, mark: KindMark.space.rawValue) }
                     .buttonStyle(.press)
             }
             Button("새로운 공간 만들기") { router.sheet = .customSpace(nil) }.buttonStyle(.textAction)
@@ -222,7 +230,7 @@ struct GoalLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { router.showGoal(goal.id) } label: { LineItem(title: goal.title, note: goal.kind, mark: Icon.goal.rawValue) }
+            Button { router.showGoal(goal.id) } label: { LineItem(title: goal.title, note: goal.kind, mark: goal.mark) }
                 .buttonStyle(.press)
             GoalBar(goal: goal)
         }
@@ -257,10 +265,10 @@ struct SpaceDetail: View {
 
     private func summary(_ space: SpaceRow) -> some View {
         Panel {
-            SpaceAmount(space: space).accessibilityElement(children: .combine)
+            SpaceAmount(space: space, isDetail: true).accessibilityElement(children: .combine)
             Note(space.basis).padding(.top, 12)
             Button { router.open(.assistant) } label: {
-                LineItem(title: "AI에게 묻기", note: space.prompt, mark: Icon.chat.rawValue)
+                LineItem(title: "AI에게 묻기", note: space.prompt, mark: KindMark.chat.rawValue)
             }
             .buttonStyle(.press)
             .padding(.top, 8)
@@ -270,26 +278,30 @@ struct SpaceDetail: View {
     @ViewBuilder
     private var expenses: some View {
         let excluded = model.book.expenses.count { $0.group == .excluded }
-        row("구독", value: model.book.spaces.subscriptions, icon: .subs) { router.open(.subscriptions(records: nil)) }
-        row("고정비", value: model.book.spaces.fixed, icon: .fixed) { router.open(.fixed) }
+        row("구독", value: model.book.spaces.subscriptions, mark: .subs) { router.open(.subscriptions(records: nil)) }
+        row("고정비", value: model.book.spaces.fixed, mark: .fixed) { router.open(.fixed) }
         // 제외한 항목은 어느 합계에도 없으므로 다시 볼 수 있는 화면을 알려 준다.
         let note = excluded == 0 ? nil : "합계에서 제외한 항목 \(excluded)개도 볼 수 있어요."
-        row("이번 달 정기지출", note: note, icon: .calendar) { router.open(.month) }
+        row("이번 달 정기지출", note: note, mark: .calendar) { router.open(.month) }
     }
 
     @ViewBuilder
     private func plans(_ space: SpaceRow) -> some View {
         ForEach(space.plans) { PlanLine(plan: $0) }
         if key == "savings" {
-            row("예금·적금 잔액과 만기", note: "자산 공간에 적은 금액이에요.", icon: .bank) { router.open(.space("asset")) }
+            row("예금·적금 잔액과 만기", note: "자산 공간에 적은 금액이에요.", mark: .deposit) { router.open(.space("asset")) }
         }
-        row("입출금 전체 보기", note: "다른 일정도 함께 확인", icon: .history) { router.open(.bank) }
+        if key == "asset" {
+            row("CMA 이체 일정 추가", note: "매월 옮길 날짜와 금액을 정해요.", mark: .cma) { router.sheet = .plan(nil, kind: space.planKind) }
+        }
+        row("입출금 전체 보기", note: "다른 일정도 함께 확인", mark: .bank) { router.open(.bank) }
     }
 
     @ViewBuilder
     private func add(_ space: SpaceRow) -> some View {
         if key == "asset" {
-            Button("CMA 이체 일정 추가") { router.sheet = .plan(nil, kind: space.planKind) }.buttonStyle(.secondary)
+            // 적어 둔 자산이 없으면 위의 카드에 "첫 자산 적기"가 있다.
+            if !model.book.assets.isEmpty { Button("자산 추가") { router.sheet = .asset(nil) }.buttonStyle(.primary) }
         } else if let kind = space.planKind {
             Button("\(space.title) 일정 추가") { router.sheet = .plan(nil, kind: kind) }.buttonStyle(.primary)
         } else if !model.isExample {
@@ -297,8 +309,8 @@ struct SpaceDetail: View {
         }
     }
 
-    private func row(_ title: String, note: String? = nil, value: String? = nil, icon: Icon, open: @escaping @MainActor () -> Void) -> some View {
-        Button(action: open) { LineItem(title: title, note: note, value: value, mark: icon.rawValue) }.buttonStyle(.press)
+    private func row(_ title: String, note: String? = nil, value: String? = nil, mark: KindMark, open: @escaping @MainActor () -> Void) -> some View {
+        Button(action: open) { LineItem(title: title, note: note, value: value, mark: mark.rawValue) }.buttonStyle(.press)
     }
 }
 

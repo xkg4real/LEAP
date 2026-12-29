@@ -1,6 +1,35 @@
 import Foundation
 import Shared
 
+/// 저장한 결과와 그 일을 되돌리는 방법.
+struct Undoable {
+    /// 저장하지 못한 까닭.
+    let problem: String?
+    /// 바뀐 것이 없거나 저장하지 못했으면 없다. 그사이 기록을 또 고쳤으면 덮지 않고 까닭을 돌려준다.
+    var undo: (@MainActor () async -> String?)?
+}
+
+extension LedgerModel {
+    /// 저장이나 삭제를 부르고 되돌릴 길을 함께 돌려준다. `event`는 되돌린 뒤 활동 기록에 적는 말이다.
+    /// `past`는 지금 기록에서 되돌린 기록을 만든다. 되돌리면 안 되면 `nil`이다. 넘기지 않으면 그 뒤로 아무것도 바뀌지 않았을 때만 통째로 되돌린다.
+    func undoing(
+        _ event: String,
+        past: @escaping @MainActor (_ now: Ledger, _ change: Change) -> Ledger? = { now, change in now == change.after ? change.before : nil },
+        _ save: @MainActor () async -> String?
+    ) async -> Undoable {
+        let number = lastChange?.number ?? 0
+        if let problem = await save() { return Undoable(problem: problem) }
+        // 바뀐 것이 없으면 되돌릴 것도 없다. 기다리는 사이 다른 저장이 끼었으면 그것까지 지우지 않게 되돌리기를 주지 않는다.
+        guard let change = lastChange, change.number == number + 1 else { return Undoable(problem: nil) }
+        let (run, month) = (run, month)
+        return Undoable(problem: nil) { [weak self] in
+            // 예시를 오갔거나 백업을 되살렸거나 달이 바뀌었으면 덮지 않는다.
+            guard let self, self.run == run, self.month == month, let old = past(ledger, change) else { return SuggestionsKt.UNDO_TOO_LATE }
+            return await self.save(event) { _ in old }
+        }
+    }
+}
+
 /// 입력 화면과 공용 코어를 잇는다. 입력값이 맞는지와 문제 문구, 요약은 안드로이드와 같은 코드가 정한다.
 extension LedgerModel {
     static let incomplete = "적은 내용을 다시 확인해 주세요."
@@ -225,55 +254,6 @@ extension LedgerModel {
         await save("자산 삭제") { $0.withoutHolding(id: id) }
     }
 
-    // MARK: 해지 기록
-
-    func followUpDraft(_ id: String) -> FollowUpDraft? {
-        guard let record = ledger.records.first(where: { $0.id == id }) else { return nil }
-        return FollowUpDraft(
-            id: record.id, service: record.serviceId, channel: record.channel.name,
-            requested: record.requestedDay, due: record.dueDay, reminds: record.remind
-        )
-    }
-
-    private func input(_ draft: FollowUpDraft) -> FollowUpInput {
-        FollowUpInput(
-            serviceId: draft.service, channel: BillingChannel.entries.first { $0.name == draft.channel } ?? .unknown,
-            requested: draft.requested, due: boxed(draft.due), today: today
-        )
-    }
-
-    func check(_ draft: FollowUpDraft) -> FollowUpCheck {
-        let input = input(draft)
-        return FollowUpCheck(problem: input.problem, isReady: input.ready)
-    }
-
-    func save(_ draft: FollowUpDraft) async -> String? {
-        let existing = ledger.records.first { $0.id == draft.id }
-        let record = input(draft).record(id: existing?.id ?? UUID().uuidString.lowercased(), remind: draft.reminds)
-        guard let record else { return Self.incomplete }
-        return await save(RecordTextKt.recordEvent(before: existing, after: record)) { try $0.withRecord(record: record) }
-    }
-
-    /// 사용자가 명세서를 보고 고른 결과를 적는다.
-    func review(_ id: String, _ result: ReviewResult) async -> String? {
-        let outcome: Outcome = switch result {
-        case .noCharge: .noCharge
-        case .charged: .charged
-        case .resolved: .resolved
-        case .undo: .waiting
-        }
-        // 예시의 시각은 그날 정오로 고정한다.
-        let now = isExample ? Int64(LocalDay.date(of: today).timeIntervalSince1970 * 1000) : Int64(Date.now.timeIntervalSince1970 * 1000)
-        let existing = ledger.records.first { $0.id == id }
-        let record = existing?.reviewed(result: outcome, today: isExample ? today : LocalDay.today, atMillis: now)
-        guard let record else { return "휴대폰 날짜와 해지 신청일, 결제 예정일을 확인해 주세요." }
-        return await save(RecordTextKt.recordEvent(before: existing, after: record)) { try $0.withRecord(record: record) }
-    }
-
-    func deleteRecord(_ id: String) async -> String? {
-        await save("\(ledger.records.first { $0.id == id }?.service.name ?? "") 기록 삭제") { $0.withoutRecord(id: id) }
-    }
-
     // MARK: 답변
 
     /// 지금 기록으로 답하는 창구.
@@ -283,12 +263,12 @@ extension LedgerModel {
 
     /// 대화에서 확인받은 기록을 한 번에 저장한다. 하나라도 저장할 수 없으면 아무것도 바꾸지 않는다.
     func record(_ entries: [any Entry], reminds: Bool) async -> Undoable {
-        let before = ledger
         let today = today
-        let problem = await save("대화로 기록") {
-            try $0.recording(entries: entries, today: today, remind: reminds, unique: { UUID().uuidString.lowercased() })
+        return await undoing("대화 기록 되돌리기") {
+            await save("대화로 기록") {
+                try $0.recording(entries: entries, today: today, remind: reminds, unique: { UUID().uuidString.lowercased() })
+            }
         }
-        return undoable(problem, to: before, "대화 기록 되돌리기", tooLate: SuggestionsKt.UNDO_TOO_LATE)
     }
 
     /// 읽은 값을 채운 입력 화면. 말하지 않은 값은 적어 둔 그대로 보여 준다.

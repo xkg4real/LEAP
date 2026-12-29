@@ -60,7 +60,7 @@ struct PerksView: View {
                 Panel(bottom: 20) {
                     HStack(spacing: 14) {
                         if !typeSize.isAccessibilitySize {
-                            Mark(name: (model.hasApplied ? Icon.check : .gift).rawValue, size: 52)
+                            Mark(name: (model.hasApplied ? KindMark.check : .gift).rawValue, size: 52)
                         }
                         VStack(alignment: .leading, spacing: 0) {
                             Note(status, model.hasApplied ? Palette.mint : Palette.blue)
@@ -103,7 +103,7 @@ struct PerksInfo: View {
     var body: some View {
         Page(isQuiet: true) {
             Panel(bottom: 20) {
-                Mark(name: Icon.gift.rawValue, size: 50)
+                Mark(name: KindMark.gift.rawValue, size: 50)
                 SectionTitle("혜택 안내를 준비하고 있어요").padding(.top, 14)
                 Note("아직 실제 지원 자격을 조회할 수 없어요. 예시 모드에서 서류 준비와 신청 과정을 살펴보세요.").padding(.top, 8)
                 Button("체험 시나리오 보기") { router.open(.scenarios) }
@@ -126,7 +126,7 @@ struct BenefitDetail: View {
             PageTitle(ExampleBenefit.title)
             if hasApplied {
                 VStack(alignment: .leading, spacing: 0) {
-                    LineItem(title: "모의 신청 완료", note: "\(model.todayText) 신청 · 결과 대기 중", mark: Icon.check.rawValue, ending: .none)
+                    LineItem(title: "모의 신청 완료", note: "\(model.todayText) 신청 · 결과 대기 중", mark: KindMark.check.rawValue, ending: .none)
                     Note("체험이 끝났어요. 실제로 제출한 서류나 신청 내역은 없어요.")
                 }
             } else {
@@ -140,7 +140,7 @@ struct BenefitDetail: View {
             VStack(spacing: 0) {
                 ForEach(ExampleBenefit.documents, id: \.self) { name in
                     if hasApplied {
-                        LineItem(title: name, mark: Icon.check.rawValue, ending: .none)
+                        LineItem(title: name, mark: KindMark.check.rawValue, ending: .none)
                     } else {
                         TickRow(title: name, isOn: Binding { model.documents.contains(name) } set: { model.setDocument(name, $0) })
                     }
@@ -228,7 +228,7 @@ struct BillDetail: View {
                     Note(bill.changeNote, bill.change > 0 ? Palette.danger : bill.change < 0 ? Palette.mint : Palette.muted)
                 }
                 if let bank = bill.bank {
-                    LineItem(title: bank, note: "자동이체 · 예시 출금 계좌", mark: Icon.bank.rawValue, ending: .none)
+                    LineItem(title: bank, note: "자동이체 · 예시 출금 계좌", mark: KindMark.bank.rawValue, ending: .none)
                         .padding(.horizontal, 14)
                         .background(Palette.wash, in: .rect(cornerRadius: 20))
                         .padding(.top, 6)
@@ -251,8 +251,8 @@ struct BillDetail: View {
         .barTitle("고정비 상세")
     }
 
-    private func row(_ month: ExampleBill.Month, _ icon: Icon) -> some View {
-        LineItem(title: month.date, note: month.isPaid ? "납부 완료" : "납부 예정", value: month.amount.text, mark: icon.rawValue, ending: .none)
+    private func row(_ month: ExampleBill.Month, _ mark: KindMark) -> some View {
+        LineItem(title: month.date, note: month.isPaid ? "납부 완료" : "납부 예정", value: month.amount.text, mark: mark.rawValue, ending: .none)
     }
 }
 

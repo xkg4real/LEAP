@@ -65,14 +65,14 @@ struct CustomSpaceDetail: View {
             ForEach(space.checks) { check in
                 Button { router.open(.tasks(check.id)) } label: {
                     LineItem(
-                        title: check.title, note: check.note, value: check.isDue ? "확인" : "예정", mark: Icon.calendar.rawValue,
+                        title: check.title, note: check.note, value: check.isDue ? "확인" : "예정", mark: KindMark.task.rawValue,
                         ending: .pill(Palette.blue)
                     )
                 }
                 .buttonStyle(.press)
             }
             if let last = space.lastCheck {
-                Button { router.sheet = .task(.edit(last.id)) } label: { LineItem(title: last.title, note: last.note, mark: Icon.check.rawValue) }
+                Button { router.sheet = .task(.edit(last.id)) } label: { LineItem(title: last.title, note: last.note, mark: KindMark.check.rawValue) }
                     .buttonStyle(.press)
             }
         }
@@ -104,7 +104,7 @@ private struct SavedCalculation: View {
     var body: some View {
         Button { isOpen.toggle() } label: {
             LineItem(
-                title: "\(plan.date) · 전체 재정", note: plan.status, value: isOpen ? "접기" : "보기", mark: Icon.history.rawValue,
+                title: "\(plan.date) · 전체 재정", note: plan.status, value: isOpen ? "접기" : "보기", mark: KindMark.history.rawValue,
                 ending: .pill(Palette.blue)
             )
         }
@@ -301,7 +301,7 @@ private struct SavePlanForm: View {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle("저장할 공간")
                 if draft.isFixed {
-                    LineItem(title: spaces.first { $0.id == draft.space }?.title ?? "", mark: Icon.folder.rawValue, ending: .none)
+                    LineItem(title: spaces.first { $0.id == draft.space }?.title ?? "", mark: KindMark.space.rawValue, ending: .none)
                 } else {
                     ForEach(spaces) { space in
                         RadioRow(title: space.title, isSelected: draft.space == space.id) { draft.space = space.id }

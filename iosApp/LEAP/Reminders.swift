@@ -334,7 +334,7 @@ struct ReminderSettings: View {
             }
             Rule().padding(.vertical, 8)
             if isOn {
-                Button { router.open(.notices) } label: { LineItem(title: "알림 목록 보기", mark: Icon.bell.rawValue) }
+                Button { router.open(.notices) } label: { LineItem(title: "알림 목록 보기", mark: KindMark.bell.rawValue) }
                     .buttonStyle(.press)
             } else {
                 Note("결제일 알림을 꺼도 해지 기록은 그대로 남아요.")

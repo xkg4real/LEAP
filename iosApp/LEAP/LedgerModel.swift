@@ -35,6 +35,14 @@ final class LedgerModel {
     var documents: Set<String> = []
     var hasApplied = false
 
+    /// 마지막으로 기록을 바꾼 일. 번호는 바꿀 때마다 하나씩 커진다. 되돌리기가 제 일의 앞뒤를 아는 데 쓴다.
+    struct Change {
+        let number: Int
+        let before: Ledger
+        let after: Ledger
+    }
+
+    @ObservationIgnored private(set) var lastChange: Change?
     @ObservationIgnored private(set) var ledger = LedgerModel.empty
     @ObservationIgnored private var saved: Data?
     @ObservationIgnored private let file: LedgerFile
@@ -80,8 +88,7 @@ final class LedgerModel {
         }
         // 예시에서 바꾼 내용은 저장하지 않는다.
         guard !isExample else {
-            if next != ledger { record(event) }
-            ledger = next
+            if next != ledger { apply(next, event) }
             refresh()
             return nil
         }
@@ -97,11 +104,17 @@ final class LedgerModel {
         } catch {
             return "변경 사항을 저장하지 못했어요. 기기 잠금과 저장 공간을 확인해 주세요."
         }
-        ledger = next
         saved = data
-        record(event)
+        apply(next, event)
         refresh()
         return nil
+    }
+
+    /// 기록을 바꾸고 활동 기록에 남긴다. `save`에서만 부른다.
+    private func apply(_ next: Ledger, _ event: String) {
+        lastChange = Change(number: (lastChange?.number ?? 0) + 1, before: ledger, after: next)
+        ledger = next
+        record(event)
     }
 
     /// 직접 적은 기록을 통째로 바꾼다. 백업을 되살리거나 모두 지울 때만 쓰고, 읽지 못한 파일도 덮는다.

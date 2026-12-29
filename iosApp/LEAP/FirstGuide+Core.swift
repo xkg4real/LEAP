@@ -169,7 +169,7 @@ struct ManualRow: Identifiable, Equatable, Sendable {
     let title: String
     /// 그 화면까지 누를 곳을 차례로 적은 말.
     let path: String
-    let icon: Icon
+    let mark: String
     let target: Target
     var id: String { title }
 }
@@ -185,25 +185,25 @@ extension ManualSection {
     static var all: [ManualSection] {
         Guide.shared.manual(automatic: false).map { group in
             ManualSection(title: group.title, rows: group.items.compactMap { item in
-                goal(of: item.place).map { ManualRow(title: item.title, path: item.path, icon: $0.0, target: $0.1) }
+                target(of: item.place).map { ManualRow(title: item.title, path: item.path, mark: item.place.icon, target: $0) }
             })
         }
     }
 
-    private static func goal(of place: ManualPlace) -> (Icon, ManualRow.Target)? {
+    private static func target(of place: ManualPlace) -> ManualRow.Target? {
         switch place {
-        case .expense: (.receipt, .open(.sheet(.expense(nil))))
-        case .paste: (.chat, .open(.sheet(.paste)))
-        case .bank: (.salary, .open(.screen(.bank)))
-        case .asset: (.bank, .open(.screen(.space("asset"))))
-        case .month: (.calendar, .open(.screen(.month)))
-        case .assistant: (.chat, .tab(.assistant))
+        case .expense: .open(.sheet(.expense(nil)))
+        case .paste: .open(.sheet(.paste))
+        case .bank: .open(.screen(.bank))
+        case .asset: .open(.screen(.space("asset")))
+        case .month: .open(.screen(.month))
+        case .assistant: .tab(.assistant)
         // 알림은 항목마다 켜므로 설정이 아니라 항목을 고르는 목록으로 간다.
-        case .reminders: (.bell, .open(.screen(.month)))
-        case .cancel: (.help, .open(.sheet(.cancel(nil))))
-        case .records: (.check, .records)
-        case .goal: (.goal, .open(.sheet(.goal(nil))))
-        case .data: (.folder, .open(.screen(.data)))
+        case .reminders: .open(.screen(.month))
+        case .cancel: .open(.sheet(.cancel(nil)))
+        case .records: .records
+        case .goal: .open(.sheet(.goal(nil)))
+        case .data: .open(.screen(.data))
         default: nil
         }
     }

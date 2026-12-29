@@ -18,6 +18,7 @@ struct GoalRow: Identifiable, Equatable, Sendable {
     let title: String
     /// 목표의 종류. "통합 저축"
     let kind: String
+    let mark: String
     /// 줄이려는 상한 목표다. 아니면 모으는 목표다.
     let isCap: Bool
     /// 막대를 채울 비율. 0부터 1까지다.
@@ -39,8 +40,6 @@ struct GoalRow: Identifiable, Equatable, Sendable {
     let missingPlan: String?
     /// 달마다 확인한 금액. 최근 달부터다.
     let months: [NamedAmount]
-
-    var mark: String { isCap ? "receipt" : "savings" }
 }
 
 /// 목표에서 보는 입출금 일정.
@@ -48,6 +47,7 @@ struct GoalPlan: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
     let note: String
+    let mark: String
     /// 이번 달 거래를 직접 확인했다.
     let isChecked: Bool
 }

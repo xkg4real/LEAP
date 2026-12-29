@@ -41,7 +41,7 @@ extension TodayBook {
             plans: TodayBoardKt.bankToday(ledger, today: date).map {
                 Line(
                     id: $0.id, title: $0.label, note: $0.kind.title, price: Won($0.amount).text,
-                    mark: Icon.bank.rawValue, target: .sheet(.plan($0.id))
+                    mark: $0.kind.icon, target: .sheet(.plan($0.id))
                 )
             },
             payments: schedule.billed.filter { $0.day == date.dayOfMonth }.map(planned),
@@ -50,7 +50,7 @@ extension TodayBook {
                 Line(
                     id: $0.id, title: $0.name,
                     note: $0.maturity.map { "\(DateTextKt.shortDate(day: $0.int64Value, today: today)) 만기" } ?? "",
-                    price: Won($0.amount).text, mark: Icon.savings.rawValue, target: .sheet(.asset($0.id))
+                    price: Won($0.amount).text, mark: $0.kind.icon, target: .sheet(.asset($0.id))
                 )
             },
             reviews: TodayBoardKt.recordsToReview(ledger, today: today, linked: []).map(row)
@@ -78,7 +78,7 @@ extension TodayBook.Idea {
     fileprivate init?(_ idea: Shared.Idea, in ledger: Ledger) {
         guard let target = Destination(idea) else { return nil }
         self.init(
-            id: idea.key, title: idea.title, reason: idea.reason, action: idea.action, mark: idea.icon,
+            id: idea.key, title: idea.title, reason: idea.reason, action: idea.action, mark: KindIconsKt.icon(ledger, idea: idea),
             isBilling: idea.priority == .billing, target: target,
             start: idea.goalId.map { .goal($0) } ?? .idea(idea.key),
             taskID: LedgerIdeasKt.scheduledFor(ledger, idea: idea)?.id
@@ -108,14 +108,6 @@ extension Destination {
     }
 }
 
-/// 저장한 결과와 그 일을 되돌리는 방법.
-struct Undoable {
-    /// 저장하지 못한 까닭.
-    let problem: String?
-    /// 그사이 기록을 또 고쳤으면 덮지 않고 까닭을 돌려준다.
-    let undo: @MainActor () async -> String?
-}
-
 extension LedgerModel {
     /// 가장 나중에 새로 적은 해지 기록. 새 기록은 맨 앞에 저장된다.
     var newestRecord: String? { ledger.records.first?.id }
@@ -135,29 +127,9 @@ extension LedgerModel {
 
     /// 제안을 내일까지 숨긴다. 열쇠가 없으면 숨긴 제안을 모두 다시 보여 준다.
     func pauseIdea(_ key: String?) async -> Undoable {
-        let before = ledger
         let today = today
-        let problem = await save(key == nil ? "제안 다시 보기" : "제안 내일까지 보류") { $0.pausingIdea(key: key, today: today) }
-        return undoable(problem, to: before, "제안 다시 보기")
-    }
-
-    /// 명세서를 보고 고른 결과를 적는다. 되돌리면 이전에 확인한 날과 시각도 함께 돌아온다.
-    func recordResult(_ id: String, _ result: ReviewResult) async -> Undoable {
-        let before = ledger
-        let problem = await review(id, result)
-        let changed = ledger.records.first { $0.id == id }
-        let event = before.records.first { $0.id == id }.map { RecordTextKt.recordEvent(before: changed, after: $0) }
-        return undoable(problem, to: before, event ?? "")
-    }
-
-    /// `event`는 되돌린 뒤에 활동 기록에 적는 말, `tooLate`는 그사이 기록이 또 바뀌었을 때 하는 말이다.
-    func undoable(
-        _ problem: String?, to before: Ledger, _ event: String, tooLate: String = "그사이 기록이 바뀌어 되돌리지 않았어요."
-    ) -> Undoable {
-        let after = ledger
-        return Undoable(problem: problem) {
-            guard self.ledger == after else { return tooLate }
-            return await self.save(event) { _ in before }
+        return await undoing("제안 다시 보기") {
+            await save(key == nil ? "제안 다시 보기" : "제안 내일까지 보류") { $0.pausingIdea(key: key, today: today) }
         }
     }
 }

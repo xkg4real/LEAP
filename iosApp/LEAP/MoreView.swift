@@ -19,13 +19,13 @@ struct MoreView: View {
                             router.reset()
                         }
                     } label: {
-                        LineItem(title: "내 기록으로 돌아가기", note: "예시 모드 종료", mark: Icon.home.rawValue)
+                        LineItem(title: "내 기록으로 돌아가기", note: "예시 모드 종료", mark: KindMark.storage.rawValue)
                     }
                     .buttonStyle(.press)
                 }
                 // 처음 안내가 말하는 두 줄이다. 카드에 가리지 않게 맨 위에 둔다.
-                if !model.isExample { row("사용법", "하고 싶은 일마다 누를 곳", .help, to: .manual).guidedRow("사용법") }
-                row("체험 시나리오", example ?? "예시 내역으로 둘러보기", .folder, to: .scenarios).guidedRow("체험 시나리오")
+                if !model.isExample { row("사용법", "하고 싶은 일마다 누를 곳", .guide, to: .manual).guidedRow("사용법") }
+                row("체험 시나리오", example ?? "예시 내역으로 둘러보기", .sample, to: .scenarios).guidedRow("체험 시나리오")
                 row("AI에게 묻기", "구독료와 다음 결제일 확인", .chat, to: .assistant)
                 row("혜택", "예시로만 체험할 수 있어요", .gift, to: model.isExample ? .perks : .perksInfo)
                 row("활동 기록", nil, .history, to: .log)
@@ -38,8 +38,8 @@ struct MoreView: View {
                 // 한 번도 묻지 않았으면 휴대폰에서 끈 것이 아니다.
                 let reason = reminders.access == .unknown ? "LEAP 알림을 아직 허용하지 않았어요" : "휴대폰에서 LEAP 알림이 꺼져 있어요"
                 row("결제 알림", isBlocked ? reason : nil, .bell, value: isOn && !isBlocked ? "켬" : "끔", to: .reminders)
-                if !model.isExample { row("데이터 관리", "백업, 되살리기, 모두 지우기", .folder, to: .data) }
-                row("개인정보 보호", nil, .shield, to: .privacy)
+                if !model.isExample { row("데이터 관리", "백업, 되살리기, 모두 지우기", .storage, to: .data) }
+                row("개인정보 보호", nil, .lock, to: .privacy)
             }
             Panel {
                 SectionTitle("화면 모드").padding(.bottom, 4)
@@ -62,8 +62,8 @@ struct MoreView: View {
     private var example: String? { LedgerModel.examples.first { $0.id == model.scenario }?.title }
     private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }
 
-    private func row(_ title: String, _ note: String?, _ icon: Icon?, value: String? = nil, to screen: Screen) -> some View {
-        Button { router.open(screen) } label: { LineItem(title: title, note: note, value: value, mark: icon?.rawValue) }
+    private func row(_ title: String, _ note: String?, _ mark: KindMark?, value: String? = nil, to screen: Screen) -> some View {
+        Button { router.open(screen) } label: { LineItem(title: title, note: note, value: value, mark: mark?.rawValue) }
             .buttonStyle(.press)
     }
 }
@@ -118,9 +118,9 @@ struct PrivacyView: View {
                     section("AI 대화는 저장하지 않아요", "기기에서 질문의 주제를 이어서 해석해요. 직접 보관한 계산 요약과 기준일은 공간에서 지울 수 있어요. 문의 초안은 정해진 두 문안 중에서 선택해요. ‘문구 복사하기’로 복사한 초안은 이 아이폰의 클립보드에만 두고 10분 뒤에 지워요.")
                     VStack(alignment: .leading, spacing: 0) {
                         section("기록 삭제", "기록을 열어 하나씩 지우거나 한 번에 모두 지울 수 있어요. 앱을 삭제하면 직접 만든 백업 파일이 없는 한 되살릴 수 없어요.")
-                        row("데이터 관리", .folder, to: .data)
+                        row("데이터 관리", .storage, to: .data)
                     }
-                    row("개인정보 처리방침", .shield, to: .policy)
+                    row("개인정보 처리방침", .lock, to: .policy)
                 }
             }
         }
@@ -134,8 +134,8 @@ struct PrivacyView: View {
         }
     }
 
-    private func row(_ title: String, _ icon: Icon, to screen: Screen) -> some View {
-        Button { router.open(screen) } label: { LineItem(title: title, mark: icon.rawValue) }
+    private func row(_ title: String, _ mark: KindMark, to screen: Screen) -> some View {
+        Button { router.open(screen) } label: { LineItem(title: title, mark: mark.rawValue) }
             .buttonStyle(.press)
     }
 }

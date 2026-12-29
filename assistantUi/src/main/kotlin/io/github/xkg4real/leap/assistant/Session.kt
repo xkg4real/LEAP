@@ -6,9 +6,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** 확인 카드가 지금 어디까지 왔는지. */
-internal enum class CardState { WAITING, SAVING, SAVED, UNDONE, DECLINED, REPLACED, FAILED }
-
 /** 답을 만들 때의 기록. 지금 기록과 다르면 화면에서 알려 준다. */
 internal data class Seen(val ledger: List<Any?>, val detected: List<Any?>)
 

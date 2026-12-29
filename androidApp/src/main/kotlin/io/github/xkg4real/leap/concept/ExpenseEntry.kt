@@ -13,9 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
-import io.github.xkg4real.leap.assistant.Card
-import io.github.xkg4real.leap.assistant.Entry
-import io.github.xkg4real.leap.assistant.Shelf
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.entry.ExpenseInput
 import io.github.xkg4real.leap.entry.FormQuestion
@@ -296,8 +293,7 @@ private fun Removal(c: Concept, draft: ExpenseDraft, existing: Expense) {
             TextAction("삭제", danger = true) {
                 deleting = false
                 if (!c.vm.saving) c.vm.deleteExpense(existing.id) { undo ->
-                    c.finish(removedExpense(existing.title), undo, Card(Entry.Remove(Shelf.CHARGE, existing.id), existing.title,
-                        listOf("지우기" to if (existing.included) existing.cycle else "${existing.cycle} ${existing.price}")))
+                    c.finish(removedExpense(existing.title), undo, existing.removed())
                 }
             }
         },

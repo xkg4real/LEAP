@@ -5,9 +5,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import io.github.xkg4real.leap.assistant.Card
-import io.github.xkg4real.leap.assistant.Entry
-import io.github.xkg4real.leap.assistant.Shelf
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
@@ -132,8 +129,7 @@ private fun Removal(c: Concept, draft: BankDraft, existing: BankPlan, linked: Bo
         confirmButton = { TextAction("삭제", danger = true) {
             deleting = false
             c.vm.deleteBankPlan(existing.id) { undo ->
-                c.finish(removedPlan(existing.label), undo, Card(Entry.Remove(Shelf.PLAN, existing.id), existing.label,
-                    listOf("지우기" to "매월 ${existing.day}일 ${bankWon(existing.amount)}")))
+                c.finish(removedPlan(existing.label), undo, existing.removed())
             }
         } },
         dismissButton = { TextAction("취소") { deleting = false } },

@@ -6,9 +6,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.AssetKind
-import io.github.xkg4real.leap.assistant.Card
-import io.github.xkg4real.leap.assistant.Entry
-import io.github.xkg4real.leap.assistant.Shelf
 import io.github.xkg4real.leap.entry.FormQuestion
 import io.github.xkg4real.leap.entry.HoldingInput
 import io.github.xkg4real.leap.entry.chips
@@ -122,7 +119,7 @@ private fun Past(c: Concept, existing: Holding, draft: AssetDraft) {
         confirmButton = { TextAction("삭제", danger = true) {
             deleting = false
             c.vm.deleteHolding(existing.id) { undo ->
-                c.finish(removedAsset(existing.name), undo, Card(Entry.Remove(Shelf.ASSET, existing.name), existing.name, listOf("지우기" to bankWon(existing.amount))))
+                c.finish(removedAsset(existing.name), undo, existing.removed())
             }
         } },
         dismissButton = { TextAction("취소") { deleting = false } },

@@ -115,6 +115,10 @@ fun undoneReply(cards: List<Card>, problem: String?): Reply {
     return if (problem != null || lines.isEmpty()) undoneReply(problem) else Reply("되돌렸어요", lines.joinToString("\n"))
 }
 
+/** 되돌린 뒤 대화에 붙이는 답. 되돌렸다는 말은 카드의 띠가 하므로 무엇이 어떻게 됐는지만 적는다. */
+fun takenBackReply(cards: List<Card>, problem: String?) =
+    undoneReply(cards, problem).let { if (problem == null) Reply(it.detail, "") else it }
+
 private fun Card.restored(): String? = when (entry) {
     is Entry.Remove -> "$title 기록을 다시 넣었어요."
     is Entry.Check -> "$title 확인 표시를 뺐어요. 다시 확인 전이에요."

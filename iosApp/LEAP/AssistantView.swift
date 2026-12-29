@@ -264,7 +264,8 @@ struct AssistantView: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
             // 자리가 모자라면 입력란부터 지키고 위의 한 줄을 비운다. 반올림 때문에 비우지 않게 반 점을 봐준다.
-            if needed <= height + 0.5 { row }
+            // 가로 화면에서 글자판이 올라오면 늘 모자라다. 줄을 두면 입력란이 글자판 뒤로 밀린다.
+            if needed <= height + 0.5, !(isAsking && sizeClass == .compact) { row }
             VStack(alignment: .leading, spacing: 0) {
                 if let problem = conversation.problem { Text(problem).textStyle(.caption, Palette.danger).padding(.horizontal, 20) }
                 field
@@ -302,7 +303,7 @@ struct AssistantView: View {
             example: isGuided ? welcome.guidedOpener : welcome.opener, asks: welcome.openers, isHeld: isGuided && isWritten,
             send: ask, fill: fill, more: { openGuide(from: .talk) }
         )
-        .opacity(isHidden ? 0 : 1)
+        .modifier(Fading(shown: isHidden ? 0 : 1))
         .animation(reduceMotion ? nil : .easeOut(duration: isHidden ? 0.09 : 0.16), value: isHidden)
         .allowsHitTesting(!isHidden)
         .accessibilityHidden(isHidden)

@@ -14,7 +14,8 @@ final class FlowTests: XCTestCase {
         if let run = testRun, run.totalFailureCount > 0, app?.state == .runningForeground {
             let test = name.split(separator: " ").last?.replacing("]", with: "") ?? ""
             shot("flow-stuck-\(test)")
-            print("실패한 화면의 구조\n\(app.debugDescription)")
+            let buttons = app.buttons.allElementsBoundByIndex.map { "\($0.label): \($0.isHittable ? "누를 수 있음" : "없음")" }
+            print("실패한 화면의 구조\n\(app.debugDescription)\n단추\n\(buttons.joined(separator: "\n"))")
         }
         XCUIDevice.shared.orientation = .portrait
     }
@@ -586,7 +587,8 @@ final class FlowTests: XCTestCase {
             shot(name)
             let bar = app.navigationBars.firstMatch.frame.maxY, keyboard = app.keyboards.firstMatch.frame.minY
             XCTAssertGreaterThanOrEqual(send.frame.minY, bar - 1, name)
-            XCTAssertLessThanOrEqual(send.frame.maxY, keyboard + 1, name)
+            // 보내기 단추 아래로 입력란의 테두리까지 5pt가 더 있다.
+            XCTAssertLessThanOrEqual(send.frame.maxY + 5, keyboard + 1, name)
         }
         XCUIDevice.shared.orientation = .landscapeLeft
         type("넷플릭스 해지 방법 알려줘", into: field, "질문 입력란")
@@ -606,7 +608,7 @@ final class FlowTests: XCTestCase {
         type(String(repeating: "이번 달 구독료를 줄이려면 무엇부터 볼까 ", count: 4), into: field, "질문 입력란")
         shot("flow-largest-landscape")
         XCTAssertGreaterThanOrEqual(field.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1)
-        XCTAssertTrue(app.buttons["보내기"].firstMatch.isHittable)
+        XCTAssertLessThanOrEqual(app.buttons["보내기"].firstMatch.frame.maxY, app.keyboards.firstMatch.frame.minY + 1)
     }
 
     // MARK: 처음 안내

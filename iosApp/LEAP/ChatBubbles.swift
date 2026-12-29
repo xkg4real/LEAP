@@ -51,9 +51,9 @@ struct SentBubble: View {
 struct AnswerBubble: View {
     /// 없으면 답을 준비하는 중이다.
     let title: String?
-    var detail = ""
+    let detail: String
     /// 답이 나온 뒤에 흐른 시간.
-    var time = ChatMotion.answerEnd
+    let time: Double
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 본문 한 줄의 높이. 점 세 개의 말풍선이 한 줄짜리 답과 높이가 같아야 답이 나올 때 흔들리지 않는다.
@@ -148,6 +148,8 @@ struct ChatPill: View {
 
     let text: String
     var look = Look.strong
+    /// 말로 기록하는 예 앞에 옅게 붙이는 말.
+    var lead: String?
     /// 누른 때에 이 단추가 화면의 어디에 있었는지 넘긴다. 보낸 말풍선이 여기에서 출발한다.
     let action: (CGRect) -> Void
 
@@ -160,7 +162,8 @@ struct ChatPill: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20)
         Button { action(place.frame) } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: lead == nil ? 4 : 6) {
+                if let lead { Text(lead).textStyle(.note, Palette.muted) }
                 Text(text)
                     .textStyle(.label, look == .strong ? Palette.onSky : Palette.blue, .medium)
                     .multilineTextAlignment(.leading)
@@ -186,13 +189,6 @@ struct ChatPill: View {
         .buttonStyle(.press)
         .padding(.vertical, -4)
     }
-}
-
-/// 답 아래에 말풍선과 같은 폭으로 늘어놓는 고를 말.
-struct ChatPills<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View { FlowLayout { content }.bubbleWidth() }
 }
 
 /// 이어서 물을 만한 말. 입력란 바로 위에 한 줄로 두고 옆으로 민다.
@@ -364,7 +360,7 @@ struct ChatLine: View {
     /// 하나를 고르면 나머지는 옅어지며 사라진다. 자리는 바로 비워 새 말이 기다리지 않는다.
     private func choices(_ texts: [String]) -> some View {
         let isGone = conversation.isWaiting
-        return ChatPills {
+        return FlowLayout {
             ForEach(Array(texts.enumerated()), id: \.element) { order, text in
                 ChatPill(text: text) { ask(text, $0) }
                     // 고른 것은 보낸 말풍선이 되어 떠났다.
@@ -373,6 +369,7 @@ struct ChatLine: View {
                     .popping(ready, order)
             }
         }
+        .bubbleWidth()
         .opacity(isGone ? 0 : 1)
         .animation(.linear(duration: 0.09), value: isGone)
         .padding(.top, 8)

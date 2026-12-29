@@ -108,6 +108,12 @@ final class Conversation {
     struct Welcome: Equatable, Sendable {
         let asks: [String]
         let examples: [String]
+        /// 입력란 위에 늘어놓는 질문. 나머지는 더 보기에 모은다.
+        let openers: [String]
+        /// 그 앞에 놓는 기록의 예. 물어볼 것이 거의 없는 첫날에만 있다.
+        let opener: String?
+        /// 처음 안내를 보는 동안에는 기록이 몇 건이든 안내가 말하는 예를 놓는다.
+        let guidedOpener: String?
     }
 
     /// 앞의 답이 아직 맞는지 견줄 내용.
@@ -129,8 +135,6 @@ final class Conversation {
     }
 
     static let maxLength = Int(LedgerAssistant.companion.MAX_LENGTH)
-    /// 처음에 펼쳐 두는 추천 질문의 수.
-    static let shownAsks = 3
     static let planQuestion = PlanAnswersKt.PLAN_QUESTION
     private static let maxTurns = 30
 
@@ -145,6 +149,8 @@ final class Conversation {
             if question.isEmpty { editing = nil }
         }
     }
+    /// 첫 화면에서 한 번 인사했다. 그 뒤에는 캐릭터와 인사가 이미 와 있다.
+    @ObservationIgnored var hasGreeted = false
     /// 지어낸 기록으로 금액을 계산해 본 결과가 맞았다. 아직 점검하지 않았으면 `nil`이다.
     private(set) var isHealthy: Bool?
 
@@ -437,7 +443,10 @@ extension Conversation.RecordCard.Item {
 
 extension Conversation.Welcome {
     fileprivate init(_ welcome: Shared.Welcome) {
-        self.init(asks: welcome.asks, examples: welcome.examples)
+        self.init(
+            asks: welcome.asks, examples: welcome.examples, openers: welcome.openers,
+            opener: welcome.opener(guided: false), guidedOpener: welcome.opener(guided: true)
+        )
     }
 }
 

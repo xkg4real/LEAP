@@ -46,6 +46,8 @@ final class FirstGuide {
     private(set) var landings = 0
     /// 화면 읽기의 초점을 카드의 제목으로 옮길 때마다 늘린다. 안내가 데려온 탭에서만 옮긴다.
     private(set) var focusMoves = 0
+    /// LEAP AI의 처음 할 말과 입력란이 모두 들어가는 데 드는 높이. 카드가 이만큼을 남긴다.
+    var chatHeight: CGFloat = 0
     @ObservationIgnored private let settings: UserDefaults?
 
     init(settings: UserDefaults? = UserDefaults.standard) { self.settings = settings }

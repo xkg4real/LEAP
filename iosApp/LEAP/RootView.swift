@@ -97,9 +97,17 @@ private struct MainTabs: View {
         .onChange(of: guide.isWaiting(for: .assistant) && !model.isExample && !conversation.turns.isEmpty, initial: true) { _, isTalking in
             if isTalking { guide.visit(.assistant) }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
+        // 안내 카드가 글자판과 같은 빠르기로 드나들어야 그 위의 입력란이 내려갔다 올라오지 않는다.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(Self.keyboard) { isTyping = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(Self.keyboard) { isTyping = false }
+        }
     }
+
+    /// 시스템 글자판이 오르내리는 빠르기.
+    private static let keyboard = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
 
     /// 지금 보여 줄 안내. 탭의 첫 화면에서만 보여 주고, 예시나 고른 목표를 보거나 글을 적거나 공간의 순서를 바꾸거나 대화를 시작한 뒤에는 감춘다.
     private var step: GuideCardStep? {

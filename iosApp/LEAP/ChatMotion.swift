@@ -21,6 +21,9 @@ enum ChatMotion {
     static let leap = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.4, y: 0), endControlPoint: UnitPoint(x: 0.1, y: 1))
     static let unfold = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.25, y: 0.8), endControlPoint: UnitPoint(x: 0.3, y: 1))
 
+    /// 첫 화면의 인사, 묻는 말, 처음 할 말이 차례로 나오는 간격.
+    static let lag = 0.2
+
     static func part(_ time: Double, from start: Double = 0, length: Double, _ curve: UnitCurve = unfold) -> Double {
         curve.value(at: min(max((time - start) / length, 0), 1))
     }
@@ -28,6 +31,11 @@ enum ChatMotion {
     /// 답이 자리 잡은 뒤 `order`번째로 튀어나온 정도.
     static func pop(_ time: Double, order: Int) -> Double {
         part(time, from: answer + step * Double(min(order, last)), length: pop)
+    }
+
+    /// 모두 `greeted`만큼 나왔을 때 `start`부터 나오는 것이 나타난 정도.
+    static func coming(_ greeted: Double, from start: Double) -> Double {
+        min(max((greeted - start) / (1 - lag * 2), 0), 1)
     }
 
     /// `start`에서 `end`까지 `part`만큼 온 값.
@@ -39,6 +47,7 @@ extension Animation {
     static let chatUnfold = Animation.timingCurve(0.25, 0.8, 0.3, 1, duration: 0.24)
     static let chatStrike = Animation.timingCurve(0.25, 0.8, 0.3, 1, duration: 0.26)
     static let chatBand = Animation.timingCurve(0.4, 0, 0.2, 1, duration: 0.26)
+    static let chatGreet = Animation.timingCurve(0.25, 0.8, 0.3, 1, duration: 0.56)
 }
 
 // MARK: 시계를 따라가는 모양
@@ -159,6 +168,23 @@ struct Popping: ViewModifier, Animatable {
     }
 }
 
+/// 첫 화면의 글이 아래에서 떠오르며 나타난다.
+struct Coming: ViewModifier, Animatable {
+    var greeted: Double
+    let start: Double
+
+    nonisolated var animatableData: Double {
+        get { greeted }
+        set { greeted = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let shown = ChatMotion.coming(greeted, from: start)
+        content.opacity(shown).offset(y: 14 * (1 - shown))
+    }
+}
+
 extension View {
+    func coming(_ greeted: Double, from start: Double) -> some View { modifier(Coming(greeted: greeted, start: start)) }
     func popping(_ time: Double, _ order: Int = 0) -> some View { modifier(Popping(time: time, order: order)) }
 }

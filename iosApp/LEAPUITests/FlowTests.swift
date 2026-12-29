@@ -23,6 +23,11 @@ final class FlowTests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
+    /// 안드로이드의 testTag와 같은 이름을 붙인 것.
+    private func named(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
     private func expect(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element(text).waitForExistence(timeout: 8), "‘\(text)’이(가) 보이지 않아요", file: file, line: line)
     }
@@ -120,7 +125,7 @@ final class FlowTests: XCTestCase {
     func testEveryTabOpensItsScreen() {
         launch("-sample")
         for (tab, title) in [
-            ("공간", "나의 공간"), ("LEAP AI", "묻거나, 말로 기록하세요"), ("목표", "나의 목표"), ("내 정보", "내 정보와 설정"), ("오늘", "이번 달 정기지출"),
+            ("공간", "나의 공간"), ("LEAP AI", "대화는 저장하지 않아요"), ("목표", "나의 목표"), ("내 정보", "내 정보와 설정"), ("오늘", "이번 달 정기지출"),
         ] {
             select(tab)
             expect(title)
@@ -265,8 +270,40 @@ final class FlowTests: XCTestCase {
 
     func testAskingAQuestion() {
         launch("-sample", "-screen", "assistant")
-        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "묻거나")).firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        let field = named("assistant-input"), greeting = named("greeting")
+        for name in ["greeting", "privacy-note", "openers"] { XCTAssertTrue(named(name).waitForExistence(timeout: 8), "\(name)이 없어요") }
+        // 덜어 낸 것은 한 번만 누르면 나온다. 예를 고르면 입력란에 들어간다.
+        tap("더 보기")
+        expect("읽은 내용을 먼저 보여 드리고, 확인한 것만 기록해요.")
+        shot("flow-more")
+        tap("월급 300만원 25일")
+        XCTAssertTrue(app.buttons["월급 300만원 25일"].firstMatch.waitForNonExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "월급 300만원 25일")
+        // 적는 동안 처음 할 말은 사라지고, 쓰던 말은 다른 것을 골라 덮어쓸 수 없다.
+        XCTAssertTrue(app.buttons["더 보기"].firstMatch.waitForNonExistence(timeout: 8))
+        tap(row: "기기에서만 처리")
+        expect("쓰던 말을 보내거나 지운 뒤에 고를 수 있어요.")
+        XCTAssertFalse(app.buttons["예금 500만원 있어"].firstMatch.isEnabled)
+        // 처리하는 곳을 누른 사람에게는 대화를 어떻게 다루는지부터 보여 준다.
+        let privacy = app.staticTexts["대화와 개인정보"].firstMatch
+        XCTAssertLessThan(privacy.frame.minY, app.staticTexts["말로 기록하기"].firstMatch.frame.minY)
+        shot("flow-more-held")
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(element("쓰던 말을 보내거나 지운 뒤에 고를 수 있어요.").waitForNonExistence(timeout: 8))
+        tap("대화 지우기")
+
+        // 물어볼 말을 고르면 바로 묻고, 인사는 물러난다.
+        tap("더 보기")
+        tap("넷플릭스 해지 방법 알려줘")
+        XCTAssertTrue(greeting.waitForNonExistence(timeout: 8))
+        shot("flow-talk")
+        // 대화에서는 머리글의 캐릭터와 글자를 눌러도 같은 창이 열린다.
+        tap(row: "기기에서만 처리")
+        XCTAssertTrue(privacy.waitForExistence(timeout: 8))
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(privacy.waitForNonExistence(timeout: 8))
+        tap("대화 지우기")
+        XCTAssertTrue(greeting.waitForExistence(timeout: 8))
         field.tap()
         field.typeText("넷플릭스 해지 방법 알려줘")
         shot("flow-typing")
@@ -276,7 +313,7 @@ final class FlowTests: XCTestCase {
         expect("해지 신청 기록하기")
         tap("닫기")
         tap("대화 지우기")
-        expect("묻거나, 말로 기록하세요")
+        XCTAssertTrue(greeting.waitForExistence(timeout: 8))
     }
 
     /// 결제처를 모르면 고르게 하고, 대화에서 말했으면 그 순서를 바로 연다. 거기서 해지 기록으로 이어진다.
@@ -302,7 +339,7 @@ final class FlowTests: XCTestCase {
     /// 말한 내용은 확인을 눌러야 저장하고, 같은 자리에서 되돌린다.
     func testRecordingByChat() {
         launch("-empty", "-screen", "assistant")
-        tap("넷플릭스 17,000원 매달 5일")
+        tap(row: "넷플릭스 17,000원 매달 5일")
         tap("보내기")
         expect("이렇게 기록할까요?")
         shot("flow-record")
@@ -318,8 +355,7 @@ final class FlowTests: XCTestCase {
         expect("되돌렸어요")
 
         // 말한 내용을 화면에서 고쳐 저장해도 그 카드가 남는다.
-        let field = app.descendants(matching: .any).matching(identifier: "assistant-input").firstMatch
-        type("넷플릭스 17,000원 매달 5일", into: field, "질문 입력란")
+        type("넷플릭스 17,000원 매달 5일", into: named("assistant-input"), "질문 입력란")
         tap("보내기")
         tapLast("화면에서 고치기")
         asks("이대로 저장할까요?")
@@ -476,6 +512,11 @@ final class FlowTests: XCTestCase {
             expect(title)
             shot("flow-first-\(number + 1)")
             XCTAssertEqual(app.buttons["건너뛰기"].exists, number < 4)
+            // 카드가 누르라고 하는 예시는 카드에 가리지 않는다.
+            if number == 2 {
+                let example = app.buttons.matching(NSPredicate(format: "label CONTAINS '넷플릭스 17,000원 매달 5일'")).firstMatch
+                XCTAssertTrue(example.waitForExistence(timeout: 8) && example.isHittable)
+            }
             tap(number < 4 ? "다음" : "시작하기")
         }
         expect("구독 해지 안내")
@@ -517,7 +558,7 @@ final class FlowTests: XCTestCase {
     /// 대화를 시작한 뒤에 다시 보면 카드가 없는 LEAP AI를 건너뛰고 끝까지 간다.
     func testTheGuideEndsAfterAConversation() {
         launch("-empty", "-screen", "assistant")
-        tap("넷플릭스 17,000원 매달 5일")
+        tap(row: "넷플릭스 17,000원 매달 5일")
         tap("보내기")
         expect("이렇게 기록할까요?")
         select("내 정보")
@@ -559,6 +600,15 @@ final class FlowTests: XCTestCase {
         shot("flow-first-landscape")
         tap("다음")
         expect("돈을 종류별로 모아 봐요")
+        tap("다음")
+        // 낮은 화면에서도 처음 할 말의 줄은 카드에 가리지 않고, 안내 창은 쓸어내려 닫는다.
+        tap("더 보기")
+        let title = app.staticTexts["말로 기록하기"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        shot("flow-more-landscape")
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(title.waitForNonExistence(timeout: 8))
+        shot("flow-assistant-landscape")
     }
 
     /// 안내대로 결제 문구를 붙여 넣어 첫 지출을 적는다. 적고 나도 안내는 이어진다.

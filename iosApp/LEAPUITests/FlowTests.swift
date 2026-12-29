@@ -66,6 +66,27 @@ final class FlowTests: XCTestCase {
         target.typeText(text)
     }
 
+    /// 지금 묻는 말. 답한 줄이 아니라 제목이 바뀌었는지 본다.
+    private func asks(_ question: String, file: StaticString = #filePath, line: UInt = #line) {
+        let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", question)).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 8), "‘\(question)’ 질문이 없어요", file: file, line: line)
+    }
+
+    /// 적는 질문에 답하고 다음으로 간다. `field`는 안드로이드의 testTag와 같은 이름이다.
+    private func answer(_ text: String, into field: String, then next: String = "다음") {
+        type(text, into: field)
+        tap(next)
+    }
+
+    /// 확인 한 장의 한 줄만 고친다. 창이 열리면 적혀 있던 글이 모두 골라져 있으므로 입력란을 누르지 않고 바로 적는다.
+    private func fix(_ row: String, _ field: String, _ text: String) {
+        tap(rowStarting: row)
+        XCTAssertTrue(app.textFields[field].firstMatch.waitForExistence(timeout: 8), "‘\(field)’ 입력란이 없어요")
+        app.typeText(text)
+        shot("flow-fix-\(field)")
+        tap("바꾸기")
+    }
+
     /// 왼쪽 끝에서 밀어 앞 화면으로 돌아간다. 뒤로 단추의 이름은 앞 화면과 iOS 판에 따라 다르다.
     private func goBack() {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
@@ -243,6 +264,55 @@ final class FlowTests: XCTestCase {
     }
 
     /// 예시를 둘러보고 돌아와도 내 기록은 그대로다.
+    func testAnAssetSurvivesAHurriedDoubleTap() {
+        launch("-empty", "-screen", "add-asset")
+        asks("무엇을 적을까요?")
+        shot("flow-ask-kind")
+        tap("투자")
+        asks("지금 얼마가 됐나요?")
+        type("3600000", into: "assetAmount")
+        shot("flow-ask-amount")
+        // 급하게 두 번 눌러도 다음 질문까지 건너뛰지 않는다.
+        app.buttons["다음"].firstMatch.doubleTap()
+        asks("어떤 이름으로 부를까요?")
+        shot("flow-ask-name")
+        // 왼쪽 끝을 밀면 앞 질문으로 가고, 답은 남아 있다.
+        goBack()
+        asks("지금 얼마가 됐나요?")
+        shot("flow-ask-back")
+        tap("바로 저장")
+        expect("투자, 자산에 적었어요.")
+        shot("flow-asset-saved")
+        tap("되돌리기")
+
+        // 만기가 있는 자산은 날짜까지 묻는다.
+        launch("-sample", "-screen", "add-asset")
+        tap("적금")
+        answer("500000", into: "assetAmount")
+        answer("청년 적금", into: "assetName")
+        asks("만기가 언제인가요?")
+        tap("다음 달")
+        app.buttons.matching(NSPredicate(format: "label ENDSWITH '15일'")).firstMatch.tap()
+        shot("flow-ask-date")
+        tap("다음")
+        asks("이대로 저장할까요?")
+        shot("flow-review")
+        tap("자산 저장")
+        expect("청년 적금, 자산에 적었어요.")
+
+        // 한 줄만 고치고, 고친 내용은 확인한 뒤에만 버린다.
+        launch("-sample", "-screen", "edit-asset")
+        asks("무엇을 고칠까요?")
+        shot("flow-edit")
+        fix("잔액", "assetAmount", "12000000")
+        expect("12,000,000원")
+        fix("이름", "assetName", "생활비")
+        shot("flow-edited")
+        tap("취소")
+        tap("버리기")
+        XCTAssertTrue(app.staticTexts["무엇을 고칠까요?"].waitForNonExistence(timeout: 8))
+    }
+
     func testVisitingAnExample() {
         launch("-empty", "-screen", "scenarios")
         tap("선택한 상황 체험하기")

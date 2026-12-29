@@ -154,6 +154,50 @@ class TodayCalendarUiTest {
         assertFalse(plain.sameAs(picture()))
     }
 
+    /** 고른 날의 제목은 새 말로 바뀌는 동안 한 장면도 비지 않는다. 읽히는 말은 처음부터 새 말 하나다. */
+    @Test fun theDayTitleNeverBlinksOut() {
+        example(Scenario.DISCOVERY)
+        click(day("12월 25일, 결제 1건, 9,000원"))
+        rule.onNodeWithText("12월 25일 결제가 1건 있어요").performScrollTo()
+        rule.waitForIdle()
+        fun ink(title: String): Int {
+            val shot = rule.onNodeWithText(title).captureToImage().asAndroidBitmap()
+            return (0 until shot.height).sumOf { y -> (0 until shot.width / 2).sumOf { x -> (200 - android.graphics.Color.red(shot.getPixel(x, y))).coerceAtLeast(0) } }
+        }
+        val before = ink("12월 25일 결제가 1건 있어요")
+        rule.mainClock.autoAdvance = false
+        rule.onNode(day("12월 26일, 일정 없음")).performClick()
+        val inks = List(16) {
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+            ink("12월 26일은 나갈 돈이 없어요")
+        }
+        assertTrue("$before $inks", inks.all { it > before / 3 })
+    }
+
+    /** 떠나는 일정은 눌리지 않지만, 그 위에서 시작한 밀기는 화면이 바로 받는다. */
+    @Test fun thePageScrollsFromWhereOldPlansAreLeaving() {
+        example(Scenario.DISCOVERY)
+        click(day("12월 25일, 결제 1건, 9,000원"))
+        val row = rule.onNode(hasText("구독료 · 예정") and hasClickAction()).performScrollTo()
+        rule.waitForIdle()
+        val at = row.fetchSemanticsNode().boundsInRoot.center
+        rule.mainClock.autoAdvance = false
+        rule.onNode(day("12월 26일, 일정 없음")).performClick()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(48)
+        rule.waitForIdle()
+        val before = top("12월 26일은 나갈 돈이 없어요")
+        rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipe(at, at - Offset(0f, 120.dp.toPx()), 100) }
+        rule.waitForIdle()
+        val after = top("12월 26일은 나갈 돈이 없어요")
+        assertTrue("$before $after", before - after > 100)
+        rule.onAllNodes(isRoot()).onFirst().performTouchInput { click(at) }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.onNodeWithContentDescription("뒤로").assertDoesNotExist()
+    }
+
     /** 다음 달은 오른쪽에서, 이전 달은 왼쪽에서 온다. */
     @Test fun monthsComeFromTheSideTheyAreOn() {
         example(Scenario.TRIP)
@@ -188,6 +232,9 @@ class TodayCalendarUiTest {
         grid { down(center); moveBy(Offset(-30.dp.toPx(), 0f)); repeat(5) { move(100) }; up() }
         exists("2027년 1월")
         rule.onNode(day("1월 5일, 결제 1건, 24,000원")).assertIsSelected()
+        // 밀다가 마음을 바꿔 반대로 튕기면 그대로다. 반대쪽 달로 넘어가지 않는다.
+        grid { down(center); repeat(5) { moveBy(Offset(-24.dp.toPx(), 0f)) }; repeat(4) { moveBy(Offset(20.dp.toPx(), 0f)) }; up() }
+        exists("2027년 1월")
         grid { swipe(center, center + Offset(120.dp.toPx(), 0f), 300) }
         exists("12월")
         // 이번 달보다 앞으로는 가지 않는다.

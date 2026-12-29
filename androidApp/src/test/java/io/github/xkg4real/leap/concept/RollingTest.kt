@@ -39,6 +39,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
+import kotlin.math.abs
 
 /** 금액이 마지막으로 본 값에서 구르는지, 막대와 펼친 내용이 이어서 움직이는지 장면마다 본다. */
 @RunWith(RobolectricTestRunner::class)
@@ -151,6 +152,21 @@ class RollingTest {
         assertEquals("줄어들었다 늘지 않는다", widths.sorted(), widths)
         assertTrue("$widths", widths.any { it in narrow + 4 until wide - 4 })
         assertTrue("한 장면에 튀지 않는다 $widths", (listOf(narrow) + widths).zipWithNext().all { (a, b) -> b - a < (wide - narrow) / 3 })
+    }
+
+    /** 자릿수가 달라져도 새로 생기거나 없어지는 숫자가 남는 숫자 위를 지나가지 않는다. */
+    @Test fun addedAndRemovedDigitsNeverCrossTheOnesThatStay() {
+        amount = 9_900
+        hero()
+        val rest = picture().width
+        fun Bitmap.ink() = (0 until height).sumOf { y -> (width - rest until width).sumOf { x -> 255 - android.graphics.Color.red(getPixel(x, y)) } }
+        val stays = picture().ink()
+        for (next in listOf(129_900L, 9_900L)) {
+            change { amount = next }
+            val inks = List(30) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); picture().ink() }
+            assertTrue("$next $stays $inks", inks.all { abs(it - stays) < stays / 500 })
+            settle()
+        }
     }
 
     @Test fun anotherChangeWhileRollingStillEndsOnTheLastAmount() {

@@ -166,7 +166,12 @@ private class Roll(first: String) {
         val now = reels.ifEmpty { slots(text).mapIndexed { index, slot -> Reel(slot, Glyph(old, index)) } }.associateBy { it.slot }
         val coming = slots(next).withIndex().associate { (index, slot) -> slot to Glyph(new, index) }
         val all = (now.keys + coming.keys).sorted().map { now[it] ?: Reel(it) }
-        val turning = all.filter { it.aim(coming[it.slot], up, shift.value) }.let { if (up) it else it.asReversed() }
+        // 자릿수가 달라지면 한 숫자의 글자가 모두 일의 자리와 함께 옆으로 간다. 새로 생기거나 없어지는 글자가 옆 글자와 겹치지 않는다.
+        val along = all.filter { it.slot % PART == ONES }.associate { ones ->
+            ones.slot / PART to (coming[ones.slot]?.let { glyph -> ones.place(shift.value)?.let { glyph.box.topLeft - it } } ?: Offset.Zero)
+        }
+        val (gone, turning) = all.filter { it.aim(coming[it.slot], up, shift.value, if (it.slot % PART < WORDS) Offset.Zero else along.getValue(it.slot / PART)) }
+            .partition { it.gone }
         before = if (reels.isEmpty()) old.size else size(old.size)
         shift.snapTo(0f)
         text = next
@@ -175,7 +180,8 @@ private class Roll(first: String) {
         val step = minOf(STEP, LAST / maxOf(1, turning.size - 1))
         coroutineScope {
             launch { shift.animateTo(1f, Feel.basic()) }
-            turning.forEachIndexed { order, reel ->
+            gone.forEach { launch { it.roll() } }
+            (if (up) turning else turning.asReversed()).forEachIndexed { order, reel ->
                 launch {
                     delay(order * step)
                     reel.roll()
@@ -187,7 +193,7 @@ private class Roll(first: String) {
 
     fun DrawScope.draw(color: Color) {
         if (reels.isEmpty()) layout?.let { drawText(it, color) }
-        else for (reel in reels) with(reel) { draw(color, shift.value) }
+        else clipRect(0f, -size.height, size.width * 2, size.height * 2) { for (reel in reels) with(reel) { draw(color, shift.value) } }
     }
 
     private companion object {
@@ -210,14 +216,18 @@ private class Reel(val slot: Int, glyph: Glyph? = null) {
     private var from = glyph?.box?.topLeft ?: Offset.Zero
     private var to = from
 
+    /** 새 금액에는 없는 글자. */
+    val gone get() = strip[end] == null
     private val showing get() = floor(turn.value).toInt()..ceil(turn.value).toInt()
 
-    /** [next]가 없으면 비우러 간다. 구를 것이 있으면 true다. */
-    fun aim(next: Glyph?, up: Boolean, shift: Float): Boolean {
-        val place = lerp(from, to, shift)
-        to = next?.box?.topLeft ?: place
-        // 새로 생기는 글자는 옆에서 끼어들지 않고 제자리에서 나온다.
-        from = if (showing.any { it in strip }) place else to
+    /** 지금 보이는 자리. 아직 나오지 않은 글자는 자리가 없다. */
+    fun place(shift: Float) = lerp(from, to, shift).takeIf { showing.any { it in strip } }
+
+    /** [next]가 없으면 비우러 간다. [along]은 이 숫자가 옆으로 옮겨 가는 거리다. 구를 것이 있으면 true다. */
+    fun aim(next: Glyph?, up: Boolean, shift: Float, along: Offset): Boolean {
+        val place = place(shift)
+        to = next?.box?.topLeft ?: ((place ?: to) + along)
+        from = place ?: (to - along)
         if (strip[end]?.char != next?.char) {
             val near = if (up) showing.last else showing.first
             end = if (strip[near]?.char == next?.char) near else if (up) near + 1 else near - 1
@@ -234,7 +244,8 @@ private class Reel(val slot: Int, glyph: Glyph? = null) {
         for (index in showing) {
             val glyph = strip[index] ?: continue
             val away = index - turn.value
-            val alpha = (1.25f - 1.5f * abs(away)).coerceIn(0f, 1f)
+            // 없어지는 글자는 옆으로 밀려나기 전에 먼저 옅어진다.
+            val alpha = (if (gone) 1 - 2 * abs(away) else 1.25f - 1.5f * abs(away)).coerceIn(0f, 1f)
             val box = glyph.box
             clipRect(place.x, place.y, place.x + box.width, place.y + box.height) {
                 translate(place.x - box.left, place.y - box.top + away * box.height) { drawText(glyph.layout, color, alpha = alpha) }
@@ -242,6 +253,11 @@ private class Reel(val slot: Int, glyph: Glyph? = null) {
         }
     }
 }
+
+/** 칸 번호는 숫자 하나와 그 앞의 말마다 [PART]개씩이다. [WORDS]보다 작으면 말이고, [ONES]는 숫자의 마지막 자리다. */
+private const val PART = 2_000
+private const val WORDS = 1_000
+private const val ONES = 1_999
 
 private val number = Regex("\\d(?:[\\d,.]*\\d)?")
 private val signed = Regex("-?\\d[\\d,.]*")
@@ -251,11 +267,11 @@ private fun slots(text: String): List<Int> {
     val slots = ArrayList<Int>(text.length)
     var part = 0
     var at = 0
-    fun words(end: Int) { for (index in at until end) slots += part * 1_000 + index - at }
+    fun words(end: Int) { for (index in at until end) slots += part * PART + index - at }
     for (found in number.findAll(text)) {
         words(found.range.first)
-        for (index in found.range) slots += part * 1_000 + 1_999 - (found.range.last - index)
-        part += 2
+        for (index in found.range) slots += part * PART + ONES - (found.range.last - index)
+        part++
         at = found.range.last + 1
     }
     words(text.length)

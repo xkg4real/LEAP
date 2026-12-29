@@ -115,8 +115,9 @@ private fun Modifier.flipping(back: (() -> Unit)?, next: (() -> Unit)?): Modifie
     return clipToBounds().draggable(rememberDraggableState { moved ->
         scope.launch(start = CoroutineStart.UNDISPATCHED) { pulled.snapTo(pulled.value + moved) }
     }, Orientation.Horizontal, onDragStopped = { speed ->
-        // 짧게 튕기면 튕긴 쪽으로, 천천히 밀면 충분히 밀었을 때만 넘긴다.
-        if (abs(speed) > far * 6) turn(speed)?.invoke() else if (abs(pulled.value) > far) turn(pulled.value)?.invoke()
+        // 짧게 튕기거나 충분히 밀었을 때만 넘긴다. 밀다가 반대로 튕기면 마음을 바꾼 것이라 그대로 둔다.
+        val flung = abs(speed) > far * 6
+        if (if (flung) speed * pulled.value > 0 else abs(pulled.value) > far) turn(pulled.value)?.invoke()
         pulled.animateTo(0f, Feel.quick())
     }).graphicsLayer { translationX = pulled.value * if (turn(pulled.value) == null) .1f else .5f }
 }

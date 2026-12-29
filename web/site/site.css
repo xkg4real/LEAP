@@ -70,6 +70,10 @@ a:hover { text-underline-offset: 3px; }
 .film video { height: 100%; object-fit: cover; }
 /* 글자가 있는 동안만 어둡게 한다. 가장 밝은 장면에서도 제목과 금액은 3:1, 나머지 글은 4.5:1이 나오도록 쟀다. */
 .film::after { content: ""; position: absolute; inset: 0; opacity: var(--veil, 1); background: linear-gradient(to top, rgb(10 18 28 / .84), rgb(10 18 28 / .5) 42%, transparent 78%), linear-gradient(to right, rgb(10 18 28 / .58), transparent 58%), linear-gradient(to bottom, rgb(10 18 28 / .74), rgb(10 18 28 / .5) 9%, transparent 26%); }
+/* 낮은 휴대폰에서는 제목이 밝은 헤드셋 위에 걸리므로 글 뒤만 더 어둡게 한다. */
+@media (orientation: portrait) and (max-height: 760px) {
+  .film::after { background: linear-gradient(to top, rgb(10 18 28 / .84), rgb(10 18 28 / .74) 58%, rgb(10 18 28 / .62) 70%, transparent 90%), linear-gradient(to bottom, rgb(10 18 28 / .74), rgb(10 18 28 / .5) 9%, transparent 26%); }
+}
 .stage { position: relative; }
 .opening { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 100svh; padding: 120px var(--gutter) clamp(28px, 5vh, 56px); color: #fff; }
 .opening h1 { font-size: clamp(42px, 6.4vw, 92px); line-height: 1.14; }

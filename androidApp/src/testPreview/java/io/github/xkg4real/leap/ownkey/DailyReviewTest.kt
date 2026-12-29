@@ -26,6 +26,7 @@ import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.TestKeys
 import io.github.xkg4real.leap.outside.SentLog
+import io.github.xkg4real.leap.outside.SentResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -238,24 +239,24 @@ class DailyReviewTest {
         assertNotNull(review.problem)
     }
 
-    private suspend fun connected(server: Scripted, kept: KeptReview) = OwnKeyConnection({ spec.models }, { client(Vendor()) }, { AgentPost(server.https) },
+    private suspend fun connected(server: Scripted, kept: KeptReview, shops: Boolean = false) = OwnKeyConnection({ spec.models }, { client(Vendor()) }, { AgentPost(server.https) },
         KeptKey(context), KeptConsent(context), kept, { 0 }).also {
         it.restore()
         it.connect(Company.ANTHROPIC.model, Company.ANTHROPIC.key)
-        assertTrue(it.agree(it.asking!!.copy(daily = true)))
+        assertTrue(it.agree(it.asking!!.copy(daily = true, shops = shops)))
     }
     private fun OwnKeyConnection.secretary() = line?.let { AgentRunner(AgentClient(it, SentLog(context)), it.provider, it.share) { 0 } }
 
-    /** 동의를 거두기, 연결 끊기, 이 선택과 키 보관 끄기, 모두 지우기. */
+    /** 동의를 거두기, 연결 끊기, 이 선택과 결제한 곳까지 보내기와 키 보관 끄기, 모두 지우기. */
     @Test fun everyWayOfStoppingErasesTodaysWords() = runBlocking {
         val ways = listOf<Pair<String, suspend (OwnKeyConnection) -> Unit>>("동의 거두기" to { it.withdraw() }, "연결 끊기" to { it.disconnect() },
-            "선택 끄기" to { it.agree(it.agreed!!.copy(daily = false)) }, "보관 끄기" to { it.setKeeps(false) }, "모두 지우기" to { it.erase() },
+            "선택 끄기" to { it.agree(it.agreed!!.copy(daily = false)) }, "결제한 곳 끄기" to { it.agree(it.agreed!!.copy(shops = false)) }, "보관 끄기" to { it.setKeeps(false) }, "모두 지우기" to { it.erase() },
             // 누르자마자 화면을 떠났다.
             "떠나며 거두기" to { connection -> launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { connection.withdraw() }.cancelAndJoin() })
         for ((name, stop) in ways) {
             context.forget()
             val kept = KeptReview(context)
-            val connection = connected(Scripted(report()), kept)
+            val connection = connected(Scripted(report()), kept, shops = true)
             var secretary = connection.secretary()
             val review = review(kept) { secretary }
             review.open(book())
@@ -266,6 +267,19 @@ class DailyReviewTest {
             assertFalse(name, file.exists())
             assertNull(name, review.today)
         }
+    }
+
+    /** 보내는 것을 줄이지 않았으면 오늘 살펴본 글은 그대로 둔다. */
+    @Test fun otherChoicesKeepTodaysWords() = runBlocking {
+        val kept = KeptReview(context)
+        val connection = connected(Scripted(report()), kept)
+        val secretary = connection.secretary()
+        val review = review(kept) { secretary }
+        review.open(book())
+        connection.agree(connection.agreed!!.copy(careful = true))
+        connection.agree(connection.agreed!!.copy(shops = true))
+        assertNotNull(review.today)
+        assertTrue(file.exists())
     }
 
     @Test fun withdrawingWhileItLooksStopsTheRequest() = runBlocking {
@@ -344,6 +358,7 @@ class DailyReviewTest {
         review(kept) { secretary }.open(book())
         val entry = SentLog(context).read(System.currentTimeMillis()).single()
         assertEquals("오늘 먼저 살펴보기" to 1, entry.text to entry.requests)
+        assertEquals(SentResult.ANSWERED, entry.result)
     }
 }
 

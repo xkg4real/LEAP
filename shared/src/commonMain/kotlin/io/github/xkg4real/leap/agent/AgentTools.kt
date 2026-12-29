@@ -70,8 +70,8 @@ private const val MAX_DAYS = 62L
 private const val MAX_TODAY = 3
 private const val UNKNOWN = "모름"
 private const val NO_SALARY = "월급 일정이 없어요"
-/** 선택 항목을 끈 사람의 결제가 한 건뿐이면 합계가 곧 그 결제의 금액이라 적지 않는다. */
-private const val ALONE = "한 건이라 보내지 않음"
+/** 선택 항목을 끈 사람에게는 합계가 곧 결제 한 건의 금액이거나, 함께 보낸 값에서 빼면 그 금액이 나올 때 이렇게 적는다. */
+private const val ALONE = "한 건의 금액을 알 수 있어 보내지 않음"
 
 // 보낸 내역에 적는 기록의 종류.
 private const val CHARGES = "정기지출"
@@ -431,7 +431,9 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         head.paid("total", period)
         if (last) head.put("change", UNKNOWN).put("change_why", "이번 달을 넣으면 지난달 같은 날짜까지와 견줘요")
         else {
-            for ((name, part) in listOf("last_month_same_days" to same, "last_month_total" to before)) if (report.since <= part.to) head.paid(name, part) else head.put(name, UNKNOWN)
+            // 월말에는 한 달 합계에서 같은 날짜까지의 합계를 빼면 한 건만 남기도 한다.
+            for ((name, part) in listOf("last_month_same_days" to same, "last_month_total" to before))
+                if (report.since <= part.to) head.paid(name, part, part.alone() + part.alone(besides = same)) else head.put(name, UNKNOWN)
             if (report.comparable && period.count + same.count > 0) head.put("change", change(period, same))
             else head.put("change", UNKNOWN).put("change_why", if (report.comparable) "견줄 결제가 없어요" else "지난달 같은 날짜까지의 결제 기록이 없어요")
         }
@@ -439,7 +441,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         if (report.partial) head.put("records_since", if (book.share.shops) day(report.since.toEpochDay()) else "지난달 도중").put("records_note", "그 전 결제는 빠졌을 수 있어요")
         if (place != null && period.count == 0) head.put("place_note", "이 기간에 그 이름으로 저장한 결제가 없어요")
         head.put("total_note", "알림으로 읽은 결제에서 취소를 뺀 값이에요. 실제 청구액은 명세서로 확인해요")
-        if (!book.share.shops) head.put("hidden_note", "결제한 곳의 이름과 한 건뿐인 금액은 보내지 않아요. 병원·약국, 기부·모임과 한 건뿐인 업종은 그 밖에 합쳤어요. 실제 금액은 답 아래 확인한 기록에 있어요")
+        if (!book.share.shops) head.put("hidden_note", "결제한 곳의 이름과 한 건의 금액을 알 수 있는 합계는 보내지 않아요. 병원·약국, 기부·모임과 한 건뿐인 업종은 그 밖에 합쳤어요. 실제 금액은 답 아래 확인한 기록과 비교 화면에 있어요")
         val old = same.takeUnless { last || !report.comparable }
         val lists = listOfNotNull(
             if (place == null) Rows("kinds", kinds(period, old)) else null, if (place == null) Rows("categories", categories(period, old)) else null,
@@ -472,11 +474,8 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         }
     }
 
-    private fun kinds(period: SpendPeriod, before: SpendPeriod?): List<Row> = SpendKind.entries.mapNotNull { kind ->
-        val part = period.of(kind)
-        val old = before?.of(kind)
-        if (part.count + (old?.count ?: 0) == 0) null else Row(null, compared(JsonObject().put("kind", kind.label), part, old))
-    }
+    private fun kinds(period: SpendPeriod, before: SpendPeriod?): List<Row> =
+        compared("kind", SpendKind.entries.map { Triple(it.label, period.of(it), before?.of(it)) }.filter { (_, part, old) -> part.count + (old?.count ?: 0) > 0 })
 
     /** 업종별 합계. 선택 항목을 끈 사람에게는 건강이나 신념을 짐작하게 하는 업종과 한 건뿐인 업종을 "그 밖"에 합친다. */
     private fun categories(period: SpendPeriod, before: SpendPeriod?): List<Row> {
@@ -484,39 +483,47 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val merged = if (book.share.shops) emptySet() else listOfNotNull(period, before)
             .flatMap { part -> part.payments().groupBy(::real).filterValues { it.size == 1 }.keys }.toSet() + PayeeCategory.HEALTH + PayeeCategory.GIVING
         fun shown(payment: Payment) = real(payment).let { if (it in merged) PayeeCategory.OTHER else it }
-        return (period.payments() + before?.payments().orEmpty()).map(::shown).distinct()
+        return compared("category", (period.payments() + before?.payments().orEmpty()).map(::shown).distinct()
             .map { category -> Triple(category, period.where { shown(it) == category }, before?.where { shown(it) == category }) }
             .sortedWith(compareBy({ it.first == PayeeCategory.OTHER }, { -it.second.won }))
-            .map { (category, part, old) -> Row(null, compared(JsonObject().put("category", categories.getValue(category)), part, old)) }
+            .map { (category, part, old) -> Triple(categories.getValue(category), part, old) })
     }
 
-    private fun compared(row: JsonObject, part: SpendPeriod, before: SpendPeriod?): JsonObject {
-        row.paid("amount", part)
-        return if (before == null) row else row.paid("last_month_same_days", before).put("change", change(part, before))
+    /** 전체를 나눈 줄. 한 줄만 가리면 전체에서 나머지를 빼 그 금액을 알 수 있으므로, 가릴 줄이 있으면 같은 통화는 모든 줄에서 가린다. */
+    private fun compared(name: String, parts: List<Triple<String, SpendPeriod, SpendPeriod?>>): List<Row> {
+        val held = parts.flatMapTo(mutableSetOf()) { it.second.alone() }
+        val heldBefore = parts.flatMapTo(mutableSetOf()) { it.third?.alone().orEmpty() }
+        return parts.map { (label, part, before) ->
+            val row = JsonObject().put(name, label).paid("amount", part, held)
+            Row(null, if (before == null) row else row.paid("last_month_same_days", before, heldBefore).put("change", change(part, before, held + heldBefore)))
+        }
     }
 
-    private fun change(part: SpendPeriod, before: SpendPeriod): String {
-        val alone = part.alone() + before.alone()
+    private fun change(part: SpendPeriod, before: SpendPeriod, alone: Set<Currency> = part.alone() + before.alone()): String {
         val now = part.sums - alone
         val old = before.sums - alone
         return if (alone.isNotEmpty() && now.isEmpty() && old.isEmpty()) ALONE else read(changeText(now, old))
     }
 
-    /** 결제가 한 건뿐이라 합계가 곧 그 결제의 금액인 통화. 선택 항목을 끈 사람에게만 가린다. */
-    private fun SpendPeriod.alone(): Set<Currency> = if (book.share.shops) emptySet() else payments().groupBy { it.currency }.filterValues { it.size == 1 }.keys
+    /** 결제가 한 건뿐이라 합계가 곧 그 결제의 금액인 통화. [besides]를 빼고 센다. 선택 항목을 끈 사람에게만 가린다. */
+    private fun SpendPeriod.alone(besides: SpendPeriod? = null): Set<Currency> = if (book.share.shops) emptySet()
+        else (payments() - besides?.payments().orEmpty().toSet()).groupBy { it.currency }.filterValues { it.size == 1 }.keys
 
-    private fun JsonObject.paid(name: String, part: SpendPeriod): JsonObject {
-        val alone = part.alone()
-        sums(name, part.sums - alone)
-        if (Currency.KRW in alone) put(name, ALONE)
-        if ((alone - Currency.KRW).isNotEmpty()) put("${name}_foreign", ALONE)
+    private fun JsonObject.paid(name: String, part: SpendPeriod, alone: Set<Currency> = part.alone()): JsonObject {
+        val hidden = part.sums.keys intersect alone
+        sums(name, part.sums - hidden)
+        if (Currency.KRW in hidden) put(name, ALONE)
+        if ((hidden - Currency.KRW).isNotEmpty()) put("${name}_foreign", ALONE)
         return put("${name}_count", number(part.count))
     }
 
     private fun suggestions(): ToolText {
         val signals = if (book.share.shops) book.signals else emptyList()
         val rows = if (book.share.shops) book.rows else emptyList()
-        ideas = ledger.ideas(now, signals, rows, book.demo, payments = book.payments).asShown()
+        // 지출이 늘었다는 제안에는 늘어난 금액이 있다. 이번 달이나 지난달이 한 건이면 그 금액을 알 수 있다.
+        val report = SpendingReport(book.payments, ledger.expenses.map { it.charge(book.today) }, book.today)
+        val payments = if (Currency.KRW in report.current.alone() + report.same.alone()) emptyList() else book.payments
+        ideas = ledger.ideas(now, signals, rows, book.demo, payments = payments).asShown()
         val counted = if (book.share.shops) emptyList() else {
             val pay = ledger.ideas(now, emptyList(), book.rows, book.demo).count { it.page == IdeaPage.BANK_FORM && (it.id.startsWith("event:") || it.id.startsWith("match:")) }
             book.signals.groupBy { it.kind }.toList().sortedBy { it.first }.map { (kind, items) -> signalNames.getValue(kind) to items.size } + listOfNotNull(("급여로 추정되는 입금" to pay).takeIf { pay > 0 })
@@ -536,15 +543,20 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
 
     private fun cancelGuide(input: JsonObject): ToolText {
         val asked = input.string("service").ifBlank { wrong("service에 서비스 이름을 적으세요.") }
-        val name = curtain.place(asked) ?: asked
+        val hidden = curtain.place(asked)
+        val name = hidden ?: asked
         val own = ledger.expenses.filter { it.isCalled(asked) }
         val service = subscriptionServices.find { it.id == (serviceOf(name) ?: own.firstOrNull { item -> !item.custom }?.service) }
-        val routes = service?.routes ?: listOf(BillingChannel.GOOGLE_PLAY, BillingChannel.APPLE).map { storeRoute(it, name) }
+        val stores = listOf(BillingChannel.GOOGLE_PLAY, BillingChannel.APPLE).map { storeRoute(it, name) }
+        val routes = service?.routes ?: stores
+        // 가린 이름으로 물었는데 서비스마다 다른 순서를 보내면 어디인지 드러난다.
+        val told = if (hidden == null) routes else stores
         guide = if (service != null) AssistantLink.Guide(service.id) else AssistantLink.Services
         look("해지 방법", listOf((service?.name ?: name) + " · " + routes.filter { it.channel != BillingChannel.UNKNOWN }.joinToString(", ") { it.channel.label }), null)
-        val head = JsonObject().put("service", service?.name ?: name)
+        val head = JsonObject().put("service", hidden ?: service?.name ?: name)
         if (service == null) head.put("guide_note", "이 서비스의 공식 안내는 앱에 없어요. 스토어 결제가 아니면 가입한 곳의 계정 화면에서 해지해요")
-        return answer(head.put("steps", JsonList(routes.map { it.shown() })).put("cautions", JsonList(listOf(
+        else if (hidden != null) head.put("guide_note", "스토어 결제가 아니면 가입한 곳의 계정 화면에서 해지해요. 자세한 순서는 답 아래 단추로 볼 수 있어요")
+        return answer(head.put("steps", JsonList(told.map { it.shown() })).put("cautions", JsonList(listOf(
             "해지는 결제처에서 직접 신청해야 해요. 앱을 지워도 구독은 남아요", "환불과 위약금은 약관에 따라 달라요. 해지하기 전에 결제처에서 확인해요",
             "해지를 신청한 뒤 다음 결제일에 청구가 없는지 확인해요"))),
             Rows("registered", (if (service == null) own else ledger.expenses.filter { it.service == service.id }).map { item ->

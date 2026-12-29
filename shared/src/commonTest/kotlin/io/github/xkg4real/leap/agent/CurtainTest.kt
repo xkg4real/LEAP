@@ -5,6 +5,7 @@ import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
+import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.Ledger
@@ -23,8 +24,8 @@ class CurtainTest {
     private fun gym(name: String, merchant: String = "", aliases: Set<String> = emptySet()) =
         Expense("gym-$name", name, 55_000, 5, service = "custom", merchant = merchant, aliases = aliases)
 
-    private fun curtain(vararg shops: String, expenses: List<Expense> = emptyList(), plans: List<BankPlan> = emptyList(), signals: List<Signal> = emptyList(), on: Boolean = false) =
-        Curtain(AgentBook(Ledger(emptyList(), expenses, plans), today, shops.map { paid(it) }, signals, share = Share(on)))
+    private fun curtain(vararg shops: String, expenses: List<Expense> = emptyList(), plans: List<BankPlan> = emptyList(), signals: List<Signal> = emptyList(), tasks: List<String> = emptyList(), on: Boolean = false) =
+        Curtain(AgentBook(Ledger(emptyList(), expenses, plans, tasks = tasks.map { CheckTask("t-$it", it, today.toEpochDay()) }), today, shops.map { paid(it) }, signals, share = Share(on)))
 
     @Test
     fun accountNumbersNeverLeave() {
@@ -78,6 +79,23 @@ class CurtainTest {
             val shown = curtain.text("${name}에서")
             assertEquals(name, curtain.place(shown.removeSuffix("에서")), shown)
         }
+    }
+
+    /** 해지 카드와 비서는 결제처의 이름을 넣어 할 일의 제목을 짓는다. */
+    @Test
+    fun shopsInsideTaskTitlesAreHidden() {
+        val titles = mapOf("별빛정신과의원 결제가 멈췄는지 확인" to "[가게1] 결제가 멈췄는지 확인", "별빛정신과의원 1030호 예약" to "[가게1] ····호 예약", "1004마트 환불 확인" to "[가게2] 환불 확인",
+            "신한카드 1234 명세서" to "신한카드 ···· 명세서", "가계부 정리" to "가계부 정리")
+        val curtain = curtain("별빛정신과의원", "1004마트", tasks = titles.keys.toList())
+        for ((title, shown) in titles) {
+            assertEquals(shown, curtain.name(title))
+            assertEquals("$shown 끝냈어", curtain.question("$title 끝냈어"))
+            assertEquals(shown, curtain.text(shown))
+        }
+        assertEquals("별빛정신과의원 결제가 멈췄는지 확인", curtain.reveal("[가게1] 결제가 멈췄는지 확인"))
+        // 제목이 결제처의 이름 그대로여도 등록한 정기지출이 아니면 숨긴다.
+        assertEquals("[가게1]", curtain("달빛카페", tasks = listOf("달빛카페")).text("달빛카페"))
+        assertEquals("달빛카페 가기", curtain("달빛카페", tasks = listOf("달빛카페 가기"), on = true).text("달빛카페 가기"))
     }
 
     @Test

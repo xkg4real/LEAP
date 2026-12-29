@@ -204,6 +204,15 @@ class AgentClientTest {
         assertEquals("정기지출 13건, 결제 합계 2달 · 요청 3번", entry.along)
     }
 
+    /** 매일 살펴보기와 해지는 도구를 부르며 끝난다. 그 뒤에 또 보낸 요청이 끊기면 다시 답을 받지 못한 것이다. */
+    @Test fun anAnswerThatEndsWithAToolIsRecordedAsAnswered() = each { company ->
+        val chat = AgentClient(connected(company, Scripted(company.calls(Triple("a", "finish", "{}")), Reply(400, ""))).line!!, sent, title = "라프텔 해지").open("지침이에요", TOOLS, emptyList(), daily = false)
+        assertTrue(chat.say("구독을 해지해 줘", 60_000) is AgentStep.Calls)
+        assertEquals("라프텔 해지" to SentResult.ANSWERED, log().single().let { it.text to it.result })
+        assertTrue(chat.answer(listOf(ToolResult("a", "finish", "화면을 더 보세요", failed = true)), null, 60_000) is AgentStep.Stopped)
+        assertEquals(SentResult.UNKNOWN to 2, log().single().let { it.result to it.requests })
+    }
+
     /** 검사에 걸려 다시 쓰게 하는 말도 같은 질문에 이어진다. */
     @Test fun aSecondSayContinuesTheSameQuestion() = each { company ->
         val server = Scripted(company.says("처음"), company.says("고침"))

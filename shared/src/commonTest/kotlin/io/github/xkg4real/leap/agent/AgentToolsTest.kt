@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.agent
 
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.assistant.AssistantLink
+import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.assistant.SpendKind
 import io.github.xkg4real.leap.assistant.SpendingReport
 import io.github.xkg4real.leap.assistant.won
@@ -14,6 +15,8 @@ import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
 import io.github.xkg4real.leap.automation.merchantName
 import io.github.xkg4real.leap.automation.text
+import io.github.xkg4real.leap.cancel.cancelAsk
+import io.github.xkg4real.leap.cancel.record
 import io.github.xkg4real.leap.concept.BankRow
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.Examples
@@ -285,10 +288,12 @@ class AgentToolsTest {
             assertEquals(won(report.current.won), now.string("total"))
             assertEquals(report.current.count.toLong(), now.long("total_count"))
             assertEquals(won(report.same.won), now.string("last_month_same_days"))
-            assertEquals(won(report.previous.won), now.string("last_month_total"))
+            // 끈 사람에게는 빼서 한 건의 금액이 나오는 값을 보내지 않는다. 지난달 30일의 한 건과 이번 달 구독 한 건이 그렇다.
+            fun sent(amount: Long) = if (on) won(amount) else hidden
+            assertEquals(sent(report.previous.won), now.string("last_month_total"))
             assertEquals("2026-12-01" to "2026-12-29", now.string("from") to now.string("until"))
             val shop = now.list("kinds").objects().first { it.string("kind") == SpendKind.SHOP.label }
-            assertEquals(won(report.current.of(SpendKind.SHOP).won), shop.string("amount"))
+            assertEquals(sent(report.current.of(SpendKind.SHOP).won), shop.string("amount"))
             assertEquals(won(report.previous.won), desk.ask("spending", """{"month":"2026-11","place":null}""").string("total"))
             // 갈래별 합계를 더하면 전체와 같아야 한다.
             assertEquals(report.current.count.toLong(), now.list("categories").objects().sumOf { it.long("amount_count") })
@@ -297,6 +302,29 @@ class AgentToolsTest {
         }
         val none = Desk(AgentBook(ledger, today)).ask("spending", """{"month":null,"place":null}""")
         assertEquals("모름", none.string("total"))
+    }
+
+    private val hidden = "한 건의 금액을 알 수 있어 보내지 않음"
+
+    /** 가린 금액을 함께 보낸 값의 뺄셈으로 알 수 없다. */
+    @Test
+    fun hiddenAmountsCannotBeWorkedOut() {
+        val phone = listOf(paid(null, LocalDate.of(2026, 12, 3), 17_000, "netflix"), paid(null, LocalDate.of(2026, 12, 4), 13_000, "tving"), paid(null, LocalDate.of(2026, 12, 5), 62_000, "mobile"))
+        for (all in listOf(payments, phone, phone.map { it.copy(id = "${it.id}-old", day = it.day - 30) } + phone.drop(1))) for (month in listOf("null", "\"2026-11\"")) {
+            val seen = Desk(AgentBook(ledger, today, all)).ask("spending", """{"month":$month,"place":null}""")
+            // 가렸거나 없는 값은 null이다.
+            fun JsonObject.won(name: String) = if (has(name)) Currency.KRW.parse(string(name).removeSuffix("원")) else null
+            fun safe(whole: Long, part: Long, what: String) = assertFalse(all.any { it.amount == whole - part }, "$what $seen")
+            for (list in listOf("kinds", "categories")) for ((whole, part) in listOf("total" to "amount", "last_month_same_days" to "last_month_same_days"))
+                seen.won(whole)?.let { total -> safe(total, seen.list(list).objects().sumOf { it.won(part) ?: 0L }, "$list $part") }
+            seen.won("last_month_total")?.let { total -> safe(total, seen.won("last_month_same_days") ?: 0L, "last_month") }
+        }
+        val seen = Desk(AgentBook(ledger, today, phone)).ask("spending", """{"month":null,"place":null}""")
+        assertEquals("92,000원", seen.string("total"))
+        assertEquals(listOf(hidden to 2L, hidden to 1L), seen.list("kinds").objects().map { it.string("amount") to it.long("amount_count") })
+        // 갈래마다 두 건이 넘으면 가릴 것이 없다.
+        val plenty = Desk(AgentBook(ledger, today, phone + paid(null, LocalDate.of(2026, 12, 6), 41_000, "power"))).ask("spending", """{"month":null,"place":null}""")
+        assertEquals(listOf("30,000원", "103,000원"), plenty.list("kinds").objects().map { it.string("amount") })
     }
 
     /** 이번 달에 감지를 켠 사람에게 지난달은 0원이 아니라 모르는 달이다. */
@@ -444,18 +472,44 @@ class AgentToolsTest {
         }
     }
 
-    /** 해지 순서에 적힌 영문 이름으로도 [가게1]이 어디인지 드러나지 않는다. */
+    /** 해지 순서에 적힌 영문 이름이나 서비스마다 다른 순서로도 [가게1]이 어디인지 드러나지 않는다. */
     @Test
     fun cancelGuideKeepsAHiddenServiceHidden() {
-        for (service in listOf("netflix", "youtube", "spotify")) {
+        val told = subscriptionServices.map { it.id }.map { service ->
             val book = AgentBook(Ledger(emptyList(), emptyList()), today, signals = listOf(Signal(SignalKind.DUPLICATE, paid(null, today, 17_000, service))))
             val desk = Desk(book)
             val name = desk.book.signals.single().name
             assertEquals("[가게1] 해지 방법", Curtain(book).question("$name 해지 방법"))
             val sent = desk.run("cancel_guide", """{"service":"[가게1]"}""").content
-            assertFalse(listOf("netflix", "넷플릭스", "youtube", "유튜브", "spotify", "스포티파이").any { it in sent.lowercase() }, sent)
+            assertFalse(listOf("netflix", "넷플릭스", "youtube", "유튜브", "spotify", "스포티파이", "쿠팡").any { it in sent.lowercase() }, sent)
             assertEquals(AssistantLink.Guide(service), desk.tools.link)
+            // 휴대폰에는 그 서비스의 결제처를 보여 준다.
+            assertContains(desk.tools.checked.single().lines.single(), "$name · 서비스 직접 결제")
+            sent
         }
+        assertEquals(1, told.distinct().size, "$told")
+        assertContains(told.first(), "답 아래 단추")
+        // 목록의 이름과 조금 다르게 읽힌 결제처도 목록의 이름으로 바꿔 보내지 않는다.
+        val other = Desk(AgentBook(Ledger(emptyList(), emptyList()), today, listOf(paid("넷플릭스코리아", today, 17_000))))
+        assertEquals("[가게1]", other.ask("cancel_guide", """{"service":"[가게1]"}""").string("service"))
+        assertEquals(AssistantLink.Guide("netflix"), other.tools.link)
+    }
+
+    /** 카탈로그에 없는 구독을 해지하면 앱이 결제처의 이름을 넣어 할 일을 만든다. */
+    @Test
+    fun tasksMadeByTheCancelCardKeepShopsHidden() {
+        val made = cancelAsk(ledger, today, "별빛정신과의원").cancel!!.record(today) as Entry.Task
+        assertEquals("별빛정신과의원 결제가 멈췄는지 확인", made.title)
+        val left = ledger.copy(tasks = listOf(CheckTask("raw-t9", made.title!!, made.due!!)))
+        val book = book(ledger = left)
+        val shown = Curtain(book).question(made.title!!)!!
+        for ((name, arguments) in listOf("list_tasks" to "{}", "calendar" to """{"from":"2026-12-01","to":"2027-01-31"}""")) {
+            val sent = Desk(book).run(name, arguments).content
+            assertFalse("별빛" in sent, sent)
+            assertContains(sent, shown)
+        }
+        assertEquals(made.title, Curtain(book).reveal(shown))
+        assertContains(Desk(book(on = true, ledger = left)).run("list_tasks").content, "별빛정신과의원")
     }
 
     @Test
@@ -469,6 +523,20 @@ class AgentToolsTest {
         val open = Desk(book(on = true)).ask("suggestions")
         assertEquals(ledger.ideas(now, signals, rows, payments = payments).asShown().map { it.title to it.reason }, open.list("suggestions").objects().map { it.string("title") to it.string("reason") })
         assertFalse(open.has("notice_signals"))
+    }
+
+    /** 늘어난 금액에 지난달 값을 더하면 이번 달의 한 건이 나온다. 지난달이 한 건이어도 같다. */
+    @Test
+    fun aSuggestionDoesNotGiveAwayASinglePayment() {
+        val old = paid("달빛식당", LocalDate.of(2026, 10, 20), 1_000)
+        val before = listOf(paid("달빛식당", LocalDate.of(2026, 11, 7), 100_000), paid("한강서점", LocalDate.of(2026, 11, 8), 50_000))
+        val after = listOf(paid("달빛식당", LocalDate.of(2026, 12, 7), 300_000), paid("한강서점", LocalDate.of(2026, 12, 8), 200_000))
+        fun told(on: Boolean, payments: List<Payment>) = "지난달보다 지출이 늘었어요" in Desk(AgentBook(Ledger(emptyList(), emptyList()), today, payments, share = Share(on))).run("suggestions").content
+        assertTrue(told(on = false, listOf(old) + before + after))
+        for (payments in listOf(before + after.take(1), before.take(1) + after)) {
+            assertFalse(told(on = false, listOf(old) + payments))
+            assertTrue(told(on = true, listOf(old) + payments))
+        }
     }
 
     // ---- 보내지 않는 것 ----

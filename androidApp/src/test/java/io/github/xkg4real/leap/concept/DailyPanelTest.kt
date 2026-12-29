@@ -201,7 +201,9 @@ class DailyPanelTest {
     @Test fun theNotificationConsentFollowsTheSecretaryToo() {
         rule.runOnIdle { nav.push(Page.CONSENT, "", null) }
         rule.waitForIdle()
-        assertTrue(says("휴대폰 밖으로 보내지 않아요") && says("알림에서 읽은 정보는 외부 AI에도 보내지 않아요."))
+        // 동의한 채 키만 끊겼을 수도 있어, 지금만 보내지 않는다고 적는다.
+        assertTrue(says("지금은 휴대폰 밖으로 보내지 않아요") && says("키만 다시 넣어도 보내요"))
+        assertFalse(says("외부 AI에도 보내지 않아요"))
         for (shops in listOf(false, true)) {
             rule.runOnIdle { app.secretary = DailyApp.Quiet(shops) }
             rule.waitForIdle()

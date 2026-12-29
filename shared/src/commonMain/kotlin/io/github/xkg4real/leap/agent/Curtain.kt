@@ -28,11 +28,11 @@ internal class Curtain(book: AgentBook) {
     /** 번호로 바꿀 결제처. 차례가 번호다. */
     private val shops: List<String>
     /** 첫 글자로 나눠 둔 이름. 긴 이름을 먼저 본다. */
-    private val names: Map<Char, List<Name>>
+    private var names: Map<Char, List<Name>> = emptyMap()
 
     init {
         val own = book.ledger.run {
-            expenses.flatMap { listOf(it.name, it.label) } + bankPlans.map { it.label } + goals.map { it.title } + tasks.map { it.title } + holdings.map { it.name } +
+            expenses.flatMap { listOf(it.name, it.label) } + bankPlans.map { it.label } + goals.map { it.title } + holdings.map { it.name } +
                 records.map { it.service.name }
         }.distinctBy(::key).filter { it.isNotBlank() }
         // 기록에 적은 이름은 알림에서 가져온 것이라도 보낸다.
@@ -51,10 +51,14 @@ internal class Curtain(book: AgentBook) {
             val at = hidden.find { shop -> names.any { key(it) == key(shop.value) } }?.index
             names.map { found(it, at?.let { "[가게${at + 1}]" }) }
         }
-        names = (own.map { found(it, name(it).takeIf { shown -> shown != it }) } + hidden.map { (at, shop) -> found(shop, "[가게${at + 1}]") } +
-            read.filter { name(it) != it }.map { found(it, name(it)) } + services + shortened)
-            .distinctBy { it.key }.sortedByDescending { it.key.length }.groupBy { it.key.first() }
+        val all = own.map { found(it, masked(it).takeIf { shown -> shown != it }) } + hidden.map { (at, shop) -> found(shop, "[가게${at + 1}]") } +
+            read.filter { masked(it) != it }.map { found(it, masked(it)) } + services + shortened
+        names = byLetter(all)
+        // 할 일의 제목은 앱과 비서도 결제처의 이름을 넣어 짓는다. 통째로 지나가면 그 이름이 드러나므로 가릴 숫자가 있는 제목만 찾는다.
+        names = byLetter(book.ledger.tasks.map { it.title }.filter { masked(it) != it }.map { found(it, name(it)) } + all)
     }
+
+    private fun byLetter(all: List<Name>) = all.distinctBy { it.key }.sortedByDescending { it.key.length }.groupBy { it.key.first() }
 
     private fun key(name: String) = name.lowercase().filterNot { it.isWhitespace() }
     private fun found(name: String, shown: String?) = key(name).let { key -> Name(key, shown, whole = key.length < 3 || key.none { it.isLetter() }) }
@@ -63,7 +67,10 @@ internal class Curtain(book: AgentBook) {
     fun question(raw: String): String? = if (mayHoldSecret(raw) || raw.holdsLongNumber()) null else cover(raw)
 
     /** 기록의 이름 하나. */
-    fun name(raw: String): String {
+    fun name(raw: String): String = masked(cover(raw))
+
+    /** 비밀이나 긴 숫자를 가린 이름. */
+    private fun masked(raw: String): String {
         if (PrivateInput.mayContainSecret(raw)) return "이름을 가린 항목"
         return buildString {
             var at = 0

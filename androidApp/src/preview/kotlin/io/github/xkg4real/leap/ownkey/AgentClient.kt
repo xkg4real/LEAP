@@ -119,8 +119,11 @@ internal class AgentClient(
                 try {
                     val reply = line.send(body, left().coerceAtLeast(1))
                     val step = wire.step(reply.json)
-                    if (step !is AgentStep.Stopped) wire.received(reply.json).objects().forEach(messages::put)
-                    if (step is AgentStep.Says) entry?.let { id -> onDisk { sent.finish(id, SentResult.ANSWERED) } }
+                    if (step !is AgentStep.Stopped) {
+                        wire.received(reply.json).objects().forEach(messages::put)
+                        // 매일 살펴보기와 해지는 글이 아니라 도구를 부르며 끝난다.
+                        entry?.let { id -> onDisk { sent.finish(id, SentResult.ANSWERED) } }
+                    }
                     return step
                 } catch (e: VendorException) {
                     if (again || !e.busy || left() < WAIT + ENOUGH) return AgentStep.Stopped(e.message)

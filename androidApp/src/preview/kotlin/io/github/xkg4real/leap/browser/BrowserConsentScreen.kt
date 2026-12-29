@@ -79,7 +79,7 @@ internal fun BrowserConsentPanel(browser: LeapBrowser) {
     Panel(bottom = 8) {
         Section("비서에게 해지까지 맡겼어요")
         Gap(8)
-        Hint("‘해지하기’를 고르면 해지하는 사이트의 화면에 보이는 글과 단추 이름을 ${given.company}에 보내요. 비밀번호와 적은 값은 보내지 않아요.")
+        Hint("‘해지하기’를 고르면 해지할 구독의 이름과 해지하는 사이트의 화면에 보이는 글, 단추 이름을 ${given.company}에 보내요. 비밀번호와 적은 값은 보내지 않아요.")
         TextAction("해지 화면 동의 거두기", danger = true, flush = true) { scope.launch { browser.withdraw() } }
     }
     Gap(24)

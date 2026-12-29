@@ -68,7 +68,7 @@ a:hover { text-underline-offset: 3px; }
 .home .top:is(.on-alerts, .on-goals, .on-inside, .on-now) .brand svg { fill: currentColor; }
 .film { position: absolute; inset: 0; height: 100svh; overflow: hidden; background: #22282c url(film-wide.webp) center / cover; }
 .film video { height: 100%; object-fit: cover; }
-/* 글자가 있는 동안만 어둡게 한다. 가장 밝은 장면에서도 제목 3:1, 나머지 글 4.5:1이 나오도록 쟀다. */
+/* 글자가 있는 동안만 어둡게 한다. 가장 밝은 장면에서도 제목과 금액은 3:1, 나머지 글은 4.5:1이 나오도록 쟀다. */
 .film::after { content: ""; position: absolute; inset: 0; opacity: var(--veil, 1); background: linear-gradient(to top, rgb(10 18 28 / .84), rgb(10 18 28 / .5) 42%, transparent 78%), linear-gradient(to right, rgb(10 18 28 / .58), transparent 58%), linear-gradient(to bottom, rgb(10 18 28 / .74), rgb(10 18 28 / .5) 9%, transparent 26%); }
 .stage { position: relative; }
 .opening { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 100svh; padding: 120px var(--gutter) clamp(28px, 5vh, 56px); color: #fff; }

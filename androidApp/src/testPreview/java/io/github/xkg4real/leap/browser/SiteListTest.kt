@@ -54,4 +54,25 @@ class SiteListTest {
         for (channel in BillingChannel.entries - BillingChannel.WEB + null) assertNull("$channel", list.site(offer(channel = channel)))
         for (other in listOf(offer("넷플릭스", "netflix"), offer("Copilot", null), offer("라프텔", null))) assertNull(other.name, list.site(other))
     }
+
+    /** 카드에 적은 사이트는 약관 목록에서 찾는다. 막거나 모르는 곳에서는 비서가 움직이지 않는다. */
+    @Test fun aTypedSiteIsUsedOnlyWhenItsTermsAllowIt() {
+        val list = SiteList(listOfSites("moon.co.kr", "both.com"), listOfSites("both.com", "stop.kr"))
+        fun typed(host: String, channel: BillingChannel = BillingChannel.WEB) = list.site(offer("달빛웹툰", null, channel).copy(site = host))
+        assertEquals("moon.co.kr" to "https://www.moon.co.kr/", typed("www.moon.co.kr")?.let { it.domain to it.start })
+        assertEquals("laftel.net", typed("www.laftel.net")?.domain)
+        for (host in listOf("both.com", "stop.kr", "unknown.com", "co.kr", "netflix.com")) assertNull(host, typed(host))
+        for (channel in BillingChannel.entries - BillingChannel.WEB) assertNull("$channel", typed("moon.co.kr", channel))
+    }
+
+    /** 앱에 든 목록이 조사 결과와 같은 형식인지. 이름은 앱에 담지 않으므로 이름난 몇 곳만 본다. */
+    @Test fun theShippedListsHoldTheSurvey() {
+        fun file(name: String) = java.io.File("src/preview/assets/$name").readBytes()
+        val (allowed, banned) = file("cancel_allowed.bin") to file("cancel_banned.bin")
+        assertTrue(allowed.size / 8 > 16_000 && banned.size / 8 > 24_000 && allowed.size % 8 == 0 && banned.size % 8 == 0)
+        val list = SiteList(allowed, banned)
+        for (host in listOf("netflix.com", "www.youtube.com", "tving.com", "watcha.com", "coupang.com", "naver.com", "spotify.com")) assertEquals(host, SiteRule.BANNED, list.rule(host))
+        for (host in listOf("chatgpt.com", "github.com", "laftel.net")) assertEquals(host, SiteRule.ALLOWED, list.rule(host))
+        assertEquals(SiteRule.UNKNOWN, list.rule("melon.com"))
+    }
 }

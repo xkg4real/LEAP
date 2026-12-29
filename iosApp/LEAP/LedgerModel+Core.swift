@@ -70,12 +70,6 @@ extension LedgerModel {
         })
     }
 
-    /// 해지 방법을 볼 수 있는 구독. 영문 이름 같은 다른 이름으로도 찾는다.
-    static func cancelServices(matching query: String) -> [CancelService] {
-        let found = Set(ExpenseInputKt.searchExpenseOptions(query: query).map(\.service))
-        return CancelService.all.filter { found.contains($0.id) }
-    }
-
     func expenseDraft(_ id: String) -> ExpenseDraft? {
         guard let item = ledger.expenses.first(where: { $0.id == id }) else { return nil }
         let next = ExpenseInput.companion.shownDate(item: item, today: today)?.int64Value

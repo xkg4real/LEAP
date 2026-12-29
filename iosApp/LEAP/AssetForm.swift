@@ -6,7 +6,7 @@ struct AssetSheet: View {
     @Environment(LedgerModel.self) private var model
 
     var body: some View {
-        if let draft = model.assetDraft(id) { AssetForm(draft) } else { MissingRecord() }
+        if let draft = model.assetDraft(id) { AssetForm(draft) } else { MissingRecord(title: "이 자산은 삭제됐어요", action: "돌아가기") }
     }
 }
 

@@ -98,7 +98,7 @@ private struct EraseButton: View {
     @State private var isAsking = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 12) {
             Button(title) { isAsking = true }
                 .buttonStyle(.dangerAction)
                 .disabled(work.isBusy)
@@ -108,7 +108,7 @@ private struct EraseButton: View {
                 } message: {
                     Text("지우면 되돌릴 수 없고 처음 상태로 돌아가요." + (advisesBackup ? " 남겨 둘 기록이 있다면 먼저 백업 파일을 만드세요." : ""))
                 }
-            FieldNote(problem: work.problem)
+            Problem(text: work.problem)
         }
     }
 
@@ -150,7 +150,7 @@ struct BackupSheet: View {
         } more: {
             if let again = draft.questions.first(where: \.isMissing) { retype(again) }
             Note("LEAP은 이 파일을 어디에도 보내지 않아요. iCloud Drive 같은 클라우드 위치를 고르면 잠긴 파일이 그 서비스에 올라가요.").padding(.top, 14)
-            FieldNote(problem: work.problem).padding(.top, 12)
+            Problem(text: work.problem).padding(.top, 12)
         }
         .fileMover(isPresented: $isMoving, file: file, onCompletion: finish, onCancellation: BackupFile.discard)
     }
@@ -167,7 +167,7 @@ struct BackupSheet: View {
     /// 비밀번호만 고치고 다시 적는 창을 닫으면 저장할 수 없다. 이 질문은 확인 화면에 줄이 없어 여기서 다시 연다.
     private func retype(_ item: StepItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            FieldNote(problem: item.problem, hint: item.hint)
+            AnswerNote(problem: item.problem, hint: item.hint)
             Button("비밀번호 한 번 더 적기") { trail = trail.going(to: item.key) }.buttonStyle(.textAction)
         }
         .padding(.top, 12)
@@ -218,7 +218,7 @@ struct RestoreSheet: View {
                 unlock(file)
             } else {
                 Note("LEAP에서 만든 .leapbackup 파일을 골라 주세요. 내용을 먼저 보여 드리고, 확인하기 전에는 아무것도 바꾸지 않아요.")
-                FieldNote(problem: work.problem)
+                Problem(text: work.problem)
                 actions {
                     Button(work.isBusy ? "여는 중이에요" : "백업 파일 고르기") { isPicking = true }.buttonStyle(.primary)
                 }
@@ -242,7 +242,7 @@ struct RestoreSheet: View {
         Note("백업을 만들 때 정한 비밀번호를 입력해 주세요.")
         SecretField(StepItem(key: "password", name: "비밀번호", prompt: "비밀번호"), text: $password, id: "restorePassword")
             .environment(\.asking, Asking(done: endTyping))
-        FieldNote(problem: work.problem)
+        Problem(text: work.problem)
         actions {
             Button(work.isBusy ? "여는 중이에요" : "백업 열기") {
                 endTyping()
@@ -261,11 +261,11 @@ struct RestoreSheet: View {
             Note(backup.summary.isEmpty ? "담긴 기록이 없어요." : backup.summary)
         }
         .padding(.bottom, 4)
-        FieldNote(problem: warning)
+        Problem(text: warning)
         if backup.hasDetected {
             Note("감지한 내역은 안드로이드에서만 볼 수 있어 되살리지 않아요. 백업 파일에는 그대로 있어요.")
         }
-        FieldNote(problem: work.problem)
+        Problem(text: work.problem)
         actions {
             Button("이 백업으로 되살리기") { if warning == nil { restore(backup) } else { isAsking = true } }
                 .buttonStyle(.primary)
@@ -329,7 +329,7 @@ struct UnreadableView: View {
                 PageTitle("기록을 열 수 없어요")
                 Note("파일을 그대로 보존했어요. 기기 잠금과 저장 공간을 확인한 뒤 다시 시도하세요.")
             }
-            FieldNote(problem: work.problem)
+            Problem(text: work.problem)
             VStack(spacing: 8) {
                 Button("다시 시도", action: retry).buttonStyle(.primary)
                 Button("백업에서 되살리기") { isRestoring = true }.buttonStyle(.secondary)
@@ -349,6 +349,13 @@ struct UnreadableView: View {
             guard model.phase != .unreadable else { throw CocoaError(.fileReadUnknown) }
         }
     }
+}
+
+/// 하지 못한 까닭과 되살리기 전의 주의. 못 한 까닭은 생길 때 `Work`가 소리로도 알린다.
+private struct Problem: View {
+    let text: String?
+
+    var body: some View { if let text { Note(text, Palette.danger) } }
 }
 
 /// 시간이 걸리는 일 하나와 그 결과. 하는 동안에는 다음 일을 받지 않는다.

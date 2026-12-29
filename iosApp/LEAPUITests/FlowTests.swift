@@ -474,8 +474,13 @@ final class FlowTests: XCTestCase {
     /// 예시를 둘러보고 돌아와도 내 기록은 그대로다.
     func testVisitingAnExample() {
         launch("-empty", "-screen", "scenarios")
+        expect("어떤 예시로 둘러볼까요?")
+        // 고르기 전에는 시작할 수 없다.
+        XCTAssertFalse(app.buttons["선택한 상황 체험하기"].firstMatch.isEnabled)
+        tap(row: "일반 사용")
+        shot("flow-scenario")
         tap("선택한 상황 체험하기")
-        app.alerts.buttons["다시 시작"].tap()
+        app.alerts.buttons["둘러보기"].tap()
         expect("이번 달 정기지출")
         select("내 정보")
         tap(row: "내 기록으로 돌아가기")
@@ -653,9 +658,10 @@ final class FlowTests: XCTestCase {
         tap("정기지출 추가")
         tap(row: "결제 문구 붙여 넣기")
         let write = app.buttons["이 내용으로 적기"].firstMatch
-        XCTAssertTrue(write.waitForExistence(timeout: 8))
-        XCTAssertFalse(write.isEnabled)
         let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "예: 넷플릭스")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        // 읽은 결제가 없으면 아래 단추도 없다.
+        XCTAssertFalse(write.exists)
         // 연도가 없는 날짜는 가까운 지난 날로 읽으므로 사흘 전으로 적는다.
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
@@ -714,7 +720,10 @@ final class FlowTests: XCTestCase {
         let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "예: 넷플릭스")).firstMatch
         type("넷플릭스 17,000원 승인취소", into: field, "결제 문구")
         expect("취소된 결제예요")
-        tap("완료")
+        // 자판에 닫는 키가 없으므로 화면을 밀어 내린다. 적는 칸을 밀면 커서가 잡힐 수 있어 그 위의 안내를 민다.
+        let note = element("단추가 흐리면").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        note.press(forDuration: 0.05, thenDragTo: note.withOffset(CGVector(dx: 0, dy: -150)))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8), "화면을 밀어도 자판이 내려가지 않아요")
         shot("flow-paste-problem")
         tap("직접 입력하기")
         // 새로 연 화면이면 '취소' 대신 뒤로 가기가 있다.

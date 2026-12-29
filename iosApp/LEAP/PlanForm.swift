@@ -11,7 +11,7 @@ struct PlanSheet: View {
         if let draft = model.planDraft(id, kind: kind) {
             PlanForm(draft, answered: kind == nil ? [] : ["kind"])
         } else {
-            MissingRecord()
+            MissingRecord(title: "일정이 변경됐어요", action: "돌아가기")
         }
     }
 }

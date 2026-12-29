@@ -8,9 +8,10 @@ struct ScenariosView: View {
     @State private var isAsking = false
 
     var body: some View {
-        let chosen = picked ?? model.scenario ?? LedgerModel.firstExample
+        // 내 기록을 쓰는 중에는 본 적 없는 예시를 고른 것처럼 두지 않는다.
+        let chosen = picked ?? model.scenario
         Page(isQuiet: true) {
-            PageTitle("체험 시나리오")
+            PageTitle("어떤 예시로 둘러볼까요?")
             if model.isExample {
                 Button("내 기록으로 돌아가기") {
                     Task {
@@ -26,15 +27,15 @@ struct ScenariosView: View {
                     RadioRow(title: example.title, note: example.note, isSelected: example.id == chosen) { picked = example.id }
                 }
             }
-            Button(chosen == model.scenario ? "처음부터 다시 체험하기" : "선택한 상황 체험하기") { isAsking = true }
+            Button(model.isExample && chosen == model.scenario ? "처음부터 다시 체험하기" : "선택한 상황 체험하기") { isAsking = true }
                 .buttonStyle(.primary)
-                .disabled(model.isSaving)
+                .disabled(chosen == nil || model.isSaving)
                 .padding(.top, 8)
         }
         .barTitle("체험 시나리오")
-        .alert("다시 시작할까요?", isPresented: $isAsking) {
-            Button("다시 시작") {
-                model.startExample(chosen)
+        .alert(model.isExample ? "다시 시작할까요?" : "예시로 둘러볼까요?", isPresented: $isAsking) {
+            Button(model.isExample ? "다시 시작" : "둘러보기") {
+                if let chosen { model.startExample(chosen) }
                 router.reset()
             }
             Button("취소", role: .cancel) {}

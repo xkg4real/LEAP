@@ -27,27 +27,20 @@ struct CancelSheet: View {
 }
 
 private struct ServicePicker: View {
-    @State private var query = ""
-
     var body: some View {
-        let services = LedgerModel.cancelServices(matching: query)
         Page(isQuiet: true) {
-            if query.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    PageTitle("어떤 구독을 해지하나요?")
-                    Note("서비스와 결제처에 맞는 해지 방법을 알려드려요.")
-                }
+            VStack(alignment: .leading, spacing: 8) {
+                PageTitle("어떤 구독을 해지하나요?")
+                Note("서비스와 결제처에 맞는 해지 방법을 알려드려요.")
             }
-            if services.isEmpty { Note("일치하는 항목이 없어요.") }
             VStack(spacing: 0) {
-                ForEach(services) { service in
+                ForEach(CancelService.all) { service in
                     NavigationLink { RoutePicker(service: service) } label: { LineItem(title: service.name, mark: service.mark) }
                         .buttonStyle(.press)
                 }
             }
         }
         .barTitle("해지 안내")
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "서비스 이름 검색")
     }
 }
 
@@ -192,7 +185,7 @@ private struct RouteLink: View {
             Button(title) { openURL(link) { hasFailed = !$0 } }
                 .buttonStyle(.secondary)
                 .accessibilityAddTraits(.isLink)
-            FieldNote(
+            AnswerNote(
                 problem: hasFailed ? "이 기기에서 링크를 열 수 없어요. 위 안내를 참고해 주세요." : nil,
                 hint: "실제 결제처 사이트에서 열려요 · \(link.host() ?? "")"
             )

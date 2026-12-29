@@ -11,7 +11,7 @@ struct MoreView: View {
             PageTitle("내 정보와 설정")
                 .padding(.horizontal, 14)
                 .padding(.vertical, 4)
-            Panel(top: 10) {
+            Panel(top: 8, bottom: 8) {
                 if model.isExample {
                     Button {
                         Task {
@@ -30,7 +30,7 @@ struct MoreView: View {
                 row("혜택", "예시로만 체험할 수 있어요", .gift, to: model.isExample ? .perks : .perksInfo)
                 row("활동 기록", nil, .history, to: .log)
             }
-            Panel {
+            Panel(bottom: 8) {
                 SectionTitle("설정").padding(.bottom, 6)
                 let isOn = reminders.isOn(model)
                 // 앱에서 켰어도 휴대폰에서 막혀 있으면 울리지 않는다.
@@ -47,7 +47,7 @@ struct MoreView: View {
                     RadioRow(title: mode.title, isSelected: mode == Theme.shared.mode) { Theme.shared.mode = mode }
                 }
             }
-            Panel {
+            Panel(bottom: 20) {
                 SectionTitle("앱 정보").padding(.bottom, 6)
                 row("오픈소스 라이선스", nil, nil, to: .licenses)
                 // 문의할 때 알려 줄 수 있어야 한다.
@@ -74,8 +74,8 @@ struct ActivityLog: View {
 
     var body: some View {
         Page(isQuiet: true) {
-            PageTitle("활동 기록")
-            if !model.isExample { Note("앱을 켠 뒤에 바꾼 내용만 보여 드려요. 앱을 닫으면 이 목록은 비워지고, 저장한 기록은 그대로 남아요.") }
+            PageTitle("앱을 켠 뒤에 한 일이에요")
+            if !model.isExample { Note("앱을 닫으면 이 목록은 비워지고, 저장한 기록은 그대로 남아요.") }
             if model.events.isEmpty {
                 Note(model.isExample
                     ? "아직 활동이 없어요. 해지 신청을 기록하거나 혜택 서류를 체크하면 여기에 표시돼요."
@@ -104,7 +104,7 @@ struct PrivacyView: View {
 
     var body: some View {
         Page(isQuiet: true) {
-            PageTitle("개인정보 보호").padding(.bottom, 12)
+            PageTitle("내 기록은 이렇게 지켜요").padding(.bottom, 12)
             VStack(alignment: .leading, spacing: 20) {
                 if model.isExample {
                     section("예시 데이터로 체험해요", "구독과 결제 내역은 모두 예시예요. 은행이나 카드 계정을 연결하지 않고 문자나 메신저도 읽지 않아요.")
@@ -114,7 +114,8 @@ struct PrivacyView: View {
                     Button("시나리오 선택하기") { router.open(.scenarios) }.buttonStyle(.secondary)
                 } else {
                     section("저장한 내역은 이 기기에서만 사용해요", "직접 입력한 정기지출과 입출금 일정, 자산, 목표와 해지 기록, 점검, 공간과 보관한 계획은 이 아이폰에만 저장해요. 휴대폰에 암호를 설정했다면 잠근 동안에는 기록 파일을 열 수 없어요. 계좌를 연결하거나 실제 결제를 조회하지 않아요.")
-                    section("다른 앱의 알림은 읽지 않아요", "결제 알림, 문자와 메일을 스스로 읽지 않아요. ‘결제 문구 붙여 넣기’에 넣은 글에서는 결제처와 금액, 날짜와 주기만 찾아 입력란을 채우고, 붙여 넣은 글은 저장하지 않아요. 클립보드는 붙여넣기 단추를 눌렀을 때만 읽어요.")
+                    section("다른 앱의 알림은 읽지 않아요", "결제 알림, 문자와 메일을 스스로 읽지 않아요.")
+                    section("붙여 넣은 결제 문구는 저장하지 않아요", "결제처와 금액, 날짜와 주기를 읽는 데만 쓰고, 확인해서 저장한 항목만 남겨요. 클립보드는 붙여 넣기 단추를 누를 때만 읽어요.")
                     section("AI 대화는 저장하지 않아요", "기기에서 질문의 주제를 이어서 해석해요. 직접 보관한 계산 요약과 기준일은 공간에서 지울 수 있어요. 문의 초안은 정해진 두 문안 중에서 선택해요. ‘문구 복사하기’로 복사한 초안은 이 아이폰의 클립보드에만 두고 10분 뒤에 지워요.")
                     VStack(alignment: .leading, spacing: 0) {
                         section("기록 삭제", "기록을 열어 하나씩 지우거나 한 번에 모두 지울 수 있어요. 앱을 삭제하면 직접 만든 백업 파일이 없는 한 되살릴 수 없어요.")
@@ -213,7 +214,7 @@ private struct PolicyRow: View {
         case .body(let text): styled(text).padding(.top, 12)
         case .item(let mark, let text):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(mark).textStyle(.note, Palette.muted)
+                Text(mark).textStyle(.label, Palette.muted, .regular)
                 styled(text)
             }
             .accessibilityElement(children: .combine)
@@ -231,9 +232,9 @@ private struct PolicyRow: View {
     private func styled(_ text: String, _ color: Color = Palette.ink) -> some View {
         PolicyBlock.parts(text).enumerated().reduce(Text(verbatim: "")) { whole, part in
             let next = Text(verbatim: part.element)
-            // `note`와 같은 크기의 굵은 글씨.
-            return Text("\(whole)\(part.offset.isMultiple(of: 2) ? next : next.font(.custom(Pretendard.bold.face, size: 14, relativeTo: .subheadline)))")
+            // `label`과 같은 크기의 굵은 글씨.
+            return Text("\(whole)\(part.offset.isMultiple(of: 2) ? next : next.font(.custom(Pretendard.bold.face, size: 15, relativeTo: .subheadline)))")
         }
-        .textStyle(.note, color)
+        .textStyle(.label, color, .regular)
     }
 }

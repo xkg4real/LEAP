@@ -124,8 +124,8 @@ struct GuideCard: View {
             title
             ForEach(step.tips, id: \.press) { tip in
                 // 한 문장으로 이어 읽히게 글 하나로 만든다. 누르는 곳으로 보이지 않게 이름도 파란색으로 쓰지 않는다.
-                Text("\(Text(verbatim: tip.press).font(.custom(Pretendard.bold.face, size: 14, relativeTo: .subheadline)))\(Text(verbatim: tip.result))")
-                    .textStyle(.note, Palette.ink)
+                Text("\(Text(verbatim: tip.press).font(.custom(Pretendard.bold.face, size: 15, relativeTo: .subheadline)))\(Text(verbatim: tip.result))")
+                    .textStyle(.label, Palette.ink, .regular)
             }
             if let note = step.note { Note(note) }
         }

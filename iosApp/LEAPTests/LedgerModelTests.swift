@@ -179,7 +179,5 @@ struct LedgerModelTests {
         #expect(netflix.routes.allSatisfy { $0.link?.scheme == "https" })
         // 결제처를 모르면 해지를 신청했다고 기록할 수 없다.
         #expect(netflix.routes.filter { !$0.canRecord }.map(\.id) == ["UNKNOWN"])
-        #expect(LedgerModel.cancelServices(matching: "넷플").map(\.id) == ["netflix"])
-        #expect(LedgerModel.cancelServices(matching: "없는 서비스").isEmpty)
     }
 }

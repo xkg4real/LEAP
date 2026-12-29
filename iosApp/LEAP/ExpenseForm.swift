@@ -9,7 +9,11 @@ struct ExpenseSheet: View {
 
     var body: some View {
         if let id {
-            if let draft = model.expenseDraft(id) { ExpenseForm(draft) } else { MissingRecord() }
+            if let draft = model.expenseDraft(id) {
+                ExpenseForm(draft)
+            } else {
+                MissingRecord(title: "등록된 지출을 찾을 수 없어요", action: "돌아가기")
+            }
         } else {
             ExpenseForm(fresh, answered: day == nil ? [] : ["day"]).expenseSteps()
         }

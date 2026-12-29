@@ -324,7 +324,7 @@ struct ReminderSettings: View {
     var body: some View {
         let isOn = reminders.isOn(model)
         Page(isQuiet: true) {
-            PageTitle("결제 알림")
+            PageTitle("결제일에 알려드릴까요?")
             VStack(alignment: .leading, spacing: 0) {
                 SwitchRow(
                     title: "결제일 알림",

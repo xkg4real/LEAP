@@ -286,15 +286,15 @@ struct BarActions: ToolbarContent {
         // 빈 항목을 남기면 종 옆에 빈 유리 단추가 보인다.
         if model.isExample {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { router.open(.scenarios) } label: { ExampleTag(text: "12.20 · 예시") }
+                Button { router.open(.scenarios) } label: { ExampleTag(text: "12.20 · 예시", opens: true) }
                     .accessibilityHint("체험 시나리오를 골라요")
             }
         } else if asks {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { router.open(.assistant) } label: {
                     HStack(spacing: 5) {
-                        Symbol(.chat, 18, Palette.blue)
-                        Text("AI에게 묻기").textStyle(.note, Palette.blue)
+                        Symbol(.chat, 19, Palette.blue)
+                        Text("AI에게 묻기").textStyle(.caption, Palette.blue)
                     }
                     .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 }
@@ -322,13 +322,17 @@ struct BarActions: ToolbarContent {
 
 private struct ExampleTag: View {
     let text: String
+    /// 누르면 다른 예시를 고를 수 있다.
+    var opens = false
 
     var body: some View {
-        Text(text)
-            .textStyle(.label, Palette.blue)
-            .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .lineLimit(1)
-            .fixedSize()
+        HStack(spacing: 3) {
+            Text(text).textStyle(.caption, Palette.muted)
+            if opens { Symbol(.down, 14, Palette.muted) }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .lineLimit(1)
+        .fixedSize()
     }
 }
 
@@ -559,7 +563,7 @@ struct SwitchRow: View {
     }
 }
 
-/// 여럿 가운데 하나만 고르는 줄.
+/// 여럿 가운데 하나만 고르는 줄. 고른 줄에만 체크를 두고, 나머지는 자리만 남겨 글의 줄바꿈이 달라지지 않게 한다.
 struct RadioRow: View {
     let title: String
     var note: String?
@@ -568,12 +572,9 @@ struct RadioRow: View {
 
     var body: some View {
         Button(action: select) {
-            HStack(spacing: 12) {
+            HStack(spacing: 16) {
                 ChoiceText(title: title, note: note)
-                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                    .font(.title2)
-                    .foregroundStyle(isSelected ? Palette.blue : Palette.muted)
-                    .accessibilityHidden(true)
+                CheckMark(isOn: true).opacity(isSelected ? 1 : 0)
             }
         }
         .buttonStyle(.press)
@@ -607,12 +608,12 @@ private struct ChoiceText: View {
     let note: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(title).textStyle(.item)
             if let note { Text(note).textStyle(.note, Palette.muted) }
         }
         .multilineTextAlignment(.leading)
-        .padding(.vertical, 10)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
     }
 }
@@ -640,57 +641,25 @@ private struct FocusScroll: ViewModifier {
 
 extension View {
     func scrollsIntoView(_ isFocused: Bool) -> some View { modifier(FocusScroll(isFocused: isFocused)) }
+
+    /// 화면 아래에 붙여 두는 주된 행동.
+    func bottomAction(@ViewBuilder _ action: () -> some View) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) { BottomBar(action: action) }
+    }
 }
 
-struct FieldNote: View {
-    var problem: String?
-    var hint: String?
+/// 아래에 붙인 단추의 자리. 단추가 없을 때도 있는 화면은 `bottomAction` 대신 이것을 조건 안에 두어 자리까지 비운다.
+struct BottomBar<Action: View>: View {
+    @ViewBuilder let action: Action
 
     var body: some View {
-        if let problem {
-            Label { Text(problem) } icon: { Image(systemName: "exclamationmark.circle.fill") }
-                .textStyle(.note, Palette.danger)
-        } else if let hint {
-            Text(hint).textStyle(.note, Palette.muted)
-        }
-    }
-}
-
-extension View {
-    /// 화면 아래에 붙여 두는 주된 행동. 자판이 올라오면 그 위에 자판을 닫는 단추와 함께 놓는다.
-    func bottomAction(@ViewBuilder _ action: () -> some View) -> some View {
-        modifier(BottomAction(action: action()))
-    }
-}
-
-private struct BottomAction<Action: View>: ViewModifier {
-    let action: Action
-
-    @State private var isTyping = false
-
-    func body(content: Content) -> some View {
-        content
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                HStack(spacing: 8) {
-                    // 숫자 자판에는 닫는 키가 없고, 입력란 아래의 안내를 가린다.
-                    if isTyping {
-                        Button("완료") {
-                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                        }
-                        .buttonStyle(.secondary)
-                        .frame(maxWidth: 110)
-                    }
-                    action
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 8)
-                .frame(maxWidth: 600)
-                .frame(maxWidth: .infinity)
-                .background { BottomFade() }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
+        action
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .frame(maxWidth: 600)
+            .frame(maxWidth: .infinity)
+            .background { BottomFade() }
     }
 }
 
@@ -790,15 +759,17 @@ struct EmptyPanel<Action: View>: View {
     }
 }
 
-/// 화면을 여는 사이에 지워진 기록.
+/// 화면을 여는 사이에 지워진 기록. 말을 넘기지 않으면 해지 기록에 쓰는 말이다.
 struct MissingRecord: View {
+    var title = "기록을 찾을 수 없어요"
+    var action = "이전 화면으로 돌아가기"
+
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Page(isQuiet: true) {
-            EmptyPanel(title: "기록을 찾을 수 없어요", note: "이미 지운 기록이에요.") {
-                Button("돌아가기") { dismiss() }.buttonStyle(.secondary)
-            }
+            PageTitle(title)
+            Button(action) { dismiss() }.buttonStyle(.secondary).padding(.top, 4)
         }
     }
 }

@@ -249,7 +249,8 @@ internal fun ReviewScreen(c: Concept) {
         }
         c.vm.save(after) {
             val takeBack = { if (after in c.vm.state.records) c.vm.save(record) }
-            if (outcome == Outcome.WAITING) c.feedback(message, takeBack) else c.done(message, takeBack)
+            // 또 결제된 것은 잘된 일이 아니므로 기록했어도 체크를 붙이지 않는다.
+            if (outcome == Outcome.NO_CHARGE || outcome == Outcome.RESOLVED) c.done(message, takeBack) else c.feedback(message, takeBack)
         }
     }
 

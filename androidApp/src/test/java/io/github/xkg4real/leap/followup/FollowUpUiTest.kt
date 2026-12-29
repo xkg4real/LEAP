@@ -499,14 +499,23 @@ class FollowUpUiTest {
         tap("건너뛰기")
         tap("기록 저장")
         await("명세서 확인 필요")
+        /** 알림에 잘됐다는 초록 체크가 붙었는지. */
+        fun told(message: String, check: Boolean) {
+            rule.onNode(hasText(message) and hasAnyAncestor(hasTestTag("toast"))).assertExists()
+            rule.onAllNodesWithTag("done-mark", useUnmergedTree = true).assertCountEquals(if (check) 1 else 0)
+        }
         tap("결제 내역이 있어요")
         await("문의 초안")
+        told("추가 결제를 기록했어요.", check = false)
         tap("문의가 해결됐어요")
         await("문의 해결")
+        told("문의를 해결했다고 기록했어요.", check = true)
         tap("확인 전으로 되돌리기")
         await("명세서 확인 필요")
+        told("확인 전으로 되돌렸어요.", check = false)
         tap("결제 내역이 없어요")
         await("확인 시점까지 청구 없음")
+        told("지금까지 청구가 없다고 기록했어요.", check = true)
         assertTrue(ledger().records.single().checkedAtMillis != null)
         tap("추가 결제가 있었어요")
         await("문의 초안")

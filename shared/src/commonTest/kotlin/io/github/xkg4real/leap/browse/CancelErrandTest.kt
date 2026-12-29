@@ -374,6 +374,22 @@ class CancelErrandTest {
         assertEquals(2, desk.asked.size)
     }
 
+    @Test fun aClockOnThePageDoesNotStopTheAgent() {
+        fun ticking(site: Site) = object : PageDriver by site {
+            var seconds = 180
+            override suspend fun look() = site.look().let { view -> PageView(view.url, view.title, view.items.map { it.copy(text = it.text.replace("SEC", "${seconds--}")) }, view.more, view.version) }
+        }
+        fun go(site: Site, desk: Desk, vararg steps: (Model) -> AgentStep) = now { CancelErrand(Model(*steps), ticking(site), desk, offer, home, today) { now }.run() }
+        val site = Site("cancel" to Screen("https://www.video.example/cancel", "HEADING 멤버십 해지", "TEXT SEC초 뒤에 닫혀요", "BUTTON 해지하기 > done", "TEXT 안내", tall = 3), "done" to done)
+        assertIs<BrowseEnd.Cancelled>(go(site, Desk(site), look, press("해지하기"), finish("cancelled", "해지가 완료되었어요")))
+        // 남은 시간만 달라진 화면은 같은 화면이다. 거듭 눌러도 그대로면 길을 잃은 것이다.
+        val stuck = Site("cancel" to Screen("https://www.video.example/cancel", "TEXT SEC초 뒤에 닫혀요", "BUTTON 더 보기"))
+        val desk = Desk(stuck)
+        go(stuck, desk, look, press("더 보기"))
+        assertEquals(HandOver.LOST, desk.handed.single().first)
+        assertEquals(2, stuck.pressed.size)
+    }
+
     @Test fun anEndlessPageIsNotReadForever() {
         val page = Site("feed" to Screen("https://www.video.example/feed", "HEADING 내 멤버십", "BUTTON 해지하기", "TEXT 추천 작품", tall = 2))
         var scrolls = 0
@@ -421,12 +437,14 @@ class CancelErrandTest {
     // ---- 속이는 화면 ----
 
     @Test fun eachSubscriptionInAListIsAskedByItsOwnName() {
-        val music = arrayOf("HEADING 달빛뮤직", "TEXT 매달 7,900원")
-        val video = arrayOf("HEADING 달빛영상", "TEXT 매달 13,500원", "BUTTON 이용권 해지 > two")
+        val music = arrayOf("HEADING 달빛뮤직", "TEXT 매달 7,900원", "TEXT 다음 결제일 2027년 2월 3일")
+        val video = arrayOf("HEADING 달빛영상", "TEXT 매달 13,500원", "TEXT 다음 결제일 2027년 1월 14일", "BUTTON 이용권 해지 > two")
         val site = Site("list" to Screen("https://www.video.example/list", "HEADING 이용 중인 멤버십", *music, "BUTTON 이용권 해지 > one", *video), "one" to Screen("https://www.video.example/list", "HEADING 이용 중인 멤버십", *music, "TEXT 처리하고 있어요", "BUTTON 새로 고침", *video), "two" to done)
         val desk = Desk(site, yes = { it.plan?.contains("뮤직") == true })
         assertEquals(BrowseEnd.Stopped("해지하지 않기로 했어요"), run(Model(look, press("이용권 해지"), press("이용권 해지")), site, desk))
-        assertEquals(listOf<String?>("달빛뮤직 매달 7,900원", "달빛영상 매달 13,500원"), desk.asked.map { it.plan })
+        assertEquals(listOf<String?>("달빛뮤직 매달 7,900원 다음 결제일 2027년 2월 3일", "달빛영상 매달 13,500원 다음 결제일 2027년 1월 14일"), desk.asked.map { it.plan })
+        // 다른 구독의 날짜를 섞어 보이지 않는다.
+        assertTrue("1월 14일" in desk.asked.last().ends.orEmpty(), "${desk.asked}")
         assertEquals(1, site.pressed.size)
     }
 

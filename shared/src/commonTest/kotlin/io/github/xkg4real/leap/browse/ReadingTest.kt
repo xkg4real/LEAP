@@ -106,9 +106,9 @@ class ReadingTest {
         assertEquals(listOf("DATA_LOSS"), kinds("프로필은 삭제되지 않지만 저장한 영상은 모두 삭제됩니다"))
         for ((kind, lines) in mapOf(
             "PENALTY" to "할인받은 금액 45,000원이 청구돼요|남은 약정 기간의 요금이 청구됩니다|A cancellation charge of \$20 applies|You'll be charged a \$20 fee",
-            "NO_REFUND" to "남은 금액은 환급되지 않아요|We don't offer refunds",
+            "NO_REFUND" to "이번 달 요금은 돌려드리지 않아요|낸 요금은 돌려받을 수 없어요|남은 금액은 환급되지 않아요|We don't offer refunds",
             "AT_ONCE" to "즉시 취소하고 다른 서비스로|남은 기간은 이용할 수 없어요|You will lose access today",
-            "DATA_LOSS" to "적립금이 사라져요|남은 쿠폰은 쓸 수 없게 돼요|기록은 30일 뒤 지워져요|Your projects will be removed|삭제한 뒤에는 복원할 수 없습니다|해지는 되돌릴 수 없습니다",
+            "DATA_LOSS" to "해지하면 보관함이 지워지고 다시 만들어야 해요|적립금이 사라져요|남은 쿠폰은 쓸 수 없게 돼요|기록은 30일 뒤 지워져요|Your projects will be removed|삭제한 뒤에는 복원할 수 없습니다|해지는 되돌릴 수 없습니다",
         )) for (line in lines.split("|")) assertEquals(listOf(kind), kinds(line), line)
         // 위약금을 여러 줄로 적어 자료 삭제를 밀어내지 못한다.
         val table = List(8) { "위약금 ${it + 1}0,000원" }

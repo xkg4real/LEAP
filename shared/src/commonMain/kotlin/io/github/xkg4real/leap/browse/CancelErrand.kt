@@ -122,7 +122,7 @@ class CancelErrand(
         private var moves = 0
         private var handed = 0
         private var talked = 0
-        private val pressed = mutableMapOf<List<String>, Int>()
+        private val pressed = mutableMapOf<List<Any>, Int>()
         /** 사용자가 마쳤다고 한 본인인증. 화면에 늘 떠 있는 사람 확인 표시 때문에 거듭 넘기지 않는다. */
         private val verified = mutableSetOf<String>()
         /** 지금까지 읽은 주의할 점. 내리거나 창을 닫아 보이지 않게 된 것도 누르기 전에 보여 준다. */
@@ -228,7 +228,7 @@ class CancelErrand(
             if (!item.role.pressed) return failed(call, "누를 수 있는 것이 아니에요. 단추, 링크, 체크, 선택지만 누를 수 있어요.")
             if (!item.enabled) return failed(call, "지금은 누를 수 없는 단추예요. 먼저 골라야 할 것이 있는지 보세요.")
             // 화면이 그대로인데 같은 단추를 거듭 고르면 길을 잃은 것이다.
-            val same = listOf(view.place, item.text) + view.items.map { it.text }
+            val same = listOf(view.place, item.text, still())
             pressed[same] = (pressed[same] ?: 0) + 1
             if (pressed[same] == MAX_SAME) {
                 pressed.remove(same)
@@ -311,15 +311,19 @@ class CancelErrand(
         /** 위약금이 단추 아래에 적혀 있기도 해서, 묻기 전에 끝까지 읽는다. 돌아온 화면에서 그 단추를 찾지 못하면 null이다. */
         private suspend fun readFor(item: PageItem): PageItem? {
             val before = view.items
+            val same = still()
             val at = before.indexOf(item)
-            if (looked.add(listOf(view.place, item.text, before.take(at).lastOrNull { it.told }?.text))) {
+            if (looked.add(listOf(view.place, item.text, same.take(at).lastOrNull { it.told }?.text))) {
                 desk.doing("누르기 전에 아래의 안내를 읽고 있어요")
                 val rows = (passed + listOf(before) + below()).flatMap { seen -> seen.indices.filter { seen[it].role.pressed && seen[it].text.letters() == item.text.letters() }.mapNotNull(seen::row) }
                 // 화면 끝에서 잘린 같은 줄은 하나로 본다.
                 if (rows.any { one -> rows.any { !it.endsWith(one) && !one.endsWith(it) } }) listed += item.text.letters()
             }
-            return view.items.takeIf { now -> now.map { it.copy(ref = 0) } == before.map { it.copy(ref = 0) } }?.get(at)
+            return view.items.getOrNull(at)?.takeIf { still() == same }
         }
+
+        /** 번호와 저절로 바뀌는 수를 뺀 화면. 남은 시간만 달라진 것은 같은 화면이다. */
+        private fun still() = view.items.map { item -> item.copy(ref = 0, text = item.text.filterNot { it.isDigit() }) }
 
         private fun screen(call: ToolCall, note: String? = null, failed: Boolean = false): ToolResult {
             val told = listOfNotNull(note, "사용자가 직접 하고 다시 맡겼어요.".takeIf { returned }, view.tell(veil, acts)).joinToString("\n")
@@ -380,11 +384,12 @@ class CancelErrand(
             // "즉시 해지"처럼 단추에 적힌 것도 주의할 점이다.
             notices += warnings(listOf(item.text)) - notices.keys
             val all = passed.flatten() + view.items
-            val here = (if (item.text.letters() in listed) all.row(all.lastIndexOf(item)) else null) ?: view.plan(view.items.indexOf(item)) ?: agreedPlan ?: plan
+            val row = if (item.text.letters() in listed) all.row(all.lastIndexOf(item)) else null
+            val here = row ?: view.plan(view.items.indexOf(item)) ?: agreedPlan ?: plan
             val known = agreed
             val other = agreedPlan?.let { old -> here != null && old.letters() !in here.letters() && here.letters() !in old.letters() } == true
             if (known != null && !other && known.containsAll(notices.keys)) return
-            if (!resting { desk.approve(Approval(offer.name, item.text.clean().clip(MAX_BUTTON), here?.clip(MAX_NOTE), ends(read.toList()), notices.shown())) }) stop("해지하지 않기로 했어요")
+            if (!resting { desk.approve(Approval(offer.name, item.text.clean().clip(MAX_BUTTON), here?.clip(MAX_NOTE), ends(row?.let(::listOf) ?: read.toList()), notices.shown())) }) stop("해지하지 않기로 했어요")
             agreed = known.orEmpty() + notices.keys
             agreedPlan = here ?: agreedPlan
         }

@@ -142,9 +142,9 @@ private enum class Risk { PENALTY, NO_REFUND, AT_ONCE, DATA_LOSS }
 
 private val penalty = Regex("위약금|해지수수료|해지비용|조기해지금|(?:중도|조기)해지(?:수수료|금)|수수료[가를]?(?:발생|부과|청구)|반환금|할인(?:받은)?금액.{0,16}(?:청구|반환|돌려)|(?:남은|잔여)[가-힣]{0,8}(?:요금|이용료)[가-힣0-9]{0,12}(?:청구|결제|부과)|cancellation(?:fee|charge)|termination(?:fee|charge)|chargeda[0-9]+fee|penalty")
 private val noPenalty = Regex("(?:위약금|수수료|비용)[은이도을]?(?:없|0원|면제|발생하지않|부과되지않|부과하지않|청구되지않|내지않아도)|(?:no|without|zero)(?:a|any)?(?:early)?(?:cancellationfee|terminationfee|penalty)")
-private val noRefund = Regex("환[불급](?:[이은을도]|금은|금이)?(?:되지않|안(?!내)|불가|어렵|받을수없|받으실수없|해드리지않|하지않|제공되지않|대상이아|없)|nonrefundable|norefund|notrefundable|not(?:be|receive|get|eligiblefor)?(?:a|any)?refund|refundsarenot|dont(?:offer|give|provide|issue)[a-z]{0,8}refund|wontbe?(?:get|receive)?(?:a|any)?refund")
+private val noRefund = Regex("환[불급](?:[이은을도]|금은|금이)?(?:되지않|안(?!내)|불가|어렵|받을수없|받으실수없|해드리지않|하지않|제공되지않|대상이아|없)|돌려(?:드리지않|주지않|받지못|받을수없|받으실수없)|nonrefundable|norefund|notrefundable|not(?:be|receive|get|eligiblefor)?(?:a|any)?refund|refundsarenot|dont(?:offer|give|provide|issue)[a-z]{0,8}refund|wontbe?(?:get|receive)?(?:a|any)?refund")
 private val atOnce = Regex("(?:즉시|바로|곧바로)[가-힣]{0,12}(?:해지|취소|종료|중단|만료|정지|끝나|사라|이용(?:이|할수|하실수)?(?:없|불가)|볼수없)|남은(?:이용)?기간[가-힣]{0,6}(?:이용할수없|사라|소멸)|immediately|rightaway|instantly|effectivetoday|loseaccesstoday")
-private val dataLoss = Regex("(?:삭제|소멸|초기화|파기)(?:[됩되돼될]|예정|하|처리)|복[구원](?:할수없|되지않|불가|하실수없)|되돌릴수없|지워[져집진]|(?:포인트|적립금|쿠폰|마일리지)[가-힣]{0,8}(?:사라|없어|쓸수없)|(?:자료|데이터|기록|파일|사진|목록|작품|책|보관함[가-힣]{0,8}|저장한[가-힣]{0,8})[이가은는도을를에]?[가-힣]{0,8}(?:사라|잃|삭제)|" +
+private val dataLoss = Regex("(?:삭제|소멸|초기화|파기)(?:[됩되돼될]|예정|하|처리)|복[구원](?:할수없|되지않|불가|하실수없)|되돌릴수없|지워[지져집진]|(?:포인트|적립금|쿠폰|마일리지)[가-힣]{0,8}(?:사라|없어|쓸수없)|(?:자료|데이터|기록|파일|사진|목록|작품|책|보관함[가-힣]{0,8}|저장한[가-힣]{0,8})[이가은는도을를에]?[가-힣]{0,8}(?:사라|잃|삭제)|" +
     "be(?:deleted|removed)|permanently|erased|forfeit|lose(?:all)?(?:your|the)?[a-z]{0,20}(?:data|files|photos|history|library|content|projects|work|storage)|cannotberecovered|cantberecovered")
 private val noLoss = Regex("(?:삭제|소멸|초기화)되지않|not(?:be)?(?:deleted|erased)|wontbedeleted")
 

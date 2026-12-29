@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -488,5 +489,25 @@ class StillPageTest {
         inPlace("내 정보") { rule.onNode(bottomTab("내 정보")).performClick() }
         inPlace("상세") { rule.onNode(hasText("활동 기록") and hasClickAction()).performClick() }
         inPlace("뒤로") { rule.onNodeWithContentDescription("뒤로").performClick() }
+    }
+
+    /** 고른 날과 넘긴 달이 바로 끝 모습이다. */
+    @Test fun theCalendarDoesNotMove() {
+        val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
+        rule.waitUntil(6_000) { !model.loading }
+        rule.runOnUiThread { model.reset(Scenario.DISCOVERY) }
+        rule.tapTab("오늘")
+        rule.mainClock.autoAdvance = false
+        // 누른 자국이 남지 않게 화면 읽기의 누르기로 바꾼다.
+        fun press(label: String) {
+            rule.onNode(hasContentDescription(label) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+            rule.waitForIdle()
+        }
+        inPlace("고른 날") { press("12월 25일, 결제 1건, 9,000원") }
+        inPlace("다음 달") { press("다음 달 보기") }
+        inPlace("이전 달") { press("이전 달 보기") }
+        inPlace("다시 고른 날") { press("12월 25일, 결제 1건, 9,000원") }
+        inPlace("오늘로") { press("오늘로 돌아가기") }
+        rule.onNode(hasContentDescription("오늘 12월 20일, 일정 없음")).assertIsSelected()
     }
 }

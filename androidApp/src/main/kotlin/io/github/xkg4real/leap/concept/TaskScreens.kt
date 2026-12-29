@@ -64,11 +64,13 @@ internal fun Tasks(c: Concept) {
         Panel {
             Section("지난 점검")
             Gap(4)
-            for ((day, task) in if (expanded) history else history.take(5)) {
-                LineItem(task.title, "${date(day, c.state.today)} · 검토 완료", icon = "check") {
+            @Composable fun rows(done: List<Pair<Long, CheckTask>>) {
+                for ((day, task) in done) LineItem(task.title, "${date(day, c.state.today)} · 검토 완료", icon = "check") {
                     c.open(Page.TASK_FORM, task.id)
                 }
             }
+            rows(history.take(5))
+            Unfold(expanded) { rows(history.drop(5)) }
             if (history.size > 5) TextAction(if (expanded) "접기" else "전체 ${history.size}건 보기", flush = true) { expanded = !expanded }
         }
     }

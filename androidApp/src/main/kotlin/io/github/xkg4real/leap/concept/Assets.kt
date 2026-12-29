@@ -55,7 +55,7 @@ internal fun Assets(c: Concept) {
     Panel {
         Note(if (owed > 0) "순자산" else "자산 합계")
         Gap(4)
-        HeroAmount(owned - owed)
+        HeroAmount(owned - owed, state.book)
         val change = items.change(month)
         if (change != null) {
             Gap(4)

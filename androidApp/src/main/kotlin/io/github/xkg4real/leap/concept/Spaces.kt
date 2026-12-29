@@ -1,7 +1,6 @@
 package io.github.xkg4real.leap.concept
 
 import android.content.Context
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,7 +35,7 @@ internal fun Spaces(c: Concept) {
     var editing by rememberSaveable { mutableStateOf(false) }
     val layout = remember(settings) { SpaceLayout.decode(settings) }
     PageTitle("나의 공간", if (editing) "완료" else "편집") { editing = !editing }
-    if (editing) {
+    Swap(editing) { arranging -> if (arranging) {
         EditSpaces(layout) { updated ->
             if (updated == layout) c.feedback("공간을 하나 이상 표시해 주세요.")
             else {
@@ -79,7 +78,7 @@ internal fun Spaces(c: Concept) {
         }
         Gap(12)
         CustomSpaces(c)
-    }
+    } }
     Gap(18)
 }
 
@@ -108,13 +107,11 @@ private fun EditSpaces(layout: SpaceLayout, change: (SpaceLayout) -> Unit) {
 
 /** 외화는 아래 줄에 둔다. 한 줄에 이으면 좁은 카드에서 통화와 금액이 따로 떨어진다. */
 @Composable
-private fun SpaceAmount(value: String, style: TextStyle) {
-    AnimatedContent(value, label = "공간 금액") { amount ->
-        val parts = amount.split(" + ", limit = 2)
-        Text(buildAnnotatedString {
-            append(parts[0])
-            if (parts.size > 1) withStyle(SpanStyle(fontSize = style.fontSize * .8f)) { append("\n+ ${parts[1]}") }
-        }, color = ink, style = style)
+private fun SpaceAmount(value: String, of: Any, style: TextStyle) = Rolling(value, of, style) { amount ->
+    val parts = amount.split(" + ", limit = 2)
+    buildAnnotatedString {
+        append(parts[0])
+        if (parts.size > 1) withStyle(SpanStyle(fontSize = style.fontSize * .8f)) { append("\n+ ${parts[1]}") }
     }
 }
 
@@ -128,7 +125,7 @@ private fun SpaceCard(state: ConceptUiState, space: Space, pinned: Boolean) {
     }
     Gap(14)
     val (value, hint) = space.metric(state)
-    SpaceAmount(value, MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold))
+    SpaceAmount(value, space to state.book, MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold))
     Gap(2)
     // 반쪽 너비 카드의 한 줄은 열다섯 자 남짓이다. 더 길면 가운뎃점이 줄 끝에 남지 않게 그 자리에서 줄을 바꾼다.
     Note((if (pinned) listOf("고정", hint) else listOf(hint)).joinToString(" · ").let { text ->
@@ -157,7 +154,7 @@ internal fun SpaceDetail(c: Concept) {
             Section(space.title)
         }
         Gap(14)
-        SpaceAmount(value, MaterialTheme.typography.headlineMedium)
+        SpaceAmount(value, state.book, MaterialTheme.typography.headlineMedium)
         Gap(2)
         Note(hint)
         Gap(10)

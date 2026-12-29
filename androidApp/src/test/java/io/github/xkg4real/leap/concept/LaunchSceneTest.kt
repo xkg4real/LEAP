@@ -67,7 +67,7 @@ class LaunchSceneTest {
         assertEquals("한 번도 연 적이 없다", Opening.FULL, choose(last = -1))
         assertEquals("휴대폰의 날짜를 앞으로 돌렸다", Opening.FULL, choose(last = 101))
         assertEquals(Opening.SHORT, choose(last = 100))
-        assertTrue(Opening.FULL.millis <= 1_100 && Opening.SHORT.millis <= 500)
+        assertTrue("조금 길어졌지만 매번 기다리게 하지는 않는다", Opening.FULL.millis in 1_400..1_600 && Opening.SHORT.millis in 600..700)
     }
 
     @Test fun nothingPlaysWhenThePersonIsInTheMiddleOfSomethingOrAskedForStillness() {
@@ -193,7 +193,9 @@ class LaunchSceneTest {
         frame(1_496)
         assertEquals(416, launch.millis)
         assertFalse(launch.parted)
-        frame(1_696)
+        frame(1_976)
+        assertFalse(launch.parted)
+        frame(1_992)
         assertTrue(launch.parted)
         frame(5_000)
         assertTrue(launch.over)
@@ -248,7 +250,7 @@ class LaunchSceneTest {
                 LaunchScene(launch)
             }
         }
-        while (launch.millis < 720) rule.mainClock.advanceTimeByFrame()
+        while (launch.millis < 1_080) rule.mainClock.advanceTimeByFrame()
         assertFalse(launch.over)
         val home = rule.onNodeWithTag("home")
         home.performTouchInput { down(Offset(width * x, centerY)) }

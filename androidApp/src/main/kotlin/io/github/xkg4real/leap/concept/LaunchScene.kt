@@ -23,9 +23,12 @@ import androidx.core.content.edit
 import io.github.xkg4real.leap.assistant.ui.still
 
 /** 앱을 여는 장면. 하루에 처음 열 때만 전부 보이고, 같은 날 다시 열면 막대가 뛰어올라 갈라지기만 한다. */
-internal enum class Opening(val millis: Int, val parting: Int) {
-    // 전체 길이와, 띠가 갈라지기 시작해 뒤의 화면이 보이는 때.
+internal enum class Opening(internal val end: Int, internal val opens: Int) {
+    // 시간표의 끝과, 띠가 갈라지기 시작해 뒤의 화면이 보이는 때. 실제로는 PACE만큼 천천히 흐른다.
     FULL(1_050, 600), SHORT(450, 170);
+
+    val millis = (end * PACE).toInt()
+    val parting = (opens * PACE).toInt()
 
     companion object {
         /** [fresh]는 돌리거나 되살린 화면이 아니라 새로 켠 것이다. [urgent]는 알림을 눌러 연 것이다. */
@@ -126,6 +129,8 @@ internal fun LaunchScene(launch: Launch) {
     }
 }
 
+/** 장면의 모든 움직임을 같은 비율로 늘린다. 1.0은 0.11.0의 빠르기다. */
+private const val PACE = 1.5f
 private const val LEAN = 17 / 36f
 /** 로고의 한 칸이 288dp로 그려졌을 때의 dp. */
 private const val UNIT = 288 / 108f
@@ -160,7 +165,7 @@ internal class Bands(width: Float, height: Float, private val put: (Color, Float
     private fun part(from: Int, to: Int, easing: Easing) = easing.transform(((now - from) / (to - from)).coerceIn(0f, 1f))
 
     fun draw(opening: Opening, millis: Int) {
-        now = millis.toFloat()
+        now = millis / PACE
         if (opening == Opening.FULL) full() else short()
     }
 
@@ -204,7 +209,7 @@ internal class Bands(width: Float, height: Float, private val put: (Color, Float
         val yellow = streak(-.07f * reach, 9f, 250..440, edge[2] - 1, edge[3] + 1, 3)
         // 흰 띠는 갈라지기 전에 연두로 바뀐다. 어두운 화면에서 번쩍이지 않는다.
         val pale = lerp(Color.White, mintBand, part(400, 540, turn))
-        if (now < Opening.FULL.parting) {
+        if (now < Opening.FULL.opens) {
             put(brandGreen, -9_999f, 9_999f, -far, far, 0f)
             stay(blueBand, blue); stay(pinkBand, pink)
             stay(pale, a); stay(pale, b)
@@ -224,7 +229,7 @@ internal class Bands(width: Float, height: Float, private val put: (Color, Float
 
     /** 왼쪽은 기울기를 따라 아래로, 오른쪽은 위로 물러난다. */
     private fun leave(color: Color, bar: Bar, order: Int, side: Int) {
-        val gone = part(Opening.FULL.parting + order * 9, Opening.FULL.millis - (3 - order) * 9, open)
+        val gone = part(Opening.FULL.opens + order * 9, Opening.FULL.end - (3 - order) * 9, open)
         val aside = side * reach * .62f * gone
         val along = reach * (1.06f - .11f * order) * gone
         put(color, bar.left + aside, bar.right + aside, if (side < 0) -far + along else -far, if (side < 0) far else far - along, 0f)
@@ -234,11 +239,11 @@ internal class Bands(width: Float, height: Float, private val put: (Color, Float
     private fun short() {
         val a = leap(-9.5f * UNIT, 10 * UNIT, 0, 16f, 50..190, 75..205)
         val b = leap(7.5f * UNIT, 10 * UNIT, 0, 16f, 64..204, 89..219)
-        val gone = part(Opening.SHORT.parting, Opening.SHORT.millis, open)
+        val gone = part(Opening.SHORT.opens, Opening.SHORT.end, open)
         val aside = reach * .62f * gone
         val along = reach * gone
         val middle = -1f * UNIT
-        val pale = lerp(Color.White, mintBand, part(Opening.SHORT.parting, 260, turn))
+        val pale = lerp(Color.White, mintBand, part(Opening.SHORT.opens, 260, turn))
         put(brandGreen, -9_999f, middle + 1 - aside, -far + along, far, 0f)
         put(brandGreen, middle - 1 + aside, 9_999f, -far, far - along, 0f)
         put(pale, a.left - aside, a.right - aside, a.top + along * 1.06f, a.bottom, 0f)

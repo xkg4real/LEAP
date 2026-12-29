@@ -29,7 +29,7 @@ class CancelTalkTest {
         SampleCharge("h", "한빛헬스장", 55_000, 7, false, 55_000, service = CUSTOM_SERVICE, next = day(1, 7)),
         SampleCharge("m", "통신비", 55_000, 25, true, 55_000, service = "mobile", next = day(1, 25)),
     )
-    private fun engine(records: List<FollowUp> = emptyList(), access: DetectionAccess = DetectionAccess.READY) =
+    private fun engine(records: List<FollowUp> = emptyList(), access: DetectionAccess = DetectionAccess.READY, charges: List<SampleCharge> = this.charges) =
         Assistant(records, now.toEpochDay(), charges, demo = false, access = access)
     private val engine = engine()
     private fun ask(said: String, before: Topic? = null) = engine.respond(said, before)
@@ -42,7 +42,7 @@ class CancelTalkTest {
             "멜론 좀 끊어주라" to "멜론", "티빙 구독취소 부탁" to "티빙", "쿠팡와우 탈퇴시켜줘" to "쿠팡 와우", "쿠팡 해지해 줘" to "쿠팡 와우", "네이버 멤버십 해지해 줘" to "네이버플러스 멤버십",
             "웨이브 이제 안 볼 거니까 네가 알아서 해지 좀 시켜" to "웨이브", "바빠서 그런데 네가 대신 디즈니플러스 해지 좀 해줄 수 있어?" to "디즈니+",
             "넷플릭스 말고 티빙 해지해 줘" to "티빙", "한빛헬스장 해지해 줘" to "한빛헬스장", "노션 해지해 줘" to "Notion", "스픽 그만 쓸래" to "스픽", "애플 티비 해지할래" to "Apple TV",
-            "게임패스 해지해 줘" to "게임패스", "오늘의집 해지해 줘" to "오늘의집",
+            "게임패스 해지해 줘" to "게임패스", "오늘의집 해지해 줘" to "오늘의집", "넷플릭스 해지하기" to "넷플릭스", "넷플릭스 해지해 달라고 했잖아" to "넷플릭스",
         )) {
             val answer = ask(said)
             assertEquals(name, answer.reply.cancel?.name, said)
@@ -63,6 +63,7 @@ class CancelTalkTest {
             val reply = ask("$paid 유튜브 프리미엄 어떻게 해지해?").reply
             assertEquals(channel, ask(reply.choices.single()).reply.cancel?.channel, paid)
         }
+        for (said in listOf("유튜브 가족 요금제 어떻게 해지해?", "노션 요금제 어떻게 해지해?")) assertNull(ask(ask(said).reply.choices.last()).reply.cancel?.channel, said)
         val own = ask("한빛헬스장 해지 방법 알려줘").reply
         assertEquals("한빛헬스장", ask(own.choices.single()).reply.cancel?.name)
         // 앱이 모르는 이름도 카드로 갈 수 있을 때만 그 말을 둔다.
@@ -74,7 +75,8 @@ class CancelTalkTest {
     /** 이미 했다는 말, 그만두지 않겠다는 말, 결제를 물리는 말, 구독이 아닌 것에는 카드가 나오지 않는다. */
     @Test fun otherWordsNeverBecomeACard() {
         for (said in listOf("넷플릭스 해지했어", "넷플릭스 어제 끊었어", "티빙 해지 신청했어", "노션 해지했어", "넷플릭스 해지했나?", "내 해지 기록 보여줘", "해지했는데 또 결제됐어",
-            "넷플릭스 해지하지 마", "넷플릭스 해지 안 할래", "친구가 넷플릭스 해지하고 싶대", "넷플릭스 해지하면 얼마 아껴?", "넷플릭스 언제 해지해야 해?",
+            "넷플릭스 해지하지 마", "넷플릭스 해지 안 할래", "넷플릭스 해지하고 싶지 않아", "넷플릭스 끊고 싶지는 않아", "넷플릭스 해지하고 싶진 않아", "넷플릭스 해지 취소해 줘",
+            "넷플릭스 해지해 달라고 전화했어", "넷플릭스 해지해 달라고 했는데 아직도 결제돼", "하나생명 해지해 줘", "실비 해지해 줘", "알림 해지해 줘", "친구가 넷플릭스 해지하고 싶대", "넷플릭스 해지하면 얼마 아껴?", "넷플릭스 언제 해지해야 해?",
             "어제 쿠팡 결제 취소됐어", "쿠팡 결제 취소해 줘", "주문 취소해 줘", "예약 취소하고 싶어", "넷플릭스 환불해 줘", "방금 기록 취소해 줘",
             "담배 끊고 싶어", "한빛헬스장 3개월 끊을래", "적금 해지해 줘", "신용카드 해지해 줘", "암보험 해지해 주세요", "통신비 해지해 줘", "회원 탈퇴할래", "취소", "알림 꺼줘")) assertNull(ask(said).reply.cancel, said)
         val done = ask("넷플릭스 해지했어").reply
@@ -94,6 +96,19 @@ class CancelTalkTest {
         assertEquals("한빛헬스장", ask("제일 비싼 구독 해지해줘").reply.cancel?.name)
         val both = ask("넷플릭스랑 한빛헬스장 해지해 줘").reply
         assertEquals(listOf("넷플릭스", "한빛헬스장"), both.choices.map { ask(it).reply.cancel?.name })
+        // 카탈로그에 없는 곳을 함께 말해도 하나를 빠뜨리지 않는다.
+        for ((said, names) in listOf("노션이랑 피그마 해지해 줘" to setOf("Notion", "Figma"), "멜론하고 지니 해지해 줘" to setOf("멜론", "지니뮤직"), "노션, 넷플릭스 해지해 줘" to setOf("넷플릭스", "Notion"),
+            "디즈니랑 티빙 그만 볼래" to setOf("디즈니+", "티빙")))
+            assertEquals(names, ask(said).reply.choices.map { ask(it).reply.cancel?.name }.toSet(), said)
+        assertEquals("넷플릭스", ask("T 우주에서 넷플릭스 해지해 줘").reply.cancel?.name, "파는 곳은 해지할 곳이 아니다")
+    }
+
+    @Test fun aRegisteredItemIsFoundByItsOtherNameAndInsuranceIsNotASubscription() {
+        fun own(id: String, name: String, fixed: Boolean = false) = SampleCharge(id, name, 9_900, 9, fixed, 9_900, service = CUSTOM_SERVICE, next = day(1, 9))
+        val mine = engine(charges = listOf(own("no", "노션"), own("in", "암보험", fixed = true), own("app", "주식정보앱")))
+        for (said in listOf("노션 해지해 줘", "Notion 해지해 줘")) mine.respond(said, null).reply.cancel.let { assertEquals("노션" to "no", it?.name to it?.chargeId, said) }
+        for (said in listOf("암보험 해지해 줘", "운전자보험 해지해 줘")) mine.respond(said, null).reply.let { assertEquals("그건 여기서 해지하지 않아요" to null, it.title to it.cancel, said) }
+        assertEquals("app", mine.respond("주식정보앱 해지해 줘", null).reply.cancel?.chargeId)
     }
 
     /** 해지는 되돌리기 어려워 "응"으로는 시작하지 않는다. */
@@ -109,6 +124,31 @@ class CancelTalkTest {
         assertTrue(ask("되돌려줘", card).let { it.act == null && "되돌리기" in it.reply.detail }, "카드의 기록은 카드에서만 되돌린다")
         assertEquals("티빙", ask("티빙도 해지해 줘", card).reply.cancel?.name)
         for (said in listOf("해지했어", "다 했어")) assertTrue(ask(said, card).reply.cards.single().entry is Entry.Stop, said)
+        // 카드에서 말한 결제처를 잊으면 기록을 저장할 수 없다.
+        assertEquals(BillingChannel.APPLE, (ask("해지했어", ask("애플", card).topic).reply.cards.single().entry as Entry.Stop).channel)
+        assertEquals("게임패스 결제가 멈췄는지 확인해 보세요", ask("해지했어", ask("게임패스 해지해 줘").topic).reply.title)
+    }
+
+    /** 카드가 어디까지 갔는지는 대화가 모른다. 이미 기록했거나 마쳤는지 묻고 있을 때도 맞는 말만 한다. */
+    @Test fun answersToTheCardAreTrueWhateverTheCardShows() {
+        val card = ask("넷플릭스 해지해 줘").topic
+        for (said in listOf("응", "아니", "됐어", "아직이야", "아직 못 했어", "안 했어", "해지 취소할래")) {
+            val reply = ask(said, card).reply
+            assertTrue("해지하지 않았" !in reply.detail && "‘해지하기’" !in reply.detail && "카드" in reply.detail, "$said: ${reply.detail}")
+        }
+    }
+
+    /** 결제처가 아닌 말에 든 "카드"나 "웹"으로 결제처를 바꾸지 않는다. */
+    @Test fun onlyAnAnswerChangesTheBiller() {
+        val card = ask("넷플릭스 해지해 줘").topic
+        for (said in listOf("내 카드 내역 보여줘", "카드값 정리해 줘", "카드로 커피 5000원 썼어", "웹툰 구독 월 5000원 추가해 줘", "요금제 비교해 줘", "애플 뮤직 월 8900원 추가해 줘"))
+            assertNull(ask(said, card).reply.cancel, said)
+        assertTrue(ask("웹툰 구독 월 5000원 추가해 줘", card).let { it.reply.cards.isNotEmpty() || it.topic is Topic.Talk })
+        assertNull(ask("유튜브 프리미엄 가족 요금제 해지해 줘").reply.cancel?.channel, "요금제는 통신 요금만 가리키지 않는다")
+        assertNull(ask("어디서 해지하는지 모르겠어", card).reply.cancel)
+        for ((said, channel) in listOf("구글로 결제하고 있어" to BillingChannel.GOOGLE_PLAY, "앱스토어로 구독했어요" to BillingChannel.APPLE, "아이폰에서 가입했어" to BillingChannel.APPLE,
+            "카드로 직접 결제했어" to BillingChannel.WEB, "홈페이지에서 결제한 거야" to BillingChannel.WEB, "KT 결합으로 가입했어" to BillingChannel.PARTNER, "통신사 요금제에 포함돼 있어" to BillingChannel.PARTNER,
+            "잘 모르겠어" to BillingChannel.UNKNOWN, "어디서 결제했는지 기억 안 나" to BillingChannel.UNKNOWN)) assertEquals(channel, ask(said, card).reply.cancel?.channel, said)
     }
 
     @Test fun anExistingRecordIsShownInsteadOfAskingAgain() {

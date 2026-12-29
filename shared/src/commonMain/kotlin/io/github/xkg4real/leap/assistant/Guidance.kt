@@ -7,6 +7,8 @@ import io.github.xkg4real.leap.cancel.cancelServicesIn
 import io.github.xkg4real.leap.cancel.cancelTalk
 import io.github.xkg4real.leap.cancel.endedReply
 import io.github.xkg4real.leap.cancel.finished
+import io.github.xkg4real.leap.cancel.outsideRecords
+import io.github.xkg4real.leap.cancel.paidIn
 import io.github.xkg4real.leap.cancel.whichToCancel
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.BillingChannel
@@ -44,7 +46,7 @@ internal fun Assistant.cancelReply(asked: String, previous: Topic?): Conversatio
     // "회사 거만 끊으면?"은 방법이 아니라 얼마나 줄어드는지 묻는 말이다.
     if (Regex(STOP_IF).containsMatchIn(text) && (focus(previous)?.about is About.Charges || subject(plainly(asked), null)?.firstOrNull() is About.Charges)) return null
     val found = cancelServicesIn(asked)
-    val channel = channelIn(text)
+    val channel = paidIn(text)
     if (found.size > 1) return ConversationReply(Reply("한 곳씩 알려드릴게요", "해지하는 곳이 서비스마다 달라요. 먼저 볼 서비스를 골라 주세요.",
         choices = found.take(3).map { id -> "${subscriptionServices.first { it.id == id }.name} 해지 방법 알려줘" }), null)
     // "그거 해지해 줘"는 바로 앞에서 물은 서비스를 가리킨다. 다른 이름이 섞이면 잇지 않는다.
@@ -54,10 +56,8 @@ internal fun Assistant.cancelReply(asked: String, previous: Topic?): Conversatio
     if (names.mentioned(IntentModel.compactQuery(text)).names.isNotEmpty() || fixedBills.keys.any { it in text } || "고정비" in text) return null
     cancelPlaceIn(asked)?.let { (place, rest) ->
         place.endedReply(now, registered = null)?.let { return ConversationReply(it, null) }
-        // 해지 기록은 카탈로그의 구독만 담는다.
-        if (finished.containsMatchIn(text)) return ConversationReply(Reply("${place.name} 결제가 멈췄는지 확인해 보세요",
-            "다음 결제일이 지나면 카드 명세서에서 또 나갔는지 보세요. 또 나갔으면 결제처에 문의해야 해요."), null)
-        val paid = channelIn(rest)
+        if (finished.containsMatchIn(text)) return ConversationReply(outsideRecords(place.name), null)
+        val paid = paidIn(rest)
         return ConversationReply(Reply("${place.name} 해지 방법", (if (paid == BillingChannel.GOOGLE_PLAY || paid == BillingChannel.APPLE) "${paid.paid} 기준이에요.\n" + steps(storeRoute(paid, place.name).steps)
             else steps(place.steps)) + "\n" + direct(text) + money(text), choices = cancelChoice(place.name, paid)), null)
     }

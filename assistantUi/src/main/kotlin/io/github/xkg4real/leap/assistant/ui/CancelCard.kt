@@ -12,6 +12,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,7 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -76,7 +79,7 @@ class CancelHands(
 
 enum class CancelStage {
     ASKING,
-    /** 해지 화면이나 메일 앱을 열었고 아직 돌아오지 않았다. */
+    /** 해지 화면이나 메일 앱을 열었거나 순서를 보여 줬고, 아직 다녀오지 않았다. */
     OPENED,
     /** LEAP이 버튼을 누르고 있다. */
     PRESSING,
@@ -136,16 +139,12 @@ class CancelFlow(private val offer: CancelOffer) {
         // 대신 누르지 못하면 화면만 연다.
         if (hands != null) byHand = true
         val way = cancelWay(picked)
-        if (way !is CancelWay.Guide && host.open(way)) {
-            stage = CancelStage.OPENED
-            return
-        }
-        stage = CancelStage.CHECKING
+        stage = CancelStage.OPENED
         problem = when (way) {
-            is CancelWay.Open -> "화면을 열 수 없어요. 인터넷 앱에서 ${way.url.removePrefix("https://")}를 열어 주세요."
-            is CancelWay.Mail -> "메일 앱을 열 수 없어요. ${way.to}로 아래 문구를 보내 주세요."
+            is CancelWay.Open -> "인터넷 앱에서 ${way.url.removePrefix("https://")}를 열어 주세요."
+            is CancelWay.Mail -> "${way.to}로 아래 문구를 보내 주세요."
             is CancelWay.Guide -> null
-        }
+        }?.takeUnless { host.open(way) }
     }
 
     /** LEAP으로 돌아왔다. */
@@ -207,6 +206,23 @@ class CancelFlow(private val offer: CancelOffer) {
     }
 }
 
+/** 급하게 두 번 누른 것을 한 번으로 센다. 첫 번째에 카드가 바뀌면 ‘해지하기’가 있던 자리에 ‘마쳤어요’가 놓인다. */
+private fun Modifier.oneTap(flow: CancelFlow) = pointerInput(flow) {
+    var last = 0L
+    var before = flow.stage to flow.picked
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val now = flow.stage to flow.picked
+        val again = now != before && down.uptimeMillis - last < viewConfiguration.doubleTapTimeoutMillis
+        if (!again) before = now else down.consume()
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            last = event.changes.first().uptimeMillis
+            if (again) event.changes.forEach { it.consume() }
+        } while (event.changes.any { it.pressed })
+    }
+}
+
 private class Band(val mark: Mark, val text: String, val fill: Color, val ink: Color)
 
 @Composable
@@ -215,7 +231,11 @@ private fun band(flow: CancelFlow, way: CancelWay): Band {
     fun open(text: String) = Band(Mark.WAIT, text, colors.primaryContainer, colors.onPrimaryContainer)
     return when (flow.stage) {
         CancelStage.ASKING -> open(flow.picked.question)
-        CancelStage.OPENED -> open(if (way is CancelWay.Mail) "메일 앱에 써 뒀어요" else "해지 화면을 열었어요")
+        CancelStage.OPENED -> open(when (way) {
+            is CancelWay.Open -> if (flow.problem == null) "화면을 열었어요" else "화면을 열 수 없어요"
+            is CancelWay.Mail -> if (flow.problem == null) "메일 앱에 써 뒀어요" else "메일 앱을 열 수 없어요"
+            is CancelWay.Guide -> "이 순서로 신청해 주세요"
+        })
         CancelStage.PRESSING -> open("LEAP이 해지하고 있어요")
         CancelStage.CHECKING -> open("해지를 마쳤나요?")
         CancelStage.SAVING -> open("기록하고 있어요")
@@ -249,7 +269,7 @@ fun CancelCard(flow: CancelFlow, today: Long, host: CancelHost, enabled: Boolean
     }
     val band = band(flow, way)
     val fill by animateColorAsState(band.fill, if (still) snap() else tween(260), label = "band")
-    Column(modifier.widthIn(max = bubbleWidth).fillMaxWidth().clip(cardShape).background(colors.surface).border(1.dp, colors.outlineVariant, cardShape).testTag("cancel-card")) {
+    Column(modifier.oneTap(flow).widthIn(max = bubbleWidth).fillMaxWidth().clip(cardShape).background(colors.surface).border(1.dp, colors.outlineVariant, cardShape).testTag("cancel-card")) {
         Row(Modifier.fillMaxWidth().background(fill).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatusMark(band.mark, band.ink, band.fill)
@@ -315,9 +335,10 @@ private fun Checking(flow: CancelFlow, offer: CancelOffer, way: CancelWay, today
         is CancelWay.Mail -> way.body.takeIf { problem != null }
         is CancelWay.Open -> null
     }
+    val onlySteps = way is CancelWay.Guide || problem != null
     Column {
-        if (flow.stage == CancelStage.OPENED) Quiet("마치고 돌아오면 여기에서 알려 주세요.")
-        Steps(way.steps, open = way is CancelWay.Guide || problem != null)
+        if (flow.stage == CancelStage.OPENED && !onlySteps) Quiet("마치고 돌아오면 여기에서 알려 주세요.")
+        Steps(way.steps, open = onlySteps)
     }
     if (request != null) {
         Text(request, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, cardShape).padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)

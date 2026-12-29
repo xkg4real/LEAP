@@ -22,7 +22,6 @@ import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.cancel.cancelAsk
-import io.github.xkg4real.leap.cancel.contract
 import io.github.xkg4real.leap.concept.CALENDAR_MONTHS
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
@@ -557,10 +556,9 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val asked = input.string("subscription").trim().ifEmpty { wrong("subscription에 정기지출의 번호나 서비스 이름을 적으세요.") }
         val charge = if (Regex("[cC][0-9]+").matches(asked)) find(HandleKind.CHARGE, asked).let { id -> ledger.expenses.first { it.id == id } } else null
         val name = charge?.title ?: curtain.place(asked) ?: asked
-        if (contract.containsMatchIn(name)) wrong("보험, 금융 상품, 카드, 약정은 해지 카드를 띄울 수 없어요. 가입한 회사에 남은 기간과 돌려받을 돈을 확인하라고 답하세요.")
         val reply = cancelAsk(ledger, book.today, name, charge?.id)
         cancel = reply.cancel
-        // 이미 신청했거나 끝난 상품이면 카드 대신 그 까닭을 돌려준다.
+        // 이미 신청했거나 끝난 상품, 보험 같은 약정이면 카드 대신 그 까닭을 돌려준다.
         val offer = reply.cancel ?: return answer(JsonObject().put("card", "띄우지 않았어요").put("why", read("${reply.title}\n${reply.detail}")))
         look("해지 카드", listOf(offer.name), null)
         return answer(JsonObject().put("card", "답 아래에 띄웠어요. 아직 해지하지 않았어요").put("subscription", curtain.name(offer.name))

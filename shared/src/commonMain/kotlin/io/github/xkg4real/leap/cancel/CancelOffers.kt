@@ -21,8 +21,8 @@ import io.github.xkg4real.leap.followup.carrierSteps
 import io.github.xkg4real.leap.followup.storeRoute
 import io.github.xkg4real.leap.followup.subscriptionServices
 
-/** 해지하려는 구독. [items]는 등록한 정기지출이고 계정이 여럿이면 모두 있다. */
-internal class CancelTarget(val name: String, val serviceId: String?, val items: List<SampleCharge>)
+/** 해지하려는 구독. [items]는 등록한 정기지출이고 계정이 여럿이면 모두 있다. 하나만 골랐으면 [accounts]가 더 크다. */
+internal class CancelTarget(val name: String, val serviceId: String?, val items: List<SampleCharge>, val accounts: Int = items.size)
 
 /**
  * 비서가 해지 카드를 띄울 때 부른다. 카드를 띄울 수 있으면 답에 [Reply.cancel]이 있고, 이미 신청했거나 끝난 상품이면 그렇다고 말하는 답이다.
@@ -37,25 +37,43 @@ internal fun cancelOffer(ledger: LedgerView, today: LocalDate, name: String, cha
 private fun target(ledger: LedgerView, today: LocalDate, name: String, chargeId: String?): CancelTarget {
     val charges = MonthSchedule(ledger.expenses, today).charges
     val one = charges.find { it.id == chargeId }
-    if (one != null) return CancelTarget(one.name, one.service.takeIf { it != CUSTOM_SERVICE }, listOf(one))
+    if (one != null) return CancelTarget(one.name, one.service.takeIf { it != CUSTOM_SERVICE }, listOf(one), charges.count { it.service == one.service })
     val key = IntentModel.compactQuery(name)
     val own = charges.filter { key == IntentModel.compactQuery(it.name) || key == IntentModel.compactQuery(it.title) }
     val id = own.firstOrNull { it.service != CUSTOM_SERVICE }?.service ?: IntentModel.serviceAliases.entries.firstOrNull { key in it.value }?.key ?: nicknamedService(name)
     return when {
         id != null -> CancelTarget(subscriptionServices.first { it.id == id }.name, id, own.ifEmpty { charges.filter { it.service == id } })
         own.isNotEmpty() -> CancelTarget(own.first().name, null, own)
-        else -> CancelTarget(cancelPlace(name)?.name ?: name, null, emptyList())
+        else -> cancelPlace(name)?.target(charges) ?: CancelTarget(name, null, emptyList())
     }
 }
+
+/** 직접 "노션"이라고 적은 항목은 Notion이다. 지울 때 찾을 수 있게 적은 이름으로 부른다. */
+internal fun CancelPlace.target(charges: List<SampleCharge>): CancelTarget {
+    val own = charges.filter { it.service == CUSTOM_SERVICE && cancelPlace(it.name) == this }
+    return CancelTarget(own.firstOrNull()?.name ?: name, null, own)
+}
+
+/** 무엇을 해지할지 모를 때. */
+internal val askName = Reply("어떤 구독을 해지할까요?", "‘넷플릭스 해지해 줘’처럼 이름을 함께 말해 주세요.")
+
+/** 해지하면 손해가 클 수 있어 이 카드로 다루지 않는 계약. */
+internal val contract = Regex("적금|예금|청약|통장|계좌|카드|대출|보험|생명(?!의)|화재|실비|실손|펀드|주식|연금|상조|전세|월세|계약|약정")
+/** 이름이 계약으로 끝날 때만 본다. "주식정보앱"은 구독이다. */
+private val contractName = Regex("(${contract.pattern})(료|금)?$")
+internal val notHere = Reply("그건 여기서 해지하지 않아요", "보험과 금융 상품, 카드, 약정은 해지하면 손해가 생길 수 있어요. 가입한 회사에 남은 기간과 돌려받을 돈을 먼저 물어보세요.")
 
 /** 해지할지 묻는 답. 끝난 상품과 이미 신청했다고 적은 구독은 다시 묻지 않는다. [note]는 카드 위에 덧붙일 말이다. */
 internal fun cancelAsk(target: CancelTarget, records: List<FollowUp>, today: LocalDate, channel: BillingChannel?, note: String = ""): Reply {
     val name = target.name
+    if (name.isBlank()) return askName
+    // 카탈로그에 없는 번호는 전기요금 같은 고정비다.
+    if (subscriptionServices.none { it.id == target.serviceId } && (target.serviceId != null || contractName.containsMatchIn(name))) return notHere
     cancelPlace(name)?.let { place -> place.endedReply(today, target.items.firstOrNull()?.name) }?.let { return it }
     val open = records.filter { it.serviceId == target.serviceId && (it.outcome == Outcome.WAITING || it.outcome == Outcome.CHARGED) }
-    // 계정이 둘이면 하나를 신청한 뒤에 나머지를 물을 수 있다.
-    if (open.size >= maxOf(1, target.items.size)) {
-        val last = open.maxBy { it.requestedDay }
+    // 계정이 둘이면 하나를 신청한 뒤에 나머지를 물을 수 있다. 기록에는 계정이 없어 확인할 날로 가린다.
+    val last = if (open.size >= maxOf(1, target.accounts)) open.maxBy { it.requestedDay } else target.items.singleOrNull()?.next?.let { due -> open.find { it.dueDay == due } }
+    if (last != null) {
         return Reply("$name${topicMark(name)} 이미 해지를 신청했다고 적어 뒀어요",
             "해지 신청일 ${fullDate(last.requestedDay)}\n확인할 날 ${fullDate(last.dueDay)}\n" +
                 if (last.outcome == Outcome.CHARGED) "그 뒤에 또 결제됐다고 적은 기록이에요. 기록에서 문의할 문구를 볼 수 있어요." else "그날이 지나면 또 결제됐는지 확인해 주세요.",
@@ -89,7 +107,7 @@ private val SampleCharge.cost get() = if (included) "다른 요금에 포함" el
 /** 카드의 제목. 영어 이름 뒤에는 조사를 붙이지 않는다. */
 val CancelOffer.question get() = name + (if (name.last() in '가'..'힣') objectMark(name) else "") + " 해지할까요?"
 
-private val CancelOffer.route get() = subscriptionServices.find { it.id == serviceId }?.routes?.find { it.channel == channel }
+internal val CancelOffer.route get() = subscriptionServices.find { it.id == serviceId }?.routes?.find { it.channel == channel }
 
 /** ‘해지하기’를 고르면 할 일. 결제처를 고르기 전에는 결제처를 찾는 순서다. */
 fun cancelWay(offer: CancelOffer): CancelWay {

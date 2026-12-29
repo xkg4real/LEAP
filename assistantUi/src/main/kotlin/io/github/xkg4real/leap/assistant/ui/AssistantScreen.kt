@@ -431,8 +431,9 @@ fun AssistantScreen(
                 if (covered > 0) scroll.scrollTo(scroll.value + covered)
                 return@LaunchedEffect
             }
-            // 큰 글자에서는 말풍선과 카드가 한 화면을 넘는다. 저장한 카드는 말풍선보다 되돌리기가 보이게 끝을 맞춘다.
-            val overflow = if (!busy && last?.state == CardState.SAVED) 0 else (shownHeight + tailPadding - scroll.viewportSize).coerceAtLeast(0)
+            // 큰 글자에서는 말풍선과 카드가 한 화면을 넘는다. 저장한 카드와 해지를 시작한 카드는 말풍선보다 아래의 단추가 보이게 끝을 맞춘다.
+            val settled = last?.state == CardState.SAVED || last?.cancel?.let { it.stage != CancelStage.ASKING } == true
+            val overflow = if (!busy && settled) 0 else (shownHeight + tailPadding - scroll.viewportSize).coerceAtLeast(0)
             scroll.scrollTo((scroll.maxValue - overflow).coerceAtLeast(0))
             rest.cause = cause
             rest.at = scroll.value

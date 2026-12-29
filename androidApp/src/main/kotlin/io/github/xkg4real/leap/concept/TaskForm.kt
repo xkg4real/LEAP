@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import io.github.xkg4real.leap.entry.EntryLimits
-import io.github.xkg4real.leap.entry.FormQuestion
 import io.github.xkg4real.leap.entry.TaskInput
 import io.github.xkg4real.leap.entry.TaskQuestions
 import io.github.xkg4real.leap.entry.acceptsName
@@ -46,7 +45,7 @@ internal fun TaskForm(c: Concept) {
     }
 
     fun questions() = facts().map { q ->
-        val ready = { facts().find { it.key == q.key }?.ready != false }
+        val ready = readyNow(q.key, ::facts)
         when (q.key) {
             "title" -> q.toStep(ready, holds = listOf(draft.title)) { asking ->
                 NameField(draft.title.value, { if (acceptsName(it, EntryLimits.TASK)) draft.title.value = it }, "점검 이름", "taskTitle", asking,
@@ -92,9 +91,6 @@ internal fun TaskForm(c: Concept) {
         if (existing != null) Removal(c, draft, existing)
     }
 }
-
-private fun FormQuestion.toSwitch(on: Boolean, change: (Boolean) -> Unit) =
-    toStep(skip = {}, row = { row?.let { SwitchLine(it.title, it.note, on, change) } })
 
 @Composable
 private fun Completed(c: Concept, draft: TaskDraft, task: CheckTask, goal: Goal?) {

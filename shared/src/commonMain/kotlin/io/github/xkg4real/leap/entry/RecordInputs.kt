@@ -50,7 +50,7 @@ class BankPlanInput(private val kind: BankKind, private val label: String, amoun
             action = STEP_NEXT, typing = true, problem = labelProblem, hint = "계좌번호나 실명은 입력하지 마세요.", placeholder = kind.title))
         add(switchRow("checked", "이번 달 확인 완료", "직접 확인하면 이번 달 알림은 건너뛰어요."))
         if (!alarms) return@buildList
-        add(FormQuestion("askAlarm", "예정일에 알려드릴까요?", "알림", skips = true, action = STEP_ALARM, hint = if (reminders) note else ALARMS_OFF_ASKING, listed = false))
+        add(alarmQuestion("예정일에 알려드릴까요?", note, reminders))
         add(switchRow("alarm", "매월 일정 알림", if (remind && !reminders) "내 정보에서 결제 알림을 켜세요." else note))
     }
 
@@ -147,7 +147,7 @@ class FollowUpInput(
             FormQuestion("due", "다음 결제 예정일이 언제인가요?", "다음 결제 예정일", due?.let(::fullDate), ready = dueReady,
                 problem = dueProblem, hint = "해지 전에 예정돼 있던 다음 결제일을 선택해 주세요. 지난 날짜도 선택할 수 있어요."),
             alarmQuestion("결제일에 알려드릴까요?", note, reminders),
-            switchRow("alarm", "결제일 알림", if (remind && !reminders) "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요." else note),
+            switchRow("alarm", "결제일 알림", if (remind && !reminders) ALARMS_OFF else note),
         )
     }
 }

@@ -43,15 +43,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.xkg4real.leap.automation.Currency
-import io.github.xkg4real.leap.entry.ALARMS_OFF_ASKING
 import io.github.xkg4real.leap.entry.AmountChip
 import io.github.xkg4real.leap.entry.MONTH_END_DAYS
-import io.github.xkg4real.leap.entry.STEP_ALARM
 import io.github.xkg4real.leap.entry.added
-import io.github.xkg4real.leap.entry.amountReading
 import io.github.xkg4real.leap.entry.groupedAmount
 import io.github.xkg4real.leap.entry.typedAmount
-import io.github.xkg4real.leap.entry.wonChips
 
 internal class Choice<T>(val value: T, val label: String, val icon: String? = null, val note: String? = null)
 
@@ -280,14 +276,7 @@ internal fun PickLine(title: String, note: String, icon: String, checked: Boolea
     }
 }
 
-internal fun reading(amount: Long?) = amountReading(amount)
-
 internal class Chip(val label: String, val spoken: String, val press: () -> Unit)
-
-/** 금액에 바로 더하는 단추. 지금 적힌 글자를 숫자로 읽지 못하면 0부터 더한다. */
-internal fun plus(amounts: List<Long>, current: () -> String, change: (String) -> Unit) = wonChips(amounts).map { chip ->
-    Chip(chip.label, chip.spoken) { change(((current().toLongOrNull() ?: 0) + chip.size).toString()) }
-}
 
 @Composable
 internal fun Chips(chips: List<Chip>, asking: Asking) {
@@ -345,12 +334,3 @@ internal fun DayGrid(selected: Int?, tag: String, asking: Asking, onPick: (Int) 
     Gap(10)
     Hint(MONTH_END_DAYS)
 }
-
-/** 날짜가 되면 알려 줄지 묻는다. 받겠다고 할 때만 휴대폰의 알림 권한을 청한다. */
-internal fun alarmQuestion(ask: String, note: String, c: Concept, remind: MutableState<Boolean>, requestPermission: () -> Unit) =
-    Question("askAlarm", ask, "알림", null, skip = { remind.value = false }, action = STEP_ALARM, onAction = {
-        remind.value = true
-        if (c.state.reminders) requestPermission()
-    }, listed = false) {
-        Hint(if (c.state.reminders) note else ALARMS_OFF_ASKING)
-    }

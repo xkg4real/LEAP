@@ -7,19 +7,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.xkg4real.leap.automation.Currency
-import io.github.xkg4real.leap.entry.AmountChip
 import io.github.xkg4real.leap.entry.EntryLimits
 import io.github.xkg4real.leap.entry.GoalInput
 import io.github.xkg4real.leap.entry.GoalQuestions
 import io.github.xkg4real.leap.entry.acceptsDigits
 import io.github.xkg4real.leap.entry.acceptsName
-import io.github.xkg4real.leap.entry.added
 import java.util.UUID
 
 @Composable
@@ -70,7 +66,7 @@ private fun goalQuestions(c: Concept, draft: GoalDraft, existing: Goal?, fromPla
     val kind = draft.kind.value
     fun facts() = input().questions(plans, draft.plans.value, fromPlan)
     return facts().map { q ->
-        val ready = { facts().find { it.key == q.key }?.ready != false }
+        val ready = readyNow(q.key, ::facts)
         when (q.key) {
             "kind" -> q.toStep(holds = listOf(draft.kind, draft.amount, draft.plans)) { asking ->
                 ChoiceTiles(GoalKind.entries.map { Choice(it, it.label, it.icon) }, kind, asking) { picked ->
@@ -85,14 +81,14 @@ private fun goalQuestions(c: Concept, draft: GoalDraft, existing: Goal?, fromPla
                 val sizes = GoalQuestions.chips(kind)
                 if (sizes.isNotEmpty()) {
                     Gap(16)
-                    Chips(sizes.adding(draft.amount, Currency.KRW::added), asking)
+                    Chips(sizes.adding(draft.amount), asking)
                 }
             }
             "months" -> q.toStep(ready, holds = listOf(draft.months)) { asking ->
                 AmountField(draft.months.value, { if (acceptsDigits(it, EntryLimits.MONTHS)) draft.months.value = it },
                     "이번 달 포함 남은 기간", "개월", "goalMonths", asking, q.problem, q.hint, q.reading)
                 Gap(16)
-                Chips(GoalQuestions.monthChips.adding(draft.months, GoalQuestions::monthsAdded), asking)
+                Chips(GoalQuestions.monthChips.map { chip -> Chip(chip.label, chip.spoken) { draft.months.value = GoalQuestions.monthsAdded(draft.months.value, chip.size) } }, asking)
             }
             "plans" -> q.toStep(skip = { draft.plans.value = emptySet() }, holds = listOf(draft.plans)) { asking ->
                 Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = 20.dp, vertical = 6.dp)) {
@@ -115,9 +111,6 @@ private fun goalQuestions(c: Concept, draft: GoalDraft, existing: Goal?, fromPla
         }
     }
 }
-
-private fun List<AmountChip>.adding(text: MutableState<String>, add: (String, Long) -> String) =
-    map { Chip(it.label, it.spoken) { text.value = add(text.value, it.size) } }
 
 @Composable
 private fun Removal(c: Concept, draft: GoalDraft, existing: Goal) {

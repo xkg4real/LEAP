@@ -148,6 +148,8 @@ class CancelErrand(
         private val listed = mutableSetOf<String>()
         /** 비서가 해지로 이어지는 것을 눌렀거나, 길을 넘겨받은 사용자가 했을 수 있는지. */
         private var acted = false
+        /** 길을 넘겨받은 사용자가 직접 해지했을 수 있는지. */
+        private var byHand = false
         /** 해지 단추를 누르기 전부터 있던 글. 이번에 해지됐다는 근거가 아니다. */
         private val before = mutableSetOf<String>()
         private var returned = false
@@ -298,7 +300,12 @@ class CancelErrand(
             val old = view
             observe()
             val texts = old.items.map { it.text }.toSet()
-            if (view.place != old.place || view.items.count { it.text in texts } * 2 < view.items.size) passed.clear()
+            if (view.place != old.place || view.items.count { it.text in texts } * 2 < view.items.size) {
+                passed.clear()
+                // 목록에서 고른 뒤의 확인 화면에도 이름이 같은 단추가 있다. 그것은 목록이 아니다.
+                listed.clear()
+                looked.clear()
+            }
         }
 
         /** 아래에 남은 화면을 차례로 읽고 돌아온다. */
@@ -323,9 +330,7 @@ class CancelErrand(
             val at = before.indexOf(item)
             if (looked.add(listOf(view.place, item.text, same.take(at).lastOrNull { it.told }?.text))) {
                 desk.doing("누르기 전에 아래의 안내를 읽고 있어요")
-                val rows = (passed + listOf(before) + below()).flatMap { seen -> seen.indices.filter { seen[it].role.pressed && seen[it].text.letters() == item.text.letters() }.mapNotNull { at -> seen.row(at)?.untimed() } }
-                // 화면 끝에서 잘린 같은 줄은 하나로 본다.
-                if (rows.any { one -> rows.any { !it.endsWith(one) && !one.endsWith(it) } }) listed += item.text.letters()
+                if ((passed + listOf(before) + below()).holdsMany(item.text)) listed += item.text.letters()
             }
             return view.items.getOrNull(at)?.takeIf { still() == same }
         }
@@ -381,7 +386,10 @@ class CancelErrand(
         private suspend fun give(why: HandOver, note: String?) {
             if (++handed > MAX_HANDED) stop(LOST)
             // 넘겨받은 사용자가 직접 해지할 수도 있다.
-            if ((why == HandOver.CHOICE || why == HandOver.LOST) && ::view.isInitialized) acted = true
+            if ((why == HandOver.CHOICE || why == HandOver.LOST) && ::view.isInitialized) {
+                acted = true
+                byHand = true
+            }
             if (!resting { desk.handOver(why, note) }) stop("여기서 그만뒀어요. 화면에서 이어서 할 수 있어요")
             returned = true
             desk.doing("화면을 살펴보고 있어요")
@@ -397,9 +405,9 @@ class CancelErrand(
             val known = agreed
             val other = agreedPlan?.let { old -> here != null && old.untimed().letters() !in here.untimed().letters() && here.untimed().letters() !in old.untimed().letters() } == true
             if (known != null && !other && known.containsAll(notices.keys)) return
-            if (!resting { desk.approve(Approval(offer.name, item.text.clean().clip(MAX_BUTTON), here?.clip(MAX_NOTE), ends(row?.let(::listOf) ?: read.toList()), notices.shown())) }) {
-                // 앞에서 승인한 구독은 이미 해지됐을 수 있다. 그 뒤에 다른 구독을 거절한 것이면 마쳤는지 묻게 한다.
-                if (other) stop("승인하지 않은 단추는 누르지 않았어요")
+            if (!resting { desk.approve(Approval(offer.name, item.text.clean().clip(MAX_BUTTON), here?.named()?.clip(MAX_NOTE), ends(row?.let(::listOf) ?: read.toList()), notices.shown())) }) {
+                // 앞에서 승인했거나 사용자가 직접 한 해지는 이미 끝났을 수 있다. 그때는 마쳤는지 묻게 한다.
+                if (other || byHand || acted && view.items.any { it.told && it.text.clean().sentences().any { line -> line !in before && line.settled() } }) stop("승인하지 않은 단추는 누르지 않았어요")
                 throw Over(BrowseEnd.Declined)
             }
             agreed = known.orEmpty() + notices.keys

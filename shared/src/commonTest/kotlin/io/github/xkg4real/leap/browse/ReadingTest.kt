@@ -180,12 +180,13 @@ class ReadingTest {
 
     @Test fun onlyRunningClocksAreLeftOut() {
         for (text in listOf("설문이 02:55 뒤에 닫혀요", "설문이 1:02:55 뒤에 닫혀요", "설문이 2분 55초 뒤에 닫혀요", "설문이 55초 뒤에 닫혀요")) assertEquals("설문이  뒤에 닫혀요", text.untimed())
-        for (text in listOf("매달 7,900원", "다음 결제일 2027년 1월 14일", "3 subscriptions", "5초과 사용")) assertEquals(text, text.untimed())
+        for (text in listOf("매달 7,900원", "다음 결제일 2027년 1월 14일", "3 subscriptions", "5초과 사용", "화상영어 1:1 수업", "Microsoft 365: 11,900원", "결제일 2027-01-05: 9,900원", "레벨 1 초급반", "30 min 2 sessions", "Galaxy S23")) assertEquals(text, text.untimed())
     }
 
     @Test fun aHeadingThatOnlySaysCancelIsNotThePlan() {
         val list = listOf(PageItem(1, PageRole.HEADING, "해지"), PageItem(2, PageRole.TEXT, "달빛영상 스탠다드"), PageItem(3, PageRole.BUTTON, "이용권 해지"), PageItem(4, PageRole.HEADING, "해지"), PageItem(5, PageRole.BUTTON, "이용권 해지"))
-        assertEquals("달빛영상 스탠다드", list.row(2))
-        assertNull(list.row(4))
+        assertEquals("달빛영상 스탠다드", list.row(2)?.named())
+        assertNull(list.row(4)?.named())
+        for (name in listOf("해지방어 요금제", "달빛뮤직 매달 7,900원", "취소선 편집기")) assertEquals(name, name.named())
     }
 }

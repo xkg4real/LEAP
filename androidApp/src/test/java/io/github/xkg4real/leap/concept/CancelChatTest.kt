@@ -75,7 +75,7 @@ class CancelChatTest {
     private var keyboard by mutableIntStateOf(0)
     private val saved = mutableListOf<Entry>()
 
-    private val host = CancelHost({ true }, { _, _ -> error("결제일을 안다") }, { entries, done ->
+    private val host = CancelHost({ true }, { _, _, _ -> error("결제일을 안다") }, { entries, done ->
         val stop = entries.single() as Entry.Stop
         records = records + FollowUp("r", stop.service, stop.channel, stop.requested, stop.due, remind = false)
         done(Recorded.Done { back -> records = emptyList(); back(true) })

@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.agent
 import io.github.xkg4real.leap.assistant.PrivateInput
 import io.github.xkg4real.leap.assistant.mayHoldSecret
 import io.github.xkg4real.leap.automation.shopNames
+import io.github.xkg4real.leap.cancel.cancelPlaces
 import io.github.xkg4real.leap.followup.subscriptionServices
 import io.github.xkg4real.leap.json.JsonList
 import io.github.xkg4real.leap.json.JsonObject
@@ -46,8 +47,7 @@ internal class Curtain(book: AgentBook) {
         val shortened = hidden.flatMap { (at, shop) -> key(shop).let { key -> (4 until key.length).map { Name(key.take(it), "[가게${at + 1}]", whole = true) } } }
             .filter { it.key[0].isLetter() && it.key !in everyday && it.key != "google" && it.key != "apple" }
         // "쿠팡"에서 쓴 돈이 있어도 "쿠팡 와우"는 누구나 아는 구독의 이름이다. 가린 구독은 "Netflix"처럼 다른 표기도 같은 번호로 바꾼다.
-        val services = subscriptionServices.flatMap { service ->
-            val names = service.aliases + service.name
+        val services = (subscriptionServices.map { it.aliases + it.name } + cancelPlaces.map { it.aliases + it.name }).flatMap { names ->
             val at = hidden.find { shop -> names.any { key(it) == key(shop.value) } }?.index
             names.map { found(it, at?.let { "[가게${at + 1}]" }) }
         }

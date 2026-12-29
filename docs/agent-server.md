@@ -47,12 +47,13 @@
 ### 첫 걸음: 해지
 
 ```json
-{"kind": "cancel", "edition": "54593935", "today": "2026-12-29", "service": "라프텔", "site": "laftel.net"}
+{"kind": "cancel", "edition": "54593935", "today": "2026-12-29", "service": "라프텔", "site": "laftel.net", "checked": true}
 ```
 
 - `service`는 공용 코드의 `cancelService(offer.name)`이 준 이름이다. 40자까지이고 글자, 숫자, 빈칸과 `.+&()[]·:/'!-`만 받는다. `site`는 `CancelSite.domain`이다. `https://`나 `/`를 붙이지 않는다.
 - 첫 말은 보내지 않는다. 서버가 ‘○○ 구독을 해지해 줘’를 쓴다. `CancelErrand`가 처음 `say`로 넘기는 글과 글자까지 같다.
-- 도움말에서 확인한 순서는 서버가 아는 사이트일 때만 서버의 목록에서 꺼내 지침에 붙인다. 모르는 사이트도 받지만 순서 없이 한다. 휴대폰이 보낸 글은 지침에 들어가지 않는다.
+- `checked`는 앱의 `CancelSite.hint`가 있는지다. 같은 사이트에서 파는 다른 구독이면 `false`다. GitHub Pro를 해지하는데 GitHub Copilot의 순서를 주면 안 된다.
+- 도움말에서 확인한 순서는 `checked`가 참이고 서버가 아는 사이트일 때만 서버의 목록에서 꺼내 지침에 붙인다. 모르는 사이트도 받지만 순서 없이 한다. 휴대폰이 보낸 글은 지침에 들어가지 않는다.
 - 뒤에 이어 할 수 있는 `say`는 `CancelErrand`가 쓰는 한 문장(‘글로 답하지 말고 도구를…’)뿐이다. 다른 말은 422다. 해지에는 `note`도 없다.
 
 ### 다음 걸음

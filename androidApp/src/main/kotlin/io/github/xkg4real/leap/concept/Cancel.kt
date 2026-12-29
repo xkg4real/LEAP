@@ -29,10 +29,9 @@ internal fun Concept.cancelHost(): CancelHost {
     val browser = cancelBrowser
     val helped = ownKey?.secretary != null
     val example = state.demo
-    return CancelHost(open = context::openCancel, ask = { offer, saved -> open(Page.FORM, checkNotNull(offer.serviceId), offer.channel) {
+    return CancelHost(open = context::openCancel, ask = { offer, until, saved -> open(Page.FORM, checkNotNull(offer.serviceId), offer.channel) {
             chat = saved
-            // 비서가 화면에서 읽은 끝나는 날을 미리 골라 둔다. 사용자가 보고 고칠 수 있다.
-            due = nav.until?.takeIf { it.first == offer }?.second?.takeIf { it > state.today }
+            due = until?.toEpochDay()?.takeIf { it > state.today }
         } },
         record = vm::record, hands = { offer ->
             // 예시의 구독을 실제 계정에서 해지하지 않는다.
@@ -48,7 +47,7 @@ internal fun Concept.cancelHost(): CancelHost {
                 SiteRule.UNKNOWN -> "약관을 확인하지 못한 사이트예요. 화면만 열고 버튼은 직접 눌러 주세요."
                 null -> null
             }
-        }, example = example)
+        }, example = example, busy = { pilot?.state is PilotState.Running || nav.browsing != null })
 }
 
 /** 그 구독의 브라우저가 열려 있거나 방금 닫혔는지. 그사이 연결이 끊겨도 결과를 카드에 알린다. */
@@ -67,7 +66,7 @@ internal fun CancelBrowser.hands(nav: Navigation, offer: CancelOffer, consent: (
         },
         // 카드가 읽지 못한 지난 결과를 이번 것으로 보지 않는다.
         start = { nav.browsed = null; nav.browsing = offer to site; true }, stop = { nav.browsing = null }, clear = { nav.browsed = null }, consent = consent,
-        promise = "비서가 LEAP 안에서 해지까지 진행해요. 로그인은 직접 하고, 마지막에 한 번 더 물어봐요.", sends = true, declined = end == BrowseEnd.Declined)
+        promise = "비서가 LEAP 안에서 해지까지 진행해요. 로그인은 직접 하고, 마지막에 한 번 더 물어봐요.", sends = true, until = (end as? BrowseEnd.Cancelled)?.until, declined = end == BrowseEnd.Declined)
 }
 
 internal fun CancelPilot.hands(offer: CancelOffer, consent: () -> Unit): CancelHands? = plan(offer)?.let { steps ->

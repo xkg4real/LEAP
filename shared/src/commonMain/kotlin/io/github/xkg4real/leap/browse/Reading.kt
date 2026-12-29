@@ -198,19 +198,38 @@ internal fun PageView.plan(before: Int): String? {
     return null
 }
 
-private val bare = setOf("해지", "해지하기", "구독해지", "멤버십해지", "이용권해지", "구독취소", "cancel", "cancelsubscription", "cancelmembership", "cancelplan")
-
 /** 목록에서 이 단추가 딸린 구독. 같은 이름의 단추가 여럿일 때 어느 것을 누르는지 알려 준다. */
 internal fun List<PageItem>.row(at: Int): String? {
     val told = take(at).takeLastWhile { it.told }
-    // ‘해지’라고만 적힌 제목은 구독의 이름이 아니다.
-    return told.drop(maxOf(0, told.indexOfLast { it.role == PageRole.HEADING })).map { it.text.clean() }.filter { it.letters() !in bare }.joinToString(" ").ifEmpty { null }
+    return told.drop(maxOf(0, told.indexOfLast { it.role == PageRole.HEADING })).joinToString(" ") { it.text.clean() }.ifEmpty { null }
 }
 
-private val clock = Regex("[0-9]+(?: ?: ?[0-9]+)+|[0-9]+ ?(?:(?:분 ?[0-9]+ ?)?초(?!과)|min(?:utes?)? ?[0-9]+ ?s(?:ec(?:onds?)?)?|s(?:ec(?:onds?)?)?(?![a-z]))", RegexOption.IGNORE_CASE)
+/** 이 단추가 화면마다 하나씩 있어도 목록인지. 아래에 붙어 있는 단추는 내리면 앞의 글만 달라지고, 목록의 단추는 제 글을 따라간다. */
+internal fun List<List<PageItem>>.holdsMany(button: String): Boolean {
+    fun List<PageItem>.spots() = indices.filter { this[it].role.pressed && this[it].text.letters() == button.letters() }
+    fun same(one: String?, two: String?) = one == null || two == null || one.endsWith(two) || two.endsWith(one)
+    val views = map { view -> view to view.spots().map { it to view.row(it)?.untimed() } }.filter { it.second.isNotEmpty() }
+    // 화면 끝에서 잘린 같은 줄은 하나로 본다.
+    if (views.any { (_, rows) -> rows.any { one -> rows.any { !same(one.second, it.second) } } }) return true
+    return views.zipWithNext().any { (above, under) ->
+        val (at, row) = above.second.last()
+        val last = above.first.take(at).lastOrNull { it.told }?.text
+        val (to, next) = under.second.first()
+        val moved = under.first.take(to).indexOfLast { it.told && it.text == last }
+        !same(row, next) && !(moved >= 0 && under.first.subList(moved + 1, to).any { it.told })
+    }
+}
+
+private val clock = Regex("(?<![0-9])[0-9]{1,2}(?:(?: : |:)[0-5][0-9]){1,2}(?![0-9]|[,.:][0-9])|(?:[0-9]{1,2} ?분 ?)?[0-9]{1,3} ?초(?=$|[^가-힣]|[가는를에만]|뒤|후|안|남|동안)|" +
+    "[0-9]{1,2} ?min(?:ute)?s? ?[0-9]{1,2} ?s(?:ec(?:ond)?s?)?(?![a-z])|[0-9]{1,3} ?sec(?:ond)?s?(?![a-z])", RegexOption.IGNORE_CASE)
 
 /** 저절로 흐르는 시간을 뺀 글. 남은 시간만 다른 줄은 같은 줄이다. 금액과 날짜는 남긴다. */
 internal fun String.untimed() = replace(clock, "")
+
+private val bare = Regex("(?:(?:구독|멤버십|이용권) ?)?(?:해지|취소)(?:하기)?|cancel(?: (?:your )?(?:subscription|membership|plan))?", RegexOption.IGNORE_CASE)
+
+/** 승인 창에 보일 구독의 이름. ‘해지’라고만 적힌 제목은 이름이 아니다. */
+internal fun String.named(): String? = bare.find(this)?.takeIf { it.range.first == 0 && (it.value.length == length || this[it.value.length] == ' ') }.let { if (it == null) this else drop(it.value.length).trim().ifEmpty { null } }
 
 /** 할인이 끝나는 날은 구독이 끝나는 날이 아니다. */
 private val event = Regex("할인|이벤트|쿠폰|특가|프로모션|offer|sale|discount|promo")

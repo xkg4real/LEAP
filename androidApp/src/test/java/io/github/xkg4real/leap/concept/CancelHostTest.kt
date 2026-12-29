@@ -19,6 +19,7 @@ import io.github.xkg4real.leap.assistant.ui.CancelHost
 import io.github.xkg4real.leap.browse.BrowseEnd
 import io.github.xkg4real.leap.browse.CancelSite
 import io.github.xkg4real.leap.cancel.CancelOffer
+import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
@@ -49,6 +50,8 @@ internal class CancelApp : Application(), OwnKeyAi, CancelBrowser, CancelPilotHo
     override var secretary by mutableStateOf<Secretary?>(DailyApp.Quiet(shops = true))
     /** 화면을 따로 읽는 웹 엔진인지. */
     var apart = true
+    /** 버튼을 대신 누르는 일의 상태. */
+    var running by mutableStateOf<PilotState?>(null)
     /** 열려 있는 브라우저를 끝낸다. */
     var finish: ((BrowseEnd) -> Unit)? = null
     @Composable override fun ConnectScreen(links: KeyLinks) = Unit
@@ -65,7 +68,7 @@ internal class CancelApp : Application(), OwnKeyAi, CancelBrowser, CancelPilotHo
     override val pilot = object : CancelPilot {
         override fun plan(offer: CancelOffer) = listOf("‘정기 결제 취소’를 눌러요.").takeIf { offer.channel == BillingChannel.GOOGLE_PLAY }
         override val ready = true
-        override val state: PilotState? = null
+        override val state get() = running
         override fun start(offer: CancelOffer) = true
         override fun stop() = Unit
         override fun clear() = Unit
@@ -167,6 +170,20 @@ class CancelHostTest {
         host.hands(web)!!.let { assertTrue(it.declined && it.stopped == null && !it.seen) }
         nav.browsed = web to BrowseEnd.Stopped("멈췄어요")
         host.hands(web)!!.let { assertTrue(!it.declined && it.stopped == "멈췄어요") }
+        val end = LocalDate.of(2027, 1, 21)
+        nav.browsed = web to BrowseEnd.Cancelled("해지가 완료되었어요", end)
+        host.hands(web)!!.let { assertTrue(it.seen && it.until == end) }
+    }
+
+    @Test fun oneCancellationRunsAtATime() {
+        show()
+        assertFalse(host.busy())
+        app.running = PilotState.Running("정기 결제 목록을 찾고 있어요")
+        assertTrue(host.busy())
+        app.running = null
+        rule.runOnIdle { nav.browsing = web to app.site(web)!! }
+        rule.waitForIdle()
+        assertTrue(host.busy())
     }
 
     /** 카드가 읽지 못한 지난 결과로 새 해지를 끝난 것으로 보지 않는다. */

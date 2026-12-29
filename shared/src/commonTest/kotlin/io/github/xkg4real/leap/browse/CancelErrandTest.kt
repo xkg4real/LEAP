@@ -406,6 +406,39 @@ class CancelErrandTest {
         assertEquals(1, desk.asked.size, "${desk.asked}")
     }
 
+    /** 이미 해지된 뒤나 사용자가 직접 한 뒤에 거절한 것을 ‘해지하지 않기로 했다’고 적으면 해지 기록이 빠진다. */
+    @Test fun refusingAfterItIsAlreadyCancelledAsksWhetherItIsDone() {
+        val end = Screen("https://www.video.example/end", "HEADING 해지가 완료되었어요", "TEXT 남은 기간의 요금은 환불되지 않아요.", "BUTTON 확인")
+        val site = Site("account" to account, "cancel" to Screen("https://www.video.example/cancel", "HEADING 멤버십을 해지하시겠어요?", "BUTTON 해지하기 > end"), "end" to end)
+        val desk = Desk(site, yes = { it.warnings.isEmpty() })
+        assertEquals(BrowseEnd.Stopped("승인하지 않은 단추는 누르지 않았어요"), run(Model(look, press("멤버십 해지"), press("해지하기"), press("확인")), site, desk))
+        val left = Screen("https://www.video.example/list", "TEXT 영상 이용권 해지 완료", "HEADING 음악 이용권", "BUTTON 해지")
+        val other = Site("list" to Screen("https://www.video.example/list", "HEADING 영상 이용권", "BUTTON 관리"), "left" to left)
+        val hands = Desk(other, yes = { false }, take = { _, _ -> true.also { other.go("left") } })
+        assertEquals(BrowseEnd.Stopped("승인하지 않은 단추는 누르지 않았어요"), run(Model(look, handOver("lost"), press("해지")), other, hands))
+    }
+
+    @Test fun aSecondSubscriptionIsAskedEvenWhenTheFirstHasNoName() {
+        val music = arrayOf("HEADING 함께 쓰는 달빛뮤직", "TEXT 매달 7,900원", "BUTTON 해지하기 > done")
+        val site = Site("list" to Screen("https://www.video.example/list", "HEADING 멤버십 해지", "BUTTON 해지하기 > gone", *music), "gone" to Screen("https://www.video.example/list", *music), "done" to done)
+        val desk = Desk(site, yes = { it.plan == null })
+        assertEquals(BrowseEnd.Stopped("승인하지 않은 단추는 누르지 않았어요"), run(Model(look, press("해지하기"), press("해지하기")), site, desk))
+        assertEquals(listOf(null, "함께 쓰는 달빛뮤직 매달 7,900원"), desk.asked.map { it.plan })
+    }
+
+    /** 아래에 붙어 있는 단추는 내리면 앞의 글이 달라진다. 확인 화면의 단추도 이름이 같다. 둘 다 구독 하나다. */
+    @Test fun aButtonFixedToTheBottomIsOneSubscription() {
+        val url = "https://www.video.example/cancel"
+        val site = Site("top" to Screen(url, "HEADING 해지 전에 확인해 주세요", "TEXT 이용 중인 요금제: 프리미엄", "TEXT 남은 기간에는 계속 볼 수 있어요.", "BUTTON 해지하기 > sure", below = "under"),
+            "under" to Screen(url, "TEXT 남은 기간에는 계속 볼 수 있어요.", "TEXT 해지는 바로 접수돼요.", "BUTTON 해지하기 > sure"),
+            "sure" to Screen("https://www.video.example/sure", "HEADING 정말 해지할까요?", "TEXT 1월 5일까지 볼 수 있어요.", "BUTTON 해지하기 > done", "BUTTON 닫기"), "done" to done)
+        val desk = Desk(site)
+        // 가짜 화면은 다시 올리지 못하므로 내려간 화면에서 한 번 더 고른다.
+        assertIs<BrowseEnd.Cancelled>(run(Model(look, press("해지하기"), press("해지하기"), press("해지하기"), finish("cancelled", "해지가 완료되었어요")), site, desk))
+        assertEquals(1, desk.asked.size, "${desk.asked}")
+        assertEquals("프리미엄", desk.asked.single().plan)
+    }
+
     @Test fun anEndlessPageIsNotReadForever() {
         val page = Site("feed" to Screen("https://www.video.example/feed", "HEADING 내 멤버십", "BUTTON 해지하기", "TEXT 추천 작품", tall = 2))
         var scrolls = 0

@@ -156,9 +156,10 @@ class CancelTalkTest {
     /** 비서가 켜져 있으면 카드와 되물은 말에 한 답만 기기가 받는다. */
     @Test fun onlyWhatAnswersThePhoneIsTakenByThePhone() {
         val other = listOf("그거 말고 또 줄일 거 있어?", "가족 요금제로 바꾸면 얼마야?", "배달은 이번 달에 얼마 썼어?", "해지 안 하는 게 나을까?", "다음 달에는 어떻게 될까?",
-            "통신사 요금은 왜 올랐지?", "내 카드 한도 넘었나?", "카드 결제 많았어?")
+            "통신사 요금은 왜 올랐지?", "내 카드 한도 넘었나?", "카드 결제 많았어?", "사이트 주소를 모르겠어", "홈페이지를 모르겠어", "웹사이트가 안 열려", "통신사가 어딘지 몰라", "구글플레이 아니야",
+            "카드에서 골랐어", "카드 눌렀는데 안 돼", "내 카드 한도 초과했나?")
         val card = ask("넷플릭스 해지해 줘").topic as Topic.Ending
-        for (said in listOf("응", "아니", "해지 안 할래", "아직 못 했어", "해지했어", "되돌려줘", "구글플레이", "애플일걸?", "잘 모르겠어")) assertTrue(engine.answersCancel(said, card), said)
+        for (said in listOf("응", "아니", "해지 안 할래", "아직 못 했어", "해지했어", "되돌려줘", "구글플레이", "애플일걸?", "잘 모르겠어", "아니야 구글플레이야", "구글플레이였나?")) assertTrue(engine.answersCancel(said, card), said)
         for (said in other) assertTrue(!engine.answersCancel(said, card), said)
         val how = ask("넷플릭스 해지 방법 알려줘").topic
         assertTrue(how is Topic.Stopping)
@@ -182,7 +183,8 @@ class CancelTalkTest {
     @Test fun onlyAnAnswerChangesTheBiller() {
         val card = ask("넷플릭스 해지해 줘").topic
         for (said in listOf("내 카드 내역 보여줘", "카드값 정리해 줘", "카드로 커피 5000원 썼어", "웹툰 구독 월 5000원 추가해 줘", "요금제 비교해 줘", "애플 뮤직 월 8900원 추가해 줘",
-            "카드 뭐 쓰는 게 나아?", "내 카드 한도 넘었나?", "카드 결제 많았어?", "통신사 요금은 왜 올랐지?", "아이폰 할부도 나가나?"))
+            "카드 뭐 쓰는 게 나아?", "내 카드 한도 넘었나?", "카드 결제 많았어?", "통신사 요금은 왜 올랐지?", "아이폰 할부도 나가나?",
+            "사이트 주소를 모르겠어", "홈페이지를 모르겠어", "통신사가 어딘지 몰라", "구글플레이 아니야", "카드에서 골랐어", "카드 눌렀어", "카드 눌렀는데 안 돼", "카드에서 할게", "카드에 단추가 없어"))
             assertNull(ask(said, card).reply.cancel, said)
         assertTrue(ask("웹툰 구독 월 5000원 추가해 줘", card).let { it.reply.cards.isNotEmpty() || it.topic is Topic.Talk })
         assertNull(ask("유튜브 프리미엄 가족 요금제 해지해 줘").reply.cancel?.channel, "요금제는 통신 요금만 가리키지 않는다")
@@ -190,6 +192,9 @@ class CancelTalkTest {
         for ((said, channel) in listOf("구글로 결제하고 있어" to BillingChannel.GOOGLE_PLAY, "앱스토어로 구독했어요" to BillingChannel.APPLE, "아이폰에서 가입했어" to BillingChannel.APPLE,
             "카드로 직접 결제했어" to BillingChannel.WEB, "홈페이지에서 결제한 거야" to BillingChannel.WEB, "KT 결합으로 가입했어" to BillingChannel.PARTNER, "통신사 요금제에 포함돼 있어" to BillingChannel.PARTNER,
             "구글플레이인가?" to BillingChannel.GOOGLE_PLAY, "애플일걸?" to BillingChannel.APPLE, "구글플레이로 했던 것 같은데?" to BillingChannel.GOOGLE_PLAY,
+            "아니 구글플레이야" to BillingChannel.GOOGLE_PLAY, "아니야 구글플레이예요" to BillingChannel.GOOGLE_PLAY, "아니 애플이야" to BillingChannel.APPLE, "구글플레이였나?" to BillingChannel.GOOGLE_PLAY,
+            "앱스토어였나" to BillingChannel.APPLE, "구글플레이로 했나" to BillingChannel.GOOGLE_PLAY, "통신사였던가" to BillingChannel.PARTNER, "구글플레이 말고 애플이야" to BillingChannel.APPLE,
+            "구글플레이 아니고 애플이야" to BillingChannel.APPLE, "구글플레이 아니야?" to BillingChannel.GOOGLE_PLAY,
             "잘 모르겠어" to BillingChannel.UNKNOWN, "어디서 결제했는지 기억 안 나" to BillingChannel.UNKNOWN)) assertEquals(channel, ask(said, card).reply.cancel?.channel, said)
     }
 

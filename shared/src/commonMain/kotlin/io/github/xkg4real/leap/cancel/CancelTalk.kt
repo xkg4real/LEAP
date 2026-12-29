@@ -144,14 +144,21 @@ private val notYet = Regex("(아니|아니요|응|음)*(아직(도)?(이야|이�
 private val unsure = Regex("(어디|어떻게|뭘로|뭐로|무엇으로).*(결제|가입|구독|샀|산).*(모르|몰라|기억)|결제처.*(모르|몰라|기억)|^(글쎄요?|음|아|나도|저도|잘|기억이?)*(모르겠|몰라|모름|안나|글쎄).{0,3}$")
 /** 결제처를 고르는 말이 아닌 것. "구글 플레이에서 해지했어"와 "내 카드 내역 보여줘"가 그렇다. */
 private val notPaidAt = Regex("해지|해약|취소|탈퇴|끊|얼마|언제|며칠|몇|줘|주세요|보여|내역|추가|썼|값")
-/** "구글플레이인가?"처럼 자신 없이 한 답. */
-private val doubtful = Regex("(인가|일까|일걸|아닌가|아니야|같은데)요?$")
+/** "구글플레이인가?"처럼 자신 없이 한 답. "한도 넘었나?"는 다른 것을 묻는 말이다. */
+private val doubtful = Regex("(인가|일까|일걸|아닌가|아니야|같은데|였나|던가|(로|에서)(결제|가입)?했나|(로|에서)샀나)요?$")
+/** "아니야 구글플레이야"와 "구글플레이 말고 애플이야"에서 답이 아닌 앞부분. */
+private val taken = Regex("^\\s*(아니(야|요|에요|예요)?|아뇨|엥)[\\s,.!]+|^.*(말고|아니고|아니라|아니구)[\\s,]*")
+private val denied = Regex("아(니야|니에요|니예요|님|닌데)요?[\\s.!~]*$")
+/** 찾지 못했다는 말과 화면의 해지 카드를 가리키는 말. */
+private val elsewhere = Regex("모르|몰라|모름|못\\s*(찾|열)|안\\s*(열|보)|어딘지|카드(에서|를|가|는|도)?\\s*(안\\s*|못\\s*)?(고르|골|누르|눌|보이|없|할|뜨|떴)|단추|버튼")
 
 /** 어디에서 결제했는지에 한 답. 모르겠다는 말도 답이다. 다른 것을 묻는 말에 섞인 "통신사"나 "카드"는 답이 아니다. */
 private fun Assistant.biller(asked: String): BillingChannel? {
     val key = IntentModel.compactQuery(asked)
     if (unsure.containsMatchIn(key)) return BillingChannel.UNKNOWN
-    return paidIn(asked)?.takeUnless { notPaidAt.containsMatchIn(asked) || dictation.asks(asked) && !doubtful.containsMatchIn(key) || asked.money().isNotEmpty() || cancelPlacesIn(asked).isNotEmpty() }
+    val said = asked.replace(taken, "")
+    if (elsewhere.containsMatchIn(said) || '?' !in said && denied.containsMatchIn(said)) return null
+    return paidIn(said)?.takeUnless { notPaidAt.containsMatchIn(said) || dictation.asks(said) && !doubtful.containsMatchIn(key) || said.money().isNotEmpty() || cancelPlacesIn(said).isNotEmpty() }
 }
 
 /** 앞에서 되물은 결제처에 답한 말인지. */

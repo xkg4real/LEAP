@@ -4,6 +4,8 @@
   const kept = globalThis.__leap || (globalThis.__leap = { look: 0, items: [], moved: 0, picked: new WeakSet() })
   const view = window.visualViewport
   const now = () => performance.now()
+  // 틀마다 시계가 따로 돈다. 견줄 때는 모두 같은 기준으로 바꾼다.
+  const stamp = (at = performance.now(), clock = performance) => clock.timeOrigin + at
 
   // 줄바꿈과 빈칸을 한 칸으로 줄이고, 눈에 보이지 않는 글자를 뺀다. 지시문을 숨기는 데 쓰인다.
   // 자모로 풀어 쓴 한글과 다른 글꼴의 글자는 보통 글자로 바꾼다. 막아야 할 단추의 이름을 앱이 알아보지 못하게 하는 데 쓰인다.
@@ -458,9 +460,9 @@
     const windows = new Set([window, item.el.ownerDocument.defaultView])
     kept.late = null
     const guard = event => {
-      // 앱이 대신 누른 뒤에 도착한 터치. 그 뒤에 사용자가 댄 손은 막지 않는다.
+      // 앱이 보냈지만 기다린 뒤에야 도착한 터치. 그 뒤에 사용자가 댄 손은 막지 않는다.
       if (kept.late !== null) {
-        if (event.isTrusted && event.timeStamp <= kept.late) { event.stopImmediatePropagation(); event.preventDefault() }
+        if (event.isTrusted && stamp(event.timeStamp, event.view ? event.view.performance : performance) <= kept.late) { event.stopImmediatePropagation(); event.preventDefault() }
         return
       }
       const path = event.composedPath()
@@ -499,15 +501,23 @@
       // 터치가 어디에 닿았는지. 그사이 다른 페이지로 넘어갔으면 gone이다.
       case 'hit': return kept.look === args[0] ? kept.hit : 'gone'
       case 'disarm': return disarm()
-      // 터치가 페이지에 닿지 않았을 때만 부른다.
+      // 터치가 페이지에 닿지 않았을 때만 부른다. 마지막 것은 터치를 보낸 지 몇 밀리초가 지났는지다.
       case 'click': {
+        // 살펴보는 사이에 닿았다. 눌려서 화면이 이미 달라졌을 수 있으니 단추를 찾기 전에 본다.
+        if (kept.look !== args[0]) return true
+        if (kept.hit && kept.hit !== 'none') return kept.hit !== 'other'
         const item = found(args[0], args[1])
         if (!item || !spot(item.el, boxes(item.el, item.el))) return false
-        if (kept.hit && kept.hit !== 'none') return kept.hit !== 'other' // 살펴보는 사이에 닿았다.
         lower()
-        kept.late = now()
+        kept.late = stamp() - (args[2] || 0)
         item.el.click()
         return true
+      }
+      // 터치가 끝내 닿지 않았다. 뒤늦게 오면 막는다.
+      case 'late': {
+        if (kept.hit !== 'none') return disarm()
+        if (kept.late === null) kept.late = stamp() - args[0]
+        return
       }
       case 'scroll': return scroll(args[0])
     }

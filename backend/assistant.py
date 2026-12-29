@@ -82,6 +82,8 @@ class Cancel(First):
     kind: Literal["cancel"]
     service: str = Field(pattern=r"^[\w .+&()\[\]·:/'!-]{1,40}$")
     site: str = Field(max_length=253, pattern=r"^[a-z0-9가-힣-]+(\.[a-z0-9가-힣-]+)+$")
+    checked: bool
+    """Whether this is the subscription whose steps were checked, not another one sold at the same site."""
 
 
 class Next(Strict):
@@ -159,7 +161,7 @@ class Assistant:
         if body.kind == "cancel":
             if not body.service.strip():
                 raise Refusal(422, "invalid")
-            blanks, before, say = {"site": body.site}, [], edition.cancel(body.service)
+            blanks, before, say = {"site": body.site if body.checked else ""}, [], edition.cancel(body.service)
         else:
             if any(said.mine and not said.text.strip() for said in body.before):
                 raise Refusal(422, "invalid")

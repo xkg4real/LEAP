@@ -62,8 +62,8 @@ import io.github.xkg4real.leap.followup.subscriptionServices
 class CancelHost(
     /** 해지 화면이나 메일 앱을 연다. 열지 못하면 false다. */
     val open: (CancelWay) -> Boolean,
-    /** 다음 결제일을 묻는 해지 기록 화면을 연다. 그 화면에서 저장하면 저장한 내용과 되돌리기를 돌려받는다. */
-    val ask: (CancelOffer, saved: (Card, undo: ((Boolean) -> Unit) -> Unit) -> Unit) -> Unit,
+    /** 다음 결제일을 묻는 해지 기록 화면을 연다. LEAP이 화면에서 읽은 끝나는 날([until])은 미리 골라 둔다. 저장하면 저장한 내용과 되돌리기를 돌려받는다. */
+    val ask: (CancelOffer, until: LocalDate?, saved: (Card, undo: ((Boolean) -> Unit) -> Unit) -> Unit) -> Unit,
     val record: (List<Entry>, (Recorded) -> Unit) -> Unit,
     /** 이 구독의 버튼까지 대신 누르는 기능. 없으면 null이고 화면만 연다. */
     val hands: (CancelOffer) -> CancelHands? = { null },
@@ -71,6 +71,8 @@ class CancelHost(
     val caution: (CancelOffer) -> String? = { null },
     /** 예시 내역을 둘러보는 중이다. 기록은 예시에만 남는다. */
     val example: Boolean = false,
+    /** 다른 구독이라도 맡겨 둔 해지가 돌고 있는지. */
+    val busy: () -> Boolean = { false },
 )
 
 /** 버튼을 대신 누르는 기능의 지금 모습. 앱이 그 기능의 상태를 읽어 채운다. */
@@ -92,6 +94,8 @@ class CancelHands(
     val promise: String = "LEAP이 해지 버튼까지 눌러요.",
     /** 화면의 글을 AI 회사에 보내며 진행한다. */
     val sends: Boolean = false,
+    /** 해지된 화면에서 읽은 끝나는 날. */
+    val until: LocalDate? = null,
     /** 마지막에 묻는 창에서 해지하지 않기로 했다. 멈춘 것이 아니라 카드를 처음으로 돌린다. */
     val declined: Boolean = false,
 )
@@ -135,6 +139,8 @@ class CancelFlow(offer: CancelOffer) {
     /** 해지됐다는 글을 LEAP이 화면에서 보았다. */
     var confirmed by mutableStateOf(false)
         private set
+    /** LEAP이 이번 해지의 화면에서 읽은 끝나는 날. 직접 한 해지의 기록에는 쓰지 않는다. */
+    private var until: LocalDate? = null
     /** 남긴 기록. */
     var entry by mutableStateOf<Entry?>(null)
         private set
@@ -190,7 +196,7 @@ class CancelFlow(offer: CancelOffer) {
         problem = null
         val able = host.hands(picked)
         // 두 해지가 같은 앱의 화면에서 섞인다. 직접 누를 때도 마찬가지다.
-        if (able?.doing != null) {
+        if (host.busy() || able?.doing != null) {
             problem = "하고 있는 해지가 끝난 뒤에 해 주세요."
             return
         }
@@ -226,6 +232,7 @@ class CancelFlow(offer: CancelOffer) {
         problem = hands.stopped
         byHand = hands.stopped != null
         confirmed = hands.seen
+        until = hands.until
         hands.clear()
         // 다음 결제일을 모르면 화면을 옮기지 않고 물어볼 것이 있다고 카드에 적어 둔다.
         if (hands.seen && picked.record(today) != null) finish(today, host)
@@ -235,7 +242,7 @@ class CancelFlow(offer: CancelOffer) {
     fun finish(today: LocalDate, host: CancelHost) {
         if (stage != CancelStage.OPENED && stage != CancelStage.CHECKING) return
         problem = null
-        val made = picked.record(today) ?: return host.ask(picked) { card, undo -> recorded(card.entry, undo) }
+        val made = picked.record(today) ?: return host.ask(picked, until) { card, undo -> recorded(card.entry, undo) }
         stage = CancelStage.SAVING
         host.record(listOf(made)) { result ->
             when (result) {
@@ -260,6 +267,7 @@ class CancelFlow(offer: CancelOffer) {
         if (stage != CancelStage.OPENED && stage != CancelStage.CHECKING) return
         problem = null
         confirmed = false
+        until = null
         stage = CancelStage.ASKING
     }
 

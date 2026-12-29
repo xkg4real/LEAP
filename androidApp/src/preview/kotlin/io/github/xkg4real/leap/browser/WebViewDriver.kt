@@ -165,7 +165,7 @@ internal class WebViewDriver(
         if (spot.optBoolean("done")) return@onMain true
         // 기다리는 사이에 사용자가 화면을 넘겨받았을 수 있다.
         if (desk.turn.value != Turn.Agent) return@onMain false.also { run("disarm") }
-        tap((spot.getDouble("x") * web.width).toFloat(), (spot.getDouble("y") * web.width).toFloat())
+        val touched = tap((spot.getDouble("x") * web.width).toFloat(), (spot.getDouble("y") * web.width).toFloat())
         var hit = "none"
         for (i in 1..8) {
             delay(100)
@@ -174,8 +174,9 @@ internal class WebViewDriver(
             if (hit != "none" && hit != "touch") break
         }
         // 느린 휴대폰에서는 터치가 아직 오는 중일 수 있다. click은 뒤늦게 온 그 터치를 막고 한 번만 누른다. 답이 없으면 위와 같이 눌린 것이다.
-        val pressed = if (hit == "none") desk.turn.value == Turn.Agent && run("click", number, ref) != false else hit != "other"
-        if (hit != "none" || !pressed) run("disarm")
+        val pressed = if (hit == "none") desk.turn.value == Turn.Agent && run("click", number, ref, now() - touched) != false else hit != "other"
+        // 누르지 않기로 했어도 보낸 터치는 뒤늦게 올 수 있다.
+        if (hit == "none") run("late", now() - touched) else run("disarm")
         moved = now()
         pressed
     }
@@ -253,16 +254,18 @@ internal class WebViewDriver(
         return JSONTokener(answer).nextValue().takeIf { it != JSONObject.NULL }
     }
 
-    /** 앱이 자기 화면에 보내는 터치. [Frame]을 거치지 않으므로 사용자의 손과 섞이지 않는다. 대고 떼는 사이에 쉬면 화면이 버벅일 때 길게 누른 것이 되어 눌리지 않는다. */
-    private fun tap(x: Float, y: Float) {
+    /** 앱이 자기 화면에 보내는 터치. [Frame]을 거치지 않으므로 사용자의 손과 섞이지 않는다. 대고 떼는 사이에 쉬면 화면이 버벅일 때 길게 누른 것이 되어 눌리지 않는다. 뗀 때를 돌려준다. */
+    private fun tap(x: Float, y: Float): Long {
         val down = now() - 50
         val finger = arrayOf(MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_FINGER })
         val spot = arrayOf(MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 1f; size = 1f })
-        for ((action, at) in listOf(MotionEvent.ACTION_DOWN to down, MotionEvent.ACTION_UP to now())) {
+        val up = down + 50
+        for ((action, at) in listOf(MotionEvent.ACTION_DOWN to down, MotionEvent.ACTION_UP to up)) {
             val event = MotionEvent.obtain(down, at, action, 1, finger, spot, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
             web.dispatchTouchEvent(event)
             event.recycle()
         }
+        return up
     }
 
     // ---- 사용자가 쓰는 길

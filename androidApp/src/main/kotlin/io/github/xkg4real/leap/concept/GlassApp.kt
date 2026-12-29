@@ -139,8 +139,6 @@ internal class Navigation : ViewModel() {
     var browsing by mutableStateOf<Pair<CancelOffer, CancelSite>?>(null)
     /** 방금 닫은 브라우저의 결과. 해지 카드가 읽고 비운다. */
     var browsed by mutableStateOf<Pair<CancelOffer, BrowseEnd>?>(null)
-    /** 비서가 해지한 뒤의 화면에서 읽은 끝나는 날. */
-    var until: Pair<CancelOffer, Long>? = null
 
     var pendingReminder by mutableStateOf<ReminderTarget?>(null)
     /** 안내 카드가 막 나온 탭. 그 화면이 첫 단추를 보여 주면 비운다. */

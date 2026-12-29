@@ -16,6 +16,7 @@ import io.github.xkg4real.leap.automation.SignalKind
 import io.github.xkg4real.leap.automation.merchantName
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.cancel.cancelAsk
+import io.github.xkg4real.leap.cancel.cancelPlaces
 import io.github.xkg4real.leap.cancel.record
 import io.github.xkg4real.leap.concept.BankRow
 import io.github.xkg4real.leap.concept.CheckTask
@@ -294,7 +295,9 @@ class AgentToolsTest {
             assertEquals("2026-12-01" to "2026-12-29", now.string("from") to now.string("until"))
             val shop = now.list("kinds").objects().first { it.string("kind") == SpendKind.SHOP.label }
             assertEquals(sent(report.current.of(SpendKind.SHOP).won), shop.string("amount"))
-            assertEquals(won(report.previous.won), desk.ask("spending", """{"month":"2026-11","place":null}""").string("total"))
+            // 같은 답에서 지난달을 또 물어도 마찬가지다. 지난달만 물으면 뺄 값이 없다.
+            assertEquals(sent(report.previous.won), desk.ask("spending", """{"month":"2026-11","place":null}""").string("total"))
+            assertEquals(won(report.previous.won), Desk(book(on)).ask("spending", """{"month":"2026-11","place":null}""").string("total"))
             // 갈래별 합계를 더하면 전체와 같아야 한다.
             assertEquals(report.current.count.toLong(), now.list("categories").objects().sumOf { it.long("amount_count") })
             assertEquals(on, now.has("places") && now.has("payments") && !now.has("hidden_note"))
@@ -331,6 +334,31 @@ class AgentToolsTest {
         assertEquals(listOf(hidden, hidden), amounts("kinds", mixed))
         assertEquals(listOf("30,000원", "132,000원"), amounts("categories", mixed))
         assertEquals(listOf("59,000원", "103,000원"), amounts("kinds", mixed, on = true))
+    }
+
+    /** 한 답에서 여러 번 불러도, 보낸 두 합계의 차이가 결제 한 건의 금액이 되지 않는다. */
+    @Test
+    fun sumsOfTwoCallsDoNotRevealOnePayment() {
+        val clinic = "별빛정신과의원"
+        val autumn = listOf(paid("달빛식당", LocalDate.of(2026, 11, 4), 31_110), paid("달빛식당", LocalDate.of(2026, 11, 6), 32_220), paid(clinic, LocalDate.of(2026, 11, 30), 152_310),
+            paid("달빛식당", LocalDate.of(2026, 12, 2), 20_010), paid("달빛식당", LocalDate.of(2026, 12, 3), 21_020))
+        val gym = listOf(paid("아침운동", LocalDate.of(2026, 12, 2), 55_250), paid("아침운동", LocalDate.of(2026, 12, 9), 55_250), paid(clinic, LocalDate.of(2026, 12, 11), 42_340))
+        val plans = Ledger(emptyList(), listOf(Expense("e-gym", "아침운동", 55_250, 2, service = "custom", merchant = "아침운동")))
+        val ways = listOf("""{"month":null,"place":null}""", """{"month":"2026-11","place":null}""", """{"month":null,"place":"아침운동"}""")
+        var sent = 0
+        for ((own, all) in listOf(ledger to autumn, plans to gym)) for (first in ways) for (second in ways) {
+            val desk = Desk(AgentBook(own, today, all))
+            val amounts = listOf(first, second).flatMap { ask ->
+                val seen = desk.ask("spending", ask)
+                (listOf(seen) + listOf("kinds", "categories").filter(seen::has).flatMap { seen.list(it).objects() }).flatMap { row ->
+                    listOf("total", "last_month_same_days", "last_month_total", "amount").filter(row::has).mapNotNull { Currency.KRW.parse(row.string(it).removeSuffix("원")) }
+                }
+            }
+            val single = all.filter { it.shop == clinic }.map { it.amount }
+            sent += amounts.size
+            assertTrue(amounts.none { one -> one in single || amounts.any { one - it in single } }, "$first $second $amounts")
+        }
+        assertTrue(sent > 30, "모두 가리면 답할 수 없다: $sent")
     }
 
     /** 이번 달에 감지를 켠 사람에게 지난달은 0원이 아니라 모르는 달이다. */
@@ -481,6 +509,13 @@ class AgentToolsTest {
 
     @Test
     fun offerCancelKeepsAHiddenServiceHidden() {
+        // 해지 목록에만 있는 서비스도 정식 이름으로 바꿔 보내지 않는다.
+        for (place in cancelPlaces) for (said in place.aliases + place.name) {
+            val desk = Desk(AgentBook(Ledger(emptyList(), emptyList()), today, listOf(paid(said, today, 17_000), paid(said, today.minusDays(3), 17_000))))
+            if (Curtain(desk.book).question("$said 해지해 줘")?.contains("[가게1]") != true) continue
+            val sent = desk.run("offer_cancel", """{"subscription":"[가게1]"}""").content.lowercase().filterNot { it.isWhitespace() }
+            assertFalse((place.aliases + place.name).any { name -> name.lowercase().filterNot { it.isWhitespace() }.let { it.length > 2 && it in sent } }, "$said: $sent")
+        }
         for (service in listOf("netflix", "youtube", "spotify")) {
             val book = AgentBook(Ledger(emptyList(), emptyList()), today, signals = listOf(Signal(SignalKind.DUPLICATE, paid(null, today, 17_000, service))))
             val desk = Desk(book)

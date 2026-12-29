@@ -351,9 +351,11 @@ class WebViewDriverTest {
         hit = "null"
         assertTrue("눌러서 다른 페이지로 넘어갔다", done { driver.press(1, version) })
         assertFalse(clicked())
+        fun late() = AnsweringWebView.calls.any { it.startsWith("(\"late\"") }
+        assertFalse(late())
         hit = "\"none\""
         assertTrue(done { driver.press(1, version) })
-        assertTrue(clicked())
+        assertTrue("뒤늦게 온 터치를 막아 둔다", clicked() && late())
     }
 
     /** 대고 떼는 것은 한 번에 끝나 그사이에 끼어들 수 없다. 겨누는 동안이나 닿기를 기다리는 동안 사용자가 화면을 만지면 더 누르지 않는다. */
@@ -375,6 +377,7 @@ class WebViewDriverTest {
         assertEquals("사용자의 첫 손짓은 페이지에 닿지 않는다", listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), touches.map { it.first })
         assertFalse(press.getCompleted())
         assertFalse("넘겨받은 뒤에는 대신 누르지 않는다", AnsweringWebView.calls.any { it.startsWith("(\"click\"") })
+        assertTrue("이미 보낸 터치가 뒤늦게 눌리지 않게 막는다", AnsweringWebView.calls.any { it.startsWith("(\"late\"") })
 
         desk.reply(true)
         val again = done { driver.look() }.version

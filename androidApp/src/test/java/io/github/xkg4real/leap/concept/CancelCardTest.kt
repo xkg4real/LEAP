@@ -34,6 +34,7 @@ import io.github.xkg4real.leap.assistant.ui.CancelHost
 import io.github.xkg4real.leap.assistant.ui.CancelStage
 import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.cancel.CancelWay
+import io.github.xkg4real.leap.date.LocalDate as Day
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.outside.CancelPilot
 import io.github.xkg4real.leap.outside.PilotState
@@ -65,6 +66,8 @@ class CancelCardTest {
 
     private val opened = mutableListOf<CancelWay>()
     private val asked = mutableListOf<CancelOffer>()
+    /** 기록 화면에 미리 골라 둔 날. */
+    private val days = mutableListOf<Day?>()
     private var saved: ((Card, Undo) -> Unit)? = null
     private val recorded = mutableListOf<Entry>()
     private var opens = true
@@ -76,6 +79,8 @@ class CancelCardTest {
     private var consents = 0
     private var shown by mutableStateOf(true)
     private var example = false
+    /** 카드의 구독이 아닌 다른 해지가 돌고 있는지. */
+    private var busy = false
     private val browser = Browser()
 
     /** 화면의 글을 밖으로 보내며 진행하고, 마지막에 해지하지 않기로 할 수 있는 방법. */
@@ -83,7 +88,9 @@ class CancelCardTest {
         var on = false
         var doing by mutableStateOf<String?>(null)
         var declined by mutableStateOf(false)
-        fun hands() = if (!on) null else CancelHands(listOf("비서가 해지하는 화면을 찾아요."), true, doing, false, null, { doing = "해지하고 있어요"; true }, {}, { declined = false }, {}, declined = declined)
+        /** 해지된 화면에서 읽은 끝나는 날. */
+        var end by mutableStateOf<Day?>(null)
+        fun hands() = if (!on) null else CancelHands(listOf("비서가 해지하는 화면을 찾아요."), true, doing, end != null, null, { doing = "해지하고 있어요"; true }, {}, { declined = false; end = null }, {}, until = end, declined = declined)
     }
 
     private class Pilot : CancelPilot {
@@ -100,10 +107,10 @@ class CancelCardTest {
     }
 
     private fun show(offer: CancelOffer, flow: CancelFlow = CancelFlow(offer)): CancelFlow {
-        val host = CancelHost({ opened += it; opens }, { about, done -> asked += about; saved = done }, { entries, done ->
+        val host = CancelHost({ opened += it; opens }, { about, until, done -> asked += about; days += until; saved = done }, { entries, done ->
             recorded += entries
             done(problem?.let { Recorded.Failed(it) } ?: Recorded.Done(undo))
-        }, { browser.hands() ?: pilot.hands(it) { consents++ } }, example = example)
+        }, { browser.hands() ?: pilot.hands(it) { consents++ } }, example = example, busy = { busy })
         rule.runOnUiThread {
             rule.activity.setContent {
                 ConceptTheme(DisplayMode.LIGHT) {
@@ -355,6 +362,32 @@ class CancelCardTest {
         assertTrue(opened.isEmpty() && recorded.isEmpty())
     }
 
+    /** 비서가 읽은 끝나는 날은 그 해지의 기록에만 미리 골라 둔다. 틀렸다고 하고 직접 한 해지나 다른 계정의 해지에는 쓰지 않는다. */
+    @Test fun theEndDayBelongsToItsOwnCancellation() {
+        val unknown = netflix.copy(channel = BillingChannel.WEB, rows = emptyList(), due = null)
+        browser.on = true
+        show(unknown)
+        tap("해지하기")
+        val end = Day.of(2027, 1, 21)
+        rule.runOnUiThread { browser.doing = null; browser.end = end }
+        rule.waitForIdle()
+        tap("마쳤어요")
+        assertEquals(listOf<Day?>(end), days)
+        tap("아직이에요")
+        tap("화면만 열고 직접 누를게요")
+        tap("해지하기")
+        leaveAndReturn()
+        tap("마쳤어요")
+        assertEquals(listOf(end, null), days)
+        // 같은 서비스의 다른 계정은 카드의 구독이 똑같이 생겼다.
+        browser.on = false
+        show(unknown)
+        tap("해지하기")
+        leaveAndReturn()
+        tap("마쳤어요")
+        assertEquals(listOf(end, null, null), days)
+    }
+
     /** 앞에서 맡긴 해지가 같은 앱을 누르는 동안에는 직접 하는 화면도 열지 않는다. */
     @Test fun anotherCancellationHasToEndFirst() {
         pilot.steps = listOf("‘정기 결제 취소’를 눌러요.")
@@ -370,6 +403,16 @@ class CancelCardTest {
         tap("해지하기")
         misses("하고 있는 해지가")
         assertEquals(CancelStage.OPENED to 1, flow.stage to opened.size)
+        // 대신 누를 순서가 없는 구독과 비서가 맡는 구독도 마찬가지다.
+        busy = true
+        for (on in listOf(false, true)) {
+            pilot.steps = null
+            browser.on = on
+            val other = show(netflix.copy(channel = BillingChannel.WEB))
+            tap("해지하기")
+            sees("하고 있는 해지가 끝난 뒤에 해 주세요.")
+            assertEquals(CancelStage.ASKING to 1, other.stage to opened.size)
+        }
     }
 
     @Test fun theExampleSaysWhereTheRecordStays() {

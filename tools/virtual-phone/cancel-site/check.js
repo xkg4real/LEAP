@@ -97,6 +97,18 @@ class Driver {
     await this.run('disarm')
     return hit
   }
+  /** 느린 휴대폰: 겨눈 때에 보낸 터치가 [between]이 끝난 뒤에야 닿는다. 앱이 하는 차례대로 부른다. */
+  async pressLate(ref, between = async () => {}) {
+    const spot = await this.run('aim', this.number, ref)
+    const at = { x: spot.x * this.page.viewportSize().width, y: spot.y * this.page.viewportSize().width }, sent = Date.now()
+    await this.page.waitForTimeout(60)
+    assert.equal(await this.run('hit', this.number), 'none')
+    const pressed = await between(() => this.run('click', this.number, ref, Date.now() - sent))
+    await this.run('late', Date.now() - sent)
+    for (const type of ['touchStart', 'touchEnd']) await this.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? [at] : [], timestamp: sent / 1000 })
+    await this.page.waitForTimeout(150)
+    return { at, pressed }
+  }
   show() { return this.items.map((item, i) => `${i + 1} ${item.role} ${item.text}${item.enabled ? '' : ' (꺼짐)'}${item.checked === null ? '' : item.checked ? ' [v]' : ' [ ]'}`).join('\n') }
 }
 
@@ -226,19 +238,45 @@ async function check(browser, base, apart) {
 
   // 느린 휴대폰에서 뒤늦게 온 앱의 터치는 막아 두 번 눌리지 않고, 그 뒤에 사용자가 댄 손은 막지 않는다.
   await open('confirm')
-  const box = driver.ref('위 내용을 확인했어요')
-  const spot = await driver.run('aim', driver.number, box)
-  const at = { x: spot.x * 360, y: spot.y * 360 }, early = Date.now() / 1000
-  await page.waitForTimeout(50)
-  assert.equal(await driver.run('click', driver.number, box), true)
-  assert(await page.isChecked('#ok'))
-  await driver.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at], timestamp: early })
-  await driver.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: early + 0.01 })
-  await page.waitForTimeout(150)
-  assert(await page.isChecked('#ok'), '늦은 터치가 체크를 되돌렸다')
-  await page.touchscreen.tap(at.x, at.y)
+  const late = await driver.pressLate(driver.ref('위 내용을 확인했어요'), click => click())
+  assert(late.pressed && await page.isChecked('#ok'), '늦은 터치가 체크를 되돌렸다')
+  await page.touchscreen.tap(late.at.x, late.at.y)
   await page.waitForTimeout(150)
   assert(!await page.isChecked('#ok'), '사용자의 손을 막았다')
+  // 사용자가 넘겨받아 앱이 대신 누르지 않기로 했어도 보낸 터치는 막는다.
+  await driver.look()
+  await driver.pressLate(driver.ref('위 내용을 확인했어요'))
+  assert(!await page.isChecked('#ok'), '넘겨받은 뒤에 앱의 터치가 눌렸다')
+  await page.touchscreen.tap(late.at.x, late.at.y)
+  await page.waitForTimeout(150)
+  assert(await page.isChecked('#ok'), '사용자의 손을 막았다')
+  // 그사이 같은 자리에 다른 단추가 와도 늦은 터치로 눌리지 않는다.
+  const bought = `<!doctype html><meta name="viewport" content="width=device-width"><body><div id="box"><button>해지하기</button></div>`
+  await page.setContent(bought)
+  await driver.look()
+  const swapped = await driver.pressLate(driver.ref('해지하기'), async click => {
+    await page.evaluate(() => { box.innerHTML = '<p>특가</p><button style="position:absolute;top:0;left:0;width:300px;height:80px" onclick="document.title=\'샀다\'">지금 결제하기</button>' })
+    return click()
+  })
+  assert.equal(swapped.pressed, false)
+  assert.notEqual(await page.title(), '샀다')
+  // 늦게 열린 틀 안에서도 사용자의 손은 바로 듣는다. 틀마다 시계가 따로 돈다.
+  await page.setContent('<!doctype html><meta name="viewport" content="width=device-width"><body>')
+  await page.waitForTimeout(1500)
+  await page.evaluate(() => new Promise(done => { const f = document.createElement('iframe'); f.onload = done; f.srcdoc = '<button onclick="parent.count=(parent.count||0)+1">해지하기</button>'; document.body.append(f) }))
+  await driver.look()
+  const framed = await driver.pressLate(driver.ref('해지하기'), click => click())
+  assert.equal(await page.evaluate(() => window.count), 1)
+  await page.touchscreen.tap(framed.at.x, framed.at.y)
+  await page.waitForTimeout(150)
+  assert.equal(await page.evaluate(() => window.count), 2, '틀 안에서 사용자의 손을 막았다')
+  // 눌려서 단추가 꺼지거나 사라졌으면 누르지 못했다고 하지 않는다.
+  await page.setContent('<!doctype html><meta name="viewport" content="width=device-width"><body><button onclick="this.disabled=true;this.textContent=\'처리 중\'">해지하기</button>')
+  await driver.look()
+  const gone = driver.ref('해지하기'), aimed = await driver.run('aim', driver.number, gone)
+  await page.touchscreen.tap(aimed.x * 360, aimed.y * 360)
+  await page.waitForTimeout(100)
+  assert.equal(await driver.run('click', driver.number, gone, 100), true)
 
   for (const [html, expected] of pieces) {
     await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width"><body>${html}`)

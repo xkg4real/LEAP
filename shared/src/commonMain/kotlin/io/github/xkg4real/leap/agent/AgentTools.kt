@@ -148,7 +148,12 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
     private val proposals = Proposals(book, handles, facts, curtain)
     private val seen = linkedMapOf<String, LinkedHashSet<String>>()
     private val categoryOf = mutableMapOf<String, PayeeCategory>()
+    /** 이 답에서 보낸 합계마다 그 안의 결제. [telling]은 지금 하는 조회의 것이다. */
+    private val told = mutableListOf<Pair<Currency, Set<Payment>>>()
+    private val telling = mutableListOf<Pair<Currency, Set<Payment>>>()
     private var ideas = emptyList<Idea>()
+    /** 해지 카드의 구독을 밖으로 적는 이름. */
+    private var cardName = ""
     private var opened: AssistantLink? = null
     private var guide: AssistantLink? = null
     override var today: List<TodayItem>? = null
@@ -419,6 +424,8 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val place = hidden ?: asked
         val report = SpendingReport(book.payments, ledger.expenses.map { it.charge(book.today) }, book.today)
         val whole = if (last) report.previous else report.current
+        told += telling
+        telling.clear()
         val head = JsonObject().put("month", month(month)).put("from", day(whole.from.toEpochDay())).put("until", day(whole.to.toEpochDay()))
         if (asked != null) head.put("place", asked)
         // 첫 결제를 저장하기 전은 쓰지 않은 때가 아니라 모르는 때다.
@@ -477,8 +484,8 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
 
     /** 종류별 합계. "구독 3건"에서 업종별 합계의 "영상 2건"을 빼도 한 건만 남지 않게 둘을 견주어 가린다. */
     private fun kinds(period: SpendPeriod, before: SpendPeriod?, category: (Payment) -> PayeeCategory): List<Row> =
-        compared("kind", SpendKind.entries.map { Triple(it.label, period.of(it), before?.of(it)) }.filter { (_, part, old) -> part.count + (old?.count ?: 0) > 0 }) { part ->
-            part.payments().map(category).distinct().flatMap { name -> part.where { category(it) == name }.alone() }
+        compared("kind", period, before, SpendKind.entries.map { Triple(it.label, period.of(it), before?.of(it)) }.filter { (_, part, old) -> part.count + (old?.count ?: 0) > 0 }) { part ->
+            part.near() + part.payments().map(category).distinct().flatMap { name -> part.where { category(it) == name }.alone() }
         }
 
     /** 보낼 업종. 선택 항목을 끈 사람에게는 건강이나 신념을 짐작하게 하는 업종과 한 건뿐인 업종을 "그 밖"에 합친다. */
@@ -490,15 +497,15 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
     }
 
     private fun categories(period: SpendPeriod, before: SpendPeriod?, category: (Payment) -> PayeeCategory): List<Row> =
-        compared("category", (period.payments() + before?.payments().orEmpty()).map(category).distinct()
+        compared("category", period, before, (period.payments() + before?.payments().orEmpty()).map(category).distinct()
             .map { name -> Triple(name, period.where { category(it) == name }, before?.where { category(it) == name }) }
             .sortedWith(compareBy({ it.first == PayeeCategory.OTHER }, { -it.second.won }))
             .map { (name, part, old) -> Triple(categories.getValue(name), part, old) })
 
     /** 전체를 나눈 줄. 한 줄만 가리면 전체에서 나머지를 빼 그 금액을 알 수 있으므로, [alone]에 걸리는 줄이 있으면 같은 통화는 모든 줄에서 가린다. */
-    private fun compared(name: String, parts: List<Triple<String, SpendPeriod, SpendPeriod?>>, alone: (SpendPeriod) -> Collection<Currency> = { it.alone() }): List<Row> {
-        val held = parts.flatMap { alone(it.second) }.toSet()
-        val heldBefore = parts.flatMap { (_, _, before) -> before?.let(alone).orEmpty() }.toSet()
+    private fun compared(name: String, whole: SpendPeriod, wholeBefore: SpendPeriod?, parts: List<Triple<String, SpendPeriod, SpendPeriod?>>, alone: (SpendPeriod) -> Collection<Currency> = { it.alone() }): List<Row> {
+        val held = whole.near() + parts.flatMap { alone(it.second) }
+        val heldBefore = wholeBefore?.near().orEmpty() + parts.flatMap { (_, _, before) -> before?.let(alone).orEmpty() }
         return parts.map { (label, part, before) ->
             val row = JsonObject().put(name, label).paid("amount", part, held)
             Row(null, if (before == null) row else row.paid("last_month_same_days", before, heldBefore).put("change", change(part, before, held + heldBefore)))
@@ -513,11 +520,17 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
 
     /** 결제가 한 건뿐이라 합계가 곧 그 결제의 금액인 통화. [besides]를 빼고 센다. 선택 항목을 끈 사람에게만 가린다. */
     private fun SpendPeriod.alone(besides: SpendPeriod? = null): Set<Currency> = if (book.share.shops) emptySet()
-        else (payments() - besides?.payments().orEmpty().toSet()).groupBy { it.currency }.filterValues { it.size == 1 }.keys
+        else (payments() - besides?.payments().orEmpty().toSet()).groupBy { it.currency }.filterValues { it.size == 1 }.keys + if (besides == null) near() else emptySet()
+
+    /** 이 답에서 먼저 부른 조회가 보낸 합계와 한 건만 달라, 빼면 그 한 건의 금액이 나오는 통화. */
+    private fun SpendPeriod.near(): Set<Currency> = if (book.share.shops) emptySet() else payments().groupBy { it.currency }.filter { (currency, all) ->
+        told.any { (other, sent) -> other == currency && (sent - all.toSet()).size + (all - sent).size == 1 }
+    }.keys
 
     private fun JsonObject.paid(name: String, part: SpendPeriod, alone: Set<Currency> = part.alone()): JsonObject {
         val hidden = part.sums.keys intersect alone
         sums(name, part.sums - hidden)
+        part.payments().groupBy { it.currency }.forEach { (currency, all) -> if (currency !in hidden) telling += currency to all.toSet() }
         if (Currency.KRW in hidden) put(name, ALONE)
         if ((hidden - Currency.KRW).isNotEmpty()) put("${name}_foreign", ALONE)
         return put("${name}_count", number(part.count))
@@ -573,16 +586,19 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
     private fun offerCancel(input: JsonObject): ToolText {
         val asked = input.string("subscription").trim().ifEmpty { wrong("subscription에 정기지출의 번호나 서비스 이름을 적으세요.") }
         val charge = if (Regex("[cC][0-9]+").matches(asked)) find(HandleKind.CHARGE, asked).let { id -> ledger.expenses.first { it.id == id } } else null
-        val name = charge?.title ?: curtain.place(asked) ?: asked
+        // 가린 결제처는 해지 목록의 정식 이름으로 바뀌어도 가린 채로 둔다.
+        val shop = if (charge == null) curtain.place(asked) else null
+        val name = charge?.title ?: shop ?: asked
         val reply = cancelAsk(ledger, book.today, name, charge?.id)
         // 카드는 하나뿐이다. 앞의 것이 사라졌다고 알리지 않으면 비서가 없는 카드를 고르라고 답한다.
-        val gone = cancel?.takeIf { it != reply.cancel }?.let { "앞의 ${curtain.name(it.name)} 해지 카드는 거뒀어요. 지금 답 아래" +
-            (reply.cancel?.let { now -> "의 해지 카드는 ${curtain.name(now.name)}뿐이에요" } ?: "에는 해지 카드가 없어요") }
+        val gone = cancel?.takeIf { it != reply.cancel }?.let { "앞의 $cardName 해지 카드는 거뒀어요. 지금 답 아래" +
+            (reply.cancel?.let { now -> "의 해지 카드는 ${if (shop != null) asked else curtain.name(now.name)}뿐이에요" } ?: "에는 해지 카드가 없어요") }
         cancel = reply.cancel
+        cardName = reply.cancel?.let { if (shop != null) asked else curtain.name(it.name) }.orEmpty()
         // 이미 신청했거나 끝난 상품, 보험 같은 약정이면 카드 대신 그 까닭을 돌려준다.
-        val offer = reply.cancel ?: return answer(JsonObject().put("card", "띄우지 않았어요").put("why", read("${reply.title}\n${reply.detail}")).put("removed", gone))
+        val offer = reply.cancel ?: return answer(JsonObject().put("card", "띄우지 않았어요").put("why", if (shop != null) "까닭에 결제한 곳의 이름이 드러나 보내지 않아요. 앱의 해지 안내에서 확인하라고 답하세요" else read("${reply.title}\n${reply.detail}")).put("removed", gone))
         look("해지 카드", listOf(offer.name), null)
-        return answer(JsonObject().put("card", "답 아래에 띄웠어요. 아직 해지하지 않았어요").put("removed", gone).put("subscription", curtain.name(offer.name))
+        return answer(JsonObject().put("card", "답 아래에 띄웠어요. 아직 해지하지 않았어요").put("removed", gone).put("subscription", cardName)
             .put("paid_through", offer.channel?.label ?: "카드에서 사용자가 골라요"))
     }
 

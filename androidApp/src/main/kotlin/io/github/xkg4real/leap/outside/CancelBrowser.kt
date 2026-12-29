@@ -10,7 +10,7 @@ internal enum class SiteRule { ALLOWED, BANNED, UNKNOWN }
 
 /** LEAP 안의 브라우저에서 비서가 화면을 보고 해지까지 진행하는 기능. 체험판의 Application만 구현한다. */
 internal interface CancelBrowser {
-    /** 이 구독을 해지할 곳. 약관을 확인하지 못했거나 막는 곳이면 null이고 해지 화면을 열어 주기만 한다. */
+    /** 이 구독을 해지할 곳. 약관을 확인하지 못했거나 막는 곳, 화면을 따로 읽지 못하는 웹 엔진이면 null이고 해지 화면을 열어 주기만 한다. */
     fun site(offer: CancelOffer): CancelSite?
     /** 앱이 모르는 구독은 사용자가 결제한 사이트의 주소를 알려 주면 확인한다. */
     fun rule(host: String): SiteRule

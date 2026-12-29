@@ -28,21 +28,27 @@ internal fun Concept.cancelHost(): CancelHost {
     val pilot = cancelPilot
     val browser = cancelBrowser
     val helped = ownKey?.secretary != null
+    val example = state.demo
     return CancelHost(open = context::openCancel, ask = { offer, saved -> open(Page.FORM, checkNotNull(offer.serviceId), offer.channel) {
             chat = saved
             // 비서가 화면에서 읽은 끝나는 날을 미리 골라 둔다. 사용자가 보고 고칠 수 있다.
             due = nav.until?.takeIf { it.first == offer }?.second?.takeIf { it > state.today }
         } },
         record = vm::record, hands = { offer ->
-            browser?.takeIf { helped || nav.browses(offer) }?.hands(nav, offer) { open(Page.BROWSER_CONSENT) } ?: pilot?.hands(offer) { open(Page.CANCEL_CONSENT) }
+            // 예시의 구독을 실제 계정에서 해지하지 않는다.
+            if (example) null else browser?.takeIf { helped || nav.browses(offer) }?.hands(nav, offer) { open(Page.BROWSER_CONSENT) } ?: pilot?.hands(offer) { open(Page.CANCEL_CONSENT) }
         }, caution = { offer ->
             when (offer.site?.let { browser?.rule(it) }) {
-                SiteRule.ALLOWED -> if (helped) null else "비서를 켜면 이 사이트에서 해지까지 맡길 수 있어요. 지금은 화면을 열어 드려요."
+                SiteRule.ALLOWED -> when {
+                    browser?.site(offer) == null -> "이 휴대폰의 웹 엔진에서는 비서가 맡을 수 없어요. 화면만 열고 버튼은 직접 눌러 주세요."
+                    helped || example -> null
+                    else -> "비서를 켜면 이 사이트에서 해지까지 맡길 수 있어요. 지금은 화면을 열어 드려요."
+                }
                 SiteRule.BANNED -> "이 사이트의 약관은 자동으로 누르는 것을 금지해요. 화면만 열고 버튼은 직접 눌러 주세요."
                 SiteRule.UNKNOWN -> "약관을 확인하지 못한 사이트예요. 화면만 열고 버튼은 직접 눌러 주세요."
                 null -> null
             }
-        })
+        }, example = example)
 }
 
 /** 그 구독의 브라우저가 열려 있거나 방금 닫혔는지. 그사이 연결이 끊겨도 결과를 카드에 알린다. */
@@ -57,10 +63,11 @@ internal fun CancelBrowser.hands(nav: Navigation, offer: CancelOffer, consent: (
         when (end) {
             is BrowseEnd.Already -> "이미 해지된 것으로 보여요. 화면에 ‘${end.seen}’라고 나왔어요."
             is BrowseEnd.Stopped -> end.reason
-            is BrowseEnd.Cancelled, null -> null
+            is BrowseEnd.Cancelled, BrowseEnd.Declined, null -> null
         },
-        start = { nav.browsing = offer to site; true }, stop = { nav.browsing = null }, clear = { nav.browsed = null }, consent = consent,
-        promise = "비서가 LEAP 안에서 해지까지 진행해요. 로그인은 직접 하고, 마지막에 한 번 더 물어봐요.")
+        // 카드가 읽지 못한 지난 결과를 이번 것으로 보지 않는다.
+        start = { nav.browsed = null; nav.browsing = offer to site; true }, stop = { nav.browsing = null }, clear = { nav.browsed = null }, consent = consent,
+        promise = "비서가 LEAP 안에서 해지까지 진행해요. 로그인은 직접 하고, 마지막에 한 번 더 물어봐요.", sends = true, declined = end == BrowseEnd.Declined)
 }
 
 internal fun CancelPilot.hands(offer: CancelOffer, consent: () -> Unit): CancelHands? = plan(offer)?.let { steps ->

@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ApplicationProvider
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.cancel.CancelOffer
+import io.github.xkg4real.leap.concept.hands
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.TestKeys
 import io.github.xkg4real.leap.outside.PilotState
@@ -201,6 +202,7 @@ class PilotTest {
         assertEquals(STORE, opened.`package`)
         assertArrayEquals("그 앱의 알림만 받는다", arrayOf(STORE), service.serviceInfo.packageNames)
         assertFalse("한 번에 하나만 한다", pilot.start(netflix))
+        assertEquals("다른 구독의 카드도 하고 있는 해지가 있는 것을 안다", (pilot.state as PilotState.Running).what, pilot.hands(copilot) {}!!.doing)
         assertNull(shadowOf(app).nextStartedActivity)
 
         // 글은 안쪽에 있고 눌리는 것은 바깥 줄이다.

@@ -279,7 +279,7 @@ internal enum class Guided { TALK, PRIVACY }
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GuideSheet(from: Guided, hold: String?, welcome: Welcome, recent: String?, helps: List<String>, outside: Boolean, company: String?, connect: (() -> Unit)?, dismiss: () -> Unit,
+internal fun GuideSheet(from: Guided, hold: String?, welcome: Welcome, recent: String?, helps: List<String>, outside: Boolean, company: String?, relayed: Boolean, connect: (() -> Unit)?, connectLabel: String, dismiss: () -> Unit,
     send: (String) -> Unit, fill: (String) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -293,8 +293,8 @@ internal fun GuideSheet(from: Guided, hold: String?, welcome: Welcome, recent: S
         Words("대화는 저장하지 않아요. 앱을 닫으면 사라져요. 계좌번호나 카드번호는 입력하지 마세요.")
         if (company != null) {
             Spacer(Modifier.height(8.dp))
-            Words("비서에게 물으면 질문, 앞에서 비서와 나눈 말, 비서가 찾은 기록을 ${company}에 보내요. 물은 말과 보낸 기록의 종류는 이 휴대폰에 90일까지 적어 두고, 받은 회사는 그 회사의 정책대로 보관해요. " +
-                "적어 둔 내역은 내 정보의 ‘개인정보 보호’에서 보고 지울 수 있어요. 비서를 끄려면 내 정보의 ‘실제 AI 연결’에서 동의를 거두면 돼요.")
+            Words("비서에게 물으면 질문, 앞에서 비서와 나눈 말, 비서가 찾은 기록을 ${company}에 보내요. 물은 말과 보낸 기록의 종류는 이 휴대폰에 90일까지 적어 두고, ${if (relayed) "LEAP 서버는 저장하지 않아요" else "받은 회사는 그 회사의 정책대로 보관해요"}. " +
+                "적어 둔 내역은 내 정보의 ‘개인정보 보호’에서 보고 지울 수 있어요. 비서를 끄려면 내 정보의 ‘${if (relayed) "비서" else "실제 AI 연결"}’에서 동의를 거두면 돼요.")
         } else if (outside) {
             Spacer(Modifier.height(8.dp))
             Words("외부 AI는 보내기를 누를 때만 사용해요. 보낸 문장은 이 휴대폰에 90일까지 적어 두고, 받은 회사는 그 회사의 정책대로 보관해요. " +
@@ -302,7 +302,7 @@ internal fun GuideSheet(from: Guided, hold: String?, welcome: Welcome, recent: S
         }
         if (connect != null) {
             Spacer(Modifier.height(12.dp))
-            Pill("실제 AI 연결", open = true) { leave(connect) }
+            Pill(connectLabel, open = true) { leave(connect) }
         }
     }
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, containerColor = colors.surface,

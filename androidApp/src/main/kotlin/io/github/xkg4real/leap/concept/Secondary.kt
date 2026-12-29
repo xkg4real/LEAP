@@ -23,7 +23,6 @@ import io.github.xkg4real.leap.assistant.ui.PressPlate
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.CollectionLab
-import io.github.xkg4real.leap.outside.OutsideAi
 import io.github.xkg4real.leap.outside.SentLog
 
 @Composable
@@ -317,6 +316,7 @@ private fun More(c: Concept) {
         if (own != null) {
             LineItem("실제 AI 연결", if (own.router == null) "본인 API 키로, 보내기를 누른 말만" else "${own.router?.provider}에 연결됨${if (own.secretary == null) "" else ", 비서 켜짐"}", icon = "pay-ai") { c.open(Page.AI_CONNECT) }
         }
+        if (own == null) SecretaryLine(c)
         if (!c.state.demo || c.state.scenario == Scenario.DETECTION) {
             LineItem("결제 자동 감지", detectionSummary(c), icon = "detect") { c.open(Page.INSIGHTS) }
         }
@@ -508,20 +508,31 @@ private fun ActivityLog(c: Concept) {
     }
 }
 
+/** 키 없이 동의만으로 비서를 켜는 앱에서 켜고 거두는 화면으로 가는 줄. */
+@Composable
+private fun SecretaryLine(c: Concept) {
+    val app = outsideAi?.takeIf { it.setup != null } ?: return
+    LineItem("비서", if (app.secretary == null) "꺼져 있어요. 동의하면 기록을 보고 답해요" else "켜져 있어요. 맡길 것을 바꾸거나 거둘 수 있어요", icon = "pay-ai") { c.open(Page.SECRETARY) }
+}
+
 @Composable
 private fun Privacy(c: Concept) {
     Title("내 기록은 이렇게 지켜요")
     val own = ownKey
-    val outside = LocalContext.current.applicationContext is OutsideAi
-    val secretary = own?.secretary
+    val app = outsideAi
+    val outside = app != null
+    val secretary = app?.secretary
     if (secretary != null) {
         Gap(24)
         Section("비서가 찾아본 기록을 ${secretary.company}에 보내요")
         Gap(8)
-        Note("비서에게 물으면 질문과 비서와 나눈 앞의 말, 비서가 찾아본 기록의 이름과 금액, 날짜를 바로 보내요. ${secretary.share.fromNotices}" +
-            if (own.daily == null) "" else " ‘매일 먼저 살펴보기’를 켜 두어서 하루 한 번은 묻지 않아도 보내요. 살펴본 글은 그날만 암호화해 두고 다음 날 앱을 열면 지워요.")
+        Note("비서에게 물으면 질문과 비서와 나눈 앞의 말, 비서가 찾아본 기록의 이름과 금액, 날짜를 ${if (secretary.relayed) "LEAP 서버를 거쳐" else "바로"} 보내요. ${secretary.share.fromNotices}" +
+            if (app.daily == null) "" else " ‘매일 먼저 살펴보기’를 켜 두어서 하루 한 번은 묻지 않아도 보내요. 살펴본 글은 그날만 암호화해 두고 다음 날 앱을 열면 지워요.")
         Gap(8)
-        Note("알림 원문과 계좌번호, 카드번호, 비밀번호는 보내지 않아요. 키는 보관을 켰을 때만 이 휴대폰에 암호화해 저장해요. 비서 동의는 내 정보의 ‘실제 AI 연결’에서 언제든 거둘 수 있어요.")
+        if (secretary.relayed) {
+            Note("알림 원문과 계좌번호, 카드번호, 비밀번호는 보내지 않아요. LEAP 서버는 전하기만 하고 저장하지 않아요. 동의는 언제든 거둘 수 있어요.")
+            SecretaryLine(c)
+        } else Note("알림 원문과 계좌번호, 카드번호, 비밀번호는 보내지 않아요. 키는 보관을 켰을 때만 이 휴대폰에 암호화해 저장해요. 비서 동의는 내 정보의 ‘실제 AI 연결’에서 언제든 거둘 수 있어요.")
     } else if (own != null) {
         Gap(24)
         Section("외부 AI에는 직접 보낸 문장만 전달해요")
@@ -534,6 +545,7 @@ private fun Privacy(c: Concept) {
         Section("외부 AI에는 직접 보낸 문장만 전달해요")
         Gap(8)
         Note("LEAP이 못 알아들었거나 잘못 읽은 질문은 보내기를 누를 때만 그 문장 하나를 전달해요. 금액과 결제 기록, 알림에서 읽은 내용은 보내지 않아요.")
+        SecretaryLine(c)
     }
     if (outside) {
         Gap(8)

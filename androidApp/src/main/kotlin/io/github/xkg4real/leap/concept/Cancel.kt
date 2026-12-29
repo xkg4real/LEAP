@@ -27,7 +27,7 @@ internal fun Concept.cancelHost(): CancelHost {
     val context = LocalContext.current
     val pilot = cancelPilot
     val browser = cancelBrowser
-    val helped = ownKey?.secretary != null
+    val helped = outsideAi?.secretary != null
     return CancelHost(open = context::openCancel, ask = { offer, saved -> open(Page.FORM, checkNotNull(offer.serviceId), offer.channel) {
             chat = saved
             // 비서가 화면에서 읽은 끝나는 날을 미리 골라 둔다. 사용자가 보고 고칠 수 있다.

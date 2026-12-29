@@ -67,8 +67,8 @@ import io.github.xkg4real.leap.followup.goalViews
 import io.github.xkg4real.leap.guide.GuideProgress
 import io.github.xkg4real.leap.guide.GuideTab
 import io.github.xkg4real.leap.outside.KeyLinks
-import io.github.xkg4real.leap.outside.OutsideAi
 import io.github.xkg4real.leap.outside.OwnKeyAi
+import io.github.xkg4real.leap.outside.SetupLinks
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -93,7 +93,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
     DATA("데이터 관리"), BACKUP("백업 만들기"), RESTORE("백업에서 되살리기"),
     CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"), LICENSES("오픈소스 라이선스"), SENT(SENT_TITLE),
-    EXPENSE("정기지출"), PASTE("결제 문구 붙여 넣기"), HELP("사용법"), LAB("수집 시험"), AI_CONNECT("실제 AI 연결"), AI_EXAM("시험 문제로 채점하기"), ACTIVITY("알림"), SUB("구독 상세");
+    EXPENSE("정기지출"), PASTE("결제 문구 붙여 넣기"), HELP("사용법"), LAB("수집 시험"), AI_CONNECT("실제 AI 연결"), SECRETARY("비서"), AI_EXAM("시험 문제로 채점하기"), ACTIVITY("알림"), SUB("구독 상세");
 
     val isTab get() = icon.isNotEmpty()
     /** 한 번에 하나씩 묻는 화면. 적던 것이 남아 있고, 화면 읽기는 질문부터 읽는다. */
@@ -370,7 +370,7 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
             })
     }
     // 대화 화면을 떠나 있는 동안 연결이나 동의가 바뀌어도 하던 요청을 멈춘다.
-    val secretary = (LocalContext.current.applicationContext as? OwnKeyAi)?.secretary
+    val secretary = outsideAi?.secretary
     LaunchedEffect(secretary) { nav.assistant.serve(secretary) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -664,7 +664,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
     val touch = (if (!active) passing else if (route.page.asks) Modifier else Modifier.semantics { paneTitle = route.title })
         .onFocusChanged { writing = it.hasFocus }
     val grouped = route.page.tab != null || route.page in setOf(
-        Page.PERKS, Page.AI_CONNECT, Page.AI_EXAM, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
+        Page.PERKS, Page.AI_CONNECT, Page.SECRETARY, Page.AI_EXAM, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
         Page.CANCEL_CONSENT, Page.BROWSER_CONSENT, Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN, Page.PASTE, Page.HELP,
     )
     // 한 번에 하나씩 묻는 화면은 바탕이 달라도 글의 왼쪽 끝이 같다.
@@ -681,15 +681,14 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
     if (route.page == Page.ASSISTANT) {
         val state = c.state
         val ideas = c.vm.ideas()
-        val outside = LocalContext.current.applicationContext as? OutsideAi
-        val own = outside as? OwnKeyAi
+        val outside = outsideAi
+        val turnOn = outside?.secretaryPage.takeIf { outside?.secretary == null }
         // 먼저 살펴본 것은 내 기록에 관한 말이라 예시 내역에는 섞지 않는다.
-        val daily = own?.daily.takeUnless { state.demo }
+        val daily = outside?.daily.takeUnless { state.demo }
         AssistantScreen(
-            onConnect = if (own != null && own.secretary == null) {
-                { c.open(Page.AI_CONNECT) }
-            } else null,
-            secretary = own?.secretary,
+            onConnect = turnOn?.let { page -> { c.open(page) } },
+            connectLabel = if (turnOn == Page.SECRETARY) "비서 켜기" else null,
+            secretary = outside?.secretary,
             book = c.vm::book,
             daily = daily?.today,
             dailyBy = daily?.provider.orEmpty(),
@@ -793,6 +792,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
                             else ai.ConnectScreen(KeyLinks(c::askLive, c::askExample, { c.open(Page.SENT) }, { c.open(Page.AI_EXAM) }) { c.showing })
                         }
                     }
+                    Page.SECRETARY -> outsideAi?.setup?.Screen(SetupLinks(c::askLive, { c.open(Page.SENT) }, c::back) { c.showing })
                     else -> SecondaryScreen(c)
                 }
             }

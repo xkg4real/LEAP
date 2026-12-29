@@ -92,8 +92,10 @@ fun AssistantScreen(
     access: DetectionAccess = DetectionAccess.READY,
     hiddenSignals: List<Signal> = emptyList(),
     bankPlans: List<BankPlan> = emptyList(),
-    /** 본인 키를 연결하고 비서를 켜는 화면을 연다. 연결할 수 없는 앱이거나 비서가 이미 켜져 있으면 null이다. */
+    /** 비서를 켜는 화면을 연다. 켤 수 없는 앱이거나 비서가 이미 켜져 있으면 null이다. */
     onConnect: (() -> Unit)? = null,
+    /** 안내 창에서 그 화면을 여는 단추의 이름. 없으면 본인 키를 연결하는 앱이고, 연결하기 전에만 단추를 둔다. */
+    connectLabel: String? = null,
     goals: List<GoalView> = emptyList(),
     /** 답에는 쓰지 않지만 비서가 고치자고 할 수 있어 바뀌었는지 본다. */
     tasks: List<CheckTask> = emptyList(),
@@ -155,7 +157,7 @@ fun AssistantScreen(
     val single = router?.takeIf { secretary == null && it.reach.covers(demo) }
     val engine = remember(seen, demo, advice, otherNames, single, secretary) {
         Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans, receipts, assets, goals, advice, otherNames,
-            single?.provider, secretary?.provider?.company)
+            single?.provider, secretary?.provider?.company, secretary?.relayed == true)
     }
     val still = context.still
     // 대화를 지우면 큰 모습으로 내려오도록 대화보다 오래 둔다.
@@ -179,6 +181,7 @@ fun AssistantScreen(
         val busy by remember { derivedStateOf { pending || conversation.errand != null } }
         val awaited = asking ?: errand?.asking
         val limit = if (secretary == null) IntentModel.MAX_LENGTH else MAX_ENTRUSTED
+        val left = secretary?.left
         var blocked by remember { mutableStateOf(false) }
         var routeProblem by remember { mutableStateOf<RouteResult?>(null) }
         val scope = rememberCoroutineScope()
@@ -278,7 +281,8 @@ fun AssistantScreen(
                 }
                 if (settled) return@start reply(question, previous, typed = true, device)
                 mine.doing = "질문을 읽고 있어요"
-                conversation.consulted = true
+                // 다 쓴 날에는 비서가 보내지 않고 까닭만 알려 준다.
+                if (helper.left != 0) conversation.consulted = true
                 val outcome = try {
                     withContext(Dispatchers.Default) { helper.ask(question, before, records) { mine.doing = it } }
                 } catch (error: CancellationException) {
@@ -442,7 +446,7 @@ fun AssistantScreen(
         val blank = history.isEmpty() && awaited == null && (openPlan == null || conversation.openedPlan == openPlan)
         val welcome = remember(engine, onRecord != null) { engine.welcome(writes = onRecord != null) }
         val recent = "최근 어디서 결제했어?".takeIf { receipts.isNotEmpty() }
-        val helps = if (secretary == null) emptyList() else helps(today, spending = !samples.isNullOrEmpty())
+        val helps = if (secretary == null || left == 0) emptyList() else helps(today, spending = !samples.isNullOrEmpty())
         val fill: (String) -> Unit = {
             blocked = false
             input = it
@@ -487,7 +491,8 @@ fun AssistantScreen(
                 input.isNotEmpty() -> "쓰던 말을 보내거나 지운 뒤에 고를 수 있어요."
                 else -> null
             }
-            GuideSheet(from, hold, welcome, recent, helps, single != null, company, onConnect?.takeIf { router == null }, { guiding = null }, ::send, fill)
+            GuideSheet(from, hold, welcome, recent, helps, single != null, company, secretary?.relayed == true,
+                onConnect?.takeIf { connectLabel != null || router == null }, connectLabel ?: "실제 AI 연결", { guiding = null }, ::send, fill)
         }
         var head by remember { mutableIntStateOf(0) }
         Box(modifier.fillMaxSize()) {
@@ -600,7 +605,7 @@ fun AssistantScreen(
                                             } }
                                         }
                                         val question = turn.question
-                                        if (secretary != null && latest && !busy && turn.state == CardState.WAITING && (turn.failed != null || turn.mayEntrust))
+                                        if (secretary != null && left != 0 && latest && !busy && turn.state == CardState.WAITING && (turn.failed != null || turn.mayEntrust))
                                             Pill(if (turn.failed != null) "다시 시도" else "비서에게 맡기기", plain = true) { handOver(turn) }
                                         if (single != null && question != null && latest && !busy && turn.provider == null && written == null && turn.state == CardState.WAITING) {
                                             // 알아들은 말에는 링크만 두고, 누르면 보낼 문장을 편다. 편 것은 다시 접을 수 있다.
@@ -652,6 +657,7 @@ fun AssistantScreen(
                         }
                     } else if (busy) Spacer(Modifier.height(rowHeight()))
                 }) {
+                    if (left != null) LeftToday(left)
                     val tooLong = input.length > limit
                     if (tooLong) Text("질문은 ${limit}자까지 입력할 수 있어요.",
                         modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },

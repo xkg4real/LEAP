@@ -96,13 +96,17 @@ sealed interface AgentOutcome {
 }
 
 /**
- * 기록을 보고 답하는 비서. 본인 키를 연결하고 동의한 동안에만 있다.
+ * 기록을 보고 답하는 비서. 동의한 동안에만 있다.
  * 부르기 전에 화면이 `holdsSecret`에 걸리는 말을 막는다.
  */
 interface Secretary {
     /** 답을 만드는 회사와 모델. "Anthropic · Claude Haiku"처럼 답 아래에 적는다. */
     val provider: String
     val share: Share
+    /** LEAP 서버를 거쳐 보낸다. 거짓이면 본인 키로 회사에 바로 보낸다. */
+    val relayed: Boolean get() = false
+    /** 오늘 더 물을 수 있는 횟수. 한도가 없거나 아직 모르면 null이다. 화면이 읽으면 바뀔 때 다시 그린다. */
+    val left: Int? get() = null
 
     suspend fun ask(question: String, before: List<Said>, book: AgentBook, watch: AgentWatch): AgentOutcome
 

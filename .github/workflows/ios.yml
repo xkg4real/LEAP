@@ -10,7 +10,7 @@ on:
         options: [all, app, core]
         default: all
       only:
-        description: 이 시험만 돌리고 화면은 찍지 않기 (예 LEAPUITests/FlowTests/testManualOpensThePlaces). 여러 개는 띄어 적는다
+        description: 이 시험만 돌리고 화면은 찍지 않기 (예 LEAPUITests/FlowTests/testTheManualOpensScreens). 여러 개는 띄어 적는다
         type: string
         default: ''
       screens_in_log:

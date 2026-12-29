@@ -25,7 +25,7 @@ class MovedDatesTest {
         // 새로 적는 항목과 따로 내지 않던 구독에는 되돌릴 결제일이 없다. 형식만 맞춘 1일을 결제일로 쓰지 않는다.
         assertEquals(MovedDates.fresh(12, paid), MovedDates.of(monthly.copy(amount = 0, day = 1), 12, paid, today))
         assertEquals(PaidDates("26", paid), MovedDates.fresh(12, paid).written)
-        assertEquals(1, MovedDates.fresh(null, paid).at)
+        assertEquals(PaidDates("", null), MovedDates.fresh(null, null).filled)
         assertNull(MovedDates.of(yearly.copy(first = today + 5, trial = true, day = 1), 1, paid, today), "무료 체험 중")
     }
 
@@ -42,8 +42,6 @@ class MovedDatesTest {
         val fixed = back.now.copy(day = "26")
         assertEquals("26", back.moved.pay(1, fixed).now.day)
         assertEquals("26", back.moved.pay(12, fixed).let { it.moved.pay(1, it.now) }.now.day)
-        // 체험을 켜서 첫 결제일을 골랐다가 껐으면, 보이지 않는 그 날짜가 매월 내는 날을 바꾸지 않는다.
-        assertEquals("5", back.moved.pay(1, back.now.copy(next = today + 14)).now.day)
         // 새로 적을 때도 직접 고친 날이 남는다. 글에 주기가 없어도 같다.
         assertEquals("20", MovedDates.fresh(12, paid).pay(1, PaidDates("26", picked)).now.day)
         val changed = MovedDates.fresh(null, paid).pay(12, PaidDates("26", paid))
@@ -54,45 +52,36 @@ class MovedDatesTest {
     @Test
     fun everyOrderOfChangesShowsTheRightDay() {
         val starts = listOf(paid, null).flatMap { day ->
-            listOf(MovedDates.of(monthly, 12, day, today), MovedDates.of(yearly, 1, day, today), MovedDates.fresh(12, day), MovedDates.fresh(null, day))
-        }.map { assertNotNull(it) }
-        for (start in starts) for (order in 0 until 5 * 5 * 5 * 5 * 5 * 5) {
-            var moved = start
-            var cycle = start.at
-            var now = start.filled
-            // 매월일 때 보여야 하는 날. 주기가 바뀌지 않으면 그대로다.
-            var day = now.day
-            var typed = false
+            listOf(MovedDates.of(monthly, 12, day, today) to 12, MovedDates.of(yearly, 1, day, today) to 1,
+                MovedDates.fresh(12, day) to 12, MovedDates.fresh(null, day) to 1)
+        }
+        for ((start, read) in starts) for (order in 0 until 4096) {
+            var moved = assertNotNull(start)
+            var cycle = read
+            var now = moved.filled
+            var typed: String? = null
             var chosen: Long? = null
-            var rest = order
             repeat(6) { step ->
-                val move = rest % 5
-                rest /= 5
-                when {
-                    move < 3 -> {
-                        val before = cycle
+                when (val move = order shr (step * 2) and 3) {
+                    3 -> if (cycle == 1) {
+                        typed = "${10 + step}"
+                        now = now.copy(day = "${10 + step}")
+                    } else {
+                        chosen = paid + 40 + step
+                        now = now.copy(next = chosen)
+                    }
+                    else -> {
                         cycle = listOf(1, 6, 12)[move]
                         moved.pay(cycle, now).let {
                             now = it.now
                             moved = it.moved
                         }
-                        val to = if (cycle == start.every) start.written else start.read
-                        if (cycle == 1 && before != 1 && !typed) day = chosen?.let { "${LocalDate.ofEpochDay(it).dayOfMonth}" } ?: to.day
-                    }
-                    // 매월 내는 날을 고친다.
-                    move == 3 && cycle == 1 -> {
-                        typed = true
-                        day = "${10 + step}"
-                        now = now.copy(day = day)
-                    }
-                    // 날짜를 고른다. 매월일 때는 체험을 켜서 첫 결제일을 고른 것이라 매월 내는 날은 그대로다.
-                    else -> {
-                        chosen = paid + 40 + step
-                        now = now.copy(next = chosen)
                     }
                 }
-                if (cycle == 1) assertEquals(day, now.day, "$start $order ${step + 1}번째")
-                else assertEquals(chosen ?: (if (cycle == start.every) start.written else start.read).next, now.next, "$start $order ${step + 1}번째")
+                val to = if (cycle == moved.every) moved.written else moved.read
+                val name = "$start, $order, ${step + 1}번째"
+                if (cycle == 1) assertEquals(typed ?: chosen?.let { "${LocalDate.ofEpochDay(it).dayOfMonth}" } ?: to.day, now.day, name)
+                else assertEquals(chosen ?: to.next, now.next, name)
             }
         }
     }

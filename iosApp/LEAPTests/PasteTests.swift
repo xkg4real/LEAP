@@ -148,6 +148,16 @@ struct PasteTests {
         fresh.next = paid - 1
         fresh.pay(every: 1)
         #expect(fresh.day == "\(date(paid - 1).day ?? 0)")
+        // 체험을 켜서 고른 첫 결제일은 체험을 끄면 결제일에 남지 않는다.
+        var tried = try form(read("티빙 13,900원 승인 \(stamp(paid))", model).next)
+        tried.isTrial = true
+        tried.trialDate = model.today + 14
+        #expect(model.check(tried).date == model.today + 14 && model.check(tried).isReady)
+        tried.isTrial = false
+        tried.pay(every: 12)
+        #expect(model.check(tried).date == paid)
+        tried.pay(every: 1)
+        #expect(tried.day == "\(date(paid).day ?? 0)")
         // 따로 내지 않음을 거쳐 매월로 돌아와도 적어 둔 날이다.
         var back = try #require(read("넷플릭스 연간 이용권 170,000원 승인 \(stamp(paid))", model).matches.first).draft
         back.pay(every: 0)

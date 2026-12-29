@@ -13,6 +13,8 @@ struct ExpenseDraft: Hashable, Sendable {
     var cycle = 1
     var isTrial = false
     var next: Int64?
+    /// 체험을 켠 동안 고른 첫 결제일. 체험을 끄면 `next`가 그대로 남는다.
+    var trialDate: Int64?
     /// 화면을 열 때 보여 준 결제일. 바꾸지 않으면 처음 적은 날짜를 그대로 둔다.
     var shown: Int64?
     /// 합계에서 뺀 항목이면 언제부터 빠지는지.
@@ -37,7 +39,6 @@ struct KeptDates: Hashable, Sendable {
     let cycle: Int
     let written: Dates
     let read: Dates
-    let at: Int
     let filled: Dates
 }
 
@@ -130,6 +131,8 @@ struct ExpenseCheck: Equatable, Sendable {
     let isOnTrial: Bool
     /// 매달 같은 날이 아니라 날짜를 골라야 한다.
     let needsDate: Bool
+    /// 날짜 칸에 보여 줄 날. 체험 중이면 첫 결제일이다.
+    let date: Int64?
     /// 같은 서비스를 이미 등록했다. 다른 계정이면 구분할 이름이 필요하다.
     let needsLabel: Bool
     let unit: String

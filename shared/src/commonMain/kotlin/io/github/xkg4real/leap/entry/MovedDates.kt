@@ -13,24 +13,23 @@ data class MovedPay(val now: PaidDates, val moved: MovedDates)
  * 붙여 넣은 글로 채운 결제일이 결제 주기를 바꿀 때 어떻게 달라지는지.
  * 글의 주기가 적어 둔 것과 다르면 옛 주기의 결제일이 맞지 않으므로 글의 날짜 [read]를 쓴다. 광고 문구 때문에 주기를 잘못 읽었을 수도 있어서,
  * 사용자가 적어 둔 주기 [every]로 되돌리면 적어 둔 날 [written]으로 돌아온다.
- * [at]은 지금 주기다. [filled]는 앱이 마지막으로 채운 값이고, 지금 값이 이것과 다르면 사용자가 직접 고친 것이라 바꾸지 않는다.
+ * [filled]는 앱이 마지막으로 채운 값이다. 지금 값이 이것과 다르면 사용자가 직접 고친 것이라 바꾸지 않는다.
+ * 무료 체험의 첫 결제일은 여기에 넣지 않는다. 주기가 아니라 체험 때문에 고른 날이다.
  */
-data class MovedDates(val every: Int, val written: PaidDates, val read: PaidDates, val at: Int, val filled: PaidDates = read) {
+data class MovedDates(val every: Int, val written: PaidDates, val read: PaidDates, val filled: PaidDates = read) {
     fun pay(picked: Int, now: PaidDates): MovedPay {
-        // 이미 고른 주기를 다시 눌렀으면 보이던 날을 그대로 둔다. 체험을 켰다 끄면 보이지 않는 날짜가 남아 있을 수 있다.
-        if (picked == at) return MovedPay(now, this)
         val to = if (picked == every) written else read
         val chosen = now.next != filled.next
         val typed = now.day != filled.day
         val next = if (chosen) now.next else to.next
         // 날짜를 직접 골랐으면 매월 내는 날도 그날이다.
         val day = if (typed) now.day else if (picked == 1 && chosen) dayOf(now.next) else to.day
-        return MovedPay(PaidDates(day, next), copy(at = picked, filled = PaidDates(if (typed) filled.day else day, if (chosen) filled.next else next)))
+        return MovedPay(PaidDates(day, next), copy(filled = PaidDates(if (typed) filled.day else day, if (chosen) filled.next else next)))
     }
 
     companion object {
         /** 새로 적는 항목. 되돌릴 결제일이 없어 글의 날짜만 쓴다. [day]가 없으면 비워 두어 묻게 한다. */
-        fun fresh(every: Int?, day: Long?) = PaidDates(dayOf(day), day).let { MovedDates(every ?: 1, it, it, every ?: 1) }
+        fun fresh(every: Int?, day: Long?) = PaidDates(dayOf(day), day).let { MovedDates(every ?: 1, it, it) }
 
         /**
          * 적어 둔 [item]을 글로 고칠 때. 글에서 읽은 주기 [every]가 적어 둔 것과 다를 때만 있다.
@@ -39,7 +38,7 @@ data class MovedDates(val every: Int, val written: PaidDates, val read: PaidDate
         fun of(item: Expense, every: Int?, day: Long?, today: Long): MovedDates? {
             if (item.included) return fresh(every, day)
             if (every == null || every == item.every || item.inTrial(today)) return null
-            return MovedDates(item.every, PaidDates("${item.day}", ExpenseInput.shownDate(item, today)), PaidDates(dayOf(day), day), every)
+            return MovedDates(item.every, PaidDates("${item.day}", ExpenseInput.shownDate(item, today)), PaidDates(dayOf(day), day))
         }
 
         private fun dayOf(date: Long?) = date?.let { "${LocalDate.ofEpochDay(it).dayOfMonth}" }.orEmpty()

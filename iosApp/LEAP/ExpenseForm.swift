@@ -224,12 +224,13 @@ struct ExpenseForm: View {
 
     @ViewBuilder
     private func date(_ check: ExpenseCheck) -> some View {
+        let day = Binding { check.date } set: { if check.isOnTrial { draft.trialDate = $0 } else { draft.next = $0 } }
         if !check.isFixed {
             SwitchRow(title: "무료 체험 중", note: "체험이 끝날 때까지 합계에 넣지 않고, 결제되기 전에 알려드려요.", isOn: $draft.isTrial)
         }
         if check.needsDate {
             VStack(alignment: .leading, spacing: 0) {
-                DateRow(title: check.isOnTrial ? "첫 결제일" : "결제일", day: $draft.next, start: model.today + (check.isOnTrial ? 1 : 0))
+                DateRow(title: check.isOnTrial ? "첫 결제일" : "결제일", day: day, start: model.today + (check.isOnTrial ? 1 : 0))
                 FieldNote(
                     problem: check.dayProblem,
                     hint: check.isOnTrial ? "체험이 끝나고 처음 결제되는 날을 고르세요. 가입 확인 메일이나 결제처의 구독 관리에서 볼 수 있어요."

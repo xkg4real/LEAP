@@ -79,10 +79,10 @@ extension ExpenseDraft {
 
 private extension KeptDates {
     init(_ moved: MovedDates) {
-        self.init(cycle: Int(moved.every), written: Dates(moved.written), read: Dates(moved.read), at: Int(moved.at), filled: Dates(moved.filled))
+        self.init(cycle: Int(moved.every), written: Dates(moved.written), read: Dates(moved.read), filled: Dates(moved.filled))
     }
 
-    var core: MovedDates { MovedDates(every: Int32(cycle), written: written.core, read: read.core, at: Int32(at), filled: filled.core) }
+    var core: MovedDates { MovedDates(every: Int32(cycle), written: written.core, read: read.core, filled: filled.core) }
 }
 
 private extension KeptDates.Dates {

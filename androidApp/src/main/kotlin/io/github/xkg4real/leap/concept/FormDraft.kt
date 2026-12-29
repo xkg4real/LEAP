@@ -103,6 +103,8 @@ internal class ExpenseDraft(
     val included = mutableStateOf(item?.included == true && payment == null)
     val trial = mutableStateOf(item?.inTrial(today) ?: false)
     val next = mutableStateOf(moved.value.let { if (it != null) it.filled.next else shown ?: paidDay })
+    /** 체험을 켠 동안 고른 첫 결제일. 체험을 끄면 [next]가 그대로 남는다. */
+    val trialDate = mutableStateOf<Long?>(null)
     val aliases = mutableStateOf(item?.aliases.orEmpty())
     val resumeFrom = mutableStateOf<YearMonth?>(null)
     val remind = mutableStateOf(item?.remind ?: false)

@@ -116,7 +116,7 @@ internal fun ExpenseEntry(c: Concept) {
 /** 정기지출을 적을 때 차례로 묻는 것. 고른 답에 따라 다음 질문이 달라진다. */
 private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDraft, private val existing: Expense?, private val suggested: Boolean) {
     fun input() = ExpenseInput(d.service.value, d.name.value, d.label.value, d.fixed.value, d.currency.value, d.amount.value, d.day.value,
-        d.every.value, d.included.value, d.trial.value, d.next.value, d.shown, existing, c.state.expenses, c.state.today)
+        d.every.value, d.included.value, d.trial.value, d.next.value, d.shown, existing, c.state.expenses, c.state.today, d.trialDate.value)
 
     val excluded = existing?.excludedFrom
     /** 제외한 일정을 이번에 다시 넣는다. */
@@ -223,10 +223,10 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
     }
 
     private fun date(input: ExpenseInput) = Question("date", if (input.onTrial) "처음 결제되는 날이 언제인가요?" else "결제일이 언제인가요?",
-        if (input.onTrial) "첫 결제일" else "결제일", d.next.value?.let(::fullDate),
-        ready = { input().run { day != null && dateProblem == null } }, holds = listOf(d.next)) { asking ->
-        MonthGrid(d.next.value, c.state.today, "expenseDate", asking) {
-            d.next.value = it
+        if (input.onTrial) "첫 결제일" else "결제일", input.date?.let(::fullDate),
+        ready = { input().run { day != null && dateProblem == null } }, holds = listOf(d.next, d.trialDate)) { asking ->
+        MonthGrid(input.date, c.state.today, "expenseDate", asking) {
+            (if (input.onTrial) d.trialDate else d.next).value = it
             asking.done()
         }
         Gap(10)

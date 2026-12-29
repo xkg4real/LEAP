@@ -228,6 +228,32 @@ class PasteUiTest {
         assertEquals(Triple(chosen.dayOfMonth, 1, null), ledger().expenses.first { it.service == "tving" }.run { Triple(day, every, first) })
     }
 
+    /** 체험을 켜서 고른 첫 결제일은 체험을 끄면 결제일에 남지 않는다. 주기를 갔다 와도 글의 날짜 그대로다. */
+    @Test fun aTrialThatWasTurnedOffLeavesTheDateAlone() {
+        val trialEnd = today.plusMonths(1).withDayOfMonth(if (paid.dayOfMonth == 12) 13 else 12)
+        openPaste()
+        write("티빙 13,900원 승인 $stamp")
+        tap("이 내용으로 적기")
+        await(hasText("이대로 저장할까요?"))
+        rule.press("무료 체험 중")
+        rule.pickDate(trialEnd)
+        rule.assertRow("첫 결제일", fullDate(trialEnd.toEpochDay()))
+        rule.press("무료 체험 중")
+        rule.assertRow("결제일", "${paid.dayOfMonth}일")
+        rule.press("결제 주기")
+        rule.press("매년")
+        rule.assertRow("결제일", fullDate(paid.toEpochDay()))
+        rule.press("결제 주기")
+        rule.press("매월")
+        rule.assertRow("결제일", "${paid.dayOfMonth}일")
+        rule.press("무료 체험 중")
+        rule.assertRow("첫 결제일", fullDate(trialEnd.toEpochDay()))
+        rule.press("무료 체험 중")
+        rule.save("지출 저장")
+        rule.waitUntil(8_000) { ledger().expenses.size == 3 }
+        assertEquals(listOf(paid.dayOfMonth, 1, null, false), ledger().expenses.first { it.service == "tving" }.run { listOf(day, every, first, trial) })
+    }
+
     @Test fun aChargeAfterCancellingLeadsToItsRecordFirst() {
         openPaste()
         write("웨이브 13,900원 승인 $stamp")

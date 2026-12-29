@@ -67,7 +67,8 @@ extension LedgerModel {
             currency: currency,
             amountText: number(draft.amount, in: currency), dayText: draft.day, every: Int32(max(draft.cycle, 1)), included: draft.cycle == 0,
             trial: draft.isTrial, next: boxed(draft.next), shown: boxed(draft.shown),
-            existing: ledger.expenses.first { $0.id == draft.id }, expenses: ledger.expenses, today: today
+            existing: ledger.expenses.first { $0.id == draft.id }, expenses: ledger.expenses, today: today,
+            trialDate: boxed(draft.trialDate)
         )
     }
 
@@ -79,7 +80,7 @@ extension LedgerModel {
         return ExpenseCheck(
             title: input.title, fullTitle: input.fullTitle, mark: input.mark,
             isCustom: input.custom, isFixed: input.bill, isIncluded: input.bundled, isOnTrial: input.onTrial,
-            needsDate: input.dated, needsLabel: input.sameService,
+            needsDate: input.dated, date: input.date?.int64Value, needsLabel: input.sameService,
             unit: currency == .krw ? "원" : currency.name, usesDecimals: currency.digits > 0,
             nameProblem: input.nameProblem, labelProblem: input.labelProblem, amountProblem: input.amountProblem,
             dayProblem: input.dateProblem ?? input.dayProblem, summary: input.summary,

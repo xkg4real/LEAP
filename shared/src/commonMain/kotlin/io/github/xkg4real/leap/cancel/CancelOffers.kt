@@ -40,13 +40,20 @@ private fun target(ledger: LedgerView, today: LocalDate, name: String, chargeId:
     if (one != null) return CancelTarget(one.name, one.service.takeIf { it != CUSTOM_SERVICE }, listOf(one), charges.count { it.service == one.service })
     val key = IntentModel.compactQuery(name)
     val own = charges.filter { key == IntentModel.compactQuery(it.name) || key == IntentModel.compactQuery(it.title) }
-    val id = own.firstOrNull { it.service != CUSTOM_SERVICE }?.service ?: IntentModel.serviceAliases.entries.firstOrNull { key in it.value }?.key ?: nicknamedService(name)
+    val id = own.firstOrNull { it.service != CUSTOM_SERVICE }?.service ?: knownService(key) ?: nicknamedService(name)
+        ?: knownService(planWords.replace(key, "")).takeIf { own.isEmpty() && cancelPlace(name) == null }
     return when {
         id != null -> CancelTarget(subscriptionServices.first { it.id == id }.name, id, own.ifEmpty { charges.filter { it.service == id } })
         own.isNotEmpty() -> CancelTarget(own.first().name, null, own)
         else -> cancelPlace(name)?.target(charges) ?: CancelTarget(name, null, emptyList())
     }
 }
+
+private fun knownService(key: String): String? = subscriptionServices.find { IntentModel.compactQuery(it.name) == key }?.id
+    ?: IntentModel.serviceAliases.entries.firstOrNull { key in it.value }?.key
+
+/** "Spotify Premium"처럼 이름 뒤에 붙는 요금제와 구독이라는 말. */
+private val planWords = Regex("(프리미엄|premium|스탠다드|standard|베이직|basic|광고형|구독|멤버십|이용권|요금제)+$")
 
 /** 직접 "노션"이라고 적은 항목은 Notion이다. 지울 때 찾을 수 있게 적은 이름으로 부른다. */
 internal fun CancelPlace.target(charges: List<SampleCharge>): CancelTarget {

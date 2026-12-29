@@ -40,12 +40,12 @@ class ReadingTest {
         }
     }
 
-    @Test fun cancellingIsExplainedForAnyServiceButNeverDone() {
-        val known = reply("넷플릭스 끊고 싶은데")
-        assertEquals(AssistantLink.Guide("netflix"), known.link)
+    /** 하겠다는 말에는 방법 대신 해지할지 묻는 카드가 나온다. 방법을 묻는 말의 답은 그대로다. */
+    @Test fun cancellingIsAskedForAnyServiceButNeverDone() {
+        for (text in listOf("넷플릭스 끊고 싶은데", "넷플릭스 해지해줘")) assertEquals("netflix", reply(text).cancel?.serviceId, text)
         val other = reply("왓챠 어떻게 끊어?")
         assertEquals(AssistantLink.Guide("watcha"), other.link)
-        assertTrue(reply("넷플릭스 해지해줘").detail.contains("대신 해지할 수는 없어요"))
+        assertNull(other.cancel)
     }
 
     @Test fun whatIsNotUnderstoodOffersQuestionsInsteadOfADeadEnd() {

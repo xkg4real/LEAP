@@ -61,8 +61,9 @@ class MeaningTest {
     @Test fun anUnrecordedNameIsSaidOnlyAsItWasSpoken() {
         assertEquals("‘정수기 렌탈’ 기록이 없어요", ask("정수기 렌탈 얼마야").reply.title)
         assertEquals("네일샵 결제 알림은 아직 없어요", ask("이번 달 네일샵에 얼마 썼어").reply.title)
-        for (said in listOf("코웨이 해약하려면 어디로 연락하면 되나요", "어도비 위약금 안물고 끊는 방법 있음"))
-            assertEquals("${said.substringBefore(' ')} 해지 안내는 아직 없어요", ask(said).reply.title)
+        assertEquals("코웨이 해지 안내는 아직 없어요", ask("코웨이 해약하려면 어디로 연락하면 되나요").reply.title)
+        // 카탈로그에는 없지만 해지하는 곳을 조사한 구독은 그 순서를 알려 준다.
+        assertEquals("Adobe Creative Cloud 해지 방법", ask("어도비 위약금 안물고 끊는 방법 있음").reply.title)
         // 거절해도 무엇을 답할 수 있는지, 어떻게 적는지 함께 말한다.
         assertTrue(ask("정수기 렌탈 얼마야").reply.detail.contains("적어 드려요"))
         for (said in listOf("오늘 날씨 어때", "작년에 얼마 썼어", "챗지피티랑 제미나이 중에 뭐가 더 똑똑해")) assertTrue(ask(said).reply.let { it.choices.isNotEmpty() && it.detail.isNotBlank() }, said)

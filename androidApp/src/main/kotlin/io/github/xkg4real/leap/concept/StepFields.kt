@@ -42,6 +42,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import io.github.xkg4real.leap.assistant.ui.PressPlate
+import io.github.xkg4real.leap.assistant.ui.pressScale
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.entry.koreanAmount
 
@@ -246,7 +248,7 @@ internal fun TextStyle.phrased(base: LineBreak = LineBreak.Paragraph) = copy(lin
 /** 켜고 끄는 한 줄. 설명은 낱말 단위로 줄을 바꾼다. */
 @Composable
 internal fun SwitchLine(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 64.dp).padding(vertical = 10.dp),
+    Row(Modifier.fillMaxWidth().toggleable(checked, null, PressPlate(), role = Role.Switch, onValueChange = onChange).heightIn(min = 64.dp).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, color = ink, style = MaterialTheme.typography.titleMedium.phrased())
@@ -261,7 +263,7 @@ internal fun SwitchLine(title: String, note: String, checked: Boolean, onChange:
 /** 여럿을 고르는 목록의 한 줄. 고른 줄은 오른쪽에 파란 체크가 찬다. */
 @Composable
 internal fun PickLine(title: String, note: String, icon: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 68.dp).padding(vertical = 10.dp),
+    Row(Modifier.fillMaxWidth().toggleable(checked, null, PressPlate(), enabled, Role.Checkbox, onChange).heightIn(min = 68.dp).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Mark(icon, 42)
         Gap(12)

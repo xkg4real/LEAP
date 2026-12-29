@@ -1,7 +1,5 @@
 package io.github.xkg4real.leap.concept
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -13,7 +11,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
@@ -304,12 +304,12 @@ private fun SpendSummary(c: Concept) {
     Panel(bottom = 20) {
         Section("${state.month}월 정기지출")
         Gap(4)
-        HeroAmount(state.total)
-        ForeignTotal(state.foreign)
+        HeroAmount(state.total, state.book)
+        ForeignTotal(state.foreign, state.book)
         Gap(16)
         val paid = chartBlue
         val planned = chartMint
-        SplitBar(listOf(state.paid to paid, state.planned to planned))
+        SplitBar(listOf(state.paid to paid, state.planned to planned), state.book)
         Gap(12)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -324,15 +324,22 @@ private fun SpendSummary(c: Concept) {
 }
 
 @Composable
-private fun SplitBar(parts: List<Pair<Long, Color>>) {
+private fun SplitBar(parts: List<Pair<Long, Color>>, of: Any) {
     val growth = rememberGrowth()
-    Row(growth.watched.fillMaxWidth().height(12.dp).clip(CircleShape).background(wash).growing(growth, dx = -1),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        parts.forEach { (amount, color) ->
-            val share by animateFloatAsState(amount.toFloat(), tween(320), label = "Share")
-            if (share > 0f) Spacer(Modifier.weight(share).fillMaxHeight().background(color, RoundedCornerShape(3.dp)))
+    val whole = parts.sumOf { it.first }.coerceAtLeast(1)
+    val lengths = parts.mapIndexed { index, (amount, _) -> rememberLength(amount.toFloat() / whole, index to of) }
+    Spacer(growth.watched.fillMaxWidth().height(12.dp).clip(CircleShape).background(wash).growing(growth, dx = -1).drawBehind {
+        val shares = lengths.map { it.value }
+        val gap = 3.dp.toPx()
+        val room = size.width - gap * (shares.count { it > 0f } - 1)
+        var left = 0f
+        shares.forEachIndexed { index, share ->
+            if (share <= 0f) return@forEachIndexed
+            val width = room * share / shares.sum()
+            drawRoundRect(parts[index].second, Offset(left, 0f), Size(width, size.height), CornerRadius(gap))
+            left += width + gap
         }
-    }
+    })
 }
 
 @Composable
@@ -360,10 +367,9 @@ private fun Breakdown(label: String, amount: Long) {
 private fun CategoryShare(state: ConceptUiState) {
     val subs = chartBlue
     val fixed = chartOrange
-    val ratio by animateFloatAsState(state.subscriptions.toFloat() / state.total.coerceAtLeast(1),
-        tween(320), label = "Subscription share")
+    val ratio by rememberLength(state.subscriptions.toFloat() / state.total.coerceAtLeast(1), state.book)
     if (!roomy) {
-        SplitBar(listOf(state.subscriptions to subs, state.bills to fixed))
+        SplitBar(listOf(state.subscriptions to subs, state.bills to fixed), state.book)
         Gap(12)
         if (compact && !state.demo) {
             Legend(subs, "구독료", state.subscriptions)
@@ -510,7 +516,7 @@ internal fun Candidate(c: Concept) {
         Primary("추적하기") {
             c.vm.track()
             c.showTracked(item.id)
-            c.feedback("내 구독에 추가했어요", c.vm::undoCandidate)
+            c.done("내 구독에 추가했어요", c.vm::undoCandidate)
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             TextAction("아니에요") {
@@ -547,45 +553,41 @@ internal fun Subscriptions(c: Concept) {
     PageTitle("내 구독")
     PillTabs(Filter.entries.map { it to it.label }, filter) { filter = it }
     Gap(12)
-    AnimatedContent(filter, transitionSpec = {
-        fadeIn(tween(160)) togetherWith fadeOut(tween(100))
-    }, label = "Subscriptions") { selected ->
-        Column(Modifier.fillMaxWidth()) {
-            val rows = when (selected) {
-                Filter.USING -> emptyList()
-                Filter.REVIEWING -> reviewing
-                Filter.COMPLETE -> complete
-            }
-            if (selected == Filter.USING) {
-                Panel(bottom = if (active.isEmpty()) 20 else 8) {
-                    if (active.isEmpty()) Note(if (state.demo) "아직 추적 중인 구독이 없어요."
-                        else if (others.isEmpty()) "등록한 구독료가 없어요." else "이번 달에 결제되는 구독이 없어요.")
-                    else {
-                        Note("이번 달 구독료")
-                        Gap(4)
-                        HeroAmount(state.subscriptions, initial = state.subscriptions - added)
-                        ForeignTotal(active.foreign())
-                        AverageNote(active + others)
-                        Gap(10)
-                        active.forEach { item ->
-                            CompositionLocalProvider(LocalMarkKey provides "tracking-${item.id}") {
-                                ExpenseRow(c, item)
-                            }
+    Swap(filter) { selected ->
+        val rows = when (selected) {
+            Filter.USING -> emptyList()
+            Filter.REVIEWING -> reviewing
+            Filter.COMPLETE -> complete
+        }
+        if (selected == Filter.USING) {
+            Panel(bottom = if (active.isEmpty()) 20 else 8) {
+                if (active.isEmpty()) Note(if (state.demo) "아직 추적 중인 구독이 없어요."
+                    else if (others.isEmpty()) "등록한 구독료가 없어요." else "이번 달에 결제되는 구독이 없어요.")
+                else {
+                    Note("이번 달 구독료")
+                    Gap(4)
+                    HeroAmount(state.subscriptions, state.book, initial = state.subscriptions - added)
+                    ForeignTotal(active.foreign(), state.book)
+                    AverageNote(active + others)
+                    Gap(10)
+                    active.forEach { item ->
+                        CompositionLocalProvider(LocalMarkKey provides "tracking-${item.id}") {
+                            ExpenseRow(c, item)
                         }
                     }
                 }
-                OtherPanel(c, others)
-                DetectionHome(c)
-                if (state.demo && state.candidate != null) {
-                    Gap(12)
-                    CandidatePanel(c)
-                }
-            } else {
-                Panel(top = 8, bottom = 8) {
-                    if (rows.isEmpty()) Note(if (selected == Filter.COMPLETE) "아직 확인을 마친 기록이 없어요."
-                        else "지금 확인할 해지 기록이 없어요.", Modifier.padding(vertical = 12.dp))
-                    rows.forReview(state.today).forEach { ReviewRow(c, it) }
-                }
+            }
+            OtherPanel(c, others)
+            DetectionHome(c)
+            if (state.demo && state.candidate != null) {
+                Gap(12)
+                CandidatePanel(c)
+            }
+        } else {
+            Panel(top = 8, bottom = 8) {
+                if (rows.isEmpty()) Note(if (selected == Filter.COMPLETE) "아직 확인을 마친 기록이 없어요."
+                    else "지금 확인할 해지 기록이 없어요.", Modifier.padding(vertical = 12.dp))
+                rows.forReview(state.today).forEach { ReviewRow(c, it) }
             }
         }
     }
@@ -615,7 +617,7 @@ internal fun SubscriptionDetail(c: Concept) {
         Title(item.name, Modifier.joinName())
     }
     Gap(8)
-    HeroAmount(item.amount)
+    HeroAmount(item.amount, item.id)
     Gap(8)
     Note("매월 ${item.day}일 · ${if (item.day <= c.state.dayOfMonth) "이번 달 결제 완료" else "이번 달 결제 예정"}")
     Gap(26)

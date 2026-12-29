@@ -226,6 +226,8 @@ class DetectionUiTest {
         val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
         rule.runOnIdle { model.saveExpense(Expense("netflix", "넷플릭스", 0, 1)) {} }
         rule.saved(model)
+        // 파일이 바뀐 뒤에 화면이 바뀐다. 그 사이에 누르면 자리가 옮겨져 빗나간다.
+        rule.waitUntil(6_000) { rule.runOnIdle { model.state.expenses.size == 1 } }
         shops("넷플릭스 13,500원 승인")
         await(hasText("따로 결제 의심"))
         tap("등록 금액 검토")

@@ -21,6 +21,7 @@ import io.github.xkg4real.leap.concept.pickDate
 import io.github.xkg4real.leap.concept.pickDay
 import io.github.xkg4real.leap.concept.save
 import io.github.xkg4real.leap.concept.tapTab
+import io.github.xkg4real.leap.concept.uncover
 import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -75,6 +76,7 @@ class FollowUpUiTest {
     private fun tap(label: String) {
         val node = rule.onNode(hasText(label) and hasClickAction())
         if (!node.isDisplayed()) node.performScrollTo()
+        rule.uncover(node)
         node.assertIsEnabled().performClick()
         rule.waitForIdle()
     }
@@ -118,7 +120,7 @@ class FollowUpUiTest {
         rule.onNodeWithText("다음 결제는 언제야?").assertDoesNotExist()
         rule.onNodeWithText("지출을 줄이려면?").assertDoesNotExist()
         rule.onNodeWithText("이번 달 정기지출 얼마야?").assertDoesNotExist()
-        rule.onNodeWithText("묻거나, 말로 기록하세요").assertExists()
+        rule.onNodeWithTag("greeting").assertIsDisplayed()
         ask("이번 달 정기지출 얼마야?")
         await("등록한 정기지출이 없어요")
         rule.onNodeWithText("96,000원", substring = true).assertDoesNotExist()
@@ -489,14 +491,23 @@ class FollowUpUiTest {
         tap("건너뛰기")
         tap("기록 저장")
         await("명세서 확인 필요")
+        /** 알림에 잘됐다는 초록 체크가 붙었는지. */
+        fun told(message: String, check: Boolean) {
+            rule.onNode(hasText(message) and hasAnyAncestor(hasTestTag("toast"))).assertExists()
+            rule.onAllNodesWithTag("done-mark", useUnmergedTree = true).assertCountEquals(if (check) 1 else 0)
+        }
         tap("결제 내역이 있어요")
         await("문의 초안")
+        told("추가 결제를 기록했어요.", check = false)
         tap("문의가 해결됐어요")
         await("문의 해결")
+        told("문의를 해결했다고 기록했어요.", check = true)
         tap("확인 전으로 되돌리기")
         await("명세서 확인 필요")
+        told("확인 전으로 되돌렸어요.", check = false)
         tap("결제 내역이 없어요")
         await("확인 시점까지 청구 없음")
+        told("지금까지 청구가 없다고 기록했어요.", check = true)
         assertTrue(ledger().records.single().checkedAtMillis != null)
         tap("추가 결제가 있었어요")
         await("문의 초안")

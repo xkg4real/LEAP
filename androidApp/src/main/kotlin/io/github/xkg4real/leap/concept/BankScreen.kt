@@ -1,5 +1,8 @@
 package io.github.xkg4real.leap.concept
 
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,8 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.DetectionAccess
+import io.github.xkg4real.leap.assistant.ui.PressPlate
 import io.github.xkg4real.leap.automation.*
 import io.github.xkg4real.leap.date.LocalDate
 import java.text.NumberFormat
@@ -102,7 +107,10 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                     }
                 }
             }
-            items(if (filtered) candidates else rows, key = { "event-${it.event.id}" }) { BankReceipt(c, it) }
+            items(if (filtered) candidates else rows, key = { "event-${it.event.id}" }) {
+                // 후보만 추리면 남는 카드가 제자리로 올라온다.
+                Box(Modifier.animateItem(tween(160), spring(1f, 400f, IntOffset.VisibilityThreshold), tween(80))) { BankReceipt(c, it) }
+            }
         } else {
             item(key = "bank-overview") { BankOverview(c) { history = true } }
             if (plans.isNotEmpty()) item(key = "plans") {
@@ -113,8 +121,8 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                         val hint = rows.firstOrNull {
                             it.similar?.id == plan.id && it.event.day >= state.currentMonth.atDay(1).toEpochDay()
                         }
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).testTag("bank-plan-${plan.id}")
-                            .clickable(role = Role.Button) { c.open(Page.BANK_FORM, "plan:${plan.id}") }) {
+                        Column(Modifier.fillMaxWidth().testTag("bank-plan-${plan.id}")
+                            .clickable(null, PressPlate(), role = Role.Button) { c.open(Page.BANK_FORM, "plan:${plan.id}") }) {
                             LineItem(plan.label, "${day}일 · ${plan.kind.title} · ${plan.status(LocalDate.ofEpochDay(state.today))}", bankWon(plan.amount), icon = plan.kind.icon,
                                 arrow = true, valueColor = if (done) mint else ink)
                             if (!done && hint != null) {
@@ -151,8 +159,10 @@ private fun BankOverview(c: Concept, openHistory: () -> Unit) {
             val checked = plans.count { it.confirmed(state.currentMonth) }
             Section("${state.month}월 확인  $checked / ${plans.size}건", "일정 추가") { c.open(Page.BANK_FORM) }
             Gap(12)
-            LinearProgressIndicator(progress = { checked.toFloat() / plans.size },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+            val ratio = checked.toFloat() / plans.size
+            val length = rememberLength(ratio, state.book)
+            LinearProgressIndicator(progress = { length.value },
+                modifier = Modifier.reached(ratio).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
                 color = mint, trackColor = wash, gapSize = 0.dp, drawStopIndicator = {})
             Gap(12)
             for ((kind, group) in plans.groupBy { it.kind }.toSortedMap()) {

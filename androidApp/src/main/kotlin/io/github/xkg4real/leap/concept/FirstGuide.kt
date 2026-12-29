@@ -9,7 +9,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -30,6 +29,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import io.github.xkg4real.leap.assistant.ui.PressButton
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.guide.Guide
 import io.github.xkg4real.leap.guide.GuideProgress
@@ -126,7 +126,7 @@ internal fun GuideCard(step: GuideStep, progress: GuideProgress, room: Dp, modif
         }
         val buttons = @Composable {
             if (!last) TextAction("건너뛰기", onClick = skip)
-            Button(advance, Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
+            PressButton(advance, Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
                 Text(if (last) "시작하기" else "다음", style = MaterialTheme.typography.titleSmall)
             }
         }

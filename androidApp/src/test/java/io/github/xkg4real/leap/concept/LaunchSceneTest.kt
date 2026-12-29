@@ -13,11 +13,15 @@ import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -26,6 +30,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.R
@@ -67,7 +72,7 @@ class LaunchSceneTest {
         assertEquals("한 번도 연 적이 없다", Opening.FULL, choose(last = -1))
         assertEquals("휴대폰의 날짜를 앞으로 돌렸다", Opening.FULL, choose(last = 101))
         assertEquals(Opening.SHORT, choose(last = 100))
-        assertTrue(Opening.FULL.millis <= 1_100 && Opening.SHORT.millis <= 500)
+        assertTrue("조금 길어졌지만 매번 기다리게 하지는 않는다", Opening.FULL.millis in 1_400..1_600 && Opening.SHORT.millis in 600..700)
     }
 
     @Test fun nothingPlaysWhenThePersonIsInTheMiddleOfSomethingOrAskedForStillness() {
@@ -133,6 +138,65 @@ class LaunchSceneTest {
         }
     }
 
+    /** 카드가 움직이기 시작하는 때에 뒤의 화면이 얼마나 보이는지. */
+    @Test fun aboutHalfOfTheHomeIsVisibleWhenTheCardsStart() {
+        for (opening in Opening.entries) {
+            val points = points(390f, 844f)
+            val shapes = shapes(opening, opening.reveal)
+            val open = points.count { (x, y) -> shapes.none { it.covers(x, y) } } * 100 / points.size
+            assertTrue("$opening $open%", open in 35..65)
+            assertTrue("$opening", opening.reveal in opening.parting + 1 until opening.millis)
+        }
+        assertEquals(1_170, Opening.FULL.reveal)
+    }
+
+    /** 띠에 가려진 채로 떠오르기를 마치지 않는다. 장면을 건너뛰면 바로 놓인다. */
+    @Test fun cardsRiseWhereTheyCanBeSeen() {
+        for (opening in Opening.entries) for (skip in listOf(false, true)) {
+            val launch = Launch(opening).apply { uncovered = true }
+            lateinit var entrance: Entrance
+            var pressed = 0
+            rule.mainClock.autoAdvance = false
+            open {
+                LaunchedEffect(launch) { launch.run { true } }
+                CompositionLocalProvider(LocalLaunch provides launch) {
+                    entrance = rememberEntrance(plain = false)
+                    CompositionLocalProvider(LocalEntrance provides entrance) {
+                        Column(Modifier.fillMaxSize().skipping(launch)) {
+                            repeat(4) { Box(Modifier.testTag("card$it").rising().fillMaxWidth().height(80.dp).clickable { pressed++ }) }
+                        }
+                    }
+                }
+            }
+            while (launch.millis < opening.parting + 20) rule.mainClock.advanceTimeByFrame()
+            assertEquals("아직 가려져 있다", 0f, entrance.shown(0))
+            assertEquals(24.dp, entrance.below(0))
+            if (skip) {
+                val card = rule.onNodeWithTag("card0")
+                card.performTouchInput { down(center) }
+                repeat(4) { rule.mainClock.advanceTimeByFrame() }
+                assertTrue(launch.over)
+                assertEquals("건너뛰면 바로 놓인다", List(4) { 0.dp }, (0..3).map(entrance::below))
+                assertEquals(List(4) { 1f }, (0..3).map(entrance::shown))
+                card.performTouchInput { up() }
+                rule.mainClock.advanceTimeBy(500)
+                assertEquals("보이지 않던 카드는 눌리지 않는다", 0, pressed)
+                card.performTouchInput { click() }
+                rule.mainClock.advanceTimeBy(500)
+                assertEquals(1, pressed)
+            } else {
+                while (!launch.revealed) rule.mainClock.advanceTimeByFrame()
+                assertFalse(launch.over)
+                assertTrue("$opening 반쯤 보일 때 첫 카드가 아직 움직인다", entrance.below(0) > 20.dp)
+                while (!launch.over) rule.mainClock.advanceTimeByFrame()
+                assertTrue("$opening 띠가 다 걷힌 뒤에도 마지막 카드가 움직인다", entrance.below(3) > 0.dp)
+                rule.mainClock.advanceTimeBy(500)
+                assertEquals(List(4) { 0.dp }, (0..3).map(entrance::below))
+            }
+            scenario.close()
+        }
+    }
+
     @Test fun partingBandsAreNotWhiteSoDarkScreensDoNotFlash() {
         for (millis in Opening.FULL.parting..Opening.FULL.millis)
             assertTrue("$millis", shapes(Opening.FULL, millis).none { it.color == Color.White })
@@ -193,7 +257,9 @@ class LaunchSceneTest {
         frame(1_496)
         assertEquals(416, launch.millis)
         assertFalse(launch.parted)
-        frame(1_696)
+        frame(1_976)
+        assertFalse(launch.parted)
+        frame(1_992)
         assertTrue(launch.parted)
         frame(5_000)
         assertTrue(launch.over)
@@ -248,7 +314,7 @@ class LaunchSceneTest {
                 LaunchScene(launch)
             }
         }
-        while (launch.millis < 720) rule.mainClock.advanceTimeByFrame()
+        while (launch.millis < 1_080) rule.mainClock.advanceTimeByFrame()
         assertFalse(launch.over)
         val home = rule.onNodeWithTag("home")
         home.performTouchInput { down(Offset(width * x, centerY)) }

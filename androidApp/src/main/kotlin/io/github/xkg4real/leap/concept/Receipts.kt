@@ -180,7 +180,7 @@ internal fun ReceiptDetail(c: Concept) {
     Gap(14)
     Title(payment.displayMerchant, Modifier.joinName())
     Gap(6)
-    HeroAmount(payment.amount, currency = payment.currency)
+    HeroAmount(payment.amount, payment.id, currency = payment.currency)
     if (payment.cancelled) {
         Gap(4)
         Note(if (payment.partial) "결제한 금액 가운데 일부를 돌려받았어요." else "취소된 결제예요.", color = blue)
@@ -253,7 +253,7 @@ internal fun LinkSheet(c: Concept, shop: String, dismiss: () -> Unit) {
                     scope.launch {
                         sheet.hide()
                         dismiss()
-                        c.vm.linkShop(item.id, shop) { c.feedback("‘$shop’ 결제를 ${item.title}에 연결했어요.") }
+                        c.vm.linkShop(item.id, shop) { c.done("‘$shop’ 결제를 ${item.title}에 연결했어요.") }
                     }
                 }
             }

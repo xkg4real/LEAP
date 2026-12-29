@@ -117,6 +117,7 @@ class BankUiTest {
         await(hasText("입력을 지웠어요", substring = true))
         rule.onNodeWithText("543210", substring = true).assertDoesNotExist()
         rule.onNodeWithContentDescription("질문 수정하기").assertDoesNotExist()
+        tap("더 보기")
         tap("월급에서 정기지출 빼면 얼마 남아?")
         await(hasText("정기지출을 빼면 2,986,500원 남아요"))
         rule.onNodeWithText("입력을 지웠어요", substring = true).assertDoesNotExist()

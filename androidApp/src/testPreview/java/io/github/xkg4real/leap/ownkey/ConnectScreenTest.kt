@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.view.WindowManager
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -56,6 +57,8 @@ internal fun ComposeTestRule.connect(key: String, model: String = "GPT-6 Luna") 
 }
 internal fun ComposeTestRule.ask(question: String) {
     onNodeWithTag("assistant-input").performTextInput(question)
+    // 앞의 답이 오기 전에는 보내기가 꺼져 있다. 사람처럼 켜진 뒤에 누른다.
+    waitUntil(6_000) { onAllNodes(hasContentDescription("보내기") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
     onNodeWithContentDescription("보내기").performClick()
     waitUntil(6_000) { onAllNodesWithContentDescription("답을 준비하고 있어요").fetchSemanticsNodes().isEmpty() }
     waitForIdle()
@@ -127,7 +130,7 @@ class ConnectScreenTest {
         await("약 \$0.0001")
         assertFalse(secure())
         tap("예시 내역으로 연습하기")
-        await("외부 AI는 보내기를 누를 때만 사용")
+        await("외부 AI에 보낸 문장만 이 휴대폰에")
         rule.onNodeWithText("예시 내역 · 외부 AI는 보내기를 누를 때만").assertExists()
         rule.offer("넷플에 저번에 얼마나 뜯긴 거려나")
         await("본인 API 키로 OpenAI에 바로 보내요")
@@ -168,7 +171,7 @@ class ConnectScreenTest {
 
     @Test fun aRecordKeptByAWordCannotBeSentAway() {
         rule.tapTab("LEAP AI")
-        val kept = "외부 AI에 보낸 문장만 따로 ${SentLog.MAX_DAYS}일까지 적어 둬요."
+        val kept = "외부 AI에 보낸 문장만 이 휴대폰에 ${SentLog.MAX_DAYS}일까지 적어 둬요."
         rule.onNodeWithText(kept, substring = true).assertDoesNotExist()
         rule.connect(KEYS.getValue("luna"))
         tap("예시 내역으로 연습하기")
@@ -268,6 +271,7 @@ class ConnectScreenTest {
         rule.onNodeWithTag("assistant-input").performTextInput("구독료 얼마야")
         assertTrue("다른 화면의 자동 완성은 그대로다", "구독료 얼마야" in autofilled())
         rule.onNodeWithTag("assistant-input").performTextClearance()
+        tap("내 기록 · 기기에서만 처리")
         tap("실제 AI 연결")
         rule.toKey()
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
@@ -330,14 +334,18 @@ class ConnectScreenTest {
 
     @Test fun theConversationLeadsToTheConnectionAndBack() {
         rule.tapTab("LEAP AI")
-        rule.onNodeWithText("내 기록 · 기기에서만 처리").assertExists()
+        tap("내 기록 · 기기에서만 처리")
         tap("실제 AI 연결")
         rule.toKey()
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
         tap("연결하기")
         tap("내 기록으로 대화하기")
         await("내 기록 · 외부 AI는 보내기를 누를 때만")
+        tap("내 기록 · 외부 AI는 보내기를 누를 때만")
+        await("받은 회사는 그 회사의 정책대로 보관해요")
         rule.onNodeWithText("실제 AI 연결").assertDoesNotExist()
+        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        rule.waitForIdle()
         rule.offer("넷플에 저번에 얼마나 뜯긴 거려나")
         assertEquals(1, vendor.sent.size)
     }

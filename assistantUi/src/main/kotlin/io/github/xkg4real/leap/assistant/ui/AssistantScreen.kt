@@ -1,7 +1,16 @@
 package io.github.xkg4real.leap.assistant.ui
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -9,6 +18,7 @@ import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layoutId
@@ -17,18 +27,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import io.github.xkg4real.leap.assistant.*
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.followup.FollowUp
+import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -90,6 +104,12 @@ fun AssistantScreen(
     otherNames: List<String> = emptyList(),
     /** 처음 안내가 말하는 예시에 두를 테두리. 있으면 입력란에도 테두리를 두른다. */
     guided: Modifier? = null,
+    /** 대화 아래에 있는 추천 질문과 입력란의 높이. 화면 위에 뜨는 알림이 가리지 않게 한다. */
+    footed: (Int) -> Unit = {},
+    /** 머리글과 추천 질문, 입력란이 모두 들어가는 데 드는 높이. 처음 안내의 카드가 이만큼을 남긴다. */
+    needed: (Int) -> Unit = {},
+    /** 지금 몇 시인지. 인사만 달라진다. */
+    hour: () -> Int = { LocalTime.now().hour },
 ) {
     val held = session ?: remember { AssistantSession() }
     // 날짜나 모드가 바뀌면 화면을 그리기 전에 비운다.
@@ -106,6 +126,12 @@ fun AssistantScreen(
     val engine = remember(seen, demo, advice, otherNames, router) {
         Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans, receipts, assets, goals, advice, otherNames,
             router?.takeIf { it.reach.covers(demo) }?.provider)
+    }
+    val still = context.still
+    // 대화를 지우면 큰 모습으로 내려오도록 대화보다 오래 둔다.
+    val host = remember(held) {
+        val blank = conversation.history.isEmpty() && openPlan == null
+        Host(blank, arriving = blank && !still && !held.greeted, still)
     }
     // Each send captures the latest engine. Only clearing the conversation or changing modes resets it.
     // 보내는 동안 기록이 바뀌었는지는 지금 기록으로 확인한다.
@@ -318,137 +344,213 @@ fun AssistantScreen(
             rest.cause = cause
             rest.at = scroll.value
         }
-        val blank = history.isEmpty() && asking == null
-        Column(modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "뒤로" }) {
-                    BackArrow()
-                }
-                Column(Modifier.weight(1f).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("LEAP AI", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold, color = colors.onSurface)
-                    LockedText((if (demo) "예시 내역" else "내 기록") + when {
-                        conversation.sentOut -> " · 보낸 문장만 외부에서 해석"
-                        router != null && router.ownKey && router.reach.covers(demo) -> " · 외부 AI는 보내기를 누를 때만"
-                        else -> " · 기기에서만 처리"
-                    }, locked = !conversation.sentOut)
-                }
-                if (history.isNotEmpty() || topic != null || pending || input.isNotEmpty() || blocked) {
-                    TextButton(onClick = { conversation.clear() }, modifier = Modifier.semantics {
-                        contentDescription = "대화 지우기"
-                    }) { Text("지우기") }
-                } else Spacer(Modifier.width(48.dp))
+        // 다른 화면에서 묻고 들어온 말은 다음 장면에 나온다. 그 사이에 인사가 번쩍이지 않게 한다.
+        val blank = history.isEmpty() && asking == null && (openPlan == null || conversation.openedPlan == openPlan)
+        val welcome = remember(engine, onRecord != null) { engine.welcome(writes = onRecord != null) }
+        val recent = "최근 어디서 결제했어?".takeIf { receipts.isNotEmpty() }
+        val fill: (String) -> Unit = {
+            blocked = false
+            input = it
+            inputFocus.requestFocus()
+        }
+        val outside = router != null && router.reach.covers(demo)
+        val note = privacy(outside)
+        /** 처음 할 말이나 이어서 물을 말의 줄이 차지하던 높이. */
+        @Composable fun rowHeight() = with(LocalDensity.current) { rest.row?.toDp() ?: 48.dp }
+        var guiding by remember { mutableStateOf<Guided?>(null) }
+        var writing by remember { mutableStateOf(false) }
+        /** 기록했거나 캐릭터를 건드렸을 때 잠깐 웃는다. */
+        var cheers by remember { mutableIntStateOf(0) }
+        var cheering by remember { mutableStateOf(false) }
+        val saved = history.count { it.state == CardState.SAVED }
+        LaunchedEffect(saved) {
+            if (saved > conversation.cheered) cheers++
+            conversation.cheered = saved
+        }
+        LaunchedEffect(cheers) {
+            if (cheers == 0) return@LaunchedEffect
+            cheering = true
+            delay(1_100)
+            cheering = false
+        }
+        LaunchedEffect(blank) { if (blank) held.greeted = true }
+        // 낮은 화면이나 큰 글자에서는 인사가 들어갈 자리를 남기려고 캐릭터가 머리글에 올라가 있다.
+        val fits = host.fits
+        val hanging = blank && fits != false
+        // 같은 안내가 두 곳에 겹쳐 보이지 않게, 첫 화면의 것이 사라진 뒤에 나타난다.
+        val noted = animateFloatAsState(if (blank) 0f else 1f, if (still) snap() else tween(200, 110), label = "Note")
+        LaunchedEffect(blank, fits) { if (!blank || fits != null) host.move(up = !hanging) }
+        guiding?.let { from ->
+            val hold = when {
+                pending -> "답이 나온 뒤에 고를 수 있어요."
+                input.isNotEmpty() -> "쓰던 말을 보내거나 지운 뒤에 고를 수 있어요."
+                else -> null
             }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).gliding(moves, scroll).padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)) {
-                val welcome = remember(engine, onRecord != null) { engine.welcome(writes = onRecord != null) }
-                Bubble(welcome.headline, Modifier.pushed(moves), detail = "대화는 저장하지 않아요. 앱을 닫으면 사라져요. " +
-                    (if (router != null && router.reach.covers(demo)) "외부 AI에 보낸 문장만 따로 90일까지 적어 둬요. " else "") + "계좌번호나 카드번호는 입력하지 마세요.")
-                if (blank) {
-                    Starters(welcome, "최근 어디서 결제했어?".takeIf { receipts.isNotEmpty() }, places, guided, ::send) {
-                        input = it
-                        inputFocus.requestFocus()
+            GuideSheet(from, hold, welcome, recent, outside, onConnect, { guiding = null }, ::send, fill)
+        }
+        var head by remember { mutableIntStateOf(0) }
+        Box(modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                // 첫 화면에서는 머리글의 글자가 아래까지 내려와 있다. 대화보다 위에 두어야 누를 수 있다.
+                Header(Modifier.zIndex(1f).onSizeChanged { head = it.height }.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp), back = {
+                    PressIcon(onBack, Modifier.semantics { contentDescription = "뒤로" }) {
+                        BackArrow()
                     }
-                    if (onConnect != null && input.isEmpty()) Pill("실제 AI 연결", open = true, onClick = onConnect)
-                    if (router != null && router.reach.covers(demo)) Caption("외부 AI는 보내기를 누를 때만 사용해요.")
-                    if (localCheck == false) Caption("앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요.", failed = true)
-                }
-                val lastSent = history.lastOrNull { it.question != null }
-                shown.forEach { place ->
-                    key(place) {
-                        val turn = place.turn
-                        val latest = turn != null && turn === last
-                        Run(place)
-                        Column(Modifier.fillMaxWidth().pushed(moves, place.push) { !place.sent.done }.onSizeChanged { place.height = it.height }) {
-                            (if (turn == null) asking else turn.question)?.let { question ->
-                                val again = { if (turn != null) edit(turn) }
-                                Column(Modifier.align(Alignment.End).padding(bottom = 8.dp), horizontalAlignment = Alignment.End) {
-                                    // 쓰던 글을 덮어쓰지 않는다.
-                                    Sent(question, Modifier.sending(place.sent, place.from), edit = again.takeIf { !pending && input.isEmpty() })
-                                    if (turn != null && turn === lastSent && !pending) EditLast(enabled = input.isEmpty(), Modifier.graphicsLayer { alpha = place.answer.pop(0) }, again)
-                                }
-                            }
-                            if (turn?.outdated(seen) == true) {
-                                Bubble("감지 내역이나 접근 상태가 변경됐어요.", Modifier.padding(bottom = 8.dp))
-                                Pill("다시 물어보기", enabled = !pending && input.isEmpty()) { ask(turn.readAs ?: turn.question.orEmpty(), turn.previous, turn.typed) }
-                                return@Column
-                            }
-                            val heard = when {
-                                turn == null -> null
-                                turn.provider != null -> "외부 AI(${turn.provider})가 " + (if (turn.filled) "문장을 읽었어요. 금액과 날짜는 이 휴대폰에서 채웠어요."
-                                    else turn.readAs?.let { "‘$it’로 해석했어요. 답은 이 휴대폰에서 계산했어요." } ?: "앱이 답하지 않는 주제로 해석했어요.")
-                                else -> turn.reply.readAs?.let { "‘$it’로 읽었어요." }
-                            }
-                            if (heard != null) Caption(heard, Modifier.pushed(moves).padding(bottom = 8.dp).graphicsLayer { alpha = place.answer.part(0, ANSWER) })
-                            // 저장하거나 그만둔 뒤에는 "누르기 전에는 저장하지 않아요"가 아래 카드와 어긋난다.
-                            val asked = turn == null || turn.state == CardState.WAITING || turn.state == CardState.SAVING
-                            Speech(place, turn?.reply?.title, turn?.reply?.takeIf { asked && it.plan == null }?.detail.orEmpty(), Modifier.pushed(moves, place.bubble),
-                                note = if (asking == null) "보낸 문장의 뜻을 확인하고 있어요" else null, live = latest)
-                            if (turn != null) Following(place.answer, Modifier.pushed(moves)) {
-                                val reply = turn.reply
-                                val moved = turn.seen.ledger != seen.ledger
-                                val again = { ask(turn.readAs ?: turn.question.orEmpty(), turn.previous, turn.typed) }
-                                reply.plan?.let { PlanCard(it, reply.detail, goalActionLabel, onGoal, onSavePlan) }
-                                reply.inquiry?.let { Draft(it) }
-                                reply.link?.takeIf { reply.plan == null }?.let { link -> Pill(link.label, open = true) { onOpen(link) } }
-                                if (reply.cards.isNotEmpty()) RecordCard(turn, moves, moved, onRecord != null && !pending,
-                                    record = { record(turn) }, undo = { undo(turn) },
-                                    decline = {
-                                        turn.state = CardState.DECLINED
-                                        if (latest) conversation.topic = null
-                                    }, again = { ask(turn.question.orEmpty(), turn.previous, turn.typed) },
-                                    edit = reply.cards.singleOrNull()?.entry?.takeIf { it.editable }?.let { entry -> onEdit?.let { open -> { open(entry) { card, undo -> entered(turn, card, undo) } } } })
-                                if (moved && reply.fromLedger) {
-                                    Caption("이 답 뒤에 기록이 바뀌었어요.")
-                                    if (latest) Pill("다시 물어보기", enabled = !pending && input.isEmpty(), onClick = again)
-                                }
-                                if (latest && reply.choices.isNotEmpty()) Leaving(gone = pending, Modifier.layoutId(EACH)) {
-                                    // 고른 것은 보낸 말풍선이 되어 떠났다.
-                                    Pills { reply.choices.forEachIndexed { order, choice ->
-                                        Pill(choice, Modifier.alpha(if (choice == asking) 0f else 1f).popping(place.answer, order), places = places) { send(choice) }
-                                    } }
-                                }
-                                val question = turn.question
-                                if (router != null && question != null && latest && !pending && turn.provider == null && turn.state == CardState.WAITING) {
-                                    // 알아들은 말에는 링크만 두고, 누르면 보낼 문장을 편다. 편 것은 다시 접을 수 있다.
-                                    val open = reread || !reply.understood
-                                    val close = { reread = false; routeProblem = null }.takeIf { reply.understood }
-                                    when (val offer = remember(turn, engine, router) { engine.offer(question, router, answering = turn.previous is Topic.Talk) }) {
-                                        is Offer.Record -> if (open)
-                                            RouteOffer(offer.masked.text, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }, record = true, onClose = close) { sendOutside(turn, offer.masked) }
-                                        else if (turn.typed && reply.cards.none { it.entry is Entry.Remove }) Reread { reread = true }
-                                        Offer.Question -> if (open)
-                                            RouteOffer(question, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }, onClose = close) { sendOutside(turn, null) }
-                                        else if (remember(turn, engine) { turn.mayReread(engine) }) Reread { reread = true }
-                                        Offer.Private -> if (!reply.understood) Caption("묻는 말에 금액이나 날짜, 직접 지은 이름이 있으면 외부 AI에 보내지 않아요. 알림에서 읽은 가맹점도 마찬가지예요. 빼고 다시 물어봐 주세요.")
-                                        Offer.Unmasked -> if (!reply.understood) Caption("가리지 못한 숫자나 표현이 있어 외부 AI에 보낼 수 없어요. 금액에 ‘원’을 붙이고 번호는 빼 주세요.")
-                                        Offer.None -> Unit
+                }, title = {
+                    Column(Modifier.padding(bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Spacer(Modifier.size(HEAD_ROOM).semantics {
+                            contentDescription = "LEAP AI"
+                            heading()
+                        })
+                        Row(host.caption().roomy(hanging, Modifier.clip(RoundedCornerShape(14.dp))
+                            .clickable(null, PressRipple(Pressed.TEXT), onClickLabel = "대화와 개인정보 안내 보기", role = Role.Button) { guiding = Guided.PRIVACY }).padding(start = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            LockedText((if (demo) "예시 내역" else "내 기록") + when {
+                                conversation.sentOut -> " · 보낸 문장만 외부에서 해석"
+                                router != null && router.ownKey && router.reach.covers(demo) -> " · 외부 AI는 보내기를 누를 때만"
+                                else -> " · 기기에서만 처리"
+                            }, locked = !conversation.sentOut, Modifier.weight(1f, fill = false))
+                            Arrow(colors.onSurfaceVariant, with(LocalDensity.current) { 14.sp.toDp() })
+                        }
+                    }
+                }, clear = if (history.isEmpty() && topic == null && !pending && input.isEmpty() && !blocked) null else {
+                    {
+                        PressText({ conversation.clear() }, Modifier.semantics {
+                            contentDescription = "대화 지우기"
+                        }) { Text("지우기") }
+                    }
+                })
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.fillMaxSize().verticalScroll(scroll).gliding(moves, scroll).padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)) {
+                        if (!blank) Text(note, Modifier.fillMaxWidth().pushed(moves).graphicsLayer { alpha = noted.value }.padding(bottom = 6.dp),
+                            style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
+                        val lastSent = history.lastOrNull { it.question != null }
+                        shown.forEach { place ->
+                            key(place) {
+                                val turn = place.turn
+                                val latest = turn != null && turn === last
+                                Run(place)
+                                Column(Modifier.fillMaxWidth().pushed(moves, place.push) { !place.sent.done }.onSizeChanged { place.height = it.height }) {
+                                    (if (turn == null) asking else turn.question)?.let { question ->
+                                        val again = { if (turn != null) edit(turn) }
+                                        Column(Modifier.align(Alignment.End).padding(bottom = 8.dp), horizontalAlignment = Alignment.End) {
+                                            // 쓰던 글을 덮어쓰지 않는다.
+                                            Sent(question, Modifier.sending(place.sent, place.from), edit = again.takeIf { !pending && input.isEmpty() })
+                                            if (turn != null && turn === lastSent && !pending) EditLast(enabled = input.isEmpty(), Modifier.graphicsLayer { alpha = place.answer.pop(0) }, again)
+                                        }
+                                    }
+                                    if (turn?.outdated(seen) == true) {
+                                        Bubble("감지 내역이나 접근 상태가 변경됐어요.", Modifier.padding(bottom = 8.dp))
+                                        Pill("다시 물어보기", enabled = !pending && input.isEmpty()) { ask(turn.readAs ?: turn.question.orEmpty(), turn.previous, turn.typed) }
+                                        return@Column
+                                    }
+                                    val heard = when {
+                                        turn == null -> null
+                                        turn.provider != null -> "외부 AI(${turn.provider})가 " + (if (turn.filled) "문장을 읽었어요. 금액과 날짜는 이 휴대폰에서 채웠어요."
+                                            else turn.readAs?.let { "‘$it’로 해석했어요. 답은 이 휴대폰에서 계산했어요." } ?: "앱이 답하지 않는 주제로 해석했어요.")
+                                        else -> turn.reply.readAs?.let { "‘$it’로 읽었어요." }
+                                    }
+                                    if (heard != null) Caption(heard, Modifier.pushed(moves).padding(bottom = 8.dp).graphicsLayer { alpha = place.answer.part(0, ANSWER) })
+                                    // 저장하거나 그만둔 뒤에는 "누르기 전에는 저장하지 않아요"가 아래 카드와 어긋난다.
+                                    val asked = turn == null || turn.state == CardState.WAITING || turn.state == CardState.SAVING
+                                    Speech(place, turn?.reply?.title, turn?.reply?.takeIf { asked && it.plan == null }?.detail.orEmpty(), Modifier.pushed(moves, place.bubble),
+                                        note = if (asking == null) "보낸 문장의 뜻을 확인하고 있어요" else null, live = latest)
+                                    if (turn != null) Following(place.answer, Modifier.pushed(moves)) {
+                                        val reply = turn.reply
+                                        val moved = turn.seen.ledger != seen.ledger
+                                        val again = { ask(turn.readAs ?: turn.question.orEmpty(), turn.previous, turn.typed) }
+                                        reply.plan?.let { PlanCard(it, reply.detail, goalActionLabel, onGoal, onSavePlan) }
+                                        reply.inquiry?.let { Draft(it) }
+                                        reply.link?.takeIf { reply.plan == null }?.let { link -> Pill(link.label, open = true) { onOpen(link) } }
+                                        if (reply.cards.isNotEmpty()) RecordCard(turn, moves, moved, onRecord != null && !pending,
+                                            record = { record(turn) }, undo = { undo(turn) },
+                                            decline = {
+                                                turn.state = CardState.DECLINED
+                                                if (latest) conversation.topic = null
+                                            }, again = { ask(turn.question.orEmpty(), turn.previous, turn.typed) },
+                                            edit = reply.cards.singleOrNull()?.entry?.takeIf { it.editable }?.let { entry -> onEdit?.let { open -> { open(entry) { card, undo -> entered(turn, card, undo) } } } })
+                                        if (moved && reply.fromLedger) {
+                                            Caption("이 답 뒤에 기록이 바뀌었어요.")
+                                            if (latest) Pill("다시 물어보기", enabled = !pending && input.isEmpty(), onClick = again)
+                                        }
+                                        if (latest && reply.choices.isNotEmpty()) Leaving(gone = pending, Modifier.layoutId(EACH)) {
+                                            // 고른 것은 보낸 말풍선이 되어 떠났다.
+                                            Pills { reply.choices.forEachIndexed { order, choice ->
+                                                Pill(choice, Modifier.alpha(if (choice == asking) 0f else 1f).popping(place.answer, order), places = places) { send(choice) }
+                                            } }
+                                        }
+                                        val question = turn.question
+                                        if (router != null && question != null && latest && !pending && turn.provider == null && turn.state == CardState.WAITING) {
+                                            // 알아들은 말에는 링크만 두고, 누르면 보낼 문장을 편다. 편 것은 다시 접을 수 있다.
+                                            val open = reread || !reply.understood
+                                            val close = { reread = false; routeProblem = null }.takeIf { reply.understood }
+                                            when (val offer = remember(turn, engine, router) { engine.offer(question, router, answering = turn.previous is Topic.Talk) }) {
+                                                is Offer.Record -> if (open)
+                                                    RouteOffer(offer.masked.text, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }, record = true, onClose = close) { sendOutside(turn, offer.masked) }
+                                                else if (turn.typed && reply.cards.none { it.entry is Entry.Remove }) Reread { reread = true }
+                                                Offer.Question -> if (open)
+                                                    RouteOffer(question, router, routeProblem, Modifier.onSizeChanged { offerHeight = it.height }, onClose = close) { sendOutside(turn, null) }
+                                                else if (remember(turn, engine) { turn.mayReread(engine) }) Reread { reread = true }
+                                                Offer.Private -> if (!reply.understood) Caption("묻는 말에 금액이나 날짜, 직접 지은 이름이 있으면 외부 AI에 보내지 않아요. 알림에서 읽은 가맹점도 마찬가지예요. 빼고 다시 물어봐 주세요.")
+                                                Offer.Unmasked -> if (!reply.understood) Caption("가리지 못한 숫자나 표현이 있어 외부 AI에 보낼 수 없어요. 금액에 ‘원’을 붙이고 번호는 빼 주세요.")
+                                                Offer.None -> Unit
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                    // 인사는 첫 말이 떠날 때 함께 사라진다.
+                    androidx.compose.animation.AnimatedVisibility(blank, Modifier.fillMaxSize(), EnterTransition.None,
+                        if (still) ExitTransition.None else fadeOut(tween(110))) {
+                        Front(currentGreeting(today, hour), host, note,
+                            "앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요.".takeIf { localCheck == false })
+                    }
+                }
+                Footer(Modifier.onSizeChanged { footed(it.height) }, { needed(head + it) }, {
+                    if (last != null && !pending && input.isEmpty() && !reread && !last.outdated(seen)) {
+                        val questions = remember(last, engine, topic) { engine.related(last.question.orEmpty(), last.reply, topic) }
+                        if (questions.isNotEmpty()) FollowUps(questions, places, shown.last().answer, Modifier.onSizeChanged { rest.row = it.height }, ::send)
+                    } else if (blank) {
+                        // 물어볼 것이 거의 없는 첫날과 처음 안내를 보는 동안에는 기록하는 말을 먼저 보인다.
+                        val asks = listOfNotNull(recent) + welcome.asks.map { it.question }
+                        // 적기 시작해도 줄의 자리는 비워 둔다. 인사와 캐릭터가 글자 하나에 오르내리지 않는다.
+                        Box(Modifier.heightIn(min = rowHeight())) {
+                            // 글을 적어 둔 채로 처음 안내의 카드가 돌아와도, 카드가 누르라고 하는 예시는 그 자리에 있다.
+                            androidx.compose.animation.AnimatedVisibility(input.isEmpty() || guided != null, enter = if (still) EnterTransition.None else fadeIn(tween(160)),
+                                exit = if (still) ExitTransition.None else fadeOut(tween(90))) {
+                                Openers(asks.take(3), welcome.examples.firstOrNull().takeIf { guided != null || asks.size < 3 }, guided, places,
+                                    host.coming(LAG * 2).onSizeChanged { rest.row = it.height }, input.isEmpty() || guided == null,
+                                    { if (input.isEmpty()) send(it) }, { if (input.isEmpty() || guided != null) fill(it) }) { guiding = Guided.TALK }
+                            }
+                        }
+                    } else if (pending) Spacer(Modifier.height(rowHeight()))
+                }) {
+                    val tooLong = input.length > IntentModel.MAX_LENGTH
+                    if (tooLong) Text("질문은 ${IntentModel.MAX_LENGTH}자까지 입력할 수 있어요.",
+                        modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall, color = colors.error)
+                    if (blocked) Text("번호나 이메일처럼 보이는 내용이 있어 입력을 지웠어요. 금액이면 ‘17,000원’처럼 ‘원’을 붙여 주세요.",
+                        modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall, color = colors.error)
+                    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                        Composer(input, {
+                            blocked = false
+                            if (it.isEmpty()) editing = null
+                            input = it
+                        }, !pending && !tooLong, inputFocus, guided != null, { writing = it }) { send(input, typed = true) }
+                    }
                 }
             }
-            val tooLong = input.length > IntentModel.MAX_LENGTH
-            if (tooLong) Text("질문은 ${IntentModel.MAX_LENGTH}자까지 입력할 수 있어요.",
-                modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodySmall, color = colors.error)
-            if (blocked) Text("번호나 이메일처럼 보이는 내용이 있어 입력을 지웠어요. 금액이면 ‘17,000원’처럼 ‘원’을 붙여 주세요.",
-                modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodySmall, color = colors.error)
-            if (last != null && !pending && input.isEmpty() && !reread && !last.outdated(seen)) {
-                val questions = remember(last, engine, topic) { engine.related(last.question.orEmpty(), last.reply, topic) }
-                if (questions.isNotEmpty()) FollowUps(questions, places, shown.last().answer, Modifier.onSizeChanged { rest.row = it.height }, ::send)
-            } else if (pending) Spacer(Modifier.height(with(LocalDensity.current) { rest.row?.toDp() ?: 48.dp }))
-            CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-                Composer(input, {
-                    blocked = false
-                    if (it.isEmpty()) editing = null
-                    input = it
-                }, !pending && !tooLong, inputFocus, guided != null) { send(input, typed = true) }
+            val mood = when {
+                pending -> Mood.THINK
+                cheering -> Mood.GLAD
+                writing || input.isNotEmpty() -> Mood.LISTEN
+                else -> Mood.REST
             }
+            HostCharacter(host, mood, still, Modifier.align(Alignment.TopCenter)) { if (hanging) cheers++ else guiding = Guided.PRIVACY }
         }
     }
 }

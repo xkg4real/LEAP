@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.assistant.ui.Pressed
+import io.github.xkg4real.leap.assistant.ui.pressScale
 import io.github.xkg4real.leap.assistant.ui.still
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -143,7 +147,8 @@ private fun Ask(
         key(past.key) {
             Column(Modifier.fillMaxWidth().popIn(lively, from = -40)) {
                 val shape = RoundedCornerShape(18.dp)
-                AnswerLine(past, Modifier.stepSurface(shape).clickable(onClickLabel = "고치기", role = Role.Button) { steps.goTo(past) }
+                val source = remember { MutableInteractionSource() }
+                AnswerLine(past, Modifier.pressScale(source, Pressed.CARD).stepSurface(shape).clickable(source, ripple(), onClickLabel = "고치기", role = Role.Button) { steps.goTo(past) }
                     .padding(horizontal = 18.dp)) {
                     if (past.icon != null) {
                         Gap(10)

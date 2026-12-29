@@ -150,6 +150,13 @@ private fun Controls(session: BrowserSession, turn: Turn, close: (BrowseEnd) -> 
                 Note(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, danger)
                 Gap(8)
             }
+            val host by session.page.host.collectAsState()
+            val site = session.site.domain
+            // 로그인은 다른 주소에서 하는 일이 흔하다. 비슷한 이름으로 꾸민 가짜일 수도 있어 비밀번호를 적기 전에 알린다.
+            if ((turn is Turn.User || turn is Turn.Over) && !host.isUnder(site)) {
+                Hint("해지하는 ${site}이 아니라 다른 사이트예요. ‘${host.takeLast(80)}’ 주소가 맞는지 먼저 확인해 주세요.", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, danger)
+                Gap(8)
+            }
             val (title, body, note) = when (turn) {
                 Turn.Agent, is Turn.Asking -> Triple(null, null, null)
                 is Turn.User -> Triple(turn.title, turn.body, turn.note)

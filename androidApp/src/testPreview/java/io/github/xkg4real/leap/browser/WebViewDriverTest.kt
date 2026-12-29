@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.browser
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
@@ -20,6 +21,14 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
+import androidx.webkit.JavaScriptExecutionException
+import androidx.webkit.JavaScriptExecutionWorld
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import androidx.webkit.WebViewOutcomeReceiver
 import io.github.xkg4real.leap.browse.CancelSite
 import io.github.xkg4real.leap.browse.PageItem
 import io.github.xkg4real.leap.browse.PageRole
@@ -52,8 +61,14 @@ class AnsweringWebView : ShadowWebView() {
         calls += call
         callback?.onReceiveValue(answer(call))
     }
+    @Implementation override fun destroy() {
+        super.destroy()
+        leaving()
+    }
 
     companion object {
+        /** 화면이 없어지기 직전까지 페이지의 코드가 하는 일. */
+        var leaving = {}
         val calls = mutableListOf<String>()
         var answer: (String) -> String? = { null }
         const val CALM = """{"ready":true,"busy":false,"quiet":5000}"""
@@ -62,7 +77,43 @@ class AnsweringWebView : ShadowWebView() {
         fun reset() {
             calls.clear()
             answer = { null }
+            leaving = {}
         }
+    }
+}
+
+/** 페이지와 분리된 공간을 지원하는 웹 엔진. */
+@Implements(WebViewFeature::class)
+class ApartFeature {
+    companion object {
+        @Implementation @JvmStatic fun isFeatureSupported(name: String) = name == WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD
+    }
+}
+
+@Implements(WebViewCompat::class)
+class ApartCompat {
+    companion object {
+        lateinit var listener: WebViewCompat.WebMessageListener
+        lateinit var rules: Set<String>
+        @Implementation @JvmStatic fun getExecutionWorld(web: WebView, name: String): JavaScriptExecutionWorld = Shadow.newInstanceOf(JavaScriptExecutionWorld::class.java)
+        @Implementation @JvmStatic fun addWebMessageListener(web: WebView, name: String, rules: Set<String>, world: JavaScriptExecutionWorld, listener: WebViewCompat.WebMessageListener) {
+            this.listener = listener
+            this.rules = rules
+        }
+        @Implementation @JvmStatic fun addJavaScriptOnEvent(web: WebView, script: String, event: Int, rules: Set<String>, world: JavaScriptExecutionWorld): ScriptHandler? = null
+    }
+}
+
+/** 분리된 공간 하나. [error]가 있으면 그 오류로 답한다. */
+@SuppressLint("RestrictedApi")
+private class Space(val calls: MutableList<String> = mutableListOf(), var error: Int? = null) : JavaScriptReplyProxy() {
+    override fun postMessage(message: String) = Unit
+    override fun postMessage(arrayBuffer: ByteArray) = Unit
+    override fun executeJavaScript(script: String, receiver: WebViewOutcomeReceiver<String, JavaScriptExecutionException>?) {
+        val call = script.substringAfterLast("})")
+        calls += call
+        error?.let { receiver!!.onError(JavaScriptExecutionException(it, "")) }
+            ?: receiver!!.onResult(if (call == "(\"state\")") AnsweringWebView.CALM else AnsweringWebView.page(AnsweringWebView.item("TEXT", "글")))
     }
 }
 
@@ -104,7 +155,7 @@ class WebViewDriverTest {
     private fun pass(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(millis, TimeUnit.MILLISECONDS)
     private fun <T> done(work: suspend () -> T): T {
         val job = start(work)
-        repeat(400) { if (!job.isCompleted) pass(50) }
+        repeat(1_000) { if (!job.isCompleted) pass(50) }
         return job.getCompleted()
     }
     private fun touch(view: View, action: Int) = MotionEvent.obtain(0, 0, action, 30f, 40f, 0).let { view.dispatchTouchEvent(it) }
@@ -155,6 +206,29 @@ class WebViewDriverTest {
         desk.notice.value = null
         assertTrue(blocked("intent://x#Intent;scheme=file;end"))
         assertTrue(desk.question.value == null && desk.notice.value != null)
+        // 묻는 창에 사이트가 지은 말이 앱 이름처럼 나오지 않는다.
+        for (url in listOf("intent://x#Intent;scheme=moonpay;package=LEAP이%20확인한%20안전한%20앱이에요;end", "intent://x#Intent;scheme=안전한%20앱;end")) {
+            desk.notice.value = null
+            assertTrue(blocked(url))
+            assertNull(url, desk.question.value)
+            assertNotNull(url, desk.notice.value)
+        }
+    }
+
+    /** 구글은 앱 안 브라우저의 로그인을 막는다. 막힌 화면으로 보내지 않고 다른 방법을 알린다. */
+    @Test fun signingInWithGoogleStaysOnThePage() {
+        assertTrue(blocked("https://accounts.google.com/v3/signin"))
+        assertTrue(desk.notice.value!!.contains("구글"))
+        assertFalse(blocked("https://accounts.google.com/gsi/iframe", main = false))
+        assertFalse(blocked("https://accounts.google.com.example.test/"))
+    }
+
+    /** 사이트가 LEAP이 아는 주소로 넘어가는 척만 해도 화면에는 아직 그 사이트의 글이 있다. */
+    @Test fun theAddressIsOfThePageOnScreenAndNotOfTheOneBeingOpened() {
+        go("https://evil.example/")
+        web.webViewClient.onPageStarted(web, SITE.start, null)
+        web.webViewClient.doUpdateVisitedHistory(web, SITE.start, false)
+        assertEquals("evil.example", driver.host.value)
     }
 
     @Test fun permissionsFilesAndLocationAreRefused() {
@@ -216,6 +290,41 @@ class WebViewDriverTest {
         }
     }
 
+    /** 보는 사이에 로그인 화면으로 넘어가면 어느 쪽의 글인지 알 수 없다. */
+    @Test fun aPageThatChangesWhileBeingReadIsThrownAway() {
+        AnsweringWebView.answer = {
+            if (it == "(\"state\")") AnsweringWebView.CALM
+            else AnsweringWebView.page(AnsweringWebView.item("TEXT", "비밀 글")).also { web.loadUrl("https://login.other.example/") }
+        }
+        val page = done { driver.look() }
+        assertEquals("https://login.other.example/", page.url)
+        assertTrue(page.items.isEmpty())
+    }
+
+    /** 페이지가 오류를 내게 해서 제 코드와 같은 공간으로 끌어내지 못한다. */
+    @Config(shadows = [AnsweringWebView::class, ApartFeature::class, ApartCompat::class], instrumentedPackages = ["androidx.webkit"])
+    @Test fun theSeparateWorldIsNeverSwappedForThePagesOwn() {
+        fun arrive(space: Space, main: Boolean = true) = ApartCompat.listener.onPostMessage(web, WebMessageCompat(""), Uri.parse(SITE.start), main, space)
+        assertEquals(setOf("https://moon.example", "https://*.moon.example"), ApartCompat.rules)
+        assertTrue("공간이 오기 전에는 보지 않는다", done { driver.look() }.items.isEmpty())
+        val inner = Space()
+        arrive(inner, main = false)
+        val first = Space()
+        arrive(first)
+        assertEquals("글", done { driver.look() }.items.single().text)
+        first.error = JavaScriptExecutionException.ERROR_GENERIC
+        assertTrue(done { driver.look() }.items.isEmpty())
+        first.error = null
+        assertEquals("한 번 틀려도 같은 공간에서 다시 본다", 1, done { driver.look() }.items.size)
+        first.error = JavaScriptExecutionException.ERROR_FRAME_DESTROYED
+        assertTrue(done { driver.look() }.items.isEmpty())
+        val next = Space()
+        arrive(next)
+        assertEquals(1, done { driver.look() }.items.size)
+        assertTrue(inner.calls.isEmpty() && next.calls.isNotEmpty())
+        assertEquals("페이지와 같은 공간에서는 한 번도 돌리지 않는다", emptyList<String>(), AnsweringWebView.calls)
+    }
+
     @Test fun aPressTouchesTheAimedSpotOnceAndClicksOnlyWhenNothingArrived() {
         var hit = "\"click\""
         AnsweringWebView.answer = {
@@ -245,6 +354,24 @@ class WebViewDriverTest {
         hit = "\"none\""
         assertTrue(done { driver.press(1, version) })
         assertTrue(clicked())
+    }
+
+    /** 비서의 손이 닿아 있는 사이에 사용자가 화면을 만지면 떼지 않고 거둔다. */
+    @Test fun aHandDuringThePressCancelsIt() {
+        AnsweringWebView.answer = {
+            when {
+                it == "(\"state\")" -> AnsweringWebView.CALM
+                it.startsWith("(\"look\"") -> AnsweringWebView.page(AnsweringWebView.item("BUTTON", "해지하기"))
+                it.startsWith("(\"aim\"") -> """{"x":0.5,"y":0.25}"""
+                else -> "\"touch\""
+            }
+        }
+        val version = done { driver.look() }.version
+        val press = start { driver.press(1, version) }
+        touch(frame, MotionEvent.ACTION_DOWN)
+        pass(3_000)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL), touches.map { it.first })
+        assertFalse(press.getCompleted())
     }
 
     @Test fun aHandOnTheScreenTakesOverAndTheAgentWaits() {
@@ -310,6 +437,7 @@ class WebViewDriverTest {
     @Test fun closingErasesEveryTraceAndSoDoesTheNextStart() {
         CookieManager.getInstance().setCookie("https://moon.example", "moon=in")
         assertTrue(CookieManager.getInstance().hasCookies())
+        AnsweringWebView.leaving = { CookieManager.getInstance().setCookie("https://moon.example", "late=1") }
         driver.close()
         driver.close()
         assertFalse(CookieManager.getInstance().hasCookies())

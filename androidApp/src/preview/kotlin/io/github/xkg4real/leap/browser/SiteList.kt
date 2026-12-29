@@ -65,7 +65,8 @@ private fun isShared(name: String): Boolean {
 
 private fun ascii(host: String): String? {
     val info = IDNA.Info()
-    val plain = IDNA.getUTS46Instance(IDNA.DEFAULT).nameToASCII(host.trim().trimEnd('.'), StringBuilder(), info).toString().lowercase()
+    // "evil.com/.laftel.net"처럼 이름에 쓸 수 없는 글자가 섞이면 받지 않는다.
+    val plain = IDNA.getUTS46Instance(IDNA.USE_STD3_RULES).nameToASCII(host.trim().trimEnd('.'), StringBuilder(), info).toString().lowercase()
     return plain.takeIf { !info.hasErrors() && '.' in it }
 }
 

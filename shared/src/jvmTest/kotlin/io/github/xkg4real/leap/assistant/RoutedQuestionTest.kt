@@ -79,6 +79,35 @@ class RoutedQuestionTest {
         }
     }
 
+    @Test fun aQuestionThatAskedHowManyIsAnsweredWithTheNumber() {
+        // 코드에는 개수가 없어 금액을 묻는 코드가 온다. 물은 말을 보고 개수로 답한다.
+        for ((intent, said) in listOf("SUBSCRIPTIONS" to "지금 너가 파악한 구독은 몇개 있어?", "FIXED" to "고정비가 총 몇 개더라", "TOTAL" to "매달 나가는 게 몇 건이야")) {
+            val question = routedQuestion(RouteResult.Found(intent, "none", "none"), app.asksCount(said))!!
+            val title = app.respond(question, null).reply.title
+            assertTrue(Regex("\\d+(개|건)").containsMatchIn(title) && "원" !in title, "$said → $question → $title")
+        }
+        for (said in listOf("구독료 얼마야", "이번 달에 몇 번 결제했어", "구독 몇 개 줄이면 될까")) assertFalse(app.asksCount(said), said)
+    }
+
+    @Test fun aCountForThisMonthStaysACountOfThisMonth() {
+        // 이번 달에 나가는 것은 셋이고, 하나는 내년에 나간다. 남은 것은 하나다.
+        val book = listOf(3, 5, 28).mapIndexed { i, day -> SampleCharge("x$i", "가게$i", 1_000, day, false, 0, service = CUSTOM_SERVICE) } +
+            SampleCharge("y", "도메인", 33_000, 10, false, 0, service = CUSTOM_SERVICE, every = 12, billed = false, next = LocalDate.of(2027, 5, 10).toEpochDay())
+        val app = Assistant(emptyList(), today.toEpochDay(), book, demo = false)
+        fun ask(said: String, intent: String, period: String): String {
+            assertTrue(app.asksCount(said), said)
+            return app.respond(routedQuestion(RouteResult.Found(intent, "none", period), count = true)!!, null).reply.title
+        }
+        assertTrue("3건" in ask("이번 달에 몇 건 나가?", "TOTAL", "this_month"))
+        assertTrue("3건" in ask("이번 달에 구독 몇 개 나가?", "SUBSCRIPTIONS", "this_month"))
+        assertTrue("1건" in ask("이번 달에 몇 건 남았어?", "UPCOMING", "this_month"))
+        assertTrue("4개" in ask("구독 몇 개야?", "SUBSCRIPTIONS", "none"))
+        assertEquals("4", Regex("\\d+").find(ask("매달 나가는 게 몇 건이야", "TOTAL", "none"))?.value)
+        // 해지한 개수는 바깥의 코드에 없다. 맡기면 지금 쓰는 구독 수로 바뀐다.
+        for (said in listOf("구독 몇 개 해지했어?", "해지한 구독 몇 개야?")) assertTrue(app.asksStopped(said), said)
+        for (said in listOf("구독 몇 개야?", "넷플릭스 해지 방법 알려줘")) assertFalse(app.asksStopped(said), said)
+    }
+
     @Test fun onlyPlainQuestionsMayLeaveThePhone() {
         val gym = SampleCharge("a", "한빛피트니스", 55_000, 10, false, 0, service = CUSTOM_SERVICE)
         fun app(demo: Boolean = false, charges: List<SampleCharge>? = listOf(gym)) = Assistant(emptyList(), today.toEpochDay(), charges, demo = demo,
@@ -89,9 +118,13 @@ class RoutedQuestionTest {
         }
         assertFalse(app(demo = true).maySend("넷플 저번에 얼마 나갔더라"))
         assertFalse(app(charges = null).maySend("넷플 저번에 얼마 나갔더라"))
-        // 본인 키로 하는 시험은 예시 내역에서만, 실제 서비스는 내 기록에서만 보낼 수 있다.
-        assertTrue(app(demo = true).maySend("넷플 저번에 얼마 나갔더라", trial = true))
-        assertFalse(app().maySend("넷플 저번에 얼마 나갔더라", trial = true))
-        assertFalse(app(demo = true).maySend("카드번호 1234 5678 확인", trial = true))
+        // 통로마다 맡는 대화가 다르다. 실제 서비스는 내 기록만, 본인 키로 보내는 통로는 예시도 함께 맡는다.
+        assertTrue(app(demo = true).maySend("넷플 저번에 얼마 나갔더라", Reach.EXAMPLES))
+        assertFalse(app().maySend("넷플 저번에 얼마 나갔더라", Reach.EXAMPLES))
+        for (demo in listOf(false, true)) {
+            assertTrue(app(demo).maySend("넷플 저번에 얼마 나갔더라", Reach.BOTH))
+            assertFalse(app(demo).maySend("한빛 피트니스 저번에 얼마였더라", Reach.BOTH))
+        }
+        assertFalse(app(demo = true).maySend("카드번호 1234 5678 확인", Reach.EXAMPLES))
     }
 }

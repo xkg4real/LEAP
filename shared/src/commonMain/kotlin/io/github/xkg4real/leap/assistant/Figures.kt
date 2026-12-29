@@ -72,7 +72,6 @@ private fun String.moneyAt(start: Int): Money? {
     var arabic = 0
     var grouped = false
     var units = 0
-    val number = Regex("([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,12})(\\.[0-9]{1,2})?")
     while (at < length) {
         val char = this[at]
         if (char.isDigit()) {
@@ -127,6 +126,7 @@ private fun String.moneyAt(start: Int): Money? {
 
 private fun String.takeSpaces(from: Int): Int = if (from < length && this[from] == ' ') 1 else 0
 
+private val number = Regex("([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,12})(\\.[0-9]{1,2})?")
 private val continued = Regex("[0-9][0-9,]{0,5}\\s?(천|백|십|원)|[$KOREAN]?[천백십][${KOREAN}천백십]*\\s?원")
 private fun String.moneyContinues(at: Int) = continued.matchesAt(this, at)
 
@@ -146,7 +146,8 @@ private val monthOnly = Regex("(?:([0-9]{4}|[0-9]{2})년\\s*|(내년|올해|내�
 private val yearEnd = Regex("(내년|올해|내후년)\\s*(말|연말)|연말")
 private val lastDay = Regex("말일(?=[^가-힣]|날|에|마다|이|로|$)|월말(?=[^가-힣]|에|마다|이|로|$)|마지막\\s*날")
 private val monthDay = Regex("(?<![0-9])([0-9]{1,2})일(?!\\s*(전|동안|간|치|이내|째|시불))")
-private val koreanDay = Regex("(?<![가-힣])(이|삼)?십([일이삼사오육칠팔구])?일(?![가-힣]*(전|동안|간|치))")
+/** 되돌아간 묶음의 값이 아이폰에는 남아 있어 묶음이 아니라 찾은 말 전체로 날을 읽는다. */
+private val koreanDay = Regex("(?<![가-힣])[이삼]?십[일이삼사오육칠팔구]?일(?![가-힣]*(전|동안|간|치))")
 
 /** 금액을 지운 문장에서 주기와 날짜를 찾는다. 연도를 말하지 않은 날짜는 오늘 이후로 읽는다. */
 internal fun timing(blanked: String, today: LocalDate): Timing {
@@ -199,7 +200,8 @@ internal fun timing(blanked: String, today: LocalDate): Timing {
     if (date == null) {
         day = take(monthDay)?.groupValues?.get(1)?.toInt()?.takeIf { it in 1..31 }
             ?: take(koreanDay)?.let { found ->
-                (when (found.groupValues[1]) { "이" -> 20; "삼" -> 30; else -> 10 } + (KOREAN.indexOf(found.groupValues[2]) + 1).takeIf { found.groupValues[2].isNotEmpty() }.let { it ?: 0 })
+                val said = found.value.dropLast(1)
+                (when (said.first()) { '이' -> 20; '삼' -> 30; else -> 10 } + if (said.endsWith('십')) 0 else KOREAN.indexOf(said.last()) + 1)
                     .takeIf { it in 1..31 }
             }
             ?: take(lastDay)?.let { 31 }

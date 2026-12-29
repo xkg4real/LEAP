@@ -23,7 +23,7 @@ internal fun paragraphs(text: String) =
 internal fun LicenseScreen(c: Concept) {
     val chosen = licenses.find { it.first == c.route.id }
     if (chosen == null) {
-        Title("오픈소스 라이선스")
+        Title("LEAP에 쓰인 오픈소스예요")
         Gap(12)
         Note("LEAP에 포함한 서체, 아이콘과 라이브러리예요. 앱에 나오는 서비스 이름과 상표는 각 회사의 것이고, LEAP과 제휴했다는 뜻이 아니에요.")
         Gap(12)

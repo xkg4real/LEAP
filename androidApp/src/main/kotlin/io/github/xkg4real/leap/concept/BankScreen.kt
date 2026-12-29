@@ -1,13 +1,13 @@
 package io.github.xkg4real.leap.concept
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,8 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.DetectionAccess
+import io.github.xkg4real.leap.assistant.ui.PressPlate
 import io.github.xkg4real.leap.automation.*
 import io.github.xkg4real.leap.date.LocalDate
 import java.text.NumberFormat
@@ -26,12 +28,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-internal val BankKind.icon get() = when (this) {
-    BankKind.SALARY, BankKind.DEPOSIT -> "income"
-    BankKind.SAVINGS -> "savings"
-    else -> "bank"
-}
 
 internal fun bankWon(amount: Long) = NumberFormat.getIntegerInstance(Locale.KOREA).format(amount) + "원"
 private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.KOREA)
@@ -41,7 +37,7 @@ internal fun BankHome(c: Concept) {
     val state = c.state
     val plans = state.bankPlans
     if (plans.isEmpty() && c.vm.bankEvents.isEmpty()) return
-    Panel(top = 6, bottom = 6) {
+    Panel(top = 8, bottom = 8) {
         val remaining = plans.count { !it.confirmed(state.currentMonth) }
         val summary = if (plans.isEmpty()) "입출금 알림에서 매월 일정을 찾아보세요"
             else "${state.month}월 일정 ${plans.size}건 · 미확인 ${remaining}건"
@@ -68,32 +64,18 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
     val planScroll = rememberLazyListState()
     val eventScroll = rememberLazyListState()
     LazyColumn(modifier.testTag("bank-feed"), state = if (history) eventScroll else planScroll,
-        contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "bank-heading") {
             Column {
-                Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Title("입출금", Modifier.weight(1f))
-                    if (state.demo) TextAction("내 기록으로 돌아가기") { c.resumeLive() }
-                    else TextAction("감지 설정") { c.open(Page.BANK_SETTINGS) }
-                }
-                Gap(6)
-                Row(Modifier.selectableGroup().background(wash, RoundedCornerShape(20.dp)).padding(4.dp)) {
-                    listOf("매월 일정", "입출금 내역").forEachIndexed { i, label ->
-                        val selected = history == (i == 1)
-                        val shape = RoundedCornerShape(16.dp)
-                        Box(Modifier.weight(1f).clip(shape).background(if (selected) paper else wash)
-                            .selectable(selected, role = Role.Tab) { history = i == 1 }
-                            .heightIn(min = 48.dp).padding(6.dp), contentAlignment = Alignment.Center) {
-                            Text(label, style = MaterialTheme.typography.titleSmall, color = if (selected) blue else muted)
-                        }
-                    }
-                }
+                if (state.demo) PageTitle("입출금", "내 기록으로 돌아가기") { c.resumeLive() }
+                else PageTitle("입출금", "감지 설정") { c.open(Page.BANK_SETTINGS) }
+                PillTabs(listOf(false to "매월 일정", true to "입출금 내역"), history) { history = it }
             }
         }
         if (history) {
             item(key = "status") {
                 Column {
-                    Panel(bottom = 16) {
+                    Panel(bottom = 20) {
                         Section(if (state.demo) "예시 입출금 알림" else when (access) {
                             DetectionAccess.FAILED -> "감지 기록 확인이 필요해요"
                             DetectionAccess.LOADING -> detectionSummary(c)
@@ -111,12 +93,12 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                             else -> "알림을 보고 추정했어요. 내 계좌끼리 옮긴 돈은 한쪽만 일정으로 등록하세요."
                         })
                         if (candidates.isNotEmpty()) {
-                            TextAction(if (filtered) "전체 알림 보기" else "반복되는 내역 ${candidates.size}건만 보기") {
+                            TextAction(if (filtered) "전체 알림 보기" else "반복되는 내역 ${candidates.size}건만 보기", flush = true) {
                                 onlyRepeats = !filtered
                             }
                         }
                         if (canRead && c.vm.journal.dismissed.any { it.startsWith("bank:") }) {
-                            TextAction("숨긴 입출금 다시 보기") { c.vm.restoreBanks() }
+                            TextAction("숨긴 입출금 다시 보기", flush = true) { c.vm.restoreBanks() }
                         }
                     }
                     if (canRead && rows.isEmpty() && !state.demo) {
@@ -125,23 +107,28 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                     }
                 }
             }
-            items(if (filtered) candidates else rows, key = { "event-${it.event.id}" }) { BankReceipt(c, it) }
+            items(if (filtered) candidates else rows, key = { "event-${it.event.id}" }) {
+                // 후보만 추리면 남는 카드가 제자리로 올라온다.
+                Box(Modifier.animateItem(tween(160), spring(1f, 400f, IntOffset.VisibilityThreshold), tween(80))) { BankReceipt(c, it) }
+            }
         } else {
             item(key = "bank-overview") { BankOverview(c) { history = true } }
-            items(plans, key = { "plan-${it.id}" }) { plan ->
-                val done = plan.confirmed(state.currentMonth)
-                val day = plan.on(state.currentMonth)
-                val hint = rows.firstOrNull {
-                    it.similar?.id == plan.id && it.event.day >= state.currentMonth.atDay(1).toEpochDay()
-                }
-                Panel(top = 4, bottom = 4) {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).testTag("bank-plan-${plan.id}")
-                        .clickable(role = Role.Button) { c.open(Page.BANK_FORM, "plan:${plan.id}") }) {
-                        LineItem(plan.label, "${day}일 · ${plan.kind.title} · ${plan.status(LocalDate.ofEpochDay(state.today))}", bankWon(plan.amount), icon = plan.kind.icon,
-                            valueColor = if (done) mint else ink)
-                        if (!done && hint != null) {
-                            Note("${date(hint.event.day, c.state.today)}에 비슷한 알림이 왔어요. 거래를 확인해 주세요.",
-                                Modifier.padding(bottom = 12.dp), color = blue)
+            if (plans.isNotEmpty()) item(key = "plans") {
+                Panel(top = 8, bottom = 8) {
+                    for (plan in plans) {
+                        val done = plan.confirmed(state.currentMonth)
+                        val day = plan.on(state.currentMonth)
+                        val hint = rows.firstOrNull {
+                            it.similar?.id == plan.id && it.event.day >= state.currentMonth.atDay(1).toEpochDay()
+                        }
+                        Column(Modifier.fillMaxWidth().testTag("bank-plan-${plan.id}")
+                            .clickable(null, PressPlate(), role = Role.Button) { c.open(Page.BANK_FORM, "plan:${plan.id}") }) {
+                            LineItem(plan.label, "${day}일 · ${plan.kind.title} · ${plan.status(LocalDate.ofEpochDay(state.today))}", bankWon(plan.amount), icon = plan.kind.icon,
+                                arrow = true, valueColor = if (done) mint else ink)
+                            if (!done && hint != null) {
+                                Note("${date(hint.event.day, c.state.today)}에 비슷한 알림이 왔어요. 거래를 확인해 주세요.",
+                                    Modifier.padding(start = 54.dp, bottom = 12.dp), color = blue)
+                            }
                         }
                     }
                 }
@@ -160,7 +147,7 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
 private fun BankOverview(c: Concept, openHistory: () -> Unit) {
     val state = c.state
     val plans = state.bankPlans
-    Panel(top = if (plans.isEmpty()) 20 else 8, bottom = if (plans.isEmpty()) 18 else 10) {
+    Panel(bottom = if (plans.isEmpty()) 20 else 12) {
         if (plans.isEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Title("월급부터 적금까지\n한눈에 관리해요", Modifier.weight(1f))
@@ -170,14 +157,13 @@ private fun BankOverview(c: Concept, openHistory: () -> Unit) {
             Note("월급일과 적금 납입일, CMA 이체일을 기록하세요. 허용한 앱의 입출금 알림에서도 일정을 찾을 수 있어요.")
         } else {
             val checked = plans.count { it.confirmed(state.currentMonth) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Section("${state.month}월 확인  $checked / ${plans.size}건", Modifier.weight(1f))
-                TextAction("일정 추가") { c.open(Page.BANK_FORM) }
-            }
-            Gap(6)
-            LinearProgressIndicator(progress = { checked.toFloat() / plans.size },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                color = mint, trackColor = wash, drawStopIndicator = {})
+            Section("${state.month}월 확인  $checked / ${plans.size}건", "일정 추가") { c.open(Page.BANK_FORM) }
+            Gap(12)
+            val ratio = checked.toFloat() / plans.size
+            val length = rememberLength(ratio, state.book)
+            LinearProgressIndicator(progress = { length.value },
+                modifier = Modifier.reached(ratio).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                color = mint, trackColor = wash, gapSize = 0.dp, drawStopIndicator = {})
             Gap(12)
             for ((kind, group) in plans.groupBy { it.kind }.toSortedMap()) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -187,10 +173,10 @@ private fun BankOverview(c: Concept, openHistory: () -> Unit) {
             }
             Gap(8)
             Note("예정 금액은 정기지출 합계에서 제외해요.")
+            Gap(if (c.vm.bankEvents.isEmpty()) 8 else 4)
         }
         if (c.vm.bankEvents.isNotEmpty()) {
-            Gap(6)
-            LineItem("알림에서 일정 찾기", "최근 입출금 알림 ${c.vm.bankEvents.size}건", icon = "bank", accent = true, onClick = openHistory)
+            LineItem("알림에서 일정 찾기", "최근 입출금 알림 ${c.vm.bankEvents.size}건", icon = "search", accent = true, onClick = openHistory)
         }
         if (plans.isEmpty()) {
             Gap(16)
@@ -209,16 +195,16 @@ private fun BankReceipt(c: Concept, row: BankRow) {
         else -> event.kind.title
     }
     val time = clock.format(Instant.ofEpochMilli(event.atMillis).atZone(ZoneId.systemDefault()))
-    Panel(top = 6, bottom = 14) {
+    Panel(top = 6, bottom = 16) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Note("${date(event.day, c.state.today)} $time · ${bankSources[event.source] ?: "금융 앱"}", Modifier.weight(1f))
-            TextAction("숨기기", accessibilityLabel = "$kind $direction ${bankWon(event.amount)} 알림 숨기기") {
+            TextAction("숨기기", accessibilityLabel = "$kind $direction ${bankWon(event.amount)} 알림 숨기기", flush = true) {
                 c.vm.hideBank(event)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Mark(event.kind.icon, 36)
-            Gap(10)
+            Mark(event.kind.icon)
+            Gap(12)
             Column(Modifier.weight(1f)) {
                 Note("$kind $direction", color = if (event.incoming) mint else blue)
                 Section(bankWon(event.amount))
@@ -228,7 +214,7 @@ private fun BankReceipt(c: Concept, row: BankRow) {
                 row.linked != null -> "일정 보기"
                 plan != null -> "일정 대조"
                 else -> "일정 등록"
-            }) {
+            }, flush = true) {
                 c.open(Page.BANK_FORM, when {
                     row.similar != null -> "match:${event.id}"
                     plan != null -> "plan:${plan.id}"

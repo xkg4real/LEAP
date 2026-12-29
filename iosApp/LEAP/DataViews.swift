@@ -92,6 +92,8 @@ private struct EraseButton: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(Reminders.self) private var reminders
+    @Environment(FirstGuide.self) private var guide
+    @Environment(Conversation.self) private var conversation
     @State private var work = Work()
     @State private var isAsking = false
 
@@ -115,6 +117,10 @@ private struct EraseButton: View {
             guard await model.eraseEverything() else { throw CocoaError(.fileWriteUnknown) }
             Theme.shared.mode = .glass
             reminders.reset()
+            // 지운 뒤에는 기록이 없으므로 처음 설치한 사람처럼 안내를 바로 다시 시작한다. 지난 대화가 남아 있으면 LEAP AI를 본 것으로 세므로 먼저 비운다.
+            conversation.refresh(model)
+            guide.reset()
+            guide.decide(hasRecords: false)
             router.reset()
             router.say("모든 기록을 지웠어요")
         }
@@ -192,6 +198,7 @@ struct RestoreSheet: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(Reminders.self) private var reminders
+    @Environment(FirstGuide.self) private var guide
     @Environment(\.dismiss) private var dismiss
     @State private var work = Work()
     /// 비밀번호를 기다리는 파일.
@@ -300,6 +307,8 @@ struct RestoreSheet: View {
     private func restore(_ backup: OpenedBackup) {
         work.run("백업을 되살리지 못했어요. 기기 잠금과 저장 공간을 확인한 뒤 다시 시도해 주세요. 백업 파일은 그대로 있어요.") {
             guard await model.restore(backup) else { throw CocoaError(.fileWriteUnknown) }
+            // 쓰던 기록을 되살린 사람에게는 처음 안내가 필요 없다.
+            guide.finish()
             dismiss()
             router.reset()
             let isReminding = reminders.access == .allowed && reminders.isEnabled

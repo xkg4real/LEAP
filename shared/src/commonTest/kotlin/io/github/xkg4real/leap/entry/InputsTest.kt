@@ -23,9 +23,9 @@ class InputsTest {
     private fun input(
         service: String = "netflix", name: String = "", label: String = "", fixed: Boolean = false, currency: Currency = Currency.KRW,
         amount: String = "17000", day: String = "5", every: Int = 1, included: Boolean = false, trial: Boolean = false,
-        next: Long? = null, existing: Expense? = null, expenses: List<Expense> = emptyList(),
+        next: Long? = null, existing: Expense? = null, expenses: List<Expense> = emptyList(), trialDate: Long? = null,
     ) = ExpenseInput(service, name, label, fixed, currency, amount, day, every, included, trial, next,
-        existing?.let { ExpenseInput.shownDate(it, today) }, existing, expenses, today)
+        existing?.let { ExpenseInput.shownDate(it, today) }, existing, expenses, today, trialDate)
 
     private fun ExpenseInput.saved(remind: Boolean = false) = expense("new", remind, null, "가게", emptySet())
 
@@ -46,6 +46,9 @@ class InputsTest {
     fun wrongNumbersAreExplainedNotCorrected() {
         assertEquals("1원부터 1억 원까지 숫자로 입력해 주세요.", input(amount = "0").amountProblem)
         assertEquals("20.00처럼 소수점 둘째 자리까지 입력해 주세요.", input(amount = "20.001", currency = Currency.USD).amountProblem)
+        // 자릿수는 맞고 크기만 벗어났으면 적을 수 있는 범위를 말한다.
+        for (amount in listOf("0", "0.00", "2000000", "1000000.01")) assertEquals("0.01부터 1,000,000.00까지 입력해 주세요.", input(amount = amount, currency = Currency.USD).amountProblem)
+        assertEquals("1부터 100,000,000까지 입력해 주세요.", input(amount = "0", currency = Currency.JPY).amountProblem)
         assertEquals("1일부터 31일 사이의 날짜를 입력해 주세요.", input(day = "32").dayProblem)
         assertEquals(2_050L, input(amount = "20.5", currency = Currency.USD).saved()?.amount)
         // 아직 적지 않은 칸은 문제라고 하지 않지만 저장할 수도 없다.
@@ -89,6 +92,15 @@ class InputsTest {
         assertTrue(input(trial = true, next = today + 7).saved()!!.inTrial(today))
         // 고정비는 무료 체험이 없다.
         assertFalse(input("mobile", trial = true, next = today + 7).saved()!!.trial)
+        // 체험에서 고른 첫 결제일은 체험을 켠 동안에만 쓴다. 끄면 평소 결제일이 그대로다.
+        val chosen = input(every = 12, trial = true, next = today, trialDate = today + 7)
+        assertEquals(today + 7, chosen.date)
+        assertEquals(today + 7, chosen.saved()!!.first)
+        assertNull(chosen.dateProblem)
+        val ended = input(every = 12, next = today, trialDate = today + 7)
+        assertEquals(today, ended.date)
+        assertEquals(today, ended.saved()!!.first)
+        assertEquals(today, input("mobile", every = 12, trial = true, next = today, trialDate = today + 7).saved()!!.first)
     }
 
     /** 31일에 내는 연간 결제를 날짜를 바꾸지 않고 저장해도 30일로 밀리지 않아야 한다. */

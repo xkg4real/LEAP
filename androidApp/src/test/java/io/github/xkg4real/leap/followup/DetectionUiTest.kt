@@ -2,6 +2,8 @@ package io.github.xkg4real.leap.followup
 
 import android.app.Application
 import android.util.AtomicFile
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -14,7 +16,11 @@ import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.answer
+import io.github.xkg4real.leap.concept.assertRow
 import io.github.xkg4real.leap.concept.bottomTab
+import io.github.xkg4real.leap.concept.fix
+import io.github.xkg4real.leap.concept.saved
 import io.github.xkg4real.leap.concept.tapTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,6 +79,9 @@ class DetectionUiTest {
         node.assertIsEnabled().performClick()
         rule.waitForIdle()
     }
+
+    /** 꺼진 감지를 켜는 단추. 켜져 있거나 멈추지 못했을 때는 없다. */
+    private val turnOn = hasText("결제 감지 켜기") and hasClickAction()
 
     // The journal reaches the screen asynchronously. Wait for it instead of assuming it has arrived.
     private fun openComparison() {
@@ -133,6 +142,22 @@ class DetectionUiTest {
         await(hasText("최근 결제 알림"))
     }
 
+    /** 결제 알림은 하나마다 카드가 아니라 카드 한 장의 줄이다. 최근 알림과 찾은 내역이 같은 줄을 쓴다. */
+    @Test fun recentReceiptsShareOneCard() {
+        shops("가맹점: 새봄카페 4,500원 승인", "가맹점: 새봄마트 30,000원 승인", "넷플릭스 13,500원 승인")
+        findInFeed("결제 내역 찾기")
+        tap("결제 내역 찾기")
+        await(hasText("결제 3건 · 48,000원"))
+        rule.onNodeWithTag("receipt-search").performScrollToNode(hasText("새봄카페"))
+        val line = SemanticsMatcher("결제 한 줄") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.let { it.startsWith("receipt-") && it != "receipt-search" } == true
+        }
+        val rows = rule.onAllNodes(hasClickAction() and hasAnyAncestor(line)).fetchSemanticsNodes().map { it.boundsInRoot }.sortedBy { it.top }
+        assertEquals(3, rows.size)
+        // 줄 사이에 카드가 끊기는 틈이 없다.
+        for ((above, below) in rows.zipWithNext()) assertTrue("$above $below", below.top - above.bottom < 4f)
+    }
+
     private fun search(tag: String, text: String) {
         rule.onNodeWithTag("receipt-search").performScrollToNode(hasTestTag(tag))
         rule.onNodeWithTag(tag).performTextReplacement(text)
@@ -167,8 +192,8 @@ class DetectionUiTest {
         tap("KB Pay 열기")
         await(hasText("앱을 열 수 없어요.", substring = true))
         tap("정기지출로 등록")
-        rule.onNodeWithTag("expenseName").assertTextContains("한빛헬스장")
-        rule.onNodeWithTag("expenseAmount").assertTextContains("55000")
+        rule.assertRow("이름", "한빛헬스장")
+        rule.assertRow("금액", "55,000원")
         tap("지출 저장")
         await(hasText("등록한 항목"))
         val saved = FollowUpStore.read(context).expenses.single()
@@ -179,7 +204,7 @@ class DetectionUiTest {
     @Test fun aLinkedShopNameIsCountedAsTheRegisteredItemUntilItIsUnlinked() {
         val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
         rule.runOnIdle { model.saveExpense(Expense("tving", "티빙", 13_900, 20)) {} }
-        rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.size == 1 }
+        rule.saved(model)
         shops("가맹점: 씨제이이엔엠 13,900원 승인", "가맹점: 새봄카페 4,500원 승인")
         findInFeed("씨제이이엔엠")
         tap("씨제이이엔엠")
@@ -193,17 +218,20 @@ class DetectionUiTest {
         rule.onNodeWithContentDescription("씨제이이엔엠 연결 해제").performScrollTo().performClick()
         tap("수정 저장")
         rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.single().aliases.isEmpty() }
+        rule.saved(model)
         rule.runOnIdle { assertEquals(listOf("shop", "shop"), model.payments.map { it.merchantId }) }
     }
 
     @Test fun aSubscriptionIncludedInAnotherBillIsReportedWhenItIsCharged() {
         val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
         rule.runOnIdle { model.saveExpense(Expense("netflix", "넷플릭스", 0, 1)) {} }
-        rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.size == 1 }
+        rule.saved(model)
+        // 파일이 바뀐 뒤에 화면이 바뀐다. 그 사이에 누르면 자리가 옮겨져 빗나간다.
+        rule.waitUntil(6_000) { rule.runOnIdle { model.state.expenses.size == 1 } }
         shops("넷플릭스 13,500원 승인")
         await(hasText("따로 결제 의심"))
         tap("등록 금액 검토")
-        rule.onNodeWithTag("expenseAmount").assertTextContains("13500")
+        rule.assertRow("금액", "13,500원")
         tap("수정 저장")
         rule.waitUntil(6_000) { FollowUpStore.read(context).expenses.single().amount == 13_500L }
         rule.onNodeWithText("따로 결제 의심").assertDoesNotExist()
@@ -329,7 +357,7 @@ class DetectionUiTest {
         tap("감지 설정")
         tap("KB Pay")
         await(hasText("선택한 앱 1개", substring = true))
-        tap("결제 자동 감지")
+        tap("결제 감지 켜기")
         tap("동의하고 계속")
         await(hasText("알림 접근 설정 열기"))
         rule.onNodeWithText("알림 접근을 기다리고 있어요").assertExists()
@@ -345,7 +373,7 @@ class DetectionUiTest {
         tap("감지 설정")
         tap("KB Pay")
         await(hasText("선택한 앱 1개", substring = true))
-        tap("결제 자동 감지")
+        tap("결제 감지 켜기")
         tap("동의하고 계속")
         await(hasText("감지 요청 취소"))
         val blocked = File(context.noBackupFilesDir, "detection.v1.new")
@@ -356,14 +384,15 @@ class DetectionUiTest {
             await(hasText("중지하지 못했어요", substring = true))
             rule.onNodeWithText("알림 접근 설정 열기").assertExists()
             rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertDoesNotExist()
+            rule.onNode(turnOn).assertDoesNotExist()
             assertTrue(DetectionStore.read(context).enabled)
             assertFalse(PaymentIntake.accept(context, source) { error("Unexpected read") })
         } finally {
             check(child.delete() && blocked.delete())
         }
         tap("다시 시도")
-        await(hasText("결제 자동 감지") and isToggleable())
-        rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertIsOff()
+        await(turnOn)
+        rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertDoesNotExist()
         assertFalse(DetectionStore.read(context).enabled)
     }
 
@@ -371,7 +400,9 @@ class DetectionUiTest {
         rule.tapTab("내 정보")
         tap("결제 자동 감지")
         tap("감지 설정")
-        rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertIsOff()
+        // 꺼져 있을 때는 스위치 대신 켜는 단추가 있다. 고른 앱이 없으면 아직 누를 수 없다.
+        rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertDoesNotExist()
+        rule.onNode(turnOn).assertIsDisplayed().assertIsNotEnabled()
         assertFalse(PaymentIntake.accept(context, receipt(ZonedDateTime.now().minusMinutes(1), "15,000")))
         assertEquals(DetectionState(), DetectionStore.read(context))
     }
@@ -408,7 +439,7 @@ class DetectionUiTest {
         }
         await(hasText("정기지출 등록") and hasClickAction())
         tap("정기지출 등록")
-        rule.onNodeWithTag("expenseAmount").assertTextContains("20.00")
+        rule.assertRow("금액", "USD 20.00")
         tap("지출 저장")
         await(hasText("감지 설정") and hasClickAction())
         val saved = FollowUpStore.read(context).expenses.single()
@@ -431,9 +462,9 @@ class DetectionUiTest {
         await(hasText("정기결제로 보여요"))
         rule.onNodeWithText("우연히 반복된 구매일 수도 있으니", substring = true).assertExists()
         tap("정기지출 등록")
-        rule.onNodeWithTag("expenseName").assertTextContains("한빛피트니스")
-        rule.onNodeWithTag("expenseAmount").assertTextContains("55000")
-        rule.onNodeWithTag("expenseName").performScrollTo().performTextReplacement("헬스장")
+        rule.assertRow("이름", "한빛피트니스")
+        rule.assertRow("금액", "55,000원")
+        rule.fix("이름", "expenseName", "헬스장")
         tap("지출 저장")
         await(hasText("감지 설정") and hasClickAction())
         val saved = FollowUpStore.read(context).expenses.single()
@@ -479,12 +510,15 @@ class DetectionUiTest {
         await(hasText("이번 달 정기지출"))
         receive()
         tap("등록 금액 검토")
-        rule.onNodeWithText("금액과 결제일을 수정해요").assertExists()
+        rule.onNodeWithText("이렇게 고칠까요?").assertExists()
+        rule.onNodeWithText("수정 저장").assertExists()
         tap("다른 계정의 결제예요")
-        rule.onNodeWithText("매달 나가는 돈을 기록해요").assertExists()
-        rule.onNodeWithTag("expenseAmount").assertTextContains("15000")
-        rule.onNode(hasText("지출 저장") and hasClickAction()).assertIsNotEnabled()
-        rule.onNodeWithTag("expenseLabel").performScrollTo().performTextInput("부모님")
+        // 빠진 것은 계정 이름 하나다. 그것만 묻고 확인 화면으로 간다.
+        rule.onNodeWithText("어느 계정의 결제인가요?").assertExists()
+        rule.assertRow("금액", "15,000원")
+        rule.onNode(hasText("다음") and hasClickAction()).assertIsNotEnabled()
+        rule.answer("expenseLabel", "부모님")
+        rule.onNodeWithText("이대로 저장할까요?").assertExists()
         tap("지출 저장")
         await(hasText("감지 설정") and hasClickAction())
         assertEquals(setOf("넷플릭스" to 9_500L, "넷플릭스 · 부모님" to 15_000L),
@@ -495,7 +529,7 @@ class DetectionUiTest {
     @Test fun onlyConfirmedExpenseCountsAndClearingDetectionKeepsIt() {
         receivePriceIncrease()
         tap("정기지출 등록")
-        rule.onNodeWithTag("expenseAmount").assertTextContains("15000")
+        rule.assertRow("금액", "15,000원")
         assertTrue(FollowUpStore.read(context).expenses.isEmpty())
         tap("지출 저장")
         await(hasText("감지 설정") and hasClickAction())
@@ -528,7 +562,7 @@ class DetectionUiTest {
             { rule.onNodeWithContentDescription("뒤로").performClick() },
             { tap("동의하지 않기") },
         )) {
-            tap("결제 자동 감지")
+            tap("결제 감지 켜기")
             await(hasText("결제 알림을\n읽어도 될까요?"))
             rule.onNodeWithText("정기결제, 가격 인상과 중복 결제를 찾기 위해", substring = true).assertExists()
             rule.onNodeWithText("LEAP을 닫아 두어도", substring = true).assertExists()
@@ -538,13 +572,13 @@ class DetectionUiTest {
             rule.onNodeWithText("가맹점명", substring = true).assertDoesNotExist()
             rule.onNodeWithText("입출금", substring = true).assertDoesNotExist()
             leave()
-            await(hasText("결제 자동 감지") and isToggleable())
-            rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertIsOff()
+            await(turnOn)
+            rule.onNode(hasText("결제 자동 감지") and isToggleable()).assertDoesNotExist()
             assertFalse(DetectionStore.read(context).enabled)
             assertFalse(PaymentIntake.accept(context, receipt(ZonedDateTime.now().minusMinutes(1), "15,000")))
         }
         assertNull(shadowOf(rule.activity).nextStartedActivity)
-        tap("결제 자동 감지")
+        tap("결제 감지 켜기")
         tap("동의하고 계속")
         await(hasText("감지 요청 취소"))
         assertTrue(DetectionStore.read(context).enabled)
@@ -554,7 +588,7 @@ class DetectionUiTest {
 
     @Test fun readingANewKindOfDataWhileOnAsksAgain() {
         openSettings()
-        tap("결제 자동 감지")
+        tap("결제 감지 켜기")
         tap("동의하고 계속")
         await(hasText("감지 요청 취소"))
         tap("일반 결제처도 기록")
@@ -590,14 +624,15 @@ class DetectionUiTest {
         openSettings()
         tap("일반 결제처도 기록")
         rule.waitUntil(6_000) { DetectionStore.read(context).includeShops }
-        tap("결제 자동 감지")
+        await(hasText("일반 결제처도 기록") and isToggleable() and isOn())
+        tap("결제 감지 켜기")
         await(hasText("결제 알림을\n읽어도 될까요?"))
         rule.onNodeWithText("목록에 없는 결제처의 가맹점명도 저장해요.", substring = true).assertExists()
     }
 
     @Test fun thePolicyOpensFromTheConsentScreenAndFromPrivacy() {
         openSettings()
-        tap("결제 자동 감지")
+        tap("결제 감지 켜기")
         tap("개인정보 처리방침 보기")
         await(hasText("LEAP 개인정보 처리방침 (Privacy Policy)"))
         rule.onNodeWithText("3. 알림을 읽는 방법").assertExists()

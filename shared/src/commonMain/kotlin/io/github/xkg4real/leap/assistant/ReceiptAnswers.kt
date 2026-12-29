@@ -43,8 +43,8 @@ internal fun receiptReply(text: String, payments: List<Payment>, access: Detecti
         val channel = it.channel?.label ?: "경로 미확인"
         date(it.day) + " · " + it.displayMerchant + " · " + it.price + " $kind · $channel"
     }
-    val title = if (matching.size > recent.size) "결제 알림 " + matching.size + "건 중 최근 5건"
-        else "최근 결제 알림 " + recent.size + "건"
+    val title = if (matching.size > recent.size) (if (period == QueryPeriod.THIS_MONTH || period == QueryPeriod.LAST_MONTH) period.label + " " else "") + "결제 알림 " + matching.size + "건 중 최근 5건"
+        else (if (period == QueryPeriod.THIS_MONTH || period == QueryPeriod.LAST_MONTH) period.label else "최근") + " 결제 알림 " + recent.size + "건"
     return Reply(title, access.stopped?.let { "$it. 저장된 알림만 보여요.\n" }.orEmpty() +
         lines + "\n승인과 취소를 따로 표시해요. 실제 청구는 명세서에서 확인하세요.", AssistantLink.Insights)
 }

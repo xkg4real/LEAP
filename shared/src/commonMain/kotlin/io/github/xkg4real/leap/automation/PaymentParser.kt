@@ -51,7 +51,9 @@ object PaymentParser {
     private val partialReversal = Regex("(?:부분|일부)환불(?=[0-9])|(?:부분|일부)(?:금액)?(?:승인|결제)?(?:취소(?:(?:가|이)?(?:승인|완료|처리))?|(?:반품)?환불(?:이|가)?(?:완료|되었|됐))")
     private val originalAmount = Regex("원거래|원승인|최초|당초|취소전|변경전")
     // 원래 결제액과 남은 결제액은 이번에 돌려받은 금액이 아니다. 라벨이 금액 바로 앞에 있을 때만 지운다.
-    private val otherAmount = Regex("(?:(?<![0-9])(?<![0-9] )원 ?(?:승인|거래|결제) ?(?:금액)?(?: ?[0-9]{1,2}/[0-9]{1,2})?|(?:최초|당초) ?(?:결제|승인) ?(?:금액)?(?: ?[0-9]{1,2}/[0-9]{1,2})?|(?:출금|이체|사용|이용|결제) ?가능 ?(?:금액|액)|취소 ?후 ?(?:승인 ?)?(?:잔액|금액)|잔여 ?(?:결제 ?)?(?:금액|액)|남은 ?[가-힣]{0,8}(?: ?[가-힣]{0,6})?|원화 ?환산 ?(?:참고 ?)?금액) ?[:：]? ?$MONEY(?:이에요|이예요|입니다)?[.]?|\\(?(?:결제|승인) ?(?:금액 ?)?$MONEY 중\\)?")
+    private val otherAmount = Regex("(?:(?<![0-9])(?<![0-9] )원 ?(?:승인|거래|결제) ?(?:금액)?(?: ?[0-9]{1,2}/[0-9]{1,2})?|(?:최초|당초) ?(?:결제|승인) ?(?:금액)?(?: ?[0-9]{1,2}/[0-9]{1,2})?|(?:출금|이체|사용|이용|결제) ?가능 ?(?:금액|액)|취소 ?후 ?(?:승인 ?)?(?:잔액|금액)|잔여 ?(?:결제 ?)?(?:금액|액)|남은 ?[가-힣]{0,8}(?: ?[가-힣]{0,6})?|원화 ?환산 ?(?:참고 ?)?금액) ?[:：]? ?$MONEY(?:이에요|이예요|입니다)?[.]?")
+    // "결제금액 87,000원 중 29,000원이 취소"의 앞 금액. 취소가 아니면 "13,500원 중 포인트 3,500원"의 앞 금액이 낸 돈이므로 지우지 않는다.
+    private val refundedFrom = Regex("\\(?(?:결제|승인) ?(?:금액 ?)?$MONEY 중\\)?")
     private val orderAmount = Regex("주문 ?금액 ?[:：]? ?$MONEY")
     // "포인트 적립 135P"는 결제가 끝났다는 안내이지 조건이 아니다.
     private val earned = Regex("(?:^|(?<=\\n)| ?[·/|,] )[^\\n·/|,]{0,10}(?:적립|캐시백)(?: ?예정)?(?: ?포인트)? ?[:：|]? ?[0-9][0-9,]{0,9} ?(?:P|원|포인트|점)(?: ?받았어요)?(?=\\n|$| ?[·/|])" +
@@ -82,7 +84,8 @@ object PaymentParser {
     private fun prepare(raw: RawNotification): String? {
         val text = raw.completeText()?.withCurrencyCodes() ?: return null
         val own = approvedAt.replace(receiptNumber.replace(appliedBenefit.replace(lumpSum.replace(text, "일시불"), " "), " "), "승인일시")
-        val plain = earned.replace(otherAmount.replace(own, " "), "").replace(cancelledCard, "$1 승인취소").replace(cancelledLine, "$1 승인취소")
+        val rest = otherAmount.replace(if ("취소" in own || "환불" in own) refundedFrom.replace(own, " ") else own, " ")
+        val plain = earned.replace(rest, "").replace(cancelledCard, "$1 승인취소").replace(cancelledLine, "$1 승인취소")
         return if ("취소" in plain || "환불" in plain) orderAmount.replace(plain, " ") else plain
     }
 
@@ -153,7 +156,9 @@ object PaymentParser {
                 matches.flatMap(merchants::getValue).any { it.endsWith('+') && prefix.endsWith(it) }
             // "새봄카페, 8,700원"의 쉼표는 항목을 나눈 것이다. "1, 200원"처럼 숫자 뒤에 오면 금액의 일부일 수 있다.
             val listed = prefix.last() == ',' && first.start > prefix.length && prefix.getOrNull(prefix.length - 2)?.isDigit() == false
-            if (!namedPlus && !listed && !prefix.endsWith("습니다.")) return null
+            // "결제가 완료되었어요. 4,500원"의 마침표는 문장의 끝이다.
+            val sentence = prefix.endsWith("니다.") || prefix.endsWith("요.")
+            if (!namedPlus && !listed && !sentence) return null
         }
         return Payment(id, merchant ?: SHOP, first.amount, day, raw.postedAtEpochMillis,
             cancelled, channel, shop = shop.takeIf { merchant == null }, currency = first.currency, partial = partial)

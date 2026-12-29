@@ -6,11 +6,14 @@ import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.SignalKind
+import io.github.xkg4real.leap.automation.shopBrand
+import io.github.xkg4real.leap.automation.shopNames
 import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.concept.absence
 import io.github.xkg4real.leap.concept.monthChange
 import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUp
@@ -62,6 +65,8 @@ enum class DetectionAccess(internal val stopped: String? = null) {
     }
 }
 
+internal const val WRONG_PERIOD = "그 기간은 조회할 수 없어요"
+
 /** [SampleCharge.service] of a charge the user named. It has no cancellation guide or aliases. */
 const val CUSTOM_SERVICE = "custom"
 
@@ -88,6 +93,12 @@ data class SampleCharge(
     /** Epoch day of the next charge, when it is known. */
     val next: Long? = null,
     val trial: Boolean = false,
+    /** 처음 결제되는 날. 그 전에는 나가지 않는다. */
+    val first: Long? = null,
+    /** 해지해 합계와 알림에서 빼기로 한 달. 그 달부터 나가지 않는다. */
+    val excludedFrom: YearMonth? = null,
+    /** 등록한 날짜. 31일이면 짧은 달에도 31이다. [day]는 이번 달의 길이에 맞춘 날이다. */
+    val registered: Int = maxOf(day, next?.let { LocalDate.ofEpochDay(it).dayOfMonth } ?: 0),
 ) {
     val title get() = if (label.isEmpty()) name else "$name · $label"
     /** Paid as part of another bill, so it costs nothing by itself. */
@@ -172,12 +183,20 @@ class Assistant(
     internal val assets: List<AssetBalance> = emptyList(),
     goals: List<GoalView> = emptyList(),
     internal val advice: List<Advice> = emptyList(),
+    /** 답에는 쓰지 않지만 사용자가 직접 지은 이름. 예시를 둘러볼 때 내 기록의 이름처럼, 문장을 밖으로 보낼 때 가리기만 한다. */
+    otherNames: List<String> = emptyList(),
+    /** 보내기를 누른 문장을 받는 바깥 회사나 모델의 이름. 연결하지 않았으면 비워 둔다. */
+    internal val outside: String? = null,
 ) {
     internal val goals = goals.filterNot { PrivateInput.mayContainSecret(it.title) }
     internal val names = OwnNames(samples.orEmpty())
+    /** 결제 알림에 나온 가게와 문장에서 그 이름을 찾는 규칙. 물을 때마다 새로 만들지 않는다. */
+    internal val shopWords: List<Pair<String, Regex>> by lazy { receipts.filter { it.merchantId == "shop" }.map { shopBrand(it.displayMerchant) }.distinct().map { it to shopWord(it) } }
     internal val now: LocalDate = LocalDate.ofEpochDay(today)
     internal val plans = bankPlans
-    internal val dictation = Dictation(now, samples.orEmpty(), plans, assets, records, goals, access != DetectionAccess.NONE)
+    internal val dictation = Dictation(now, samples.orEmpty(), plans, assets, records, goals, access != DetectionAccess.NONE,
+        // 결제 알림에서 읽은 가맹점도 가린다. 병원 이름처럼 생활이 드러나는 말이 있다.
+        otherNames + receipts.shopNames())
     private val noAmounts = Reply("결제 금액은 기록하지 않아요",
         "이 앱에는 직접 기록한 해지 신청일과 확인 예정일만 있어요. ‘오늘 확인할 구독은?’이라고 물어보세요.",
         AssistantLink.Records)
@@ -186,24 +205,43 @@ class Assistant(
     internal fun everyday(question: String) = everydayKeeping(question, names.spoken)
 
     /**
-     * 기기 밖으로 보내도 되는 문장인지. 사용자가 직접 붙인 이름이 들어 있으면 보내지 않는다. 바깥에서는 그 이름의 뜻도 알 수 없다.
+     * 기기 밖으로 보내도 되는 문장인지. 사용자가 직접 붙인 이름이나 결제 알림에서 읽은 가맹점이 들어 있으면 보내지 않는다. 바깥에서는 그 이름의 뜻도 알 수 없다.
+     * 줄여 부르거나 한 글자 틀리게 적은 이름도 답할 때 알아듣는 만큼 보낼 때도 알아본다.
      * 보내기 전에 문장을 그대로 보여 주고 한 번씩 허락받는 절차는 화면이 맡는다.
-     * 둘러보기에서 보낸 문장이 실제 서비스로 나가거나, 시험용 통로로 실제 기록에 관한 문장이 나가지 않게 [trial]과 예시 여부를 맞춘다.
+     * 둘러보기와 내 기록 가운데 통로가 맡는 쪽인지는 [reach]로 확인한다.
      */
-    fun maySend(question: String, trial: Boolean = false): Boolean {
+    fun maySend(question: String, reach: Reach = Reach.RECORDS): Boolean {
         val text = IntentModel.compactQuery(question)
         // 금액을 말한 문장은 뜻을 몰라도 내보내지 않는다.
-        return demo == trial && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
-            question.lowercase().money().isEmpty() &&
+        return reach.covers(demo) && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
+            question.lowercase().money().isEmpty() && !dictation.holdsPrivate(question) && !misspelled(question) &&
             (names.spoken + (plans.map { it.label } + assets.map { it.name }).map(IntentModel::compactQuery)).none { it.isNotEmpty() && it in text }
     }
 
     /**
      * 기록을 바깥에 맡길 때 보낼 문장. 금액, 날짜와 직접 붙인 이름은 번호로 바꾼다. 다 가리지 못하면 null이고 보내지 않는다.
-     * [maySend]처럼 예시와 실제 기록의 통로를 섞지 않고, 보여 준 뒤 한 번씩 허락받는 절차는 화면이 맡는다.
+     * [maySend]처럼 통로가 맡는 대화인지 확인하고, 보여 준 뒤 한 번씩 허락받는 절차는 화면이 맡는다.
      */
-    fun mask(sentence: String, trial: Boolean = false): MaskedSentence? =
-        if (demo != trial || samples == null || sentence.length > IntentModel.MAX_LENGTH || mayHoldSecret(sentence)) null else dictation.mask(sentence)
+    fun mask(sentence: String, reach: Reach = Reach.RECORDS): MaskedSentence? =
+        if (!reach.covers(demo) || samples == null || sentence.length > IntentModel.MAX_LENGTH || mayHoldSecret(sentence)) null else dictation.mask(sentence)
+
+    /**
+     * [said]에서 [router]에 맡길 수 있는 것. 기록도 맡는 통로에서는 묻는 말에 가릴 것이 하나라도 있으면 보내지 않는다.
+     * 되묻는 말에 답한 것([answering])은 앞에서 말한 기록에 딸린 말이라 기록으로 따로 맡기지 않는다.
+     */
+    fun offer(said: String, router: QuestionRouter, answering: Boolean = false): Offer {
+        val plain = maySend(said, router.reach)
+        if (!router.reach.covers(demo) || samples == null || !router.takesRecords) return if (plain) Offer.Question else Offer.None
+        val masked = mask(said, router.reach) ?: return if (answering) Offer.None else Offer.Unmasked
+        return when {
+            plain && !masked.hides -> Offer.Question
+            answering -> Offer.None
+            dictation.asks(said) -> Offer.Private
+            // 한 글자 틀리게 적은 이름은 번호로 바뀌지 않고 남는다.
+            misspelled(masked.text) -> Offer.Unmasked
+            else -> Offer.Record(masked)
+        }
+    }
 
     /** 바깥에서 고른 [codes]로 되묻거나 확인 카드를 만든다. 쓸 수 없는 답이면 null이다. */
     fun fill(masked: MaskedSentence, codes: List<RecordCode>): ConversationReply? = dictation.fill(masked, codes)
@@ -256,14 +294,14 @@ class Assistant(
             QueryPeriod.LAST_MONTH -> detection || (demo && intent == QuestionIntent.FIXED && "지난달보다" in text)
         }
         if (!supportsPeriod && (intent != QuestionIntent.UNKNOWN || text.includes("지출", "구독", "고정비", "결제", "감지"))) {
-            return Reply("그 기간은 조회할 수 없어요", if (access == DetectionAccess.NONE) "정기지출은 이번 달 기준으로만 계산해요."
+            return Reply(WRONG_PERIOD, if (access == DetectionAccess.NONE) "정기지출은 이번 달 기준으로만 계산해요."
                 else "정기지출은 이번 달 기준이에요. 감지 내역은 오늘, 이번 달 또는 지난달로 물어보세요.")
         }
         if (intent != QuestionIntent.UNKNOWN && intent != QuestionIntent.HELP) {
             if (!IntentModel.supportsScope(question, names.spoken)) return Reply("조회할 대상을 확인하지 못했어요",
                 "지원하는 서비스 이름이나 고정비 항목을 확인해 주세요. 전체 금액은 ‘이번 달 정기지출 합계’로 물어보세요.", understood = false)
             if (own.names.isNotEmpty() && intent == QuestionIntent.CANCEL) return Reply("결제처에서 해지 방법을 확인해 주세요",
-                "직접 추가한 항목은 해지 안내가 없어요. 영수증에 적힌 결제처에 문의해 주세요.", AssistantLink.Subscriptions)
+                "직접 추가한 항목은 따로 안내가 없어요. 가입한 곳의 고객센터나 매장, 앱에서 신청해 주세요. 남은 기간과 위약금도 함께 물어보세요.", AssistantLink.Subscriptions)
             if (own.names.isNotEmpty() && !detection && intent in listOf(QuestionIntent.INQUIRY, QuestionIntent.REVIEW)) {
                 return Reply("직접 추가한 항목은 해지 기록이 없어요",
                     (if (access == DetectionAccess.NONE) "등록한 금액과 날짜만 알려드려요." else "등록한 금액과 날짜, 저장한 결제 알림만 알려드려요.") +
@@ -413,11 +451,11 @@ class Assistant(
                 absent.joinToString("\n") { it.absence() } + "\n직접 등록한 일정 기준이에요.",
                 if (items.all { it.fixed }) AssistantLink.Fixed else AssistantLink.Subscriptions)
         }
-        return spending(intent, if (intent == QuestionIntent.SAVINGS) items.filterNot { it.included } else items.filter { it.billed }, absent, text)
+        return spending(intent, if (intent == QuestionIntent.SAVINGS) items.filterNot { it.included } else items.filter { it.billed }, absent, text, asked)
     }
 
-    private fun spending(intent: QuestionIntent, items: List<SampleCharge>, absent: List<SampleCharge>, text: String): Reply {
-        if (!demo) return schedule(intent, items, absent, text)
+    private fun spending(intent: QuestionIntent, items: List<SampleCharge>, absent: List<SampleCharge>, text: String, asked: Boolean): Reply {
+        if (!demo) return schedule(intent, items, absent, text, asked)
         if (items.isEmpty()) return Reply("추적 중인 지출이 없어요",
             (if (access == DetectionAccess.NONE) "" else "아직 추적하지 않은 항목과 ") + "금액이 없는 해지 기록은 합계에서 제외해요.",
             AssistantLink.Subscriptions)
@@ -453,7 +491,7 @@ class Assistant(
     }
 
     // Manual schedules say nothing about whether a debit succeeded, even after the due date.
-    private fun schedule(intent: QuestionIntent, items: List<SampleCharge>, absent: List<SampleCharge>, text: String): Reply {
+    private fun schedule(intent: QuestionIntent, items: List<SampleCharge>, absent: List<SampleCharge>, text: String, asked: Boolean): Reply {
         val bills = fixedBills.filterKeys { it in text }
         val fixed = intent == QuestionIntent.FIXED || "고정비" in text || bills.isNotEmpty()
         val subscriptions = intent == QuestionIntent.SUBSCRIPTIONS || "구독" in text
@@ -479,12 +517,15 @@ class Assistant(
             else Reply("등록한 정기지출이 없어요",
                 "정기지출 추가에서 금액과 결제일을 등록하면 이번 달 합계와 다음 결제일을 알려드려요.", AssistantLink.AddExpense)
             if (intent == QuestionIntent.SAVINGS) access.settingsPrompt()?.let { return it }
-            return Reply("등록한 정기지출이 없어요",
+            // 다른 지출은 있으므로 무엇이 없는지 이름을 말한다.
+            return Reply("적어 둔 ${(bills.keys.singleOrNull() ?: if (fixed) "고정비" else "구독").let { "$it${subjectMark(it)}" }} 없어요",
                 "${if (fixed) "고정비" else "구독 또는 고정비"} → 정기지출 추가에서 금액과 결제일을 등록해 주세요.", link)
         }
 
         val month = "${now.monthValue}월"
         val upcoming = selected.filter { it.day >= now.dayOfMonth }
+        // "넷플릭스 얼마야"에 "구독료 예정"이라고만 하면 구독 전체의 금액으로 읽힌다.
+        val only = if (asked) selected.map { it.name }.distinct().singleOrNull()?.let { "$it " }.orEmpty() else ""
         return when (intent) {
             QuestionIntent.TOTAL -> Reply("$month 정기지출 예정 ${selected.total()}",
                 "구독료 ${selected.filterNot { it.fixed }.total()} · 고정비 ${selected.filter { it.fixed }.total()}\n" +
@@ -496,7 +537,7 @@ class Assistant(
                     (coming?.let { "다음 예정은 ${date(it.next!!)} ${it.title} ${it.price}이에요.\n" } ?: "") +
                         "등록한 결제 예정일이 모두 지났어요. 실제 출금 여부는 명세서에서 확인해 주세요.", AssistantLink.Monthly)
             } else Reply("$month 남은 결제 예정 ${upcoming.total()}", "오늘부터 말일까지\n${upcoming.lines()}", AssistantLink.Monthly)
-            QuestionIntent.SUBSCRIPTIONS -> Reply("$month 구독료 예정 ${selected.total()}", selected.lines() + note, AssistantLink.Subscriptions)
+            QuestionIntent.SUBSCRIPTIONS -> Reply("$month ${only}구독료 예정 ${selected.total()}", selected.lines() + note, AssistantLink.Subscriptions)
             QuestionIntent.FIXED -> Reply("$month ${bills.keys.singleOrNull() ?: names.mentioned(text).names.singleOrNull() ?: "고정비"} 예정 ${selected.total()}",
                 selected.lines() + "\n지난달 청구 내역이 없어 변동 금액은 알 수 없어요.$note", AssistantLink.Fixed)
             QuestionIntent.SAVINGS -> {

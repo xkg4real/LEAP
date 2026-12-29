@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.Examples
 import io.github.xkg4real.leap.concept.Expense
@@ -178,6 +179,42 @@ class LedgerAssistantTest {
         assertEquals(listOf("되돌려줘", FIRST_QUESTION), saved.related)
         assertEquals(Act.UNDO, assistant.ask("되돌려줘", saved.topic).act)
         assertNull(assistant.recorded("응", "저장하지 못했어요").topic)
+    }
+
+    /** 되돌린 뒤에는 지금 기록이 어떤지 말한다. 앞의 값은 카드에 있던 것만 말한다. */
+    @Test
+    fun takingARecordBackSaysHowItStandsNow() {
+        val ledger = full.copy(expenses = listOf(
+            Expense("t", "시험구독", 9_900, 5, service = CUSTOM_SERVICE), Expense("chatgpt", "ChatGPT", 2_000, 3, currency = Currency.USD),
+        ), holdings = listOf(Holding("h", AssetKind.DEPOSIT, "시험예금", mapOf(YearMonth.from(today) to 1_000_000L), now - 9)))
+        val assistant = LedgerAssistant(ledger, today)
+        fun undone(text: String) = undoneReply(assistant.ask(text, null).reply.cards.also { assertTrue(it.isNotEmpty(), text) }, null).also { assertEquals("되돌렸어요", it.title) }.detail
+        assertEquals("새봄연습 기록을 뺐어요.", undone("새봄연습 9,900원 매달 5일"))
+        assertEquals("시험구독은 다시 9,900원이에요.", undone("시험구독 12,000원으로 바꿔줘"))
+        assertEquals("시험구독 결제일은 다시 매월 5일이에요.", undone("시험구독 결제일 20일로 바꿔줘"))
+        assertEquals("시험구독은 다시 9,900원이에요. 결제일은 다시 매월 5일이에요.", undone("시험구독 12,000원 20일로 바꿔줘"))
+        assertEquals("ChatGPT 금액은 다시 USD 20.00이에요.", undone("챗GPT 25달러로 바꿔줘"))
+        assertEquals("시험구독 기록을 다시 넣었어요.", undone("시험구독 지워줘"))
+        assertEquals("시험예금은 다시 1,000,000원이에요.", undone("시험예금 120만원으로 바꿔줘"))
+        assertEquals("시험예금 확인 날짜를 되돌렸어요. 금액은 1,000,000원 그대로예요.", undone("시험예금 100만원으로 바꿔줘"))
+        assertEquals("시험예금 만기는 다시 비어 있어요.", undone("시험예금 만기 내년 3월 5일로 바꿔줘"))
+        // 말로 되돌려도 단추를 눌렀을 때와 같은 답이다.
+        val cards = assistant.ask("시험구독 12,000원으로 바꿔줘", null).reply.cards
+        assertEquals(undoneReply(cards, null), assistant.undone("되돌려줘", cards, null).reply)
+        // 되돌리지 못했거나 카드로 알 수 없으면 값을 말하지 않는다.
+        assertEquals(undoneReply(UNDO_TOO_LATE), undoneReply(cards, UNDO_TOO_LATE))
+        assertEquals(undoneReply(null), undoneReply(listOf(Card(cards.single().entry, "시험구독", listOf("금액" to "12,000원"))), null))
+        assertEquals(undoneReply(null), undoneReply(emptyList(), null))
+    }
+
+    @Test
+    fun severalRecordsTakenBackAreNamedOneByOne() {
+        val cards = LedgerAssistant(empty, today).ask("월급 300만원 25일, 적금 50만원 10일", null).reply.cards
+        assertEquals("월급 기록을 뺐어요.\n적금 기록을 뺐어요.", undoneReply(cards, null).detail)
+        val plan = Card(Entry.Check("p"), "월급", listOf("12월 25일" to "3,000,000원 확인 완료"))
+        assertEquals("월급 확인 표시를 뺐어요. 다시 확인 전이에요.", undoneReply(listOf(plan), null).detail)
+        val stop = Card(Entry.Stop("netflix", BillingChannel.WEB, now, now + 9), "넷플릭스", listOf("해지 신청일" to "오늘"))
+        assertEquals("넷플릭스 해지 기록을 뺐어요.", undoneReply(listOf(stop), null).detail)
     }
 
     /** 말한 결제처를 화면에서 다시 묻지 않는다. */

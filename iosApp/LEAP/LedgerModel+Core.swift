@@ -18,6 +18,8 @@ extension LedgerModel {
 
     /// 고를 수 있는 구독과 고정비. 합계에서 빼 둔 일정은 새로 추가하지 않고 그 일정을 되살리거나 지우게 한다.
     func expenseChoices(matching query: String) -> (subscriptions: [ExpensePick], fixed: [ExpensePick]) {
+        // 원장은 화면이 관찰하지 못하므로 함께 바뀌는 값을 읽어 둔다. 지운 일정이 목록에 남지 않게 한다.
+        _ = book
         let found = ExpenseInputKt.searchExpenseOptions(query: query)
         func choices(_ fixed: Bool) -> [ExpensePick] { found.filter { $0.fixed == fixed }.flatMap(choices(for:)) }
         return (choices(false), choices(true))
@@ -65,7 +67,8 @@ extension LedgerModel {
             currency: currency,
             amountText: number(draft.amount, in: currency), dayText: draft.day, every: Int32(max(draft.cycle, 1)), included: draft.cycle == 0,
             trial: draft.isTrial, next: boxed(draft.next), shown: boxed(draft.shown),
-            existing: ledger.expenses.first { $0.id == draft.id }, expenses: ledger.expenses, today: today
+            existing: ledger.expenses.first { $0.id == draft.id }, expenses: ledger.expenses, today: today,
+            trialDate: boxed(draft.trialDate)
         )
     }
 
@@ -77,7 +80,7 @@ extension LedgerModel {
         return ExpenseCheck(
             title: input.title, fullTitle: input.fullTitle, mark: input.mark,
             isCustom: input.custom, isFixed: input.bill, isIncluded: input.bundled, isOnTrial: input.onTrial,
-            needsDate: input.dated, needsLabel: input.sameService,
+            needsDate: input.dated, date: input.date?.int64Value, needsLabel: input.sameService,
             unit: currency == .krw ? "원" : currency.name, usesDecimals: currency.digits > 0,
             nameProblem: input.nameProblem, labelProblem: input.labelProblem, amountProblem: input.amountProblem,
             dayProblem: input.dateProblem ?? input.dayProblem, summary: input.summary,
@@ -352,12 +355,4 @@ extension LedgerModel {
     }
 
     func boxed(_ day: Int64?) -> KotlinLong? { day.map { KotlinLong(value: $0) } }
-}
-
-extension ExpenseDraft {
-    /// 결제 주기를 바꾼다. 날짜를 고르던 항목을 매월로 바꾸면 고른 날짜의 일을 이어서 쓴다.
-    mutating func pay(every cycle: Int) {
-        self.cycle = cycle
-        if cycle == 1, day.isEmpty, let next { day = "\(LocalDate.companion.ofEpochDay(epochDay: next).dayOfMonth)" }
-    }
 }

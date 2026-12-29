@@ -6,15 +6,9 @@ struct SpacesView: View {
     @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 네 공간의 이름과 순서만 담긴 글이라 기록 파일과 따로 둔다.
-    @AppStorage("spaces.layout") private var saved = ""
+    @AppStorage(SpaceOrder.key) private var saved = ""
     /// 예시에서 바꾼 배치. 저장하지 않는다.
     @State private var example = ""
-    #if DEBUG
-    /// 화면을 찍을 때 `-screen space-edit`이면 편집하는 모습으로 연다.
-    @State private var isEditing = UserDefaults.standard.string(forKey: "screen") == "space-edit"
-    #else
-    @State private var isEditing = false
-    #endif
 
     private var layout: String {
         get { model.isExample ? example : saved }
@@ -24,9 +18,9 @@ struct SpacesView: View {
     var body: some View {
         let order = SpaceOrder(layout)
         Page {
-            TitleRow(title: "나의 공간", action: isEditing ? "완료" : "편집") { isEditing.toggle() }
+            TitleRow(title: "나의 공간", action: router.isEditingSpaces ? "완료" : "편집") { router.isEditingSpaces.toggle() }
                 .padding(.horizontal, 12)
-            if isEditing {
+            if router.isEditingSpaces {
                 editor(order)
             } else {
                 SpaceTiles(items: order.items.filter(\.isShown))
@@ -38,7 +32,7 @@ struct SpacesView: View {
         // 같은 예시를 다시 시작해도 처음으로 돌아가게 횟수를 본다.
         .onChange(of: model.run) {
             example = ""
-            isEditing = false
+            router.isEditingSpaces = false
         }
     }
 
@@ -149,6 +143,7 @@ private struct SpaceTile: View {
                 .accessibilityElement(children: .combine)
         }
         .buttonStyle(.press)
+        .guided(space.title, radius: 24, across: 3, along: 3)
     }
 }
 

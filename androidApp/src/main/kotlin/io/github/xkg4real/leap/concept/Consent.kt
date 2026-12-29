@@ -99,7 +99,7 @@ internal fun ConsentScreen(c: Concept) {
     if (needsAccess) Fact("다음 화면에서 허용해 주세요",
         "Android 설정이 열리면 ‘LEAP 결제 자동 감지’를 허용해 주세요. 다른 앱의 알림도 전달될 수 있지만, 선택하지 않은 앱의 알림은 내용을 읽지 않고 버려요.")
     Gap(12)
-    TextAction("개인정보 처리방침 보기") { c.open(Page.POLICY) }
+    TextAction("개인정보 처리방침 보기", flush = true) { c.open(Page.POLICY) }
     Gap(12)
     FixedAction {
         Primary("동의하고 계속", enabled = (cards || bank) && !control.busy && !control.loading && !control.failed) {

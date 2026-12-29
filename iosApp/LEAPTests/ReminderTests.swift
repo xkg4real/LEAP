@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 import UserNotifications
 @testable import LEAP
@@ -313,6 +314,17 @@ struct ReminderTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let text = #"{"version":7,"records":[],"expenses":[\#(expense)],"bankPlans":[],"goals":[],"tasks":[],"spaces":[],"ideaPauses":{}}"#
         try Data(text.utf8).write(to: folder.appending(path: "ledger.json"))
+    }
+
+    /// 열어 둔 고르기 화면이 지운 일정을 알아차린다. 알아차리지 못하면 지운 일정을 다시 저장할 수 있다.
+    @Test func theListNoticesADeletedExpense() async throws {
+        try write(#"{"id":"netflix","name":"넷플릭스","amount":17000,"day":5,"fixed":false,"remind":true,"excludedFrom":"2020-01"}"#)
+        let model = await open()
+        await confirmation { changed in
+            withObservationTracking { _ = model.expenseChoices(matching: "넷플") } onChange: { changed() }
+            _ = await model.deleteExpense("netflix")
+        }
+        #expect(model.expenseChoices(matching: "넷플").subscriptions.map(\.note) == [nil])
     }
 
     /// 합계에서 빼 둔 일정은 새로 만들지 않고 되살린다.

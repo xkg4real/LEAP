@@ -4,10 +4,11 @@ name: iOS
 on:
   workflow_dispatch:
     inputs:
-      app_only:
-        description: 앱 빌드와 Swift 시험만 하기 (공용 코어 시험과 실기기용 빌드는 건너뜀)
-        type: boolean
-        default: false
+      part:
+        description: 돌릴 부분. app은 앱 빌드와 Swift 시험, core는 공용 코어 시험과 실기기용 빌드
+        type: choice
+        options: [all, app, core]
+        default: all
       screens_in_log:
         description: 찍은 화면을 작업 기록에도 남기기 (아티팩트를 받을 수 없을 때)
         type: boolean
@@ -17,14 +18,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ inputs.part }}
   cancel-in-progress: true
 
 jobs:
   simulator:
     name: 공용 코어 시험과 아이폰 빌드
     runs-on: xcode-27
-    # 느린 맥이 걸리면 30분을 넘긴다. 나누어 돌리면 공용 코어를 두 번 빌드하고 맥도 두 대를 기다려야 해서 한 작업으로 둔다.
+    # 전부 돌리면 47분쯤 걸린다. app과 core를 따로 실행하면 맥 두 대에서 동시에 돌아 빨리 끝나지만, 공용 코어를 두 번 빌드해 요금은 더 든다.
     timeout-minutes: 60
     defaults:
       run:
@@ -64,7 +65,7 @@ jobs:
           xcrun simctl boot "$udid"
 
       - name: 공용 코어 시험 (아이폰 시뮬레이터)
-        if: ${{ !inputs.app_only }}
+        if: ${{ inputs.part != 'app' }}
         run: |
           status=0
           ./gradlew --configure-on-demand :shared:iosSimulatorArm64Test --console=plain || status=$?
@@ -83,7 +84,7 @@ jobs:
 
       - name: 앱 빌드와 Swift 시험
         id: app
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.part != 'core' }}
         run: |
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           mkdir -p build
@@ -95,6 +96,19 @@ jobs:
           # 실패한 시험은 아래 목록에서 잘리지 않게 까닭과 함께 먼저 적는다.
           grep -E "Test Case .* failed|✘" build/ios-test.log || true
           grep -E "Test Case .*(passed|failed)|✔|✘" build/ios-test.log | tail -n 80 || true
+          # 통과했어도 한 동작이 10초 넘게 걸렸으면 앱이 멈춘 것인지 볼 수 있게 어디였는지 적는다.
+          python3 - <<'PY'
+          import re
+          test, last = "", None
+          for line in open("build/ios-test.log", errors="replace"):
+              if found := re.match(r"Test Case '(.+)' started", line):
+                  test, last = found[1], None
+              elif found := re.match(r" *t = +([0-9.]+)s *(.*)", line):
+                  now = float(found[1])
+                  if last and now - last[0] >= 10:
+                      print(f"느린 동작 {test} {last[0]:.0f}초부터 {now - last[0]:.0f}초: {last[1][:160]} → {found[2][:160]}")
+                  last = now, found[2]
+          PY
           [ $status -eq 0 ] || { grep -B 60 ': error: ' build/ios-test.log | tail -n 160; tail -n 30 build/ios-test.log; }
           # UI 시험이 찍은 화면을 꺼냅니다.
           mkdir -p build/ios-screens
@@ -128,26 +142,30 @@ jobs:
             xcrun simctl io "$UDID" screenshot "build/ios-screens/$name.png" 2> /dev/null
           }
           shot warm-up; rm build/ios-screens/warm-up.png
-          shot light-empty
+          shot light-empty -empty
+          # 기록이 없는 앱을 처음 열었을 때의 안내. 다섯 탭의 카드를 모두 찍습니다.
+          for screen in today spaces assistant goals more; do shot "first-$screen" -empty -guide -screen "$screen"; done
+          shot first-dark-today -empty -guide -mode DARK
           shot light-today -sample
           for screen in calm-today notices spaces space-edit month subscriptions cancellations fixed bank expenses savings assets \
             custom-space space-form save-plan goals goal goal-review tasks task assistant answer record plan-answer more reminders log data \
             backup restore privacy policy scenarios licenses review-due review-charged follow-up cancel guide \
-            add-expense edit-expense add-plan edit-plan edit-asset; do
+            manual paste paste-result paste-review add-expense edit-expense add-plan edit-plan edit-asset; do
             shot "light-$screen" -sample -screen "$screen"
           done
           # 내 기록 없이 둘러보는 예시.
           for screen in today notices subscriptions fixed subscription bill perks benefit goals more; do
             shot "example-$screen" -empty -example NORMAL -screen "$screen"
           done
-          for screen in today spaces assets goals tasks more edit-expense review-charged answer; do
+          for screen in today spaces assets goals tasks more edit-expense paste-result review-charged answer; do
             shot "dark-$screen" -sample -mode DARK -screen "$screen"
           done
           for screen in today spaces; do shot "gray-$screen" -sample -mode GRAY -screen "$screen"; done
           shot plain-today -sample -mode LIGHT
           xcrun simctl ui "$UDID" content_size accessibility-extra-large
-          shot large-empty
-          for screen in today notices spaces month assets goals tasks more edit-expense review-due answer record; do
+          shot large-empty -empty
+          for screen in today assistant more; do shot "first-large-$screen" -empty -guide -screen "$screen"; done
+          for screen in today notices spaces month assets goals tasks more manual paste-result edit-expense review-due answer record; do
             shot "large-$screen" -sample -screen "$screen"
           done
 
@@ -164,7 +182,7 @@ jobs:
 
       # 서명하지 않습니다. 실제 아이폰에 설치하려면 Apple 개발자 계정이 필요합니다.
       - name: 실기기용 빌드 확인
-        if: ${{ !cancelled() && !inputs.app_only }}
+        if: ${{ !cancelled() && inputs.part != 'app' }}
         run: |
           xcodebuild build -project iosApp/LEAP.xcodeproj -scheme LEAP -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO | tail -n 60
@@ -176,7 +194,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: leap-ios
+          name: leap-ios-${{ inputs.part }}
           path: |
             build/ios-screens/*.png
             shared/build/test-results/iosSimulatorArm64Test/*.xml

@@ -80,6 +80,14 @@ class PaymentParserTest {
         assertNull(shop(message("승인거절")))
         assertNull(shop(message("홍길동")))
         assertNull(shop("12/22 10:11 새봄카페 12/22 10:12 연두서점 4,500원 승인"))
+        // 문장처럼 끝나는 상점 이름은 자리를 보고 이름으로 읽는다.
+        for (name in listOf("어서오세요", "맛있네요", "별보러가기")) {
+            assertEquals(name, shop(message(name))?.displayMerchant)
+            assertEquals(name, shop("카드1234승인\n홍*동님\n4,500원 일시불\n12/22 10:11\n$name\n누적1,234,567원")?.displayMerchant)
+        }
+        assertNull(shop("신한카드 4,500원 결제완료 12/22 10:11\n리뷰를 남겨 보세요"))
+        assertNull(shop("신한카드 4,500원 결제완료\n늘 저희와 함께 좋은 하루 되세요"))
+        assertNull(shop("신한카드 4,500원 결제완료 저희 매장을 이용해 주셔서 감사합니다"))
     }
 
     @Test fun theOnlyUnexplainedPartOfACardMessageIsTheShop() {
@@ -245,6 +253,12 @@ class PaymentParserTest {
         assertEquals("melon", shop("카드1234승인 4,500원 일시불 12/22 10:11 멜론 정기결제")?.merchantId)
     }
 
+    @Test fun anAmountPartlyPaidWithPointsIsNotReadAsTheRest() {
+        // 낸 돈이 전체 금액인지 나머지인지 글만으로는 알 수 없다. 포인트를 낸 돈으로 읽어서도 안 된다.
+        for (text in listOf("넷플릭스 결제완료 결제금액 13,500원 중 포인트 3,500원 사용", "티빙 결제금액 9,500원 중 4,500원 결제완료",
+            "넷플릭스 승인금액 17,000원 중 7,000원 카드 승인")) assertNull(parse(text), text)
+    }
+
     @Test fun refundsReadTheReturnedAmountAndNeverTheOriginalOne() {
         for ((text, amount, partial) in listOf(
             Triple("카드1234취소 홍*동\n-4,500원 일시불\n12/22 10:11 새봄카페", 4_500L, false),
@@ -276,6 +290,8 @@ class PaymentParserTest {
         assertEquals("insurance", parse("HYUNDAI CAPITAL 보험료 15,000원 승인")?.merchantId)
         assertEquals("spotify", parse("HOTPLACE Spotify 10,900원 승인")?.merchantId)
         assertEquals("netflix", parse("EUROPE Netflix 13,500원 승인")?.merchantId)
+        // 목록에 없는 YouTube Music도 자동 감지에서는 놓치지 않게 YouTube로 센다. 이름은 붙여 넣기에서만 나눈다.
+        assertEquals("youtube", parse("GOOGLE*YOUTUBE MUSIC 11,990원 승인")?.merchantId)
         reject("넷플릭스 13,500원 승인 USD10", "넷플릭스 13,500원 승인 EUR 9", "OTP123456 넷플릭스 13,500원 승인",
             "ChatGPT API 13,500원 승인", "넷플릭스 13,500원 승인 (JPY)")
     }

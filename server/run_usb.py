@@ -16,7 +16,7 @@ PORT = "tcp:8787"
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="LEAP AI Lab USB 시험", allow_abbrev=False)
+    parser = argparse.ArgumentParser(description="예전 LEAP AI Lab 앱의 USB 시험", allow_abbrev=False)
     args = options(parser)
     if sys.version_info < (3, 11):
         parser.error("Python 3.11 이상이 필요합니다.")
@@ -50,7 +50,7 @@ def main() -> int:
     if args.live and "MISTRAL_API_KEY" in os.environ:
         env = dict(env, MISTRAL_API_KEY=os.environ["MISTRAL_API_KEY"])
     try:
-        print("LEAP AI Lab → 내 정보 → AI 모델 체험 → PC 서버로 질문하기", flush=True)
+        print("LEAP AI Lab 0.10.0 → 내 정보 → AI 모델 체험 → 이전 시험 방식 열기 → PC 서버로 질문하기", flush=True)
         return subprocess.run([str(python), "-m", "server", *live], cwd=ROOT, env=env).returncode
     except KeyboardInterrupt:
         return 0

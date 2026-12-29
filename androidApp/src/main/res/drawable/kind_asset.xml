@@ -1,0 +1,10 @@
+<!-- LEAP에서 직접 그린 그림. pictograms/kinds.py에서 만들었으므로 직접 고치지 않는다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="42dp" android:height="42dp" android:viewportWidth="96" android:viewportHeight="96">
+    <path android:fillColor="#66758A" android:pathData="M0,0H96V96H0Z" />
+    <path android:fillColor="#CBD0D7" android:pathData="M14,40L27,21L69,21L82,40Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M14,40L82,40L82,80C82,83.31 79.31,86 76,86L20,86C16.69,86 14,83.31 14,80Z" />
+    <path android:fillColor="#D7DBE1" android:pathData="M44.06,86L65.78,40L82,40L82,80C82,83.31 79.31,86 76,86Z" />
+    <path android:fillColor="#EF6A2C" android:pathData="M42,21L54,21L56,40L56,56L40,56L40,40Z" />
+    <path android:fillColor="#7D8793" android:pathData="M24.5,70L37.5,70C38.88,70 40,71.12 40,72.5C40,73.88 38.88,75 37.5,75L24.5,75C23.12,75 22,73.88 22,72.5C22,71.12 23.12,70 24.5,70Z" />
+</vector>

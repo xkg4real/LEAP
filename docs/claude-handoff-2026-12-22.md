@@ -26,8 +26,8 @@ git diff --check 09a01b93b5a1cebf25f306ee253299da4e6b59cb HEAD
 
 직접 시험과 결제처 조회를 검토할 때는 다음 신규 파일부터 확인한다.
 
-- [MobileMistral.kt](../androidApp/src/lab/kotlin/io/github/xkg4real/leap/lab/MobileMistral.kt)
-- [MobileMistralTest.kt](../androidApp/src/testLab/java/io/github/xkg4real/leap/lab/MobileMistralTest.kt)
+- `MobileMistral.kt` (0.11.0에서 없앰)
+- `MobileMistralTest.kt` (0.11.0에서 없앰)
 - [ReceiptAnswers.kt](../shared/src/commonMain/kotlin/io/github/xkg4real/leap/assistant/ReceiptAnswers.kt)
 
 ## 2. 제품이 해결하려는 문제

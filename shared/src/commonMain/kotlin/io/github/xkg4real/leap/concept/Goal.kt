@@ -87,10 +87,14 @@ fun Goal.progress(month: YearMonth, plans: List<BankPlan>, expenses: List<Expens
     return GoalProgress(value, remaining, months, monthly, status)
 }
 
+/** 개수 상한에서 세지 않은 구독 수. 다른 요금에 포함돼 따로 내지 않는 구독은 개수에 넣지 않는다. */
+fun Goal.leftOut(month: YearMonth, expenses: List<Expense>) =
+    if (kind == GoalKind.SUBSCRIPTION_CAP) expenses.count { it.activeIn(month) && !it.fixed && it.included } else 0
+
 /** 목표를 열고 질문할 때 답으로 쓰는 제목과 내용. */
 fun Goal.context(month: YearMonth, plans: List<BankPlan>, expenses: List<Expense>): Pair<String, String> {
     val progress = progress(month, plans, expenses)
     val foreign = kind == GoalKind.EXPENSE_CAP && expenses.filter { it.billedIn(month) }.foreign().isNotEmpty()
-    val basis = if (kind.cap) "${month.monthValue}월 등록 기준" + if (foreign) " · 외화 제외" else "" else "${deadline}까지 직접 확인한 일정 기준"
+    val basis = if (kind.cap) "${month.monthValue}월 등록 기준" + (if (foreign) " · 외화 제외" else "") + leftOut(month, expenses).let { if (it > 0) " · 다른 요금에 포함된 ${it}개 제외" else "" } else "${deadline}까지 직접 확인한 일정 기준"
     return title to "${kind.label} · $basis\n${kind.format(progress.value)} / ${kind.format(target)}\n${progress.status}"
 }

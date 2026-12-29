@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.followup
 import android.app.ActivityManager
 import android.app.Activity
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.*
@@ -18,6 +19,7 @@ import io.github.xkg4real.leap.automation.DetectionStore
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.GuideStore
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.YearMonth
@@ -173,15 +175,27 @@ class BackupUiTest {
         openData()
         rule.onNodeWithText("감지한 결제와 입출금").assertExists()
         tap("백업 파일 만들기")
-        rule.onNodeWithText("저장할 위치 고르기").assertIsNotEnabled()
+        fun masked(tag: String) = rule.onNodeWithTag(tag)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("•".repeat(SECRET.length))))
+        // 한 번에 하나만 묻는다. 비밀번호가 짧거나 두 번 적은 것이 다르면 다음으로 갈 수 없다.
+        rule.onNodeWithText("저장할 위치 고르기").assertDoesNotExist()
+        rule.onNodeWithTag("backupAgain").assertDoesNotExist()
+        rule.onNodeWithText("다음").assertIsNotEnabled()
         rule.onNodeWithTag("backupPassword").performTextInput("1234567")
-        rule.onNodeWithTag("backupAgain").performTextInput("1234567")
-        rule.onNodeWithText("저장할 위치 고르기").assertIsNotEnabled()
+        rule.onNodeWithText("다음").assertIsNotEnabled()
         rule.onNodeWithTag("backupPassword").performTextReplacement(SECRET)
-        await("위에 적은 비밀번호와 달라요.")
+        masked("backupPassword")
+        tap("다음")
+        rule.onNodeWithTag("backupAgain").performTextInput("1234567")
+        await("앞에 적은 비밀번호와 달라요.")
+        rule.onNodeWithText("다음").assertIsNotEnabled()
         rule.onNodeWithTag("backupAgain").performTextReplacement(SECRET)
-        rule.onNodeWithTag("backupPassword").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("•".repeat(SECRET.length))))
-        tap("감지한 내역도 담기")
+        masked("backupAgain")
+        tap("다음")
+        tap("감지한 내역까지")
+        await("이대로 백업할까요?")
+        // 확인 화면에도 비밀번호는 적지 않는다.
+        rule.onNodeWithText(SECRET, substring = true).assertDoesNotExist()
         tap("저장할 위치 고르기")
         val made = answer(Intent.ACTION_CREATE_DOCUMENT)
         assertEquals("LEAP-$today.leapbackup", made.getStringExtra(Intent.EXTRA_TITLE))
@@ -227,11 +241,15 @@ class BackupUiTest {
         openData()
         tap("백업 파일 만들기")
         rule.onNodeWithTag("backupPassword").performTextInput(SECRET)
+        tap("다음")
         rule.onNodeWithTag("backupAgain").performTextInput(SECRET)
+        tap("다음")
+        tap("직접 적은 기록만")
         tap("저장할 위치 고르기")
         answer(Intent.ACTION_CREATE_DOCUMENT)
         await("파일을 저장하지 못했어요. 다른 위치를 골라 주세요.")
-        rule.onNodeWithContentDescription("뒤로").performClick()
+        // 뒤로 가기는 확인 화면에서 질문을 하나씩 되짚어 데이터 관리로 돌아간다.
+        repeat(4) { rule.onNodeWithContentDescription("뒤로").performClick(); rule.waitForIdle() }
         tap("백업에서 되살리기")
         tap("백업 파일 고르기")
         answer(Intent.ACTION_OPEN_DOCUMENT)
@@ -255,6 +273,8 @@ class BackupUiTest {
         val bytes = BackupFile.seal(Backup(System.currentTimeMillis(), kept), SECRET)
         shadowOf(context.contentResolver).registerInputStreamSupplier(place) { ByteArrayInputStream(bytes) }
         File(context.noBackupFilesDir, "follow-ups.v1").writeBytes(ByteArray(64) { 7 })
+        // 처음 안내를 보던 중에 기록을 열지 못했다.
+        context.getSharedPreferences("guide", Context.MODE_PRIVATE).edit().putString("seen", "TODAY,SPACES").commit()
         rule.runOnUiThread { rule.activity.viewModelStore.clear() }
         rule.activityRule.scenario.recreate()
         await("기록을 열 수 없어요")
@@ -267,5 +287,6 @@ class BackupUiTest {
         tap("이 백업으로 되살리기")
         await("백업에서 되살렸어요.")
         assertEquals(kept, FollowUpStore.read(context))
+        assertEquals("되살린 기록 위에 처음 안내를 다시 띄우지 않는다", "DONE", GuideStore.saved(context))
     }
 }

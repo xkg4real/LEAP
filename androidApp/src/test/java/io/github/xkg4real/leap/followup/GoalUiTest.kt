@@ -8,6 +8,8 @@ import androidx.test.core.app.ActivityScenario
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.concept.answer
+import io.github.xkg4real.leap.concept.save
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.assertEquals
@@ -54,8 +56,10 @@ class GoalUiTest {
         rule.waitForIdle()
     }
 
-    private fun tap(text: String) {
-        val matcher = hasText(text) and hasClickAction()
+    private fun tap(text: String) = tap(hasText(text))
+
+    private fun tap(target: SemanticsMatcher) {
+        val matcher = target and hasClickAction()
         await(matcher)
         val node = rule.onNode(matcher)
         if (!node.isDisplayed()) node.performScrollTo()
@@ -67,9 +71,9 @@ class GoalUiTest {
         fun addCap(title: String) {
             tap("목표 만들기")
             tap("정기지출 상한")
-            rule.onNodeWithTag("goalTitle").performTextReplacement(title)
-            rule.onNodeWithTag("goalAmount").performTextReplacement("100000")
-            tap("목표 저장")
+            rule.answer("goalAmount", "100000")
+            rule.answer("goalTitle", title)
+            rule.save("목표 저장")
             await(hasText(title))
         }
         rule.tapTab("목표")
@@ -77,8 +81,9 @@ class GoalUiTest {
         val before = ledger()
         rule.tapTab("내 정보")
         tap("체험 시나리오")
+        tap("새로 찾은 구독")
         tap("선택한 상황 체험하기")
-        tap("다시 시작")
+        tap("둘러보기")
         await(hasText("새로 발견한 정기결제"))
         rule.tapTab("목표")
         rule.onNodeWithText("개인 지출 관리").assertDoesNotExist()
@@ -97,12 +102,15 @@ class GoalUiTest {
     @Test fun checkedGoalSurvivesRestartAndUndoAndLimitsAssistantToItsOwnProgress() {
         rule.tapTab("목표")
         tap("목표 만들기")
-        rule.onNodeWithTag("goalTitle").performTextReplacement("계좌번호 123456")
-        rule.onNodeWithTag("goalAmount").performTextReplacement("1000000")
-        rule.onNodeWithText("목표 저장").assertIsNotEnabled()
-        rule.onNodeWithTag("goalTitle").performTextReplacement("가족 여행")
+        tap("통합 저축")
+        rule.answer("goalAmount", "1000000")
+        tap("다음")
         tap(plan.label)
-        tap("목표 저장")
+        tap("다음")
+        rule.onNodeWithTag("goalTitle").performTextReplacement("계좌번호 123456")
+        rule.onNodeWithText("다음").assertIsNotEnabled()
+        rule.answer("goalTitle", "가족 여행")
+        rule.save("목표 저장")
         await(hasText("가족 여행"))
         assertTrue(ledger().goals.single().history.isEmpty())
         tap(plan.label)
@@ -117,7 +125,7 @@ class GoalUiTest {
             rule.tapTab("공간")
             tap("가족 여행")
             await(hasText("내역 닫기"))
-            tap("목표 수정")
+            tap(hasContentDescription("가족 여행 목표 수정"))
             tap("목표 삭제")
             tap("삭제")
             await(hasText("목표를 삭제했어요."))
@@ -127,7 +135,7 @@ class GoalUiTest {
             assertEquals(checked, ledger())
             tap("AI에게 묻기")
             tap("목표 진행 상황 보여줘")
-            await(hasText("500,000원 / 1,000,000원", substring = true))
+            await(hasText("모은 돈 500,000원 · 목표 1,000,000원", substring = true))
             rule.onNodeWithText(plan.label, substring = true).assertDoesNotExist()
             tap("다음 점검 예약해 줘")
             tap("점검 일정 열기")

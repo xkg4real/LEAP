@@ -12,6 +12,7 @@ import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.followup.TestKeys
 import io.github.xkg4real.leap.outside.SentLog
 import io.github.xkg4real.leap.outside.SentResult
+import io.github.xkg4real.leap.secretary.AiConsent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay

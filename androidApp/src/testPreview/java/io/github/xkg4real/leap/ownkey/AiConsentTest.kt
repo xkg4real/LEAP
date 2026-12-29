@@ -8,6 +8,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.followup.TestKeys
+import io.github.xkg4real.leap.secretary.DAILY
+import io.github.xkg4real.leap.secretary.SHOPS
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch

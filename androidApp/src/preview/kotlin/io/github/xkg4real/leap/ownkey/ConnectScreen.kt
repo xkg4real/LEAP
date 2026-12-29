@@ -35,6 +35,10 @@ import io.github.xkg4real.leap.assistant.ui.still
 import io.github.xkg4real.leap.assistant.routedQuestion
 import io.github.xkg4real.leap.concept.*
 import io.github.xkg4real.leap.outside.KeyLinks
+import io.github.xkg4real.leap.secretary.AiConsent
+import io.github.xkg4real.leap.secretary.Alert
+import io.github.xkg4real.leap.secretary.Fact
+import io.github.xkg4real.leap.secretary.SendingPanel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -118,40 +122,14 @@ private fun Promise(company: String) = Panel(bottom = 20) {
     }
     Fact("check", mint, "보내기를 누른 문장 하나만 나가요" to "금액과 날짜, 직접 지은 이름은 번호로 바꿔요. 넷플릭스 같은 서비스 이름은 그대로 나가요.")
     Fact("shield", mint, "결제 알림과 저장한 기록은 보내지 않아요" to "앞의 대화도 보내지 않아요. 연결한 뒤에 비서를 켜면 기록도 나가요. 켜기 전에 따로 물어요.")
-    Straight(company)
+    Fact("external", blue, straight(company))
 }
 
 /** 비서가 켜져 있을 때 나가는 것. */
 @Composable
-private fun AgentPromise(company: String, given: AiConsent) = Panel(bottom = 20) {
-    Section("비서는 이런 것을 보내요")
-    Fact("check", mint, "질문과 비서가 찾아본 기록이 나가요" to "기록의 이름과 금액, 날짜를 보내요. 비서와 나눈 앞의 말도 함께 보내요. 기록 전체를 한꺼번에 보내지는 않아요.")
-    if (given.shops) Fact("check", mint, "결제한 곳의 이름도 나가요" to "알림에서 읽은 결제와 입출금을 한 건씩, 금액과 날짜까지 보내요.")
-    else Fact("shield", mint, "결제한 곳의 이름은 보내지 않아요" to "알림에서 읽은 결제는 종류, 업종, 달마다 더한 금액만 보내요.")
-    Fact("shield", mint, "알림 원문은 보내지 않아요" to "계좌번호, 카드번호, 비밀번호와 인증번호도 보내지 않아요.")
-    Straight(company)
-}
+private fun AgentPromise(company: String, given: AiConsent) = SendingPanel(given.shops, straight(company))
 
-@Composable
-private fun Straight(company: String) = Fact("external", blue, "${company}에 바로 보내요" to "미국 회사예요. LEAP 서버는 거치지 않아요.")
-
-@Composable
-internal fun Fact(icon: String, tone: Color, said: Pair<String, String>) {
-    val (title, text) = said
-    Gap(16)
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        Symbol(icon, 22, tone)
-        Gap(12)
-        Column(Modifier.weight(1f)) {
-            Text(title, color = ink, style = MaterialTheme.typography.titleSmall)
-            Gap(2)
-            Hint(text)
-        }
-    }
-}
-
-@Composable
-internal fun Alert(text: String) = Note(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, danger)
+private fun straight(company: String) = "${company}에 바로 보내요" to "미국 회사예요. LEAP 서버는 거치지 않아요."
 
 @Composable
 private fun KeyForm(

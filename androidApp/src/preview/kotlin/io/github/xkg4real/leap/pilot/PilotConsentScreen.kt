@@ -16,8 +16,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.R
 import io.github.xkg4real.leap.concept.*
-import io.github.xkg4real.leap.ownkey.Alert
-import io.github.xkg4real.leap.ownkey.Fact
+import io.github.xkg4real.leap.secretary.Alert
+import io.github.xkg4real.leap.secretary.Fact
 
 /** 동의 화면에서 제목과 단추를 뺀 글 전부. 동의하면 이대로 남기므로, 한 글자라도 고치면 다시 묻는다. */
 internal object PilotTerms {

@@ -15,8 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.concept.*
-import io.github.xkg4real.leap.ownkey.Alert
-import io.github.xkg4real.leap.ownkey.Fact
+import io.github.xkg4real.leap.secretary.Alert
+import io.github.xkg4real.leap.secretary.Fact
 import kotlinx.coroutines.launch
 
 /** 비서 동의와 따로, 해지 화면의 글을 보내도 되는지 묻는다. 어느 단추를 눌러도 [done]으로 끝난다. 단추는 다 읽은 자리에 둔다. */

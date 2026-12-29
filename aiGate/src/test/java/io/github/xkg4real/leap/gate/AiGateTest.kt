@@ -157,7 +157,7 @@ class AiGateTest {
     @Test fun thisModuleIsTheOnlyWayOutAndKnowsNothingAboutTheLedger() {
         assertFalse(File("build.gradle.kts").readText().contains("project("))
         val network = Regex("java\\.net\\.|javax\\.net|okhttp|io\\.ktor|android\\.net\\.http|android\\.webkit|java\\.nio\\.channels|DownloadManager")
-        val shipped = listOf("../androidApp/src/main", "../androidApp/src/online", "../assistantUi/src/main", "../shared/src").map(::File)
+        val shipped = listOf("../androidApp/src/main", "../androidApp/src/online", "../androidApp/src/outside", "../assistantUi/src/main", "../shared/src").map(::File)
         shipped.forEach { assertTrue("$it", it.isDirectory) }
         val found = shipped.flatMap { root -> root.walk().filter { it.extension == "kt" && "Test" !in it.path }.toList() }
             .filter { file -> file.readLines().any { !it.trim().startsWith("//") && !it.trim().startsWith("*") && network.containsMatchIn(it) } }

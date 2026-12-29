@@ -27,9 +27,14 @@ import io.github.xkg4real.leap.outside.LoggedRouter
 import io.github.xkg4real.leap.outside.OwnKeyAi
 import io.github.xkg4real.leap.outside.SentLog
 import io.github.xkg4real.leap.pilot.Pilot
+import io.github.xkg4real.leap.secretary.EarlyReview
+import io.github.xkg4real.leap.secretary.KeptReview
 import io.github.xkg4real.leap.date.LocalDate
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+
+/** 키가 없을 때 ‘다시 살펴보기’를 누르면 보이는 말. */
+internal const val GONE = "연결이 끊겼어요. 내 정보의 ‘실제 AI 연결’에서 키를 다시 넣어 주세요."
 
 /** 체험판. 본인 API 키를 넣으면 LEAP이 못 알아들었거나 잘못 읽은 말을 실제 AI에 한 문장씩 맡길 수 있다. */
 internal class OwnKeyApplication : Application(), OwnKeyAi, CancelPilotHost, CancelBrowser {
@@ -43,7 +48,7 @@ internal class OwnKeyApplication : Application(), OwnKeyAi, CancelPilotHost, Can
             KeptKey(this), KeptConsent(this), keptReview, SystemClock::elapsedRealtime, onWithdraw = { browser.forget() }) { LoggedRouter(it, sent) }
     }
     private val keptReview by lazy { KeptReview(this) }
-    private val review by lazy { OwnKeyReview(keptReview, scope) { secretary } }
+    private val review by lazy { EarlyReview(keptReview, scope, GONE) { secretary } }
     /** 해지 화면을 보고 판단하는 반복. 시험이 바꿔 끼운다. */
     var errand: Errand = { brain, page, desk, offer, site -> CancelErrand(brain, page, desk, offer, site, LocalDate.ofEpochDay(java.time.LocalDate.now().toEpochDay())) { SystemClock.elapsedRealtime() - desk.held }.run() }
     val browser: LeapBrowser by lazy { LeapBrowser(this, connection, sent, scope) { errand } }

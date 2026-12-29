@@ -27,6 +27,9 @@ import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.TestKeys
 import io.github.xkg4real.leap.outside.SentLog
 import io.github.xkg4real.leap.outside.SentResult
+import io.github.xkg4real.leap.secretary.DAILY
+import io.github.xkg4real.leap.secretary.EarlyReview
+import io.github.xkg4real.leap.secretary.KeptReview
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -93,7 +96,7 @@ class DailyReviewTest {
         context.forget()
     }
 
-    private fun CoroutineScope.review(kept: KeptReview = KeptReview(context), secretary: () -> Secretary?) = OwnKeyReview(kept, this, secretary)
+    private fun CoroutineScope.review(kept: KeptReview = KeptReview(context), secretary: () -> Secretary?) = EarlyReview(kept, this, GONE, secretary)
 
     @Test fun itLooksOnceADayEvenAfterTheAppWasKilled() = runBlocking {
         val secretary = Fake()

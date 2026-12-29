@@ -1,4 +1,4 @@
-package io.github.xkg4real.leap.ownkey
+package io.github.xkg4real.leap.secretary
 
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -89,9 +89,9 @@ internal class KeptReview(context: Context) {
 
 /**
  * 하루 한 번 먼저 살펴보기. 화면이 아니라 [scope]에서 돌아 화면을 돌리거나 떠나도 이어지고, 연결이나 동의가 바뀌면 비서의 길이 닫히면서 멈춘다.
- * [secretary]는 부를 수 있을 때만 있다. 메인 스레드에서만 부른다.
+ * [secretary]는 부를 수 있을 때만 있고, 없을 때 ‘다시 살펴보기’를 누르면 [gone]을 보인다. 메인 스레드에서만 부른다.
  */
-internal class OwnKeyReview(private val kept: KeptReview, private val scope: CoroutineScope, private val secretary: () -> Secretary?) : DailyReview {
+internal class EarlyReview(private val kept: KeptReview, private val scope: CoroutineScope, private val gone: String, private val secretary: () -> Secretary?) : DailyReview {
     private val opening = Mutex()
     /** 지금 화면의 날. 파일을 읽기 전에는 없다. */
     private var day by mutableStateOf<Long?>(null)
@@ -114,13 +114,13 @@ internal class OwnKeyReview(private val kept: KeptReview, private val scope: Cor
         val today = book.today.toEpochDay()
         latest = book.ledger.written()
         opening.withLock { if (day != today) turnTo(today) }
-        if (reason == GONE && secretary() != null) reason = null
+        if (reason == gone && secretary() != null) reason = null
         look?.let { if (it.found.cards.isNotEmpty() && asked != latest) look = it.copy(found = it.found.copy(cards = emptyList())) }
         if (used != today) ask(book) else job?.join()
     }
 
     override suspend fun again(book: AgentBook) {
-        if (secretary() == null) reason = GONE
+        if (secretary() == null) reason = gone
         else ask(book)
     }
 
@@ -175,9 +175,10 @@ internal class OwnKeyReview(private val kept: KeptReview, private val scope: Cor
 
     private companion object {
         const val LOST = "오늘 한 번 보냈지만 결과가 남아 있지 않아요."
-        const val GONE = "연결이 끊겼어요. 내 정보의 ‘실제 AI 연결’에서 키를 다시 넣어 주세요."
     }
 }
+
+private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
 /** 사용자가 적은 기록. 화면에 관한 값과 숨긴 제안은 바뀌어도 카드를 저장할 수 있다. */
 private fun LedgerView.written() = listOf(records, expenses, bankPlans, goals, tasks, spaces, holdings)

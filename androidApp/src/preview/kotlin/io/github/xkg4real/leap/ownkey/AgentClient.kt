@@ -8,7 +8,9 @@ import io.github.xkg4real.leap.agent.ToolCall
 import io.github.xkg4real.leap.agent.ToolResult
 import io.github.xkg4real.leap.agent.ToolSpec
 import io.github.xkg4real.leap.outside.SentLog
-import io.github.xkg4real.leap.outside.SentResult
+import io.github.xkg4real.leap.secretary.CUT
+import io.github.xkg4real.leap.secretary.REFUSED
+import io.github.xkg4real.leap.secretary.SentTalk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -79,7 +81,7 @@ internal class AgentClient(
         private val messages = JSONArray()
         /** 모델 쪽에 둘 수 없는 앞의 말. 다음에 사용자 쪽에서 하는 말에 붙인다. */
         private val aside = mutableListOf<String>()
-        private var entry: Long? = null
+        private val note = SentTalk(sent, line.provider, now)
 
         init {
             for (said in before) if (said.mine) hear(said.text) else {
@@ -98,31 +100,31 @@ internal class AgentClient(
 
         override suspend fun say(text: String, millis: Long): AgentStep {
             hear(text)
-            return ask(title ?: if (daily) DAILY else text, emptyMap(), millis)
+            return ask(title ?: if (daily) SentTalk.DAILY else text, emptyMap(), millis)
         }
 
         override suspend fun answer(results: List<ToolResult>, note: String?, millis: Long): AgentStep {
             wire.results(results, note).forEach(messages::put)
             val kinds = mutableMapOf<String, Int>()
             for (result in results) for ((kind, count) in result.kinds) kinds[kind] = (kinds[kind] ?: 0) + count
-            return ask(null, kinds, millis)
+            return ask("", kinds, millis)
         }
 
-        private suspend fun ask(question: String?, kinds: Map<String, Int>, millis: Long): AgentStep {
+        private suspend fun ask(question: String, kinds: Map<String, Int>, millis: Long): AgentStep {
             val until = System.nanoTime() + millis * 1_000_000
             fun left() = (until - System.nanoTime()) / 1_000_000
             val body = withContext(Dispatchers.Default) { line.agent.body(instructions, tools, messages) }
             var again = false
             while (true) {
                 line.check()
-                if (!note(question, if (again) emptyMap() else kinds)) return AgentStep.Stopped(NOT_NOTED)
+                if (!onDisk { note.write(question, if (again) emptyMap() else kinds) }) return AgentStep.Stopped(SentTalk.NOT_NOTED)
                 try {
                     val reply = line.send(body, left().coerceAtLeast(1))
                     val step = wire.step(reply.json)
                     if (step !is AgentStep.Stopped) {
                         wire.received(reply.json).objects().forEach(messages::put)
                         // 매일 살펴보기와 해지는 글이 아니라 도구를 부르며 끝난다.
-                        entry?.let { id -> onDisk { sent.finish(id, SentResult.ANSWERED) } }
+                        onDisk(note::answered)
                     }
                     return step
                 } catch (e: VendorException) {
@@ -135,18 +137,10 @@ internal class AgentClient(
             }
         }
 
-        /** 보내기 전에 적는다. 적지 못하면 보내지 않는다. */
-        private suspend fun note(question: String?, kinds: Map<String, Int>): Boolean = onDisk {
-            val id = entry
-            if (id == null) entry = sent.start(question.orEmpty(), line.provider, now(), requests = 1) else sent.more(id, kinds)
-        }
-
-        private suspend fun onDisk(work: () -> Unit) = withContext(NonCancellable + Dispatchers.IO) { runCatching(work).isSuccess }
+        private suspend fun <T> onDisk(work: () -> T) = withContext(NonCancellable + Dispatchers.IO) { work() }
     }
 
     private companion object {
-        const val DAILY = "오늘 먼저 살펴보기"
-        const val NOT_NOTED = "보낸 내역을 적지 못해 보내지 않았어요. 개인정보 보호의 ‘외부 AI에 보낸 내역’을 확인해 주세요."
         /** 회사가 바쁠 때 쉬었다가 한 번만 다시 보낸다. 다시 보낸 답을 기다릴 시간이 없으면 보내지 않는다. */
         const val WAIT = 2_000L
         const val ENOUGH = 20_000L
@@ -158,9 +152,6 @@ private fun Said.cardText(): String? = if (cards.isEmpty()) null else buildStrin
     for (card in cards) append("\n- ").append(card.title).append(card.rows.joinToString("") { (name, value) -> ", $name $value" })
     state?.let { append("\n상태: ").append(it) }
 }
-
-private const val REFUSED = "AI가 이 질문에는 답하지 않겠다고 했어요."
-private const val CUT = "AI의 답이 길어 끝까지 받지 못했어요."
 
 /** 회사마다 다른 말의 형식. 받은 것은 고치지 않고 그대로 되돌려 보낸다. */
 private sealed interface Wire {

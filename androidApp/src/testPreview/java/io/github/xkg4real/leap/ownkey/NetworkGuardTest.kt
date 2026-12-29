@@ -24,7 +24,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 @Config(sdk = [35], application = Application::class)
 class NetworkGuardTest {
     /** 체험판 APK에 들어가는 이 저장소의 소스 전부. */
-    private val sources = listOf("src/main", "src/preview", "../assistantUi/src/main", "../shared/src/commonMain", "../shared/src/exam").map(::File)
+    private val sources = listOf("src/main", "src/outside", "src/preview", "../assistantUi/src/main", "../shared/src/commonMain", "../shared/src/exam").map(::File)
         .flatMap { root -> check(root.isDirectory); root.walkTopDown().filter { it.extension in setOf("kt", "java") } }
 
     // java.net은 주소를 해석하는 클래스까지 통째로 막는다. 지금 쓰는 곳이 없어 예외를 둘 이유가 없다.
@@ -42,11 +42,13 @@ class NetworkGuardTest {
         for (line in listOf("URL(x).openConnection()", "import java.net.URL", "val s = Socket(host, 443)", "okhttp3.OkHttpClient()", "SSLSocketFactory.getDefault()", "import android.net.http.HttpEngine")) assertTrue(line, network.containsMatchIn(line))
         for (line in listOf("WebView(context)", "import android.webkit.CookieManager", "androidx.webkit.WebViewCompat")) assertTrue(line, pages.containsMatchIn(line))
         // 스토어용과 디버그 앱, 1.0 준비용 앱에는 브라우저가 없다.
-        val others = listOf("src/main", "src/debug", "src/online", "../assistantUi/src/main", "../aiGate/src/main", "../shared/src/commonMain").map(::File)
+        val others = listOf("src/main", "src/outside", "src/debug", "src/online", "../assistantUi/src/main", "../aiGate/src/main", "../shared/src/commonMain").map(::File)
             .flatMap { root -> check(root.isDirectory); root.walkTopDown().filter { it.extension in setOf("kt", "java", "xml") } }
         assertEquals(emptyList<String>(), using(pages, others))
         val build = File("build.gradle.kts").readText()
         assertEquals("\"previewImplementation\"(libs.androidx.webkit)", build.lines().single { "webkit" in it }.trim())
+        // 인터넷 권한이 없는 앱에는 비서의 동의와 보낸 내역을 다루는 코드도 넣지 않는다.
+        assertEquals("""for (type in listOf("preview", "online")) sourceSets.getByName(type) { kotlin.srcDir("src/outside/kotlin") }""", build.lines().single { "src/outside" in it }.trim())
     }
 
     /** 시스템 설정이 브라우저 때문에 넓어진 만큼, 앱이 스스로 보내는 길은 코드가 두 회사로 묶는다. */

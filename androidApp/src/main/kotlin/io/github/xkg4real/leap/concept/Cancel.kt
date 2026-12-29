@@ -16,6 +16,7 @@ import io.github.xkg4real.leap.outside.CancelBrowser
 import io.github.xkg4real.leap.outside.CancelPilot
 import io.github.xkg4real.leap.outside.CancelPilotHost
 import io.github.xkg4real.leap.outside.PilotState
+import io.github.xkg4real.leap.outside.SiteRule
 
 internal val cancelPilot: CancelPilot? @Composable get() = (LocalContext.current.applicationContext as? CancelPilotHost)?.pilot
 internal val cancelBrowser: CancelBrowser? @Composable get() = LocalContext.current.applicationContext as? CancelBrowser
@@ -30,6 +31,13 @@ internal fun Concept.cancelHost(): CancelHost {
     return CancelHost(open = context::openCancel, ask = { offer, saved -> open(Page.FORM, checkNotNull(offer.serviceId), offer.channel) { chat = saved } },
         record = vm::record, hands = { offer ->
             browser?.takeIf { helped || nav.browses(offer) }?.hands(nav, offer) { open(Page.BROWSER_CONSENT) } ?: pilot?.hands(offer) { open(Page.CANCEL_CONSENT) }
+        }, caution = { offer ->
+            when (offer.site?.let { browser?.rule(it) }) {
+                SiteRule.ALLOWED -> if (helped) null else "비서를 켜면 이 사이트에서 해지까지 맡길 수 있어요. 지금은 화면을 열어 드려요."
+                SiteRule.BANNED -> "이 사이트의 약관은 자동으로 누르는 것을 금지해요. 화면만 열고 버튼은 직접 눌러 주세요."
+                SiteRule.UNKNOWN -> "약관을 확인하지 못한 사이트예요. 화면만 열고 버튼은 직접 눌러 주세요."
+                null -> null
+            }
         })
 }
 

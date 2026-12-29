@@ -153,9 +153,9 @@ fun AssistantScreen(
     }
     // 비서가 있으면 문장 하나만 맡기는 길이 없다. 기기의 안내도 보내기를 누를 때만 나간다고 말하지 않는다.
     val single = router?.takeIf { secretary == null && it.reach.covers(demo) }
-    val engine = remember(seen, demo, advice, otherNames, single) {
+    val engine = remember(seen, demo, advice, otherNames, single, secretary) {
         Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans, receipts, assets, goals, advice, otherNames,
-            single?.provider)
+            single?.provider, secretary?.provider?.company)
     }
     val still = context.still
     // 대화를 지우면 큰 모습으로 내려오도록 대화보다 오래 둔다.

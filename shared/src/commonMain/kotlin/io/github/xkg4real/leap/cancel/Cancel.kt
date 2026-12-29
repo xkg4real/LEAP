@@ -18,9 +18,11 @@ data class CancelOffer(
     val rows: List<Pair<String, String>>,
     /** 다음 결제 예정일. 해지 기록의 확인일이 된다. */
     val due: Long?,
+    /** 결제한 사이트의 이름. 앱이 해지 화면을 모르는 구독일 때 사용자가 카드에 적는다. */
+    val site: String? = null,
 )
 
-/** 사용자가 ‘해지하기’를 고르면 할 일. 주소와 받는 곳은 앱에 든 고정 자료만 쓴다. */
+/** 사용자가 ‘해지하기’를 고르면 할 일. 주소와 받는 곳은 앱에 든 고정 자료나 사용자가 카드에 적은 사이트뿐이다. */
 sealed interface CancelWay {
     val steps: List<String>
 

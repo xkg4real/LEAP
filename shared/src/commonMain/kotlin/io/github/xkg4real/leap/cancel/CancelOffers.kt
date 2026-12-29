@@ -121,9 +121,23 @@ fun cancelWay(offer: CancelOffer): CancelWay {
             "Google Play나 Apple이 보이면 결제처를 그 스토어로 바꾸고, 아니면 가입한 곳에서 해지하세요."))
         place?.mail != null -> CancelWay.Mail(place.mail, "Cancel my ${offer.name} subscription", cancelRequestInEnglish(offer), place.steps)
         place?.url != null -> CancelWay.Open(place.url, place.label, place.steps)
+        offer.site != null -> CancelWay.Open("https://${offer.site}/", "${offer.site} 열기", listOf(
+            "${offer.site}에 로그인하세요.", "계정이나 내 정보, 결제 화면에서 구독이나 멤버십을 찾으세요.", "해지를 마쳤다는 화면이나 메일을 남겨 두세요."))
         else -> CancelWay.Guide(cancelRequest(offer), place?.steps ?: askingSteps)
     }
 }
+
+/** 서비스에 직접 결제했는데 해지할 화면을 모르는 구독인지. 이때만 결제한 사이트를 묻는다. */
+val CancelOffer.lacksSite get() = channel == BillingChannel.WEB && cancelWay(copy(site = null)) is CancelWay.Guide
+
+/** "https://www.Example.com/plans"처럼 적은 주소에서 사이트의 이름만 꺼낸다. 사이트의 이름이 아니면 null이다. */
+fun siteIn(typed: String): String? {
+    val host = typed.trim().lowercase().removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore('?').substringBefore('#').trimEnd('.')
+    val labels = host.split('.')
+    return host.takeIf { labels.size >= 2 && host.length <= 253 && labels.all(siteLabel::matches) && (labels.last().all { it in 'a'..'z' } && labels.last().length >= 2 || labels.last() == "한국") }
+}
+
+private val siteLabel = Regex("[a-z0-9가-힣]([a-z0-9가-힣-]{0,61}[a-z0-9가-힣])?")
 
 /** 고르면 무엇이 일어나는지 한 줄로. */
 val CancelWay.promise get() = when (this) {

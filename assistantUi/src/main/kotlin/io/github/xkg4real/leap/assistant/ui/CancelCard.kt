@@ -15,6 +15,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,11 +28,14 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.Card
@@ -39,9 +45,11 @@ import io.github.xkg4real.leap.assistant.UNDO_TOO_LATE
 import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.cancel.CancelWay
 import io.github.xkg4real.leap.cancel.cancelWay
+import io.github.xkg4real.leap.cancel.lacksSite
 import io.github.xkg4real.leap.cancel.promise
 import io.github.xkg4real.leap.cancel.question
 import io.github.xkg4real.leap.cancel.record
+import io.github.xkg4real.leap.cancel.siteIn
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.followup.BillingChannel
@@ -56,6 +64,8 @@ class CancelHost(
     val record: (List<Entry>, (Recorded) -> Unit) -> Unit,
     /** 이 구독의 버튼까지 대신 누르는 기능. 없으면 null이고 화면만 연다. */
     val hands: (CancelOffer) -> CancelHands? = { null },
+    /** 사용자가 적은 사이트에서 비서가 대신 누르지 않는 까닭. 대신 누르거나 알릴 것이 없으면 null이다. */
+    val caution: (CancelOffer) -> String? = { null },
 )
 
 /** 버튼을 대신 누르는 기능의 지금 모습. 앱이 그 기능의 상태를 읽어 채운다. */
@@ -97,6 +107,7 @@ class CancelFlow(private val offer: CancelOffer) {
     var stage by mutableStateOf(CancelStage.ASKING)
         private set
     private var channel by mutableStateOf(offer.channel)
+    private var site by mutableStateOf(offer.site)
     /** 버튼까지 맡기지 않고 직접 누른다. */
     var byHand by mutableStateOf(false)
         private set
@@ -113,7 +124,7 @@ class CancelFlow(private val offer: CancelOffer) {
         private set
 
     /** 고른 결제처를 담은 구독. */
-    val picked get() = offer.copy(channel = channel)
+    val picked get() = offer.copy(channel = channel, site = site)
 
     fun pick(chosen: BillingChannel?) {
         if (stage != CancelStage.ASKING) return
@@ -121,6 +132,16 @@ class CancelFlow(private val offer: CancelOffer) {
         problem = null
         // 대신 눌러 줄 수 있는지는 결제처마다 다르다.
         byHand = false
+    }
+
+    /** 결제한 사이트를 적었다. 사이트의 이름으로 읽을 수 없으면 false다. 비우면 다시 묻는다. */
+    fun visit(typed: String?): Boolean {
+        if (stage != CancelStage.ASKING) return false
+        val host = typed?.let { siteIn(it) ?: return false }
+        site = host
+        problem = null
+        byHand = false
+        return true
     }
 
     fun pressMyself() { byHand = true }
@@ -315,6 +336,7 @@ private fun Asking(flow: CancelFlow, offer: CancelOffer, way: CancelWay, hands: 
             Quiet(if (hands == null) way.promise else hands.promise + if (hands.ready) "" else " 처음에는 무엇을 보고 누르는지 알리고 동의를 받아요.")
             Steps(hands?.steps ?: way.steps, open = false)
         }
+        if (offer.lacksSite) SiteField(flow, offer, if (hands == null) host.caution(offer) else null, enabled)
     }
     Twins {
         PressButton({ flow.start(host) }, Modifier.heightIn(min = 48.dp), enabled && channel != null) { Text("해지하기") }
@@ -400,4 +422,33 @@ private fun Context.copy(request: String) {
     clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
     getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
     Toast.makeText(this, "문구를 복사했어요", Toast.LENGTH_SHORT).show()
+}
+
+/** 앱이 해지 화면을 모르는 구독의 사이트를 적는 칸. 적지 않아도 순서와 문구로 이어 갈 수 있다. */
+@Composable
+private fun SiteField(flow: CancelFlow, offer: CancelOffer, caution: String?, enabled: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val site = offer.site
+    if (site != null) Column {
+        Fact("사이트", site)
+        PressText({ flow.visit(null) }, flush, enabled) { Text("사이트 바꾸기") }
+        if (caution != null) Quiet(caution)
+    } else {
+        var typed by remember(flow) { mutableStateOf("") }
+        var wrong by remember(flow) { mutableStateOf(false) }
+        val enter = {
+            wrong = !flow.visit(typed)
+            if (!wrong) focus.clearFocus()
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(typed, { typed = it.take(200); wrong = false }, Modifier.fillMaxWidth().testTag("cancel-site"), enabled, singleLine = true,
+                label = { Text("결제한 사이트 주소 (선택)") }, placeholder = { Text("example.com") }, isError = wrong,
+                supportingText = { Text(if (wrong) "사이트 주소로 읽을 수 없어요. example.com처럼 적어 주세요." else "적으면 그 사이트를 바로 열어 드려요.") },
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { enter() }), shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant))
+            if (typed.isNotBlank()) PressButton(enter, Modifier.heightIn(min = 48.dp), enabled, Look.SOFT) { Text("이 사이트로 할게요") }
+        }
+    }
 }

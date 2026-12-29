@@ -277,8 +277,8 @@ internal fun Assistant.greeted(text: String): ConversationReply? = if (!greeting
     else ConversationReply(if (blank) firstRecord.copy(title = "안녕하세요, 반가워요") else Reply("안녕하세요",
         "적어 둔 구독, 월급, 저축에 대해 편하게 물어보세요. ‘구독 몇 개야?’나 ‘이번 달 얼마 나가?’처럼 말하면 돼요."), null)
 
-internal fun Assistant.keptHere() = Reply("적은 기록은 이 휴대폰에만 저장해요", "운영자도 볼 수 없어요. " +
-    (outside?.let { "연결한 외부 AI($it)에는 ‘보내기’를 누른 문장만 가요. 적어 둔 기록과 결제 알림은 보내지 않아요. " } ?: "") +
+internal fun Assistant.keptHere() = Reply("적은 기록은 이 휴대폰에만 저장해요", "LEAP 운영자는 볼 수 없어요. " +
+    (secretary?.let { "비서에게 물으면 답하는 데 필요한 기록의 이름, 금액, 날짜와 물은 말이 ${it}에 가요. 계좌번호와 결제 알림 원문은 보내지 않아요. 무엇을 보냈는지는 내 정보의 보낸 내역에서 볼 수 있어요. " } ?: outside?.let { "연결한 외부 AI($it)에는 ‘보내기’를 누른 문장만 가요. 적어 둔 기록과 결제 알림은 보내지 않아요. " } ?: "") +
     "다만 휴대폰 잠금을 풀 수 있는 사람은 LEAP도 열 수 있으니 화면 잠금을 켜 두세요.")
 internal val sayToAdd = Reply("말로 적으면 돼요",
     "이름, 금액, 날짜를 말해 주세요. 맞는지 보여 드리고 확인을 받은 뒤 적어요.\n넷플릭스 17,000원 매달 5일\n월급 300만원 25일\n예금 500만원 있어")
@@ -302,7 +302,7 @@ internal fun Assistant.smallTalk(asked: String): ConversationReply? {
         thanks.matches(key) -> ConversationReply(Reply("언제든 말해 주세요", "묻거나, 바뀐 금액을 말하면 돼요."), null)
         laughing.matches(key) -> ConversationReply(Reply(if (key.any { it in "ㅠㅜ" }) "무슨 일 있으세요?" else "더 궁금한 게 있으세요?", "구독 개수, 이번 달에 나갈 돈, 결제일을 물어보시면 바로 답할게요."), null)
         upset.containsMatchIn(text) -> ConversationReply(Reply("말을 못 알아들어서 죄송해요", "궁금한 것을 짧게 한 번만 더 말해 주세요. 개수, 금액, 날짜를 물어보시면 바로 답할게요.", choices = listOf(COUNT, "이번 달 정기지출 얼마야?")), null)
-        who.matches(key) -> ConversationReply(Reply("LEAP의 기기 안 도우미예요", "휴대폰 안에서만 작동하는 규칙과 작은 모델로 답해요. " +
+        who.matches(key) -> ConversationReply(secretary?.let { Reply("LEAP의 비서예요", "이 답처럼 정해진 말은 휴대폰 안의 규칙으로 답하고, 나머지는 ${it}의 AI가 기록을 조회해 답해요. 금액은 언제나 휴대폰이 계산해요.") } ?: Reply("LEAP의 기기 안 도우미예요", "휴대폰 안에서만 작동하는 규칙과 작은 모델로 답해요. " +
             (outside?.let { "못 알아들은 말은 ‘보내기’를 눌렀을 때만 외부 AI($it)가 뜻을 읽어요. 금액은 언제나 휴대폰이 계산해요." } ?: "외부 AI처럼 무엇이든 알지는 못하지만, 등록한 기록은 정확하게 계산해요.")), null)
         else -> null
     }

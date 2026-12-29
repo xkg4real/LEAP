@@ -144,7 +144,7 @@ internal fun GuideScreen(c: Concept) {
         channel == BillingChannel.UNKNOWN -> FixedAction { Primary("결제처 다시 선택") { choosing = true } }
         else -> {
             Note(if (c.state.demo) "해지는 결제처에서 직접 신청해요. 여기서는 예시 날짜로 기록만 남길 수 있어요."
-                else "결제처에서 해지 신청을 마친 뒤 날짜를 기록하세요. 이 앱은 해지나 환불을 대신 신청하지 않아요.")
+                else "결제처에서 해지 신청을 마친 뒤 날짜를 기록하세요. 환불은 결제처에 직접 문의해야 해요.")
             FixedAction { Primary("해지 신청 기록하기") { c.open(Page.FORM, service.id, channel) } }
         }
     }

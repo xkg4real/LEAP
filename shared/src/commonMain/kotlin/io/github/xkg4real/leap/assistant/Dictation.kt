@@ -68,7 +68,7 @@ internal class Dictation(
             val rest = text.substring(found.range.last + 1)
             val gone = servicesIn(text.substring(0, found.range.first)).singleOrNull()?.let { id -> subscriptionServices.first { it.id == id }.name }
             if (gone != null && order(rest) != null) hear(rest)?.takeIf { it.topic is Topic.Talk }?.let { next ->
-                return next.copy(reply = next.reply.copy(detail = "${next.reply.detail}\n$gone 해지는 결제처에서 직접 신청해야 해요. 이미 했다면 ‘$gone 해지했어’라고 말해 주세요.")) }
+                return next.copy(reply = next.reply.copy(detail = "${next.reply.detail}\n$gone 해지는 아직 하지 않았어요. 해지하려면 ‘$gone 해지해 줘’, 이미 했다면 ‘$gone 해지했어’라고 말해 주세요.")) }
         }
         val drafts = goal(text, raw, order)?.let(::listOf) ?: readAll(text, raw, order)
         if (drafts.isEmpty() && order != null && about != null) return hear("$about $asked")

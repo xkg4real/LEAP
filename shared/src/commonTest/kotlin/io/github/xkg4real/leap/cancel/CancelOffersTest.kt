@@ -15,6 +15,7 @@ import io.github.xkg4real.leap.followup.subscriptionServices
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -148,5 +149,27 @@ class CancelOffersTest {
         // 단추의 말로 해지 화면과 안내를 가른다.
         val labels = cancelPlaces.filter { it.url != null }.map { it.label } + subscriptionServices.flatMap { it.routes }.filter { it.url != null }.map { it.linkLabel }
         assertTrue(labels.all { it.endsWith(" 열기") || it.endsWith(GUIDE_LABEL) }, labels.toString())
+    }
+
+    @Test fun aTypedAddressIsReadDownToTheSiteOnly() {
+        for ((typed, site) in listOf("example.com" to "example.com", " https://www.Example.com/plans?id=1#a " to "www.example.com", "http://shop.example.co.kr/" to "shop.example.co.kr",
+            "예시.한국" to "예시.한국", "example.com." to "example.com")) assertEquals(site, siteIn(typed), typed)
+        for (typed in listOf("", "넷플릭스", "example", "a b.com", "user@example.com", "example.com:8080", "192.168.0.1", "javascript:alert(1)", "https://", "-a.com", "..com", "intent://x#Intent;end", "${"a".repeat(64)}.com"))
+            assertNull(siteIn(typed), typed)
+    }
+
+    @Test fun onlyAnUnknownSubscriptionPaidDirectlyAsksForItsSite() {
+        val unknown = CancelOffer("한빛웹툰", null, null, BillingChannel.WEB, emptyList(), null)
+        assertTrue(unknown.lacksSite)
+        val told = unknown.copy(site = "example.com")
+        assertTrue(told.lacksSite)
+        assertEquals("https://example.com/", (cancelWay(told) as CancelWay.Open).url)
+        assertEquals("example.com 화면을 열어요. 마지막 버튼은 직접 눌러 주세요.", cancelWay(told).promise)
+        for (channel in listOf(BillingChannel.GOOGLE_PLAY, BillingChannel.APPLE, BillingChannel.PARTNER, BillingChannel.UNKNOWN, null)) {
+            assertFalse(told.copy(channel = channel).lacksSite, "$channel")
+            assertFalse((cancelWay(told.copy(channel = channel)) as? CancelWay.Open)?.url == "https://example.com/", "$channel")
+        }
+        // 앱이 아는 곳은 사용자가 적은 주소보다 확인한 주소를 연다.
+        assertFalse(CancelOffer("넷플릭스", "netflix", null, BillingChannel.WEB, emptyList(), null).lacksSite)
     }
 }

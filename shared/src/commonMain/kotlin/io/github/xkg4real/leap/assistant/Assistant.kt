@@ -191,6 +191,8 @@ class Assistant(
     otherNames: List<String> = emptyList(),
     /** 보내기를 누른 문장을 받는 바깥 회사나 모델의 이름. 연결하지 않았으면 비워 둔다. */
     internal val outside: String? = null,
+    /** 기록을 보고 답하는 비서의 회사. 비서를 켜 둔 동안에만 있다. 그동안에는 기록이 휴대폰에만 있다고 말하지 않는다. */
+    internal val secretary: String? = null,
 ) {
     internal val goals = goals.filterNot { PrivateInput.mayContainSecret(it.title) }
     internal val names = OwnNames(samples.orEmpty())

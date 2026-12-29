@@ -244,6 +244,7 @@ class BankUiTest {
         assertFalse(journal().enabled)
         tap("자동 감지")
         await(hasText("입출금 알림을\n읽어도 될까요?"))
+        rule.onNodeWithText("저희도 입출금 내역을 볼 수 없어요.", substring = true).assertExists()
         assertFalse(journal().enabled)
         tap("동의하고 계속")
         // The journal is committed before the UI refreshes and removes its busy overlay.

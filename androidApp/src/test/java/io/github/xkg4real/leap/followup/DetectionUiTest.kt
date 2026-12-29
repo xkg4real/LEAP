@@ -533,6 +533,7 @@ class DetectionUiTest {
             rule.onNodeWithText("정기결제, 가격 인상과 중복 결제를 찾기 위해", substring = true).assertExists()
             rule.onNodeWithText("LEAP을 닫아 두어도", substring = true).assertExists()
             rule.onNodeWithText("결제 알림 · KB Pay").assertExists()
+            rule.onNodeWithText("저희도 결제 내역을 볼 수 없어요.", substring = true).assertExists()
             // 고르지 않은 정보를 함께 읽는다고 말하지 않는다.
             rule.onNodeWithText("가맹점명", substring = true).assertDoesNotExist()
             rule.onNodeWithText("입출금", substring = true).assertDoesNotExist()
@@ -578,6 +579,7 @@ class DetectionUiTest {
         tap("은행 입출금 알림")
         tap("KB스타뱅킹")
         await(hasText("입출금 알림을\n읽어도 될까요?"))
+        rule.onNodeWithText("저희도 결제와 입출금 내역을 볼 수 없어요.", substring = true).assertExists()
         assertTrue(DetectionStore.read(context).bankApps.isEmpty())
         tap("동의하고 계속")
         rule.waitUntil(6_000) { DetectionStore.read(context).bankApps == setOf("com.kbstar.kbbank") }

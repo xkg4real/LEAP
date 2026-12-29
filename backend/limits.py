@@ -86,8 +86,9 @@ class Ledger:
             row = self._db.execute("SELECT asked FROM days WHERE day = ? AND install = ?", (day, install)).fetchone()
         return row[0] if row else 0
 
-    def hold(self, install: str, day: str, amount: int, daily: int, monthly: int) -> str:
-        """Like reserve, for one install's day and everyone's month together. Returns the limit that is in the way, or ""."""
+    def hold(self, install: str, day: str, amount: int, daily: int, monthly: int, everyone: int | None = None) -> str:
+        """Like reserve, for one install's day, everyone's month and, with [everyone], everyone's day together.
+        Returns the limit that is in the way, or ""."""
         def work(db):
             row = db.execute("SELECT micros FROM days WHERE day = ? AND install = ?", (day, install)).fetchone()
             if (row[0] if row else 0) + amount > daily:
@@ -95,6 +96,9 @@ class Ledger:
             row = db.execute("SELECT micros FROM spend WHERE month = ?", (talking(day),)).fetchone()
             if (row[0] if row else 0) + amount > monthly:
                 return "month"
+            # The rows of a day are the installs of that day, so their sum needs no counter of its own.
+            if everyone is not None and db.execute("SELECT COALESCE(SUM(micros), 0) FROM days WHERE day = ?", (day,)).fetchone()[0] + amount > everyone:
+                return "everyone"
             db.execute("INSERT INTO days (day, install, micros) VALUES (?, ?, ?) ON CONFLICT (day, install) DO UPDATE SET micros = micros + excluded.micros", (day, install, amount))
             db.execute("INSERT INTO spend VALUES (?, ?) ON CONFLICT (month) DO UPDATE SET micros = micros + excluded.micros", (talking(day), amount))
             return ""

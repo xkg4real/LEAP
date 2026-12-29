@@ -90,10 +90,10 @@ class AssistantTest(unittest.TestCase):
         self.path = str(Path(self.folder.name) / "limits.db")
         self.time = NOON
 
-    def open(self, *replies, engines=(HAIKU, LUNA), usd=1.0, daily_usd=0.3, questions=20, secret=b"t" * 32, wait=None, clock=None):
+    def open(self, *replies, engines=(HAIKU, LUNA), usd=1.0, daily_usd=0.3, everyone_usd=None, questions=20, secret=b"t" * 32, wait=None, clock=None):
         self.company, self.ledger = Company(*replies, wait=wait), Ledger(self.path)
         helper = Assistant(ledger=self.ledger, secret=secret, engines=[(model, f"key-of-{model.key}") for model in engines], monthly_usd=usd,
-                           daily_usd=daily_usd, questions=questions, send=self.company, **({"clock": clock} if clock else {}))
+                           daily_usd=daily_usd, everyone_usd=everyone_usd or usd, questions=questions, send=self.company, **({"clock": clock} if clock else {}))
         app = create_app(sessions=Sessions(b"s" * 32), ledger=self.ledger, verify=verify, monthly_usd=1, engines=[(LUNA, "k")], ask=Vendor(GOOD),
                          now=lambda: self.time, helper=helper)
         client = TestClient(app)
@@ -474,6 +474,63 @@ class AssistantTest(unittest.TestCase):
         self.ledger.release(OTHER, "2026-12-29", 15_000, 0)
         self.assertEqual(200, self.post(client, go).status_code)
 
+    def test_the_day_of_everyone_stops_new_installs_from_ending_the_month(self):
+        installs = [f"0f8fad5b-d9cb-469f-a165-{n:012d}" for n in range(12)]
+        client = self.open(calls(), engines=[HAIKU], usd=1.0, everyone_usd=0.015)
+        for install in installs:
+            token = client.post("/v1/session", json={"install": install, "integrity": "genuine"}).json()["token"]
+            self.headers[install] = {"Authorization": "Bearer " + token}
+        go = {"state": self.ask(client).json()["state"], "results": self.results("a1")}
+        answers = [self.ask(client, install) for install in installs for _ in range(2)]
+        self.assertEqual({(200, None), (429, "daily_cost")}, {(answer.status_code, answer.json().get("code")) for answer in answers})
+        self.assertLessEqual(self.month(), 15_000)
+        # Nobody's question is gone, and a talk that was under way can go on when there is money again.
+        self.assertEqual(0, self.ledger.asked(self.pseudonym(installs[-1]), "2026-12-29"))
+        rest = 15_000 - self.month()
+        self.ledger.hold("another", "2026-12-29", rest, 10**9, 10**9)
+        self.refused(self.post(client, go), 429, "daily_cost")
+        self.refused(self.ask(client, kind="daily"), 429, "daily_cost")
+        self.ledger.release("another", "2026-12-29", 15_000, 0)  # As if the calls on their way had cost far less than was set aside.
+        self.assertEqual(200, self.post(client, go).status_code)
+        self.time = datetime(2026, 12, 30, 0, 0, 1, tzinfo=KST).timestamp()
+        self.assertEqual(200, self.ask(self.open(calls(), engines=[HAIKU], usd=1.0, everyone_usd=0.015)).status_code)
+
+    def test_the_day_of_everyone_is_a_tenth_of_the_month_unless_it_is_set(self):
+        for given, everyone in (({}, 2_000_000), ({"everyone_usd": 5}, 5_000_000)):
+            ledger = Ledger(":memory:")
+            helper = Assistant(ledger=ledger, secret=b"t" * 32, engines=[(HAIKU, "k")], monthly_usd=20, send=Company(None), **given)
+            with mock.patch.object(ledger, "hold", wraps=ledger.hold) as hold:
+                helper.step(assistant.Question(kind="chat", edition=EDITION.key, today="2026-12-29", demo=False, shops=False, say=QUESTION), "a", NOON)
+            self.assertEqual((300_000, 20_000_000, everyone), hold.call_args.args[3:])
+
+    def test_a_spent_month_is_told_before_a_spent_day(self):
+        ledger = Ledger(":memory:")
+        self.assertEqual("", ledger.hold("a", "2026-12-29", 100, 500, 100, 100))
+        self.assertEqual("month", ledger.hold("b", "2026-12-29", 1, 500, 100, 100))
+        self.assertEqual("everyone", ledger.hold("b", "2026-12-29", 1, 500, 1_000, 100))
+        ledger.release("a", "2026-12-29", 100, 40)
+        self.assertEqual("", ledger.hold("b", "2026-12-29", 60, 500, 1_000, 100))
+        self.assertEqual("", ledger.hold("b", "2026-12-30", 100, 500, 1_000, 100))
+
+    def test_one_phone_cannot_send_refused_requests_without_end(self):
+        client = self.open(calls())
+        private = {"say": "me@example.com"}
+        codes = [self.ask(client, **(private if n % 2 else {"say": ""})).json()["code"] for n in range(assistant.A_MINUTE + 30)]
+        self.assertEqual({"private", "invalid"}, set(codes[:assistant.A_MINUTE]))
+        self.assertEqual({"busy"}, set(codes[assistant.A_MINUTE:]))
+        self.refused(self.ask(client), 503, "busy")
+        # Another phone and /v1/route go on, and so does this one a minute later with all of its questions.
+        self.assertEqual(200, self.ask(client, OTHER).status_code)
+        self.assertEqual(200, client.post("/v1/route", json={"question": "넷플 얼마"}, headers=self.headers[INSTALL]).status_code)
+        self.time += 60
+        self.assertEqual(19, self.ask(client).json()["left"])
+        self.assertEqual(2, len(self.company.sent))
+
+    def test_a_request_without_a_session_is_not_even_read(self):
+        client = self.open()
+        self.refused(client.post("/v1/agent", content=b"{", headers={"Content-Type": "application/json"}), 401, "session")
+        self.refused(client.post("/v1/agent", content=b"{", headers={**self.headers[INSTALL], "Content-Type": "application/json"}), 422, "invalid")
+
     def test_a_reply_without_its_usage_keeps_the_most_it_could_cost(self):
         client = self.open({**reply("haiku", says=ANSWER), "usage": {}}, engines=[HAIKU])
         self.assertEqual(200, self.ask(client).status_code)
@@ -663,8 +720,9 @@ class StartTest(unittest.TestCase):
     def test_the_assistant_opens_only_with_all_of_its_conditions(self):
         ready, missing = start.settings(self.env)
         self.assertEqual([], missing)
-        self.assertEqual((["haiku", "luna"], 20), ([model.key for model, _ in ready.agent.engines], ready.agent.monthly_usd))
-        for name, value in (("LEAP_AGENT_MODELS", ""), ("LEAP_AGENT_MODELS", "gemini"), ("LEAP_AGENT_MONTHLY_USD", ""), ("LEAP_AGENT_MONTHLY_USD", "nan"), ("LEAP_STATE_SECRET", ""),
+        self.assertEqual((["haiku", "luna"], 20, None), ([model.key for model, _ in ready.agent.engines], ready.agent.monthly_usd, ready.agent.everyone_usd))
+        self.assertEqual(3, start.settings({**self.env, "LEAP_AGENT_DAILY_USD": "3"})[0].agent.everyone_usd)
+        for name, value in (("LEAP_AGENT_MODELS", ""), ("LEAP_AGENT_MODELS", "gemini"), ("LEAP_AGENT_MONTHLY_USD", ""), ("LEAP_AGENT_MONTHLY_USD", "nan"), ("LEAP_AGENT_DAILY_USD", "0"), ("LEAP_AGENT_DAILY_USD", "2달러"), ("LEAP_STATE_SECRET", ""),
                             ("LEAP_STATE_SECRET", self.env["LEAP_SESSION_SECRET"]), ("LEAP_ZERO_RETENTION", "luna,haiku"), ("ANTHROPIC_API_KEY", "")):
             ready, missing = start.settings({**self.env, name: value})
             self.assertIsNone(ready, name)
@@ -705,7 +763,7 @@ class StartTest(unittest.TestCase):
 
     def test_the_fixed_server_answers_every_kind(self):
         ledger = Ledger(":memory:")
-        helper = Assistant(ledger=ledger, secret=b"t" * 32, engines=[(LUNA, "")], monthly_usd=1, send=start.mock_send)
+        helper = Assistant(ledger=ledger, secret=b"t" * 32, engines=[(LUNA, "")], monthly_usd=1, everyone_usd=1, send=start.mock_send)
         body = {"edition": EDITION.key, "today": "2026-12-29"}
         chat = {**body, "demo": False, "shops": False, "say": QUESTION}
         for first, tool, end in ((assistant.Question(kind="chat", **chat), "overview", None), (assistant.Question(kind="daily", **chat), "overview", "report_today"),

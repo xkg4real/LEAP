@@ -81,12 +81,13 @@ SQLite 파일 하나에 세 가지만 저장합니다. 질문, 답, 도구 결�
 | `LEAP_LEGAL_REVIEW` | 국외 이전 법률 검토와 처리방침 시행을 마친 뒤 `done` |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | 고른 모델의 키. 저장소나 앱에 넣지 않습니다. |
 
-비서는 아래 셋을 모두 비우면 열리지 않고 `/v1/agent`는 404입니다. 하나라도 적으면 나머지까지 갖춰야 시작합니다.
+비서는 아래를 모두 비우면 열리지 않고 `/v1/agent`는 404입니다. 하나라도 적으면 `LEAP_AGENT_DAILY_USD`를 뺀 나머지를 모두 갖춰야 시작합니다.
 
 | 환경 변수 | 뜻 |
 |---|---|
 | `LEAP_AGENT_MODELS` | 비서가 쓸 회사의 순서. 예: `haiku,luna`. 회사마다 기본 모델을 쓰고, OpenAI는 해지 화면에만 꼼꼼한 모델(`sol`)을 씁니다. |
 | `LEAP_AGENT_MONTHLY_USD` | 비서만의 월 비용 상한. `LEAP_MONTHLY_USD`와 따로 셉니다. |
+| `LEAP_AGENT_DAILY_USD` | 비서를 쓰는 모든 사람의 하루 비용 상한. 비우면 월 상한의 10분의 1입니다. |
 | `LEAP_STATE_SECRET` | `state`를 봉인할 32바이트 이상의 무작위 값. `LEAP_SESSION_SECRET`과 달라야 합니다. |
 
-비서가 쓰는 모델도 `LEAP_ZERO_RETENTION`에 있어야 합니다. `luna`를 고르면 `luna`와 `sol`이 모두 필요합니다. 한 사람의 하루 한도(질문 20번, 0.3달러)와 걸음 수는 [assistant.py](assistant.py)의 맨 위에 있습니다.
+비서가 쓰는 모델도 `LEAP_ZERO_RETENTION`에 있어야 합니다. `luna`를 고르면 `luna`와 `sol`이 모두 필요합니다. 한 사람의 하루 한도(질문 20번, 0.3달러), 걸음 수와 1분에 받는 요청 수는 [assistant.py](assistant.py)의 맨 위에 있습니다.

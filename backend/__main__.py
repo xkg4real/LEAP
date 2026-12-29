@@ -31,6 +31,7 @@ from .sessions import Refused, Sessions, digest
 class AgentSettings:
     secret: bytes
     monthly_usd: float
+    everyone_usd: float | None
     engines: list[tuple[vendors.Model, str]]
 
 
@@ -60,7 +61,7 @@ def names(env, name: str) -> list[str]:
 
 def agent_settings(env, approved: set[str], missing: list[str]) -> AgentSettings | None:
     """The assistant stays closed when none of its settings is there. One of them means that it should open, so the rest must follow."""
-    if not any(env.get(name) for name in ("LEAP_AGENT_MODELS", "LEAP_AGENT_MONTHLY_USD", "LEAP_STATE_SECRET")):
+    if not any(env.get(name) for name in ("LEAP_AGENT_MODELS", "LEAP_AGENT_MONTHLY_USD", "LEAP_AGENT_DAILY_USD", "LEAP_STATE_SECRET")):
         return None
     secret = env.get("LEAP_STATE_SECRET", "").encode()
     if len(secret) < 32 or secret == env.get("LEAP_SESSION_SECRET", "").encode():
@@ -68,6 +69,10 @@ def agent_settings(env, approved: set[str], missing: list[str]) -> AgentSettings
     monthly = usd(env, "LEAP_AGENT_MONTHLY_USD")
     if not monthly:
         missing.append("LEAP_AGENT_MONTHLY_USD: 비서의 월 비용 상한 (0보다 크고 1000 이하)")
+    # Empty means a tenth of the month. A mistyped value must not quietly mean the same.
+    everyone = usd(env, "LEAP_AGENT_DAILY_USD") if env.get("LEAP_AGENT_DAILY_USD") else None
+    if everyone == 0:
+        missing.append("LEAP_AGENT_DAILY_USD: 모두의 하루 비용 상한 (0보다 크고 1000 이하). 비우면 월 상한의 10분의 1")
     engines = []
     wanted = names(env, "LEAP_AGENT_MODELS")
     if not wanted:
@@ -85,7 +90,7 @@ def agent_settings(env, approved: set[str], missing: list[str]) -> AgentSettings
         if not key or vendors.key_problem(model, key):
             missing.append(f"{model.env}: {model.name} API 키")
         engines.append((model, key))
-    return AgentSettings(secret, monthly, engines)
+    return AgentSettings(secret, monthly, everyone, engines)
 
 
 def settings(env) -> tuple[Settings | None, list[str]]:
@@ -212,7 +217,7 @@ def try_agent(name: str, read=input, secret=getpass.getpass, send=vendors.https)
     ledger, cap = Ledger(":memory:"), 0.05
     # The examples have a date of their own, and the server only takes the date of its clock.
     noon, started = datetime.fromisoformat(samples["today"]).replace(hour=12, tzinfo=KST).timestamp(), time.monotonic()
-    helper = Assistant(ledger=ledger, secret=os.urandom(32), engines=[(model, key)], monthly_usd=cap, daily_usd=cap, send=send)
+    helper = Assistant(ledger=ledger, secret=os.urandom(32), engines=[(model, key)], monthly_usd=cap, daily_usd=cap, everyone_usd=cap, send=send)
     client, headers = local(create_app(sessions=Sessions(os.urandom(32)), ledger=ledger, monthly_usd=cap, engines=[], verify=mock_verify,
                                        now=lambda: noon + time.monotonic() - started, helper=helper))
     show(f"{vendors.AGENTS[name][0].name}에 문장과 앱의 예시 내역을 보냅니다. 개인정보는 적지 마세요. 이번 실행의 비용 상한은 ${cap}이고, 빈 줄을 넣으면 끝납니다.")
@@ -266,7 +271,7 @@ def main(argv=None) -> int:
             parser.error("--mock은 이 컴퓨터에서만 쓸 수 있습니다.")
         ledger, engines = Ledger(":memory:"), [(vendors.MODELS["luna"], "")]
         app = create_app(sessions=Sessions(os.urandom(32)), ledger=ledger, monthly_usd=1, engines=engines, verify=mock_verify, ask=mock_ask,
-                         helper=Assistant(ledger=ledger, secret=os.urandom(32), engines=engines, monthly_usd=1, send=mock_send))
+                         helper=Assistant(ledger=ledger, secret=os.urandom(32), engines=engines, monthly_usd=1, everyone_usd=1, send=mock_send))
     else:
         ready, missing = settings(os.environ)
         if ready is None:
@@ -279,7 +284,8 @@ def main(argv=None) -> int:
             print("GOOGLE_APPLICATION_CREDENTIALS의 서비스 계정 파일을 읽지 못했습니다.", file=sys.stderr)
             return 2
         ledger = Ledger(ready.database)
-        helper = ready.agent and Assistant(ledger=ledger, secret=ready.agent.secret, engines=ready.agent.engines, monthly_usd=ready.agent.monthly_usd)
+        helper = ready.agent and Assistant(ledger=ledger, secret=ready.agent.secret, engines=ready.agent.engines, monthly_usd=ready.agent.monthly_usd,
+                                             everyone_usd=ready.agent.everyone_usd)
         app = create_app(sessions=Sessions(ready.secret), ledger=ledger, monthly_usd=ready.monthly_usd, engines=ready.engines,
                          verify=PlayIntegrity(ready.package, ready.certificate, access), helper=helper)
     import uvicorn

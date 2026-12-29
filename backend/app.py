@@ -70,6 +70,14 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
         talking = helper is not None and request.url.path == "/v1/agent"
         if length.isdecimal() and int(length) > (assistant.MAX_BODY if talking else MAX_BODY):
             return problem(413, "too_long" if talking else "invalid")
+        if talking and request.method == "POST":
+            # Before the body is read. Up to 256 KB have to be parsed even when they are refused afterwards.
+            install = who(request)
+            if install is None:
+                return problem(401, "session")
+            if not helper.welcome(install, now()):
+                return problem(503, "busy")
+            request.state.install = install
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -134,10 +142,7 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
     if helper is not None:
         @app.post("/v1/agent")
         def step(body: assistant.Question | assistant.Cancel | assistant.Next, request: Request) -> Response:
-            install = who(request)
-            if install is None:
-                return problem(401, "session")
-            status, reply = helper.step(body, install, now())
+            status, reply = helper.step(body, request.state.install, now())
             return JSONResponse(reply, status)
 
     return app

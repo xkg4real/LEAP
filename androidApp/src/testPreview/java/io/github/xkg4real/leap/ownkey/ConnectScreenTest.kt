@@ -57,6 +57,8 @@ internal fun ComposeTestRule.connect(key: String, model: String = "GPT-6 Luna") 
 }
 internal fun ComposeTestRule.ask(question: String) {
     onNodeWithTag("assistant-input").performTextInput(question)
+    // 앞의 답이 오기 전에는 보내기가 꺼져 있다. 사람처럼 켜진 뒤에 누른다.
+    waitUntil(6_000) { onAllNodes(hasContentDescription("보내기") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
     onNodeWithContentDescription("보내기").performClick()
     waitUntil(6_000) { onAllNodesWithContentDescription("답을 준비하고 있어요").fetchSemanticsNodes().isEmpty() }
     waitForIdle()

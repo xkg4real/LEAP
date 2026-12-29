@@ -84,13 +84,13 @@ class OwnRecordsTest {
         rule.await("“$UNCLEAR”")
         assertEquals("보내기를 누르기 전에는 나가지 않는다", 1, vendor.sent.size)
         rule.tap("이 문장 보내기")
-        rule.waitUntil(6_000) { vendor.sent.size == 2 }
+        rule.waitUntil(6_000) { vendor.sent.size == 2 && vendor.sent.last().closed }
         assertOnlyTheSentence(vendor.sent.last(), "body", UNCLEAR)
 
         rule.offer("한빛피트니스 이번에 95000원으로 올랐네 매달 21일")
         assertEquals(2, vendor.sent.size)
         rule.tap("이 문장 보내기")
-        rule.waitUntil(6_000) { vendor.sent.size == 3 }
+        rule.waitUntil(6_000) { vendor.sent.size == 3 && vendor.sent.last().closed }
         assertOnlyTheSentence(vendor.sent.last(), "record_body", "[항목1] 이번에 [금액1]으로 올랐네 매달 [날짜1]")
         // 전송 기록도 나간 문장과 같다.
         assertEquals(vendor.sent.drop(1).map { it.question }, app.sent.read(System.currentTimeMillis()).map { it.text })

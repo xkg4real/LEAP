@@ -87,6 +87,23 @@ final class FlowTests: XCTestCase {
         tap("바꾸기")
     }
 
+    /// 이름이 같은 단추가 여럿이면 가장 나중 것, 곧 맨 앞에 뜬 화면이나 마지막 답의 단추를 누른다.
+    private func tapLast(_ button: String, file: StaticString = #filePath, line: UInt = #line) {
+        let matches = app.buttons.matching(identifier: button)
+        XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 8), "‘\(button)’ 단추가 없어요", file: file, line: line)
+        guard let last = matches.allElementsBoundByIndex.last(where: \.isHittable) else {
+            shot("flow-stuck")
+            return XCTFail("‘\(button)’ 단추를 누를 수 없어요", file: file, line: line)
+        }
+        last.tap()
+    }
+
+    /// 날짜를 고르는 달력에서 오늘을 읽는 말. "2026년 12월 29일, 오늘"이다.
+    private var today: String {
+        let day = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: .now)
+        return "\(day.year!)년 \(day.month!)월 \(day.day!)일, 오늘"
+    }
+
     /// 왼쪽 끝에서 밀어 앞 화면으로 돌아간다. 뒤로 단추의 이름은 앞 화면과 iOS 판에 따라 다르다.
     private func goBack() {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
@@ -110,160 +127,61 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    /// 정기지출을 하나씩 답해 저장하고, 고치다 버리고, 지운다.
     func testAddingAndDeletingAnExpense() {
         launch("-empty")
         tap("정기지출 추가")
-        let search = app.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 8))
-        search.tap()
-        search.typeText("넷플")
+        asks("무엇을 내고 있나요?")
+        type("넷플", into: "service-search")
         tap("넷플릭스")
-        let save = app.buttons["지출 저장"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 8))
-        XCTAssertFalse(save.isEnabled)
-
-        type("17000", into: "월 금액, 원")
-        shot("flow-typing-amount")
-        tap("완료")
-        type("32", into: "결제일, 일")
-        XCTAssertFalse(save.isEnabled)
-        tap("완료")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
-        expect("1일부터 31일 사이의 날짜")
-        shot("flow-day-problem")
-        // 가운데를 누르면 커서가 숫자 앞으로 가므로 오른쪽 끝을 누른다.
-        let day = app.textFields["결제일, 일"].firstMatch
-        day.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
-        day.typeText(XCUIKeyboardKey.delete.rawValue + "1")
+        asks("얼마를 내나요?")
+        XCTAssertFalse(app.buttons["다음"].firstMatch.isEnabled)
+        answer("17000", into: "expenseAmount")
+        asks("얼마나 자주 내나요?")
+        shot("flow-ask-cycle")
+        // 앞 질문으로 가도 답은 남아 있다.
+        tap("뒤로")
+        asks("얼마를 내나요?")
+        tap("다음")
+        tap("매월")
+        asks("매월 며칠에 나가나요?")
+        tap("31일")
+        asks("더 챙길 게 있나요?")
+        tap("건너뛰기")
+        asks("이대로 저장할까요?")
         expect("해당 날짜가 없는 달에는")
-        save.tap()
-        expect("17,000원")
+        shot("flow-review")
+        tap("지출 저장")
+        expect("넷플릭스 지출을 저장했어요.")
+        shot("flow-saved")
+
+        // 다른 달의 날을 고르고 추가하면 그날이 결제일로 채워진다. 채운 것은 버릴지 묻지 않는다.
+        tap("다음 달 보기")
+        tap("calendar-add")
+        asks("무엇을 내고 있나요?")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '결제일'")).firstMatch.exists)
+        tap("취소")
 
         // 고친 내용은 확인한 뒤에만 버린다.
         select("공간")
         tap(row: "정기지출")
         tap(rowStarting: "이번 달 정기지출")
         tap(row: "넷플릭스")
-        type("0", into: "월 금액, 원")
+        asks("무엇을 고칠까요?")
+        fix("금액", "expenseAmount", "9900")
         tap("취소")
         tap("버리기")
         expect("17,000원")
 
         tap(row: "넷플릭스")
-        // 가려져 있어도 누를 수 있다고 나와, 뒤가 아니라 앞의 저장 단추가 눌린다.
-        XCTAssertTrue(app.buttons["지출 삭제"].firstMatch.waitForExistence(timeout: 8))
-        app.swipeUp()
+        asks("무엇을 고칠까요?")
         tap("지출 삭제")
-        shot("flow-delete")
         expect("실제 구독이나 자동이체는 유지돼요")
         app.alerts.buttons["삭제"].tap()
+        expect("넷플릭스 지출을 삭제했어요.")
         expect("등록한 정기지출이 없어요")
     }
 
-    func testRecordingACancellationAndAnExtraCharge() {
-        launch("-empty")
-        tap("해지 방법 찾기")
-        tap("넷플릭스")
-        tap("서비스 직접 결제")
-        tap("해지 신청 기록하기")
-        let save = app.buttons["기록 저장"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 8))
-        XCTAssertFalse(save.isEnabled)
-        tap(row: "다음 결제 예정일")
-        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 8))
-        shot("flow-calendar")
-        tap("확인")
-        save.tap()
-
-        // 저장하면 그 기록을 연다. 오늘이 예정일이라 바로 확인할 수 있다.
-        expect("추가로 결제된 내역이 있나요?")
-        tap("결제 내역이 있어요")
-        tap("문구 복사하기")
-        expect("복사했어요")
-        tap("문의가 해결됐어요")
-        expect("문의를 마쳤어요")
-        app.swipeUp()
-        tap("기록 삭제")
-        app.alerts.buttons["삭제"].tap()
-        // 시작한 오늘 화면으로 돌아온다. 구독 화면에는 없는 글로 확인한다.
-        expect("구독 해지 안내")
-    }
-
-    func testAskingAQuestion() {
-        launch("-sample", "-screen", "assistant")
-        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "묻거나")).firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 8))
-        field.tap()
-        field.typeText("넷플릭스 해지 방법 알려줘")
-        shot("flow-typing")
-        tap("보내기")
-        // 예시의 해지 기록에 결제처가 있어 다시 고르지 않고 그 순서를 연다.
-        tap("해지 방법 보기")
-        expect("해지 신청 기록하기")
-        tap("닫기")
-        tap("대화 지우기")
-        expect("묻거나, 말로 기록하세요")
-    }
-
-    /// 결제처를 모르면 고르게 하고, 대화에서 말했으면 그 순서를 바로 연다. 거기서 해지 기록으로 이어진다.
-    func testOpeningTheGuideOfAChannel() {
-        launch("-empty", "-screen", "assistant")
-        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "묻거나")).firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 8))
-        field.tap()
-        field.typeText("챗GPT 해지하고 싶어")
-        tap("보내기")
-        tap("해지 방법 보기")
-        expect("어디에서 결제했나요?")
-        tap("닫기")
-        tap("App Store에서 결제했어")
-        // 앞의 답에도 같은 단추가 남아 있어 새 답의 것을 누른다.
-        let latest = app.buttons.matching(identifier: "해지 방법 보기").element(boundBy: 1)
-        XCTAssertTrue(latest.waitForExistence(timeout: 8))
-        latest.tap()
-        expect("해지 신청 기록하기")
-        shot("flow-guide")
-    }
-
-    /// 말한 내용은 확인을 눌러야 저장하고, 같은 자리에서 되돌린다.
-    func testRecordingByChat() {
-        launch("-empty", "-screen", "assistant")
-        tap("넷플릭스 17,000원 매달 5일")
-        tap("보내기")
-        expect("이렇게 기록할까요?")
-        shot("flow-record")
-        tap("기록하기")
-        tap("되돌리기")
-        expect("되돌렸어요")
-        // 다른 탭을 다녀와도 대화는 남는다.
-        select("오늘")
-        select("LEAP AI")
-        expect("되돌렸어요")
-    }
-
-    func testMakingAGoalAndACheck() {
-        launch("-empty", "-screen", "goals")
-        tap("첫 목표 설정")
-        let save = app.buttons["목표 저장"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 8))
-        XCTAssertFalse(save.isEnabled)
-        type("가족 여행", into: "목표 이름")
-        type("1000000", into: "목표 금액, 원")
-        save.tap()
-        expect("목표를 만들었어요")
-        // 방금 만든 목표를 되돌리면 처음 모습으로 돌아간다.
-        tap("되돌리기")
-        expect("어떤 목표를 세워 볼까요?")
-
-        tap(row: "점검 일정")
-        tap("점검 추가")
-        type("명세서 확인", into: "점검 이름")
-        tap("점검 저장")
-        expect("명세서 확인")
-        shot("flow-task")
-    }
-
-    /// 예시를 둘러보고 돌아와도 내 기록은 그대로다.
     func testAnAssetSurvivesAHurriedDoubleTap() {
         launch("-empty", "-screen", "add-asset")
         asks("무엇을 적을까요?")
@@ -313,6 +231,172 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["무엇을 고칠까요?"].waitForNonExistence(timeout: 8))
     }
 
+    func testRecordingACancellationAndAnExtraCharge() {
+        launch("-empty")
+        tap("해지 방법 찾기")
+        tap("넷플릭스")
+        tap("서비스 직접 결제")
+        tap("해지 신청 기록하기")
+        asks("언제 해지를 신청했나요?")
+        // 오늘이 이미 골라져 있다.
+        tap("다음")
+        asks("다음 결제 예정일이 언제인가요?")
+        shot("flow-calendar")
+        // 날짜를 누르면 바로 넘어간다.
+        tap(today)
+        asks("결제일에 알려드릴까요?")
+        tap("건너뛰기")
+        asks("이대로 저장할까요?")
+        tap("기록 저장")
+
+        // 저장하면 그 기록을 연다. 오늘이 예정일이라 바로 확인할 수 있다.
+        expect("추가로 결제된 내역이 있나요?")
+        tap("결제 내역이 있어요")
+        tap("문구 복사하기")
+        expect("복사했어요")
+        tap("문의가 해결됐어요")
+        expect("문의를 마쳤어요")
+        app.swipeUp()
+        tap("기록 삭제")
+        app.alerts.buttons["삭제"].tap()
+        // 시작한 오늘 화면으로 돌아온다. 구독 화면에는 없는 글로 확인한다.
+        expect("구독 해지 안내")
+    }
+
+    func testAskingAQuestion() {
+        launch("-sample", "-screen", "assistant")
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "묻거나")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText("넷플릭스 해지 방법 알려줘")
+        shot("flow-typing")
+        tap("보내기")
+        // 예시의 해지 기록에 결제처가 있어 다시 고르지 않고 그 순서를 연다.
+        tap("해지 방법 보기")
+        expect("해지 신청 기록하기")
+        tap("닫기")
+        tap("대화 지우기")
+        expect("묻거나, 말로 기록하세요")
+    }
+
+    /// 결제처를 모르면 고르게 하고, 대화에서 말했으면 그 순서를 바로 연다. 거기서 해지 기록으로 이어진다.
+    func testOpeningTheGuideOfAChannel() {
+        launch("-empty", "-screen", "assistant")
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "묻거나")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText("챗GPT 해지하고 싶어")
+        tap("보내기")
+        tap("해지 방법 보기")
+        expect("어디에서 결제했나요?")
+        tap("닫기")
+        // 고른 말은 보낸 말이 되고, 고를 말은 사라진다.
+        tap("App Store에서 결제했어")
+        XCTAssertTrue(app.buttons["App Store에서 결제했어"].firstMatch.waitForNonExistence(timeout: 8))
+        // 앞의 답에도 같은 단추가 남아 있어 새 답의 것을 누른다.
+        tapLast("해지 방법 보기")
+        expect("해지 신청 기록하기")
+        shot("flow-guide")
+    }
+
+    /// 말한 내용은 확인을 눌러야 저장하고, 같은 자리에서 되돌린다.
+    func testRecordingByChat() {
+        launch("-empty", "-screen", "assistant")
+        tap("넷플릭스 17,000원 매달 5일")
+        tap("보내기")
+        expect("이렇게 기록할까요?")
+        shot("flow-record")
+        tap("기록하기")
+        tap("되돌리기")
+        // 카드는 그 자리에 남고, 무엇을 했는지는 새 말풍선으로 답한다.
+        expect("되돌렸어요")
+        expect("넷플릭스 기록을 뺐어요.")
+        XCTAssertFalse(app.buttons["되돌리기"].exists)
+        // 다른 탭을 다녀와도 대화는 남는다.
+        select("오늘")
+        select("LEAP AI")
+        expect("되돌렸어요")
+
+        // 말한 내용을 화면에서 고쳐 저장해도 그 카드가 남는다.
+        let field = app.descendants(matching: .any).matching(identifier: "assistant-input").firstMatch
+        type("넷플릭스 17,000원 매달 5일", into: field, "질문 입력란")
+        tap("보내기")
+        tapLast("화면에서 고치기")
+        asks("이대로 저장할까요?")
+        fix("금액", "expenseAmount", "9900")
+        tap("지출 저장")
+        expect("화면에서 기록했어요")
+        expect("9,900원")
+        shot("flow-chat-entered")
+        tapLast("되돌리기")
+        XCTAssertTrue(app.buttons["되돌리기"].firstMatch.waitForNonExistence(timeout: 8))
+    }
+
+    func testMakingAGoalAndACheck() {
+        launch("-empty", "-screen", "goals")
+        tap("첫 목표 설정")
+        asks("어떤 목표를 세울까요?")
+        tap(rowStarting: "통합 저축")
+        asks("얼마를 모을까요?")
+        answer("1000000", into: "goalAmount")
+        asks("언제까지 모을까요?")
+        // 남은 달이 미리 적혀 있다. 이을 일정이 없으면 일정은 묻지 않는다.
+        tap("다음")
+        asks("목표에 이름을 붙여 주세요")
+        answer("가족 여행", into: "goalTitle")
+        tap("목표 저장")
+        expect("목표를 만들었어요")
+        // 방금 만든 목표를 되돌리면 처음 모습으로 돌아간다.
+        tap("되돌리기")
+        expect("어떤 목표를 세워 볼까요?")
+
+        tap(row: "점검 일정")
+        tap("점검 추가")
+        asks("무엇을 점검할까요?")
+        answer("명세서 확인", into: "taskTitle")
+        asks("언제 확인할까요?")
+        // 정해 둔 날이 골라져 있다.
+        tap("다음")
+        asks("매월 반복할까요?")
+        tap("한 번만")
+        asks("점검일에 알려드릴까요?")
+        tap("건너뛰기")
+        tap("점검 저장")
+        expect("명세서 확인")
+        shot("flow-task")
+    }
+
+    /// 결제 달력에서 날을 고르고 달을 넘긴다. 나머지 카드는 정해진 차례로 아래에 온다.
+    func testTheCalendarOfAnExample() {
+        launch("-empty", "-example", "TRIP")
+        expect("이번 달 정기지출")
+        XCTAssertFalse(app.buttons["이전 달 보기"].firstMatch.isEnabled)
+        let days = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '12월 ' AND label CONTAINS '일, '")).allElementsBoundByIndex
+        XCTAssertEqual(days.count, 31)
+        for day in days { XCTAssertTrue(day.frame.width >= 44 && day.frame.height >= 54, "\(day.label) \(day.frame.size)") }
+
+        let titles = ["이번 달 정기지출", "오늘은 나갈 돈이 없어요", "LEAP의 제안", "월급과 정기이체", "앞으로 나갈 돈"]
+        let tops = titles.map { title in
+            expect(title)
+            return element(title).frame.minY
+        }
+        XCTAssertEqual(tops, tops.sorted(), "\(titles) \(tops)")
+
+        tap("12월 10일, 들어올 돈 1건, 3,000,000원")
+        expect("12월 10일 일정이 1건 있었어요")
+        // 화살표로도, 옆으로 밀어도 달을 넘긴다.
+        tap("다음 달 보기")
+        expect("2027년 1월")
+        shot("flow-next-month")
+        element("1월 정기지출").swipeRight()
+        expect("이번 달 정기지출")
+        tap("다음 달 보기")
+        tap("오늘로 돌아가기")
+        XCTAssertTrue(app.buttons["오늘로 돌아가기"].waitForNonExistence(timeout: 8))
+        expect("이번 달 정기지출")
+    }
+
+    /// 예시를 둘러보고 돌아와도 내 기록은 그대로다.
     func testVisitingAnExample() {
         launch("-empty", "-screen", "scenarios")
         tap("선택한 상황 체험하기")
@@ -327,13 +411,19 @@ final class FlowTests: XCTestCase {
     func testBackingUpAndErasing() {
         launch("-sample", "-screen", "data")
         tap(row: "백업 파일 만들기")
-        let save = app.buttons["저장할 위치 고르기"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 8))
-        type("synthetic pass", into: app.secureTextFields["비밀번호 (8자 이상)"].firstMatch, "비밀번호")
-        XCTAssertFalse(save.isEnabled)
-        type("synthetic pass", into: app.secureTextFields["비밀번호 확인"].firstMatch, "비밀번호 확인")
-        XCTAssertTrue(save.isEnabled)
+        asks("파일을 열 비밀번호를 정해 주세요")
+        type("synthetic pass", into: app.secureTextFields["backupPassword"].firstMatch, "비밀번호")
+        tap("다음")
+        asks("한 번 더 적어 주세요")
+        type("synthetic pasz", into: app.secureTextFields["backupAgain"].firstMatch, "비밀번호 한 번 더")
+        XCTAssertFalse(app.buttons["다음"].firstMatch.isEnabled)
+        expect("앞에 적은 비밀번호와 달라요.")
+        app.typeText(XCUIKeyboardKey.delete.rawValue + "s")
+        tap("다음")
+        asks("이대로 백업할까요?")
+        XCTAssertTrue(app.buttons["저장할 위치 고르기"].firstMatch.isEnabled)
         shot("flow-backup")
+        // 잃을 기록이 없으므로 버릴지 묻지 않는다.
         tap("취소")
 
         tap("모든 기록 지우기")
@@ -359,6 +449,17 @@ final class FlowTests: XCTestCase {
         expect("정기지출 추가")
         // 처음 설치한 상태로 돌아가므로 안내도 처음부터 나온다.
         expect("구독과 고정비를 적어 보세요")
+    }
+
+    /// 가장 큰 글자에서도 답을 다 적고 저장할 수 있다.
+    func testAddingAnExpenseWithTheLargestText() {
+        launch("-empty", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-screen", "ask-amount")
+        type("500000", into: "assetAmount")
+        shot("flow-largest-amount")
+        for _ in 0..<4 where !app.buttons["자산 저장"].firstMatch.exists { tap(app.buttons["건너뛰기"].exists ? "건너뛰기" : "다음") }
+        shot("flow-largest-review")
+        tap("자산 저장")
+        expect("자산에 적었어요.")
     }
 
     // MARK: 처음 안내
@@ -482,11 +583,10 @@ final class FlowTests: XCTestCase {
         shot("flow-paste-back")
         XCTAssertTrue(write.waitForExistence(timeout: 8) && write.isEnabled)
         tap("이 내용으로 적기")
-        let save = app.buttons["지출 저장"].firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 8))
-        XCTAssertTrue(save.isEnabled)
-        save.tap()
+        asks("이대로 저장할까요?")
+        tap("지출 저장")
         // 저장하면 시작한 오늘 화면으로 돌아온다.
+        expect("넷플릭스 지출을 저장했어요.")
         expect("이번 달 정기지출")
         expect("적은 내용을 여기에서 확인해요")
         shot("flow-paste-saved")
@@ -503,6 +603,7 @@ final class FlowTests: XCTestCase {
         tap(row: "해지 방법 보기")
         tap("기록으로 돌아가기")
         tap("날짜 및 알림 수정")
+        asks("무엇을 고칠까요?")
         tap("수정 저장")
         expect("확인 일정을 수정했어요")
         goBack()
@@ -534,14 +635,14 @@ final class FlowTests: XCTestCase {
 
     /// 긴 화면을 끝까지 밀면 마지막 단추가 떠 있는 탭 막대 위로 올라와야 한다.
     func testLongScreensEndAboveTheTabBar() {
-        for (screen, last) in [("today", "해지 방법 찾기"), ("expenses", "정기지출 추가"), ("assets", "CMA 이체 일정 추가")] {
+        for (screen, last) in [("today", "해지 방법 찾기"), ("expenses", "정기지출 추가"), ("assets", "자산 추가")] {
             launch("-sample", "-screen", screen)
-            let button = app.buttons[last].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 8), "\(screen)에 ‘\(last)’ 단추가 없어요")
-            for page in 1...3 {
-                app.swipeUp()
-                shot("flow-\(screen)-\(page)")
-            }
+            let buttons = app.buttons.matching(identifier: last)
+            XCTAssertTrue(buttons.firstMatch.waitForExistence(timeout: 8), "\(screen)에 ‘\(last)’ 단추가 없어요")
+            // 제목 옆에도 같은 이름의 단추가 있을 수 있어 마지막 것을 본다.
+            let button = buttons.element(boundBy: buttons.count - 1)
+            for _ in 1...8 where button.frame.maxY >= app.tabBars.firstMatch.frame.minY { app.swipeUp() }
+            shot("flow-\(screen)-end")
             XCTAssertLessThan(button.frame.maxY, app.tabBars.firstMatch.frame.minY, "\(screen)의 마지막 단추가 가려져요")
         }
     }

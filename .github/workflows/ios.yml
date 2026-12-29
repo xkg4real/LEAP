@@ -150,31 +150,35 @@ jobs:
             xcrun simctl io "$UDID" screenshot "build/ios-screens/$name.png" 2> /dev/null
           }
           shot warm-up; rm build/ios-screens/warm-up.png
-          shot light-empty -empty
+          # 날짜를 고정해 달력의 결제일과 남은 날이 늘 같게 나오게 합니다. 예시는 제 날짜가 있어 넘기지 않습니다.
+          day="-today 2026-12-20"
+          shot light-empty -empty $day
           # 기록이 없는 앱을 처음 열었을 때의 안내. 다섯 탭의 카드를 모두 찍습니다.
-          for screen in today spaces assistant goals more; do shot "first-$screen" -empty -guide -screen "$screen"; done
-          shot first-dark-today -empty -guide -mode DARK
-          shot light-today -sample
-          for screen in calm-today notices spaces space-edit month subscriptions cancellations fixed bank expenses savings assets \
-            custom-space space-form save-plan goals goal goal-review tasks task assistant answer record plan-answer more reminders log data \
-            backup restore privacy policy scenarios licenses review-due review-charged follow-up cancel guide \
-            manual paste paste-result paste-review add-expense edit-expense add-plan edit-plan edit-asset; do
-            shot "light-$screen" -sample -screen "$screen"
+          for screen in today spaces assistant goals more; do shot "first-$screen" -empty -guide $day -screen "$screen"; done
+          shot first-dark-today -empty -guide $day -mode DARK
+          shot light-today -sample $day
+          shot light-salary-today -salary $day
+          for screen in calm-today today-picked today-next notices spaces month subscriptions cancellations fixed bank expenses savings assets \
+            custom-space space-form save-plan goals goal goal-review tasks \
+            assistant answer record chat-waiting chat-choices chat-undone plan-answer \
+            more data backup restore review-due follow-up cancel guide manual paste paste-result paste-review \
+            add-expense add-asset ask-amount ask-day ask-date ask-review edit-expense edit-asset; do
+            shot "light-$screen" -sample $day -screen "$screen"
           done
           # 내 기록 없이 둘러보는 예시.
-          for screen in today notices subscriptions fixed subscription bill perks benefit goals more; do
+          for screen in today notices subscriptions subscription bill; do
             shot "example-$screen" -empty -example NORMAL -screen "$screen"
           done
-          for screen in today spaces assets goals tasks more edit-expense paste-result review-charged answer; do
-            shot "dark-$screen" -sample -mode DARK -screen "$screen"
+          for screen in today spaces assets add-asset ask-amount ask-date edit-expense paste-result review-charged record chat-undone; do
+            shot "dark-$screen" -sample $day -mode DARK -screen "$screen"
           done
-          for screen in today spaces; do shot "gray-$screen" -sample -mode GRAY -screen "$screen"; done
-          shot plain-today -sample -mode LIGHT
+          for screen in today add-asset ask-amount chat-undone; do shot "gray-$screen" -sample $day -mode GRAY -screen "$screen"; done
+          for screen in today ask-amount; do shot "plain-$screen" -sample $day -mode LIGHT -screen "$screen"; done
           xcrun simctl ui "$UDID" content_size accessibility-extra-large
-          shot large-empty -empty
-          for screen in today assistant more; do shot "first-large-$screen" -empty -guide -screen "$screen"; done
-          for screen in today notices spaces month assets goals tasks more manual paste-result edit-expense review-due answer record; do
-            shot "large-$screen" -sample -screen "$screen"
+          shot large-empty -empty $day
+          for screen in today assistant more; do shot "first-large-$screen" -empty -guide $day -screen "$screen"; done
+          for screen in today notices spaces assets manual paste-result ask-amount ask-day ask-date ask-review edit-expense review-due record chat-undone; do
+            shot "large-$screen" -sample $day -screen "$screen"
           done
 
       - name: 화면을 작업 기록에 남기기

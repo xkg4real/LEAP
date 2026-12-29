@@ -32,9 +32,11 @@ internal fun Concept.edit(entry: Entry, saved: (Card, Undo) -> Unit) {
                 service.value = entry.service
                 if (entry.id == null) {
                     name.value = entry.name
-                    label.value = entry.label
                     fixed.value = entry.fixed
                 }
+                entry.rename?.let { name.value = it }
+                entry.refixed?.let { fixed.value = it }
+                if (entry.label.isNotEmpty()) label.value = entry.label
                 entry.amount?.let {
                     included.value = it == 0L
                     currency.value = entry.currency ?: Currency.KRW
@@ -48,7 +50,8 @@ internal fun Concept.edit(entry: Entry, saved: (Card, Undo) -> Unit) {
         }
         is Entry.Plan -> open(Page.BANK_FORM, entry.id?.let { "plan:$it" }.orEmpty()) {
             bank = BankDraft(s.bankPlans.find { it.id == entry.id }, null, entry.kind, handed = true).apply {
-                if (entry.id == null) label.value = entry.label.takeUnless { it == entry.kind.title }.orEmpty()
+                kind.value = entry.kind
+                (entry.rename ?: entry.label.takeIf { entry.id == null })?.let { name -> label.value = name.takeUnless { it == entry.kind.title }.orEmpty() }
                 entry.amount?.let { amount.value = it.toString() }
                 entry.day?.let { day.value = it.toString() }
             }
@@ -64,14 +67,17 @@ internal fun Concept.edit(entry: Entry, saved: (Card, Undo) -> Unit) {
                 }
             }
         }
-        is Entry.Goal -> entry.id?.let { open(Page.GOAL_REVIEW, it) } ?: open(Page.GOAL_FORM) { goal = GoalDraft(null, entry, null, s.currentMonth) }
+        is Entry.Goal -> entry.id?.let { open(Page.GOAL_REVIEW, it) } ?: open(Page.GOAL_FORM) { goal = GoalDraft(null, entry, null, s.currentMonth).apply { kind.value = entry.kind } }
+        is Entry.Task -> open(Page.TASK_FORM, entry.id.orEmpty())
         is Entry.Check -> open(Page.BANK_FORM, "plan:${entry.planId}")
+        is Entry.Finish -> open(Page.TASK_FORM, entry.id)
         is Entry.Stop -> open(Page.FORM, entry.service, entry.channel) { due = entry.due }
         is Entry.Remove -> when (entry.shelf) {
             Shelf.CHARGE -> open(Page.EXPENSE, entry.id)
             Shelf.PLAN -> open(Page.BANK_FORM, "plan:${entry.id}")
             Shelf.ASSET -> s.holdings.find { it.name == entry.id }?.let { open(Page.ASSET_FORM, it.id) }
             Shelf.GOAL -> open(Page.GOAL_REVIEW, entry.id)
+            Shelf.TASK -> open(Page.TASK_FORM, entry.id)
         }
     }
 }

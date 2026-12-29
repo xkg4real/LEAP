@@ -12,8 +12,8 @@ class TalkTest {
     private fun rows(name: String) = TalkRecords.rows("talk-$name")
 
     private fun shelf(entry: Entry) = when (entry) {
-        is Entry.Charge -> "CHARGE"; is Entry.Plan -> "PLAN"; is Entry.Asset -> "ASSET"; is Entry.Goal -> "GOAL"
-        is Entry.Check -> "CHECK"; is Entry.Stop -> "STOP"; is Entry.Remove -> "REMOVE"
+        is Entry.Charge -> "CHARGE"; is Entry.Plan -> "PLAN"; is Entry.Asset -> "ASSET"; is Entry.Goal -> "GOAL"; is Entry.Task -> "TASK"
+        is Entry.Check -> "CHECK"; is Entry.Finish -> "FINISH"; is Entry.Stop -> "STOP"; is Entry.Remove -> "REMOVE"
     }
 
     /** 카드의 종류와 말한 금액, 날짜가 모두 맞는지. 이름은 부르는 말이 여러 가지라 비교하지 않는다. */

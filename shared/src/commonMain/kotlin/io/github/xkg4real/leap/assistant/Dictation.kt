@@ -115,6 +115,17 @@ internal class Dictation(
         if (talk.slot == null) it else it.copy(act = null)
     }
 
+    /** 비서가 만든 확인 카드에 한 "응"이나 "아니". 그 밖의 말이면 null이다. */
+    fun decide(asked: String): ConversationReply? = when (decided(IntentModel.compactQuery(heard(asked.replace(spaces, " "))))) {
+        Act.ACCEPT -> accepted(Topic.Proposed)
+        Act.DECLINE -> declined()
+        else -> null
+    }
+
+    private fun decided(key: String): Act? = if (no.matches(key) && refused.containsMatchIn(key)) Act.DECLINE else Act.ACCEPT.takeIf { yes.matches(key) }
+    private fun accepted(topic: Topic) = ConversationReply(Reply("기록할게요", ""), topic, Act.ACCEPT)
+    private fun declined() = ConversationReply(Reply("기록하지 않았어요", "바뀐 내용은 없어요. 필요할 때 다시 말해 주세요."), null, Act.DECLINE)
+
     private fun answered(asked: String, talk: Topic.Talk): ConversationReply? {
         val raw = asked.replace(spaces, " ")
         // 되묻는 사이에 다른 화면에서 지운 기록일 수 있다.
@@ -122,9 +133,10 @@ internal class Dictation(
             ?: ConversationReply(Reply("그 사이에 기록이 바뀌었어요", "바꾸려던 기록을 찾지 못했어요. 처음부터 다시 말해 주세요."), null)
         val text = heard(raw)
         val key = IntentModel.compactQuery(text)
-        if (no.matches(key) && refused.containsMatchIn(key)) return ConversationReply(Reply("기록하지 않았어요", "바뀐 내용은 없어요. 필요할 때 다시 말해 주세요."), null, Act.DECLINE)
-        if (talk.slot == null && yes.matches(key)) return ConversationReply(Reply("기록할게요", ""), talk, Act.ACCEPT)
-        if (talk.slot == Slot.DAY && yes.matches(key)) talk.drafts.indexOfFirst { missing(it) == Slot.DAY && it.once }.takeIf { it >= 0 }?.let { index ->
+        val act = decided(key)
+        if (act == Act.DECLINE) return declined()
+        if (talk.slot == null && act == Act.ACCEPT) return accepted(talk)
+        if (talk.slot == Slot.DAY && act == Act.ACCEPT) talk.drafts.indexOfFirst { missing(it) == Slot.DAY && it.once }.takeIf { it >= 0 }?.let { index ->
             return present(talk.drafts.toMutableList().also { it[index] = it[index].copy(once = false) }).copy(act = Act.REVISE)
         }
         val at = talk.drafts.indexOfFirst { missing(it) != null }.takeIf { it >= 0 }
@@ -155,6 +167,8 @@ internal class Dictation(
             Shelf.PLAN -> plans.none { it.id == id }
             Shelf.ASSET -> assets.none { it.name == id }
             Shelf.GOAL -> goals.none { it.id == id }
+            // 할 일은 말로 적지 않는다. 비서의 제안에만 있다.
+            Shelf.TASK -> true
         }
     }
 
@@ -868,7 +882,7 @@ internal class Dictation(
             Shelf.PLAN -> draft.copy(day = time.day ?: time.date?.dayOfMonth, date = null, every = null, trial = false).let { if (!known && step != 0) it.copy(amount = null, step = 0) else it.copy(step = step) }
             Shelf.ASSET -> draft.copy(day = null, every = null, trial = false, step = if (known) step else 0,
                 date = time.date ?: time.day?.let { day -> now.withDayOfMonth(minOf(day, now.lengthOfMonth())).let { if (it < now) it.plusMonths(1) else it } })
-            Shelf.GOAL -> draft
+            Shelf.GOAL, Shelf.TASK -> draft
         }
         return when (code.act) {
             "add" -> written
@@ -914,7 +928,7 @@ internal class Dictation(
     private fun optionName(draft: Draft, id: String) = when (draft.shelf) {
         Shelf.CHARGE -> charges.first { it.id == id }.title
         Shelf.PLAN -> plans.first { it.id == id }.let { plan -> if (plans.count { it.label == plan.label } > 1) "${plan.label} ${plan.day}일" else plan.label }
-        Shelf.ASSET -> id
+        Shelf.ASSET, Shelf.TASK -> id
         Shelf.GOAL -> goals.first { it.id == id }.title
     }
 
@@ -977,6 +991,7 @@ internal class Dictation(
         Shelf.PLAN -> AssistantLink.BankPlans
         Shelf.ASSET -> AssistantLink.Assets
         Shelf.GOAL -> AssistantLink.Goals
+        Shelf.TASK -> AssistantLink.CheckSchedule()
     }
 
     private fun ask(draft: Draft, slot: Slot): Triple<String, String, List<String>> {
@@ -1030,6 +1045,7 @@ internal class Dictation(
             Shelf.PLAN -> plans.first { it.id == draft.target }.let { "매월 ${it.day}일 ${won(it.amount)}" }
             Shelf.ASSET -> won(assets.first { it.name == draft.target }.amount)
             Shelf.GOAL -> goals.first { it.id == draft.target }.let { goal -> if (goal.target != null && goal.deadline != null) "${won(goal.target)} · ${until(goal.deadline)}" else "목표" }
+            Shelf.TASK -> "할 일"
         }))
         Deed.CHECK -> plans.first { it.id == draft.target }.takeIf { it.checkedMonth != thisMonth.toString() }?.let {
             Card(Entry.Check(it.id), it.label, listOf("${now.monthValue}월 ${it.day.coerceAtMost(now.lengthOfMonth())}일" to "${won(it.amount)} 확인 완료")) }
@@ -1040,6 +1056,7 @@ internal class Dictation(
             Shelf.PLAN -> planCard(draft)
             Shelf.ASSET -> assetCard(draft)
             Shelf.GOAL -> goalCard(draft)
+            Shelf.TASK -> null
         }
     }
 

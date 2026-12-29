@@ -96,12 +96,23 @@ val Reply.fromLedger get() = cards.isEmpty() && (plan != null || link != null &&
 /** 입력 화면이 있는 기록. 확인 표시와 삭제는 고칠 값이 없다. */
 val Entry.editable get() = this is Entry.Charge || this is Entry.Plan || this is Entry.Asset || this is Entry.Stop
 
-private val List<Card>.removes get() = all { it.entry is Entry.Remove }
+/** 비서가 제안한 지우는 카드의 제목 뒤에 붙인다. 적는 카드와 섞여 있어도 지우는 것을 놓치지 않게 한다. */
+internal const val REMOVED = " 삭제"
 
-/** 확인 카드의 단추에 적는 말. */
-val List<Card>.confirmLabel get() = (if (size > 1) "${size}건 " else "") + if (removes) "지우기" else "기록하기"
+private val List<Card>.removed get() = count { it.entry is Entry.Remove }
+
+/** 확인 카드의 단추에 적는 말. 적는 것과 지우는 것이 섞였으면 둘 다 적는다. */
+val List<Card>.confirmLabel get() = when (removed) {
+    0 -> (if (size > 1) "${size}건 " else "") + "기록하기"
+    size -> (if (size > 1) "${size}건 " else "") + "지우기"
+    else -> "${size - removed}건 기록하고 ${removed}건 삭제하기"
+}
 /** 저장한 뒤 단추가 있던 자리에 적는 말. */
-val List<Card>.savedLabel get() = if (removes) "지웠어요" else "기록했어요"
+val List<Card>.savedLabel get() = when (removed) {
+    0 -> "기록했어요"
+    size -> "지웠어요"
+    else -> "기록하고 삭제했어요"
+}
 
 /** 카드의 단추 대신 말로 확인했을 때의 답. [problem]은 저장하지 못한 까닭이다. */
 fun recordedReply(problem: String?) = if (problem == null) Reply("기록했어요", "잘못 적었으면 ‘되돌려줘’라고 말해 주세요.")
@@ -116,12 +127,13 @@ fun undoneReply(cards: List<Card>, problem: String?): Reply {
 }
 
 private fun Card.restored(): String? = when (entry) {
-    is Entry.Remove -> "$title 기록을 다시 넣었어요."
-    is Entry.Check -> "$title 확인 표시를 뺐어요. 다시 확인 전이에요."
+    is Entry.Remove -> "${title.removeSuffix(REMOVED)} 기록을 다시 넣었어요."
+    is Entry.Check, is Entry.Finish -> "$title 확인 표시를 뺐어요. 다시 확인 전이에요."
     is Entry.Stop -> "$title 해지 기록을 뺐어요."
     is Entry.Charge -> if (entry.id == null) taken else before()
     is Entry.Plan -> if (entry.id == null) taken else before()
     is Entry.Goal -> if (entry.id == null) taken else before()
+    is Entry.Task -> if (entry.id == null) taken else before()
     is Entry.Asset -> if (entry.before == null) taken else before()
 }
 

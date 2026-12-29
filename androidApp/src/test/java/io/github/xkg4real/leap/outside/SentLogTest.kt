@@ -79,6 +79,9 @@ class SentLogTest {
         assertEquals(SentResult.ANSWERED, last.result)
         assertEquals("문장 하나만 보낸 것은 전과 같다", SentSentence(sentence, now, "넷플 저번에 얼마", "OpenAI", SentResult.UNKNOWN), first)
         assertNull(first.along)
+        // 이어서 보낸 요청의 답은 아직 오지 않았다.
+        log.more(question, emptyMap())
+        assertEquals(SentResult.UNKNOWN, log.read(now).last().result)
         // 적을 곳이 없어졌으면 보내지 않게 알린다.
         log.clear()
         assertTrue(runCatching { log.more(question, emptyMap()) }.isFailure)

@@ -33,6 +33,7 @@ import io.github.xkg4real.leap.browse.HandOver
 import io.github.xkg4real.leap.concept.ConceptTheme
 import io.github.xkg4real.leap.concept.DisplayMode
 import io.github.xkg4real.leap.followup.TestKeys
+import io.github.xkg4real.leap.outside.SentResult
 import io.github.xkg4real.leap.outside.SiteRule
 import io.github.xkg4real.leap.ownkey.*
 import kotlinx.coroutines.awaitCancellation
@@ -135,6 +136,7 @@ class BrowserScreenTest {
         rule.runOnUiThread { rule.activity.setContent { ConceptTheme(DisplayMode.GLASS) { Column(Modifier.verticalScroll(rememberScrollState())) { app.ConsentScreen { done++ } } } } }
         rule.waitForIdle()
         val terms = BrowserTerms("Anthropic")
+        assertTrue(terms.sends.first().second.startsWith("해지할 구독의 이름"))
         for ((title, text) in terms.facts) {
             rule.onNodeWithText(title, substring = true).assertExists()
             rule.onNodeWithText(text, substring = true).assertExists()
@@ -361,6 +363,7 @@ class BrowserScreenTest {
         assertEquals("라프텔 해지", row.text)
         assertEquals("OpenAI · GPT-6.2 Sol", row.provider)
         assertEquals("해지 화면 1번 · 요청 2번", row.along)
+        assertEquals("두 번째 답은 아직 오지 않았다", SentResult.UNKNOWN, row.result)
         runBlocking { app.connection.withdraw() }
         until { script.sent[1].isClosed }
         rule.waitForIdle()

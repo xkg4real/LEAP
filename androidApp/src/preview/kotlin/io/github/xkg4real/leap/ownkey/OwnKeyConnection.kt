@@ -179,10 +179,11 @@ internal class OwnKeyConnection(
         val given = next.copy(daily = next.daily && keeps)
         val saved = onDisk { consent.write(given) }.isSuccess
         if (saved) {
+            // 결제한 곳까지 보내기를 끈 뒤에는 켰을 때 살펴본 글도 앞말로 보내지 않는다.
+            if (!given.daily || agreed?.shops == true && !given.shops) onDisk(review::clear)
             agreed = given
             asking = null
             renew()
-            if (!given.daily) onDisk(review::clear)
         } else withdraw()
         saved
     }

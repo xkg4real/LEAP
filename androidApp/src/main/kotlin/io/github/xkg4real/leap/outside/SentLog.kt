@@ -45,14 +45,14 @@ internal class SentLog(context: Context) {
         return id
     }
 
-    /** 이어서 보내는 요청 하나와 거기에 담는 기록. 그사이 목록을 지웠으면 적을 곳이 없으므로 예외를 던진다. */
+    /** 이어서 보내는 요청 하나와 거기에 담는 기록. 이 요청의 답은 아직 오지 않았다. 그사이 목록을 지웠으면 적을 곳이 없으므로 예외를 던진다. */
     @Synchronized
     fun more(id: Long, kinds: Map<String, Int>) {
         val entries = load()
         check(entries.any { it.id == id })
         save(entries.map { entry ->
             if (entry.id != id) entry
-            else entry.copy(requests = entry.requests + 1, kinds = (entry.kinds.keys + kinds.keys).associateWith { (entry.kinds[it] ?: 0) + (kinds[it] ?: 0) })
+            else entry.copy(result = SentResult.UNKNOWN, requests = entry.requests + 1, kinds = (entry.kinds.keys + kinds.keys).associateWith { (entry.kinds[it] ?: 0) + (kinds[it] ?: 0) })
         })
     }
 

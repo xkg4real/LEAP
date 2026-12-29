@@ -97,9 +97,11 @@ internal fun ConsentScreen(c: Concept) {
             if (shops) " 목록에 없는 결제처의 가맹점명도 저장해요. 병원처럼 생활을 짐작하게 하는 이름이 들어갈 수 있어요." else "")
     if (bank) Fact("입출금 알림 · ${next.bankApps.mapNotNull(bankSources::get).joinToString(", ")}",
         "입출금 종류와 방향, 금액, 시각과 알림을 보낸 앱을 저장해요.")
-    val secretary = ownKey?.secretary
-    Fact(if (secretary == null) "휴대폰 밖으로 보내지 않아요" else "비서가 켜져 있어 ${secretary.company}에도 보내요",
+    val own = ownKey
+    val secretary = own?.secretary
+    Fact(if (secretary != null) "비서가 켜져 있어 ${secretary.company}에도 보내요" else if (own != null) "지금은 휴대폰 밖으로 보내지 않아요" else "휴대폰 밖으로 보내지 않아요",
         (if (secretary != null) "비서가 기록을 찾아볼 때 ${secretary.share.fromNotices}"
+        else if (own != null) "비서에 동의하고 AI 키를 넣으면 알림에서 읽은 것도 동의한 만큼 외부 AI에 보내요. 전에 한 동의가 남아 있으면 키만 다시 넣어도 보내요."
         else if (context.applicationContext is OutsideAi) "알림에서 읽은 정보는 외부 AI에도 보내지 않아요."
         else "이 앱에는 인터넷 권한이 없어요.") + " 알림 원문, 카드번호와 계좌번호는 저장하지 않아요. 읽은 정보는 암호화해 최대 90일, 500건까지 보관해요.")
     Fact("동의하지 않아도 괜찮아요",

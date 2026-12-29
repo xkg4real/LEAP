@@ -19,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import io.github.xkg4real.leap.browse.BrowseEnd
 import io.github.xkg4real.leap.concept.*
 import io.github.xkg4real.leap.followup.Reminders
 import kotlinx.coroutines.delay
@@ -77,6 +78,7 @@ class MainActivity : ComponentActivity() {
                         Box(if (browsing == null) Modifier else Modifier.clearAndSetSemantics {}) { GlassApp(model, navigation) }
                         if (browsing != null) cancelBrowser?.BrowserScreen(browsing.first, browsing.second) { end ->
                             navigation.browsed = browsing.first to end
+                            navigation.until = (end as? BrowseEnd.Cancelled)?.until?.let { browsing.first to it.toEpochDay() }
                             navigation.browsing = null
                         }
                         if (launch != null) LaunchScene(launch)

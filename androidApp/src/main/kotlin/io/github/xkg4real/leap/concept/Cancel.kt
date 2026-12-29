@@ -28,7 +28,11 @@ internal fun Concept.cancelHost(): CancelHost {
     val pilot = cancelPilot
     val browser = cancelBrowser
     val helped = ownKey?.secretary != null
-    return CancelHost(open = context::openCancel, ask = { offer, saved -> open(Page.FORM, checkNotNull(offer.serviceId), offer.channel) { chat = saved } },
+    return CancelHost(open = context::openCancel, ask = { offer, saved -> open(Page.FORM, checkNotNull(offer.serviceId), offer.channel) {
+            chat = saved
+            // 비서가 화면에서 읽은 끝나는 날을 미리 골라 둔다. 사용자가 보고 고칠 수 있다.
+            due = nav.until?.takeIf { it.first == offer }?.second?.takeIf { it > state.today }
+        } },
         record = vm::record, hands = { offer ->
             browser?.takeIf { helped || nav.browses(offer) }?.hands(nav, offer) { open(Page.BROWSER_CONSENT) } ?: pilot?.hands(offer) { open(Page.CANCEL_CONSENT) }
         }, caution = { offer ->

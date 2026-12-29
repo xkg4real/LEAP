@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.provider.Settings
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
@@ -190,9 +195,35 @@ class ToastTest {
         saveMobile()
         repeat(30) { frame() }
         val resting = box(toast)
-        toast.performTouchInput { down(center); moveBy(Offset(0f, 30f)); up() }
+        fun lower() = box(toast).top - resting.top
+        /** 손가락이 움직인 것으로 치는 거리를 넘겨서 [y]만큼 더 민다. */
+        fun drag(y: Float) = rule.onRoot().performTouchInput { down(resting.center); moveBy(Offset(0f, viewConfiguration.touchSlop + y)) }
+        /** 튕기지 않고 잠깐 멈췄다가 뗀다. */
+        fun lift() = rule.onRoot().performTouchInput { advanceEventTime(200); up() }
+        drag(24f)
+        frame()
+        assertEquals("손가락을 따라 내려온다", 24f, lower(), 1f)
+        lift()
         rule.mainClock.advanceTimeBy(600)
         assertEquals("조금 밀면 제자리로 돌아온다", resting, box(toast))
+
+        // 돌아가는 중에 다시 잡으면 손가락과 다투지 않는다.
+        drag(36f)
+        lift()
+        repeat(4) { frame() }
+        assertTrue("돌아가는 중 ${lower()}", lower() in 1f..30f)
+        drag(2f)
+        frame()
+        val caught = lower()
+        repeat(4) { step ->
+            rule.onRoot().performTouchInput { moveBy(Offset(0f, 2f)) }
+            frame()
+            assertEquals(caught + 2 * (step + 1), lower(), .5f)
+        }
+        lift()
+        rule.mainClock.advanceTimeBy(600)
+        assertEquals(resting, box(toast))
+
         toast.performTouchInput { swipeDown(startY = centerY, endY = centerY + 160f) }
         rule.mainClock.advanceTimeBy(600)
         toast.assertDoesNotExist()
@@ -203,6 +234,32 @@ class ToastTest {
         rule.mainClock.advanceTimeBy(3_800)
         toast.assertExists()
         rule.mainClock.advanceTimeBy(800)
+        toast.assertDoesNotExist()
+    }
+
+    /** 화면 읽기나 스위치로 쓰는 사람에게는 휴대폰이 정한 만큼 오래 보인다. */
+    @Test fun itStaysAsLongAsThePhoneAsks() {
+        val asked = mutableListOf<Pair<Long, Boolean>>()
+        val slow = object : AccessibilityManager {
+            override fun calculateRecommendedTimeoutMillis(originalTimeoutMillis: Long, containsIcons: Boolean, containsText: Boolean, containsControls: Boolean): Long {
+                asked += originalTimeoutMillis to containsControls
+                return 12_000
+            }
+        }
+        val host = SnackbarHostState()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                ConceptTheme(DisplayMode.GLASS) { CompositionLocalProvider(LocalAccessibilityManager provides slow) { Toast(host) } }
+                LaunchedEffect(Unit) { host.showSnackbar(Told("지출을 저장했어요.", undo = {}, done = true)) }
+            }
+        }
+        rule.mainClock.advanceTimeBy(11_500)
+        rule.waitForIdle()
+        toast.assertExists()
+        assertEquals(listOf(4_000L to true), asked)
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.waitForIdle()
         toast.assertDoesNotExist()
     }
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -18,6 +19,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -315,24 +317,27 @@ internal fun <T> PillTabs(options: List<Pair<T, String>>, selected: T, select: (
     val track = if (LocalGlass.current) Modifier.glassSurface(shape) else Modifier.background(line, shape)
     val selection = if (LocalGlass.current) Modifier.glassSelection(CircleShape) else Modifier.background(paper, CircleShape)
     val index = options.indexOfFirst { it.first == selected }
-    val at = animateFloatAsState(index.toFloat(), Feel.quick(), label = "Pill")
+    // 다 와서 한 번 더 튀지 않게 끝까지 부드럽게 멈춘다. 기본값은 한 칸의 1%가 남았을 때 바로 끝낸다.
+    val at = animateFloatAsState(index.toFloat(), Feel.quick(), visibilityThreshold = .001f, label = "Pill")
     // 큰 글자에서 탭이 두 줄로 나뉘거나 한 탭의 글자만 접히면 칸의 크기가 서로 달라 지나갈 길이 없다. 그때는 새 자리에 바로 놓는다.
     val ends = remember { mutableStateMapOf<Int, Int>() }
     FlowRow(Modifier.fillMaxWidth().selectableGroup().then(track).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         options.forEachIndexed { order, (value, label) ->
             val chosen = order == index
-            val color by animateColorAsState(if (chosen) blue else muted, tween(160), label = "Filter")
-            // 지나가는 알약이 다른 탭의 글자를 가리지 않게 고른 칸을 뒤에 그린다.
+            val color = animateColorAsState(if (chosen) blue else muted, tween(160), label = "Filter")
+            val source = remember { MutableInteractionSource() }
+            // 지나가는 알약이 다른 탭의 글자를 가리지 않게 고른 칸을 뒤에 그린다. 고르는 일은 맨 바깥 칸이 맡는다. 안쪽에 두면 화면 읽기가 몇 번째 탭인지 잘못 센다.
             Box(Modifier.weight(1f).zIndex(if (chosen) -1f else 0f)
-                .onPlaced { ends[order] = it.positionInParent().y.toInt() + it.size.height }) {
+                .onPlaced { ends[order] = it.positionInParent().y.toInt() + it.size.height }
+                .selectable(chosen, source, null, role = Role.Tab) { select(value) }) {
                 if (chosen) Box(Modifier.matchParentSize().graphicsLayer {
                     translationX = if (ends.values.toSet().size > 1) 0f else (at.value - order) * (size.width + 4.dp.toPx())
                 }.then(selection))
-                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CircleShape)
-                    .selectable(chosen, role = Role.Tab) { select(value) }
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CircleShape).indication(source, PressRipple())
                     .padding(horizontal = 6.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-                    Text(label, style = MaterialTheme.typography.titleSmall, color = color)
+                    // 색은 그릴 때 읽어 장면마다 글자를 다시 재지 않는다.
+                    BasicText(label, style = MaterialTheme.typography.titleSmall, color = { color.value })
                 }
             }
         }

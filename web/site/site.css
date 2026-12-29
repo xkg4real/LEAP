@@ -172,7 +172,7 @@ a:hover { text-underline-offset: 3px; }
 /* 밝기와 채도를 맞추고 색상만 다르게 했다(OKLCH L .49). 초록 적금 칸과 닿는 칸에는 청록을 쓰지 않는다. */
 .split dl div:nth-child(1) { --tone: #34629b; }
 .split dl div:nth-child(2) { --tone: #82560a; }
-.split dl div:nth-child(3) { --tone: #914457; }
+.split dl div:nth-child(3) { --tone: #5b650f; }
 .split dl div:nth-child(4) { --tone: #0f6d76; }
 .split dl div:nth-child(5) { --tone: #914a2d; }
 .split dl div:nth-child(6) { --tone: #605597; }

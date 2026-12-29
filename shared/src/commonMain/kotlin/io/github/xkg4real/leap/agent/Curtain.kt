@@ -66,7 +66,7 @@ internal class Curtain(book: AgentBook) {
     /** 보내면 안 되는 말이 들어 있으면 null. 끈 결제처의 이름은 "[가게1]"로 바꾼다. */
     fun question(raw: String): String? = if (mayHoldSecret(raw) || raw.holdsLongNumber()) null else cover(raw)
 
-    /** 기록의 이름 하나. */
+    /** 기록의 이름 하나. 밖으로 보낼 때만 쓴다. */
     fun name(raw: String): String = masked(cover(raw))
 
     /** 비밀이나 긴 숫자를 가린 이름. */

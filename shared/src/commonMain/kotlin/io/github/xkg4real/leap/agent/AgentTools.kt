@@ -443,8 +443,9 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         head.put("total_note", "알림으로 읽은 결제에서 취소를 뺀 값이에요. 실제 청구액은 명세서로 확인해요")
         if (!book.share.shops) head.put("hidden_note", "결제한 곳의 이름과 한 건의 금액을 알 수 있는 합계는 보내지 않아요. 병원·약국, 기부·모임과 한 건뿐인 업종은 그 밖에 합쳤어요. 실제 금액은 답 아래 확인한 기록과 비교 화면에 있어요")
         val old = same.takeUnless { last || !report.comparable }
+        val category = category(period, old)
         val lists = listOfNotNull(
-            if (place == null) Rows("kinds", kinds(period, old)) else null, if (place == null) Rows("categories", categories(period, old)) else null,
+            if (place == null) Rows("kinds", kinds(period, old, category)) else null, if (place == null) Rows("categories", categories(period, old, category)) else null,
             if (place == null && book.share.shops) Rows("places", period.places().map {
                 Row(null, JsonObject().put("place", curtain.name(it.name)).put("kind", it.kind.label).put("amount", money(it.amount, it.currency)).put("count", number(it.count)))
             }) else null,
@@ -474,25 +475,30 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         }
     }
 
-    private fun kinds(period: SpendPeriod, before: SpendPeriod?): List<Row> =
-        compared("kind", SpendKind.entries.map { Triple(it.label, period.of(it), before?.of(it)) }.filter { (_, part, old) -> part.count + (old?.count ?: 0) > 0 })
+    /** 종류별 합계. "구독 3건"에서 업종별 합계의 "영상 2건"을 빼도 한 건만 남지 않게 둘을 견주어 가린다. */
+    private fun kinds(period: SpendPeriod, before: SpendPeriod?, category: (Payment) -> PayeeCategory): List<Row> =
+        compared("kind", SpendKind.entries.map { Triple(it.label, period.of(it), before?.of(it)) }.filter { (_, part, old) -> part.count + (old?.count ?: 0) > 0 }) { part ->
+            part.payments().map(category).distinct().flatMap { name -> part.where { category(it) == name }.alone() }
+        }
 
-    /** 업종별 합계. 선택 항목을 끈 사람에게는 건강이나 신념을 짐작하게 하는 업종과 한 건뿐인 업종을 "그 밖"에 합친다. */
-    private fun categories(period: SpendPeriod, before: SpendPeriod?): List<Row> {
+    /** 보낼 업종. 선택 항목을 끈 사람에게는 건강이나 신념을 짐작하게 하는 업종과 한 건뿐인 업종을 "그 밖"에 합친다. */
+    private fun category(period: SpendPeriod, before: SpendPeriod?): (Payment) -> PayeeCategory {
         fun real(payment: Payment) = categoryOf.getOrPut(payment.displayMerchant) { payeeCategory(payment.displayMerchant) }
         val merged = if (book.share.shops) emptySet() else listOfNotNull(period, before)
             .flatMap { part -> part.payments().groupBy(::real).filterValues { it.size == 1 }.keys }.toSet() + PayeeCategory.HEALTH + PayeeCategory.GIVING
-        fun shown(payment: Payment) = real(payment).let { if (it in merged) PayeeCategory.OTHER else it }
-        return compared("category", (period.payments() + before?.payments().orEmpty()).map(::shown).distinct()
-            .map { category -> Triple(category, period.where { shown(it) == category }, before?.where { shown(it) == category }) }
-            .sortedWith(compareBy({ it.first == PayeeCategory.OTHER }, { -it.second.won }))
-            .map { (category, part, old) -> Triple(categories.getValue(category), part, old) })
+        return { payment -> real(payment).let { if (it in merged) PayeeCategory.OTHER else it } }
     }
 
-    /** 전체를 나눈 줄. 한 줄만 가리면 전체에서 나머지를 빼 그 금액을 알 수 있으므로, 가릴 줄이 있으면 같은 통화는 모든 줄에서 가린다. */
-    private fun compared(name: String, parts: List<Triple<String, SpendPeriod, SpendPeriod?>>): List<Row> {
-        val held = parts.flatMapTo(mutableSetOf()) { it.second.alone() }
-        val heldBefore = parts.flatMapTo(mutableSetOf()) { it.third?.alone().orEmpty() }
+    private fun categories(period: SpendPeriod, before: SpendPeriod?, category: (Payment) -> PayeeCategory): List<Row> =
+        compared("category", (period.payments() + before?.payments().orEmpty()).map(category).distinct()
+            .map { name -> Triple(name, period.where { category(it) == name }, before?.where { category(it) == name }) }
+            .sortedWith(compareBy({ it.first == PayeeCategory.OTHER }, { -it.second.won }))
+            .map { (name, part, old) -> Triple(categories.getValue(name), part, old) })
+
+    /** 전체를 나눈 줄. 한 줄만 가리면 전체에서 나머지를 빼 그 금액을 알 수 있으므로, [alone]에 걸리는 줄이 있으면 같은 통화는 모든 줄에서 가린다. */
+    private fun compared(name: String, parts: List<Triple<String, SpendPeriod, SpendPeriod?>>, alone: (SpendPeriod) -> Collection<Currency> = { it.alone() }): List<Row> {
+        val held = parts.flatMap { alone(it.second) }.toSet()
+        val heldBefore = parts.flatMap { (_, _, before) -> before?.let(alone).orEmpty() }.toSet()
         return parts.map { (label, part, before) ->
             val row = JsonObject().put(name, label).paid("amount", part, held)
             Row(null, if (before == null) row else row.paid("last_month_same_days", before, heldBefore).put("change", change(part, before, held + heldBefore)))

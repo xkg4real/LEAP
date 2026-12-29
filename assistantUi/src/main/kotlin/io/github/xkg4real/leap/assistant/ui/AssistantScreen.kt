@@ -524,7 +524,7 @@ fun AssistantScreen(
                         Box(Modifier.heightIn(min = rowHeight())) {
                             androidx.compose.animation.AnimatedVisibility(input.isEmpty(), enter = if (still) EnterTransition.None else fadeIn(tween(160)),
                                 exit = if (still) ExitTransition.None else fadeOut(tween(90))) {
-                                Openers(asks.take(if (guided == null) 3 else 2), welcome.examples.firstOrNull().takeIf { guided != null || asks.size < 3 }, guided, places,
+                                Openers(asks.take(3), welcome.examples.firstOrNull().takeIf { guided != null || asks.size < 3 }, guided, places,
                                     host.coming(LAG * 2).onSizeChanged { rest.row = it.height }, { if (input.isEmpty()) send(it) }, { if (input.isEmpty()) fill(it) }) { guiding = Guided.TALK }
                             }
                         }

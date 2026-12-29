@@ -233,7 +233,7 @@ private fun Words(greeting: Greeting, host: Host) {
 internal fun privacy(outside: Boolean) = "대화는 저장하지 않아요. " + (if (outside) "외부 AI에 보낸 문장만 이 휴대폰에 90일까지 적어 둬요. " else "") +
     "계좌·카드번호는 적지 마세요."
 
-/** 처음 할 말. [guided]는 처음 안내가 가리키는 [example]에 두를 테두리다. 한 줄에 셋까지만 두고 나머지는 [more]에 모은다. 옆으로 밀지 않아도 [more]는 늘 보인다. */
+/** 처음 할 말. [guided]는 처음 안내가 가리키는 [example]에 두를 테두리다. 묻는 말은 셋까지만 두고 나머지는 [more]에 모은다. 옆으로 밀지 않아도 [more]는 늘 보인다. */
 @Composable
 internal fun Openers(asks: List<String>, example: String?, guided: Modifier?, places: Places, modifier: Modifier = Modifier,
     send: (String) -> Unit, fill: (String) -> Unit, more: () -> Unit) {

@@ -69,7 +69,9 @@ class TodayCalendarUiTest {
     }
 
     private fun click(matcher: SemanticsMatcher) {
-        rule.onNode(matcher and hasClickAction()).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        val node = rule.onNode(matcher and hasClickAction()).performScrollTo()
+        rule.uncover(node)
+        node.assertIsDisplayed().assertIsEnabled().performClick()
         rule.waitForIdle()
     }
 

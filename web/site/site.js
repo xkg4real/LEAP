@@ -55,7 +55,7 @@
   const parts = document.querySelectorAll('main > section');
   const paint = () => {
     const part = [...parts].findLast(part => part.getBoundingClientRect().top <= 40);
-    const under = document.querySelector('.foot').getBoundingClientRect().top <= 40 ? '' : `on-${(part ?? story).className}`;
+    const under = document.querySelector('.foot').getBoundingClientRect().top <= 40 ? '' : `on-${(part ?? story).classList[0]}`;
     for (const name of [...top.classList]) if (name.startsWith('on-') && name !== under) top.classList.remove(name);
     if (under) top.classList.add(under);
   };

@@ -1,0 +1,59 @@
+/* 금융 비서 AI를 소개하는 구역. 출시할 때 site.css로 옮긴다. */
+.home .top.on-asks { background: var(--paper); }
+.home .top.on-tidy { background: var(--sand); color: var(--on-sand); }
+.home .top.on-early { background: var(--night); color: var(--on-night); }
+.home .top:is(.on-tidy, .on-early) .brand svg { fill: currentColor; }
+
+/* 묻는 말은 앱에서처럼 오른쪽에, LEAP의 답은 왼쪽에서 시작한다. */
+.asks { padding: clamp(110px, 14vw, 200px) var(--gutter) clamp(96px, 12vw, 170px); background: var(--paper); }
+.asks h2, .said { width: fit-content; margin-left: auto; background: #d6e9ff; color: #12243b; }
+.asks h2 { padding: .5em .8em; border-radius: .7em .7em .16em .7em; font-size: clamp(27px, 5vw, 68px); }
+.reply { display: grid; gap: 28px clamp(36px, 6vw, 96px); margin-top: clamp(48px, 7vw, 96px); }
+.leap { width: clamp(120px, 17vw, 220px); overflow: visible; }
+.leap .floor { fill: #1c5f6b; opacity: .16; filter: blur(1.5px); }
+.leap .eyes { fill: #fff; transform: translate(calc(var(--look-x, 0) * 3px), calc(var(--look-y, 0) * 5px)); }
+.leap .lids { transform-origin: 56px 52px; }
+.steps-of div { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 14px 0; font-size: clamp(18px, 2vw, 26px); }
+.steps-of dt { color: var(--soft); }
+.steps-of dd { font-weight: 650; }
+.steps-of .total { flex-wrap: wrap; margin-top: 6px; padding-top: 22px; border-top: 2px solid var(--ink); }
+.steps-of .total dt { color: inherit; }
+.steps-of .total dd { font-size: clamp(42px, 6.6vw, 92px); line-height: 1.1; font-weight: 700; letter-spacing: -.03em; }
+.answer { max-width: 32em; margin-top: 28px; font-size: clamp(18px, 1.7vw, 23px); }
+.asks .small { margin-top: 28px; color: var(--soft); opacity: 1; }
+
+.tidy { padding: clamp(96px, 13vw, 184px) var(--gutter); background: var(--sand); color: var(--on-sand); }
+.tidy .wide, .early .wide { display: grid; gap: clamp(48px, 6vw, 96px); }
+.said { padding: 14px 24px; border-radius: 24px 24px 6px 24px; font-size: clamp(18px, 1.8vw, 24px); font-weight: 500; }
+.change { margin-top: 20px; padding: clamp(24px, 3vw, 40px); border-radius: 16px; background: var(--paper); color: var(--ink); }
+.change h3 { margin: 0 0 8px; font-size: clamp(22px, 2.2vw, 30px); line-height: 1.4; letter-spacing: -.02em; }
+.change dl div { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.change dt { color: var(--soft); }
+.change dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; font-size: clamp(21px, 2.4vw, 32px); }
+.change s { color: var(--soft); text-decoration-thickness: 1.5px; transition: opacity .3s; }
+.change b { font-weight: 700; }
+.saved .change s { opacity: 0; position: absolute; }
+.save { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; min-height: 52px; }
+.save .button { border: 0; font: inherit; font-weight: 650; cursor: pointer; }
+.save .button[hidden] { display: none; }
+.saved .save .button { background: none; color: var(--link); box-shadow: inset 0 0 0 1.5px var(--link); }
+
+.early { padding: clamp(110px, 14vw, 200px) var(--gutter); background: var(--night); color: var(--on-night); }
+.early li { padding: clamp(20px, 2.4vw, 32px) 0; border-top: 1px solid rgb(230 240 250 / .26); font-size: clamp(23px, 3vw, 40px); line-height: 1.4; font-weight: 650; letter-spacing: -.02em; }
+.inside .lead { max-width: 32em; }
+
+@media (min-width: 860px) {
+  .reply { grid-template-columns: auto minmax(0, 1fr); }
+  .tidy .wide, .early .wide { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wait .steps-of > div, .wait .answer, .early.wait li { opacity: 0; transform: translateY(18px); }
+  .steps-of > div, .answer, .early li { transition: opacity .6s, transform .9s var(--out); transition-delay: calc(var(--i, 0) * .22s); }
+  .leap .lids { animation: blink 6.4s infinite; }
+  .leap .bar { transition: transform .5s var(--out); }
+  .hop .bar { animation: hop .62s var(--out); }
+  .hop .bar:nth-of-type(3) { animation-delay: .09s; }
+  .hop .bar:nth-of-type(4) { animation-delay: .18s; }
+}
+@keyframes blink { 0%, 94%, 100% { transform: none; } 96.5% { transform: scaleY(.08); } }
+@keyframes hop { 40% { transform: translateY(-15px); } }

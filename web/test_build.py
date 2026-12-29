@@ -101,6 +101,27 @@ class Site(unittest.TestCase):
         page = "".join("".join(read(page).text) for page in build.render(POLICY, BLANK, draft=True).values())
         self.assertEqual("", "".join(sorted({letter for letter in page if "가" <= letter <= "힣" and len(letter.encode("euc-kr", "replace")) != 2})))
 
+    def test_the_next_site_is_only_a_draft(self):
+        policy = build.NEXT_POLICY.read_text(encoding="utf-8")
+        pages = {name: read(page) for name, page in build.render(policy, OPERATOR, next=True).items()}
+        made = MADE | {file.name for file in build.NEXT_DIR.iterdir() if file.suffix in build.ASSETS}
+        letters = set()
+        for name, page in pages.items():
+            self.assertIn("검토용 초안입니다", "".join(page.text), name)
+            self.assertEqual([], [file for file in page.files if file not in made], name)
+            self.assertEqual((1, len(page.ids)), (page.headings, len(set(page.ids))), name)
+            for link in page.links:
+                file, _, part = link.partition("#")
+                if not link.startswith(("https://", "mailto:")):
+                    self.assertTrue(not part or part in pages[file or name].ids, link)
+            letters |= set("".join(page.text))
+        self.assertIn("금융 비서 AI", "".join(pages["index.html"].text))
+        self.assertEqual("", "".join(sorted(letter for letter in letters if "가" <= letter <= "힣" and len(letter.encode("euc-kr", "replace")) != 2)))
+        # 앱에 없는 기능을 지금 사이트에 쓰지 않는다.
+        for name, page in build.render(READY, OPERATOR).items():
+            self.assertNotIn("next.", page, name)
+            self.assertNotIn("금융 비서", page, name)
+
     def test_text_is_never_read_as_markup(self):
         self.assertIn("김 &lt;값&gt;", build.render(READY, OPERATOR)["index.html"])
         self.assertEqual("&lt;b&gt; <strong>a &amp; b</strong>", build.inline("<b> **a & b**"))

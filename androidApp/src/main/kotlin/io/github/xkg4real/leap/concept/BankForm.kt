@@ -12,14 +12,11 @@ import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.bankSources
+import io.github.xkg4real.leap.entry.BANK_CHIPS
 import io.github.xkg4real.leap.entry.BankPlanInput
+import io.github.xkg4real.leap.entry.removedPlan
+import io.github.xkg4real.leap.entry.savedPlan
 import java.util.UUID
-
-private val BankKind.question get() = when (this) {
-    BankKind.SALARY, BankKind.DEPOSIT -> "얼마가 들어오나요?"
-    BankKind.SAVINGS, BankKind.CMA -> "얼마를 넣나요?"
-    BankKind.TRANSFER, BankKind.WITHDRAWAL -> "얼마가 나가나요?"
-}
 
 @Composable
 internal fun BankForm(c: Concept) {
@@ -46,51 +43,41 @@ internal fun BankForm(c: Concept) {
     val requestPermission = rememberNotificationRequest(c)
     fun input() = BankPlanInput(draft.kind.value, draft.label.value, draft.amount.value, draft.day.value)
 
-    fun questions() = buildList {
-        val input = input()
-        val kind = draft.kind.value
-        add(Question("kind", "무엇을 적을까요?", "종류", kind.title, kind.icon, holds = listOf(draft.kind)) { asking ->
-            ChoiceTiles(BankKind.entries.map { Choice(it, it.title, it.icon) }, kind, asking) { draft.kind.value = it }
-        })
-        val amount = draft.amount.value.toLongOrNull()?.takeIf { input.amountProblem == null }
-        add(Question("amount", kind.question, "금액", amount?.let(::bankWon),
-            ready = { draft.amount.value.isNotEmpty() && input().amountProblem == null },
-            action = "다음", typing = true, holds = listOf(draft.amount)) { asking ->
-            AmountField(draft.amount.value, { draft.amount.value = it }, "금액", "원", "bankAmount", asking, input.amountProblem,
-                "매월 오가는 금액을 적어 주세요.", reading(amount))
-            Gap(16)
-            Chips(plus(listOf(10_000, 100_000, 1_000_000), { draft.amount.value }) { draft.amount.value = it }, asking)
-        })
-        add(Question("day", "매월 며칠인가요?", "날짜", input.day?.let { "매월 ${it}일" }, ready = { input().day != null }, holds = listOf(draft.day)) { asking ->
-            DayGrid(input.day, "bankDay", asking) { draft.day.value = "$it" }
-        })
-        add(Question("label", "어떤 이름으로 부를까요?", "이름", draft.label.value.trim().ifEmpty { kind.title },
-            ready = { input().labelProblem == null }, skip = { draft.label.value = "" },
-            action = "다음", typing = true, holds = listOf(draft.label)) { asking ->
-            NameField(draft.label.value, { if (it.length <= 24) draft.label.value = it }, "이름", "bankLabel", asking, kind.title, input.labelProblem,
-                "계좌번호나 실명은 입력하지 마세요.")
-        })
-        add(switchRow("checked") {
-            SwitchLine("이번 달 확인 완료", "직접 확인하면 이번 달 알림은 건너뛰어요.", draft.checkedMonth.value == month) {
-                draft.checkedMonth.value = if (it) month else null
+    fun facts() = input().questions(!c.state.demo, draft.remind.value, c.state.reminders)
+
+    fun questions() = facts().map { q ->
+        when (q.key) {
+            "kind" -> q.toStep(holds = listOf(draft.kind)) { asking ->
+                ChoiceTiles(BankKind.entries.map { Choice(it, it.title, it.icon) }, draft.kind.value, asking) { draft.kind.value = it }
             }
-        })
-        if (c.state.demo) return@buildList
-        add(alarmQuestion("예정일에 알려드릴까요?", "예정일 오전 9시 무렵에 알려드려요.", c, draft.remind, requestPermission))
-        add(switchRow("alarm") {
-            SwitchLine("매월 일정 알림", if (draft.remind.value && !c.state.reminders) "내 정보에서 결제 알림을 켜세요."
-                else "예정일 오전 9시 무렵에 알려드려요.", draft.remind.value) {
+            "amount" -> q.toStep(readyNow(q.key, ::facts), holds = listOf(draft.amount)) { asking ->
+                AmountField(draft.amount.value, { draft.amount.value = it }, q.name, "원", "bankAmount", asking, q.problem, q.hint, q.reading)
+                Gap(16)
+                Chips(BANK_CHIPS.adding(draft.amount), asking)
+            }
+            "day" -> q.toStep(readyNow(q.key, ::facts), holds = listOf(draft.day)) { asking ->
+                DayGrid(input().day, "bankDay", asking) { draft.day.value = "$it" }
+            }
+            "label" -> q.toStep(readyNow(q.key, ::facts), { draft.label.value = "" }, holds = listOf(draft.label)) { asking ->
+                NameField(draft.label.value, { if (it.length <= 24) draft.label.value = it }, q.name, "bankLabel", asking, q.placeholder, q.problem, q.hint)
+            }
+            "checked" -> q.toSwitch(draft.checkedMonth.value == month) { draft.checkedMonth.value = if (it) month else null }
+            "askAlarm" -> q.toStep(skip = { draft.remind.value = false }, onAction = {
+                draft.remind.value = true
+                if (c.state.reminders) requestPermission()
+            }) { Hint(q.hint.orEmpty()) }
+            else -> q.toSwitch(draft.remind.value) {
                 draft.remind.value = it
                 if (it && c.state.reminders) requestPermission()
             }
-        })
+        }
     }
 
     StepFlow(c, draft.steps, ::questions, Saving(if (existing == null) "일정 저장" else "수정 저장", { input().ready }) {
         val plan = input().plan(existing?.id ?: UUID.randomUUID().toString(), draft.remind.value, existing?.eventId ?: event?.id,
             draft.checkedMonth.value.takeIf { it == month })
         if (plan != null) c.vm.saveBankPlan(plan) { undo ->
-            c.finish(if (existing == null) "${plan.label} 일정을 저장했어요." else "${plan.label} 일정을 수정했어요.", undo, plan.card(existing))
+            c.finish(savedPlan(plan.label, existing == null), undo, plan.card(existing))
         }
     }, if (match != null) "이 일정의 거래인가요?" else reviewTitle(existing == null, draft.steps),
         draft.kind.value.icon, if (existing == null) "${draft.kind.value.title} 등록" else existing.label.takeUnless { it == existing.kind.title } ?: draft.kind.value.title,
@@ -145,7 +132,7 @@ private fun Removal(c: Concept, draft: BankDraft, existing: BankPlan, linked: Bo
         confirmButton = { TextAction("삭제", danger = true) {
             deleting = false
             c.vm.deleteBankPlan(existing.id) { undo ->
-                c.finish("${existing.label} 일정을 삭제했어요.", undo, Card(Entry.Remove(Shelf.PLAN, existing.id), existing.label,
+                c.finish(removedPlan(existing.label), undo, Card(Entry.Remove(Shelf.PLAN, existing.id), existing.label,
                     listOf("지우기" to "매월 ${existing.day}일 ${bankWon(existing.amount)}")))
             }
         } },

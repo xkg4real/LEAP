@@ -3,9 +3,11 @@ package io.github.xkg4real.leap.concept
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import io.github.xkg4real.leap.entry.FormQuestion
 import io.github.xkg4real.leap.entry.FormSteps
 import io.github.xkg4real.leap.entry.StepKey
 
@@ -42,6 +44,11 @@ internal class Question(
 
 /** 확인 화면에 놓는 스위치 한 줄. */
 internal fun switchRow(key: String, row: @Composable () -> Unit) = Question(key, "", "", null, skip = {}, row = row, asked = false) {}
+
+internal fun FormQuestion.toStep(
+    ready: () -> Boolean = { true }, skip: (() -> Unit)? = null, onAction: () -> Unit = {}, holds: List<MutableState<*>> = emptyList(),
+    row: (@Composable () -> Unit)? = null, content: @Composable (Asking) -> Unit = {},
+) = Question(key, ask, name, answer, mark, ready, skip, action, onAction, typing, holds, row, asked, listed, content)
 
 /** 질문이 놓인 자리. 화면 전체에서 물을 때와 아래에서 올라와 하나만 고칠 때가 다르다. */
 internal class Asking(
@@ -112,3 +119,11 @@ internal class Steps(saved: Boolean = false, val handed: Boolean = false, answer
 }
 
 private val List<Question>.keys get() = map { StepKey(it.key, it.ready(), it.skip != null, it.asked) }
+
+/** 누른 순간의 초안으로 질문을 다시 만들어 답이 맞는지 본다. 답을 바꿔 사라진 질문은 더 답할 것이 없다. */
+internal fun readyNow(key: String, facts: () -> List<FormQuestion>) = { facts().find { it.key == key }?.ready != false }
+
+/** 확인 화면의 스위치. 말은 공용 코어의 질문에 있다. 앞줄이 사라져 그 자리로 올라와도 다른 스위치에서 이어 움직이지 않게 [key]로 가른다. */
+internal fun FormQuestion.toSwitch(checked: Boolean, onChange: (Boolean) -> Unit) = toStep(skip = {}, row = {
+    row?.let { key(key) { SwitchLine(it.title, it.note, checked, onChange) } }
+})

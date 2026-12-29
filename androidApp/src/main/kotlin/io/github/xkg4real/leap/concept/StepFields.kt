@@ -42,9 +42,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.entry.ALARMS_OFF_ASKING
+import io.github.xkg4real.leap.entry.AmountChip
 import io.github.xkg4real.leap.entry.MONTH_END_DAYS
 import io.github.xkg4real.leap.entry.STEP_ALARM
+import io.github.xkg4real.leap.entry.added
 import io.github.xkg4real.leap.entry.amountReading
 import io.github.xkg4real.leap.entry.groupedAmount
 import io.github.xkg4real.leap.entry.typedAmount
@@ -299,6 +302,10 @@ internal fun Chips(chips: List<Chip>, asking: Asking) {
             }
         }
     }
+}
+
+internal fun List<AmountChip>.adding(amount: MutableState<String>, currency: Currency = Currency.KRW) = map { chip ->
+    Chip(chip.label, chip.spoken) { amount.value = currency.added(amount.value, chip.size) }
 }
 
 private val CIRCLE = RoundedCornerShape(50)

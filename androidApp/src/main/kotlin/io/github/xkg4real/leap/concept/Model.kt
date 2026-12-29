@@ -21,6 +21,9 @@ import io.github.xkg4real.leap.automation.DetectionStore
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.retained
 import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.entry.ASSET_UNDONE
+import io.github.xkg4real.leap.entry.EXPENSE_UNDONE
+import io.github.xkg4real.leap.entry.PLAN_UNDONE
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
@@ -395,7 +398,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     fun saveHolding(item: Holding, done: (Undo) -> Unit) {
         val next = edited { withHolding(item) } ?: return
-        change(next, "자산 저장", "자산 변경 되돌리기", done = done)
+        change(next, "자산 저장", ASSET_UNDONE, done = done)
     }
 
     /** 대화에서 확인받은 기록을 한 번에 저장한다. 예시에서는 예시 내역만 바뀐다. */
@@ -411,7 +414,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     }
 
     fun deleteHolding(id: String, done: (Undo) -> Unit) =
-        change(state.ledger().copy(holdings = state.holdings.filterNot { it.id == id }), "자산 삭제", "자산 변경 되돌리기", done = done)
+        change(state.ledger().copy(holdings = state.holdings.filterNot { it.id == id }), "자산 삭제", ASSET_UNDONE, done = done)
 
     fun saveTask(task: CheckTask, savePlan: Boolean = false, done: () -> Unit) {
         val next = edited { withTask(task, savePlan, state.today, UUID.randomUUID().toString()) } ?: return
@@ -457,17 +460,17 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                 return
             }
         }
-        change(state.ledger().withBankPlan(plan, state.currentMonth), "입출금 일정 저장", "입출금 변경 되돌리기", done = done)
+        change(state.ledger().withBankPlan(plan, state.currentMonth), "입출금 일정 저장", PLAN_UNDONE, done = done)
     }
 
     fun deleteBankPlan(id: String, done: (Undo) -> Unit) {
-        change(state.ledger().withoutBankPlan(id, state.currentMonth), "입출금 일정 삭제", "입출금 변경 되돌리기", done = done)
+        change(state.ledger().withoutBankPlan(id, state.currentMonth), "입출금 일정 삭제", PLAN_UNDONE, done = done)
     }
 
     fun saveExpense(expense: Expense, done: (Undo) -> Unit) {
         if (state.demo && state.scenario != Scenario.DETECTION) return
         val next = edited { withExpense(expense) } ?: return
-        change(next, "${expense.title} 정기지출 저장", "정기지출 변경 되돌리기", done = done)
+        change(next, "${expense.title} 정기지출 저장", EXPENSE_UNDONE, done = done)
     }
 
     /** Later charges under [shop] belong to this item. A shop name is linked to one item only. */
@@ -488,7 +491,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     fun deleteExpense(id: String, done: (Undo) -> Unit) {
         if (state.demo) return
         val item = state.expenses.find { it.id == id } ?: return
-        change(state.ledger().copy(expenses = state.expenses - item), "${item.title} 정기지출 삭제", "정기지출 변경 되돌리기", done = done)
+        change(state.ledger().copy(expenses = state.expenses - item), "${item.title} 정기지출 삭제", EXPENSE_UNDONE, done = done)
     }
 
     fun track() {

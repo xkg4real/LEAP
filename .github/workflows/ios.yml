@@ -79,7 +79,7 @@ jobs:
           failed = [c for c in cases if c.find("failure") is not None]
           for c in failed:
               print("실패", c.get("name"), (c.find("failure").get("message") or "")[:500])
-          for c in sorted(cases, key=lambda c: -float(c.get("time")))[:3]:
+          for c in sorted(cases, key=lambda c: -float(c.get("time")))[:8]:
               print("오래 걸린 시험", c.get("name"), c.get("time"), "초")
           print("공용 코어", len(cases), "건 가운데", len(failed), "건 실패")
           assert cases

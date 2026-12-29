@@ -46,6 +46,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** 비서의 도구가 화면과 같은 값을 돌려주는지, 보내기로 하지 않은 것이 섞이지 않는지. 이름과 금액은 모두 지어냈다. */
@@ -407,6 +408,36 @@ class AgentToolsTest {
         assertEquals(listOf("Google Play", "Apple App Store"), unknown.ask("cancel_guide", """{"service":"어도비"}""").list("steps").objects().map { it.string("paid_through") })
         assertEquals(AssistantLink.Services, unknown.tools.link)
         unknown.refused("cancel_guide", """{"service":" "}""")
+    }
+
+    @Test
+    fun offerCancelOnlyPutsUpACard() {
+        val desk = Desk(book())
+        val told = desk.ask("offer_cancel", """{"subscription":"c1"}""")
+        assertContains(told.string("card"), "아직 해지하지 않았어요")
+        val offer = assertNotNull(desk.tools.cancel)
+        assertEquals("넷플릭스" to "netflix", offer.name to offer.serviceId)
+        assertNotNull(offer.chargeId)
+        assertTrue(desk.tools.cards.isEmpty())
+        assertFalse(offer.chargeId in "$told")
+        // 이름으로 불러도 같은 구독이고, 모르는 이름도 카드가 된다.
+        assertEquals(offer, Desk(book()).also { it.ask("offer_cancel", """{"subscription":"넷플릭스"}""") }.tools.cancel)
+        assertNull(Desk(book()).also { it.ask("offer_cancel", """{"subscription":"한빛웹툰"}""") }.tools.cancel?.serviceId)
+        // 약정은 카드 없이 까닭을 준다. 앞에서 띄운 카드도 거둔다.
+        assertContains(desk.ask("offer_cancel", """{"subscription":"암보험"}""").string("card"), "띄우지 않았어요")
+        assertNull(desk.tools.cancel)
+        for (wrong in listOf("""{"subscription":" "}""", """{"subscription":"c99"}""")) desk.refused("offer_cancel", wrong)
+    }
+
+    @Test
+    fun offerCancelKeepsAHiddenServiceHidden() {
+        for (service in listOf("netflix", "youtube", "spotify")) {
+            val book = AgentBook(Ledger(emptyList(), emptyList()), today, signals = listOf(Signal(SignalKind.DUPLICATE, paid(null, today, 17_000, service))))
+            val desk = Desk(book)
+            val sent = desk.run("offer_cancel", """{"subscription":"[가게1]"}""").content
+            assertFalse(listOf("netflix", "넷플릭스", "youtube", "유튜브", "spotify", "스포티파이").any { it in sent.lowercase() }, sent)
+            assertEquals(service, desk.tools.cancel?.serviceId)
+        }
     }
 
     /** 해지 순서에 적힌 영문 이름으로도 [가게1]이 어디인지 드러나지 않는다. */

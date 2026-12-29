@@ -5,6 +5,7 @@ import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.concept.Expense
@@ -65,6 +66,7 @@ class AgentRunnerTest {
         override fun doing(name: String) = "$name 확인"
         override val checked = listOf(Checked("정기지출", listOf("넷플릭스 가족 17,000원")))
         override var cards = emptyList<Card>()
+        override var cancel: CancelOffer? = null
         override var link: AssistantLink? = AssistantLink.Monthly
         override var today: List<TodayItem>? = null
         fun assume(value: Long) = facts.assume(value, Currency.KRW)
@@ -79,13 +81,14 @@ class AgentRunnerTest {
             seen(book)
             facts.amount(17_000)
             facts.date(LocalDate.of(2027, 1, 5))
-            Tools(listOf("list_charges", "calculate", "propose_changes", "report_today").map { ToolSpec(it, "", "{}") }, facts, act)
+            Tools(listOf("list_charges", "calculate", "propose_changes", "offer_cancel", "report_today").map { ToolSpec(it, "", "{}") }, facts, act)
         }
 
     private fun act(tools: Tools, call: ToolCall): ToolResult {
         ran += call.name
         when (call.name) {
             "propose_changes" -> tools.cards = listOf(card)
+            "offer_cancel" -> tools.cancel = offer
             "report_today" -> tools.today = items.removeFirst()
             "calculate" -> tools.assume(340_000)
             "list_charges" -> {}
@@ -120,6 +123,19 @@ class AgentRunnerTest {
         assertEquals(mapOf("정기지출" to 1), model.results.single().single().kinds)
         assertEquals(listOf("list_charges 확인"), watched)
         assertEquals("가짜 회사 · 가짜 모델", runner(model).provider)
+    }
+
+    private val offer = CancelOffer("넷플릭스", "netflix", null, null, emptyList(), null)
+
+    /** 카드를 띄운 것과 해지한 것은 다르다. 해지했다는 답은 고쳐 쓰게 하고, 끝내 고치지 않으면 버린다. */
+    @Test fun aCancelCardIsNotACancellation() {
+        val model = Model(calls("offer_cancel"), says("넷플릭스를 해지했어요."), says("넷플릭스를 해지할지 아래 카드에서 골라 주세요."))
+        val outcome = assertIs<AgentOutcome.Answered>(runner(model).ask("넷플릭스 해지해 줘"))
+        assertEquals(offer, outcome.reply.cancel)
+        assertEquals("넷플릭스를 해지할지 아래 카드에서 골라 주세요", outcome.reply.title)
+        assertTrue("아직 해지하거나 저장한 것이 없어요" in model.told.last())
+        val stubborn = Model(calls("offer_cancel"), says("넷플릭스를 해지했어요."))
+        assertIs<AgentOutcome.Failed>(runner(stubborn).ask("넷플릭스 해지해 줘"))
     }
 
     @Test fun severalStepsWithAProposalAndAnAssumption() {

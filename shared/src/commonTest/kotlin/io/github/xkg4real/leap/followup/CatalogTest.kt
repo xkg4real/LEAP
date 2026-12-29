@@ -52,9 +52,12 @@ class CatalogTest {
             "applemusic" to setOf("music.apple.com", "support.apple.com"),
             "microsoft365" to setOf("account.microsoft.com", "support.microsoft.com"),
         )
+        assertEquals(setOf("chatgpt", "claude", "youtube", "netflix", "spotify"), quickServices.map { it.id }.toSet())
         assertEquals("https://www.disneyplus.com/account/cancel-subscription", subscriptionServices.first { it.id == "disney" }.routes.first { it.channel == BillingChannel.WEB }.url)
         for (service in subscriptionServices) {
             for (route in service.routes) {
+                // 비서에게도 이 순서를 준다. 주소가 섞이면 비서의 답이 버려진다.
+                assertTrue(route.steps.none { Regex("[a-z0-9]\\.[a-z]{2,}").containsMatchIn(it) }, service.id)
                 if (service.id !in hosts && route.channel in setOf(BillingChannel.WEB, BillingChannel.UNKNOWN)) {
                     assertEquals(null, route.url)
                     continue

@@ -197,7 +197,7 @@ private val nicknames = mapOf("쿠팡" to "wow", "쿠팡멤버십" to "wow", "�
     "디즈니" to "disney", "디플" to "disney", "밀리" to "millie").toList().sortedByDescending { it.first.length }
 
 /** 이름 바로 뒤에 올 수 있는 말. "쏘카패스포트"는 쏘카패스가 아니다. */
-private val afterName = Regex("(구독료?|멤버십|이용권|정기결제|월정액|유료|플랜|플러스)*(을|를|은|는|이|가|도|만|좀|부터|의|에서)?((해지|해약|탈퇴|취소|끊|그만|중지|정지).*)?")
+private val afterName = Regex("(구독료?|멤버십|이용권|정기결제|월정액|유료|플랜|플러스)*(을|를|은|는|이|가|도|만|좀|부터|의|에서|이?랑|하고|과|와)?((해지|해약|탈퇴|취소|끊|그만|중지|정지).*)?")
 
 /** [said]의 낱말을 긴 것부터 이어 붙여 [names]에 있는 이름을 찾는다. 이름을 뺀 나머지 말도 돌려준다. */
 private fun <T> named(said: String, names: List<Pair<String, T>>): Pair<T, String>? {
@@ -212,5 +212,8 @@ private fun <T> named(said: String, names: List<Pair<String, T>>): Pair<T, Strin
 
 /** 말에 나온 곳과 그 이름을 뺀 나머지 말. "애플 TV"의 애플은 결제처가 아니다. */
 internal fun cancelPlaceIn(said: String): Pair<CancelPlace, String>? = named(said, placeNames)
+/** 말에 나온 곳 모두. "T 우주에서 넷플릭스 해지"처럼 통신사와 앱 장터는 파는 곳으로도 말해서 뺀다. */
+internal fun cancelPlacesIn(said: String): List<CancelPlace> =
+    generateSequence(cancelPlaceIn(said)) { (_, rest) -> cancelPlaceIn(rest) }.map { it.first }.filterNot { it.alone }.distinct().toList()
 internal fun cancelPlace(name: String): CancelPlace? = IntentModel.compactQuery(name).let { key -> placeNames.firstOrNull { it.first == key }?.second }
 internal fun nicknamedService(said: String): String? = named(said, nicknames)?.first

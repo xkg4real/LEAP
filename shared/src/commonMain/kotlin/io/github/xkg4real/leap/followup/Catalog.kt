@@ -269,7 +269,7 @@ val subscriptionServices = listOf(
     ), "https://support.google.com/googleone/answer/9056360?hl=ko", "https://one.google.com/", "Google One 열기")),
     standardService("icloud", "iCloud+", "ICLOUD PLUS", "아이클라우드+", "아이클라우드 플러스", direct = Direct(listOf(
         "iPhone이나 iPad, Mac이 있으면 그 기기의 iCloud 설정에서 해지하세요.",
-        "Apple 기기가 없으면 reportaproblem.apple.com에서 가장 최근의 iCloud+ 청구를 골라 환불을 요청하세요. 처리에 하루나 이틀 걸릴 수 있어요.",
+        "Apple 기기가 없으면 공식 안내에 있는 신고 페이지에서 가장 최근의 iCloud+ 청구를 골라 환불을 요청하세요. 처리에 하루나 이틀 걸릴 수 있어요.",
     ), "https://support.apple.com/en-us/121290")),
     standardService("applemusic", "Apple Music", "애플 뮤직", "애플뮤직", "APPLEMUSIC", direct = Direct(listOf(
         "Apple Music 웹에 로그인하고 계정 아이콘에서 설정을 여세요.",
@@ -281,3 +281,6 @@ val subscriptionServices = listOf(
     ), "https://support.microsoft.com/ko-kr/accounts-billing/subscriptions/cancel-a-microsoft-365-subscription",
         "https://account.microsoft.com/services/microsoft365", "Microsoft 365 구독 관리 열기")),
 )
+
+/** 첫 화면에서 먼저 권할 몇 곳. 나머지는 ‘해지 방법 찾기’에 있다. */
+val quickServices = subscriptionServices.take(5)

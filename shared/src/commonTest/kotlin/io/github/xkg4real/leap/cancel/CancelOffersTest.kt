@@ -120,6 +120,16 @@ class CancelOffersTest {
         assertEquals("netflix", assertNotNull(cancelAsk(ledger, today, "넷플릭스").cancel).chargeId)
         assertEquals("app", assertNotNull(cancelAsk(ledger, today, "", chargeId = "app").cancel).chargeId)
         assertEquals("wow", assertNotNull(cancelAsk(ledger, today, "쿠팡").cancel).serviceId)
+        // 계정이 둘이면 다른 계정에서 남긴 기록을 이 계정의 것으로 보지 않는다.
+        val two = Ledger(listOf(FollowUp("r", "netflix", BillingChannel.WEB, today.toEpochDay(), LocalDate.of(2027, 1, 5).toEpochDay(), remind = false)),
+            ledger.expenses + Expense("family", "넷플릭스", 17_000, 20, service = "netflix", label = "가족"))
+        assertEquals("family", cancelAsk(two, today, "넷플릭스", chargeId = "family").cancel?.chargeId)
+        assertNull(cancelAsk(two, today, "넷플릭스", chargeId = "netflix").cancel, "이 계정은 이미 신청했다")
+        val fixed = ledger.copy(expenses = listOf(Expense("notion", "노션", 12_000, 3, service = CUSTOM_SERVICE), Expense("insurance", "보험료", 90_000, 10, fixed = true),
+            Expense("power", "전기요금", 40_000, 20, fixed = true)))
+        assertEquals("notion", cancelAsk(fixed, today, "Notion").cancel?.chargeId)
+        for (id in listOf("insurance", "power")) assertNull(cancelAsk(fixed, today, "", chargeId = id).cancel, id)
+        assertNull(cancelAsk(ledger, today, " ", chargeId = "없는 번호").cancel, "이름이 없는 카드는 그릴 수 없다")
         val ended = cancelAsk(ledger, today, "바이브")
         assertTrue(ended.cancel == null && "끝나요" in ended.title)
     }

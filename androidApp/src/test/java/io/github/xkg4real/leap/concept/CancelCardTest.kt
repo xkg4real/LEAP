@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.concept
 import android.content.ClipboardManager
 import android.content.Intent
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -94,7 +95,8 @@ class CancelCardTest {
             rule.activity.setContent {
                 ConceptTheme(DisplayMode.LIGHT) {
                     Surface(Modifier.fillMaxSize(), color = backdrop) {
-                        if (shown) Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp)) { CancelCard(flow, today, host, enabled = true) }
+                        // 대화처럼 카드가 화면 아래에 붙는다.
+                        if (shown) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), Arrangement.Bottom) { CancelCard(flow, today, host, enabled = true) }
                     }
                 }
             }
@@ -105,6 +107,8 @@ class CancelCardTest {
 
     private fun button(text: String) = rule.onNode(hasText(text) and hasClickAction())
     private fun tap(text: String) {
+        // 사람이 다음 단추를 찾아 누를 만한 시간. 이보다 빠르면 두 번 누른 것으로 본다.
+        rule.mainClock.advanceTimeBy(400)
         button(text).performScrollTo().assertIsEnabled().performClick()
         rule.waitForIdle()
     }
@@ -133,7 +137,7 @@ class CancelCardTest {
         tap("해지하기")
         assertEquals("https://www.netflix.com/cancelplan", (opened.single() as CancelWay.Open).url)
         assertEquals(CancelStage.OPENED, flow.stage)
-        sees("해지 화면을 열었어요")
+        sees("화면을 열었어요")
         assertTrue("화면을 연 것만으로 적지 않는다", recorded.isEmpty())
     }
 
@@ -190,7 +194,10 @@ class CancelCardTest {
         sees("해지하는 순서와 보낼 문구를 알려드려요")
         tap("해지하기")
         assertTrue("열 화면이 없으면 순서와 문구만 보여 준다", opened.isEmpty())
+        sees("이 순서로 신청해 주세요")
         sees("한빛헬스장 해지를 신청합니다.")
+        leaveAndReturn()
+        sees("해지를 마쳤나요?")
         tap("문구 복사")
         val clip = rule.activity.getSystemService(ClipboardManager::class.java).primaryClip!!
         assertTrue(clip.getItemAt(0).text.endsWith("가입한 이메일: "))
@@ -205,6 +212,7 @@ class CancelCardTest {
         opens = false
         show(netflix.copy(channel = BillingChannel.WEB))
         tap("해지하기")
+        sees("화면을 열 수 없어요")
         sees("www.netflix.com/cancelplan")
         sees("일시정지하면")
         problem = "같은 서비스와 결제처에 같은 날짜로 남긴 해지 기록이 있어요."
@@ -215,6 +223,26 @@ class CancelCardTest {
         tap("해지하기")
         sees("care@superhuman.com로 아래 문구를 보내 주세요")
         button("문구 복사").assertExists()
+    }
+
+    /** 급하게 두 번 누르면 두 번째는 같은 자리에 막 놓인 ‘마쳤어요’에 닿는다. */
+    @Test fun aHurriedSecondTapNeverRecords() {
+        val flow = show(netflix.copy(channel = BillingChannel.WEB))
+        fun twice(text: String) {
+            val at = button(text).performScrollTo().fetchSemanticsNode().boundsInRoot.center
+            repeat(2) { rule.onRoot().performTouchInput { click(at) } }
+            rule.waitForIdle()
+        }
+        twice("해지하기")
+        assertEquals(CancelStage.OPENED, flow.stage)
+        assertEquals(1, opened.size)
+        assertTrue(recorded.isEmpty())
+        leaveAndReturn()
+        twice("아직이에요")
+        assertEquals("두 번째는 ‘그대로 두기’가 아니다", CancelStage.ASKING, flow.stage)
+        // 천천히 누르면 눌린다.
+        tap("그대로 두기")
+        assertEquals(CancelStage.KEPT, flow.stage)
     }
 
     @Test fun keepingEndsTheCard() {

@@ -39,6 +39,8 @@ import io.github.xkg4real.leap.assistant.*
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
+import io.github.xkg4real.leap.cancel.answersBiller
+import io.github.xkg4real.leap.cancel.answersCancel
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.followup.FollowUp
 import java.time.LocalTime
@@ -149,7 +151,7 @@ fun AssistantScreen(
     val context = LocalContext.current
     val spending = samples != null
     val seen = remember(records, today, samples, bankPlans, assets, goals, tasks, signals, access, hiddenSignals, receipts) {
-        Seen(listOf(records, today, samples, bankPlans, assets, goals, tasks), listOf(signals, access, hiddenSignals, receipts))
+        Seen(listOf(today, samples, bankPlans, assets, goals), listOf(signals, access, hiddenSignals, receipts), listOf(records, tasks))
     }
     // 비서가 있으면 문장 하나만 맡기는 길이 없다. 기기의 안내도 보내기를 누를 때만 나간다고 말하지 않는다.
     val single = router?.takeIf { secretary == null && it.reach.covers(demo) }
@@ -191,7 +193,7 @@ fun AssistantScreen(
          */
         fun record(turn: Turn, spoken: String? = null): CompletableJob? {
             val save = onRecord ?: return null
-            if (turn.state != CardState.WAITING || turn.seen.ledger != current.ledger) return null
+            if (turn.state != CardState.WAITING || turn.moved(current)) return null
             turn.state = CardState.SAVING
             val generation = conversation.generation
             val saving = Job()
@@ -208,7 +210,12 @@ fun AssistantScreen(
                         if (conversation.generation == generation) conversation.topic = null
                     }
                 }
-                if (spoken != null && conversation.generation == generation) conversation.add(Turn(spoken, recordedReply(turn.problem), seen, null))
+                if (spoken != null && conversation.generation == generation) {
+                    val reply = recordedReply(turn.problem)
+                    // "응"은 해지하겠다는 답이 아니다. 해지까지 된 줄 알고 넘어가지 않게 한다.
+                    val left = cancel != null && turn.cancel?.stage == CancelStage.ASKING
+                    conversation.add(Turn(spoken, if (left) reply.copy(detail = "${reply.detail}\n해지는 아직이에요. 위 해지 카드에서 골라 주세요.") else reply, seen, null))
+                }
                 saving.complete()
             }
             return saving
@@ -421,11 +428,15 @@ fun AssistantScreen(
         val tailPadding = with(LocalDensity.current) { 18.dp.roundToPx() }
         val shownHeight = if (reread && !busy) offerHeight else shown.lastOrNull()?.height ?: 0
         val rest = remember { Rest() }
+        /** 해지 카드의 사이트 칸에 적는 중이다. */
+        val naming by remember { derivedStateOf { history.any { it.cancel?.writing == true } } }
         LaunchedEffect(tail, reread, shownHeight, scroll.viewportSize, scroll.maxValue) {
             if (tail == null || scroll.maxValue == Int.MAX_VALUE) return@LaunchedEffect
             val cause = tail to reread
             val covered = rest.viewport - scroll.viewportSize
             rest.viewport = scroll.viewportSize
+            // 사이트를 적는 동안에는 스크롤이 적는 칸을 스스로 보인다. 여기서 함께 옮기면 그 움직임이 끊겨 칸이 글자판에 가린다.
+            if (naming) return@LaunchedEffect
             // 새 말이 오면 그 말을 보인다. 그 뒤에 직접 옮겼으면 보던 자리에 두고, 글자판이 가린 만큼만 올린다.
             if (rest.cause == cause && scroll.value != minOf(rest.at, scroll.maxValue)) {
                 if (covered > 0) scroll.scrollTo(scroll.value + covered)
@@ -439,7 +450,8 @@ fun AssistantScreen(
             rest.at = scroll.value
         }
         // 다른 화면에서 묻고 들어온 말은 다음 장면에 나온다. 그 사이에 인사가 번쩍이지 않게 한다.
-        val blank = history.isEmpty() && awaited == null && (openPlan == null || conversation.openedPlan == openPlan)
+        val blank = history.isEmpty() && awaited == null && (openPlan == null || conversation.openedPlan == openPlan) &&
+            (openReview == null || daily == null || conversation.openedReview == openReview)
         val welcome = remember(engine, onRecord != null) { engine.welcome(writes = onRecord != null) }
         val recent = "최근 어디서 결제했어?".takeIf { receipts.isNotEmpty() }
         val helps = if (secretary == null) emptyList() else helps(today, spending = !samples.isNullOrEmpty())
@@ -490,7 +502,10 @@ fun AssistantScreen(
             GuideSheet(from, hold, welcome, recent, helps, single != null, company, onConnect?.takeIf { router == null }, { guiding = null }, ::send, fill)
         }
         var head by remember { mutableIntStateOf(0) }
-        Box(modifier.fillMaxSize()) {
+        var tall by remember { mutableIntStateOf(Int.MAX_VALUE) }
+        // 가로 화면에 글자판이 올라오면 사이트 칸과 입력란이 함께 들어갈 자리가 없다.
+        val cramped = naming && tall < with(LocalDensity.current) { 240.dp.roundToPx() }
+        Box(modifier.fillMaxSize().onSizeChanged { tall = it.height }) {
             Column(Modifier.fillMaxSize()) {
                 // 첫 화면에서는 머리글의 글자가 아래까지 내려와 있다. 대화보다 위에 두어야 누를 수 있다.
                 Header(Modifier.zIndex(1f).onSizeChanged { head = it.height }.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp), back = {
@@ -563,7 +578,7 @@ fun AssistantScreen(
                                         note = if (errand != null) errand.doing else if (asking == null) "보낸 문장의 뜻을 확인하고 있어요" else null, live = latest)
                                     if (turn != null) Following(place.answer, Modifier.pushed(moves)) {
                                         val reply = turn.reply
-                                        val moved = turn.seen.ledger != seen.ledger
+                                        val moved = turn.moved(seen)
                                         val again = {
                                             if (written != null && secretary != null) entrust(turn.question.orEmpty(), turn.previous, sure = true)
                                             else ask(turn.readAs ?: turn.question.orEmpty(), turn.previous, turn.typed)
@@ -583,7 +598,10 @@ fun AssistantScreen(
                                                 if (latest) conversation.topic = null
                                             }, again = again.takeIf { askable },
                                             edit = reply.cards.singleOrNull()?.entry?.takeIf { it.editable }?.let { entry -> onEdit?.let { open -> { open(entry) { card, undo -> entered(turn, card, undo) } } } })
-                                        turn.cancel?.let { flow -> if (cancel != null) CancelCard(flow, today, cancel, enabled = !busy) }
+                                        turn.cancel?.let { flow -> if (cancel != null) {
+                                            LaunchedEffect(flow, samples, flow.stage) { flow.renew(samples.orEmpty()) }
+                                            CancelCard(flow, today, cancel, enabled = !busy) { conversation.consulted = true }
+                                        } }
                                         if (written != null && written.checked.isNotEmpty()) CheckedRecords(written.checked, turn.open) {
                                             turn.open = !turn.open
                                             // 맨 아래로 맞추면 앞의 답에서 누른 자리가 화면 밖으로 밀린다.
@@ -630,7 +648,7 @@ fun AssistantScreen(
                             "앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요.".takeIf { localCheck == false })
                     }
                 }
-                Footer(Modifier.onSizeChanged { footed(it.height) }, { needed(head + it) }, {
+                if (!cramped) Footer(Modifier.onSizeChanged { footed(it.height) }, { needed(head + it) }, {
                     if (last != null && !busy && input.isEmpty() && !reread && !last.outdated(seen)) {
                         val questions = remember(last, engine, topic) { engine.related(last.question.orEmpty(), last.reply, topic) }
                         if (questions.isNotEmpty()) FollowUps(questions, places, shown.last().answer, Modifier.onSizeChanged { rest.row = it.height }, ::send)
@@ -707,9 +725,15 @@ private val AgentOutcome.Reviewed.headline get() = if (items.isEmpty()) "오늘 
 private fun Assistant.settles(said: String, previous: Topic?, found: ConversationReply): Boolean = when {
     previous is Topic.Talk && found.topic == previous && found.act != Act.ACCEPT -> false
     found.act != null || found.reply.cards.isNotEmpty() || found.reply.cancel != null -> true
+    // 해지 카드나 결제처를 되물은 말 다음에 다른 것을 물으면 기기는 그 구독의 금액으로 잘못 읽는다.
+    previous is Topic.Ending -> answersCancel(said, previous)
+    previous is Topic.Stopping -> answersBiller(said)
     // 문의 문구가 든 답은 부를 때마다 다른 것이라 답 전체를 견주지 않는다.
-    else -> (previous is Topic.Talk || previous is Topic.Ending) && respond(said, null).let { it.topic != found.topic || it.reply.title != found.reply.title }
+    else -> previous is Topic.Talk && respond(said, null).let { it.topic != found.topic || it.reply.title != found.reply.title }
 }
+
+/** 답한 뒤에 기록이 바뀌었는지. 이 답의 해지 카드가 남긴 기록은 바뀐 것으로 보지 않는다. 고칠 할 일이 그대로인지는 저장할 때 다시 본다. */
+private fun Turn.moved(now: Seen) = seen.ledger != now.ledger || cancel?.stage != CancelStage.RECORDED && seen.stops != now.stops
 
 /** 감지 내역으로 답한 뒤에 그 내역이 바뀌었는지. 비서의 답은 결제 알림이 새로 와도 가리지 않는다. */
 private fun Turn.outdated(now: Seen) = written == null && reply.usesDetection && seen.detected != now.detected

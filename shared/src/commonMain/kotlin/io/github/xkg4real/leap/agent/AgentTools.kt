@@ -557,11 +557,14 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val charge = if (Regex("[cC][0-9]+").matches(asked)) find(HandleKind.CHARGE, asked).let { id -> ledger.expenses.first { it.id == id } } else null
         val name = charge?.title ?: curtain.place(asked) ?: asked
         val reply = cancelAsk(ledger, book.today, name, charge?.id)
+        // 카드는 하나뿐이다. 앞의 것이 사라졌다고 알리지 않으면 비서가 없는 카드를 고르라고 답한다.
+        val gone = cancel?.takeIf { it != reply.cancel }?.let { "앞의 ${curtain.name(it.name)} 해지 카드는 거뒀어요. 지금 답 아래" +
+            (reply.cancel?.let { now -> "의 해지 카드는 ${curtain.name(now.name)}뿐이에요" } ?: "에는 해지 카드가 없어요") }
         cancel = reply.cancel
         // 이미 신청했거나 끝난 상품, 보험 같은 약정이면 카드 대신 그 까닭을 돌려준다.
-        val offer = reply.cancel ?: return answer(JsonObject().put("card", "띄우지 않았어요").put("why", read("${reply.title}\n${reply.detail}")))
+        val offer = reply.cancel ?: return answer(JsonObject().put("card", "띄우지 않았어요").put("why", read("${reply.title}\n${reply.detail}")).put("removed", gone))
         look("해지 카드", listOf(offer.name), null)
-        return answer(JsonObject().put("card", "답 아래에 띄웠어요. 아직 해지하지 않았어요").put("subscription", curtain.name(offer.name))
+        return answer(JsonObject().put("card", "답 아래에 띄웠어요. 아직 해지하지 않았어요").put("removed", gone).put("subscription", curtain.name(offer.name))
             .put("paid_through", offer.channel?.label ?: "카드에서 사용자가 골라요"))
     }
 

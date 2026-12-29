@@ -130,7 +130,7 @@ class AgentRunner internal constructor(
             // 다시 준 기록은 보낸 내역에 두 번 세지 않는다.
             seen[key]?.let { return ToolResult(call.id, call.name, it.content) }
             // 앞의 것을 바꾸는 도구는 마지막에 부른 결과만 지금과 같다.
-            if (call.name == PROPOSE || call.name == REPORT) seen.keys.removeAll { it.first == call.name }
+            if (call.name == PROPOSE || call.name == OFFER || call.name == REPORT) seen.keys.removeAll { it.first == call.name }
             val result = try {
                 if (box.specs.any { it.name == call.name }) watch.doing(box.doing(call.name))
                 box.run(call)
@@ -157,7 +157,7 @@ class AgentRunner internal constructor(
             // 카드에 적힌 값은 앱이 쓴 것이라 답에서 말해도 된다.
             box.cards.forEach(::learn)
             return known.check(text, names) + listOfNotNull(when {
-                box.cancel != null -> if (claimsSaved(text)) Flaw("아직 해지하거나 저장한 것이 없어요. 아래 카드에서 고르면 시작한다고 써 주세요", true) else null
+                box.cancel != null -> if (claimsSaved(text)) Flaw("아직 해지하거나 저장한 것이 없어요. 아래 카드에서 고르면 시작한다고 쓰고, 전에 적힌 기록이면 ‘적혀 있어요’라고 써 주세요", true) else null
                 box.cards.isNotEmpty() -> if (claimsSaved(text)) Flaw("아직 저장하지 않았어요. 카드에서 확인하면 저장된다고 써 주세요", false) else null
                 // 카드 없이 저장했다고 하면 거짓이다. 앞에서 보여 준 카드를 말하는 것일 수도 있으면 버리지는 않는다.
                 claimsSaved(text) || claimsOffer(text) -> Flaw("propose_changes를 부르지 않아 저장하거나 제안한 것이 없어요. 바꿀 일이면 propose_changes를 부르고, 전에 적힌 기록이면 ‘적혀 있어요’라고 써 주세요", !offeredBefore)
@@ -186,10 +186,13 @@ class AgentRunner internal constructor(
 }
 
 private const val PROPOSE = "propose_changes"
+private const val OFFER = "offer_cancel"
 private const val REPORT = "report_today"
 
 private val writes = listOf("기록", "저장", "추가", "등록", "변경", "수정", "설정", "삭제", "해지")
-private val finished = listOf("했어요", "했습니다", "됐어요", "됐습니다", "되었어요", "되었습니다", "해뒀", "해두었", "해놨", "해놓았", "해드렸", "을마쳤", "를마쳤", "완료했", "을완료했", "를완료했")
+private val finished = listOf("했어요", "했습니다", "됐어요", "됐습니다", "되었어요", "되었습니다", "해뒀", "해두었", "해놨", "해놓았", "해드렸") +
+    // "해지를 마쳤으면"과 "해지를 완료했다는"은 했다는 말이 아니다.
+    listOf("을마쳤", "를마쳤", "완료했", "을완료했", "를완료했").flatMap { listOf(it + "어요", it + "습니다") }
 private val changed = listOf("바꿨어요", "바꿨습니다", "바꿔뒀", "바꿔드렸", "지웠어요", "지웠습니다", "지워드렸", "적어뒀", "적어두었", "적어드렸", "넣어뒀", "넣어드렸", "고쳤어요", "고쳐드렸",
     "목표를만들었", "일정을만들었", "할일을만들었")
 private val offered = listOf("제안했", "제안해드렸", "아래카드", "카드를만들었", "카드로만들었", "카드로정리했")

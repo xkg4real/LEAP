@@ -129,6 +129,44 @@ class CancelTalkTest {
         assertEquals("게임패스 결제가 멈췄는지 확인해 보세요", ask("해지했어", ask("게임패스 해지해 줘").topic).reply.title)
     }
 
+    /** "안 끊으면 얼마야?"는 그만두지 않겠다는 답이 아니라 묻는 말이다. */
+    @Test fun wonderingWhetherToKeepIsNotARefusal() {
+        val card = ask("넷플릭스 해지해 줘").topic as Topic.Ending
+        for (said in listOf("해지 안 하는 게 나을까?", "안 끊으면 1년에 얼마야?", "해지 말고 싼 요금제 없어?", "해지하기 싫은데 돈을 아낄 방법 있어?", "해지하지 않으면 1년에 얼마야?"))
+            assertTrue(ask(said, card).reply.title != "그대로 둘게요", said)
+        assertTrue("162,000원" in ask("해지하지 않으면 1년에 얼마야?", card).reply.title)
+        for (said in listOf("해지 안 할래", "해지하지 말자", "안 끊을래", "해지 말고 그냥 둘게", "해지하고 싶지 않아")) assertEquals("그대로 둘게요", ask(said, card).reply.title, said)
+    }
+
+    /** 결제처를 이미 말했으면 방법을 물을 때 다시 묻지 않는다. */
+    @Test fun theBillerOfTheCardIsUsedWhenAskingHow() {
+        val card = ask("구글플레이에서 결제한 유튜브 해지해 줘").topic
+        for (said in listOf("해지 방법은?", "어떻게 해지해?", "해지 방법 알려줘")) {
+            val reply = ask(said, card).reply
+            assertEquals("YouTube Premium 해지 방법", reply.title, said)
+            assertTrue("Google Play 결제 기준이에요" in reply.detail && "어디서 결제하셨어요?" !in reply.detail, said)
+        }
+        val lost = ask("잘 모르겠어", ask("넷플릭스 해지해 줘").topic).topic
+        assertTrue("어디서 결제하셨어요?" !in ask("해지 방법은?", lost).reply.detail)
+        // 순서가 없는 결제처면 지금처럼 묻는다.
+        assertTrue("어디서 결제하셨어요?" in ask("해지 방법은?", ask("구글플레이에서 결제한 넷플릭스 해지해 줘").topic).reply.detail)
+    }
+
+    /** 비서가 켜져 있으면 카드와 되물은 말에 한 답만 기기가 받는다. */
+    @Test fun onlyWhatAnswersThePhoneIsTakenByThePhone() {
+        val other = listOf("그거 말고 또 줄일 거 있어?", "가족 요금제로 바꾸면 얼마야?", "배달은 이번 달에 얼마 썼어?", "해지 안 하는 게 나을까?", "다음 달에는 어떻게 될까?")
+        val card = ask("넷플릭스 해지해 줘").topic as Topic.Ending
+        for (said in listOf("응", "아니", "해지 안 할래", "아직 못 했어", "해지했어", "되돌려줘", "구글플레이", "잘 모르겠어")) assertTrue(engine.answersCancel(said, card), said)
+        for (said in other) assertTrue(!engine.answersCancel(said, card), said)
+        val how = ask("넷플릭스 해지 방법 알려줘").topic
+        assertTrue(how is Topic.Stopping)
+        for (said in listOf("구글플레이", "애플", "직접 결제했어", "통신사", "모르겠어", "몰라", "기억 안 나")) {
+            assertTrue(engine.answersBiller(said), said)
+            assertEquals("netflix", (ask(said, how).reply.link as? AssistantLink.Guide)?.serviceId, said)
+        }
+        for (said in other) assertTrue(!engine.answersBiller(said), said)
+    }
+
     /** 카드가 어디까지 갔는지는 대화가 모른다. 이미 기록했거나 마쳤는지 묻고 있을 때도 맞는 말만 한다. */
     @Test fun answersToTheCardAreTrueWhateverTheCardShows() {
         val card = ask("넷플릭스 해지해 줘").topic

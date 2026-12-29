@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.assistant.Recorded
+import io.github.xkg4real.leap.assistant.SampleCharge
 import io.github.xkg4real.leap.assistant.UNDO_TOO_LATE
 import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.cancel.CancelWay
@@ -49,6 +51,7 @@ import io.github.xkg4real.leap.cancel.lacksSite
 import io.github.xkg4real.leap.cancel.promise
 import io.github.xkg4real.leap.cancel.question
 import io.github.xkg4real.leap.cancel.record
+import io.github.xkg4real.leap.cancel.renewed
 import io.github.xkg4real.leap.cancel.siteIn
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.fullDate
@@ -109,11 +112,20 @@ enum class CancelStage {
  * 화면을 열었다는 것만으로는 해지했다고 적지 않는다.
  */
 @Stable
-class CancelFlow(private val offer: CancelOffer) {
+class CancelFlow(offer: CancelOffer) {
+    private var offer by mutableStateOf(offer)
     var stage by mutableStateOf(CancelStage.ASKING)
         private set
     private var channel by mutableStateOf(offer.channel)
     private var site by mutableStateOf(offer.site)
+    /** 사이트 칸에 적었지만 아직 이 사이트로 하겠다고 하지 않은 글. */
+    var typed by mutableStateOf("")
+        private set
+    /** 적은 글을 사이트의 이름으로 읽을 수 없었다. */
+    var misread by mutableStateOf(false)
+        private set
+    /** 사이트 칸에 적는 중이다. 글자판이 올라오면 대화가 이 칸에 자리를 준다. */
+    internal var writing by mutableStateOf(false)
     /** 버튼까지 맡기지 않고 직접 누른다. */
     var byHand by mutableStateOf(false)
         private set
@@ -140,11 +152,19 @@ class CancelFlow(private val offer: CancelOffer) {
         byHand = false
     }
 
-    /** 결제한 사이트를 적었다. 사이트의 이름으로 읽을 수 없으면 false다. 비우면 다시 묻는다. */
-    fun visit(typed: String?): Boolean {
+    fun type(text: String) {
+        typed = text.take(200)
+        misread = false
+    }
+
+    /** 결제한 사이트를 정했다. 사이트의 이름으로 읽을 수 없으면 false다. 비우면 다시 묻는다. */
+    fun visit(text: String?): Boolean {
         if (stage != CancelStage.ASKING) return false
-        val host = typed?.let { siteIn(it) ?: return false }
+        val host = text?.let(::siteIn)
+        misread = text != null && host == null
+        if (misread) return false
         site = host
+        typed = ""
         problem = null
         byHand = false
         return true
@@ -154,13 +174,31 @@ class CancelFlow(private val offer: CancelOffer) {
 
     fun keep() { if (stage == CancelStage.ASKING) stage = CancelStage.KEPT }
 
-    fun start(host: CancelHost) {
+    /** 카드가 떠 있는 사이 정기지출을 고쳤거나 결제일이 지났으면 지금 값으로 바꾼다. 맡겨 둔 일과 남긴 기록은 바꾸지 않는다. */
+    internal fun renew(charges: List<SampleCharge>) {
+        if (stage == CancelStage.ASKING || stage == CancelStage.OPENED || stage == CancelStage.CHECKING) offer = offer.renewed(charges)
+    }
+
+    /** ‘해지하기’. 화면의 글을 밖으로 보내는 일을 시작했으면 [sent]를 부른다. */
+    fun start(host: CancelHost, sent: () -> Unit = {}) {
         if (stage != CancelStage.ASKING || channel == null) return
+        // 적기만 한 사이트가 있으면 시작하지 않는다. 그 사이트에서 무엇을 하는지 보고 한 번 더 누르게 한다.
+        if (site == null && typed.isNotBlank() && picked.lacksSite) {
+            visit(typed)
+            return
+        }
         problem = null
-        val hands = if (byHand) null else host.hands(picked)
+        val able = host.hands(picked)
+        // 두 해지가 같은 앱의 화면에서 섞인다. 직접 누를 때도 마찬가지다.
+        if (able?.doing != null) {
+            problem = "하고 있는 해지가 끝난 뒤에 해 주세요."
+            return
+        }
+        val hands = able.takeUnless { byHand }
         if (hands != null && !hands.ready) return hands.consent()
         if (hands != null && hands.start()) {
             stage = CancelStage.PRESSING
+            if (hands.sends) sent()
             return
         }
         // 대신 누르지 못하면 화면만 연다.
@@ -177,9 +215,13 @@ class CancelFlow(private val offer: CancelOffer) {
     /** LEAP으로 돌아왔다. */
     fun returned() { if (stage == CancelStage.OPENED) stage = CancelStage.CHECKING }
 
-    /** 대신 누르던 일이 끝났으면 기록하고, 멈췄으면 남은 것을 사용자에게 넘긴다. */
+    /** 대신 누르던 일이 끝났으면 기록하고, 멈췄으면 남은 것을 사용자에게 넘긴다. 해지하지 않기로 했으면 처음으로 돌아간다. */
     fun follow(hands: CancelHands, today: LocalDate, host: CancelHost) {
-        if (stage != CancelStage.PRESSING || !hands.seen && hands.stopped == null) return
+        if (stage != CancelStage.PRESSING || !hands.seen && !hands.declined && hands.stopped == null) return
+        if (hands.declined) {
+            stage = CancelStage.ASKING
+            return hands.clear()
+        }
         stage = CancelStage.CHECKING
         problem = hands.stopped
         byHand = hands.stopped != null
@@ -273,10 +315,10 @@ private fun band(flow: CancelFlow, way: CancelWay): Band {
 
 /**
  * 구독을 해지할지 묻고, 고른 대로 진행하고, 돌아오면 마쳤는지 묻는 카드. 단추를 누르기 전에는 아무 화면도 열지 않는다.
- * [flow]는 화면보다 오래 살아야 한다. [today]는 기록할 신청일이다.
+ * [flow]는 화면보다 오래 살아야 한다. [today]는 기록할 신청일이다. [sent]는 화면의 글을 AI 회사에 보내기 시작했을 때 부른다.
  */
 @Composable
-fun CancelCard(flow: CancelFlow, today: Long, host: CancelHost, enabled: Boolean, modifier: Modifier = Modifier) {
+fun CancelCard(flow: CancelFlow, today: Long, host: CancelHost, enabled: Boolean, modifier: Modifier = Modifier, sent: () -> Unit = {}) {
     val colors = MaterialTheme.colorScheme
     val stage = flow.stage
     val offer = flow.picked
@@ -289,7 +331,7 @@ fun CancelCard(flow: CancelFlow, today: Long, host: CancelHost, enabled: Boolean
     // 다른 앱이 화면을 나눠 쓰고 있어도 돌아온 것을 안다.
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(flow, focused) { if (focused) flow.returned() }
-    LaunchedEffect(flow, hands?.seen, hands?.stopped, stage) { if (hands != null) flow.follow(hands, day, host) }
+    LaunchedEffect(flow, hands?.seen, hands?.stopped, hands?.declined, stage) { if (hands != null) flow.follow(hands, day, host) }
     LaunchedEffect(flow, stage) {
         if (stage == CancelStage.RECORDED && opened != stage) view.performHapticFeedback(
             if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
@@ -308,7 +350,7 @@ fun CancelCard(flow: CancelFlow, today: Long, host: CancelHost, enabled: Boolean
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (stage != CancelStage.ASKING) Text(offer.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
             when (stage) {
-                CancelStage.ASKING -> Asking(flow, offer, way, hands, host, enabled)
+                CancelStage.ASKING -> Asking(flow, offer, way, hands, host, enabled, sent)
                 CancelStage.OPENED, CancelStage.CHECKING -> Checking(flow, offer, way, day, host, enabled)
                 CancelStage.PRESSING -> {
                     Quiet(hands?.doing ?: "화면을 열고 있어요", live = true)
@@ -328,7 +370,8 @@ fun CancelCard(flow: CancelFlow, today: Long, host: CancelHost, enabled: Boolean
 }
 
 @Composable
-private fun Asking(flow: CancelFlow, offer: CancelOffer, way: CancelWay, hands: CancelHands?, host: CancelHost, enabled: Boolean) {
+private fun Asking(flow: CancelFlow, offer: CancelOffer, way: CancelWay, hands: CancelHands?, host: CancelHost, enabled: Boolean, sent: () -> Unit) {
+    val focus = LocalFocusManager.current
     for ((label, value) in offer.rows) Fact(label, value)
     val channel = offer.channel
     if (channel == null) {
@@ -344,8 +387,14 @@ private fun Asking(flow: CancelFlow, offer: CancelOffer, way: CancelWay, hands: 
         }
         if (offer.lacksSite) SiteField(flow, offer, if (hands == null) host.caution(offer) else null, enabled)
     }
+    if (host.example) Quiet("예시 내역이라 기록은 예시에만 남아요. 실제로 해지하려면 내 기록에서 해 주세요.")
+    flow.problem?.let { Trouble(it) }
     Twins {
-        PressButton({ flow.start(host) }, Modifier.heightIn(min = 48.dp), enabled && channel != null) { Text("해지하기") }
+        PressButton({
+            flow.start(host, sent)
+            // 적은 사이트를 읽지 못했으면 바로 고칠 수 있게 글자판을 둔다.
+            if (!flow.misread) focus.clearFocus()
+        }, Modifier.heightIn(min = 48.dp), enabled && channel != null) { Text("해지하기") }
         PressButton(flow::keep, Modifier.heightIn(min = 48.dp), enabled, Look.LINE) { Text("그대로 두기") }
     }
     if (channel != null && hands != null) PressText(flow::pressMyself, flush, enabled) { Text("화면만 열고 직접 누를게요") }
@@ -355,7 +404,7 @@ private fun Asking(flow: CancelFlow, offer: CancelOffer, way: CancelWay, hands: 
 private fun Checking(flow: CancelFlow, offer: CancelOffer, way: CancelWay, today: LocalDate, host: CancelHost, enabled: Boolean) {
     val context = LocalContext.current
     val problem = flow.problem
-    if (problem != null) Text(problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    if (problem != null) Trouble(problem)
     if (flow.confirmed) Quiet("화면에서 해지됐다는 글을 확인했어요.")
     // 화면을 열지 못했으면 순서와 문구가 할 수 있는 전부다.
     val request = when (way) {
@@ -391,6 +440,9 @@ private fun Fact(label: String, value: String) = FlowRow(Modifier.fillMaxWidth()
 @Composable
 private fun Quiet(text: String, live: Boolean = false) = Text(text, if (live) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun Trouble(text: String) = Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
 
 /** 사용자나 LEAP이 누를 순서. [open]이면 처음부터 펼쳐 둔다. */
 @Composable
@@ -441,20 +493,17 @@ private fun SiteField(flow: CancelFlow, offer: CancelOffer, caution: String?, en
         PressText({ flow.visit(null) }, flush, enabled) { Text("사이트 바꾸기") }
         if (caution != null) Quiet(caution)
     } else {
-        var typed by remember(flow) { mutableStateOf("") }
-        var wrong by remember(flow) { mutableStateOf(false) }
-        val enter = {
-            wrong = !flow.visit(typed)
-            if (!wrong) focus.clearFocus()
-        }
+        val enter = { if (flow.visit(flow.typed)) focus.clearFocus() }
+        // 칸이 사라질 때는 초점을 잃었다고 알려 주지 않는다.
+        DisposableEffect(flow) { onDispose { flow.writing = false } }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(typed, { typed = it.take(200); wrong = false }, Modifier.fillMaxWidth().testTag("cancel-site"), enabled, singleLine = true,
-                label = { Text("결제한 사이트 주소 (선택)") }, placeholder = { Text("example.com") }, isError = wrong,
-                supportingText = { Text(if (wrong) "사이트 주소로 읽을 수 없어요. example.com처럼 적어 주세요." else "적으면 그 사이트를 바로 열어 드려요.") },
+            OutlinedTextField(flow.typed, flow::type, Modifier.fillMaxWidth().onFocusChanged { flow.writing = it.isFocused }.testTag("cancel-site"), enabled, singleLine = true,
+                label = { Text("결제한 사이트 주소 (선택)") }, placeholder = { Text("example.com") }, isError = flow.misread,
+                supportingText = { Text(if (flow.misread) "사이트 주소로 읽을 수 없어요. example.com처럼 적어 주세요." else "적으면 그 사이트를 바로 열어 드려요.") },
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { enter() }), shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant))
-            if (typed.isNotBlank()) PressButton(enter, Modifier.heightIn(min = 48.dp), enabled, Look.SOFT) { Text("이 사이트로 할게요") }
+            if (flow.typed.isNotBlank()) PressButton(enter, Modifier.heightIn(min = 48.dp), enabled, Look.SOFT) { Text("이 사이트로 할게요") }
         }
     }
 }

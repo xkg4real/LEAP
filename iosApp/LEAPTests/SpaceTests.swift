@@ -49,6 +49,9 @@ struct SpaceTests {
         #expect(book.presets.map(\.id) == ["expense", "bank", "savings", "asset"])
         #expect(book.presets.map(\.amount) == ["96,000원", "3,000,000원", "8,000,000원", "8,200,000원"])
         #expect(book.presets.map(\.hint) == ["이번 달 일정 5건", "입금 예정액 · 전체 1건", "직접 적은 금액 · 납입 확인 1/1건", "직접 적은 순자산"])
+        // 반쪽 너비 카드의 한 줄보다 긴 설명만 줄을 나눈다.
+        #expect(book.presets.map { $0.caption(isPinned: false) } == ["이번 달 일정 5건", "입금 예정액 · 전체 1건", "직접 적은 금액\n납입 확인 1/1건", "직접 적은 순자산"])
+        #expect(book.presets.map { $0.caption(isPinned: true) }.prefix(2) == ["고정 · 이번 달 일정 5건", "고정\n입금 예정액\n전체 1건"])
         #expect(book.presets.map(\.mark) == ["receipt", "income", "savings", "cash"])
         #expect(book.presets.map(\.planKind) == [nil, "SALARY", "SAVINGS", "CMA"])
         #expect(book.subscriptions == "27,000원" && book.fixed == "69,000원")
@@ -58,6 +61,20 @@ struct SpaceTests {
         let plan = try #require(book.plan)
         #expect(plan.rows.map(\.price) == ["3,000,000원", "96,000원", "500,000원", "300,000원"])
         #expect(plan.reserved == "800,000원" && plan.left == "2,104,000원" && !plan.isShort)
+    }
+
+    @Test func putsOtherCurrenciesOnTheNextLine() async {
+        let model = await open()
+        for draft in [
+            ExpenseDraft(service: "netflix", amount: "17000", day: "1"), ExpenseDraft(service: "claude", currency: "USD", amount: "20.00", day: "1"),
+            ExpenseDraft(service: "chatgpt", currency: "EUR", amount: "5.00", day: "1"),
+        ] { #expect(await model.save(draft) == nil) }
+        var expense: SpaceRow? { model.book.spaces.presets.first { $0.id == "expense" } }
+        #expect(expense?.amount == "17,000원" && expense?.foreign == ["USD 20.00", "EUR 5.00"])
+        #expect(await model.deleteExpense("netflix") == nil)
+        #expect(expense?.amount == "USD 20.00" && expense?.foreign == ["EUR 5.00"])
+        #expect(await model.deleteExpense("chatgpt") == nil)
+        #expect(expense?.amount == "USD 20.00" && expense?.foreign == [])
     }
 
     /// 입금과 출금이 한 공간에 섞이므로 공간의 그림을 되풀이하지 않는다.

@@ -123,7 +123,7 @@ private struct SpaceTiles: View {
             if typeSize > .large || isNarrow {
                 ForEach(items) { tile($0) }
             } else {
-                Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                Grid(horizontalSpacing: 12, verticalSpacing: 12) {
                     ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { start in
                         GridRow {
                             tile(items[start])
@@ -154,7 +154,8 @@ private struct SpaceTile: View {
     var body: some View {
         Button { router.open(.space(space.id)) } label: {
             SpaceAmount(space: space, isPinned: isPinned)
-                .padding(16)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 18)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background { CardSurface() }
                 .accessibilityElement(children: .combine)
@@ -174,8 +175,10 @@ private struct SpaceAmount: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: isDetail ? 12 : 10) {
-                if !typeSize.isAccessibilitySize { Mark(name: space.mark, size: isDetail ? 42 : 36) }
+            HStack(spacing: 0) {
+                if !typeSize.isAccessibilitySize {
+                    Mark(name: space.mark, size: isDetail ? 42 : 36).padding(.trailing, isDetail ? 12 : 10)
+                }
                 if isDetail {
                     SectionTitle(space.title)
                 } else {
@@ -184,15 +187,21 @@ private struct SpaceAmount: View {
                 }
             }
             .padding(.bottom, 14)
-            // 외화가 섞여 길어지면 작게 적고 띄어쓰기에서 줄을 바꾼다.
-            let isLong = space.amount.count > 10
-            Text(space.amount)
-                .textStyle(isDetail ? isLong ? .amount : .title : isLong ? .label : .amount)
-                .lineLimit(isLong ? nil : 1)
-                .minimumScaleFactor(0.6)
-            Note(isPinned ? "고정 · \(space.hint)" : space.hint).padding(.top, 4)
+            price(space.amount)
+            FlowLayout(spacing: 4) { ForEach(space.foreign, id: \.self) { price("+ \($0)", 0.8) } }
+            Note(isDetail ? space.hint : space.caption(isPinned: isPinned)).padding(.top, 2)
         }
         .multilineTextAlignment(.leading)
+    }
+
+    /// `textStyle`에 없는 크기라 글꼴만 따로 정한다.
+    private func price(_ text: String, _ scale: CGFloat = 1) -> some View {
+        let size: CGFloat = isDetail ? 26 : 18
+        return Text(text)
+            .font(.custom(Pretendard.bold.face, size: size * scale, relativeTo: isDetail ? .title : .headline).monospacedDigit())
+            .textStyle(isDetail ? .title : .item)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
     }
 }
 
@@ -222,7 +231,7 @@ private struct CustomSpaces: View {
     }
 }
 
-/// 목표 탭으로 가는 행과 그 목표의 막대.
+/// 목표를 여는 행과 그 목표의 막대.
 struct GoalLine: View {
     let goal: GoalRow
 
@@ -230,7 +239,7 @@ struct GoalLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { router.showGoal(goal.id) } label: { LineItem(title: goal.title, note: goal.kind, mark: goal.mark) }
+            Button { router.open(.goals(goal.id)) } label: { LineItem(title: goal.title, note: goal.kind, mark: goal.mark) }
                 .buttonStyle(.press)
             GoalBar(goal: goal)
         }

@@ -21,8 +21,9 @@ extension SpaceRow {
         let today = date.toEpochDay()
         let month = YearMonth.companion.from(date: date)
         let metric = space.metric(book: ledger, today: today)
+        let amounts = metric.value.split(separator: " + ").map(String.init)
         self.init(
-            id: space.key, title: space.title, mark: space.picture, amount: metric.value, hint: metric.hint,
+            id: space.key, title: space.title, mark: space.picture, amount: amounts[0], foreign: Array(amounts.dropFirst()), hint: metric.hint,
             basis: space.basis(book: ledger, today: today), prompt: space.prompt,
             plans: space.plans(book: ledger).inOrder(month).map { plan in
                 SpacePlanRow(plan, note: "\(plan.on(month: month))일 · \(plan.kind.title) · \(plan.status(today: date))")

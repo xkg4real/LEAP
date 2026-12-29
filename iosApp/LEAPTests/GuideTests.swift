@@ -176,18 +176,6 @@ struct GuideTests {
         #expect(guide.step(on: .spaces, without: hidden)?.tips.map(\.press) == ["정기지출"])
     }
 
-    /// 고른 목표를 보러 갔을 때는 그 목표를 가리지 않는다. 탭을 다시 고르면 안내가 이어진다.
-    @Test func aChosenGoalIsNotCovered() {
-        let router = Router()
-        router.showGoal("goal")
-        #expect(router.tab == .goals && router.isShowingGoal)
-        router.tab = .goals
-        #expect(!router.isShowingGoal)
-        router.showGoal("goal")
-        router.select(.today)
-        #expect(!router.isShowingGoal)
-    }
-
     // MARK: 사용법
 
     @Test func everyManualRowOpensItsScreen() {

@@ -166,6 +166,28 @@ struct GoalTests {
         #expect(router[path: .today] == [.goal("trip"), .tasks(task.id)])
     }
 
+    /// 다른 화면에서 누른 목표는 보던 화면 위에 쌓인다. 거기서 연 점검에서 다시 눌러도 한 겹씩 돌아간다.
+    @Test func opensAGoalOverTheScreen() {
+        let router = Router()
+        router.select(.spaces)
+        router.open(.customSpace("trip"))
+        router.open(.goals("trip"))
+        #expect(router.tab == .spaces && router[path: .spaces] == [.customSpace("trip"), .goals("trip")])
+        router.open(.tasks("check"))
+        router.open(.goals("car"))
+        router.back()
+        router.back()
+        #expect(router[path: .spaces] == [.customSpace("trip"), .goals("trip")])
+        // 마친 점검의 입력 화면에서 누르면 그 화면을 닫고 쌓는다.
+        router.sheet = .task(.edit("check"))
+        router.open(.goals("car"))
+        #expect(router.sheet == nil && router[path: .spaces].last == .goals("car"))
+        // 목표를 지우면 검토 화면은 닫고, 남은 목표를 볼 수 있는 목록은 그대로 둔다.
+        router.open(.goal("car"))
+        router.close(.goal("car"))
+        #expect(router[path: .spaces] == [.customSpace("trip"), .goals("trip"), .goals("car")])
+    }
+
     /// 저장한 제안의 이름은 안드로이드와 같아야 한다. `ASSISTANT:PLAN:open-plan`에서 만든 값이다.
     @Test func findsTheSuggestionThatMadeACheck() async throws {
         let model = await open(example: "TRIP")

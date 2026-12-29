@@ -22,6 +22,9 @@ enum Screen: Hashable, Sendable {
     case record(String)
     case guide(CancelService, CancelRoute)
     // 목표
+    /// 목표의 목록. 다른 화면에서 누른 목표를 맨 위에 펼친다.
+    case goals(String)
+    /// 이번 달 자금 계획과 견주어 볼 목표 하나와, 그런 목표가 여럿일 때 고르는 화면.
     case goal(String), goalPicker
     /// 점검 일정. 먼저 보여 줄 점검을 알면 넘긴다.
     case tasks(String?)
@@ -90,10 +93,7 @@ struct Snack: Identifiable {
 @Observable
 final class Router {
     var tab = AppTab.today {
-        didSet {
-            isShowingGoal = false
-            if tab != oldValue { snack = nil }
-        }
+        didSet { if tab != oldValue { snack = nil } }
     }
     var sheet: Sheet? {
         // 닫히는 동안 앞 화면으로 되돌아가 보이지 않게, 비우는 일은 다음에 열 때 한다.
@@ -105,10 +105,6 @@ final class Router {
     }
     /// 공간의 순서를 바꾸는 중이다. 그동안에는 누르면 열리는 카드가 없어 처음 안내를 감춘다.
     var isEditingSpaces = false
-    /// 목표 탭에서 먼저 보여 줄 목표. 목표 화면이 보여 준 뒤에 비운다.
-    var focusedGoal: String?
-    /// 다른 화면에서 고른 목표를 보러 왔다. 탭을 다시 고를 때까지 처음 안내를 띄우지 않는다.
-    private(set) var isShowingGoal = false
     /// 다른 화면에서 구독 목록을 보러 온 횟수. 이미 열려 있는 구독 화면의 갈래를 바꾸는 데 쓴다.
     private(set) var subscriptionVisit = 0
     private(set) var snack: Snack?
@@ -164,12 +160,6 @@ final class Router {
         subscriptionVisit += 1
     }
 
-    func showGoal(_ id: String) {
-        select(.goals)
-        focusedGoal = id
-        isShowingGoal = true
-    }
-
     /// 지운 기록의 화면을 모든 탭과 시트에서 닫는다.
     func close(_ screen: Screen) {
         if case .record(let id) = screen { steps.removeAll { $0 == .record(id) } }
@@ -179,7 +169,6 @@ final class Router {
     /// 내 기록과 예시를 오갈 때 이전 기록의 화면을 모두 닫는다.
     func reset() {
         for tab in AppTab.allCases { self[path: tab] = [] }
-        focusedGoal = nil
         select(.today)
         snack = nil
     }

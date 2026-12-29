@@ -1,24 +1,36 @@
 import SwiftUI
 
-/// 목표 탭. 점검 일정과 이번 달에 확인할 일을 먼저 보여 주고 목표를 하나씩 카드에 담는다.
+/// 목표를 하나씩 카드에 담은 화면. 목표 탭에서는 점검 일정과 이번 달에 확인할 일을 먼저 보여 준다.
 struct GoalsView: View {
+    /// 다른 화면에서 누른 목표. 보던 화면 위에 쌓아 맨 위에 펼치고, 이 목표를 보러 왔으므로 확인할 일은 감춘다.
+    private let first: String?
+
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 진행 내역을 펼친 목표.
-    @State private var opened: Set<String> = []
+    @State private var opened: Set<String>
+
+    init(first: String? = nil) {
+        self.first = first
+        _opened = State(initialValue: Set([first].compactMap(\.self)))
+    }
 
     var body: some View {
+        if first == nil { page.brandBar() } else { page.spaceBar("목표") }
+    }
+
+    private var page: some View {
         let book = model.book
-        ScrollViewReader { proxy in
-            Page {
-                SplitRow { PageTitle("나의 목표") } trailing: {
-                    Button("목표 만들기") { router.sheet = .goal(nil) }.buttonStyle(.textAction).guidedText("목표 만들기")
-                }
-                .padding(.horizontal, 8)
-                .padding(.top, 8)
-                ExampleNote()
-                Panel(top: 6, bottom: 6) {
+        let goals = book.goals.goals.filter { $0.id == first } + book.goals.goals.filter { $0.id != first }
+        return Page {
+            SplitRow { PageTitle("나의 목표") } trailing: {
+                Button("목표 만들기") { router.sheet = .goal(nil) }.buttonStyle(.textAction).guidedText("목표 만들기")
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            ExampleNote()
+            if first == nil {
+                Panel(top: 8, bottom: 8) {
                     let count = book.goals.tasks.count
                     Button { router.open(.tasks(nil)) } label: {
                         LineItem(
@@ -30,28 +42,16 @@ struct GoalsView: View {
                     .guidedRow("점검 일정")
                 }
                 MonthlyChecks(records: book.records.filter { $0.stage == .due || $0.stage == .charged }, plans: book.goals.openPlans)
-                if book.goals.goals.isEmpty {
-                    EmptyPanel(
-                        title: "어떤 목표를 세워 볼까요?",
-                        note: "매월 나가는 돈에 상한을 정하거나, 여러 적금과 CMA를 하나로 묶어 모은 금액을 확인해요."
-                    ) {
-                        Button("첫 목표 설정") { router.sheet = .goal(nil) }.buttonStyle(.primary)
-                    }
-                }
-                ForEach(book.goals.goals) { goal in
-                    GoalCard(goal: goal, isOpen: $opened[has: goal.id])
-                        .id(goal.id)
+            }
+            if goals.isEmpty {
+                EmptyPanel(
+                    title: "어떤 목표를 세워 볼까요?",
+                    note: "매월 나가는 돈에 상한을 정하거나, 여러 적금과 CMA를 하나로 묶어 모은 금액을 확인해요."
+                ) {
+                    Button("첫 목표 설정") { router.sheet = .goal(nil) }.buttonStyle(.primary)
                 }
             }
-            .brandBar()
-            .task(id: router.focusedGoal) {
-                guard let id = router.focusedGoal else { return }
-                opened.insert(id)
-                // 펼친 카드가 놓인 뒤에 그 자리로 옮긴다.
-                guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .top) }
-                router.focusedGoal = nil
-            }
+            ForEach(goals) { GoalCard(goal: $0, isOpen: $opened[has: $0.id]) }
         }
     }
 }
@@ -184,7 +184,7 @@ private struct GoalCard: View {
             }
         }
         if goal.months.isEmpty { Note("아직 확인한 납입 내역이 없어요.") }
-        ForEach(goal.months) { ValueRow(title: $0.title, value: $0.price) }
+        ForEach(goal.months) { Note("\($0.title)  ·  \($0.price)", Palette.ink).padding(.vertical, 5) }
     }
 
     private func row(

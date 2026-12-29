@@ -81,7 +81,7 @@ private struct TaskCard: View {
             Note(task.when, Palette.blue)
             Note(reminder)
             if let goal {
-                Button { router.showGoal(goal.id) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: goal.mark) }
+                Button { router.open(.goals(goal.id)) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: goal.mark) }
                     .buttonStyle(.press)
             }
             if let source {
@@ -255,7 +255,7 @@ private struct FinishedTaskPage: View {
             VStack(spacing: 0) {
                 ForEach(task.days, id: \.self) { LineItem(title: $0, note: "검토 완료", mark: KindMark.check.rawValue, ending: .none) }
                 if let goal = model.book.goals.goals.first(where: { $0.id == task.goalID }) {
-                    Button { router.showGoal(goal.id) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: goal.mark) }
+                    Button { router.open(.goals(goal.id)) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: goal.mark) }
                         .buttonStyle(.press)
                 }
             }

@@ -408,6 +408,36 @@ final class FlowTests: XCTestCase {
         shot("flow-task")
     }
 
+    /// 다른 화면에서 누른 목표는 보던 화면 위에 펼쳐지고, 뒤로 가면 한 겹씩 보던 화면이다. 그동안 처음 안내가 목표를 가리지 않는다.
+    func testOpeningAGoalFromAnotherScreen() {
+        launch("-sample", "-guide", "-screen", "custom-space")
+        // 기록을 채우는 동안에는 오늘 화면에도 이 목표가 있다.
+        expect("공간 편집")
+        tap(row: "통합 저축")
+        expect("나의 목표")
+        XCTAssertTrue(app.buttons["가족 여행 내역 닫기"].firstMatch.waitForExistence(timeout: 8))
+        for title in ["점검 일정", "이번 달 확인할 일"] { XCTAssertFalse(element(title).exists, "\(title)이(가) 목표를 밀어내요") }
+        XCTAssertFalse(app.buttons["건너뛰기"].exists, "처음 안내가 목표를 가려요")
+        shot("flow-goal-over")
+        // 거기서 연 점검에서 목표를 다시 누른다.
+        tap(row: "다음 점검")
+        tap(row: "연결한 목표 보기")
+        expect("나의 목표")
+        goBack()
+        expect("예정된 점검")
+        goBack()
+        expect("나의 목표")
+        goBack()
+        expect("공간 편집")
+
+        // 목표 탭에서는 닫힌 목표보다 확인할 일이 먼저 나온다.
+        select("목표")
+        expect("목표와 확인할 날을 정해요")
+        expect("예정 1건")
+        expect("이번 달 확인할 일")
+        XCTAssertTrue(app.buttons["가족 여행 진행 내역"].firstMatch.exists)
+    }
+
     /// 결제 달력에서 날을 고르고 달을 넘긴다. 나머지 카드는 정해진 차례로 아래에 온다.
     func testTheCalendarOfAnExample() {
         launch("-empty", "-example", "TRIP")

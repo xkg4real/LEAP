@@ -109,9 +109,9 @@ private struct MainTabs: View {
     /// 시스템 글자판이 오르내리는 빠르기.
     private static let keyboard = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
 
-    /// 지금 보여 줄 안내. 탭의 첫 화면에서만 보여 주고, 예시나 고른 목표를 보거나 글을 적거나 공간의 순서를 바꾸거나 대화를 시작한 뒤에는 감춘다.
+    /// 지금 보여 줄 안내. 탭의 첫 화면에서만 보여 주고, 예시를 보거나 글을 적거나 공간의 순서를 바꾸거나 대화를 시작한 뒤에는 감춘다.
     private var step: GuideCardStep? {
-        guard !model.isExample, !isTyping, !router.isShowingGoal, router[path: router.tab].isEmpty,
+        guard !model.isExample, !isTyping, router[path: router.tab].isEmpty,
               router.tab != .assistant || !conversation.hasStarted,
               router.tab != .spaces || !router.isEditingSpaces else { return nil }
         // 숨긴 공간은 화면에 없으므로 누르라고 하지 않는다.
@@ -178,6 +178,7 @@ private struct ScreenContent: View {
         case .bank: BankView()
         case .record(let id): ReviewView(id: id)
         case .guide(let service, let route): GuideView(service: service, route: route)
+        case .goals(let id): GoalsView(first: id)
         case .goal(let id): GoalReview(id: id)
         case .goalPicker: GoalPicker()
         case .tasks(let id): TasksView(first: id)

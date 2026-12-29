@@ -16,6 +16,8 @@ struct SpaceRow: Identifiable, Equatable, Sendable {
     let title: String
     let mark: String
     let amount: String
+    /// 아래 줄에 작게 적을 나머지 통화. "USD 20.00". 하나로 이으면 좁은 카드에서 통화와 금액이 따로 떨어진다.
+    let foreign: [String]
     let hint: String
     /// 공간을 열었을 때 금액 아래에 적는 설명.
     let basis: String
@@ -25,6 +27,12 @@ struct SpaceRow: Identifiable, Equatable, Sendable {
     let plans: [SpacePlanRow]
     /// 이 공간에서 새로 만드는 일정의 종류. 정기지출에는 없다.
     let planKind: String?
+
+    /// 카드에 적을 설명. 반쪽 너비 카드의 한 줄은 열다섯 자 남짓이다. 더 길면 가운뎃점이 줄 끝에 남지 않게 그 자리에서 줄을 바꾼다.
+    func caption(isPinned: Bool) -> String {
+        let text = isPinned ? "고정 · \(hint)" : hint
+        return text.count > 15 ? text.replacing(" · ", with: "\n") : text
+    }
 }
 
 /// 공간 안의 입출금 일정. 금액에는 부호를 붙이지 않는다.

@@ -56,12 +56,14 @@ struct CustomSpaceDetail: View {
     }
 
     private func panel(_ goal: GoalRow) -> some View {
-        Panel {
+        let isWatched = model.book.goals.tasks.contains { $0.goalID == goal.id }
+        return Panel(top: 8, bottom: isWatched ? 20 : 8) {
             GoalLine(goal: goal)
-            if !model.book.goals.tasks.contains(where: { $0.goalID == goal.id }) {
+            if !isWatched {
                 Button("점검 예약") { router.sheet = .task(.goal(goal.id)) }
                     .buttonStyle(.textAction)
                     .accessibilityLabel("\(goal.title) 점검 예약")
+                    .padding(.top, 4)
             }
         }
     }

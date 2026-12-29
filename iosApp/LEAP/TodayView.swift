@@ -32,7 +32,7 @@ struct TodayView: View {
     @ViewBuilder
     private func plans(_ book: RecordBook) -> some View {
         if let goal = book.goals.goals.first {
-            Button { router.showGoal(goal.id) } label: {
+            Button { router.open(.goals(goal.id)) } label: {
                 Panel(top: 8, bottom: 18) {
                     LineItem(title: goal.title, note: "나의 목표 · \(goal.kind)", mark: goal.mark)
                     GoalBar(goal: goal)

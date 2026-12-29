@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.ui.Feel
 import io.github.xkg4real.leap.assistant.ui.still
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -77,6 +78,12 @@ private fun Pill(data: SnackbarData, leaving: Boolean, still: Boolean, up: () ->
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     var pulled by remember { mutableFloatStateOf(0f) }
+    val returning = remember { arrayOfNulls<Job>(1) }
+    // 제자리로 돌아가는 중에 다시 잡으면 돌아가기를 그만두고 손가락을 따른다.
+    val pulling = rememberDraggableState {
+        returning[0]?.cancel()
+        pulled = (pulled + it).coerceAtLeast(0f)
+    }
     val told = if (leaving) passing else Modifier.testTag("toast").semantics {
         paneTitle = "알림"
         liveRegion = LiveRegionMode.Polite
@@ -87,9 +94,9 @@ private fun Pill(data: SnackbarData, leaving: Boolean, still: Boolean, up: () ->
         // 절반쯤 올라왔을 때 이미 또렷해서, 떠오르는 것이 보인다.
         alpha = (up() * 2).coerceIn(0f, 1f)
         translationY = (1 - up()) * 48.dp.toPx() + pulled
-    }.padding(horizontal = 12.dp, vertical = 8.dp).then(told).draggable(rememberDraggableState { pulled = (pulled + it).coerceAtLeast(0f) }, Orientation.Vertical, onDragStopped = { speed ->
+    }.padding(horizontal = 12.dp, vertical = 8.dp).then(told).draggable(pulling, Orientation.Vertical, onDragStopped = { speed ->
         if (with(density) { pulled > 20.dp.toPx() || speed > 600.dp.toPx() }) data.dismiss()
-        else scope.launch { animate(pulled, 0f, speed, Feel.quick()) { value, _ -> pulled = value.coerceAtLeast(0f) } }
+        else returning[0] = scope.launch { animate(pulled, 0f, speed, Feel.quick()) { value, _ -> pulled = value.coerceAtLeast(0f) } }
     }).shadow(6.dp, shape).background(ink, shape)
     val words = @Composable { modifier: Modifier ->
         Row(modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {

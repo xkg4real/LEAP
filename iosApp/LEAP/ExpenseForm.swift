@@ -27,7 +27,8 @@ extension View {
     func expenseSteps() -> some View {
         navigationDestination(for: ExpenseStep.self) { step in
             switch step {
-            case .form(let draft): ExpenseForm(draft, canCancel: false)
+            // 대화에서 말한 항목이 아니라 적어 둔 항목을 고치므로 카드가 이어받지 않는다.
+            case .form(let draft): ExpenseForm(draft, canCancel: false).environment(\.chatTurn, nil)
             case .paste: PasteView().environment(\.isInSheet, true)
             case .record(let id): ReviewView(id: id).environment(\.isInSheet, true)
             case .guide(let service, let route): GuideView(service: service, route: route).environment(\.isInSheet, true)
@@ -167,12 +168,7 @@ struct ExpenseForm: View {
 
     /// 합계에서 뺀 일정은 새로 적지 않고 적어 둔 그대로 연다.
     private func open(excluded id: String) {
-        guard let draft = model.expenseDraft(id) else { return }
-        switch router.sheet {
-        // 화면을 쌓을 수 있는 시트는 이 둘뿐이다.
-        case .expense(nil, _), .paste: router.steps.append(.form(draft))
-        default: router.sheet = .expense(id)
-        }
+        if let draft = model.expenseDraft(id) { router.steps.append(.form(draft)) }
     }
 
     // MARK: 확인 화면

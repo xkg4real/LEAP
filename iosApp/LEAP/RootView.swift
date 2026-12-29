@@ -86,7 +86,7 @@ private struct MainTabs: View {
         }
         .sheet(item: $router.sheet) { sheet in
             switch sheet {
-            case .expense(nil, _), .paste: NavigationStack(path: $router.steps) { SheetContent(sheet: sheet) }
+            case .expense(nil, _), .paste, .spoken: NavigationStack(path: $router.steps) { SheetContent(sheet: sheet) }
             default: NavigationStack { SheetContent(sheet: sheet) }
             }
         }
@@ -229,7 +229,7 @@ private struct SpokenSheet: View {
 
     var body: some View {
         switch draft {
-        case .expense(let draft): ExpenseForm(draft, isHanded: true)
+        case .expense(let draft): ExpenseForm(draft, isHanded: true).expenseSteps()
         case .plan(let draft): PlanForm(draft, isHanded: true)
         case .asset(let draft): AssetForm(draft, isHanded: true)
         case .followUp(let draft): FollowUpForm(draft)

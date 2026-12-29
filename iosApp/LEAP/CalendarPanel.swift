@@ -3,8 +3,8 @@ import UIKit
 
 /// 오늘 화면 맨 위의 카드. 합계, 달 이동, 달력, 고른 날의 일정 순서다.
 struct CalendarPanel: View {
-    /// 이번 달부터의 달력. 하나 이상 있다.
-    let months: [CalendarMonth]
+    /// 이번 달.
+    let first: CalendarMonth
 
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
@@ -14,7 +14,7 @@ struct CalendarPanel: View {
     @AccessibilityFocusState private var isTitleFocused: Bool
 
     private var shown: Int64 { PickedDay.day(picked, run: model.run, today: model.today) }
-    private var month: CalendarMonth { months.first { $0.day(shown) != nil } ?? months[0] }
+    private var month: CalendarMonth { model.calendar(on: shown) ?? first }
 
     var body: some View {
         let month = month
@@ -29,7 +29,7 @@ struct CalendarPanel: View {
                     AccessibilityNotification.Announcement($0.title).post()
                 }
             }
-            .modifier(Flipping(canGoBack: month.id > 0, canGoOn: month.id < months.count - 1, turn: turn))
+            .modifier(Flipping(canGoBack: month.id > 0, canGoOn: month.id < CalendarMonth.last, turn: turn))
             .accessibilityElement(children: .contain)
             // 카드의 옆 여백까지 넓혀야 한 칸이 44pt를 넘는다.
             .padding(.horizontal, -20)
@@ -45,10 +45,9 @@ struct CalendarPanel: View {
         #if DEBUG
         // 지어낸 기록을 다 적은 뒤에 고를 날이 정해지므로 기록이 바뀔 때마다 본다.
         .onChange(of: model.revision, initial: true) {
-            guard let first = DebugStart.firstDay, months.indices.contains(first.month) else { return }
+            guard let start = DebugStart.firstDay, let month = model.calendar(ahead: start.month) else { return }
             DebugStart.firstDay = nil
-            let month = months[first.month]
-            picked = PickedDay(run: model.run, today: model.today, day: month.days.first { $0.number == first.day }?.id ?? month.opening)
+            picked = PickedDay(run: model.run, today: model.today, day: month.days.first { $0.number == start.day }?.id ?? month.opening)
         }
         #endif
     }
@@ -57,13 +56,13 @@ struct CalendarPanel: View {
 
     private func pick(_ day: Int64) {
         let from = month.id
-        let to = months.first { $0.day(day) != nil }?.id ?? from
+        let to = model.calendar(on: day)?.id ?? from
         if to != from { course.side = to > from ? 1 : -1 }
         withAnimation(reduceMotion ? nil : .sizing) { picked = PickedDay(run: model.run, today: model.today, day: day) }
     }
 
     private func turn(by step: Int) {
-        guard let next = months.first(where: { $0.id == month.id + step }) else { return }
+        guard let next = model.calendar(ahead: month.id + step) else { return }
         pick(next.opening)
         // 나눠서 알리면 뒤의 말이 앞의 말을 끊는다.
         AccessibilityNotification.Announcement([next.name, next.day(next.opening)?.title].compactMap(\.self).joined(separator: ", ")).post()
@@ -122,7 +121,7 @@ struct CalendarPanel: View {
             }
             HStack(spacing: 0) {
                 TurnButton(label: "이전 달 보기", isBack: true) { turn(by: -1) }.disabled(month.id == 0)
-                TurnButton(label: "다음 달 보기", isBack: false) { turn(by: 1) }.disabled(month.id == months.count - 1)
+                TurnButton(label: "다음 달 보기", isBack: false) { turn(by: 1) }.disabled(month.id == CalendarMonth.last)
             }
             .gridTypeSize()
         }

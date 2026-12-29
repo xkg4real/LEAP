@@ -1,17 +1,40 @@
 import Shared
 
+extension LedgerModel {
+    /// 이번 달에서 `ahead`달 뒤의 달력. 넘겨서 볼 수 없는 달이면 없다.
+    /// 저장할 때마다 열세 달을 모두 만들면 느리다. 넘겨 본 달만 만들고, 기록이 바뀔 때까지 둔다.
+    func calendar(ahead: Int) -> CalendarMonth? {
+        guard let first = book.board.calendar, (0...CalendarMonth.last).contains(ahead) else { return nil }
+        if ahead == 0 { return first }
+        if let made = months[ahead] { return made }
+        let made = CalendarMonth(ledger, ahead: ahead, today: LocalDate.companion.ofEpochDay(epochDay: today), isExample: isExample)
+        months[ahead] = made
+        return made
+    }
+
+    /// 그날이 있는 달의 달력.
+    func calendar(on day: Int64) -> CalendarMonth? {
+        let dates = [today, day].map { YearMonth.companion.from(date: LocalDate.companion.ofEpochDay(epochDay: $0)) }
+        return calendar(ahead: Int(dates[0].monthsUntil(other: dates[1])))
+    }
+}
+
 extension CalendarMonth {
-    /// 이번 달부터 열두 달 뒤까지. 보여 줄 일정이 없으면 비어 있다.
-    static func all(_ ledger: Ledger, today: LocalDate, isExample: Bool) -> [CalendarMonth] {
-        guard MonthCalendarKt.hasCalendar(ledger, today: today) else { return [] }
-        let month = YearMonth.companion.from(date: today)
-        let next = MonthCalendarKt.nextPayment(ledger, from: today).map {
+    /// 마지막으로 볼 수 있는 달.
+    static let last = Int(MonthCalendarKt.CALENDAR_MONTHS)
+
+    /// 이번 달. 보여 줄 일정이 하나도 없으면 달력도 없다.
+    init?(_ ledger: Ledger, today: LocalDate, isExample: Bool) {
+        guard MonthCalendarKt.hasCalendar(ledger, today: today) else { return nil }
+        self.init(ledger, ahead: 0, today: today, isExample: isExample)
+    }
+
+    fileprivate init(_ ledger: Ledger, ahead: Int, today: LocalDate, isExample: Bool) {
+        let month = YearMonth.companion.from(date: today).plusMonths(count: Int64(ahead))
+        let next = ahead > 0 ? nil : MonthCalendarKt.nextPayment(ledger, from: today).map {
             Next(text: $0.text(today: today), day: $0.reachable(today: today) ? $0.date.toEpochDay() : nil)
         }
-        return (0...MonthCalendarKt.CALENDAR_MONTHS).map { ahead in
-            let calendar = MonthCalendar(book: ledger, month: month.plusMonths(count: ahead), today: today, demo: isExample)
-            return CalendarMonth(calendar, ahead: Int(ahead), next: next, isExample: isExample)
-        }
+        self.init(MonthCalendar(book: ledger, month: month, today: today, demo: isExample), ahead: ahead, next: next, isExample: isExample)
     }
 
     private init(_ calendar: MonthCalendar, ahead: Int, next: Next?, isExample: Bool) {

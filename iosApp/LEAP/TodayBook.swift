@@ -36,8 +36,8 @@ struct TodayBook: Equatable, Sendable {
         let taskID: String?
     }
 
-    /// 이번 달부터 열두 달 뒤까지의 달력. 적은 일정이 없으면 비어 있다.
-    var calendar: [CalendarMonth] = []
+    /// 이번 달의 달력. 적은 일정이 없으면 없다. 뒤의 달은 `LedgerModel.calendar(ahead:)`가 만든다.
+    var calendar: CalendarMonth?
     /// 해지 기록을 모두 확인했다는 안내는 달력이 있어도 나온다. 그때는 화면 아래쪽에 둔다.
     var guide: Guide?
     /// 접었을 때 보여 줄 제안. 같은 종류만 나오지 않게 고른다.

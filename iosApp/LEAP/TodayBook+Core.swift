@@ -21,7 +21,7 @@ extension TodayBook {
         }
 
         self.init(
-            calendar: CalendarMonth.all(ledger, today: date, isExample: isExample),
+            calendar: CalendarMonth(ledger, today: date, isExample: isExample),
             guide: board.guide.map(Guide.init),
             picks: LedgerIdeasKt.picks(ideas, count: 3).compactMap { Idea($0, in: ledger) },
             headline: Headline(board.headline),

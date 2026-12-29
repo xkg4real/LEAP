@@ -27,7 +27,7 @@ struct TodayTests {
         #expect(await model.save(ExpenseDraft(service: "netflix", amount: "17000", day: "\(day)")) == nil)
         let board = model.book.board
         #expect(board.headline == .next && board.guide == nil && board.later.isEmpty && board.due.isEmpty && board.charged.isEmpty)
-        let shown = try #require(board.calendar.first?.day(model.today)?.lines.first)
+        let shown = try #require(board.calendar?.day(model.today)?.lines.first)
         #expect(shown.id == "pay:netflix" && shown.note == "구독료 · 예정" && shown.price == "17,000원")
         #expect(shown.target == .sheet(.expense("netflix")))
         // 알림 목록에는 날짜를 적는다.
@@ -39,7 +39,7 @@ struct TodayTests {
     @Test func putsTheRecordToCheckFirst() async throws {
         let model = await open()
         #expect(await model.save(netflix(model, due: 5)) == nil)
-        #expect(model.book.board.headline == .review && model.book.board.guide == .review && model.book.board.calendar.isEmpty)
+        #expect(model.book.board.headline == .review && model.book.board.guide == .review && model.book.board.calendar == nil)
         #expect(model.book.board.nextReview?.service.id == "netflix" && model.book.board.reviewLater == nil)
         #expect(!model.book.board.nextReviewDay.isEmpty)
 
@@ -55,7 +55,7 @@ struct TodayTests {
         // 매년 내는 항목의 다음 결제는 열한 달쯤 뒤다.
         #expect(await model.save(ExpenseDraft(service: "custom", name: "도메인", amount: "33000", cycle: 12, next: model.today - 400)) == nil)
         let board = model.book.board
-        #expect(board.headline == .noneThisMonth && board.guide == nil && !board.calendar.isEmpty)
+        #expect(board.headline == .noneThisMonth && board.guide == nil && board.calendar != nil)
         #expect(board.absent.map(\.title) == ["도메인"] && board.absent.first?.note.hasPrefix("매년 · 다음 결제") == true)
     }
 
@@ -64,7 +64,7 @@ struct TodayTests {
         model.startExample("NORMAL")
         let board = model.book.board
         #expect(board.headline == .next && board.later == ["power", "claude"] && board.reviewLater?.service.id == "chatgpt")
-        #expect(board.calendar.first?.day(model.today)?.next?.text == "12월 22일 전기요금 30,000원")
+        #expect(board.calendar?.day(model.today)?.next?.text == "12월 22일 전기요금 30,000원")
         #expect(board.ideas.map(\.title) == ["전기요금 변동"] && board.ideas.first?.target == .screen(.bill("power")))
 
         model.startExample("CHARGED")

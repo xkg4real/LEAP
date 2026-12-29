@@ -22,19 +22,22 @@ struct CalendarTests {
     private func example(_ name: String) async throws -> [CalendarMonth] {
         let model = try await open()
         model.startExample(name)
-        return model.book.board.calendar
+        return months(of: model)
     }
+
+    /// 볼 수 있는 달을 모두 넘겨 본다.
+    private func months(of model: LedgerModel) -> [CalendarMonth] { (-1...13).compactMap(model.calendar(ahead:)) }
 
     // MARK: 달력
 
     @Test func appearsWithTheFirstSchedule() async throws {
         let blank = try await open()
-        #expect(blank.book.board.calendar.isEmpty)
+        #expect(blank.book.board.calendar == nil && months(of: blank).isEmpty)
         // 합계에서 모두 뺐으면 달력 대신 안내가 나온다.
         let excluded = try await open("""
         {"version":2,"records":[],"expenses":[{"id":"netflix","name":"넷플릭스","amount":17000,"day":5,"fixed":false,"excludedFrom":"2020-01"}]}
         """)
-        #expect(excluded.book.board.calendar.isEmpty && excluded.book.board.guide == .noneThisMonth)
+        #expect(excluded.book.board.calendar == nil && excluded.book.board.guide == .noneThisMonth)
         let expense = try await open()
         #expect(await expense.save(ExpenseDraft(service: "netflix", amount: "17000", day: "5")) == nil)
         let salary = try await open()
@@ -42,7 +45,7 @@ struct CalendarTests {
         let asset = try await open()
         #expect(await asset.save(AssetDraft(kind: "SAVINGS", name: "적금", amount: "1000000", hasMaturity: true, maturity: asset.today)) == nil)
         for model in [expense, salary, asset] {
-            let months = model.book.board.calendar
+            let months = months(of: model)
             #expect(months.map(\.id) == Array(0...12) && months[0].opening == model.today)
             #expect(months[0].days.filter(\.isToday).map(\.id) == [model.today])
         }
@@ -102,7 +105,7 @@ struct CalendarTests {
         "bankPlans":[{"id":"netflix","kind":"SALARY","label":"월급","amount":3000000,"day":\(number),"remind":false}],
         "assets":[{"id":"netflix","kind":"DEPOSIT","name":"여행 예금","history":{"2026-01":1000000},"checkedDay":20470,"maturity":\(today),"remind":false}]}
         """)
-        let month = try #require(model.book.board.calendar.first)
+        let month = try #require(model.book.board.calendar)
         let day = try #require(month.day(today))
         #expect(day.lines.map(\.id) == ["pay:netflix", "pay:claude", "plan:netflix", "asset:netflix"])
         #expect(day.lines.map(\.target) == [
@@ -117,8 +120,20 @@ struct CalendarTests {
     @Test func namesAPaymentBeyondTheLastMonth() async throws {
         let model = try await open()
         #expect(await model.save(ExpenseDraft(service: "custom", name: "도메인", amount: "33000", cycle: 12, next: model.today + 400)) == nil)
-        let next = try #require(model.book.board.calendar.first?.day(model.today)?.next)
+        let next = try #require(model.book.board.calendar?.day(model.today)?.next)
         #expect(next.day == nil && next.text.hasSuffix(" 도메인 33,000원"))
+    }
+
+    /// 넘겨 본 달은 기록이나 날짜가 바뀌면 새로 만든다.
+    @Test func makesTheMonthsAgainWhenTheRecordsChange() async throws {
+        let model = try await open()
+        #expect(await model.save(ExpenseDraft(service: "netflix", amount: "17000", day: "5")) == nil)
+        let before = try #require(model.calendar(ahead: 1))
+        #expect(before.total == "17,000원" && model.calendar(on: before.opening) == before)
+        #expect(await model.save(ExpenseDraft(service: "tving", amount: "9500", day: "6")) == nil)
+        #expect(model.calendar(ahead: 1)?.total == "26,500원")
+        // 볼 수 없는 날은 이번 달을 보여 주게 없다고 답한다.
+        #expect(model.calendar(on: model.today - 40) == nil && model.calendar(on: model.today + 500) == nil)
     }
 
     // MARK: 고른 날
@@ -156,7 +171,7 @@ struct CalendarTests {
         """)
         #expect(model.book.expenses.count == 200)
         // 1일에는 여덟 건이 있다. 점은 세 개만 찍고 나머지는 수로 적는다.
-        let first = try #require(model.book.board.calendar.first?.days.first)
+        let first = try #require(model.book.board.calendar?.days.first)
         #expect(first.lines.count == 8 && first.marks == [.payment, .payment, .payment] && first.more == 5)
         let time = ContinuousClock().measure { _ = RecordBook(model.ledger, today: model.today) }
         print("정기지출 200건으로 화면의 값을 만든 시간: \(time)")

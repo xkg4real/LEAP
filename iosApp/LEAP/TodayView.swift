@@ -7,9 +7,9 @@ struct TodayView: View {
     var body: some View {
         let book = model.book
         let board = book.board
-        let hasCalendar = !board.calendar.isEmpty
+        let hasCalendar = board.calendar != nil
         Page {
-            if hasCalendar { CalendarPanel(months: board.calendar) }
+            if let first = board.calendar { CalendarPanel(first: first) }
             // 달력이 있으면 오늘 날짜를 그림으로 또 보여 주지 않는다.
             UrgentRecords(board: board, day: hasCalendar ? nil : book.month.day)
             if !hasCalendar, let guide = board.guide { GuidePanel(guide: guide, board: board) }
@@ -72,7 +72,7 @@ struct TodayView: View {
                 RecordButton(record: record)
             }
         }
-        if !board.calendar.isEmpty, let guide = board.guide { GuidePanel(guide: guide, board: board) }
+        if board.calendar != nil, let guide = board.guide { GuidePanel(guide: guide, board: board) }
         // 묶는 상자를 두면 단추가 하나도 없는 예시에서 빈자리가 남는다.
         Group {
             if !model.isExample {

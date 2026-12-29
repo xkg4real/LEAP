@@ -19,6 +19,8 @@ final class LedgerModel {
     private(set) var phase = Phase.loading
     private(set) var book = RecordBook()
     private(set) var today = LocalDay.today
+    /// 넘겨 본 달의 달력. 기록이 바뀌면 버린다.
+    @ObservationIgnored var months: [Int: CalendarMonth] = [:]
     private(set) var isSaving = false
     /// 둘러보는 예시의 이름(`Scenario`). 없으면 내 기록이다.
     private(set) var scenario: String?
@@ -176,6 +178,7 @@ final class LedgerModel {
         // 날짜가 그대로면 건드리지 않는다. 값을 넣기만 해도 열린 입력 화면이 다시 그려진다.
         let day = isExample ? Self.exampleDay : LocalDay.today
         if today != day { today = day }
+        months = [:]
         book = RecordBook(ledger, today: today, isExample: isExample)
         if !isExample { revision += 1 }
     }

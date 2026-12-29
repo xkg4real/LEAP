@@ -792,7 +792,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
                             else ai.ConnectScreen(KeyLinks(c::askLive, c::askExample, { c.open(Page.SENT) }, { c.open(Page.AI_EXAM) }) { c.showing })
                         }
                     }
-                    Page.SECRETARY -> outsideAi?.setup?.Screen(SetupLinks(c::askLive, { c.open(Page.SENT) }, c::back) { c.showing })
+                    Page.SECRETARY -> outsideAi?.setup?.Screen(SetupLinks(c::askLive, { c.open(Page.SENT) }, { c.open(Page.POLICY) }, c::back) { c.showing })
                     else -> SecondaryScreen(c)
                 }
             }

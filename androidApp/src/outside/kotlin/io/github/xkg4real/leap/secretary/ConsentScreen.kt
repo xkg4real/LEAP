@@ -29,10 +29,11 @@ internal const val NOT_CHANGED = "고른 것을 저장하지 못해 비서를 �
 /**
  * 비서를 켜기 전에 무엇이 어디로 가는지 알리고 직접 동의를 받는다. 뒤로 가면 아무것도 바뀌지 않는다.
  * [again]은 이미 켠 사람이 다시 연 것이다. 그만두어도 전에 한 동의는 남는다. [back]이 참이면 뒤로 가기가 [refuse]와 같다.
+ * [policy]는 처리방침을 연다. LEAP이 기록을 받는 앱에만 있고, 문의처도 거기에 있다.
  */
 @Composable
 internal fun ConsentPage(terms: SecretaryTerms, chosen: AiConsent, again: Boolean, busy: Boolean, problem: String?, back: Boolean,
-    change: (AiConsent) -> Unit, agree: () -> Unit, refuse: () -> Unit) {
+    policy: (() -> Unit)? = null, change: (AiConsent) -> Unit, agree: () -> Unit, refuse: () -> Unit) {
     val heading = remember { FocusRequester() }
     BackHandler(back && !busy, refuse)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -65,6 +66,11 @@ internal fun ConsentPage(terms: SecretaryTerms, chosen: AiConsent, again: Boolea
     Panel(top = 4, bottom = 20) { for (fact in terms.receiver) Fact("check", mint, fact) }
     Gap(12)
     Panel(top = 4, bottom = 20) { for (fact in terms.rest) Fact("check", mint, fact) }
+    policy?.let {
+        Gap(12)
+        Column(Modifier.padding(horizontal = 12.dp)) { TextAction("개인정보 처리방침 보기", flush = true, onClick = it) }
+        Gap(12)
+    }
     FixedAction {
         Column {
             problem?.let {
@@ -89,7 +95,7 @@ internal fun PageTop() {
 /** 비서를 켠 뒤에 선택 항목을 바꾸는 두 줄. 보내는 것을 줄이는 일은 바로 하고([change]), 늘리는 일은 동의 화면에서 다시 묻는다([ask]). */
 @Composable
 internal fun ConsentSwitches(given: AiConsent, daily: String, busy: Boolean, ask: (AiConsent) -> Unit, change: (AiConsent) -> Unit) {
-    SwitchLine(SHOPS, if (given.shops) "가게 이름과 결제 한 건의 금액, 날짜까지 보내요." else "알림에서 읽은 결제는 합계만 보내요.", given.shops) {
+    SwitchLine(SHOPS, if (given.shops) "가게 이름과 결제 한 건의 금액, 날짜까지 보내요." else "알림에서 읽은 결제는 합계로, 찾은 신호는 건수로 보내요.", given.shops) {
         if (!busy) if (it) ask(given.copy(shops = true)) else change(given.copy(shops = false))
     }
     Rule()
@@ -104,7 +110,7 @@ internal fun SendingPanel(shops: Boolean, to: Pair<String, String>) = Panel(bott
     Section("비서는 이런 것을 보내요")
     Fact("check", mint, "질문과 비서가 찾아본 기록이 나가요" to "기록의 이름과 금액, 날짜를 보내요. 비서와 나눈 앞의 말도 함께 보내요. 기록 전체를 한꺼번에 보내지는 않아요.")
     if (shops) Fact("check", mint, "결제한 곳의 이름도 나가요" to "알림에서 읽은 결제와 입출금을 한 건씩, 금액과 날짜까지 보내요.")
-    else Fact("shield", mint, "결제한 곳의 이름은 보내지 않아요" to "알림에서 읽은 결제는 종류, 업종, 달마다 더한 금액만 보내요.")
+    else Fact("shield", mint, "결제한 곳의 이름은 보내지 않아요" to "알림에서 읽은 결제는 종류, 업종, 달마다 더한 금액과 건수를 보내요. 입출금은 등록한 일정이 확인됐는지를, 찾은 신호는 종류와 건수를 보내요.")
     Fact("shield", mint, "알림 원문은 보내지 않아요" to "계좌번호, 카드번호, 비밀번호와 인증번호도 보내지 않아요.")
     Fact("external", blue, to)
 }

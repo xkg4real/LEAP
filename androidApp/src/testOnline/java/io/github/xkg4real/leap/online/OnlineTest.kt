@@ -113,7 +113,7 @@ class OnlineTest {
         for (companies in listOf("OpenAI", "Anthropic", "OpenAI, Anthropic")) {
             val terms = GateTerms(companies)
             val titles = terms.facts.map { it.first }
-            for (part in listOf("달라지는 점", "보내는 것", "그대로 나가는 이름", "보내지 않는 것", "받는 곳", "때와 방법", "목적", "보관 기간", "동의하지 않아도", "횟수", "AI가 답을 만들어요")) assertTrue(part, titles.any { part in it })
+            for (part in listOf("알림에서 읽은 것도 보내요", "보내는 것", "그대로 나가는 이름", "보내지 않는 것", "받는 곳", "때와 방법", "목적", "보관 기간", "동의하지 않아도", "횟수", "AI가 답을 만들어요")) assertTrue(part, titles.any { part in it })
             for (part in listOf("LEAP 서버(서울)가 받아 $companies(미국)", "질문, 비서와 나눈 앞의 말", "알림의 원문, 계좌번호, 카드번호", "비서 동의 거두기", "저장하지 않아요", "무작위 번호", "틀릴 수 있어요", "엄마 용돈", "병원처럼", "누르지 않아도"))
                 assertTrue(part, part in terms.text)
             for (company in companies.split(", ")) assertTrue(company, "($company)" in terms.receiver.first().second)
@@ -123,6 +123,11 @@ class OnlineTest {
         val policy = java.io.File("../docs/privacy-policy-1.0.md").readText()
         for (name in listOf(SHOPS, DAILY, "비서 동의 거두기")) assertTrue(name, "**$name**" in policy)
         assertTrue("개인정보 보호 → $SENT_TITLE → **목록 지우기**" in policy)
+        // 알림에서 나온 것과 서버에 두는 것은 두 글이 같은 낱말로 빠짐없이 적는다. 도구가 보내는 것은 AgentToolsTest가 지킨다.
+        val given = GateTerms("OpenAI").text
+        val received = policy.substringAfter("## 5.").substringBefore("## 6.")
+        for (part in listOf("달마다 더한 금액과 건수", "일정이 확인됐는지", "신호의 종류와 건수", "되돌릴 수 없게 바꾼", "대화의 무작위 번호")) assertTrue(part, part in given && part in received)
+        for (old in listOf("금액만 보내요", "숫자만 두었다가", "전에는 알림에서")) assertFalse(old, old in given)
     }
 
     @Test fun theInstallNumberIsRandomAndStays() {

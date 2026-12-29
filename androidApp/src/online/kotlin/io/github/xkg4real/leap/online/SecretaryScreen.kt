@@ -61,7 +61,7 @@ internal fun SecretaryScreen(desk: SecretaryDesk, links: SetupLinks) {
     val busy = job != null
     if (asking) {
         val chosen = desk.blank().copy(shops = shops, daily = daily)
-        ConsentPage(desk.terms, chosen, again = given != null, busy, problem, back = links.showing() && given != null, change = ::ask, agree = {
+        ConsentPage(desk.terms, chosen, again = given != null, busy, problem, back = links.showing() && given != null, policy = links.policy, change = ::ask, agree = {
             run {
                 if (desk.agree(chosen.copy(at = System.currentTimeMillis()))) {
                     asking = false

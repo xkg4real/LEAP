@@ -54,7 +54,7 @@ private fun DetectionState.after(request: String): DetectionState = when {
 internal val Secretary.company get() = provider.substringBefore(" · ")
 /** 비서가 알림에서 읽은 것 가운데 보내는 것. 비서 동의에서 고른 범위를 따른다. */
 internal val Share.fromNotices get() = "알림에서 읽은 " + if (shops) "결제와 입출금을 한 건씩, 가게 이름과 금액, 날짜까지 보내요."
-    else "결제는 종류와 업종, 달마다 더한 금액만, 입출금은 등록한 일정이 확인됐는지만 보내요."
+    else "결제는 종류와 업종, 달마다 더한 금액과 건수를, 입출금은 등록한 일정이 확인됐는지를 보내요. ‘해지 신청 뒤에 결제된 것 1건’처럼 찾은 신호의 종류와 건수도 보내요."
 
 @Composable
 private fun Fact(title: String, text: String) {

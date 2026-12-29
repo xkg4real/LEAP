@@ -192,10 +192,10 @@ class DailyPanelTest {
         rule.waitForIdle()
         for (text in onlySentences) assertFalse(text, says(text))
         assertTrue(says("비서가 찾아본 기록을 Anthropic에 보내요"))
-        assertTrue(says("달마다 더한 금액만") && !says("가게 이름과 금액, 날짜까지") && !says("묻지 않아도 보내요"))
+        assertTrue(says("달마다 더한 금액과 건수") && says("찾은 신호의 종류와 건수") && !says("가게 이름과 금액, 날짜까지") && !says("묻지 않아도 보내요"))
         rule.runOnIdle { app.secretary = DailyApp.Quiet(shops = true); app.review = DailyApp.Looked() }
         rule.waitForIdle()
-        assertTrue(says("가게 이름과 금액, 날짜까지") && !says("달마다 더한 금액만") && says("묻지 않아도 보내요"))
+        assertTrue(says("가게 이름과 금액, 날짜까지") && !says("달마다 더한 금액") && says("묻지 않아도 보내요"))
     }
 
     @Test fun theNotificationConsentFollowsTheSecretaryToo() {
@@ -210,7 +210,7 @@ class DailyPanelTest {
             assertFalse(says("밖으로 보내지 않아요") || says("외부 AI에도 보내지 않아요"))
             assertTrue(says("비서가 켜져 있어 Anthropic에도 보내요"))
             assertEquals(shops, says("가게 이름과 금액, 날짜까지 보내요"))
-            assertEquals(!shops, says("달마다 더한 금액만"))
+            assertEquals(!shops, says("달마다 더한 금액과 건수"))
             assertTrue(says("알림 원문, 카드번호와 계좌번호는 저장하지 않아요"))
         }
     }

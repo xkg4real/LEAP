@@ -190,7 +190,24 @@ class SecretaryConsentTest : ServedTest() {
         rule.await("비서가 켜져 있어요")
         rule.runOnIdle { nav.push(Page.CONSENT, "", null) }
         rule.await("비서가 켜져 있어 LEAP 서버와 OpenAI에도 보내요")
-        assertTrue(says("달마다 더한 금액만") && !says("밖으로 보내지 않아요"))
+        assertTrue(says("달마다 더한 금액과 건수를") && says("찾은 신호의 종류와 건수도") && !says("밖으로 보내지 않아요"))
+    }
+
+    /** 처음 깐 사람에게 하지 않은 약속을 바꾼다고 하지 않는다. 보내는 것과 두는 것은 처리방침과 같다. */
+    @Test fun theTermsAreTrueForSomeoneNewAndTellEverything() {
+        openSecretary()
+        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        assertFalse(says("전과 달라지는 점") || says("전에는 알림에서"))
+        for (told in listOf("등록한 일정이 확인됐는지", "신호의 종류와 건수", "되돌릴 수 없게 바꾼 설치 번호", "대화의 무작위 번호")) assertTrue(told, says(told))
+        assertFalse(says("금액만 보내요") || says("숫자만 두었다가"))
+        // 기록을 먼저 받는 LEAP의 문의처도 이 화면에서 바로 볼 수 있다. 고르던 것은 다녀와도 남는다.
+        switch(SHOPS).performClick()
+        rule.press("개인정보 처리방침 보기")
+        rule.await("외부 AI 기능을 넣는 1.0을 위한 초안입니다.")
+        back()
+        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        switch(SHOPS).assertIsOn()
+        assertNull(app.secretary)
     }
 
     /** 하나만 끈 사람이 전부 끈 줄 알지 않게 까닭을 말한다. */

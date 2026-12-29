@@ -31,7 +31,7 @@ internal interface SecretarySetup {
 
 /** 비서를 켜는 화면에서 갈 수 있는 곳. */
 internal class SetupLinks(
-    val ask: () -> Unit, val sent: () -> Unit, val leave: () -> Unit,
+    val ask: () -> Unit, val sent: () -> Unit, val policy: () -> Unit, val leave: () -> Unit,
     /** 이 화면이 맨 위에 있다. 떠나는 동안에는 뒤로 가기를 가로채지 않는다. */
     val showing: () -> Boolean,
 )

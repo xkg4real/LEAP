@@ -426,7 +426,7 @@ class AgentToolsTest {
         assertEquals(offer, Desk(book()).also { it.ask("offer_cancel", """{"subscription":"넷플릭스"}""") }.tools.cancel)
         assertNull(Desk(book()).also { it.ask("offer_cancel", """{"subscription":"한빛웹툰"}""") }.tools.cancel?.serviceId)
         for (service in subscriptionServices) for (name in listOf(service.name, merchantName(service.id), "${service.name} 프리미엄 멤버십"))
-            assertEquals(service.id, Desk(book()).also { it.ask("offer_cancel", """{"subscription":"$name"}""") }.tools.cancel?.serviceId, name)
+            assertEquals(service.id, Desk(AgentBook(Ledger(emptyList(), emptyList()), today)).also { it.ask("offer_cancel", """{"subscription":"$name"}""") }.tools.cancel?.serviceId, name)
         // 약정은 카드 없이 까닭을 준다. 앞에서 띄운 카드도 거둔다.
         assertContains(desk.ask("offer_cancel", """{"subscription":"암보험"}""").string("card"), "띄우지 않았어요")
         assertNull(desk.tools.cancel)

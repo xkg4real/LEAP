@@ -55,6 +55,9 @@ import org.json.JSONTokener
 import java.io.File
 import kotlin.coroutines.resume
 
+/** 화면을 읽는 코드를 페이지가 손댈 수 없는 자리에서 돌릴 수 있는지. */
+internal fun readsApart() = isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD)
+
 /**
  * 이 앱에서 웹페이지를 여는 유일한 파일. 다른 파일이 android.webkit을 쓰면 NetworkGuardTest가 실패한다.
  * https만 열고 파일, 위치, 카메라, 내려받기와 다른 앱으로 나가는 길을 막는다. 페이지가 부를 수 있는 앱의 함수는 만들지 않는다.

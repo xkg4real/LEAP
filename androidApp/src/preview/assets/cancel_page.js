@@ -343,7 +343,7 @@
         if (doc && doc.body) walk(doc.body, 'TEXT')
         else if (spot(node, boxes(node, node))) {
           let host = ''
-          try { host = new URL(node.src).hostname } catch (_) { /* 주소가 없는 틀 */ }
+          try { host = new URL(node.src).hostname + (/captcha/i.test(node.src) ? ' captcha' : '') } catch (_) { /* 주소가 없는 틀 */ }
           add('FRAME', node, host)
         }
         flush()

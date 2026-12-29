@@ -185,7 +185,7 @@ class CancelErrandTest {
         val model = Model(look, finish("stopped"))
         run(model, site, Desk(site))
         val told = model.results.first().single().content
-        assertTrue(told.startsWith("주소: www.video.example/account\n제목: 한빛영상\n[100] 제목 \"안녕하세요, [이름]님\"\n[101] 글 \"[이메일]\"\n"), told)
+        assertTrue(told.startsWith("주소: www.video.example/account\n[100] 제목 \"안녕하세요, [이름]님\"\n[101] 글 \"[이메일]\"\n"), told)
         assertTrue("글 \"다음 결제일 2027년 1월 5일 · 신한카드 끝번호 [번호]\"" in told && "[107] 링크 \"멤버십 해지\"\n" in told)
         assertTrue("링크 \"요금제 변경\" (막힘)" in told && "링크 \"회원 탈퇴\" (막힘)" in told)
     }

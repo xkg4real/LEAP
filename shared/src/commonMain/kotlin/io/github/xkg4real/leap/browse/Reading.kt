@@ -118,7 +118,7 @@ internal fun PageView.tell(veil: Veil, acts: Acts): String {
     val parts = path.split('/')
     val route = parts.mapIndexed { at, part -> if (part.length <= 30 && part.none { it == '%' || it == '@' } && parts.getOrNull(at - 1)?.lowercase() !in people && veil.cover(part) == part) part else "····" }.joinToString("/")
     return listOfNotNull(
-        "주소: ${host.orEmpty()}$route", "제목: ${veil.cover(title).clip(MAX_ITEM)}", lines.filterIndexed { at, _ -> at in kept }.joinToString("\n"),
+        "주소: ${host.orEmpty()}$route", lines.filterIndexed { at, _ -> at in kept }.joinToString("\n"),
         "길어서 ${lines.size - kept.size}개를 뺐어요.".takeIf { kept.size < lines.size }, if (more) "아래로 더 내릴 수 있어요." else "화면의 끝이에요.",
     ).joinToString("\n")
 }

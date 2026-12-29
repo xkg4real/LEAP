@@ -14,7 +14,6 @@ import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import io.github.xkg4real.leap.agent.AgentBrain
 import io.github.xkg4real.leap.browse.BrowseEnd
-import io.github.xkg4real.leap.browse.CancelDesk
 import io.github.xkg4real.leap.browse.CancelSite
 import io.github.xkg4real.leap.browse.PageDriver
 import io.github.xkg4real.leap.cancel.CancelOffer
@@ -37,7 +36,7 @@ import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
 
 /** 화면을 보고 해지까지 가는 반복. 공용 코드가 맡고, 이 앱은 브라우저와 묻는 자리만 준다. */
-internal typealias Errand = suspend (brain: AgentBrain, page: PageDriver, desk: CancelDesk, offer: CancelOffer, site: CancelSite) -> BrowseEnd
+internal typealias Errand = suspend (brain: AgentBrain, page: PageDriver, desk: BrowserDesk, offer: CancelOffer, site: CancelSite) -> BrowseEnd
 
 /** 열려 있는 브라우저 하나. 화면을 돌려도 이어지고, 닫으면 로그인한 흔적까지 사라진다. */
 internal class BrowserSession(val offer: CancelOffer, val site: CancelSite, val line: AgentLine, activity: Activity, script: String, scope: CoroutineScope, work: suspend (BrowserSession) -> BrowseEnd) {
@@ -108,7 +107,9 @@ internal class LeapBrowser(
 
     private suspend fun <T> onDisk(work: () -> T): Result<T> = withContext(NonCancellable + Dispatchers.IO) { runCatching(work) }
 
-    override fun site(offer: CancelOffer) = sites.site(offer)
+    /** 옛 웹 엔진에서는 화면을 읽는 코드가 페이지와 같은 자리에서 돌아, 사이트가 비서에게 보일 것을 꾸밀 수 있다. 그런 휴대폰에서는 맡지 않는다. */
+    private val apart by lazy(::readsApart)
+    override fun site(offer: CancelOffer) = sites.site(offer)?.takeIf { apart }
     override fun rule(host: String): SiteRule = sites.rule(host)
     override val ready get() = connection.line?.let { it.vendor.company == agreed?.company } == true
 

@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.browser
 
+import android.os.SystemClock
 import io.github.xkg4real.leap.browse.Approval
 import io.github.xkg4real.leap.browse.BrowseEnd
 import io.github.xkg4real.leap.browse.CancelDesk
@@ -67,11 +68,17 @@ internal class BrowserDesk : CancelDesk {
         }
     }
 
+    /** 사용자가 화면을 쓰는 동안 비서가 기다린 밀리초. 비서의 시간 한도에서 뺀다. */
+    var held = 0L
+        private set
+
     /** 비서가 움직여도 되는 때까지 기다린다. 기다렸으면 true이고, 그사이 화면이 달라졌을 수 있다. */
     suspend fun untilMine(): Boolean {
         fun mine(turn: Turn, question: Question?) = turn == Turn.Agent && question == null
         if (mine(turn.value, question.value)) return false
+        val from = SystemClock.elapsedRealtime()
         combine(turn, question, ::mine).first { it }
+        held += SystemClock.elapsedRealtime() - from
         return true
     }
 

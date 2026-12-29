@@ -10,7 +10,7 @@ import java.io.File
 class PolicyTest {
     private val policy = File("../docs/privacy-policy.md").readText()
     /** 체험판에만 해당하는 마지막 번호. 스토어용 앱과 한 문서를 함께 쓴다. */
-    private val trial = policy.substringAfter("## 15. LEAP 체험판에만 있는 실제 AI 연결\n")
+    private val trial = policy.substringAfter("## 15. LEAP 체험판에만 있는 ")
     /** 1.0의 online 빌드가 쓰는 초안. */
     private val next = File("../docs/privacy-policy-1.0.md").readText()
 

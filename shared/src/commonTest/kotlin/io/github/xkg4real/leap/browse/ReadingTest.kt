@@ -62,9 +62,10 @@ class ReadingTest {
         assertFalse(page("HEADING Управление подпиской", "BUTTON Отменить").readable())
     }
 
+    /** 페이지의 제목은 사용자가 보지 못하는 글이라, 사이트가 비서에게만 하는 말을 숨길 수 있어 넣지 않는다. */
     @Test fun theListLeavesOutWhatTellsWhoTheUserIs() {
         val told = page("HEADING 멤버십", "FIELD 닉네임", "CHECK 자동 갱신", url = "https://example.com/users/88120345/%ED%99%8D/plan?token=abcd#me", title = "홍길동님의 계정").tell()
-        assertEquals("주소: example.com/users/····/····/plan\n제목: [이름]님의 계정\n[1] 제목 \"멤버십\"\n[2] 적는 칸 \"닉네임\"\n[3] 체크 \"자동 갱신\"\n화면의 끝이에요.", told)
+        assertEquals("주소: example.com/users/····/····/plan\n[1] 제목 \"멤버십\"\n[2] 적는 칸 \"닉네임\"\n[3] 체크 \"자동 갱신\"\n화면의 끝이에요.", told)
         assertTrue(page("TEXT 안내", more = true).tell().endsWith("아래로 더 내릴 수 있어요."))
         assertTrue(page("TEXT 안내", url = "https://example.com/users/johnsmith/plan").tell().startsWith("주소: example.com/users/····/plan\n"))
     }

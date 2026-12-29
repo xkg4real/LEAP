@@ -78,16 +78,18 @@ struct SpaceTests {
         #expect(plan.note == "적금 · 매월 14일 · 300,000원")
 
         var draft = try #require(model.spaceDraft(nil))
-        #expect(model.check(draft) == SpaceCheck(problem: nil, isReady: false))
+        /// 이름 칸 아래의 문제.
+        func problem() -> String? { model.questions(draft).first?.problem }
+        #expect(problem() == nil && model.check(draft) == SpaceCheck(header: "새로운 공간", isReady: false))
         draft.title = String(repeating: "가", count: 25)
-        #expect(model.check(draft) == SpaceCheck(problem: "24자 이내로 입력하세요.", isReady: false))
+        #expect(problem() == "24자 이내로 입력하세요." && !model.check(draft).isReady)
         draft.title = " 가족 여행 "
         // 그사이 지운 일정이 남아 있으면 기록 전체를 읽지 못하게 된다.
         draft.plans = [plan.id, "지운 일정"]
         #expect(await model.save(draft, newID: "trip") == nil)
         #expect(model.book.spaces.custom.map(\.title) == ["가족 여행"])
         #expect(model.book.spaces.custom.first?.note == "목표 0개 · 일정 1건 · 계획 0개")
-        #expect(model.check(draft).problem == "이미 사용 중인 공간 이름이에요.")
+        #expect(problem() == "이미 사용 중인 공간 이름이에요.")
         #expect(model.spaceDraft("trip") == SpaceDraft(id: "trip", title: "가족 여행", plans: [plan.id]))
         #expect(model.spaceDraft("없는 공간") == nil)
         #expect(await open().book.spaces == model.book.spaces)

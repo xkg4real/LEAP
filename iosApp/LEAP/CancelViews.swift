@@ -217,53 +217,61 @@ struct FollowUpSheet: View {
 struct FollowUpForm: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(Reminders.self) private var reminders
+    @Environment(Conversation.self) private var conversation
+    @Environment(\.chatTurn) private var chatTurn
     @State private var draft: FollowUpDraft
+    @State private var trail: StepTrail
     private let original: FollowUpDraft
     private let canCancel: Bool
 
     init(_ draft: FollowUpDraft, canCancel: Bool = true) {
         _draft = State(initialValue: draft)
+        let isNew = draft.id == nil
+        // 대화에서 말한 기록은 결제 예정일까지 차 있다.
+        _trail = State(initialValue: StepTrail(isSaved: !isNew, isHanded: isNew && draft.due != nil))
         original = draft
         self.canCancel = canCancel
     }
 
     var body: some View {
-        let check = model.check(draft)
         let isNew = original.id == nil
         let service = CancelService.all.first { $0.id == original.service }
-        FormPage(
-            bar: isNew ? "해지 신청 기록" : "일정 수정",
-            title: service?.name ?? "", note: service?.routes.first { $0.id == original.channel }?.name ?? "",
-            action: isNew ? "기록 저장" : "수정 저장",
-            isReady: check.isReady, isChanged: draft != original, canCancel: canCancel,
-            save: { await model.save(draft) }, saved: saved
-        ) {
-            VStack(alignment: .leading, spacing: 0) {
-                Note("\(model.isExample ? "체험 기준일" : "오늘") · \(LocalDay.text(model.today))").padding(.bottom, 4)
-                DateRow(
-                    title: "해지 신청일",
-                    day: Binding { draft.requested } set: { draft.requested = $0 ?? draft.requested },
-                    start: model.today
-                )
-                Rule()
-                DateRow(title: "다음 결제 예정일", day: $draft.due, start: model.today)
-            }
-            FieldNote(problem: check.problem, hint: "해지 전에 예정돼 있던 다음 결제일을 선택해 주세요. 지난 날짜도 선택할 수 있어요.")
-            Rule().padding(.top, 12)
-            ReminderSwitch(
-                title: "결제일 알림",
-                note: model.isExample ? "체험용 설정으로 실제 알림은 울리지 않아요."
-                    : "확인일 오전 9시 무렵에 한 번 알려드려요. 기기 상태에 따라 늦어질 수 있어요.",
-                isOn: $draft.reminds
-            )
+        let name = service?.name ?? "", channel = service?.routes.first { $0.id == original.channel }?.name ?? ""
+        StepFlow(
+            bar: isNew ? "해지 신청 기록" : "일정 수정", trail: $trail, draft: $draft, original: original,
+            mark: service?.mark ?? "", title: name, subtitle: channel, about: "\(name) · \(channel)",
+            saving: Saving(
+                label: isNew ? "기록 저장" : "수정 저장", isReady: model.isReady(draft),
+                save: { await conversation.keeping(chatTurn, model) { await model.save(draft) } }, saved: saved
+            ),
+            canCancel: canCancel, items: { model.questions($0, reminders: reminders.isOn(model)) }, answer: answer
+        ) { item in
+            if let row = item.row { ReminderSwitch(title: row.title, note: row.note, showsNotice: false, isOn: $draft.reminds) }
+        } top: {
+        } more: {
+            if draft.reminds, reminders.isOn(model) { ReminderNotice() }
+        }
+    }
+
+    @ViewBuilder
+    private func answer(_ item: StepItem, _ reply: Reply<FollowUpDraft>) -> some View {
+        switch item.key {
+        case "requested":
+            MonthGrid(selected: reply.draft.requested, today: model.today, id: "requestedDate") { day in reply.pick { $0.requested = day } }
+            AnswerNote(problem: item.problem, hint: item.hint).padding(.top, 10)
+        case "due":
+            MonthGrid(selected: reply.draft.due, today: model.today, id: "dueDate") { day in reply.pick { $0.due = day } }
+            AnswerNote(problem: item.problem, hint: item.hint).padding(.top, 10)
+        default:
+            if let hint = item.hint { Note(hint) }
         }
     }
 
     /// 새로 적었으면 보던 화면 위에 그 기록을 연다. 고쳤으면 보던 기록에 남는다.
     private func saved() {
-        guard original.id == nil else { return router.say("확인 일정을 수정했어요.") }
-        if let id = model.newestRecord { router.open(.record(id)) }
-        router.say("해지 신청을 기록했어요.")
+        if original.id == nil, let id = model.newestRecord { router.open(.record(id)) }
+        router.say(FollowUpText.saved(isNew: original.id == nil))
     }
 }
 
@@ -358,7 +366,7 @@ struct ReviewView: View {
                 delete: { await model.deleteRecord(id) },
                 done: {
                     router.close(.record(id))
-                    router.say("기록을 삭제했어요.")
+                    router.say(FollowUpText.removed)
                 }
             )
         }

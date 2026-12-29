@@ -9,7 +9,7 @@ struct DataView: View {
     var body: some View {
         Page(isQuiet: true) {
             VStack(alignment: .leading, spacing: 8) {
-                PageTitle("데이터 관리")
+                PageTitle("저장한 기록을 관리해요")
                 Note("기록은 이 아이폰에만 저장해요. 앱을 지우거나 휴대폰을 바꾸면 함께 사라져요.")
             }
             if model.isExample { example } else { records }
@@ -132,53 +132,59 @@ struct BackupSheet: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @State private var work = Work()
-    @State private var password = ""
-    @State private var again = ""
-    @State private var isShown = false
+    @State private var draft = BackupDraft()
+    @State private var trail = StepTrail()
     /// 위치를 기다리는 잠근 파일.
     @State private var file: URL?
     @State private var isMoving = false
+    /// 잠근 횟수. 묻는 화면을 새로 세울 때 바꾼다. 차례와 비밀번호는 여기에 있어 그대로 남는다.
+    @State private var attempt = 0
 
     var body: some View {
-        Page(isQuiet: true) {
-            VStack(alignment: .leading, spacing: 8) {
-                PageTitle("백업 만들기")
-                Note("이 파일을 열 비밀번호를 정해 주세요. 잊으면 아무도 되찾아 줄 수 없으니 따로 적어 두세요.")
-            }
-            .padding(.bottom, 8)
-            PasswordField(title: "비밀번호 (\(BackupFile.minPassword)자 이상)", text: $password, isShown: isShown, hasNext: true)
-            // 앞부분이 맞는 동안에는 아직 적는 중이다.
-            PasswordField(
-                title: "비밀번호 확인", text: $again, isShown: isShown,
-                problem: again.isEmpty || password.hasPrefix(again) ? nil : "위에 적은 비밀번호와 달라요."
-            )
-            ShowSwitch(isOn: $isShown)
-            Note("LEAP은 이 파일을 어디에도 보내지 않아요. iCloud Drive 같은 클라우드 위치를 고르면 잠긴 파일이 그 서비스에 올라가요.")
-            FieldNote(problem: work.problem)
+        StepFlow(
+            bar: "백업 만들기", trail: $trail, draft: $draft, original: BackupDraft(), review: "이대로 백업할까요?",
+            mark: KindMark.lock.rawValue, title: "LEAP 백업 파일", subtitle: "비밀번호로 잠근 파일 하나예요",
+            saving: Saving(label: work.isBusy ? "잠그는 중이에요" : "저장할 위치 고르기", isReady: !work.isBusy && draft.isSame, save: lock),
+            asksToLeave: false, items: { $0.questions }, answer: answer
+        ) { _ in
+            EmptyView()
+        } top: {
+        } more: {
+            if let again = draft.questions.first(where: \.isMissing) { retype(again) }
+            Note("LEAP은 이 파일을 어디에도 보내지 않아요. iCloud Drive 같은 클라우드 위치를 고르면 잠긴 파일이 그 서비스에 올라가요.").padding(.top, 14)
+            FieldNote(problem: work.problem).padding(.top, 12)
         }
-        .disabled(work.isBusy)
-        .scrollDismissesKeyboard(.interactively)
-        .bottomAction {
-            Button(work.isBusy ? "잠그는 중이에요" : "저장할 위치 고르기", action: lock)
-                .buttonStyle(.primary)
-                .disabled(work.isBusy || password.utf16.count < BackupFile.minPassword || password != again)
-        }
-        .barTitle("백업 만들기")
-        .interactiveDismissDisabled(work.isBusy)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("취소") { router.sheet = nil }.disabled(work.isBusy)
-            }
-        }
+        .id(attempt)
         .fileMover(isPresented: $isMoving, file: file, onCompletion: finish, onCancellation: BackupFile.discard)
     }
 
-    private func lock() {
-        endTyping()
-        work.run("백업을 만들지 못했어요. 기기 잠금과 저장 공간을 확인해 주세요.") {
-            file = try await model.exportBackup(password: password)
+    @ViewBuilder
+    private func answer(_ item: StepItem, _ reply: Reply<BackupDraft>) -> some View {
+        if item.key == "password" {
+            SecretField(item, text: reply.$draft.password, id: "backupPassword")
+        } else {
+            SecretField(item, title: "비밀번호 한 번 더", text: reply.$draft.again, id: "backupAgain")
+        }
+    }
+
+    /// 비밀번호만 고치고 다시 적는 창을 닫으면 저장할 수 없다. 이 질문은 확인 화면에 줄이 없어 여기서 다시 연다.
+    private func retype(_ item: StepItem) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            FieldNote(problem: item.problem, hint: item.hint)
+            Button("비밀번호 한 번 더 적기") { trail = trail.going(to: item.key) }.buttonStyle(.textAction)
+        }
+        .padding(.top, 12)
+    }
+
+    /// 잠근 파일을 옮길 곳을 고르게 한다. 파일을 옮겨야 끝나므로 까닭이 없는 실패로 돌려주어 화면을 닫지 않고,
+    /// 빈 알림이 뜨지 않게 묻는 화면을 새로 세운다. 못 한 까닭은 확인 화면에 적는다.
+    private func lock() async -> String? {
+        await work.perform("백업을 만들지 못했어요. 기기 잠금과 저장 공간을 확인해 주세요.") {
+            file = try await model.exportBackup(password: draft.password)
             isMoving = true
         }
+        attempt += 1
+        return ""
     }
 
     private func finish(_ result: Result<URL, any Error>) {
@@ -205,13 +211,12 @@ struct RestoreSheet: View {
     @State private var file: Data?
     @State private var opened: OpenedBackup?
     @State private var password = ""
-    @State private var isShown = false
     @State private var isPicking = false
     @State private var isAsking = false
 
     var body: some View {
         Page(isQuiet: true) {
-            PageTitle("백업에서 되살리기")
+            PageTitle(model.phase == .unreadable ? "백업에서 되살리기" : "어떤 백업으로 되살릴까요?")
             if let opened {
                 preview(opened)
             } else if let file {
@@ -240,8 +245,8 @@ struct RestoreSheet: View {
     @ViewBuilder
     private func unlock(_ file: Data) -> some View {
         Note("백업을 만들 때 정한 비밀번호를 입력해 주세요.")
-        PasswordField(title: "비밀번호", text: $password, isShown: isShown)
-        ShowSwitch(isOn: $isShown)
+        SecretField(StepItem(key: "password", name: "비밀번호", prompt: "비밀번호"), text: $password, id: "restorePassword")
+            .environment(\.asking, Asking(done: endTyping))
         FieldNote(problem: work.problem)
         actions {
             Button(work.isBusy ? "여는 중이에요" : "백업 열기") {
@@ -360,15 +365,15 @@ private final class Work {
     private(set) var problem: String?
 
     /// 백업 파일의 문제는 그 까닭을, 나머지는 `failure`를 보여 준다.
-    func run(_ failure: String, _ job: @escaping @MainActor () async throws -> Void) {
+    func perform(_ failure: String, _ job: @MainActor () async throws -> Void) async {
         guard !isBusy else { return }
         isBusy = true
         problem = nil
-        Task {
-            do { try await job() } catch { fail((error as? BackupFile.Problem)?.text ?? failure) }
-            isBusy = false
-        }
+        do { try await job() } catch { fail((error as? BackupFile.Problem)?.text ?? failure) }
+        isBusy = false
     }
+
+    func run(_ failure: String, _ job: @escaping @MainActor () async throws -> Void) { Task { await perform(failure, job) } }
 
     func fail(_ text: String) {
         problem = text
@@ -376,146 +381,6 @@ private final class Work {
     }
 
     func forget() { problem = nil }
-}
-
-// MARK: 비밀번호 입력
-
-private struct ShowSwitch: View {
-    @Binding var isOn: Bool
-
-    var body: some View {
-        // 가린 입력란에는 한글 자판이 나오지 않을 수 있다.
-        SwitchRow(title: "비밀번호 보기", note: "한글을 적을 수 없으면 켜 주세요.", isOn: $isOn)
-    }
-}
-
-/// 비밀번호를 적는 칸. 모양은 `EntryField`와 같다.
-private struct PasswordField: View {
-    let title: String
-    @Binding var text: String
-    let isShown: Bool
-    var problem: String?
-    /// 이어서 적을 칸이 있으면 자판의 다음 키로 넘어간다.
-    var hasNext = false
-
-    @ScaledMetric(relativeTo: .headline) private var line: CGFloat = 26
-    @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 17
-    @State private var isFocused = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .textStyle(.caption, border ?? Palette.muted)
-                .accessibilityHidden(true)
-                .padding(.bottom, line)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                // 이름을 눌러도 적을 수 있게 입력란이 이름까지 덮는다.
-                .overlay {
-                    PasswordInput(
-                        title: title, text: $text, isFocused: $isFocused, isShown: isShown, problem: problem, hasNext: hasNext, size: size
-                    )
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .frame(minHeight: 64)
-                .background(Palette.paper, in: .rect(cornerRadius: 16))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16).strokeBorder(border ?? Palette.outline, lineWidth: border == nil ? 1 : 2)
-                }
-            FieldNote(problem: problem)
-        }
-        .scrollsIntoView(isFocused)
-    }
-
-    private var border: Color? { problem != nil ? Palette.danger : isFocused ? Palette.blue : nil }
-}
-
-/// 시스템 입력란을 감싼다. SwiftUI의 입력란은 글자를 보이면 따옴표와 줄표가 비슷한 다른 글자로 바뀌는데,
-/// 그대로 잠그면 다른 휴대폰에서 같은 자판을 눌러도 파일이 열리지 않는다.
-private struct PasswordInput: UIViewRepresentable {
-    let title: String
-    @Binding var text: String
-    @Binding var isFocused: Bool
-    let isShown: Bool
-    let problem: String?
-    let hasNext: Bool
-    let size: CGFloat
-
-    /// 이어지는 두 칸을 창에서 찾는 번호.
-    private static let tag = 7_100
-
-    func makeCoordinator() -> Coordinator { Coordinator(isFocused: $isFocused) }
-
-    func makeUIView(context: Context) -> UITextField {
-        let field = UITextField()
-        field.delegate = context.coordinator
-        field.addAction(UIAction { action in
-            guard let typed = (action.sender as? UITextField)?.text, typed != text else { return }
-            text = typed
-        }, for: .editingChanged)
-        field.isSecureTextEntry = !isShown
-        field.autocorrectionType = .no
-        field.autocapitalizationType = .none
-        field.spellCheckingType = .no
-        field.smartQuotesType = .no
-        field.smartDashesType = .no
-        field.returnKeyType = hasNext ? .next : .done
-        field.tag = hasNext ? Self.tag : Self.tag + 1
-        field.contentVerticalAlignment = .bottom
-        field.accessibilityLabel = title
-        return field
-    }
-
-    func updateUIView(_ field: UITextField, context: Context) {
-        field.font = UIFont(name: Pretendard.semibold.face, size: size)
-        field.textColor = UIColor(Palette.ink)
-        field.tintColor = UIColor(Palette.blue)
-        field.accessibilityHint = problem
-        // 잠그는 동안 비밀번호를 고치면 적은 것과 다른 비밀번호로 잠긴다.
-        field.isEnabled = context.environment.isEnabled
-        if field.text != text { field.text = text }
-        if field.isSecureTextEntry == isShown {
-            field.isSecureTextEntry = !isShown
-            Coordinator.keepText(field)
-        }
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
-        proposal.replacingUnspecifiedDimensions()
-    }
-
-    final class Coordinator: NSObject, UITextFieldDelegate {
-        private let isFocused: Binding<Bool>
-
-        init(isFocused: Binding<Bool>) { self.isFocused = isFocused }
-
-        /// 가린 입력란은 다시 적기 시작할 때 앞의 글을 모두 지운다. 지금 글을 새로 적은 것처럼 넣어 두면 지우지 않는다.
-        static func keepText(_ field: UITextField) {
-            guard field.isSecureTextEntry, field.isFirstResponder, let text = field.text, !text.isEmpty else { return }
-            field.text = nil
-            field.insertText(text)
-        }
-
-        func textFieldDidBeginEditing(_ field: UITextField) {
-            isFocused.wrappedValue = true
-            Self.keepText(field)
-        }
-
-        func textFieldDidEndEditing(_ field: UITextField) {
-            isFocused.wrappedValue = false
-        }
-
-        func textFieldShouldReturn(_ field: UITextField) -> Bool {
-            let next = field.window?.viewWithTag(field.tag + 1)
-            return next?.becomeFirstResponder() ?? field.resignFirstResponder()
-        }
-
-        /// 안드로이드와 같은 규칙이다. 너무 길거나 제어 문자가 섞이면 잘라 내지 않고 받지 않는다.
-        func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
-            let next = NSString(string: field.text ?? "").replacingCharacters(in: range, with: string)
-            return next.utf16.count <= BackupFile.maxPassword && !next.unicodeScalars.contains { $0.properties.generalCategory == .control }
-        }
-    }
 }
 
 /// 떠 있는 자판을 내린다.

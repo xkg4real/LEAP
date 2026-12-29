@@ -97,9 +97,9 @@ struct TaskSource: Equatable, Sendable {
 
 // MARK: 입력
 
-struct GoalDraft: Equatable, Sendable {
+struct GoalDraft: Hashable, Sendable {
     var id: String?
-    /// 공용 코어의 `GoalKind` 이름. 바꿀 때는 `choose`를 쓴다.
+    /// 공용 코어의 `GoalKind` 이름. 바꿀 때는 `LedgerModel.choose`를 쓴다.
     var kind = "COMBINED"
     var title = ""
     var amount = ""
@@ -107,28 +107,19 @@ struct GoalDraft: Equatable, Sendable {
     var months = "12"
     /// 연결할 입출금 일정.
     var plans: Set<String> = []
+}
 
-    /// 금액이 아니라 구독의 개수를 세는 상한이다.
-    var countsSubscriptions: Bool { kind == Self.count }
-    private static let count = "SUBSCRIPTION_CAP"
-
-    /// 종류를 바꾸면 단위가 달라진 금액과 앞서 고른 일정을 비운다.
-    mutating func choose(_ next: String) {
-        guard next != kind else { return }
-        if countsSubscriptions != (next == Self.count) { amount = "" }
-        kind = next
-        plans = []
-    }
+extension GoalDraft: StepDraft {
+    mutating func skip(_ key: String) { if key == "plans" { plans = [] } }
 }
 
 struct GoalCheck: Equatable, Sendable {
-    let kind: String
+    /// 확인 화면 카드의 첫 줄. 고치는 목표면 종류를 덧붙인다.
+    let mark: String
+    let header: String
+    let subtitle: String?
+    /// 줄이려는 상한 목표다. 연결할 일정이 없다.
     let isCap: Bool
-    let titleProblem: String?
-    let amountProblem: String?
-    let monthsProblem: String?
-    /// "2027년 3월 말까지"
-    let until: String?
     /// 이 종류의 목표에 연결할 수 있는 입출금 일정.
     let plans: [GoalPlan]
     let isReady: Bool
@@ -141,7 +132,7 @@ struct GoalChange {
     var undo: (@MainActor () async -> String?)?
 }
 
-struct TaskDraft: Equatable, Sendable {
+struct TaskDraft: Hashable, Sendable {
     var id: String?
     var title = ""
     var due: Int64
@@ -153,16 +144,18 @@ struct TaskDraft: Equatable, Sendable {
     var ideaKey: String?
 }
 
+extension TaskDraft: StepDraft {
+    mutating func skip(_ key: String) { if key == StepItem.alarm { reminds = false } }
+    mutating func acceptAlarm() { reminds = true }
+}
+
 struct TaskCheck: Equatable, Sendable {
-    let titleProblem: String?
-    let dateProblem: String?
-    /// 얼마나 자주 확인하는지 설명하는 말.
-    let frequency: String
-    /// 연결한 목표의 이름.
-    let goal: String?
-    /// 자금 계획을 함께 보관할 수 있으면 그 공간의 이름.
-    let space: String?
-    /// 고른 날. "9월 5일"
-    let day: String
+    /// 확인 화면 카드의 첫 줄. 연결한 목표가 있으면 덧붙인다.
+    let header: String
+    let subtitle: String?
+    /// 저장하면 이번 달 자금 계획도 함께 보관한다.
+    let keepsPlan: Bool
+    /// 저장한 뒤에 알리는 말.
+    let message: String
     let isReady: Bool
 }

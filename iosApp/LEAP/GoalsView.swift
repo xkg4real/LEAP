@@ -35,7 +35,7 @@ struct GoalsView: View {
                         title: "어떤 목표를 세워 볼까요?",
                         note: "매월 나가는 돈에 상한을 정하거나, 여러 적금과 CMA를 하나로 묶어 모은 금액을 확인해요."
                     ) {
-                        Button("첫 목표 설정") { router.sheet = .goal(nil) }.buttonStyle(.secondary)
+                        Button("첫 목표 설정") { router.sheet = .goal(nil) }.buttonStyle(.primary)
                     }
                 }
                 ForEach(book.goals.goals) { goal in

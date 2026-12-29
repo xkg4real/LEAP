@@ -7,7 +7,7 @@ struct FollowUpDraft: Hashable, Sendable {
     var reminds = false
 }
 
-struct FollowUpCheck: Equatable, Sendable {
-    let problem: String?
-    let isReady: Bool
+extension FollowUpDraft: StepDraft {
+    mutating func skip(_ key: String) { if key == StepItem.alarm { reminds = false } }
+    mutating func acceptAlarm() { reminds = true }
 }

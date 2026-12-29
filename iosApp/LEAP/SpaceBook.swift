@@ -101,7 +101,7 @@ struct SpaceOrder: Equatable, Sendable {
 }
 
 /// 공간 설정에서 고르고 있는 값.
-struct SpaceDraft: Equatable, Sendable {
+struct SpaceDraft: Hashable, Sendable {
     /// 고치는 공간의 식별자. 새로 만들 때는 `nil`이다.
     var id: String?
     var title = ""
@@ -109,13 +109,24 @@ struct SpaceDraft: Equatable, Sendable {
     var plans: Set<String> = []
 }
 
+extension SpaceDraft: StepDraft {
+    mutating func skip(_ key: String) {
+        switch key {
+        case "goals": goals = []
+        case "plans": plans = []
+        default: break
+        }
+    }
+}
+
 struct SpaceCheck: Equatable, Sendable {
-    let problem: String?
+    /// 확인 화면 카드의 첫 줄.
+    let header: String
     let isReady: Bool
 }
 
 /// 이번 달 자금 계획을 어디에 저장할지 고르고 있는 값.
-struct SavePlanDraft: Equatable, Sendable {
+struct SavePlanDraft: Hashable, Sendable {
     /// 함께 연결할 목표.
     let goal: String?
     /// 공간에서 열었으면 다른 공간을 고를 수 없다.
@@ -125,11 +136,16 @@ struct SavePlanDraft: Equatable, Sendable {
     var title = ""
 }
 
+extension SavePlanDraft: StepDraft {
+    /// 건너뛸 수 있는 질문이 없다.
+    mutating func skip(_ key: String) {}
+}
+
 struct SavePlanCheck: Equatable, Sendable {
     /// "2026.12.20"
     let date: String
-    /// 새 공간의 이름에서 고칠 점.
-    let problem: String?
+    /// 저장할 공간의 이름. 새로 만들면 "새 공간"이다.
+    let header: String
     let isReady: Bool
     /// 오늘 저장한 계산이 이미 있어 바꾼다.
     let replaces: Bool

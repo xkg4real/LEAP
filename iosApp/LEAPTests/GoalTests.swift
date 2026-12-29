@@ -50,23 +50,25 @@ struct GoalTests {
     @Test func checksTheGoalFormWithTheSharedRules() async throws {
         let model = await open(example: "TRIP")
         var draft = try #require(model.goalDraft(nil, forPlan: true))
+        func item(_ key: String) -> StepItem? { model.questions(draft, forPlan: true).first { $0.key == key } }
         #expect(draft.plans == ["savings", "cma"] && draft.months == "12")
         #expect(model.check(draft).plans.map(\.note) == ["적금 · 매월 500,000원", "CMA · 매월 300,000원"])
-        #expect(model.check(draft).until == "2027년 11월 말까지" && !model.check(draft).isReady)
+        #expect(item("months")?.answer == "2027년 11월 말까지" && item("plans")?.answer == "여행 적금 외 1건" && !model.check(draft).isReady)
         draft.title = "교육비"
         draft.amount = "1000000"
-        #expect(model.check(draft).isReady)
+        #expect(model.check(draft).isReady && item("amount")?.answer == "1,000,000원")
 
-        // 원과 개를 오갈 때만 금액을 비우고, 앞서 고른 일정은 언제나 비운다.
-        draft.choose("CMA")
-        #expect(draft.amount == "1000000" && draft.plans.isEmpty && model.check(draft).plans.map(\.id) == ["cma"])
-        draft.choose("SUBSCRIPTION_CAP")
-        #expect(draft.amount.isEmpty && model.check(draft).isCap && model.check(draft).plans.isEmpty)
+        // 고른 일정은 새 종류가 받아들이는 것만 남고, 원과 개를 오갈 때는 금액을 비워 다시 묻는다.
+        model.choose("CMA", for: &draft)
+        #expect(draft.amount == "1000000" && draft.plans == ["cma"] && model.check(draft).plans.map(\.id) == ["cma"])
+        model.choose("SUBSCRIPTION_CAP", for: &draft)
+        #expect(draft.amount.isEmpty && draft.plans.isEmpty && model.check(draft).isCap && model.check(draft).plans.isEmpty)
+        #expect(model.questions(draft, forPlan: true).filter(\.isMissing).map(\.key) == ["amount"] && item("months") == nil && model.unit(draft) == "개")
         draft.amount = "100"
-        #expect(model.check(draft).amountProblem == "1~99개로 입력하세요." && !model.check(draft).isReady)
+        #expect(item("amount")?.problem == "1~99개로 입력하세요." && !model.check(draft).isReady)
         draft.amount = "2"
         draft.title = "010-1234-5678"
-        #expect(model.check(draft).titleProblem == "번호와 이메일을 빼고 입력하세요.")
+        #expect(item("title")?.problem == "번호와 이메일을 빼고 입력하세요.")
         #expect(await model.save(draft).problem != nil)
         draft.title = "구독 줄이기"
         #expect(await model.save(draft).problem == nil)
@@ -113,14 +115,15 @@ struct GoalTests {
         #expect(goal.months == "4" && goal.amount == "1250000")
         #expect(await model.save(goal).problem == nil)
         let task = try #require(model.taskDraft(.edit(before.goals.tasks[0].id)))
-        #expect(model.check(task).frequency == "매월 31일에 확인해요. 해당 날짜가 없으면 말일로 조정해요.")
+        let row = model.questions(task, reminders: true).first { $0.key == "repeat" }?.row
+        #expect(row?.note == "매월 31일에 확인해요. 해당 날짜가 없으면 말일로 조정해요.")
         #expect(await model.save(task) == nil)
         #expect(model.book == before && model.events == ["점검 저장"])
     }
 
     @Test func recordsAReviewOnlyWhenTheDayHasCome() async throws {
         let model = await open()
-        #expect(model.check(TaskDraft(title: "정산", due: model.today - 1)).dateProblem != nil)
+        #expect(!model.check(TaskDraft(title: "정산", due: model.today - 1)).isReady)
         #expect(await model.save(TaskDraft(title: "월말 정산", due: model.today)) == nil)
         let once = try #require(model.book.goals.tasks.first)
         #expect(once.isDue && once.when == "오늘 · 한 번" && once.next == nil && !once.reminds)
@@ -148,10 +151,12 @@ struct GoalTests {
         #expect(router.sheet == .task(.goal("trip")))
 
         var draft = try #require(model.taskDraft(.goal("trip")))
-        let check = model.check(draft)
-        #expect(draft.title == "가족 여행 점검" && draft.due == model.today + 16 && check.day == "2027년 1월 5일")
-        #expect(check.goal == "가족 여행" && check.space == "가족 여행" && check.isReady)
+        func item(_ key: String) -> StepItem? { model.questions(draft, reminders: true).first { $0.key == key } }
+        #expect(draft.title == "가족 여행 점검" && draft.due == model.today + 16 && item("due")?.answer == "2027년 1월 5일")
+        #expect(model.check(draft).subtitle == "연결한 목표 · 가족 여행" && model.check(draft).isReady && !model.check(draft).keepsPlan)
+        #expect(item("plan")?.row?.note == "보관할 공간 · 가족 여행" && model.check(draft).message == "2027년 1월 5일 점검을 저장했어요.")
         draft.keepsPlan = true
+        #expect(model.check(draft).keepsPlan && model.check(draft).message == "점검 일정을 저장하고 계획을 보관했어요.")
         #expect(await model.save(draft) == nil)
         #expect(model.book.spaces.custom.map(\.title) == ["가족 여행"] && model.events.first == "점검과 자금 계획 저장")
         let task = try #require(model.book.goals.tasks.first)
@@ -166,7 +171,8 @@ struct GoalTests {
         let model = await open(example: "TRIP")
         let key = "dbb3b94a-cbc7-31b8-966f-30f910d81084"
         let draft = try #require(model.taskDraft(.idea(key)))
-        #expect(draft.title == "자금 계획 확인" && draft.due == model.today + 1 && draft.goalID == nil && model.check(draft).space == nil)
+        #expect(draft.title == "자금 계획 확인" && draft.due == model.today + 1 && draft.goalID == nil)
+        #expect(!model.questions(draft, reminders: true).contains { $0.key == "plan" })
         #expect(await model.save(draft) == nil)
         var source: TaskSource? { model.sources(of: model.book.goals.tasks)[key] }
         #expect(source?.title == "이번 달 자금 계획" && source?.action == "계획 보기" && source?.place == .screen(.openPlan))

@@ -17,9 +17,16 @@ extension LedgerModel {
         )
     }
 
-    func check(_ draft: FollowUpDraft) -> FollowUpCheck {
-        let input = input(draft)
-        return FollowUpCheck(problem: input.problem, isReady: input.ready)
+    /// 해지 신청 하나를 적으며 차례로 물을 것. `reminders`는 전체 알림을 켰는지다.
+    func questions(_ draft: FollowUpDraft, reminders: Bool) -> [StepItem] {
+        _ = book
+        return input(draft).questions(demo: isExample, remind: draft.reminds, reminders: reminders).map { StepItem($0) }
+    }
+
+    /// 저장할 수 있는지.
+    func isReady(_ draft: FollowUpDraft) -> Bool {
+        _ = book
+        return input(draft).ready
     }
 
     func save(_ draft: FollowUpDraft) async -> String? {
@@ -58,4 +65,10 @@ extension LedgerModel {
     func deleteRecord(_ id: String) async -> String? {
         await save("\(ledger.records.first { $0.id == id }?.service.name ?? "") 기록 삭제") { $0.withoutRecord(id: id) }
     }
+}
+
+/// 해지 신청 기록을 저장하거나 지운 뒤의 말.
+enum FollowUpText {
+    static let removed = FollowUpQuestions.shared.REMOVED
+    static func saved(isNew: Bool) -> String { FollowUpQuestions.shared.saved(fresh: isNew) }
 }

@@ -281,7 +281,7 @@ struct ReminderNotice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let problem {
-                Note(problem)
+                Note(problem).padding(.top, 12)
                 action.buttonStyle(.textAction)
             }
         }

@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import io.github.xkg4real.leap.agent.Secretary
+import io.github.xkg4real.leap.agent.Share
 import io.github.xkg4real.leap.automation.DetectionState
 import io.github.xkg4real.leap.automation.bankSources
 import io.github.xkg4real.leap.automation.paymentSources
@@ -48,6 +50,11 @@ private fun DetectionState.after(request: String): DetectionState = when {
     request.startsWith(BANK) -> copy(bankApps = bankApps + request.removePrefix(BANK))
     else -> this
 }
+
+internal val Secretary.company get() = provider.substringBefore(" · ")
+/** 비서가 알림에서 읽은 것 가운데 보내는 것. 비서 동의에서 고른 범위를 따른다. */
+internal val Share.fromNotices get() = "알림에서 읽은 " + if (shops) "결제와 입출금을 한 건씩, 가게 이름과 금액, 날짜까지 보내요."
+    else "결제는 종류와 업종, 달마다 더한 금액만, 입출금은 등록한 일정이 확인됐는지만 보내요."
 
 @Composable
 private fun Fact(title: String, text: String) {
@@ -90,8 +97,10 @@ internal fun ConsentScreen(c: Concept) {
             if (shops) " 목록에 없는 결제처의 가맹점명도 저장해요. 병원처럼 생활을 짐작하게 하는 이름이 들어갈 수 있어요." else "")
     if (bank) Fact("입출금 알림 · ${next.bankApps.mapNotNull(bankSources::get).joinToString(", ")}",
         "입출금 종류와 방향, 금액, 시각과 알림을 보낸 앱을 저장해요.")
-    Fact("휴대폰 밖으로 보내지 않아요",
-        (if (context.applicationContext is OutsideAi) "알림에서 읽은 정보는 외부 AI에도 보내지 않아요."
+    val secretary = ownKey?.secretary
+    Fact(if (secretary == null) "휴대폰 밖으로 보내지 않아요" else "비서가 켜져 있어 ${secretary.company}에도 보내요",
+        (if (secretary != null) "비서가 기록을 찾아볼 때 ${secretary.share.fromNotices}"
+        else if (context.applicationContext is OutsideAi) "알림에서 읽은 정보는 외부 AI에도 보내지 않아요."
         else "이 앱에는 인터넷 권한이 없어요.") + " 알림 원문, 카드번호와 계좌번호는 저장하지 않아요. 읽은 정보는 암호화해 최대 90일, 500건까지 보관해요.")
     Fact("동의하지 않아도 괜찮아요",
         "정기지출 등록과 일정 관리는 그대로 쓸 수 있어요. 동의한 뒤에도 감지 설정에서 끄거나 저장한 내역을 지울 수 있어요.")

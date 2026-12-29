@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.xkg4real.leap.concept.*
@@ -57,7 +58,8 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(resumeCount) {
                     model.syncReminders()
                     while (true) {
-                        model.refreshDay()
+                        // 가려진 동안 날이 바뀐 것까지 보면, 아직 못 본 오늘 할 일을 본 것으로 적어 아침 알림이 울리지 않는다.
+                        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) model.refreshDay()
                         delay(60_000)
                     }
                 }
@@ -66,6 +68,7 @@ class MainActivity : ComponentActivity() {
                         navigation.openReminder(model)
                     }
                 }
+                LookAhead(model)
                 CompositionLocalProvider(LocalResumeCount provides resumeCount, LocalLaunch provides launch) {
                     Box(Modifier.skipping(launch)) {
                         GlassApp(model, navigation)
@@ -87,6 +90,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNotification(intent: Intent) {
         when (intent.action) {
+            Reminders.SHOW_TODAY -> navigation.pendingReminder = ReminderTarget.Today
             Reminders.SHOW_FOLLOW_UPS -> navigation.pendingReminder =
                 ReminderTarget.FollowUps(intent.getStringExtra(Reminders.EXTRA_RECORD_ID))
             Reminders.SHOW_ACTIVITY -> navigation.pendingReminder = ReminderTarget.Activity

@@ -66,7 +66,7 @@ internal val spec = RequestSpec(File("../ml/requests.json").readText())
 internal fun https(vendor: Vendor) = Https { vendor.Request(it) }
 internal fun client(vendor: Vendor) = VendorClient(spec, https = https(vendor))
 internal fun connection(vendor: Vendor, agents: Https = https(vendor), now: () -> Long = { 0 }) = ApplicationProvider.getApplicationContext<Context>().let {
-    OwnKeyConnection({ spec.models }, { client(vendor) }, { AgentPost(agents) }, KeptKey(it), KeptConsent(it), now)
+    OwnKeyConnection({ spec.models }, { client(vendor) }, { AgentPost(agents) }, KeptKey(it), KeptConsent(it), KeptReview(it), now)
 }
 
 @RunWith(RobolectricTestRunner::class)

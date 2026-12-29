@@ -36,12 +36,13 @@ internal fun rememberNotificationRequest(c: Concept): () -> Unit {
     }
 }
 
+/** [allowed]는 켠 알림이 휴대폰에서 울릴 수 있는지다. */
 @Composable
-internal fun NotificationAccess(c: Concept) {
+internal fun NotificationAccess(c: Concept, allowed: Boolean = c.vm.notificationAllowed) {
     if (c.state.demo) return
     val context = LocalContext.current
     val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-    if (!c.vm.notificationAllowed) {
+    if (!allowed) {
         Gap(12)
         Note("휴대폰에서 LEAP 알림이 꺼져 있어요. 알림을 받으려면 기기 설정에서 허용해 주세요.", status)
         TextAction("알림 설정 열기", flush = true) {

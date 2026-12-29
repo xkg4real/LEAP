@@ -148,7 +148,7 @@ struct GuideTests {
             #expect(step.tips.allSatisfy { step.spoken.contains($0.press + $0.result) } && step.note.map(step.spoken.contains) != false)
         }
         // 대화의 첫 화면에 있는 예문과 입력란을 가리킨다.
-        let conversation = Conversation()
+        let conversation = Conversation(pause: .zero)
         conversation.refresh(await model())
         let step = try #require(guide.step(on: .assistant))
         #expect(conversation.welcome?.examples.contains(step.tips[0].press) == true)

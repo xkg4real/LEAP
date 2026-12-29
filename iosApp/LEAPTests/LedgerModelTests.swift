@@ -124,7 +124,8 @@ struct LedgerModelTests {
         #expect(await model.save(draft) == "같은 서비스와 결제처에 같은 날짜로 남긴 해지 기록이 있어요.")
         #expect(model.book.records.count == 1)
         #expect(await model.save(ExpenseDraft(service: "netflix", amount: "0", day: "32")) != nil)
-        #expect(model.check(ExpenseDraft(service: "netflix", amount: "0", day: "32")).dayProblem != nil)
+        let items = model.questions(ExpenseDraft(service: "netflix", amount: "0", day: "32"), reminders: true)
+        #expect(items.first { $0.key == "amount" }?.problem != nil && items.first { $0.key == "day" }?.isMissing == true)
     }
 
     @Test func recordsOnlyTheResultTheUserChose() async throws {
@@ -158,7 +159,7 @@ struct LedgerModelTests {
 
     @Test func answersFromTheRecordsAndOpensOnlyScreensThatExist() async throws {
         let model = await open()
-        let conversation = Conversation()
+        let conversation = Conversation(pause: .zero)
         #expect(await model.save(netflix) == nil)
         await conversation.ask("이번 달 정기지출 얼마야?", model)
         #expect(conversation.turns.last?.title.contains("17,000원") == true)

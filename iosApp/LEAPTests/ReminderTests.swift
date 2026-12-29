@@ -280,13 +280,16 @@ struct ReminderTests {
 
     @Test func explainsWhenEachExpenseRings() async throws {
         let model = await open()
-        func reminder(_ draft: ExpenseDraft) -> ExpenseCheck.Reminder? { model.check(draft).reminder }
+        func reminder(_ draft: ExpenseDraft, _ isOn: Bool = true) -> StepItem.Switch? {
+            model.questions(draft, reminders: isOn).first { $0.key == "alarm" }?.row
+        }
         #expect(reminder(ExpenseDraft(service: "netflix")) == .init(title: "매월 결제일 알림", note: "결제 예정일 오전 9시 무렵에 알려드려요."))
         #expect(reminder(ExpenseDraft(service: "netflix", cycle: 3))?.title == "결제 전 알림")
         #expect(reminder(ExpenseDraft(service: "netflix", cycle: 12))?.note == "결제 일주일 전과 결제일 오전 9시 무렵에 알려드려요.")
         #expect(reminder(ExpenseDraft(service: "netflix", isTrial: true)) == .init(title: "결제 전 알림", note: "첫 결제 이틀 전과 결제일 오전 9시 무렵에 알려드려요."))
         #expect(reminder(ExpenseDraft(service: "netflix", cycle: 6, isTrial: true))?.note.hasSuffix("다음 갱신부터는 일주일 전에 알려드려요.") == true)
         #expect(reminder(ExpenseDraft(service: "netflix", cycle: 0)) == nil)
+        #expect(reminder(ExpenseDraft(service: "netflix", reminds: true), false)?.note == "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요.")
     }
 
     @Test func remembersTheSwitchOnlyWhenThereIsADay() async throws {
@@ -321,28 +324,52 @@ struct ReminderTests {
         try write(#"{"id":"netflix","name":"넷플릭스","amount":17000,"day":5,"fixed":false,"remind":true,"excludedFrom":"2020-01"}"#)
         let model = await open()
         await confirmation { changed in
-            withObservationTracking { _ = model.expenseChoices(matching: "넷플") } onChange: { changed() }
+            withObservationTracking { _ = model.services(matching: "넷플") } onChange: { changed() }
             _ = await model.deleteExpense("netflix")
         }
-        #expect(model.expenseChoices(matching: "넷플").subscriptions.map(\.note) == [nil])
+        let left = model.services(matching: "넷플").sections
+        #expect(left.flatMap(\.excluded).isEmpty && left.flatMap(\.tiles).map(\.note) == [nil])
     }
 
     /// 합계에서 빼 둔 일정은 새로 만들지 않고 되살린다.
     @Test func restoresAnExcludedExpense() async throws {
         try write(#"{"id":"netflix","name":"넷플릭스","amount":17000,"day":5,"fixed":false,"remind":true,"excludedFrom":"2020-01"}"#)
         let model = await open()
-        #expect(model.expenseChoices(matching: "넷플").subscriptions.map(\.note) == ["제외한 일정 · 복원 또는 삭제"])
-        var draft = try #require(model.expenseChoices(matching: "넷플").subscriptions.first?.draft)
-        #expect(draft.id == "netflix" && draft.exclusion == "2020년 1월부터 제외돼요.")
-        #expect(!model.check(draft).isReady && model.check(draft).reminder == nil)
+        let found = model.services(matching: "넷플").sections
+        #expect(found.map(\.title) == ["구독"] && found.flatMap(\.excluded).map(\.title) == ["넷플릭스"] && found.flatMap(\.tiles).isEmpty)
+        var draft = try #require(found.first?.excluded.first.flatMap { model.expenseDraft($0.id) })
+        #expect(draft.exclusion == "2020년 1월부터 제외돼요.")
+        func asksToRemind() -> Bool { model.questions(draft, reminders: true).contains { $0.key == "alarm" } }
+        #expect(!model.check(draft).isReady && !asksToRemind())
         draft.resumes = true
-        #expect(model.check(draft).isReady && model.check(draft).reminder != nil)
+        #expect(model.check(draft).isReady && asksToRemind() && model.check(draft).message == "넷플릭스 일정을 다시 포함했어요.")
         #expect(await model.save(draft) == nil)
 
-        let added = model.expenseChoices(matching: "넷플")
-        #expect(added.subscriptions.map(\.note) == ["1건 등록됨 · 다른 계정 추가"] && added.subscriptions.first?.draft.id == nil)
-        #expect(model.expenseChoices(matching: "없는 서비스").subscriptions.isEmpty)
-        #expect(model.expenseChoices(matching: "").fixed.map(\.title) == ["통신비", "전기요금", "보험료"])
+        let added = model.services(matching: " 넷플 ").sections
+        #expect(added.flatMap(\.excluded).isEmpty && added.flatMap(\.tiles).map(\.note) == ["1개 등록됨"])
+        #expect(added.flatMap(\.tiles).map(\.value) == [.listed("netflix")])
+        let nothing = model.services(matching: "없는 서비스")
+        #expect(nothing.isMissing && nothing.sections.isEmpty && nothing.custom == "‘없는 서비스’ 직접 입력")
+        let all = model.services(matching: "")
+        #expect(all.typed.isEmpty && all.custom == "직접 입력" && all.sections.map(\.title) == ["구독", "고정비"])
+        #expect(all.sections.last?.tiles.map(\.title) == ["통신비", "전기요금", "보험료", "월세", "관리비"])
+        #expect(all.sections.last?.tiles.last?.value == .housing("관리비"))
+    }
+
+    /// 다음 달부터 빠질 일정은 아직 합계에 들어 있다. 다시 포함하지 않아도 고칠 수 있고, 고쳐도 빠질 달은 그대로다.
+    @Test func editsAnExpenseThatLeavesNextMonth() async throws {
+        let model = await open()
+        #expect(await model.save(ExpenseDraft(service: "netflix", amount: "17000", day: "5")) == nil)
+        #expect(await model.exclude("netflix", true) == nil)
+        var draft = try #require(model.expenseDraft("netflix"))
+        let exclusion = try #require(draft.exclusion)
+        #expect(model.check(draft).isReady && model.questions(draft, reminders: true).contains { $0.key == "alarm" })
+        draft.amount = "18900"
+        #expect(await model.save(draft) == nil)
+        #expect(model.expenseDraft("netflix")?.exclusion == exclusion && model.book.month.total.text == "18,900원")
+        draft.resumes = true
+        #expect(await model.save(draft) == nil)
+        #expect(model.expenseDraft("netflix")?.exclusion == nil)
     }
 
     @Test func keepsTheLinkedMerchantsUntilRemoved() async throws {

@@ -45,7 +45,7 @@ struct PasteView: View {
                     Note(problem, Palette.ink).padding(.bottom, 14)
                     // 정기지출 추가에서 왔으면 새로 열지 않고 그 화면으로 돌아간다.
                     if canCancel {
-                        NavigationLink(value: ExpenseStep.pick(nil)) { Text("직접 입력하기") }.buttonStyle(.secondary)
+                        NavigationLink(value: ExpenseStep.form(ExpenseDraft())) { Text("직접 입력하기") }.buttonStyle(.secondary)
                     } else {
                         Button("직접 입력하기") { dismiss() }.buttonStyle(.secondary)
                     }

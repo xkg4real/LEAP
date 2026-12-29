@@ -239,7 +239,7 @@ private struct SpaceForm: View {
                 }
             }
         default:
-            NameField(item, text: reply.$draft.title.printable, id: "spaceTitle", limit: EntryLimit.name)
+            NameField(item, text: reply.$draft.title, id: "spaceTitle", limit: EntryLimit.name)
         }
     }
 }
@@ -322,7 +322,7 @@ private struct SavePlanForm: View {
                 reply.pick { $0.space = space }
             }
         } else {
-            NameField(item, text: reply.$draft.title.printable, id: "spaceTitle", limit: EntryLimit.name)
+            NameField(item, text: reply.$draft.title, id: "spaceTitle", limit: EntryLimit.name)
         }
     }
 }

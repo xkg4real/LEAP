@@ -224,7 +224,7 @@ private struct TaskForm: View {
     private func answer(_ item: StepItem, _ reply: Reply<TaskDraft>) -> some View {
         switch item.key {
         case "title":
-            NameField(item, title: "점검 이름", text: reply.$draft.title.printable, id: "taskTitle", limit: EntryLimit.task)
+            NameField(item, title: "점검 이름", text: reply.$draft.title, id: "taskTitle", limit: EntryLimit.task)
         case "due":
             MonthGrid(selected: reply.draft.due, today: model.today, id: "taskDate") { day in reply.pick { $0.due = day } }
             AnswerNote(problem: item.problem, hint: item.hint).padding(.top, 10)

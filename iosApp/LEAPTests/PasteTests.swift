@@ -197,6 +197,8 @@ struct PasteTests {
         #expect(charge.detail.isEmpty && charge.notes.contains { $0.hasPrefix("결제일은 다음 화면에서") })
         let draft = try form(charge.next)
         #expect(draft.day.isEmpty && draft.next == nil && !model.check(draft).isReady)
+        let items = model.questions(draft, reminders: true)
+        #expect(StepTrail(isHanded: true).begun(items).current(items) == "day")
     }
 
     @Test func foreignMoneyKeepsItsCurrency() async throws {
@@ -209,13 +211,13 @@ struct PasteTests {
     @Test func onlyAProcessorNameAsksForTheService() async throws {
         let model = await open()
         let paid = model.today - 3
-        guard case .pick(let charge?) = try read("APPLE.COM/BILL 14,900원 승인 \(stamp(paid))", model).next else {
-            Issue.record("서비스를 고르지 않고 넘어갔다")
-            return
-        }
-        #expect(charge == PaidCharge(currency: "KRW", amount: "14900", day: paid, every: nil))
-        var draft = ExpenseDraft(service: "tving")
-        draft.fill(charge)
+        var draft = try form(read("APPLE.COM/BILL 14,900원 승인 \(stamp(paid))", model).next)
+        #expect(draft.service.isEmpty && draft.isPasted && draft.amount == "14900" && draft.day == "\(date(paid).day ?? 0)")
+        // 넘어온 값은 다시 묻지 않는다.
+        let trail = StepTrail(isHanded: true).begun(model.questions(draft, reminders: true))
+        #expect(!trail.counts && trail.current(model.questions(draft, reminders: true)) == "service")
+        draft.choose(.listed("tving"))
+        #expect(trail.passing("service", model.questions(draft, reminders: true)).path.last == "")
         #expect(await model.save(draft) == nil)
         #expect(model.book.expenses.map(\.title) == ["티빙"])
     }

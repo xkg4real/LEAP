@@ -71,7 +71,7 @@ extension StepDraft {
 struct Saving {
     let label: String
     let isReady: Bool
-    /// 저장한다. 하지 못했으면 까닭을 돌려준다.
+    /// 저장한다. 하지 못했으면 까닭을 돌려준다. 빈 글이면 아직 할 일이 남은 것이라 말없이 머문다.
     let save: @MainActor () async -> String?
     /// 화면을 닫은 뒤에 할 일. 갈 화면을 열거나 알리는 말을 띄운다.
     var saved: @MainActor () -> Void = {}

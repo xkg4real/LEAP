@@ -81,7 +81,7 @@ struct MonthGrid: View {
             } else {
                 WeekdayRow()
                 // 겹쳐 놓지 않으면 두 달이 잠깐 위아래로 쌓여 아래 글이 튄다.
-                ZStack(alignment: .top) { days.id(page).transition(.asymmetric(insertion: arriving, removal: leaving)) }
+                ZStack(alignment: .top) { days.id(page).transition(reduceMotion ? .identity : .asymmetric(insertion: arriving, removal: leaving)) }
                     .clipped()
             }
         }

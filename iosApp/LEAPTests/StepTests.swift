@@ -74,6 +74,184 @@ struct StepTests {
         #expect(draft == AssetDraft(kind: "SAVINGS", amount: "500000"))
     }
 
+    // MARK: 정기지출
+
+    @Test func asksForANewExpenseInOrder() async {
+        let model = await open()
+        var draft = ExpenseDraft()
+        func items() -> [StepItem] { model.questions(draft, reminders: true) }
+        #expect(items().filter(\.isAsked).map(\.key) == ["service", "amount", "cycle", "day", "extras"])
+        var trail = StepTrail().begun(items())
+        #expect(trail.counts && trail.current(items()) == "service")
+        draft.choose(.listed("netflix"))
+        trail = trail.passing("service", items())
+        draft.amount = "17000"
+        trail = trail.passing("amount", items())
+        draft.pay(every: 1)
+        trail = trail.passing("cycle", items())
+        #expect(trail.current(items()) == "day")
+        draft.day = "31"
+        trail = trail.passing("day", items())
+        #expect(trail.current(items()) == "extras")
+        var check: ExpenseCheck { model.check(draft) }
+        #expect(check.isReady && check.header == "구독 등록" && check.subtitle == nil)
+        #expect(check.summary == "매월 31일 · 17,000원" && check.isMonthEnd)
+
+        // 체험을 켜면 첫 결제일이 새로 비어 그것을 묻고, 끄면 적어 둔 날로 돌아온다.
+        draft.isTrial = true
+        trail = trail.passing("extras", items())
+        #expect(trail.current(items()) == "date" && !check.isReady)
+        draft.trialDate = model.today + 14
+        #expect(trail.passing("date", items()).current(items()).isEmpty && check.date == model.today + 14)
+        draft.isTrial = false
+        #expect(items().first { $0.key == "day" }?.answer == "31일")
+    }
+
+    /// 고른 것에 따라 이미 답한 질문과 다시 물을 질문이 달라진다.
+    @Test func asksOnlyWhatTheChosenItemNeeds() async {
+        let model = await open()
+        var draft = ExpenseDraft()
+        func items() -> [StepItem] { model.questions(draft, reminders: true) }
+        func adds() -> [String] { model.amountAdds(draft) { _ in }.map(\.label) }
+        func next(_ pick: ServicePick, _ trail: StepTrail) -> StepTrail {
+            let (passing, asking) = draft.choose(pick)
+            return trail.answering(passing).asking(asking).passing("service", items())
+        }
+        // 월세는 이름과 구분을 고른 셈이다.
+        var trail = next(.housing("월세"), StepTrail().begun(items()))
+        #expect(items().filter(\.isAsked).map(\.key) == ["service", "name", "sort", "amount", "cycle", "day", "extras"])
+        #expect(trail.current(items()) == "amount" && draft.picked == .housing("월세") && adds() == ["+1만", "+5만", "+10만"])
+        #expect(model.check(draft).isBill && !items().contains { $0.key == "trial" })
+        // 직접 입력으로 바꾸면 월세의 이름과 구분을 남기지 않는다.
+        trail = next(.custom(""), trail.going(to: "service"))
+        #expect(trail.current(items()) == "name" && draft == ExpenseDraft(service: "custom") && draft.picked == nil)
+        // 찾던 이름은 이름 칸에 들어간다.
+        draft = ExpenseDraft()
+        trail = next(.custom("새봄헬스"), StepTrail().begun(items()))
+        #expect(trail.current(items()) == "name" && draft.name == "새봄헬스" && adds() == ["+1천", "+5천", "+1만"])
+        // 보험료처럼 읽히는 이름이면 고정비를 미리 골라 두기만 한다.
+        #expect(!model.check(draft).seemsBill)
+        draft.name = "새봄 보험"
+        #expect(model.check(draft).seemsBill && !model.check(draft).isBill)
+        draft.currency = "USD"
+        #expect(adds() == ["+1", "+5", "+10"] && model.check(draft).unit == " USD" && model.check(draft).usesDecimals)
+    }
+
+    @Test func asksNothingMoreAboutAnIncludedSubscription() async {
+        let model = await open()
+        var draft = ExpenseDraft(service: "netflix")
+        func items() -> [StepItem] { model.questions(draft, reminders: true) }
+        let trail = StepTrail().begun(items()).passing("service", items())
+        draft.pay(every: 0)
+        #expect(items().filter(\.isAsked).map(\.key) == ["service", "cycle"])
+        #expect(trail.answering(["cycle"]).passing("amount", items()).current(items()).isEmpty)
+        #expect(model.check(draft).isReady && model.check(draft).cycle == 0 && model.check(draft).summary == nil)
+
+        // 고정비에는 '따로 내지 않음'이 없어 그 전에 고른 주기로 돌아간다. 구독으로 되돌리면 다시 포함된 것이다.
+        let yearly = ExpenseDraft(service: "custom", name: "새봄헬스", cycle: 12)
+        draft = yearly
+        draft.pay(every: 0)
+        draft.isFixed = true
+        #expect(model.check(draft).cycle == 12 && items().contains { $0.key == "date" })
+        draft.isFixed = false
+        #expect(model.check(draft).cycle == 0)
+        draft.pay(every: 12)
+        #expect(draft == yearly)
+    }
+
+    @Test func asksWhichAccountOnlyForTheSecondOne() async throws {
+        let model = await open()
+        #expect(await model.save(ExpenseDraft(service: "netflix", amount: "17000", day: "31")) == nil)
+        var draft = ExpenseDraft(service: "netflix", amount: "9500", day: "3")
+        func label() -> StepItem? { model.questions(draft, reminders: true).first { $0.key == "label" } }
+        #expect(label()?.isAsked == true && label()?.isMissing == true && label()?.problem == nil && !model.check(draft).isReady)
+        draft.label = "부모님"
+        #expect(label()?.isMissing == false && model.check(draft).message == "넷플릭스 · 부모님 지출을 저장했어요.")
+        #expect(await model.save(draft) == nil)
+
+        // 적어 둔 지출은 무엇인지 묻지 않고 한 장부터 보여 준다. 다른 서비스에는 계정 이름을 묻지 않는다.
+        let saved = try #require(model.expenseDraft("netflix")), items = model.questions(saved, reminders: true)
+        #expect(!items.contains { $0.key == "service" } && StepTrail(isSaved: true).begun(items).current(items).isEmpty)
+        #expect(model.check(saved).header == "넷플릭스" && model.check(saved).subtitle == "구독")
+        draft = ExpenseDraft(service: "tving")
+        #expect(label()?.isAsked == false && label()?.isListed == true)
+    }
+
+    /// 달력에서 고른 날은 다시 묻지 않는다. 매월이 아니면 날짜를 고른다.
+    @Test func keepsTheDayPickedOnTheCalendar() async {
+        let model = await open()
+        var draft = ExpenseDraft()
+        draft.fill(on: 20_818)
+        func items() -> [StepItem] { model.questions(draft, reminders: true) }
+        var trail = StepTrail(passed: ["day"]).begun(items())
+        #expect(trail.current(items()) == "service" && items().first { $0.key == "day" }?.answer == "31일")
+        draft.choose(.listed("tving"))
+        trail = trail.passing("service", items())
+        draft.amount = "9500"
+        trail = trail.passing("amount", items())
+        #expect(trail.passing("cycle", items()).current(items()) == "extras")
+        draft.pay(every: 12)
+        #expect(trail.passing("cycle", items()).current(items()) == "date")
+    }
+
+    @Test func offersNoRemindersInTheExample() async {
+        let model = await open()
+        model.startExample("NORMAL")
+        let expense = model.questions(ExpenseDraft(), reminders: true), plan = model.questions(PlanDraft(), reminders: true)
+        #expect(!expense.contains { $0.key == "alarm" } && expense.first { $0.key == "extras" }?.ask == "무료 체험 중인가요?")
+        #expect(plan.map(\.key) == ["kind", "amount", "day", "label", "checked"])
+    }
+
+    // MARK: 입출금 일정
+
+    @Test func asksForANewPlanInOrder() async throws {
+        let model = await open()
+        var draft = try #require(model.planDraft(nil, kind: "SAVINGS"))
+        func items() -> [StepItem] { model.questions(draft, reminders: true) }
+        #expect(items().filter(\.isAsked).map(\.key) == ["kind", "amount", "day", "label", "askAlarm"])
+        // 종류를 정하고 열었으면 금액부터 묻는다.
+        var trail = StepTrail(passed: ["kind"]).begun(items())
+        #expect(trail.current(items()) == "amount" && items().first { $0.key == "amount" }?.ask == "얼마를 넣나요?")
+        #expect(model.amountAdds(draft) { _ in }.map(\.label) == ["+1만", "+10만", "+100만"])
+        draft.amount = "300000"
+        trail = trail.passing("amount", items())
+        draft.day = "31"
+        trail = trail.passing("day", items())
+        #expect(trail.current(items()) == "label")
+        draft.skip("label")
+        trail = trail.passing("label", items())
+        #expect(trail.current(items()) == StepItem.alarm)
+        draft.acceptAlarm()
+        #expect(draft.reminds && trail.passing(StepItem.alarm, items()).current(items()).isEmpty)
+        let check = model.check(draft)
+        #expect(check.isReady && check.isMonthEnd && check.mark == "savings" && check.header == "적금 등록")
+        #expect(check.message == "적금 일정을 저장했어요.")
+    }
+
+    /// 이름을 짓지 않은 일정은 종류를 바꾸면 이름도 바뀐다.
+    @Test func namesAPlanAfterItsKind() async throws {
+        let model = await open()
+        #expect(await model.save(PlanDraft(kind: "SALARY", amount: "3000000", day: "25")) == nil)
+        #expect(await model.save(PlanDraft(kind: "SAVINGS", label: "여행 적금", amount: "300000", day: "27")) == nil)
+        var salary = try #require(model.planDraft(model.book.plans.first { $0.title == "월급" }?.id))
+        var travel = try #require(model.planDraft(model.book.plans.first { $0.title == "여행 적금" }?.id))
+        (salary.kind, travel.kind) = ("DEPOSIT", "CMA")
+        #expect(model.check(salary).header == "기타 입금" && model.check(salary).message == "기타 입금 일정을 수정했어요.")
+        #expect(model.check(travel).header == "여행 적금" && model.check(travel).mark == "cma")
+    }
+
+    @Test func clearsOnlyTheSkippedAnswerOfOtherForms() {
+        var expense = ExpenseDraft(service: "netflix", label: "부모님", amount: "17000", day: "5", reminds: true)
+        expense.skip("extras")
+        expense.skip("label")
+        #expect(expense == ExpenseDraft(service: "netflix", amount: "17000", day: "5", reminds: true))
+        var plan = PlanDraft(kind: "SAVINGS", label: "여행 적금", amount: "300000", day: "27", reminds: true)
+        plan.skip(StepItem.alarm)
+        #expect(plan == PlanDraft(kind: "SAVINGS", label: "여행 적금", amount: "300000", day: "27"))
+        plan.skip("label")
+        #expect(plan == PlanDraft(kind: "SAVINGS", amount: "300000", day: "27"))
+    }
+
     // MARK: 두 번 누름
 
     @Test func countsAHurriedDoubleTapOnce() {

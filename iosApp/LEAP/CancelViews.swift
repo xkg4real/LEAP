@@ -218,8 +218,6 @@ struct FollowUpForm: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(Reminders.self) private var reminders
-    @Environment(Conversation.self) private var conversation
-    @Environment(\.chatTurn) private var chatTurn
     @State private var draft: FollowUpDraft
     @State private var trail: StepTrail
     private let original: FollowUpDraft
@@ -243,7 +241,7 @@ struct FollowUpForm: View {
             mark: service?.mark ?? "", title: name, subtitle: channel, about: "\(name) · \(channel)",
             saving: Saving(
                 label: isNew ? "기록 저장" : "수정 저장", isReady: model.isReady(draft),
-                save: { await conversation.keeping(chatTurn, model) { await model.save(draft) } }, saved: saved
+                save: { await model.save(draft) }, saved: saved
             ),
             canCancel: canCancel, items: { model.questions($0, reminders: reminders.isOn(model)) }, answer: answer
         ) { item in

@@ -97,7 +97,7 @@ private struct GoalForm: View {
                 }
             }
         default:
-            NameField(item, title: "목표 이름", text: reply.$draft.title.printable, id: "goalTitle", limit: EntryLimit.name)
+            NameField(item, title: "목표 이름", text: reply.$draft.title, id: "goalTitle", limit: EntryLimit.name)
             if original.id == nil { QuickAdds(model.nameAdds(reply.draft) { reply.draft.title = $0 }).padding(.top, 16) }
         }
     }
@@ -145,9 +145,4 @@ struct PickPanel<Rows: View>: View {
             if let hint = item.hint { Note(hint) }
         }
     }
-}
-
-extension Binding<String> {
-    /// 붙여 넣은 글의 보이지 않는 제어 문자는 저장할 수 없으므로 뺀다.
-    var printable: Binding<String> { Binding { wrappedValue } set: { wrappedValue = $0.replacing(/\p{Cc}/, with: "") } }
 }

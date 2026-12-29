@@ -137,8 +137,6 @@ struct BackupSheet: View {
     /// 위치를 기다리는 잠근 파일.
     @State private var file: URL?
     @State private var isMoving = false
-    /// 잠근 횟수. 묻는 화면을 새로 세울 때 바꾼다. 차례와 비밀번호는 여기에 있어 그대로 남는다.
-    @State private var attempt = 0
 
     var body: some View {
         StepFlow(
@@ -154,7 +152,6 @@ struct BackupSheet: View {
             Note("LEAP은 이 파일을 어디에도 보내지 않아요. iCloud Drive 같은 클라우드 위치를 고르면 잠긴 파일이 그 서비스에 올라가요.").padding(.top, 14)
             FieldNote(problem: work.problem).padding(.top, 12)
         }
-        .id(attempt)
         .fileMover(isPresented: $isMoving, file: file, onCompletion: finish, onCancellation: BackupFile.discard)
     }
 
@@ -176,14 +173,12 @@ struct BackupSheet: View {
         .padding(.top, 12)
     }
 
-    /// 잠근 파일을 옮길 곳을 고르게 한다. 파일을 옮겨야 끝나므로 까닭이 없는 실패로 돌려주어 화면을 닫지 않고,
-    /// 빈 알림이 뜨지 않게 묻는 화면을 새로 세운다. 못 한 까닭은 확인 화면에 적는다.
+    /// 잠근 파일을 옮길 곳을 고르게 한다. 파일을 옮겨야 끝나므로 화면을 닫지 않는다. 못 한 까닭은 확인 화면에 적는다.
     private func lock() async -> String? {
         await work.perform("백업을 만들지 못했어요. 기기 잠금과 저장 공간을 확인해 주세요.") {
             file = try await model.exportBackup(password: draft.password)
             isMoving = true
         }
-        attempt += 1
         return ""
     }
 

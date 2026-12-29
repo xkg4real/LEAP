@@ -41,6 +41,19 @@ struct UndoTests {
         }
     }
 
+    @Test func tellsWhatWasSavedOrDeleted() async throws {
+        let model = await open()
+        #expect(LedgerModel.expenseUndone == expense && LedgerModel.planUndone == "입출금 변경 되돌리기")
+        #expect(model.check(netflix).message == "넷플릭스 지출을 저장했어요." && model.check(salary).message == "월급 일정을 저장했어요.")
+        #expect(await model.save(netflix) == nil)
+        #expect(await model.save(salary) == nil)
+        let saved = try #require(model.expenseDraft("netflix")), plan = try #require(model.planDraft(model.book.plans.first?.id))
+        #expect(model.check(saved).message == "넷플릭스 지출을 수정했어요." && model.check(plan).message == "월급 일정을 수정했어요.")
+        let removal = model.removal(ofExpense: "netflix")
+        #expect(removal.name == "넷플릭스" && removal.message == "넷플릭스 지출을 삭제했어요.")
+        #expect(plan.id.map(model.removal(ofPlan:)) == "월급 일정을 삭제했어요.")
+    }
+
     @Test func everySaveAndDeleteCanBeTakenBack() async throws {
         let model = await open()
         try await takesBack(model, expense, saving: { await model.save(netflix) })
@@ -185,12 +198,13 @@ struct UndoTests {
         #expect(model.ledger != example)
         let undo = try #require(done.undo)
         #expect(await undo() == nil)
-        #expect(model.ledger == example && (try Data(contentsOf: path)) == file)
+        let kept = try Data(contentsOf: path)
+        #expect(model.ledger == example && kept == file)
     }
 
     /// 대화의 카드에서 연 입력 화면이면 말한 값이 아니라 저장한 값과 되돌리기를 카드가 이어받는다.
     @Test func aCardKeepsWhatItsScreenSaved() async throws {
-        let model = await open(), conversation = Conversation()
+        let model = await open(), conversation = Conversation(pause: .zero)
         await conversation.ask("티빙 9,500원 매달 3일", model)
         let turn = try #require(conversation.turns.last)
         guard case .expense(var draft) = turn.record?.form else {
@@ -200,14 +214,9 @@ struct UndoTests {
         var card: Conversation.RecordCard? { conversation.turns.first?.record }
         #expect(await conversation.keeping(turn.id, model) { "저장하지 못했어요." } == "저장하지 못했어요." && card == turn.record)
 
+        // 입력 화면은 되돌리기를 따로 만들며 저장한다. 그래도 카드가 제 되돌리기를 갖는다.
         draft.amount = "13900"
-        // 입력 화면은 제 안에서도 되돌릴 길을 받아 둔다. 저장은 한 번이므로 둘 다 맞다.
-        var form: Undoable?
-        let problem = await conversation.keeping(turn.id, model) {
-            form = await model.undoing(expense) { await model.save(draft) }
-            return form?.problem
-        }
-        #expect(problem == nil && form?.undo != nil)
+        #expect(await conversation.keeping(turn.id, model) { await model.undoing(LedgerModel.expenseUndone) { await model.save(draft) }.problem } == nil)
         #expect(card?.state == .saved && card?.isEntered == true && card?.canUndo == true)
         #expect(card?.items.first?.rows.contains { $0.value == "13,900원" } == true)
         // 이미 저장한 카드는 다른 저장을 이어받지 않는다.
@@ -219,7 +228,7 @@ struct UndoTests {
     }
 
     @Test func aCardKeepsWhatItsScreenDeleted() async throws {
-        let model = await open(), conversation = Conversation()
+        let model = await open(), conversation = Conversation(pause: .zero)
         #expect(await model.save(netflix) == nil)
         await conversation.ask("넷플릭스 18,900원으로 바꿔줘", model)
         let id = try #require(conversation.turns.last?.id)

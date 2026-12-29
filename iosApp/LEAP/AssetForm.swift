@@ -17,7 +17,7 @@ struct AssetForm: View {
     @Environment(\.chatTurn) private var chatTurn
     @State private var draft: AssetDraft
     @State private var trail: StepTrail
-    /// 지우고 닫히는 동안 보일, 지우기 전의 모습.
+    /// 저장하거나 지우고 닫히는 동안 보일, 그 전의 모습.
     @State private var kept: Shown?
     /// 방금 저장하거나 지운 일과 되돌릴 길.
     @State private var done: Undoable?
@@ -48,11 +48,8 @@ struct AssetForm: View {
             bar: "자산 금액", trail: $trail, draft: $draft, original: original, mark: check.mark, title: check.header, subtitle: check.subtitle,
             saving: Saving(
                 label: original.id == nil ? "자산 저장" : "오늘 금액으로 저장", isReady: check.isReady,
-                save: {
-                    done = await model.undoing(LedgerModel.assetUndone) { await model.save(draft) }
-                    return done?.problem
-                },
-                saved: { tell(check.message) }
+                save: { await change(from: shown) { await model.save(draft) } },
+                saved: { say(check.message) }
             ),
             items: { kept?.items ?? items($0) }, answer: answer
         ) { item in
@@ -104,22 +101,25 @@ struct AssetForm: View {
         DeleteButton(
             title: "자산 삭제", question: "\(removal.name) 항목을 삭제할까요?",
             message: "지난 기록도 함께 지워져서 월별 금액이 다시 계산돼요. 통장을 해지했다면 삭제하지 말고 금액을 0원으로 저장하세요.",
-            delete: {
-                kept = shown
-                done = await model.undoing(LedgerModel.assetUndone) { await model.deleteAsset(id) }
-                if done?.problem != nil { kept = nil }
-                return done?.problem
-            },
+            delete: { await change(from: shown) { await model.deleteAsset(id) } },
             done: {
                 router.sheet = nil
-                tell(removal.message)
+                say(removal.message)
             }
         )
         .padding(.top, 12)
     }
 
-    /// 대화의 카드에서 연 화면이면 한 일과 되돌리기를 그 카드가 보여 준다.
-    private func tell(_ message: String) {
+    /// 닫히는 동안 바뀐 기록으로 다시 그리지 않게 지금 모습을 남기고 저장하거나 지운다.
+    private func change(from shown: Shown, _ save: @MainActor () async -> String?) async -> String? {
+        kept = shown
+        done = await model.undoing(LedgerModel.assetUndone, save)
+        if done?.problem != nil { kept = nil }
+        return done?.problem
+    }
+
+    /// 대화의 카드에서 열었으면 그 카드가 결과와 되돌리기를 보여 준다.
+    private func say(_ message: String) {
         if chatTurn == nil { router.say(message, undo: done?.undo) }
     }
 }

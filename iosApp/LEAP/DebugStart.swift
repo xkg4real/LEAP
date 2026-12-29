@@ -33,6 +33,8 @@ enum DebugStart {
     static var firstDay: (month: Int, day: Int?)?
     /// 첫 질문의 카드를 저장하고 바로 되돌린다.
     static var undoesFirst = false
+    /// 답을 기다리는 모습을 찍는 동안 답하지 않는다.
+    static var keepsWaiting: Bool { UserDefaults.standard.string(forKey: "screen") == "chat-waiting" }
 
     static func prepare(_ model: LedgerModel, _ router: Router) async {
         if has("-sample") { await fill(model) }

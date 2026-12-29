@@ -371,9 +371,10 @@ final class FlowTests: XCTestCase {
         launch("-empty", "-example", "TRIP")
         expect("이번 달 정기지출")
         XCTAssertFalse(app.buttons["이전 달 보기"].firstMatch.isEnabled)
-        let days = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '12월 ' AND label CONTAINS '일, '")).allElementsBoundByIndex
+        let days = app.buttons.matching(NSPredicate(format: "label MATCHES '(오늘 )?12월 [0-9]+일, .*'")).allElementsBoundByIndex
         XCTAssertEqual(days.count, 31)
-        for day in days { XCTAssertTrue(day.frame.width >= 44 && day.frame.height >= 54, "\(day.label) \(day.frame.size)") }
+        // 화면의 점에 맞추며 생기는 소수점 아래의 차이는 넘긴다.
+        for day in days { XCTAssertTrue(day.frame.width > 43.9 && day.frame.height > 53.9, "\(day.label) \(day.frame.size)") }
 
         let titles = ["이번 달 정기지출", "오늘은 나갈 돈이 없어요", "LEAP의 제안", "월급과 정기이체", "앞으로 나갈 돈"]
         let tops = titles.map { title in
@@ -388,7 +389,9 @@ final class FlowTests: XCTestCase {
         tap("다음 달 보기")
         expect("2027년 1월")
         shot("flow-next-month")
-        element("1월 정기지출").swipeRight()
+        let start = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '1월 5일, '")).firstMatch
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 160, dy: 0)))
         expect("이번 달 정기지출")
         tap("다음 달 보기")
         tap("오늘로 돌아가기")
@@ -628,7 +631,9 @@ final class FlowTests: XCTestCase {
         tap("완료")
         shot("flow-paste-problem")
         tap("직접 입력하기")
-        // 새로 연 화면이면 붙여 넣기 줄이 없다.
+        // 새로 연 화면이면 '취소' 대신 뒤로 가기가 있다.
+        asks("무엇을 내고 있나요?")
+        XCTAssertTrue(app.buttons["취소"].firstMatch.exists)
         tap(row: "결제 문구 붙여 넣기")
         expect("붙여 넣어 주세요")
     }

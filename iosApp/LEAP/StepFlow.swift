@@ -318,8 +318,8 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
         // 자판이 저장하지 못한 까닭을 가리지 않게 한다.
         endTyping()
         Task {
-            problem = await conversation.keeping(chatTurn, model, saving.save)
-            guard problem == nil else {
+            if let failure = await conversation.keeping(chatTurn, model, saving.save) {
+                if !failure.isEmpty { problem = failure }
                 leaving = nil
                 return
             }

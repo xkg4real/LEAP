@@ -317,9 +317,8 @@ struct SecretField: View {
         VStack(alignment: .leading, spacing: 10) {
             LineInput(kind: .secret(isShown: isShown), item: item, title: title, text: $text, id: id, limit: BackupFile.maxPassword)
             AnswerNote(problem: item.problem, reading: nil, hint: item.hint)
-            if !text.isEmpty {
-                Button(isShown ? "비밀번호 가리기" : "비밀번호 보기") { isShown.toggle() }.buttonStyle(.textAction).padding(.top, -10)
-            }
+            // 가린 칸에는 한글 자판이 나오지 않을 수 있다. 한글 비밀번호는 보이게 해야 적으므로 비어 있어도 둔다.
+            Button(isShown ? "비밀번호 가리기" : "비밀번호 보기") { isShown.toggle() }.buttonStyle(.textAction).padding(.top, -10)
         }
     }
 }
@@ -437,10 +436,8 @@ struct StepInput: UIViewRepresentable {
         field.addAction(UIAction { [coordinator = context.coordinator] action in
             if let field = action.sender as? UITextField { coordinator.type(in: field) }
         }, for: .editingChanged)
-        switch kind {
-        case .amount(let decimals): field.keyboardType = decimals ? .decimalPad : .numberPad
-        case .name: field.keyboardType = .default
-        case .secret(let isShown):
+        field.keyboardType = keyboard
+        if case .secret(let isShown) = kind {
             field.isSecureTextEntry = !isShown
             field.autocapitalizationType = .none
         }
@@ -478,6 +475,11 @@ struct StepInput: UIViewRepresentable {
         field.isEnabled = context.environment.isEnabled && context.environment.asking.isEnabled
         // 한글을 맞추는 중에 글을 다시 넣으면 자모가 흩어진다.
         if field.text != shown, field.markedTextRange == nil { field.text = shown }
+        // 소수점을 적는 통화로 바꾸면 적던 자판도 바뀐다.
+        if field.keyboardType != keyboard {
+            field.keyboardType = keyboard
+            field.reloadInputViews()
+        }
         if case .secret(let isShown) = kind, field.isSecureTextEntry == isShown {
             field.isSecureTextEntry = !isShown
             Coordinator.keepText(field)
@@ -495,6 +497,7 @@ struct StepInput: UIViewRepresentable {
     }
 
     private var shown: String { if case .amount = kind { AmountText.grouped(text) } else { text } }
+    private var keyboard: UIKeyboardType { if case .amount(let decimals) = kind { decimals ? .decimalPad : .numberPad } else { .default } }
 
     @MainActor
     final class Coordinator: NSObject, UITextFieldDelegate {
@@ -544,12 +547,13 @@ struct StepInput: UIViewRepresentable {
         }
 
         func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString typed: String) -> Bool {
+            // 보이지 않는 제어 문자가 섞인 글은 저장할 수 없으므로 받지 않는다. 안드로이드와 같은 규칙이다.
+            let isPlain = !typed.unicodeScalars.contains { $0.properties.generalCategory == .control }
             switch input.kind {
-            case .name: return true
+            case .name: return isPlain
             case .secret:
-                // 안드로이드와 같은 규칙이다. 너무 길거나 제어 문자가 섞이면 잘라 내지 않고 받지 않는다.
-                let next = NSString(string: field.text ?? "").replacingCharacters(in: range, with: typed)
-                return next.utf16.count <= input.limit ?? .max && !next.unicodeScalars.contains { $0.properties.generalCategory == .control }
+                // 너무 길면 잘라 내지 않고 받지 않는다.
+                return isPlain && NSString(string: field.text ?? "").replacingCharacters(in: range, with: typed).utf16.count <= input.limit ?? .max
             case .amount(let decimals):
                 let (raw, caret) = AmountTyping.change(shown: field.text ?? "", range: range, with: typed, decimals: decimals)
                 if let limit = input.limit, raw.utf8.count > limit || !raw.utf8.allSatisfy({ (48...57).contains($0) }) { return false }

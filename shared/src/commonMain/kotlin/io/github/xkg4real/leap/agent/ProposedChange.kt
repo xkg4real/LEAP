@@ -47,8 +47,7 @@ internal class ProposedChange(
     val id = text("id")?.lowercase()
     /** 새 일정을 같은 제안의 목표가 가리키는 이름. */
     val planKey = text("key")?.lowercase()?.takeIf { action == "add_plan" }
-    private val said = text("name")
-    private val name = said?.let(curtain::reveal)
+    private val name = text("name")
     private val label = text("label")
     private val kind = text("kind")
     private val amount = text("amount")
@@ -69,12 +68,13 @@ internal class ProposedChange(
     private val written = amount?.uppercase()?.let { text -> Currency.entries.find { it.name in text } ?: Currency.USD.takeIf { '$' in text } ?: Currency.KRW.takeIf { '원' in text } }
     private val figure = amount?.uppercase()?.let { (Currency.entries.map { unit -> unit.name } + listOf("$", "원")).fold(it) { rest, mark -> rest.removePrefix(mark).removeSuffix(mark).trim() } }
 
-    /** 지우는 것을 먼저, 새 일정을 가리키는 목표와 할 일은 나중에 저장한다. */
+    /** 지우는 것을 먼저, 금액을 고친 뒤의 확인 표시와 새 일정을 가리키는 목표와 할 일은 나중에 저장한다. */
     val rank get() = when {
         verb == "remove" -> 0
-        action == "change_goal" -> 2
-        action == "add_goal" -> 3
-        what == "task" -> 4
+        verb == "confirm" -> 2
+        action == "change_goal" -> 3
+        action == "add_goal" -> 4
+        what == "task" -> 5
         else -> 1
     }
 
@@ -89,7 +89,7 @@ internal class ProposedChange(
             "add_plan" -> plan(null, ledger)
             "change_plan" -> found(HandleKind.PLAN, asked.bankPlans) { it.id }?.let { plan(it, ledger) }
             "remove_plan" -> found(HandleKind.PLAN, asked.bankPlans) { it.id }?.let { Entry.Remove(Shelf.PLAN, it.id, asked) }
-            "confirm_plan" -> found(HandleKind.PLAN, asked.bankPlans) { it.id }?.let { Entry.Check(it.id, asked) }
+            "confirm_plan" -> found(HandleKind.PLAN, asked.bankPlans) { it.id }?.let { confirmed(it.id, ledger) }
             "add_asset" -> asset(null, ledger)
             "change_asset" -> found(HandleKind.ASSET, asked.holdings) { it.name }?.let { asset(it, ledger) }
             "remove_asset" -> found(HandleKind.ASSET, asked.holdings) { it.name }?.let { Entry.Remove(Shelf.ASSET, it.name, asked) }
@@ -115,8 +115,9 @@ internal class ProposedChange(
     private fun <T> read(field: String, value: (String) -> T?): T? = try { value(field) } catch (_: IllegalArgumentException) { nothing(field, "형식이 달라요.") }
     private fun text(field: String) = read(field) { json.textOrNull(it) }?.trim()?.ifEmpty { null }
 
+    // 연도를 두 자리로 줄여 적으면 서기 27년이 된다. 자산의 만기가 받는 해까지만 읽는다.
     private fun dated(text: String): LocalDate? = try {
-        text.split('-').map { it.toInt() }.also { require(it.size == 3) }.let { (year, month, day) -> LocalDate.of(year, month, day) }
+        text.split('-').map { it.toInt() }.also { require(it.size == 3 && it[0] in 2000..2199) }.let { (year, month, day) -> LocalDate.of(year, month, day) }
     } catch (_: IllegalArgumentException) {
         nothing("date", "2027-01-05처럼 있는 날짜로 적어 주세요.")
     }
@@ -150,17 +151,18 @@ internal class ProposedChange(
     }
 
     /** 새로 적을 이름. */
-    private fun fresh(required: Boolean): String? = if (name == null && required) nothing("name", "이름을 적어 주세요.") else name.also(::shown)
+    private fun fresh(required: Boolean): String? = if (name == null && required) nothing("name", "이름을 적어 주세요.") else renamed("name", name)
 
-    /** 새 이름. 번호가 있으면 번호를 믿으므로 지금 이름을 다시 적은 것은 이름을 바꾸라는 말이 아니다. */
-    private fun renamed(vararg now: String): String? =
-        name?.takeIf { it !in now && now.none { old -> curtain.name(old) == said } }.also(::shown)
-
-    private fun shown(name: String?) {
-        if (name == null) return
-        if (masks.any { it in name }) no("name", "가려진 이름이에요. 사용자에게 쓸 이름을 물어봐 주세요.")
-        if (name.any { it.isISOControl() }) no("name", "한 줄로 적어 주세요.")
+    /** 새 이름이나 구분할 이름. 번호가 있으면 번호를 믿으므로 지금 이름([now])을 다시 적은 것은 이름을 바꾸라는 말이 아니다. */
+    private fun renamed(field: String, said: String?, vararg now: String): String? {
+        val name = said?.let(curtain::reveal)?.takeIf { it !in now && now.none { old -> curtain.name(old) == said } } ?: return null
+        if (masks.any { it in name }) no(field, "가려진 이름이에요. 이름이 그대로면 null로 적고, 새 이름이면 사용자에게 물어봐 주세요.")
+        if (name.any { it.isISOControl() }) no(field, "한 줄로 적어 주세요.")
+        return name
     }
+
+    /** 매달 며칠인지. 31일 일정을 2월 28일이라고 되돌려 적은 것은 28일로 옮기라는 말이 아니다. */
+    private fun monthDay(old: Int?): Long? = day ?: date?.run { old?.takeIf { minOf(it, lengthOfMonth()) == dayOfMonth } ?: dayOfMonth }?.toLong()
 
     /** 지금 값 그대로가 아니면 사용자가 말했거나 앱이 조회하고 계산한 금액이어야 한다. */
     private fun sourced(value: Long?, unit: Currency, old: Long? = null) {
@@ -185,7 +187,8 @@ internal class ProposedChange(
 
     private fun charge(old: Expense?, ledger: Ledger): Entry {
         only("label", "amount", "day", "every", "date", "trial", "included")
-        var called = if (old == null) fresh(required = true) else renamed(old.name, old.title)
+        var called = if (old == null) fresh(required = true) else renamed("name", name, old.name, old.title)
+        val tag = renamed("label", label, old?.label.orEmpty()).orEmpty()
         val listed = if (old == null) called?.let(::option) else null
         if (old != null && !old.custom && called != null) {
             if (option(called)?.service != old.service) no("name", "목록에 있는 서비스는 이름이 정해져 있어요. 구분할 이름이면 label에 적어 주세요.")
@@ -208,18 +211,19 @@ internal class ProposedChange(
         if (fixed && onTrial) no("trial", "고정비에는 무료 체험을 적을 수 없어요.")
         when {
             free -> if (value != null && value > 0) no("amount", "다른 요금에 포함됐으면 null로 적어 주세요.")
-            figure == null -> if (old == null) lacksAmount() else if (currency != null && currency != old.currency) no("currency", "통화를 바꾸려면 새 금액도 적어 주세요.")
+            figure == null -> if (old == null || old.included && included == false) lacksAmount() else if (currency != null && currency != old.currency) no("currency", "통화를 바꾸려면 새 금액도 적어 주세요.")
             value == 0L -> no("amount", "0원은 다른 요금에 포함된 구독만 적어요. 그때는 included를 true로 적어 주세요.")
         }
         sourced(value, unit, old?.amount.takeIf { unit == old?.currency })
         val moves = old == null || cycle != old.every || onTrial && !old.inTrial(now)
         if (dates && date == null && moves) no("date", if (onTrial) "체험이 끝나고 처음 결제되는 날을 적어 주세요." else "매달 내는 돈이 아니면 다음 결제일을 달까지 적어 주세요.")
-        val pays = day ?: date?.dayOfMonth?.toLong()
+        val pays = monthDay(old?.day)
         if (!dates && !bundled && pays == null && (old == null || old.included)) no("day", "결제일을 적어 주세요. 모르면 사용자에게 물어봐 주세요.")
+        if (trial == false && onTrial) no("trial", "무료 체험 중이에요. 체험을 끝내는 것은 정기지출 화면에서만 할 수 있어요. 체험이 그대로면 null로 적어 주세요.")
         if (bundled && (pays != null || (every ?: 1) > 1 || trial == true)) no("included", "다른 요금에 포함된 구독에는 결제일, 주기, 체험이 없어요. null로 적어 주세요.")
 
         val service = old?.service ?: listed?.service ?: CUSTOM_SERVICE
-        val input = ExpenseInput(service, called ?: old?.name.orEmpty(), label ?: old?.label.orEmpty(), fixed, unit,
+        val input = ExpenseInput(service, called ?: old?.name.orEmpty(), tag.ifEmpty { old?.label.orEmpty() }, fixed, unit,
             if (bundled || value == 0L) "" else figure ?: old?.let { it.currency.plain(it.amount) }.orEmpty(), pays?.toString().orEmpty(), cycle, bundled, onTrial,
             date?.toEpochDay() ?: old?.first, null, old, ledger.expenses, now)
         input.nameProblem?.let { no(if (called == null) "label" else "name", it) }
@@ -227,10 +231,11 @@ internal class ProposedChange(
         input.amountProblem?.let { no("amount", it) }
         input.dayProblem?.let { no("day", it) }
         input.dateProblem?.let { no("date", it) }
-        val first = date?.toEpochDay()?.takeIf { dates }
-        return if (old == null) Entry.Charge(null, service, input.title, label.orEmpty(), fixed, if (free) 0 else value, if (free) Currency.KRW else unit,
+        // 도구가 알려 준 다음 결제일을 다시 적은 것도 옮기라는 말이 아니다. 처음 적은 결제일을 그대로 둔다.
+        val first = date?.takeIf { dates && (moves || it != old.nextCharge(today)) }?.toEpochDay()
+        return if (old == null) Entry.Charge(null, service, input.title, tag, fixed, if (free) 0 else value, if (free) Currency.KRW else unit,
             pays?.toInt(), cycle, first, onTrial, basis = asked)
-        else Entry.Charge(old.id, service, old.name, label.orEmpty(), old.fixed, if (free) 0 else value, unit.takeIf { value != null }, pays?.toInt(),
+        else Entry.Charge(old.id, service, old.name, tag, old.fixed, if (free) 0 else value, unit.takeIf { value != null }, pays?.toInt(),
             cycle.takeIf { it != old.every }, first, trial == true, called, fixed.takeIf { it != old.fixed }, asked)
     }
 
@@ -238,15 +243,15 @@ internal class ProposedChange(
         only("amount", "day", "date")
         val sort = pick(planKinds, required = old == null) ?: old?.kind ?: BankKind.TRANSFER
         // 이름을 짓지 않은 일정은 종류의 이름을 따라간다.
-        val called = (if (old == null) fresh(required = false) else renamed(old.label)) ?: sort.title.takeIf { old == null || old.label == old.kind.title }
+        val called = (if (old == null) fresh(required = false) else renamed("name", name, old.label)) ?: sort.title.takeIf { old == null || old.label == old.kind.title }
         val label = called ?: old?.label.orEmpty()
         val value = won(old?.amount)
-        val pays = day ?: date?.dayOfMonth?.toLong()
+        val pays = monthDay(old?.day)
         if (old == null && figure == null) lacksAmount()
         if (old == null && pays == null) no("day", "매달 며칠인지 적어 주세요. 모르면 사용자에게 물어봐 주세요.")
         if (planKey != null && !planKey.startsWith("new")) no("key", "new1처럼 적어 주세요.")
         val input = BankPlanInput(sort, label, value?.toString() ?: figure.orEmpty(), pays?.toString().orEmpty())
-        input.labelProblem?.let { no("name", it) }
+        if (label != old?.label) input.labelProblem?.let { no("name", it) }
         input.amountProblem?.let { no("amount", it) }
         input.dayProblem?.let { no("day", it) }
         // 이름이 같은 일정은 카드와 답에서 가려낼 수 없다.
@@ -255,10 +260,17 @@ internal class ProposedChange(
         else Entry.Plan(old.id, sort, old.label, value, pays?.toInt(), rename = called.takeIf { it != old.label }, basis = asked)
     }
 
+    private fun confirmed(plan: String, ledger: Ledger): Entry {
+        val amount = ledger.bankPlans.find { it.id == plan }?.amount
+        if (figure != null && amount != null && Currency.KRW.parse(figure) != amount)
+            no("amount", "일정에 적은 금액은 ${Currency.KRW.format(amount)}이에요. 금액이 달라졌으면 change_plan도 함께 적어 주세요.")
+        return Entry.Check(plan, asked)
+    }
+
     private fun asset(old: Holding?, ledger: Ledger): Entry {
         only("amount", "date")
         val sort = pick(assetKinds, required = old == null) ?: old?.kind ?: AssetKind.OTHER
-        val called = (if (old == null) fresh(required = false) else renamed(old.name)) ?: if (old == null || old.name == old.kind.label) sort.label else old.name
+        val called = (if (old == null) fresh(required = false) else renamed("name", name, old.name)) ?: if (old == null || old.name == old.kind.label) sort.label else old.name
         val value = won(old?.amount)
         if (old == null && figure == null) lacksAmount()
         if (date != null && !sort.matures) no("date", "만기는 예금, 적금, 대출에만 적어요.")
@@ -273,7 +285,7 @@ internal class ProposedChange(
         val picked = pick(goalKinds, required = old == null)
         if (old != null && picked != null && (picked.cap || old.kind.cap) && picked != old.kind) no("kind", "목표의 종류는 바꿀 수 없어요. 새 목표로 적어 주세요.")
         val sort = old?.kind ?: picked ?: GoalKind.COMBINED
-        val called = if (old == null) fresh(required = true) else renamed(old.title)
+        val called = if (old == null) fresh(required = true) else renamed("name", name, old.title)
         // 구독 수의 상한은 돈이 아니라 개수다.
         val value = if (sort == GoalKind.SUBSCRIPTION_CAP) figure?.removeSuffix("개")?.trim()?.toLongOrNull() else won(old?.target)
         if (old == null && figure == null) lacksAmount()
@@ -298,7 +310,7 @@ internal class ProposedChange(
     private fun task(old: CheckTask?): Entry {
         only("day", "date")
         val repeats = monthly ?: (old?.monthly == true)
-        val called = if (old == null) fresh(required = true) else renamed(old.title)
+        val called = if (old == null) fresh(required = true) else renamed("name", name, old.title)
         if (day != null && day !in 1..31) no("day", "1일부터 31일 사이로 적어 주세요.")
         val due = date ?: day?.takeIf { repeats && it in 1..31 }?.let { next(it.toInt()) }
         if (due == null && (old == null || day != null)) no("date", "날짜를 적어 주세요. 모르면 사용자에게 물어봐 주세요.")
@@ -307,8 +319,8 @@ internal class ProposedChange(
         input.titleProblem?.let { no("name", it) }
         input.dateProblem?.let { no("date", it) }
         // 말일 할 일을 짧은 달로 옮겨도 말일로 남긴다.
-        val anchor = day?.toInt() ?: old?.anchorDay?.takeIf { old.monthly && due?.dayOfMonth == due?.lengthOfMonth() }
-        return Entry.Task(old?.id, called, due?.toEpochDay(), monthly, goal, anchor.takeIf { repeats && due != null && it != null && it > due.dayOfMonth }, asked)
+        val anchor = day?.toInt() ?: old?.anchorDay?.takeIf { old.monthly && due != null && due.dayOfMonth == due.lengthOfMonth() && it > due.dayOfMonth }
+        return Entry.Task(old?.id, called, due?.toEpochDay(), monthly, goal, anchor.takeIf { repeats }, asked)
     }
 
     /** 오늘이나 그 뒤에 처음 오는 [day]일. */
@@ -320,7 +332,7 @@ internal class ProposedChange(
     private fun stop(): Entry? {
         val item = if (id == null) null else found(HandleKind.CHARGE, asked.expenses) { it.id } ?: return null
         if (item == null && name == null) return nothing("name", "해지한 서비스의 이름이나 번호를 적어 주세요.")
-        val service = subscriptionServices.find { it.id == (item?.service ?: name?.let(::option)?.service) }
+        val service = subscriptionServices.find { it.id == (item?.service ?: name?.let(curtain::reveal)?.let(::option)?.service) }
             ?: return nothing("name", "해지 안내에 없는 서비스라 해지 기록으로 적을 수 없어요. 다음 결제일에 청구되지 않았는지 확인할 일을 add_task로 적어 주세요.")
         val ways = channels.filterValues { way -> service.routes.any { it.channel == way } }
         val way = ways[channel] ?: nothing("channel", "${ways.keys.joinToString(", ")} 가운데 결제한 곳을 적어 주세요. 모르면 사용자에게 물어봐 주세요.")

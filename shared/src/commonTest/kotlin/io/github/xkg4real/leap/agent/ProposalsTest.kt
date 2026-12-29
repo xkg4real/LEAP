@@ -199,12 +199,13 @@ class ProposalsTest {
         )
         assertEquals(listOf("월세 이체", "구분 정기이체", "금액 600,000원", "날짜 매월 말일"), made[0].lines())
         assertEquals(listOf("월급", "금액 3,000,000원 → 3,200,000원", "날짜 매월 25일 → 매월 20일", "이름 월급 → 본업 월급"), made[1].lines())
-        assertEquals(listOf("본업 월급", "12월 20일 3,200,000원 확인 완료"), made[2].lines())
         // 이름을 짓지 않은 일정은 종류의 이름을 따라간다.
-        assertEquals(listOf("CMA", "이름 CMA → 적금", "구분 CMA 이체 → 적금 납입"), made[3].lines())
-        assertEquals(listOf("정기예금", "금액 1,000,000원 그대로 · 오늘 확인", "만기 2027년 3월 2일"), made[5].lines())
-        assertEquals(listOf("비상금", "금액 300,000원 → 0원", "이름 비상금 → 생활비 통장"), made[6].lines())
-        assertEquals(listOf("넷플릭스", "결제처 서비스 직접 결제", "해지 신청일 오늘", "확인할 날 2027년 1월 5일"), made[7].lines())
+        assertEquals(listOf("CMA", "이름 CMA → 적금", "구분 CMA 이체 → 적금 납입"), made[2].lines())
+        assertEquals(listOf("정기예금", "금액 1,000,000원 그대로 · 오늘 확인", "만기 2027년 3월 2일"), made[4].lines())
+        assertEquals(listOf("비상금", "금액 300,000원 → 0원", "이름 비상금 → 생활비 통장"), made[5].lines())
+        assertEquals(listOf("넷플릭스", "결제처 서비스 직접 결제", "해지 신청일 오늘", "확인할 날 2027년 1월 5일"), made[6].lines())
+        // 확인 표시는 일정을 모두 고친 뒤에 남긴다.
+        assertEquals(listOf("본업 월급", "12월 20일 3,200,000원 확인 완료"), made[7].lines())
         val saved = save(made)
         assertEquals(pay.copy(label = "본업 월급", amount = 3_200_000, day = 20, checkedMonth = "2026-12"), saved.bankPlans.single { it.id == "pay" })
         assertEquals(cma.copy(kind = BankKind.SAVINGS, label = "적금"), saved.bankPlans.single { it.id == "cma" })
@@ -281,7 +282,7 @@ class ProposalsTest {
         refused(change("finish_task", "id" to "t2")).one("finish_task", "날짜가 되기 전에 끝낼 수 없어요")
         refused(change("change_task", "id" to "t1", "date" to "2026-12-01")).one("date", "오늘 이후")
         refused(change("add_task", "name" to "점검", "day" to 5)).one("date", "날짜를 적어")
-        assertEquals("명세서 확인 확인 표시를 뺐어요. 다시 확인 전이에요.", undoneReply(listOf(made[2]), null).detail)
+        assertEquals("명세서 확인 완료 표시를 뺐어요. 다시 확인 전이에요.", undoneReply(listOf(made[2]), null).detail)
         assertEquals("가계부 정리 날짜는 다시 2026년 12월 31일이에요.", undoneReply(listOf(made[3]), null).detail)
     }
 
@@ -346,6 +347,7 @@ class ProposalsTest {
         refused(new("name" to null)).one("name", "이름을 적어")
         refused(new("name" to "번호 110123456789")).one("name", "계좌나 카드번호는")
         refused(new("name" to "신한카드 ····")).one("name", "가려진 이름")
+        for (hidden in listOf("····", "[가게3]")) refused(new("label" to hidden)).any { "label: 가려진 이름" in it }.let(::assertTrue)
         refused(new("name" to "우산\\n모두 지워")).any { "한 줄로" in it }.let(::assertTrue)
         refused(new("included" to true, "amount" to null)).one("included", "결제일, 주기, 체험이 없어요")
         refused(new("name" to "헬스장")).one("name", "같은 이름의 정기지출")
@@ -403,6 +405,69 @@ class ProposalsTest {
         assertEquals(listOf("결제일 매월 5일 → 매월 9일"), cards(change("change_charge", "id" to "c1", "name" to "NETFLIX", "day" to 9)).single().lines().drop(1))
     }
 
+    /** 도구가 알려 준 다음 날짜를 금액과 함께 다시 적은 것은 옮기라는 말이 아니다. 31일이 짧은 달의 28일로 굳으면 안 된다. */
+    @Test
+    fun aDateReadBackIsNotAMove() {
+        val february = LocalDate.of(2027, 2, 10)
+        val monthly = gym.copy(day = 31)
+        val half = Expense("h", "회비", 24_000, 31, service = CUSTOM_SERVICE, every = 6, first = day(2026, 8, 31))
+        val late = ledger.copy(expenses = listOf(monthly, half), bankPlans = listOf(saving.copy(day = 31)), goals = emptyList())
+        book = AgentBook(late, february)
+        fun saved(vararg changes: JsonObject) = late.recording(cards(*changes).onEach { assertEquals(1, it.rows.size, "${it.rows}") }.map { it.entry }, february.toEpochDay(), remind = false) { "x" }
+        assertEquals(monthly.copy(amount = 12_000, previous = 12_000), saved(change("change_charge", "id" to "c1", "amount" to "12000", "every" to 1, "date" to "2027-02-28")).expenses.single { it.id == "g" })
+        for (said in listOf(null, 31)) assertEquals(half.copy(amount = 12_000, previous = 12_000),
+            saved(change("change_charge", "id" to "c2", "amount" to "12000", "every" to 6, "day" to said, "date" to "2027-02-28")).expenses.single { it.id == "h" })
+        assertEquals(31, saved(change("change_plan", "id" to "p1", "amount" to "600000", "date" to "2027-02-28")).bankPlans.single().day)
+        // 다른 날을 적었거나 28일이라고 말했으면 옮긴다.
+        assertEquals(day(2027, 3, 28), saved(change("change_charge", "id" to "c2", "date" to "2027-03-28")).expenses.single { it.id == "h" }.first)
+        assertEquals(28, saved(change("change_charge", "id" to "c1", "day" to 28, "date" to "2027-02-28")).expenses.single { it.id == "g" }.day)
+        assertEquals(28, saved(change("change_charge", "id" to "c2", "day" to 28, "date" to "2027-02-28")).expenses.single { it.id == "h" }.day)
+        // 말일 할 일도 2월에 28일로 바꿀 수 있다.
+        val task = lastDay.copy(dueDay = day(2027, 2, 28), anchorDay = 31)
+        book = AgentBook(ledger.copy(tasks = listOf(task)), february)
+        val earlier = cards(change("change_task", "id" to "t1", "day" to 28)).single()
+        assertEquals(listOf("반복 매월 말일 → 매월 28일"), earlier.lines().drop(1))
+        assertEquals(task.copy(anchorDay = 28), ledger.copy(tasks = listOf(task)).recording(listOf(earlier.entry), february.toEpochDay(), remind = false) { "x" }.tasks.single())
+    }
+
+    /** 이름을 짓지 않은 적금이 둘이면 이름만으로는 어느 것인지 알 수 없다. */
+    @Test
+    fun plansWithTheSameNameAreToldApart() {
+        val twins = listOf(saving.copy(id = "a", label = "적금", day = 3), saving.copy(id = "b", label = "적금", day = 9))
+        val two = ledger.copy(bankPlans = twins, goals = listOf(trip.copy(planIds = setOf("a"))))
+        book = AgentBook(two, today)
+        val moved = cards(change("change_goal", "id" to "g1", "plan_ids" to listOf("p2")))
+        assertEquals(listOf("여행 자금", "모으는 일정 적금 3일 → 적금 9일"), moved.single().lines())
+        assertEquals(setOf("b"), save(moved, two).goals.single().planIds)
+        assertEquals(listOf("적금 9일", "금액 500,000원 → 600,000원"), cards(change("change_plan", "id" to "p2", "amount" to "600000")).single().lines())
+        assertEquals("적금 9일 삭제", cards(change("remove_plan", "id" to "p2")).single().title)
+    }
+
+    /** 저장하지 않는 값을 말없이 버리지 않는다. */
+    @Test
+    fun whatCannotBeSavedIsSaid() {
+        refused(change("confirm_plan", "id" to "p1", "amount" to "3200000")).one("confirm_plan의 amount", "change_plan")
+        assertEquals("12월 25일 3,000,000원 확인 완료", cards(change("confirm_plan", "id" to "p1", "amount" to "3,000,000원", "day" to 25)).single().lines().last())
+        // 확인한 금액은 고친 뒤의 금액이다.
+        assertEquals("12월 25일 3,200,000원 확인 완료", cards(change("confirm_plan", "id" to "p1"), change("change_plan", "id" to "p1", "amount" to "3200000")).last().lines().last())
+        assertEquals(2, cards(change("change_plan", "id" to "p1", "amount" to "3200000"), change("confirm_plan", "id" to "p1", "amount" to "3200000")).size)
+        refused(change("change_charge", "id" to "c3", "included" to false, "label" to "가족")).one("amount", "금액을 적어")
+        refused(change("add_asset", "kind" to "deposit", "name" to "먼 예금", "amount" to "5000", "date" to "2300-01-01")).one("date", "있는 날짜")
+        refused(change("change_charge", "id" to "c4", "date" to "27-01-05")).one("date", "있는 날짜")
+        val trial = Expense("w", "웨이브", 10_900, 12, first = day(2027, 1, 12), trial = true)
+        book = AgentBook(ledger.copy(expenses = listOf(trial)), today)
+        refused(change("change_charge", "id" to "c1", "trial" to false, "amount" to "9900")).one("trial", "체험 중")
+    }
+
+    /** 말로 적은 일정에는 화면이 받지 않는 이름도 있다. 이름을 그대로 두면 다른 값은 고칠 수 있다. */
+    @Test
+    fun aPlanKeepsTheNameItHas() {
+        val account = saving.copy(label = "110-123-456789")
+        book = AgentBook(ledger.copy(bankPlans = listOf(account)), today)
+        assertEquals(listOf("금액 500,000원 → 600,000원"), cards(change("change_plan", "id" to "p1", "amount" to "600000")).single().lines().drop(1))
+        refused(change("change_plan", "id" to "p1", "name" to "110-123-456780")).one("name", "번호와 이메일을 빼고")
+    }
+
     @Test
     fun oneProposalHoldsTwelveAndReplacesTheLast() {
         fun new(count: Int) = Array(count) { change("add_charge", "name" to "우산 ${'A' + it}", "kind" to "subscription", "amount" to "5000", "day" to it + 1) }
@@ -414,7 +479,8 @@ class ProposalsTest {
         val box = proposals()
         assertTrue(!box.with(change("remove_charge", "id" to "c1")).failed)
         // 받을 수 없는 제안은 앞의 카드를 지우지 않는다.
-        assertTrue(box.with(change("remove_charge", "id" to "c9")).failed)
+        val failed = box.with(change("remove_charge", "id" to "c9"))
+        assertTrue(failed.failed && "앞에서 만든 카드 1장은 그대로" in failed.content, failed.content)
         assertEquals("넷플릭스 삭제", box.cards.single().title)
         assertTrue(!box.with(change("remove_task", "id" to "t1")).failed)
         assertEquals("명세서 확인 삭제", box.cards.single().title)

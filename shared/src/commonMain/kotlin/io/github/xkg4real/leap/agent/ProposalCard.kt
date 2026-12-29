@@ -4,6 +4,9 @@ import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.assistant.REMOVED
 import io.github.xkg4real.leap.assistant.Shelf
+import io.github.xkg4real.leap.assistant.days
+import io.github.xkg4real.leap.assistant.schedule
+import io.github.xkg4real.leap.assistant.until
 import io.github.xkg4real.leap.assistant.won
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
@@ -13,7 +16,6 @@ import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.date.LocalDate
-import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.followup.Ledger
 
@@ -31,11 +33,11 @@ internal fun proposalCard(entry: Entry, before: Ledger, after: Ledger, today: Lo
     }
     val (title, rows) = when (entry) {
         is Entry.Charge -> written({ it.expenses }, { it.title }) { old, new -> charge(old, new, today) }
-        is Entry.Plan -> written({ it.bankPlans }, { it.label }) { old, new -> plan(old, new) + unlinked(new.id, before, after) }
+        is Entry.Plan -> written({ it.bankPlans }, { it.called(before.bankPlans) }) { old, new -> plan(old, new) + unlinked(new.id, before, after) }
         is Entry.Asset -> written({ it.holdings }, { it.name }) { old, new -> asset(old, new, entry.amount != null) }
         is Entry.Goal -> written({ it.goals }, { it.title }) { old, new -> goal(old, new, after.bankPlans) }
         is Entry.Task -> written({ it.tasks }, { it.title }) { old, new -> task(old, new, after.goals, now) }
-        is Entry.Check -> written({ it.bankPlans }, { it.label }) { _, plan ->
+        is Entry.Check -> written({ it.bankPlans }, { it.called(before.bankPlans) }) { _, plan ->
             listOf("${today.monthValue}월 ${minOf(plan.day, today.lengthOfMonth())}일" to "${won(plan.amount)} 확인 완료") }
         is Entry.Finish -> written({ it.tasks }, { it.title }) { _, task ->
             listOfNotNull("${today.monthValue}월 ${today.dayOfMonth}일" to "확인 완료", if (task.done) null else "다음 날짜" to fullDate(task.dueDay)) }
@@ -53,26 +55,17 @@ private fun unlinked(plan: String, before: Ledger, after: Ledger) =
 /** 지우는 기록의 이름과 내용. */
 private fun removed(entry: Entry.Remove, before: Ledger, today: LocalDate): Pair<String, String> = when (entry.shelf) {
     Shelf.CHARGE -> before.expenses.first { it.id == entry.id }.let { it.title to if (it.included) "다른 요금에 포함" else it.charge(today).rate }
-    Shelf.PLAN -> before.bankPlans.first { it.id == entry.id }.let { plan ->
-        (if (before.bankPlans.count { it.label == plan.label } > 1) "${plan.label} ${plan.day}일" else plan.label) to "${days(plan.day)} ${won(plan.amount)}" }
+    Shelf.PLAN -> before.bankPlans.first { it.id == entry.id }.let { it.called(before.bankPlans) to "${days(it.day)} ${won(it.amount)}" }
     Shelf.ASSET -> before.holdings.first { it.name == entry.id }.let { it.name to won(it.amount) }
     Shelf.GOAL -> before.goals.first { it.id == entry.id }.let { it.title to it.kind.format(it.target) + if (it.kind.cap) "" else " · ${until(it.deadline)}" }
     Shelf.TASK -> before.tasks.first { it.id == entry.id }.let { it.title to fullDate(it.nextDue(today.toEpochDay())) }
 }
 
-private fun moved(label: String, old: String, new: String) = if (old == new) null else label to "$old → $new"
-private fun days(day: Int) = if (day == 31) "매월 말일" else "매월 ${day}일"
-private fun until(month: YearMonth) = "${month.year}년 ${month.monthValue}월까지"
+/** 이름을 짓지 않은 적금이 둘이면 날짜를 붙여 가려낸다. */
+private fun BankPlan.called(plans: List<BankPlan>) = if (plans.count { it.label == label } > 1) "$label ${day}일" else label
 
-private fun Expense.schedule(today: LocalDate): String {
-    val next = nextCharge(today)
-    return when {
-        every == 1 -> days(day)
-        next == null -> "${every}개월마다"
-        every == 12 -> "매년 ${next.monthValue}월 ${next.dayOfMonth}일"
-        else -> "${every}개월마다 · 다음 ${next.monthValue}월 ${next.dayOfMonth}일"
-    } + if (inTrial(today.toEpochDay())) " · 무료 체험 뒤" else ""
-}
+private fun moved(label: String, old: String, new: String) = if (old == new) null else label to "$old → $new"
+private fun Expense.schedule(today: LocalDate) = schedule(every, day, nextCharge(today)) + if (inTrial(today.toEpochDay())) " · 무료 체험 뒤" else ""
 
 /** 결제일만 보고 처음 나가는 달을 알 수 없을 때 그날을 적는다. */
 private fun Expense.start(today: LocalDate): String? =
@@ -86,7 +79,9 @@ private fun charge(old: Expense?, new: Expense, today: LocalDate): List<Pair<Str
     return listOfNotNull(
         if (old.amount == new.amount && old.currency == new.currency) null
             else "금액" to "${if (old.included) "포함" else old.price} → ${if (new.included) "다른 요금에 포함" else new.price}",
-        if (new.included) null else if (old.included) "결제일" to new.schedule(today) else moved("결제일", old.schedule(today), new.schedule(today)),
+        // 31일을 28일로 바꿔도 2월에는 다음 결제일이 같다.
+        if (new.included) null else if (old.included) "결제일" to new.schedule(today)
+            else moved("결제일", old.schedule(today), new.schedule(today)) ?: moved("결제일", "${old.day}일", "${new.day}일"),
         if (start == null || start == old.start(today)) null else "첫 결제" to (old.start(today)?.let { "$it → " } ?: "") + start,
         moved("이름", old.name, new.name),
         moved("구분 이름", old.label.ifEmpty { "없음" }, new.label.ifEmpty { "없음" }),
@@ -114,7 +109,7 @@ private fun asset(old: Holding?, new: Holding, said: Boolean): List<Pair<String,
 
 private fun goal(old: Goal?, new: Goal, plans: List<BankPlan>): List<Pair<String, String>> {
     val amount = if (new.kind.cap) "상한" else "목표 금액"
-    fun links(goal: Goal) = plans.filter { it.id in goal.planIds }.joinToString(", ") { it.label }
+    fun links(goal: Goal) = plans.filter { it.id in goal.planIds }.joinToString(", ") { it.called(plans) }
     if (old == null) return if (new.kind.cap) listOf("구분" to new.kind.label, amount to new.kind.format(new.target))
         else listOf(amount to won(new.target), "기한" to until(new.deadline), "모으는 일정" to links(new).ifEmpty { "아직 없음" })
     return listOfNotNull(moved(amount, old.kind.format(old.target), new.kind.format(new.target)), moved("기한", until(old.deadline), until(new.deadline)),

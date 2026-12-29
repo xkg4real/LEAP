@@ -128,7 +128,8 @@ fun undoneReply(cards: List<Card>, problem: String?): Reply {
 
 private fun Card.restored(): String? = when (entry) {
     is Entry.Remove -> "${title.removeSuffix(REMOVED)} 기록을 다시 넣었어요."
-    is Entry.Check, is Entry.Finish -> "$title 확인 표시를 뺐어요. 다시 확인 전이에요."
+    is Entry.Check -> "$title 확인 표시를 뺐어요. 다시 확인 전이에요."
+    is Entry.Finish -> "$title 완료 표시를 뺐어요. 다시 확인 전이에요."
     is Entry.Stop -> "$title 해지 기록을 뺐어요."
     is Entry.Charge -> if (entry.id == null) taken else before()
     is Entry.Plan -> if (entry.id == null) taken else before()

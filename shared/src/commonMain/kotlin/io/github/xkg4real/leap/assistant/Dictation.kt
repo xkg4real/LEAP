@@ -1060,8 +1060,6 @@ internal class Dictation(
         }
     }
 
-    private fun until(month: YearMonth) = "${month.year}년 ${month.monthValue}월까지"
-
     private fun goalCard(draft: Draft): Card? {
         val old = goals.find { it.id == draft.target }
         if (old != null) {
@@ -1110,17 +1108,9 @@ internal class Dictation(
             ))
     }
 
-    private fun schedule(every: Int, day: Int, date: LocalDate?) = when {
-        every == 1 -> if (day == 31) "매월 말일" else "매월 ${day}일"
-        date == null -> "${every}개월마다"
-        every == 12 -> "매년 ${date.monthValue}월 ${date.dayOfMonth}일"
-        else -> "${every}개월마다 · 다음 ${date.monthValue}월 ${date.dayOfMonth}일"
-    }
-
     private fun planCard(draft: Draft): Card? {
         val old = plans.find { it.id == draft.target }
         val kind = bankNames.getValue(draft.bank!!)
-        fun days(day: Int) = if (day == 31) "매월 말일" else "매월 ${day}일"
         if (old == null) return Card(Entry.Plan(null, draft.bank, draft.name, draft.amount, draft.day), draft.name,
             listOf("구분" to kind, "금액" to won(draft.amount!!), "날짜" to days(draft.day!!)))
         val amount = moved(old.amount, draft)?.takeIf { it != old.amount && it > 0 }
@@ -1329,6 +1319,16 @@ internal class Dictation(
         val bankNames = mapOf(BankKind.SALARY to "월급", BankKind.SAVINGS to "적금 납입", BankKind.CMA to "CMA 이체", BankKind.TRANSFER to "정기이체",
             BankKind.DEPOSIT to "기타 입금", BankKind.WITHDRAWAL to "기타 출금")
     }
+}
+
+/** 확인 카드에 적는 날짜. 비서의 제안도 같은 말로 적는다. */
+internal fun days(day: Int) = if (day == 31) "매월 말일" else "매월 ${day}일"
+internal fun until(month: YearMonth) = "${month.year}년 ${month.monthValue}월까지"
+internal fun schedule(every: Int, day: Int, next: LocalDate?) = when {
+    every == 1 -> days(day)
+    next == null -> "${every}개월마다"
+    every == 12 -> "매년 ${next.monthValue}월 ${next.dayOfMonth}일"
+    else -> "${every}개월마다 · 다음 ${next.monthValue}월 ${next.dayOfMonth}일"
 }
 
 private fun usable(name: String, limit: Int) = name.isNotBlank() && name == name.trim() && name.length <= limit &&

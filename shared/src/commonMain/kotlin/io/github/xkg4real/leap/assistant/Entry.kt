@@ -51,7 +51,7 @@ sealed interface Entry {
     ) : Entry
     data class Task(
         val id: String?, val title: String?, val due: Long?, val monthly: Boolean?, val goalId: String? = null,
-        /** 매달 며칠인지. 말일 할 일을 2월 28일부터 시작할 때처럼 [due]의 날과 다를 때만 있다. */
+        /** 매달 며칠인지. 말일 할 일을 2월 28일부터 시작할 때처럼 [due]만으로 알 수 없을 때 있다. */
         val day: Int? = null,
         override val basis: LedgerView? = null,
     ) : Entry

@@ -84,7 +84,8 @@ internal class Proposals(private val book: AgentBook, private val handles: Handl
         }
     }
 
-    private fun refused(problems: List<String>) = ToolText("고칠 점이 있어 카드를 만들지 않았어요. 모두 고쳐서 변경 전체를 다시 보내 주세요.\n" + problems.joinToString("\n"), failed = true)
+    private fun refused(problems: List<String>) = ToolText("고칠 점이 있어 카드를 만들지 않았어요. " + (if (cards.isEmpty()) "" else "앞에서 만든 카드 ${cards.size}장은 그대로 있어요. ") +
+        "모두 고쳐서 변경 전체를 다시 보내 주세요.\n" + problems.joinToString("\n"), failed = true)
 
     companion object {
         val spec = ToolSpec("propose_changes",

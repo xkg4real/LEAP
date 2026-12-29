@@ -23,6 +23,8 @@ private const val MAX_HANDED = 10
 private const val MAX_TALK = 3
 private const val MAX_NOTE = 120
 private const val MAX_BUTTON = 40
+private const val MAX_SERVICE = 40
+private const val SERVICE_MARKS = " .+&()[]·:/'!-"
 
 /** 보낸 내역에 적는 이름. */
 private const val SCREEN = "해지 화면"
@@ -30,7 +32,7 @@ private const val SCREEN = "해지 화면"
 private const val GOOGLE = "구글로 로그인은 앱 안 브라우저에서 되지 않아요"
 private const val LOST = "비서가 해지까지 가는 길을 찾지 못했어요"
 private const val ONE = "한 번에 하나만 할 수 있어요. 이 호출은 하지 않았어요."
-private const val TOOLS_ONLY = "글로 답하지 말고 도구를 하나 불러 주세요. 화면은 look으로 보고, 이어 갈 수 없으면 hand_over를, 끝났으면 finish를 부르세요."
+internal const val TOOLS_ONLY = "글로 답하지 말고 도구를 하나 불러 주세요. 화면은 look으로 보고, 이어 갈 수 없으면 hand_over를, 끝났으면 finish를 부르세요."
 
 private fun text(about: String, empty: Boolean = false) =
     JsonObject().put("type", if (empty) JsonList(listOf("string", "null")) else "string").put("description", about)
@@ -41,7 +43,7 @@ private fun tool(name: String, about: String, vararg fields: Pair<String, JsonOb
     return ToolSpec(name, about, JsonObject().put("type", "object").put("properties", properties).put("required", JsonList(fields.map { it.first })).put("additionalProperties", false).toString())
 }
 
-private val specs = listOf(
+internal val specs = listOf(
     tool("look", "지금 화면을 다시 봐요. 처음에 한 번 부르고, 화면이 아직 바뀌는 중으로 보일 때 다시 부르세요."),
     tool("press", "단추나 링크를 하나 눌러요. 누른 뒤의 화면이 결과로 와요.",
         "ref" to JsonObject().put("type", "integer").put("description", "마지막으로 받은 화면의 번호"),
@@ -59,7 +61,13 @@ private val specs = listOf(
         "note" to text("stopped일 때 까닭이 되는 글. 화면에 적힌 그대로 옮겨요. 없으면 null", empty = true)),
 )
 
-private fun instructions(site: CancelSite, today: LocalDate) = listOfNotNull(
+/** 부탁에 적는 구독의 이름. 회사 키 서버는 이 글자와 길이만 받으므로 앱도 같은 이름을 쓴다. */
+fun cancelService(name: String): String =
+    Veil().cover(name).filter { it.isLetterOrDigit() || it in SERVICE_MARKS }.take(MAX_SERVICE).trim().ifEmpty { "이" }
+
+internal fun cancelRequest(service: String) = "‘$service’ 구독을 해지해 줘."
+
+internal fun instructions(site: CancelSite, today: LocalDate) = listOfNotNull(
     "너는 개인 재정 앱 LEAP의 비서야. LEAP 안의 브라우저에서 사용자가 고른 구독 하나를 해지하는 일만 해. 오늘은 ${fullDate(today.toEpochDay())}이야.",
     """
     하는 방법
@@ -140,7 +148,7 @@ class CancelErrand(
             // 로그인 화면이면 비서를 부르기 전에 사용자에게 넘긴다.
             observe()
             lateinit var chat: AgentChat
-            val ask = "‘${veil.cover(offer.name)}’ 구독을 해지해 줘."
+            val ask = cancelRequest(cancelService(veil.cover(offer.name)))
             var step = send { millis -> brain.open(instructions(site, today), specs, emptyList(), daily = false).also { chat = it }.say(ask, millis) }
             while (true) step = when (val now = step) {
                 is AgentStep.Stopped -> stop(now.reason)

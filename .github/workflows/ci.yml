@@ -45,8 +45,10 @@ jobs:
           docker build -q -f deploy/Dockerfile -t leap-server .
           files=$(docker run --rm --entrypoint sh leap-server -c "find /app -type f -not -name '*.pyc' | LC_ALL=C sort | tr '\n' ' '")
           echo "$files"
-          for name in __init__ __main__ app integrity limits sessions; do echo "/app/backend/$name.py"; done > expected
-          printf '%s\n' /app/backend/requirements.txt /app/ml/routing.py /app/ml/vendors.py >> expected
+          for name in __init__ __main__ app assistant integrity leaks limits seal sessions; do echo "/app/backend/$name.py"; done > expected
+          printf '%s\n' /app/backend/requirements.txt /app/ml/agent.py /app/ml/routing.py /app/ml/vendors.py /app/ml/wire.py >> expected
+          # 지금의 지침과 도구 목록, 그리고 이미 나간 앱이 쓰는 판.
+          for file in ml/agent.json ml/agent.*.json; do if [ -f "$file" ]; then echo "/app/$file"; fi; done >> expected
           test "$files" = "$(LC_ALL=C sort expected | tr '\n' ' ')"
           rm expected
           code=0; output=$(docker run --rm leap-server 2>&1) || code=$?

@@ -38,7 +38,7 @@
 | `TodayView`, `NoticesView` | 오늘 탭과 알림 목록 |
 | `CalendarPanel`, `CalendarBook` | 오늘 화면의 결제 달력. 합계와 점, 날마다의 말은 공용 코어의 `MonthCalendar`가 정함 |
 | `SpacesView`, `CustomSpaceViews`, `MoneyViews` | 공간 탭, 맞춤 공간과 자금 계획, 정기지출·구독·고정비·입출금·자산 화면 |
-| `AssistantView`, `ChatStart`, `ChatBubbles`, `ChatCards`, `ChatMotion`, `ChatText+Core` (다리) | LEAP AI. 앱에 하나뿐인 대화로 묻고 기록함. 확인 카드를 눌러야 저장하고, 대화 자체는 저장하지 않음 |
+| `AssistantView`, `ChatFront`, `ChatCharacter`, `ChatGuide`, `ChatBubbles`, `ChatCards`, `ChatMotion`, `ChatText+Core` (다리) | LEAP AI. 처음에는 캐릭터와 인사, 처음 할 말만 있고 나머지는 안내 창에 모음. 앱에 하나뿐인 대화로 묻고 기록함. 확인 카드를 눌러야 저장하고, 대화 자체는 저장하지 않음 |
 | `GoalsView`, `TasksView` | 목표 탭과 점검 일정 |
 | `MoreView`, `ExampleViews`, `DataViews`, `LicenseViews` | 내 정보 탭, 체험 시나리오와 예시에만 있는 화면, 백업과 모두 지우기, 라이선스 |
 | `Steps`, `StepFlow`, `StepFields`, `StepDates` | 한 번에 하나만 묻는 입력 화면의 틀, 답하는 칸, 날짜 고르기. 묻는 말과 차례는 공용 코어의 `entry/`가 정함 |

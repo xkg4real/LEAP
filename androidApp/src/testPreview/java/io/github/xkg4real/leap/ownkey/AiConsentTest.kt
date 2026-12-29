@@ -132,7 +132,7 @@ class AiConsentTest {
     }
 
     @Test fun theTermsSayWhatTheLawAsksForEachCompany() {
-        for ((company, contact, kept) in listOf(Triple("OpenAI", "dsar@openai.com", "30일까지"), Triple("Anthropic", "privacy@anthropic.com", "2년까지"))) {
+        for ((company, contact, kept) in listOf(Triple("OpenAI", "privacy@openai.com", "30일까지"), Triple("Anthropic", "privacy@anthropic.com", "2년까지"))) {
             val terms = ConsentTerms(company)
             val titles = terms.facts.map { it.first }
             for (part in listOf("달라지는 점", "보내는 것", "보내지 않는 것", "받는 곳", "때와 방법", "목적", "보관 기간", "동의하지 않아도", "요금", "AI가 답을 만들어요"))

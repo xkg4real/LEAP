@@ -4,8 +4,9 @@ import android.content.Context
 import io.github.xkg4real.leap.outside.LockedFile
 import org.json.JSONObject
 
-/** 두 회사의 개인정보 방침과 API 자료에 적힌 값이다. 2026-12-29에 확인했다. */
-private fun contact(company: String) = if (company == "OpenAI") "dsar@openai.com" else "privacy@anthropic.com"
+/** 두 회사가 한국 이용자에게 알리는 방침에 적힌 문의처다. 2026-12-29에 확인했다. */
+private fun contact(company: String) = if (company == "OpenAI") "privacy@openai.com" else "privacy@anthropic.com"
+/** 두 회사가 API 안내에서 밝힌 기간이다. */
 private fun keeping(company: String) = if (company == "OpenAI") "OpenAI는 잘못 쓰이는지 확인하려고 남긴 기록을 30일까지 보관해요."
     else "Anthropic은 보통 30일 안에 지워요. 규정을 어긴 것으로 표시되면 2년까지 보관할 수 있어요."
 

@@ -70,6 +70,18 @@ class PolicyTest {
         assertTrue("LEAP 체험판" in common.substringBefore("## 1.") && "15번" in common.substringBefore("## 1."))
     }
 
+    // 비서를 켠 사람에게 거짓이 되는 약속이 한 줄이라도 남으면 안 된다. 요약과 장마다 비서를 켰을 때를 함께 말해야 한다.
+    @Test fun theNextPolicyTellsTheSameAboutTheSecretaryInEveryPart() {
+        for (old in listOf("맡기지 않으며, 국외로", "결제 내역을 볼 수 없습니다", "포함되지 않습니다", "보내지 않습니다. 금액과", "문장 말고 다른 항목", "외부 AI에 보낸 문장의 목록")) assertFalse(old, old in next)
+        val parts = next.split(Regex("(?m)^(?=## )"))
+        for (at in listOf(0, 2, 5, 6, 8, 9, 10, 11)) assertTrue("${at}번", "비서" in parts[at])
+        assertTrue("이름, 금액, 날짜를 운영자의 서버를 거쳐 미국의 AI 회사로 이전합니다" in parts[0])
+        for (part in listOf("이름, 금액, 날짜, 주기", "**결제한 곳까지 보내기**", "**매일 먼저 살펴보기**", "저장하지 않음")) assertTrue(part, part in parts[5])
+        for (part in listOf("미국", "따로 동의를 받습니다", "처음에 꺼져 있고", "내 정보 → 비서")) assertTrue(part, part in parts[6])
+        // 앱과 웹의 해석기는 셋째 단계 제목을 모른다.
+        for (text in listOf(policy, next)) assertFalse("###" in text)
+    }
+
     // 초안 표시만 지우고 빈칸을 남긴 채 공개하는 실수를 막는다.
     @Test fun aPolicyWithBlanksIsMarkedAsADraft() = listOf(policy, next).forEach { policy ->
         val draft = policyBlocks(policy).any { it is PolicyBlock.Notice && "초안" in it.text }

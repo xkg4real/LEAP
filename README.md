@@ -289,13 +289,14 @@ Preview는 금융 계정에 연결하지 않고 문자함에도 접근하지 않
 - LEAP 브라우저로 해지를 맡기면 해지하는 사이트의 화면에 보이는 글을 보냅니다. 이 동의는 비서 동의와 따로 받습니다.
 - 동의는 **내 정보 → 실제 AI 연결**에서 언제든 거둘 수 있습니다. 이미 보낸 것은 되돌릴 수 없습니다.
 
-LEAP은 결제, 송금, 환불 신청을 대신하지 않습니다. 해지는 사용자가 해지 카드에서 **해지하기**를 고른 뒤에만 시작합니다. 스토어용 앱은 공식 해지 화면이나 메일을 열기까지만 하고, 버튼까지 누르는 것은 체험판에서 동의한 사람에게만 합니다. 스토어용 앱에는 비서, 해지 전용 브라우저, 접근성 서비스가 없습니다. 사용자가 공식 링크를 누르면 외부 브라우저나 해당 서비스의 앱이 열립니다.
+LEAP은 결제, 송금, 환불 신청을 대신하지 않습니다. 해지는 사용자가 해지 카드에서 **해지하기**를 고른 뒤에만 시작합니다. 스토어용 앱은 공식 해지 화면이나 메일을 열기까지만 하고, 버튼까지 누르는 것은 체험판에서 동의한 사람에게만 합니다. 스토어용 앱에는 비서, 해지 전용 브라우저, 접근성 서비스가 없습니다. 다음 버전인 1.0에는 키 없이 동의만으로 쓰는 [비서](docs/agent.md#정식-앱의-비서)를 넣었고, 출시 조건을 갖출 때까지 배포하지 않습니다. 사용자가 공식 링크를 누르면 외부 브라우저나 해당 서비스의 앱이 열립니다.
 
 ## 폴더
 
 | 폴더 | 역할 |
 |---|---|
-| `backend/`, `aiGate/`, `androidApp/src/online/` | 1.0에서 쓸 [질문 해석 서버, 네트워크 모듈과 인터넷 앱 빌드](docs/ai-gate.md). 지금 배포하는 앱에는 포함하지 않음 |
+| `backend/`, `aiGate/`, `androidApp/src/online/` | 1.0에서 쓸 [질문 해석과 비서 서버](backend/README.md), 네트워크 모듈과 [인터넷 앱 빌드](docs/ai-gate.md). 비서는 [LEAP 서버를 거쳐](docs/agent-server.md) 답함. 지금 배포하는 앱에는 포함하지 않음 |
+| `androidApp/src/outside/` | 밖으로 보내는 두 앱(체험판, 1.0)이 함께 쓰는 비서의 동의, 매일 살펴보기, 보낸 내역. 스토어용 앱에는 들어가지 않음 |
 | [`deploy/`](deploy/README.md) | 서버 이미지, HTTPS 프록시와 배포 절차. 아직 실행하지 않음 |
 | `androidApp/src/main/` | 오늘·공간·LEAP AI·목표·내 정보 화면, 암호화 저장소, 결제 자동 감지, 일정 알림과 아침 살펴보기, 체험 시나리오, [서비스 표시와 서체](docs/brand-services.md) |
 | `androidApp/src/debug/` | 개발자용 알림 수집 시험 |
@@ -313,7 +314,7 @@ JDK 17 이상과 Android SDK 37이 필요합니다. 윈도우에서는 `./gradle
 
 ```sh
 ./gradlew :androidApp:assemblePreview
-./gradlew :shared:jvmTest :assistantUi:testDebugUnitTest :androidApp:testDebugUnitTest
+./gradlew :shared:jvmTest :assistantUi:testDebugUnitTest :aiGate:testDebugUnitTest :androidApp:testDebugUnitTest
 ./gradlew :androidApp:testPreviewUnitTest --tests 'io.github.xkg4real.leap.ownkey.*' --tests 'io.github.xkg4real.leap.pilot.*' --tests 'io.github.xkg4real.leap.browser.*'
 ./gradlew :androidApp:testOnlineUnitTest --tests 'io.github.xkg4real.leap.online.*'
 python3 -m unittest discover -s ml -v
@@ -321,6 +322,8 @@ python3 -m unittest discover -s web -v
 python3 ml/generate.py
 python3 ml/generate.py --check
 ```
+
+`aiGate` 시험은 `backend/`를 이 컴퓨터에서만 열리게 띄웁니다. 먼저 `backend/requirements.txt`를 설치하고, 다른 파이썬에 설치했으면 환경 변수 `LEAP_TEST_PYTHON`에 그 파이썬의 경로를 넣습니다.
 
 사용자용 APK는 `androidApp/build/outputs/apk/preview/androidApp-preview.apk`입니다. Python 도구에는 Python 3.11 이상이 필요합니다.
 

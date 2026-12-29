@@ -13,7 +13,10 @@ import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.assistant.Reach
 import io.github.xkg4real.leap.assistant.RouteResult
 import io.github.xkg4real.leap.gate.AiGate
+import io.github.xkg4real.leap.concept.SENT_TITLE
 import io.github.xkg4real.leap.outside.OwnKeyAi
+import io.github.xkg4real.leap.secretary.DAILY
+import io.github.xkg4real.leap.secretary.SHOPS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -103,6 +106,23 @@ class OnlineTest {
         assertTrue(router("Anthropic").needsConsent)
         // 국외 이전 동의를 받을 때 알릴 내용이 빠지지 않게 한다.
         assertEquals(listOf("보내는 정보", "받는 곳", "쓰는 곳과 보관 기간", "보내지 않으려면"), router("OpenAI").terms.map { it.first })
+    }
+
+    /** 비서의 동의에 국외 이전과 처리 위탁에서 알릴 것이 빠지지 않고, 처리방침과 같은 말을 한다. */
+    @Test fun theTermsOfTheSecretaryMatchThePolicy() {
+        for (companies in listOf("OpenAI", "Anthropic", "OpenAI, Anthropic")) {
+            val terms = GateTerms(companies)
+            val titles = terms.facts.map { it.first }
+            for (part in listOf("달라지는 점", "보내는 것", "그대로 나가는 이름", "보내지 않는 것", "받는 곳", "때와 방법", "목적", "보관 기간", "동의하지 않아도", "횟수", "AI가 답을 만들어요")) assertTrue(part, titles.any { part in it })
+            for (part in listOf("LEAP 서버(서울)가 받아 $companies(미국)", "질문, 비서와 나눈 앞의 말", "알림의 원문, 계좌번호, 카드번호", "비서 동의 거두기", "저장하지 않아요", "무작위 번호", "틀릴 수 있어요", "엄마 용돈", "병원처럼", "누르지 않아도"))
+                assertTrue(part, part in terms.text)
+            for (company in companies.split(", ")) assertTrue(company, "($company)" in terms.receiver.first().second)
+            for (wrong in listOf("바로 보내", "LEAP 서버를 거치지", "API 키", "→", "—")) assertFalse(wrong, wrong in terms.text)
+        }
+        assertNotEquals(GateTerms("OpenAI").text, GateTerms("OpenAI, Anthropic").text)
+        val policy = java.io.File("../docs/privacy-policy-1.0.md").readText()
+        for (name in listOf(SHOPS, DAILY, "비서 동의 거두기")) assertTrue(name, "**$name**" in policy)
+        assertTrue("개인정보 보호 → $SENT_TITLE → **목록 지우기**" in policy)
     }
 
     @Test fun theInstallNumberIsRandomAndStays() {

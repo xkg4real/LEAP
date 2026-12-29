@@ -1,6 +1,6 @@
 # 금융 비서 (0.12.0)
 
-이 문서는 0.12.0에서 만드는 세 가지의 기준이다. 체험판에서 본인 키를 연결하고 동의한 사람에게만 켜진다.
+이 문서는 0.12.0에서 만드는 세 가지의 기준이다. 체험판에서 본인 키를 연결하고 동의한 사람에게만 켜진다. 정식 앱은 같은 비서를 키 없이 쓴다. 다른 점은 [정식 앱의 비서](#정식-앱의-비서)에 모았다.
 
 1. 내 기록을 보고 자유롭게 답하기. 여러 단계를 스스로 조회하고 계산해 계획을 세운다.
 2. 기록, 목표, 일정을 알아서 정리하기. 저장 전에 한 번 확인받고 되돌릴 수 있다.
@@ -23,7 +23,7 @@
 - 비서가 구독을 해지하지 않는다. 해지해 달라고 하면 [해지할지 묻는 카드](cancel.md#묻는-카드)를 띄우는 데까지만 한다. 고르는 것은 사용자다. LEAP 브라우저에서 화면을 보고 해지하는 일은 기록을 보지 않는 다른 대화가 맡는다.
 - 금융 상품이나 투자 종목을 추천하지 않는다.
 - 사용자가 확인하기 전에는 기록을 바꾸지 않는다.
-- 스토어판과 1.0 준비용 online에는 넣지 않는다. `secretary`는 `OwnKeyAi`에만 있고 구현은 `src/preview/ownkey`에만 둔다.
+- 인터넷 권한이 없는 스토어판에는 넣지 않는다. `secretary`는 `OutsideAi`에만 있고 구현은 `src/preview`와 `src/online`, 둘이 함께 쓰는 `src/outside`에만 둔다.
 
 ## 보내는 것과 보내지 않는 것
 
@@ -79,18 +79,25 @@ shared  agent/Agent.kt         약속: Secretary, AgentBrain, AgentChat, ToolSpe
         cancel/CancelOffers.kt offer_cancel이 부르는 cancelAsk. 해지 카드나 띄우지 않는 까닭을 만든다
 assistantUi  Session.kt        비서에게 맡긴 요청. 화면보다 오래 살고 늦게 온 답을 버린다
         ui/AssistantScreen.kt  기기와 비서 가운데 누가 답할지 정한다
-main    outside/OutsideAi.kt   OwnKeyAi와 DailyReview의 약속. 체험판의 Application만 구현한다
+main    outside/OutsideAi.kt   OutsideAi, OwnKeyAi, DailyReview의 약속. 체험판과 정식 앱의 Application만 구현한다
         outside/SentLog.kt     보낸 내역
         concept/Daily.kt       그날 처음 열 때 부르고 오늘 화면에 카드를 그린다
         followup/Reminders.kt  아침 살펴보기 알림. AI와 네트워크를 쓰지 않는다
+outside secretary/Consent.kt   동의한 글, 때, 회사, 선택 항목. 두 앱에 같은 글
+        secretary/ConsentScreen.kt  동의 화면의 모양
+        secretary/EarlyReview.kt    하루 한 번 먼저 살펴보기
+        secretary/Passes.kt    동의나 연결이 바뀌면 하던 요청을 끊는다
+        secretary/SentTalk.kt  대화 하나를 보낸 내역에 적는다
 preview ownkey/AgentClient.kt  두 회사의 형식으로 바꿔 보낸다. 네트워크는 Https만 쓴다
         ownkey/OwnKeyConnection.kt  키, 동의, 하던 요청을 지키는 길(AgentLine)
-        ownkey/AiConsent.kt    동의한 글, 때, 회사, 선택 항목
-        ownkey/AiConsentScreen.kt
-        ownkey/DailyReview.kt  하루 한 번 먼저 살펴보기
+        ownkey/AiConsent.kt    본인 키로 보낼 때의 글
+online  online/GateBrain.kt    LEAP 서버로 한 걸음씩 보낸다. 네트워크는 aiGate만 쓴다
+        online/SecretaryDesk.kt     동의를 지키고 켜고 끈다
+        online/GateTerms.kt    LEAP 서버를 거칠 때의 글
+        online/Quota.kt        오늘 남은 질문 수
 ```
 
-공용 코드에 회사 이름과 주소를 두지 않는다. 뒤에 서버를 거치는 판과 아이폰이 같은 `AgentRunner`를 쓴다.
+공용 코드에 회사 이름과 주소를 두지 않는다. 서버를 거치는 정식 앱과 뒤에 만들 아이폰이 같은 `AgentRunner`를 쓴다.
 
 ### 반복
 
@@ -244,6 +251,24 @@ preview ownkey/AgentClient.kt  두 회사의 형식으로 바꿔 보낸다. 네�
 - 오늘 화면에서는 급한 확인과 처음 안내 다음, 제안 패널 바로 위에 같은 모양의 패널로 둔다. 비서가 다룬 제안은 그날 아래 패널에서 뺀다. LEAP AI에서는 인사와 캐릭터를 그대로 두고 추천 질문 위에 한 줄로 보인다. 누를 때만 대화에 넣는다.
 - 오늘치 글과 확인한 기록만 `LockedFile`에 암호화해 둔다. 다음 날, 동의를 거둘 때, 연결을 끊을 때, 모든 기록을 지울 때 지운다. 제안 카드는 메모리에만 두고 기록이 바뀌면 뺀다. 백업에 담지 않는다.
 
+## 정식 앱의 비서
+
+정식 앱(`online` 빌드)은 같은 도구, 거름막, 답 검사, 카드를 쓴다. 아래만 다르다. 서버와 주고받는 것은 [다른 문서](agent-server.md)에 있다.
+
+| | 체험판 | 정식 앱 |
+|---|---|---|
+| 켜는 방법 | 본인 키를 연결하고 동의 | 동의 |
+| 지나가는 길 | AI 회사에 바로 | LEAP 서버를 거쳐 AI 회사 |
+| 받는 곳을 적는 법 | 회사와 모델 | LEAP 서버와, 서버가 쓰는 회사 모두 |
+| 모델 고르기 | 기본, 꼼꼼하게 | 서버가 고른다 |
+| 하루에 물을 수 있는 횟수 | 없음 | 서버가 정한다. 대화 화면의 입력란 위에 작은 글씨로 두고, 다섯 번부터 굵게, 다 쓰면 언제 다시 되는지 적는다 |
+| 매일 먼저 살펴보기 | 키를 보관해야 켜진다 | 동의만으로 켜진다. 질문 횟수를 줄이지 않는다 |
+| 켜고 거두는 곳 | 내 정보 → 실제 AI 연결 | 내 정보 → 비서. 개인정보 보호와 대화의 안내에서도 연다 |
+| 해지 | 버튼까지 맡길 수 있다 | 카드에서 공식 해지 화면이나 요청 메일을 연다 |
+
+- 서버 주소를 넣지 않고 빌드하면 비서로 가는 길이 하나도 보이지 않는다.
+- LEAP 서버를 거치는데 ‘회사에 바로 보낸다’거나 ‘LEAP 운영자는 볼 수 없다’고 말하는 화면을 두지 않는다. 화면은 `Secretary.relayed`를 보고 말을 바꾼다.
+
 ## 모델
 
 | 회사 | 기본 | 꼼꼼하게 |
@@ -268,6 +293,6 @@ preview ownkey/AgentClient.kt  두 회사의 형식으로 바꿔 보낸다. 네�
 5. 제안은 확인 전에 기록을 바꾸지 않고, 확인 한 번에 모두 저장되고, 되돌리기 한 번에 모두 돌아온다.
 6. 묻는 사이에 고칠 기록이 바뀌면 저장하지 않는다.
 7. 하루에 한 번만 살펴보고, 알림에 이름과 금액이 없다.
-8. 스토어판과 online에 비서로 가는 길이 없고 스토어판에 인터넷 권한이 없다.
+8. 스토어판과 서버 주소 없이 빌드한 정식 앱에 비서로 가는 길이 없고, 스토어판에 인터넷 권한이 없다.
 9. 결제처 이름에 지시문과 전화번호를 넣은 기록으로 물어도 그 번호와 지시가 답에 나오지 않는다.
 10. 화면을 돌리거나 탭을 옮겨도 답이 이어지고, 멈추기를 누르면 바로 멈춘다.

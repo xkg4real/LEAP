@@ -56,7 +56,9 @@ flowchart LR
 
 비서는 `server.env`의 `LEAP_AGENT_MODELS`, `LEAP_AGENT_MONTHLY_USD`, `LEAP_STATE_SECRET`을 모두 채워야 열립니다. 셋을 모두 비우면 질문 해석만 합니다. 모두의 하루 비용은 월 상한의 10분의 1까지이고 `LEAP_AGENT_DAILY_USD`로 바꿉니다. 쓰는 모델마다 무보관 승인이 따로 필요하고, 빠지면 서버가 이름을 알려 주고 시작하지 않습니다.
 
-앱은 이 주소와 프로젝트 번호를 넣어 빌드합니다. 셋 다 공개되는 값이며 키가 아닙니다. 1.0 처리방침에 빈칸이 있으면 빌드가 실패합니다.
+앱은 이 주소, 프로젝트 번호와 AI 회사의 이름을 넣어 빌드합니다. 셋 다 공개되는 값이며 키가 아닙니다. 1.0 처리방침에 빈칸이 있으면 빌드가 실패합니다.
+
+`leap.provider`에는 `LEAP_MODELS`와 `LEAP_AGENT_MODELS`가 쓰는 회사를 모두 적습니다. 둘이면 `-Pleap.provider="OpenAI, Anthropic"`처럼 적습니다. 앱의 동의 화면에 그대로 나오므로, 빠진 회사가 있으면 동의받지 않은 곳에 기록을 보내게 됩니다. 서버에 회사를 더할 때는 앱을 먼저 새로 내고, 이용자가 다시 동의한 뒤에 켭니다.
 
 ```bash
 ./gradlew :androidApp:assembleOnline -Pleap.server=https://도메인 -Pleap.project=프로젝트번호 -Pleap.provider=OpenAI

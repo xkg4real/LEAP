@@ -1,9 +1,12 @@
 /// 오늘 화면과 알림 목록에 보여 줄 내용. 무엇을 먼저 보여 줄지는 공용 코어가 정한다.
 struct TodayBook: Equatable, Sendable {
-    /// 크게 말할 것 하나. 뜻은 공용 코어의 `Headline`에 있다.
+    /// 지금 가장 먼저 볼 것. 뜻은 공용 코어의 `Headline`에 있다.
     enum Headline: Sendable {
         case start, due, charged, next, review, noneThisMonth, allPassed, reviewed, explore
     }
+
+    /// 달력이 없을 때 대신 보여 줄 안내.
+    enum Guide: Sendable { case review, noneThisMonth, reviewed, explore }
 
     /// 정기지출, 입출금, 자산 하나와 그 옆에 적을 날짜나 까닭.
     struct Line: Identifiable, Equatable, Sendable {
@@ -33,22 +36,23 @@ struct TodayBook: Equatable, Sendable {
         let taskID: String?
     }
 
+    /// 이번 달부터 열두 달 뒤까지의 달력. 적은 일정이 없으면 비어 있다.
+    var calendar: [CalendarMonth] = []
+    /// 해지 기록을 모두 확인했다는 안내는 달력이 있어도 나온다. 그때는 화면 아래쪽에 둔다.
+    var guide: Guide?
     /// 접었을 때 보여 줄 제안. 같은 종류만 나오지 않게 고른다.
     var picks: [Idea] = []
     var headline = Headline.start
-    /// 확인할 구독이나 추가 결제가 있어 제안보다 먼저 보여 준다.
-    var isUrgent = false
     var due: [RecordRow] = []
     var charged: [RecordRow] = []
-    var next: Line?
     var nextReview: RecordRow?
     /// "12월 24일"
     var nextReviewDay = ""
-    /// 이번 달에 나가지 않는 정기지출.
+    /// 이번 달 결제가 하나도 없을 때 그 까닭을 적을 정기지출.
     var absent: [Line] = []
-    /// 큰 제목으로 말하지 않은 남은 결제의 식별자.
+    /// 오늘 것을 뺀 남은 결제의 식별자. 오늘 것은 달력이 이미 말한다.
     var later: Set<String> = []
-    /// 큰 제목으로 말하지 않은 다음 확인일.
+    /// 안내 카드가 말하지 않은 다음 확인일.
     var reviewLater: RecordRow?
     var ideas: [Idea] = []
     var hasPausedIdeas = false

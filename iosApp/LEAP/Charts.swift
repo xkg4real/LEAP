@@ -35,17 +35,13 @@ struct SplitBar: View {
 struct SpendSummary: View {
     let title: String
     let month: RecordBook.Month
-    var isLink = false
 
     @Environment(LedgerModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Panel(bottom: 20) {
-            HStack {
-                Text(title).textStyle(.item).frame(maxWidth: .infinity, alignment: .leading)
-                if isLink { Symbol(.next, 19, Palette.muted) }
-            }
+            SectionTitle(title)
             HeroAmount(text: month.total.text).padding(.top, 4)
             ForeignTotal(text: month.foreign)
             SplitBar(parts: [(month.past.amount, Palette.chartBlue), (month.rest.amount, Palette.chartMint)])
@@ -58,14 +54,8 @@ struct SpendSummary: View {
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 Legend(color: Palette.chartMint, title: model.isExample ? "예정" : "오늘부터", value: month.rest.text)
             }
-            if !model.isExample {
-                Text("직접 등록한 일정이에요. 실제 결제 여부는 명세서에서 확인해 주세요.")
-                    .textStyle(.note, Palette.muted)
-                    .padding(.top, 10)
-            }
+            if !model.isExample { Note(TodayBook.scheduleNote).padding(.top, 12) }
         }
-        .multilineTextAlignment(.leading)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -120,6 +110,7 @@ private struct Legend: View {
                 Text(value).textStyle(.label)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 
     private var row: some View {
@@ -397,6 +388,21 @@ struct SectionTitle: View {
         Text(title)
             .textStyle(.section)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// 제목과 같은 줄의 끝에 누를 말을 둔다. 누르는 자리는 44pt를 지키되 줄 높이를 늘리지 않아서 제목의 자리가 다른 카드와 같다.
+struct SectionBar<Title: View, Action: View>: View {
+    @ViewBuilder let title: Title
+    @ViewBuilder let action: Action
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        SplitRow { title } trailing: {
+            // 아주 큰 글자에서는 제목 아래로 내려간다.
+            action.padding(.vertical, typeSize.isAccessibilitySize ? 0 : -8)
+        }
     }
 }
 

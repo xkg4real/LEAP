@@ -95,6 +95,7 @@ extension RecordBook {
         spaces = SpaceBook(ledger, today: today)
         board = TodayBook(ledger, today: today, isExample: isExample)
         hasReminder = TodayBoardKt.hasReminder(ledger, today: date, demo: isExample)
+        fillsToday = TodayBoardKt.fillsToday(ledger, today: date)
     }
 
     private static func foreign(_ expenses: [Shared.Expense]) -> String? {

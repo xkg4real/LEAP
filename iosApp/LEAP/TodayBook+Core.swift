@@ -2,6 +2,9 @@ import Foundation
 import Shared
 
 extension TodayBook {
+    /// 내 기록의 일정 곁에 적는 말.
+    static let scheduleNote = MonthCalendarKt.SCHEDULE_NOTE
+
     init(_ ledger: Ledger, today: Int64, isExample: Bool) {
         let date = LocalDate.companion.ofEpochDay(epochDay: today)
         // 결제 알림을 읽지 않으므로 알림에 이어진 해지 기록은 없다.
@@ -12,28 +15,21 @@ extension TodayBook {
             .filter { Destination($0) != nil }
 
         func row(_ record: FollowUp) -> RecordRow { RecordRow(record, expenses: ledger.expenses, today: today) }
-        func line(_ item: Shared.Expense, _ note: String) -> Line {
-            // 예시의 기록은 고치지 않고 상세만 보여 준다.
-            let target: Destination = if !isExample { .sheet(.expense(item.id)) } else { .screen(item.fixed ? .bill(item.id) : .subscription(item.id)) }
-            return Line(
-                id: item.id, title: item.title, note: note, price: item.included ? nil : item.price,
-                mark: item.mark, target: target
-            )
-        }
+        func line(_ item: Shared.Expense, _ note: String) -> Line { Line(item, id: item.id, note: note, isExample: isExample) }
         func planned(_ item: Shared.Expense) -> Line {
             line(item, "\(date.monthValue)월 \(item.day)일 · " + (item.autoDebit.map { "\($0.label) 자동이체" } ?? "예정"))
         }
 
         self.init(
+            calendar: CalendarMonth.all(ledger, today: date, isExample: isExample),
+            guide: board.guide.map(Guide.init),
             picks: LedgerIdeasKt.picks(ideas, count: 3).compactMap { Idea($0, in: ledger) },
             headline: Headline(board.headline),
-            isUrgent: board.urgent,
             due: board.due.map(row),
             charged: board.charged.map(row),
-            next: board.upcoming.first.map(planned),
             nextReview: board.nextReview.map(row),
             nextReviewDay: board.nextReview.map { DateTextKt.shortDate(day: $0.dueDay, today: today) } ?? "",
-            absent: schedule.absent.map { line($0, $0.absence(today: today)) },
+            absent: board.absent.map { line($0, $0.absence(today: today)) },
             later: Set(board.later.map(\.id)),
             reviewLater: board.reviewLater.map(row),
             ideas: ideas.compactMap { Idea($0, in: ledger) },
@@ -55,6 +51,25 @@ extension TodayBook {
             },
             reviews: TodayBoardKt.recordsToReview(ledger, today: today, linked: []).map(row)
         )
+    }
+}
+
+extension TodayBook.Line {
+    init(_ item: Shared.Expense, id: String, note: String, isExample: Bool) {
+        // 예시의 기록은 고치지 않고 상세만 보여 준다.
+        let target: Destination = if !isExample { .sheet(.expense(item.id)) } else { .screen(item.fixed ? .bill(item.id) : .subscription(item.id)) }
+        self.init(id: id, title: item.title, note: note, price: item.included ? nil : item.price, mark: item.mark, target: target)
+    }
+}
+
+extension TodayBook.Guide {
+    fileprivate init(_ guide: TodayGuide) {
+        self = switch guide {
+        case .review: .review
+        case .noneThisMonth: .noneThisMonth
+        case .reviewed: .reviewed
+        default: .explore
+        }
     }
 }
 

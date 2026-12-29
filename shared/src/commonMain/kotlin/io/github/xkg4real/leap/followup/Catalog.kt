@@ -50,6 +50,15 @@ private fun apple(item: String) = CancelRoute(
     linkLabel = "Apple 구독 관리 열기",
 )
 
+/** 해지 화면이 아니라 공식 안내를 여는 단추의 말. 해지 카드가 둘을 가려 적는다. */
+internal const val GUIDE_LABEL = "해지 안내 보기"
+
+/** 통신 요금이나 다른 멤버십에 붙은 구독은 서비스가 아니라 파는 곳에서 해지한다. */
+internal fun carrierSteps(item: String) = listOf(
+    "가입한 통신사나 제휴사의 앱을 여세요. SK텔레콤은 T 우주의 나의 구독, KT는 마이케이티의 부가서비스, LG U+는 유독의 MY구독에 있어요.",
+    "$item 항목의 해지를 신청하고 함께 끝나는 혜택이 있는지 확인하세요.",
+)
+
 /** 서비스를 몰라도 스토어 결제라면 같은 순서로 해지한다. */
 fun storeRoute(channel: BillingChannel, item: String): CancelRoute = when (channel) {
     BillingChannel.GOOGLE_PLAY -> googlePlay(item)
@@ -65,25 +74,30 @@ private fun identifyBiller(hint: String, helpUrl: String) = CancelRoute(
         "확인한 결제처를 다시 선택해 주세요.",
     ),
     url = helpUrl,
-    linkLabel = "공식 해지 안내 보기",
+    linkLabel = "공식 $GUIDE_LABEL",
 )
 
 private const val STORE_HINT = "Apple 또는 Google Play가 보이면 해당 스토어를, 서비스가 직접 청구하면 직접 결제를 고르세요."
 private const val YOUTUBE_HELP = "https://support.google.com/youtube/answer/6308278?hl=ko"
 
+/** 직접 결제한 구독을 해지하는 화면. [help]는 공식 도움말이다. */
+private class Direct(val steps: List<String>, val help: String, val url: String = help, val label: String? = null)
+
 // No unverified service links. Store instructions apply only if the receipt names that store.
-private fun standardService(id: String, name: String, vararg aliases: String) = SubscriptionService(
+/** [carried]면 통신사나 제휴사도 판다. 결제처를 확인한 곳만 켠다. */
+private fun standardService(id: String, name: String, vararg aliases: String, direct: Direct? = null, carried: Boolean = false) = SubscriptionService(
     id, name,
-    listOf(
-        CancelRoute(BillingChannel.WEB, listOf(
+    listOfNotNull(
+        CancelRoute(BillingChannel.WEB, direct?.steps ?: listOf(
             "영수증에서 $name 직접 결제가 맞는지 확인하세요.",
             "결제한 계정의 구독·멤버십 관리에서 갱신 중단을 신청하고 종료일을 확인하세요. 메뉴가 없으면 결제처에 문의하세요.",
-        ), null, "직접 결제 안내"),
+        ), direct?.url, if (direct == null) "직접 결제 안내" else direct.label ?: "$name $GUIDE_LABEL"),
         googlePlay(name), apple(name),
+        CancelRoute(BillingChannel.PARTNER, carrierSteps(name), null, "제휴 결제 안내").takeIf { carried },
         CancelRoute(BillingChannel.UNKNOWN, listOf(
             "영수증이나 가입 메일에서 실제 청구한 곳을 확인하세요.",
             "스토어 결제는 해당 구독 목록에서, 제휴 상품은 통신사나 제휴사에서 확인하세요.",
-        ), null, "결제처 확인 안내"),
+        ), direct?.help, if (direct == null) "결제처 확인 안내" else "공식 $GUIDE_LABEL"),
     ),
     (listOf(name) + aliases).map { it.uppercase() }.distinct(),
 )
@@ -151,7 +165,7 @@ val subscriptionServices = listOf(
                     "해당 업체에 해지를 요청하고 다른 결합 혜택도 함께 종료되는지 확인하세요.",
                 ),
                 url = YOUTUBE_HELP,
-                linkLabel = "YouTube 해지 안내 보기",
+                linkLabel = "YouTube $GUIDE_LABEL",
             ),
             identifyBiller("통신 요금이나 다른 멤버십에 포함되어 있다면 통신사·제휴사를 고르세요.", YOUTUBE_HELP),
         ),
@@ -216,17 +230,54 @@ val subscriptionServices = listOf(
             ),
         ),
     ),
-    standardService("tving", "티빙", "TVING"),
-    standardService("wavve", "웨이브", "WAVVE", "콘텐츠웨이브"),
-    standardService("watcha", "왓챠", "WATCHA"),
-    standardService("disney", "디즈니+", "디즈니플러스", "디즈니 플러스", "DISNEY+", "DISNEY PLUS", "DISNEYPLUS"),
-    standardService("laftel", "라프텔", "LAFTEL"),
-    standardService("wow", "쿠팡 와우", "쿠팡와우", "쿠팡 와우멤버십", "쿠팡와우멤버십", "쿠팡와우월회비", "쿠팡 와우 월회비", "와우 멤버십", "와우멤버십", "COUPANG WOW"),
+    standardService("tving", "티빙", "TVING", carried = true, direct = Direct(listOf(
+        "티빙 웹이나 앱의 이용권 관리에서 정기결제를 해지하세요. 다음 결제 24시간 전까지 끝내야 해요.",
+        "결제한 기간을 남기고 바로 끝내려면 고객센터의 1:1 문의에서 ‘환불/해지 신청’을 고르세요.",
+    ), "https://www.tving.com/help/early-termination")),
+    standardService("wavve", "웨이브", "WAVVE", "콘텐츠웨이브", carried = true, direct = Direct(listOf(
+        "웨이브 앱의 MY에서 프로필을 누르고 ‘나의 이용권’을 여세요. 컴퓨터는 MY의 이용권 내역에 있어요.",
+        "‘자동결제 해지’를 누르고 끝까지 진행하세요. 결제 당일에는 해지할 수 없어요.",
+    ), "https://wavve.com/customer/notice_view?filterType=all&noticeId=3422&pageNum=1&searchWord=")),
+    standardService("watcha", "왓챠", "WATCHA", direct = Direct(listOf(
+        "왓챠 앱의 맨 왼쪽 기본 프로필에서 ‘구독 정보’를 여세요. 다른 프로필에서는 해지할 수 없어요.",
+        "‘해지하기’를 누르고 안내를 읽은 뒤 ‘해지할게요’를 누르세요.",
+    ), "https://help.watcha.com/hc/ko/articles/31326576396825")),
+    standardService("disney", "디즈니+", "디즈니플러스", "디즈니 플러스", "DISNEY+", "DISNEY PLUS", "DISNEYPLUS", carried = true, direct = Direct(listOf(
+        "디즈니+ 계정으로 로그인하고 ‘멤버십 취소’를 누르세요.",
+        "확인 화면까지 마치고 종료일을 확인하세요. 바로 끝내고 남은 기간을 환불받으려면 고객센터에 문의하세요.",
+    ), "https://help.disneyplus.com/ko/article/disneyplus-ko-kr-cancel", "https://www.disneyplus.com/account/cancel-subscription", "디즈니+ 해지 화면 열기")),
+    standardService("laftel", "라프텔", "LAFTEL", carried = true, direct = Direct(listOf(
+        "라프텔 앱의 MY에서 ‘라프텔 멤버십’을 열고 ‘결제 예정’을 누르세요. 웹은 메뉴의 ‘내 멤버십 관리’에 있어요.",
+        "‘멤버십 해지하기’를 끝까지 누르세요.",
+    ), "https://help.laftel.net/hc/ko/articles/6011133529231")),
+    standardService("wow", "쿠팡 와우", "쿠팡와우", "쿠팡 와우멤버십", "쿠팡와우멤버십", "쿠팡와우월회비", "쿠팡 와우 월회비", "와우 멤버십", "와우멤버십", "COUPANG WOW", direct = Direct(listOf(
+        "쿠팡 앱의 마이쿠팡에서 ‘와우 멤버십’을 여세요.",
+        "‘해지하기’를 누르고 끝까지 진행하세요. 쿠팡플레이 패스가 있으면 패스부터 해지해야 해요.",
+    ), "https://news.coupang.com/archives/64216/")),
     standardService("naverplus", "네이버플러스 멤버십", "네이버플러스멤버십", "네이버 플러스 멤버십", "NAVER PLUS MEMBERSHIP"),
-    standardService("melon", "멜론", "MELON"),
-    standardService("millie", "밀리의 서재", "밀리의서재"),
-    standardService("googleone", "Google One", "GOOGLEONE", "구글 원", "구글원"),
-    standardService("icloud", "iCloud+", "ICLOUD PLUS", "아이클라우드+", "아이클라우드 플러스"),
-    standardService("applemusic", "Apple Music", "애플 뮤직", "애플뮤직", "APPLEMUSIC"),
-    standardService("microsoft365", "Microsoft 365", "MICROSOFT365", "마이크로소프트 365", "MS 365"),
+    standardService("melon", "멜론", "MELON", direct = Direct(listOf(
+        "멜론 앱의 내정보에서 ‘이용권/쿠폰/캐시’를 열고 ‘변경/해지’로 가세요.",
+        "결제 방법에서 ‘해지’를 누르세요. 바로 끝나고 환불 계좌를 묻는 ‘중도해지’와 달라요.",
+    ), "https://faqs2.melon.com/web/faq/content.htm?faqId=QUES20140619000020")),
+    standardService("millie", "밀리의 서재", "밀리의서재", carried = true, direct = Direct(listOf(
+        "밀리의 서재 앱의 관리에서 ‘나의 정기구독’을 여세요.",
+        "‘나의 정기구독 관리’에서 해지하세요. 첫 달 무료 기간에 해지하면 바로 볼 수 없어요.",
+    ), "https://www.millie.co.kr/v3/customer/faq/871?type=category")),
+    standardService("googleone", "Google One", "GOOGLEONE", "구글 원", "구글원", direct = Direct(listOf(
+        "Google One의 메뉴에서 설정을 열고 ‘멤버십 취소’를 누르세요.",
+        "확인 화면에서 ‘멤버십 취소’를 한 번 더 누르세요. 함께 끝나는 구독이 있는지 먼저 확인하세요.",
+    ), "https://support.google.com/googleone/answer/9056360?hl=ko", "https://one.google.com/", "Google One 열기")),
+    standardService("icloud", "iCloud+", "ICLOUD PLUS", "아이클라우드+", "아이클라우드 플러스", direct = Direct(listOf(
+        "iPhone이나 iPad, Mac이 있으면 그 기기의 iCloud 설정에서 해지하세요.",
+        "Apple 기기가 없으면 reportaproblem.apple.com에서 가장 최근의 iCloud+ 청구를 골라 환불을 요청하세요. 처리에 하루나 이틀 걸릴 수 있어요.",
+    ), "https://support.apple.com/en-us/121290")),
+    standardService("applemusic", "Apple Music", "애플 뮤직", "애플뮤직", "APPLEMUSIC", direct = Direct(listOf(
+        "Apple Music 웹에 로그인하고 계정 아이콘에서 설정을 여세요.",
+        "구독의 ‘관리’를 누르고 ‘구독 취소’를 누르세요.",
+    ), "https://support.apple.com/en-us/118399", "https://music.apple.com/", "Apple Music 웹 열기")),
+    standardService("microsoft365", "Microsoft 365", "MICROSOFT365", "마이크로소프트 365", "MS 365", direct = Direct(listOf(
+        "구매할 때 쓴 Microsoft 계정으로 로그인하고 ‘구독 취소’를 고르세요. ‘업그레이드 또는 취소’로 보일 수도 있어요.",
+        "페이지 아래의 ‘구독을 원하지 않음’을 누르고 끝까지 진행하세요. ‘되풀이 청구 켜기’가 보이면 이미 해지된 거예요.",
+    ), "https://support.microsoft.com/ko-kr/accounts-billing/subscriptions/cancel-a-microsoft-365-subscription",
+        "https://account.microsoft.com/services/microsoft365", "Microsoft 365 구독 관리 열기")),
 )

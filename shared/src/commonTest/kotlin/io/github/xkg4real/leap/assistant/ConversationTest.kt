@@ -69,10 +69,10 @@ class ConversationTest {
         // 두 가지를 함께 물으면 앞의 주제가 아니라 말한 두 가지만 더한다.
         val both = engine.respond("넷플릭스랑 클로드 얼마야?", previous).reply
         assertTrue(both.title.contains("22,500원") && both.detail.contains("넷플릭스 · 월 13,500원"), both.title)
-        // 가리키는 말만 있으면 앞의 서비스로 안내한다. 해지는 대신 하지 않는다.
+        // 가리키는 말만 있으면 앞의 서비스를 해지할지 묻는다. 고르기 전에는 아무것도 하지 않는다.
         val stop = engine.respond("그거 해지해 줘", previous).reply
-        assertEquals(AssistantLink.Guide("netflix"), stop.link)
-        assertTrue(stop.detail.contains("대신 해지할 수는 없어요"))
+        assertEquals("netflix", stop.cancel?.serviceId)
+        assertTrue(stop.cards.isEmpty())
     }
 
     @Test fun planAndItsExplanationAreDerivedFromTheCurrentSnapshot() {

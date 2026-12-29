@@ -113,7 +113,7 @@ private struct GoalCard: View {
     var body: some View {
         Panel {
             SplitRow { SectionTitle(goal.title) } trailing: {
-                Button("목표 수정") { router.sheet = .goal(goal.id) }
+                Button("수정") { router.sheet = .goal(goal.id) }
                     .buttonStyle(.textAction)
                     .accessibilityLabel("\(goal.title) 목표 수정")
             }

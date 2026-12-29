@@ -74,13 +74,16 @@ class BrowserScreenTest {
     private var behind = 0
 
     /** 비서를 연결하고, [agree]면 해지 화면을 보내는 데도 동의한다. */
-    private fun connect(company: String = "haiku", https: Https = https(Vendor()), agree: Boolean = true) = runBlocking {
+    private fun connect(company: String = "haiku", https: Https = https(Vendor()), agree: Boolean = true) {
         app.fake = https(Vendor())
-        app.connection.restore()
-        app.connection.connect(spec.models.first { it.id == company }, KEYS.getValue(company))
-        app.connection.asking?.let { assertTrue(app.connection.agree(it.copy(at = 1))) }
-        app.fake = https
-        if (agree) assertTrue(app.browser.agree())
+        // 화면이 열리며 저장한 동의를 읽는 중이다. 다 읽기 전에 연결하면 늦게 온 ‘동의 없음’이 방금 한 동의를 덮는다.
+        until { app.connection.ready }
+        runBlocking {
+            app.connection.connect(spec.models.first { it.id == company }, KEYS.getValue(company))
+            app.connection.asking?.let { assertTrue(app.connection.agree(it.copy(at = 1))) }
+            app.fake = https
+            if (agree) assertTrue(app.browser.agree())
+        }
     }
     private fun show(site: CancelSite = laftel) {
         rule.runOnUiThread { rule.activity.setContent { ConceptTheme(DisplayMode.GLASS) {
@@ -205,16 +208,19 @@ class BrowserScreenTest {
         rule.onNodeWithText("laftel.net").assertExists()
         rule.onNodeWithText("laftel.net").performTouchInput { click() }
         assertEquals("뒤의 화면은 눌리지 않는다", 0, behind)
+        assertFalse(secure())
         rule.onNodeWithText("멤버십 화면을 보고 있어요").assertExists()
         assertEquals("비서가 움직이는 동안 화면 읽기는 페이지를 따라가지 않는다", android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, web().importantForAccessibility)
         rule.onRoot().performTouchInput { down(Offset(centerX, centerY)); up() }
         rule.waitForIdle()
         rule.onNodeWithText("직접 하는 중이에요").assertIsDisplayed()
+        assertTrue("스스로 넘겨받은 동안에도 비밀번호를 적을 수 있다", secure())
         val before = turns
         rule.mainClock.advanceTimeBy(20_000)
         rule.waitForIdle()
         assertTrue("넘겨받은 뒤로 비서는 움직이지 않는다", turns <= before + 1)
         tap("이어서 맡기기")
+        assertFalse(secure())
         rule.onNodeWithText("직접 하는 중이에요").assertDoesNotExist()
         // 뒤로 가기도 먼저 넘겨받는 일이다.
         back()
@@ -242,6 +248,11 @@ class BrowserScreenTest {
         rule.onNodeWithText("로그인해 주세요").assertIsDisplayed()
         rule.onNodeWithText("사이트의 글: “이메일로 로그인”").assertExists()
         assertTrue(secure())
+        // 로그인은 흔히 다른 주소에서 한다. 비슷한 이름의 가짜일 수 있어 어디인지 크게 알린다.
+        rule.onNodeWithText("다른 사이트예요", substring = true).assertDoesNotExist()
+        rule.runOnUiThread { web().run { loadUrl("https://laftel.net.login.example/"); webViewClient.onPageStarted(this, url!!, null) } }
+        rule.waitForIdle()
+        rule.onNodeWithText("‘laftel.net.login.example’", substring = true).assertIsDisplayed()
         tap("이어서 맡기기")
         rule.onNodeWithText("직접 골라 주세요").assertIsDisplayed()
         assertFalse(secure())
@@ -308,6 +319,17 @@ class BrowserScreenTest {
         rule.waitForIdle()
         assertTrue(shadowOf(page).wasDestroyCalled())
         assertEquals(1, ends.size)
+    }
+
+    /** 사이트가 이상한 답을 하게 만들어도 앱이 꺼지지 않는다. */
+    @Test fun aBrokenErrandStopsAndLeavesThePage() {
+        connect()
+        app.errand = { _, page, _, _, _ -> page.look(); BrowseEnd.Stopped("") }
+        AnsweringWebView.answer = { if (it == "(\"state\")") AnsweringWebView.CALM else AnsweringWebView.page(AnsweringWebView.item("ROBOT", "글")) }
+        show()
+        rule.runOnUiThread { web().run { webViewClient.onPageFinished(this, url!!) } }
+        until { rule.onAllNodesWithText("여기부터는 직접 해 주세요").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(ends.isEmpty() && !shadowOf(web()).wasDestroyCalled())
     }
 
     @Test fun changingTheConnectionStopsTheErrand() {

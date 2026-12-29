@@ -28,6 +28,7 @@ class SiteListTest {
         val list = SiteList(listOfSites("moon.co.kr", "both.com", "deep.example.com", *many), listOfSites("both.com", "bad.example.com", "stop.kr"))
         for (host in listOf("moon.co.kr", "www.moon.co.kr", "a.b.MOON.co.kr.", "deep.example.com", "x.deep.example.com", "site0.com", "site299.com") + many) assertEquals(host, SiteRule.ALLOWED, list.rule(host))
         for (host in listOf("both.com", "my.both.com", "bad.example.com", "stop.kr", "www.stop.kr")) assertEquals(host, SiteRule.BANNED, list.rule(host))
+        for (host in listOf("evil.com/.laftel.net", "evil.com#.laftel.net", "evil.com\\.laftel.net", "a@b.moon.co.kr", "evil.com:x.moon.co.kr")) assertEquals("$host 주소가 섞인 것은 이름이 아니다", SiteRule.UNKNOWN, list.rule(host))
         for (host in listOf("example.com", "notmoon.co.kr", "moon.co.kr.evil.com", "co.kr", "kr", "", "localhost", "site300.com", "잘못된 주소")) assertEquals(host, SiteRule.UNKNOWN, list.rule(host))
     }
 

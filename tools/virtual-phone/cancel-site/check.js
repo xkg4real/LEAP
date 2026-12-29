@@ -24,10 +24,37 @@ const pieces = [
   ['<div style="background:oklch(.7 .1 200)"><p style="color:oklch(.7 .1 200)">같은 색</p><p style="color:#000">다른 색</p></div>', 'TEXT 다른 색'],
   ['<p style="display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;width:120px">처음 줄은 보이고 다음 줄은 안 보여요</p>', 'TEXT 처음 줄은 보이고'],
   ['<ul style="cursor:pointer;list-style:none;padding:0"><li>첫째</li><li>둘째</li></ul>', 'BUTTON 첫째|BUTTON 둘째'],
-  ['<div style="pointer-events:none"><button disabled>꺼진 단추</button><p>손이 닿지 않는 글</p></div>', 'BUTTON 꺼진 단추|TEXT 손이 닿지 않는 글'],
+  ['<div style="pointer-events:none"><button disabled>꺼진 단추</button><p>손이 닿지 않는 글</p></div>', 'BUTTON 꺼진 단추 (꺼짐)|TEXT 손이 닿지 않는 글'],
   ['<div inert><button>막힌 단추</button></div><p style="clip-path:inset(100%)">잘라 낸 글</p><div style="transform:rotateY(90deg)">옆으로 돌린 글</div>', ''],
   ['<div style="position:relative;z-index:0;height:40px"><p style="position:absolute;z-index:-1;margin:0">뒤에 깔린 글</p><div style="background:#eee;height:40px"></div></div>', ''],
   ['<style>body{cursor:pointer}</style><p>그냥 글</p><label style="cursor:pointer">이름 <input value="적은 값"></label>', 'TEXT 그냥 글|TEXT 이름|FIELD 이름'],
+  // 손은 지나가지만 눈은 가리는 덮개. 브라우저에 맨 위가 무엇인지 물으면 나오지 않는다.
+  ['<div style="position:relative"><p style="margin:0">덮인 글</p><div style="position:absolute;inset:0;background:#fff;pointer-events:none"></div></div>', ''],
+  ['<div style="position:relative;width:200px"><button style="width:200px">구매하기</button><div style="position:absolute;inset:0;background:#36f;color:#fff;pointer-events:none">해지하기</div></div>', 'TEXT 해지하기'],
+  ['<div style="position:relative;height:60px"><iframe srcdoc="<p>틀 안의 글</p>" style="border:0;height:60px"></iframe><div style="position:absolute;inset:0;background:#fff;pointer-events:none"></div></div>', ''],
+  ['<p style="position:relative">자기 상자에 덮인 글<span style="position:absolute;inset:0;background:#fff"></span></p>', ''],
+  ['<div style="background:#fff"><p style="position:relative;z-index:-1;pointer-events:none">바탕 뒤로 보낸 글</p></div>', ''],
+  ['<p style="position:relative;width:300px">앞뒤만 보이고 가운데는 덮인 아주 긴 글<span style="position:absolute;left:90px;width:130px;top:0;bottom:0;background:#fff"></span></p>', 'TEXT 앞뒤만 긴 글'],
+  // 사람은 보는데 투명한 링크에 덮여 빠지던 글. 위약금이 승인 창에서 사라진다.
+  ['<div style="position:relative"><p>해지하면 위약금 9만원</p><a href="#x" style="position:absolute;inset:0" aria-label="자세히"></a></div>', 'TEXT 해지하면 위약금 9만원|LINK 자세히'],
+  ['<div style="opacity:.3"><div style="opacity:.3"><p>겹쳐서 투명해진 글</p></div></div><p style="color:rgba(0,0,0,.1)">비치는 글</p><p style="color:#eee">바탕과 비슷한 글</p><p style="color:#fff;background:rgba(255,255,255,.5)">반투명 바탕 위 흰 글</p><p style="color:#bbb">흐려도 읽히는 글</p>', 'TEXT 흐려도 읽히는 글'],
+  // 첫 줄만 어두운 띠 위에 두면 나머지 흰 글은 흰 바탕에 묻힌다.
+  ['<div style="position:relative;z-index:0;width:120px;color:#fff;line-height:24px"><div style="position:absolute;z-index:-1;inset:0 0 auto;height:24px;background:#123"></div>보이는 첫째 줄이에요 묻힌 둘째 줄이에요</div>', 'TEXT 보이는 첫째'],
+  ['<button style="position:relative;z-index:0;color:#fff;background:none"><i style="position:absolute;inset:0;z-index:-1;background:#123"></i>뒤에 바탕을 깐 단추</button>', 'BUTTON 뒤에 바탕을 깐 단추'],
+  ['<p style="position:relative">뒤로 보낸 척한 덮개 아래의 글<i style="z-index:-1"><b style="position:absolute;inset:0;background:#fff"></b></i></p>', ''],
+  ['<p style="filter:blur(12px)">뭉갠 글</p><p style="transform:scale(.2);transform-origin:0 0">점처럼 줄인 글</p>', ''],
+  // 적은 값은 누를 수 있는 상자 안에 있어도 읽지 않는다.
+  ['<div onclick="1">의견 <div contenteditable>적은 값</div></div>', 'BUTTON 의견|FIELD '],
+  ['<div role="button">의견 <span role="textbox" contenteditable>적은 값</span></div>', 'BUTTON 의견|FIELD '],
+  ['<a href="#x">의견 <span contenteditable>적은 값</span></a><label><input type="checkbox">동의 <span contenteditable>적은 값</span></label>', 'LINK 의견|CHECK 동의'],
+  // 글 대신 모양으로 그린 말도 단추의 이름이다.
+  ['<style>.b::after{content:" 말고 구매하기"}</style><button class="b">해지하기</button>', 'BUTTON 해지하기 말고 구매하기'],
+  ['<style>.t::after{content:"구매하기";opacity:0}</style><button class="t">해지하기</button>', 'BUTTON 해지하기'],
+  // 자모로 풀어 쓰거나 다른 글꼴의 글자를 쓰면 막는 말을 찾지 못한다.
+  [`<button>${'구매하기'.normalize('NFD')}</button><button>\u{1D401}\u{1D42E}\u{1D432}</button>`, 'BUTTON 구매하기|BUTTON Buy'],
+  // 긴 글은 자르지 않고 나눈다. 끝까지 읽지 못한 단추는 누르지 않는다.
+  [`<p>${'안내해요. '.repeat(60)}위약금 9만원</p>`, `TEXT ${'안내해요. '.repeat(50).trim()}|TEXT ${'안내해요. '.repeat(10)}위약금 9만원`],
+  [`<button>${'가나 '.repeat(110)}구매하기</button>`, `BUTTON ${'가나 '.repeat(100)} (꺼짐)`],
 ]
 
 /** 앱의 WebViewDriver와 같은 차례로 본다. [apart]면 페이지와 분리된 공간에서 돌린다. */
@@ -199,9 +226,28 @@ async function check(browser, base, apart) {
 
   for (const [html, expected] of pieces) {
     await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width"><body>${html}`)
+    const state = () => page.evaluate(() => Array.from(document.querySelectorAll('*'), el => [el.localName, el.hasAttribute('style'), el.style.cssText, getComputedStyle(el).pointerEvents]))
+    const before = await state()
     await driver.look()
-    assert.equal(driver.items.map(item => `${item.role} ${item.text}`).join('|'), expected, html)
+    assert.deepEqual(await state(), before, '본 뒤에 페이지를 그대로 되돌린다')
+    assert.equal(driver.items.map(item => `${item.role} ${item.text}${item.enabled ? '' : ' (꺼짐)'}`).join('|'), expected, html)
   }
+
+  // 본 뒤로 단추의 이름이 바뀌었으면 누르지 않는다. 글은 그대로 두고 보이는 쪽만 바꿔도, 손이 닿는 순간에 바꿔도 같다.
+  const swap = async script => {
+    await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width"><body><style>.x .a, .b { display: none } .x .b { display: inline }</style>
+      <button id="go"><span class="a">해지하기</span><span class="b">구매하기</span></button><script>go.onclick = () => { document.title = '눌림' };${script}</script>`)
+    await driver.look()
+    return driver.ref('해지하기')
+  }
+  const shown = await swap('')
+  await page.evaluate(() => { document.querySelector('#go').className = 'x' })
+  assert.equal(await driver.press(shown), null)
+  for (const change of ["go.className = 'x'", "go.textContent = '구매하기'"]) {
+    assert.equal(await driver.press(await swap(`go.onpointerdown = () => { ${change} }`)), 'other', change)
+    assert.notEqual(await page.title(), '눌림')
+  }
+  assert.equal(await driver.press(await swap('')), 'click')
   await context.close()
 }
 

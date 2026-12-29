@@ -50,6 +50,9 @@ internal class BrowserSession(val offer: CancelOffer, val site: CancelSite, val 
         } catch (_: CancellationException) {
             currentCoroutineContext().ensureActive()
             BrowseEnd.Stopped(CHANGED)
+        } catch (_: Exception) {
+            // 사이트가 이상한 답을 하게 만들어도 앱이 꺼지지 않는다.
+            BrowseEnd.Stopped("비서가 이 화면을 읽지 못해 멈췄어요.")
         }
         desk.over(end)
     }

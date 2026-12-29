@@ -29,7 +29,6 @@ import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.webkit.WebViewDatabase
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import androidx.core.net.toUri
@@ -74,8 +73,9 @@ internal class WebViewDriver(
     val host = MutableStateFlow(site.start.toUri().host.orEmpty())
     val loading = MutableStateFlow(true)
 
-    /** 페이지의 코드와 분리된 공간. 기기의 웹 엔진이 지원할 때만 있다. */
+    /** 페이지의 코드와 분리된 공간. 기기의 웹 엔진이 지원하면 페이지가 열릴 때마다 온다. */
     private var apart: JavaScriptReplyProxy? = null
+    private var parted = false
     private var version = 0
     private var looks = 0
     private var last = ""
@@ -115,6 +115,7 @@ internal class WebViewDriver(
         web.webChromeClient = Asks()
         web.setDownloadListener { _, _, _, _, _ -> desk.notice.value = "파일은 내려받지 않아요." }
         if (isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD)) {
+            parted = true
             val world = WebViewCompat.getExecutionWorld(web, "leap")
             val rules = setOf("https://${site.domain}", "https://*.${site.domain}")
             WebViewCompat.addWebMessageListener(web, "leap", rules, world) { _, _, _, isMain, proxy -> if (isMain) apart = proxy }
@@ -134,8 +135,10 @@ internal class WebViewDriver(
             settle()
             url = address()
             copy = if (within()) run("look", ++looks) as? JSONObject else null
-            // 그사이 사용자가 넘겨받았거나 페이지가 넘어갔으면 다시 본다.
-            if (desk.untilMine() || (copy == null && within() && ++tries < 3)) continue
+            // 보는 사이에 다른 페이지로 넘어갔으면 어느 쪽의 글인지 알 수 없다.
+            val slipped = address() != url
+            if (slipped) copy = null
+            if (desk.untilMine() || ((slipped || copy == null && within()) && ++tries < 3)) continue
             break
         }
         // 확인한 사이트 밖의 화면은 글을 넘기지 않는다.
@@ -159,7 +162,7 @@ internal class WebViewDriver(
         if (spot.optBoolean("done")) return@onMain true
         // 기다리는 사이에 사용자가 화면을 넘겨받았을 수 있다.
         if (desk.turn.value != Turn.Agent) return@onMain false.also { run("disarm") }
-        tap((spot.getDouble("x") * web.width).toFloat(), (spot.getDouble("y") * web.width).toFloat())
+        if (!tap((spot.getDouble("x") * web.width).toFloat(), (spot.getDouble("y") * web.width).toFloat())) return@onMain false.also { run("disarm") }
         var hit = "none"
         for (i in 1..8) {
             delay(100)
@@ -229,18 +232,19 @@ internal class WebViewDriver(
     }
 
     /** 페이지에서 [script]의 일 하나를 시킨다. 페이지가 넘어갔거나 답할 수 없으면 null이다. */
-    @SuppressLint("RequiresFeature") // [apart]는 그 기능이 있을 때만 생긴다.
+    @SuppressLint("RequiresFeature") // [apart]는 [parted]일 때만 생긴다.
     private suspend fun run(vararg call: Any): Any? {
         if (closed) return null
         val code = script + call.joinToString(",", "(", ")") { if (it is String) JSONObject.quote(it) else it.toString() }
         val answer = withTimeoutOrNull(REPLY) {
             suspendCancellableCoroutine<String?> { waiting ->
                 val space = apart
-                if (space == null) web.evaluateJavascript(code) { if (waiting.isActive) waiting.resume(it) }
+                // 분리된 공간을 쓸 수 있는데 아직 없거나 오류가 났다고 페이지와 같은 공간에서 돌리면, 페이지가 일부러 그렇게 만들어 답을 지어낼 수 있다.
+                if (space == null) if (parted) waiting.resume(null) else web.evaluateJavascript(code) { if (waiting.isActive) waiting.resume(it) }
                 else space.executeJavaScript(code, object : WebViewOutcomeReceiver<String, JavaScriptExecutionException> {
                     override fun onResult(result: String) { if (waiting.isActive) waiting.resume(result) }
                     override fun onError(error: JavaScriptExecutionException) {
-                        if (apart == space) apart = null
+                        if (error.errorType == JavaScriptExecutionException.ERROR_FRAME_DESTROYED && apart == space) apart = null
                         if (waiting.isActive) waiting.resume(null)
                     }
                 })
@@ -249,8 +253,8 @@ internal class WebViewDriver(
         return JSONTokener(answer).nextValue().takeIf { it != JSONObject.NULL }
     }
 
-    /** 앱이 자기 화면에 보내는 터치. [Frame]을 거치지 않으므로 사용자의 손과 섞이지 않는다. */
-    private suspend fun tap(x: Float, y: Float) {
+    /** 앱이 자기 화면에 보내는 터치. [Frame]을 거치지 않으므로 사용자의 손과 섞이지 않는다. 그사이 사용자가 넘겨받으면 떼지 않고 거두며 false다. */
+    private suspend fun tap(x: Float, y: Float): Boolean {
         val down = now()
         val finger = arrayOf(MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_FINGER })
         val spot = arrayOf(MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 1f; size = 1f })
@@ -263,10 +267,11 @@ internal class WebViewDriver(
         var end = MotionEvent.ACTION_CANCEL
         try {
             delay(60)
-            end = MotionEvent.ACTION_UP
+            if (desk.turn.value == Turn.Agent) end = MotionEvent.ACTION_UP
         } finally {
             touch(end)
         }
+        return end == MotionEvent.ACTION_UP
     }
 
     // ---- 사용자가 쓰는 길
@@ -303,18 +308,17 @@ internal class WebViewDriver(
         if (closed) return
         closed = true
         web.stopLoading()
+        web.clearCache(true)
+        web.clearHistory()
+        web.clearFormData()
+        (frame.parent as? ViewGroup)?.removeView(frame)
+        frame.removeAllViews()
+        // 페이지의 코드가 멈춘 뒤에 지운다. 먼저 지우면 그사이 로그인한 흔적을 다시 적을 수 있다.
+        web.destroy()
         cookies.removeAllCookies(null)
         cookies.flush()
         storage.deleteAllData()
         if (isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) WebStorageCompat.deleteBrowsingData(storage) {}
-        web.clearCache(true)
-        web.clearHistory()
-        web.clearFormData()
-        web.clearSslPreferences()
-        WebViewDatabase.getInstance(around).clearHttpAuthUsernamePassword()
-        (frame.parent as? ViewGroup)?.removeView(frame)
-        frame.removeAllViews()
-        web.destroy()
     }
 
     // ---- 막는 것
@@ -323,7 +327,10 @@ internal class WebViewDriver(
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
             when (url.scheme?.lowercase()) {
-                "https" -> return false
+                "https" -> {
+                    if (!request.isForMainFrame || url.host != "accounts.google.com") return false
+                    desk.notice.value = "구글 로그인은 앱 안의 브라우저에서 할 수 없어요. 다른 방법으로 로그인하거나, 닫고 해지 화면을 열어 주세요."
+                }
                 "about", "blob", "data" -> return request.isForMainFrame
                 "http" -> desk.notice.value = "암호화하지 않은 주소라 열지 않았어요."
                 "intent", "market" -> askOut(url)
@@ -333,12 +340,14 @@ internal class WebViewDriver(
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            host.value = url.toUri().host.orEmpty()
+            showHost()
             loading.value = true
         }
         override fun onPageFinished(view: WebView, url: String) { loading.value = false }
         /** 페이지를 새로 받지 않고 주소만 바꾸는 사이트가 많다. */
-        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) { host.value = url.toUri().host.orEmpty() }
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = showHost()
+        /** 알려 주는 주소는 아직 열리지 않은 것일 수 있다. 화면에 있는 페이지의 주소를 적는다. */
+        private fun showHost() { host.value = web.url?.toUri()?.host.orEmpty() }
         override fun onLoadResource(view: WebView, url: String) { asked = now() }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError?) {
@@ -399,12 +408,13 @@ internal class WebViewDriver(
     private fun askOut(url: Uri) {
         val wanted = if (url.scheme.equals("market", true)) Intent(Intent.ACTION_VIEW, url) else runCatching { Intent.parseUri(url.toString(), Intent.URI_INTENT_SCHEME) }.getOrNull()
         val link = wanted?.data
-        if (link == null || link.scheme?.lowercase() in setOf(null, "file", "content", "javascript", "data")) {
+        // 이름의 자리에 사이트가 지은 말이 나오지 않게 앱 이름의 모양이 아니면 열지 않는다.
+        val name = if (link?.scheme == "market") "앱 스토어" else (wanted?.`package` ?: link?.scheme)?.takeIf(Regex("[A-Za-z][A-Za-z0-9_.+-]*")::matches)
+        if (wanted == null || name == null || link?.scheme?.lowercase() in setOf(null, "file", "content", "javascript", "data")) {
             desk.notice.value = "다른 앱을 여는 링크라 열지 않았어요."
             return
         }
         val out = Intent(Intent.ACTION_VIEW, link).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(wanted.`package`)
-        val name = if (link.scheme == "market") "앱 스토어" else wanted.`package` ?: link.scheme
         desk.raise(Question("다른 앱을 열까요?", "이 사이트가 ‘$name’ 앱을 열려고 해요. 그 앱에서 하는 일은 LEAP이 볼 수 없어요.", "열기", "열지 않기") { yes ->
             if (yes && runCatching { around.baseContext.startActivity(out) }.isFailure) desk.notice.value = "그 앱을 열지 못했어요. 설치돼 있는지 확인해 주세요."
         })

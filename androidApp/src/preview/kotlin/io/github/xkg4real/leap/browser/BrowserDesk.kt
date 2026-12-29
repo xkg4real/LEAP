@@ -103,8 +103,9 @@ internal class BrowserDesk : CancelDesk {
     }
 
     companion object {
-        val TAKEN = Turn.User("직접 하는 중이에요", "비서는 멈췄어요. 이어서 맡기면 지금 화면부터 다시 봐요.")
-        val AWAY = Turn.User("앱을 내린 사이 멈췄어요", "비서에게 이어서 맡길까요?")
+        // 이때도 사용자가 로그인할 수 있다.
+        val TAKEN = Turn.User("직접 하는 중이에요", "비서는 멈췄어요. 이어서 맡기면 지금 화면부터 다시 봐요.", secret = true)
+        val AWAY = Turn.User("앱을 내린 사이 멈췄어요", "비서에게 이어서 맡길까요?", secret = true)
         val OFFLINE = Turn.User("화면을 열지 못했어요", "인터넷 연결을 확인해 주세요. 이어서 맡기면 화면을 다시 열어요.")
     }
 }

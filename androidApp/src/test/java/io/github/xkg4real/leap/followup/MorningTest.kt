@@ -222,6 +222,24 @@ class MorningTest {
         assertEquals("LEAP이 살펴본 할 일이 1가지 있어요", title())
     }
 
+    /** 감지 파일을 잠시 읽지 못했다고 전에 알린 것을 잊지 않는다. */
+    @Test fun whatWasToldIsRememberedWhileTheDetectionFileCannotBeRead() {
+        Reminders.setMorning(context, true)
+        val noon = day.minusDays(1).at(12)
+        DetectionStore.update(context) { it.copy(payments = listOf(0L, 3_600_000L).map { later -> Payment("p$later", "netflix", 17_000, day.minusDays(1).toEpochDay(), noon + later) }) }
+        FollowUpStore.write(context, Ledger(emptyList(), emptyList()))
+        ring(day.at(9))
+        assertEquals("LEAP이 살펴본 할 일이 1가지 있어요", title())
+        manager.cancelAll()
+        val file = File(context.noBackupFilesDir, "detection.v1")
+        val kept = file.readBytes()
+        file.writeBytes(ByteArray(64))
+        ring(day.plusDays(1).at(9))
+        file.writeBytes(kept)
+        ring(day.plusDays(2).at(9))
+        assertTrue(notices.isEmpty())
+    }
+
     @Test fun anIdeaPutOffToALaterDayIsCountedOnThatDay() {
         val idea = ledger.ideas(day.toEpochDay()).single()
         fun chores(due: LocalDate, today: LocalDate) = liveState(ledger.copy(tasks = listOf(task.copy(dueDay = due.toEpochDay(), ideaKey = idea.key))), today.toEpochDay())

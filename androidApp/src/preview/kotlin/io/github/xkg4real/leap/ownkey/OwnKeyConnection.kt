@@ -139,6 +139,8 @@ internal class OwnKeyConnection(
         // 못 읽은 동의는 없는 동의다.
         agreed = onDisk { consent.read() }.getOrNull()?.takeIf { it.company == (model?.company ?: it.company) }
         renew()
+        // 동의가 없어졌으면 그 동의로 살펴본 글도 두지 않는다.
+        if (agreed?.daily != true) onDisk(review::clear)
         ready = true
     }
 

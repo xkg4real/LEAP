@@ -179,8 +179,9 @@ object Reminders {
         val late = now >= here.morning(zone)
         if (!seen && (!late || prefs.getLong(LOOKED, Long.MIN_VALUE) == today || !morningAllowed(context))) return
         // 감지 내역을 믿을 수 없으면 화면처럼 직접 적은 기록만 본다.
-        val journal = runCatching { DetectionStore.read(context).retained(today) }.getOrNull()
-            ?.takeUnless { DetectionStore.pauseRequested || DetectionStore.missingPermit(context, it) } ?: DetectionState()
+        val read = runCatching { DetectionStore.read(context).retained(today) }.getOrNull()
+            ?.takeUnless { DetectionStore.pauseRequested || DetectionStore.missingPermit(context, it) }
+        val journal = read ?: DetectionState()
         // 일정 알림이 막혀 있으면 거기서 알릴 것도 여기서 센다.
         val state = liveState(ledger, today).copy(reminders = enabled(context) && allowed(context))
         val all = state.chores(journal, includePaused = true).map(::deliveryKey).toSet()
@@ -189,8 +190,10 @@ object Reminders {
         val waits = !seen && prefs.getLong(POSTED, Long.MIN_VALUE) == today
         if (seen) notifications.cancel(MORNING_ID)
         else if (fresh > 0 && !waits) postMorning(context, notifications, fresh, here.left(now, zone))
+        // 내역을 읽지 못한 동안에는 거기서 찾은 할 일이 사라졌는지 알 수 없다. 잊으면 다시 읽었을 때 또 알린다.
+        val kept = if (read == null) known else known.intersect(all)
         prefs.edit {
-            putStringSet(KNOWN, if (waits) known.intersect(all) else all)
+            putStringSet(KNOWN, if (waits) kept else kept + all)
             if (late) putLong(LOOKED, today)
         }
     }

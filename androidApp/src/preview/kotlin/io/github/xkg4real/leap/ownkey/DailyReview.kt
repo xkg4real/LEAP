@@ -114,12 +114,13 @@ internal class OwnKeyReview(private val kept: KeptReview, private val scope: Cor
         val today = book.today.toEpochDay()
         latest = book.ledger.written()
         opening.withLock { if (day != today) turnTo(today) }
+        if (reason == GONE && secretary() != null) reason = null
         look?.let { if (it.found.cards.isNotEmpty() && asked != latest) look = it.copy(found = it.found.copy(cards = emptyList())) }
         if (used != today) ask(book) else job?.join()
     }
 
     override suspend fun again(book: AgentBook) {
-        if (secretary() == null) reason = "연결이 끊겼어요. 내 정보의 ‘실제 AI 연결’에서 키를 다시 넣어 주세요."
+        if (secretary() == null) reason = GONE
         else ask(book)
     }
 
@@ -172,7 +173,10 @@ internal class OwnKeyReview(private val kept: KeptReview, private val scope: Cor
 
     private suspend fun onDisk(work: () -> Unit) = withContext(Dispatchers.IO) { runCatching(work).isSuccess }
 
-    private companion object { const val LOST = "오늘 살펴본 결과가 남아 있지 않아요." }
+    private companion object {
+        const val LOST = "오늘 한 번 보냈지만 결과가 남아 있지 않아요."
+        const val GONE = "연결이 끊겼어요. 내 정보의 ‘실제 AI 연결’에서 키를 다시 넣어 주세요."
+    }
 }
 
 /** 사용자가 적은 기록. 화면에 관한 값과 숨긴 제안은 바뀌어도 카드를 저장할 수 있다. */

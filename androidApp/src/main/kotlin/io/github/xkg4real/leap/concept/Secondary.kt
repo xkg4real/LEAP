@@ -454,7 +454,7 @@ private fun Preferences(c: Concept) {
     }
     Gap(12)
     Note(if (c.state.demo) "체험 앱 안에서만 바뀌는 설정이에요. 휴대폰 알림은 보내지 않아요."
-        else "알림은 오전 9시 무렵에 와요. 이미 확인일이 된 해지 기록과 오늘의 정기지출은 알림을 켜면 바로 알려드릴 수 있어요.")
+        else "알림은 오전 9시 무렵에 와요. 이미 확인일이 된 해지 기록과 오늘의 정기지출은 결제일 알림을 켜면 바로 알려드릴 수 있어요.")
 }
 
 private val sourceDescriptions = listOf(
@@ -519,7 +519,7 @@ private fun Privacy(c: Concept) {
         Section("비서가 찾아본 기록을 ${secretary.company}에 보내요")
         Gap(8)
         Note("비서에게 물으면 질문과 비서와 나눈 앞의 말, 비서가 찾아본 기록의 이름과 금액, 날짜를 바로 보내요. ${secretary.share.fromNotices}" +
-            if (own.daily == null) "" else " ‘매일 먼저 살펴보기’를 켜 두어서 하루 한 번은 묻지 않아도 보내요. 살펴본 글은 그날만 암호화해 두고 다음 날 지워요.")
+            if (own.daily == null) "" else " ‘매일 먼저 살펴보기’를 켜 두어서 하루 한 번은 묻지 않아도 보내요. 살펴본 글은 그날만 암호화해 두고 다음 날 앱을 열면 지워요.")
         Gap(8)
         Note("알림 원문과 계좌번호, 카드번호, 비밀번호는 보내지 않아요. 키는 보관을 켰을 때만 이 휴대폰에 암호화해 저장해요. 비서 동의는 내 정보의 ‘실제 AI 연결’에서 언제든 거둘 수 있어요.")
     } else if (own != null) {

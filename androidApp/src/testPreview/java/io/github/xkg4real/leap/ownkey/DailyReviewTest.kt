@@ -310,6 +310,33 @@ class DailyReviewTest {
         }
     }
 
+    /** 앱을 고치며 동의 글이 바뀌면 전의 동의는 없는 것이 된다. 그 동의로 살펴본 글도 남기지 않는다. */
+    @Test fun aConsentThatNoLongerCountsLeavesNoWordsBehind() = runBlocking {
+        val connection = connected(Scripted(report()), KeptReview(context))
+        val secretary = connection.secretary()
+        review { secretary }.open(book())
+        assertTrue(file.exists())
+        KeptConsent(context).write(connection.agreed!!.copy(text = "전에 보여 준 글"))
+        val later = connection(Vendor())
+        later.restore()
+        assertNull(later.agreed)
+        assertFalse(file.exists())
+    }
+
+    /** 끊긴 동안 누른 ‘다시 살펴보기’의 답이 다시 연결한 뒤까지 남지 않는다. */
+    @Test fun reconnectingTakesBackTheWordsAboutALostConnection() = runBlocking {
+        val secretary = Fake(AgentOutcome.Failed("닿지 않았어요"))
+        var on = true
+        val review = review { secretary.takeIf { on } }
+        review.open(book())
+        on = false
+        review.again(book())
+        assertTrue("연결이 끊겼어요" in review.problem!!)
+        on = true
+        review.open(book())
+        assertFalse("연결이 끊겼어요" in review.problem!!)
+    }
+
     @Test fun oneEntryIsLeftInTheSentLogForTheDay() = runBlocking {
         val kept = KeptReview(context)
         val connection = connected(Scripted(report()), kept)

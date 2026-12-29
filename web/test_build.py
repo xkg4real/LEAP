@@ -1,3 +1,4 @@
+import json
 import re
 import unittest
 from html.parser import HTMLParser
@@ -8,6 +9,7 @@ POLICY = build.POLICY.read_text(encoding="utf-8")
 READY = re.sub("【[^】]*】", "값", re.sub("(?m)^> .*$", "", POLICY)) + "\n가나다 주식회사\n"
 OPERATOR = {
     "company": "가나다 주식회사", "ceo": "김 <값>", "email": "help@example.com", "domain": "example.com",
+    "assistant": "1.0.0",
 }
 BLANK = {key: f"【{key}】" for key in OPERATOR}
 MADE = {file.name for file in build.SITE_DIR.iterdir() if file.suffix in build.ASSETS} | {f"{name}.html" for name in build.PAGES}
@@ -74,7 +76,8 @@ class Site(unittest.TestCase):
     def test_pages_use_only_files_that_go_with_them(self):
         for name, page in build.render(READY, OPERATOR).items():
             self.assertEqual([], [file for file in read(page).files if file not in MADE], name)
-            self.assertNotRegex(page, r"@import|url\(", name)
+            # url(#…)은 같은 쪽에 그린 그림의 색이다.
+            self.assertNotRegex(page, r"@import|url\((?!#)", name)
         style = (build.SITE_DIR / "site.css").read_text(encoding="utf-8")
         self.assertNotIn("@import", style)
         self.assertEqual([], [file for file in re.findall(r"url\(([^)]+)\)", style) if file not in MADE])
@@ -101,26 +104,11 @@ class Site(unittest.TestCase):
         page = "".join("".join(read(page).text) for page in build.render(POLICY, BLANK, draft=True).values())
         self.assertEqual("", "".join(sorted({letter for letter in page if "가" <= letter <= "힣" and len(letter.encode("euc-kr", "replace")) != 2})))
 
-    def test_the_next_site_is_only_a_draft(self):
-        policy = build.NEXT_POLICY.read_text(encoding="utf-8")
-        pages = {name: read(page) for name, page in build.render(policy, OPERATOR, next=True).items()}
-        made = MADE | {file.name for file in build.NEXT_DIR.iterdir() if file.suffix in build.ASSETS}
-        letters = set()
-        for name, page in pages.items():
-            self.assertIn("검토용 초안입니다", "".join(page.text), name)
-            self.assertEqual([], [file for file in page.files if file not in made], name)
-            self.assertEqual((1, len(page.ids)), (page.headings, len(set(page.ids))), name)
-            for link in page.links:
-                file, _, part = link.partition("#")
-                if not link.startswith(("https://", "mailto:")):
-                    self.assertTrue(not part or part in pages[file or name].ids, link)
-            letters |= set("".join(page.text))
-        self.assertIn("금융 비서 AI", "".join(pages["index.html"].text))
-        self.assertEqual("", "".join(sorted(letter for letter in letters if "가" <= letter <= "힣" and len(letter.encode("euc-kr", "replace")) != 2)))
-        # 앱에 없는 기능을 지금 사이트에 쓰지 않는다.
-        for name, page in build.render(READY, OPERATOR).items():
-            self.assertNotIn("next.", page, name)
-            self.assertNotIn("금융 비서", page, name)
+    def test_the_assistant_must_be_in_the_store_app_first(self):
+        operator = json.loads(build.OPERATOR.read_text(encoding="utf-8"))
+        self.assertEqual(OPERATOR.keys(), operator.keys())
+        self.assertIn("금융 비서 AI", "".join(read(build.render(READY, OPERATOR)["index.html"]).text))
+        self.assertIn("assistant", "".join(build.problems(READY, OPERATOR | {"assistant": "【버전】"})))
 
     def test_text_is_never_read_as_markup(self):
         self.assertIn("김 &lt;값&gt;", build.render(READY, OPERATOR)["index.html"])

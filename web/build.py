@@ -1,10 +1,9 @@
 """LEAP 웹사이트를 만든다. 표준 라이브러리만 쓴다.
 
-소개와 지원은 site/의 글로, 처리방침은 docs/privacy-policy.md로 만든다. 운영자 정보는 site.json 한 곳에 적는다.
+소개와 지원은 site/의 글로, 처리방침은 docs/privacy-policy-1.0.md로 만든다. 운영자 정보는 site.json 한 곳에 적는다.
 
     python web/build.py            공개용. 빈칸 【 】이나 초안 표시가 남아 있으면 실패한다.
     python web/build.py --draft    검토용. 초안 표시를 붙이고 검색에 나오지 않게 한다.
-    python web/build.py --next     금융 비서 AI를 넣은 다음 사이트의 검토용. next/의 글을 쓰며 공개용으로는 만들 수 없다.
 
 앱도 같은 문서를 읽으므로(Policy.kt) 여기서 쓰는 표기도 그 범위만 다룬다.
 """
@@ -17,23 +16,18 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-POLICY = ROOT.parent / "docs" / "privacy-policy.md"
-NEXT_POLICY = ROOT.parent / "docs" / "privacy-policy-1.0.md"
+POLICY = ROOT.parent / "docs" / "privacy-policy-1.0.md"
 SITE_DIR = ROOT / "site"
-NEXT_DIR = ROOT / "next"
 OPERATOR = ROOT / "site.json"
 OUT = ROOT / "public"
 ASSETS = (".css", ".js", ".webp", ".mp4", ".woff2")
 
 # 파일 이름: (메뉴 이름, body의 class, 제목, 검색 결과에 나오는 설명)
 PAGES = {
-    "index": ("소개", "home", "LEAP: 매달 나가는 돈, 한눈에", "구독료, 고정비, 월급과 저축 일정을 휴대폰 안에서만 정리하는 통합 금융 앱 LEAP을 소개합니다."),
+    "index": ("소개", "home", "LEAP: 돈 관리 하나만 깊게", "나갈 돈, 새는 돈, 남는 돈, 모으는 돈을 한 장부에서 챙기는 금융 비서 AI LEAP을 소개합니다."),
     "support": ("지원", "support", "LEAP 지원", "LEAP의 결제 알림, 백업, 기록 삭제에 관한 답과 문의처입니다."),
     "privacy": ("처리방침", "policy", "LEAP 개인정보 처리방침", "LEAP 앱이 이용자의 정보를 다루는 방법입니다."),
 }
-
-# 금융 비서 AI가 스토어 앱에 들어간 뒤에 쓸 제목과 설명.
-NEXT = {"index": ("LEAP: 돈 관리 하나만 깊게", "나갈 돈, 새는 돈, 남는 돈, 모으는 돈을 한 장부에서 챙기는 금융 비서 AI LEAP을 소개합니다.")}
 
 LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 # 문의 이메일과 기관 주소는 눌러서 열 수 있어야 한다.
@@ -158,7 +152,7 @@ def policy(markdown):
 
 
 def problems(markdown, operator):
-    """공개하면 안 되는 까닭."""
+    """공개하면 안 되는 까닭. site.json의 assistant는 금융 비서 AI가 스토어 앱에 들어간 뒤에 채운다."""
     found = []
     if "【" in markdown or re.search(r"(?m)^> ", markdown):
         found.append("처리방침에 빈칸 【 】이나 초안 표시가 남아 있습니다.")
@@ -170,9 +164,8 @@ def problems(markdown, operator):
     return found
 
 
-def render(markdown, operator, draft=False, next=False):
+def render(markdown, operator, draft=False):
     """{파일 이름: HTML}"""
-    draft = draft or next
     found = problems(markdown, operator)
     if found and not draft:
         raise SystemExit("\n".join(found) + "\n공개용 페이지를 만들지 않았습니다. 검토하려면 --draft를 붙이세요.")
@@ -183,10 +176,7 @@ def render(markdown, operator, draft=False, next=False):
     pages = {}
     for name, (_, look, title, description) in PAGES.items():
         file = f"{'home' if name == 'index' else name}.html"
-        folder = NEXT_DIR if next and (NEXT_DIR / file).exists() else SITE_DIR
-        source = (folder / file).read_text(encoding="utf-8")
-        if next:
-            title, description = NEXT.get(name, (title, description))
+        source = (SITE_DIR / file).read_text(encoding="utf-8")
         address = f"https://{operator['domain']}/{'' if name == 'index' else name + '.html'}"
         meta = '<meta name="robots" content="noindex">' if draft else "\n".join((
             f'<link rel="canonical" href="{html.escape(address)}">',
@@ -195,8 +185,6 @@ def render(markdown, operator, draft=False, next=False):
             f'<meta property="og:image" content="https://{html.escape(operator["domain"])}/feature.png">',
             '<meta property="og:type" content="website">',
         ))
-        if next:
-            meta += '\n<link rel="stylesheet" href="next.css">\n<script src="next.js" defer></script>'
         pages[f"{name}.html"] = fill(base, {
             "MAIN": fill(source, {**written, **(policy(markdown) if name == "privacy" else {})}),
             **written,
@@ -207,7 +195,7 @@ def render(markdown, operator, draft=False, next=False):
             "NAV": "".join(
                 f'<a href="{to}.html"{" aria-current=" + chr(34) + "page" + chr(34) if to == name else ""}>{label}</a>' for to, (label, *_) in PAGES.items()
             ),
-            "DRAFT": f'<p class="notice">검토용 초안입니다. {"금융 비서 AI가 스토어 앱에 들어간 뒤에 공개합니다." if next else "【 】는 공개하기 전에 채웁니다."}</p>' if draft else "",
+            "DRAFT": f'<p class="notice">검토용 초안입니다. 【 】는 공개하기 전에 채웁니다.</p>' if draft else "",
         })
     return pages
 
@@ -215,22 +203,19 @@ def render(markdown, operator, draft=False, next=False):
 def main():
     parser = argparse.ArgumentParser(description="LEAP 웹사이트 만들기")
     parser.add_argument("--draft", action="store_true", help="빈칸이 있어도 검토용으로 만든다")
-    parser.add_argument("--next", action="store_true", help="금융 비서 AI를 넣은 다음 사이트를 검토용으로 만든다")
     args = parser.parse_args()
-    draft = args.draft or args.next
-    pages = render((NEXT_POLICY if args.next else POLICY).read_text(encoding="utf-8"), json.loads(OPERATOR.read_text(encoding="utf-8")), draft, args.next)
+    pages = render(POLICY.read_text(encoding="utf-8"), json.loads(OPERATOR.read_text(encoding="utf-8")), args.draft)
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir()
     for name, page in pages.items():
         (OUT / name).write_text(page, encoding="utf-8", newline="\n")
-    for folder in (SITE_DIR, NEXT_DIR) if args.next else (SITE_DIR,):
-        for file in folder.iterdir():
-            if file.suffix in ASSETS:
-                shutil.copy(file, OUT)
+    for file in SITE_DIR.iterdir():
+        if file.suffix in ASSETS:
+            shutil.copy(file, OUT)
     shutil.copy(ROOT.parent / "docs" / "store" / "feature.png", OUT)
     shutil.copy(ROOT.parent / "androidApp" / "src" / "main" / "assets" / "Pretendard-LICENSE.txt", OUT)
-    print(f"{'검토용' if draft else '공개용'} 사이트: {OUT}")
+    print(f"{'검토용' if args.draft else '공개용'} 사이트: {OUT}")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -22,7 +23,10 @@ import io.github.xkg4real.leap.agent.TodayItem
 import io.github.xkg4real.leap.assistant.*
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
 import io.github.xkg4real.leap.automation.Payment
+import io.github.xkg4real.leap.followup.BillingChannel
+import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Ledger
+import io.github.xkg4real.leap.followup.Outcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -32,6 +36,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
@@ -65,6 +70,7 @@ class SecretaryChatTest {
     private var secretary by mutableStateOf<Secretary?>(fake)
     private var router by mutableStateOf<QuestionRouter?>(null)
     private var open by mutableStateOf(true)
+    private var records by mutableStateOf(emptyList<FollowUp>())
     private var tasks by mutableStateOf(emptyList<CheckTask>())
     private var receipts by mutableStateOf(emptyList<Payment>())
     private var daily by mutableStateOf<AgentOutcome.Reviewed?>(null)
@@ -75,8 +81,8 @@ class SecretaryChatTest {
     private fun show() {
         rule.runOnUiThread {
             rule.activity.setContent {
-                if (open) AssistantScreen(emptyList(), today, {}, {}, session = session, demo = false, secretary = secretary, router = router, tasks = tasks,
-                    book = { AgentBook(Ledger(emptyList(), emptyList(), tasks = tasks), io.github.xkg4real.leap.date.LocalDate.ofEpochDay(today), share = it) },
+                if (open) AssistantScreen(records, today, {}, {}, session = session, demo = false, secretary = secretary, router = router, tasks = tasks,
+                    book = { AgentBook(Ledger(records, emptyList(), tasks = tasks), io.github.xkg4real.leap.date.LocalDate.ofEpochDay(today), share = it) },
                     samples = listOf(SampleCharge("trial", "시험구독", 9_900, 5, false, 0, CUSTOM_SERVICE)), receipts = receipts, daily = daily, dailyBy = "Anthropic · Claude Haiku 5.5",
                     openPlan = plan, onRecord = { entries, done ->
                         saved += entries
@@ -92,9 +98,13 @@ class SecretaryChatTest {
     private fun count(matcher: SemanticsMatcher) = rule.onAllNodes(matcher).fetchSemanticsNodes().size
     private fun type(text: String) = rule.onNodeWithTag("assistant-input").performTextReplacement(text)
     private fun typed() = rule.onNodeWithTag("assistant-input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+    private fun press() {
+        rule.waitUntil(6_000) { count(hasContentDescription("보내기") and isEnabled()) == 1 }
+        rule.onNodeWithContentDescription("보내기").performClick()
+    }
     private fun send(text: String) {
         type(text)
-        rule.onNodeWithContentDescription("보내기").performClick()
+        press()
     }
     private fun ask(text: String) {
         send(text)
@@ -155,6 +165,7 @@ class SecretaryChatTest {
     }
 
     @Test fun three_theAnswerToWhatThePhoneAskedStaysOnThePhone() {
+        records = listOf(FollowUp("r", "netflix", BillingChannel.WEB, today - 40, today - 10, remind = false, outcome = Outcome.CHARGED, checkedDay = today))
         fake.fails("연결한 AI에서 답을 받지 못했어요")
         show()
         ask("왓챠 추가해줘")
@@ -167,6 +178,12 @@ class SecretaryChatTest {
         ask("이번 달 여유 있게 쓰려면 뭘 줄이면 좋을까?")
         await("외식을 줄여 보세요")
         assertEquals(2, fake.asked.size)
+        fake.fails("연결한 AI에서 답을 받지 못했어요")
+        ask("왓챠 추가해줘")
+        fake.says("이렇게 문의해 보세요")
+        ask("재결제 문의 문구 써줘")
+        await("이렇게 문의해 보세요")
+        assertEquals(4, fake.asked.size)
     }
 
     @Test fun three_givingUpWhatThePhoneAskedIsAlsoHandledOnThePhone() {
@@ -219,7 +236,8 @@ class SecretaryChatTest {
             override val ownKey = true
             override suspend fun route(question: String): RouteResult = error("문장 하나만 보내는 길은 쓰지 않는다")
         }
-        fake.says("구독 한 개에 9,900원이 나가요", "시험구독이에요.", checked = listOf(Checked("정기지출", listOf("시험구독 9,900원 매달 5일")), Checked("이번 달 요약", listOf("합계 9,900원"))))
+        fake.says("구독 한 개에 9,900원이 나가요", "시험구독이에요.", checked = listOf(Checked("정기지출", listOf("시험구독 9,900원 매달 5일")), Checked("이번 달 요약", listOf("합계 9,900원")),
+            Checked("비서가 정한 가정", listOf("340,000원"))))
         show()
         rule.onNodeWithText("내 기록 · Anthropic에 보내요").assertExists()
         ask(fee)
@@ -228,6 +246,8 @@ class SecretaryChatTest {
         rule.onNodeWithText("AI가 만든 답 · Anthropic · Claude Haiku 5.5").assertExists()
         for (single in listOf("이 문장 보내기", "외부 AI로 읽기", "비서에게 맡기기", "보내기를 누를 때만", "기기에서만 처리")) gone(single)
         assertNotSame("도구 계산은 화면을 멈추지 않는다", Looper.getMainLooper().thread, fake.asked.single().thread)
+        // 비서가 고른 금액은 확인한 기록이 아니라서 펼치지 않아도 보인다.
+        rule.onNodeWithText("비서가 정한 가정 · 340,000원").assertExists()
         // 확인한 기록은 접혀 있다.
         val fold = rule.onNodeWithText("확인한 기록 2가지").performScrollTo()
         fold.assertTouchHeightIsEqualTo(48.dp).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "접힘"))
@@ -241,6 +261,28 @@ class SecretaryChatTest {
         ask("넷플 예전 그거")
         await("비서가 답하지 못해 앱이 답했어요. 인터넷 연결을 확인해 주세요.")
         gone("이 문장 보내기")
+    }
+
+    /** 앞의 답에서 길게 펼쳐도 누른 자리가 화면 밖으로 밀리지 않고, 화면 맨 아래에서 펼쳐도 펼친 내용이 보인다. */
+    @Test fun whatWasCheckedStaysInViewWhenUnfolded() {
+        fun fold(order: Int) = rule.onAllNodesWithText("확인한 기록 1가지")[order]
+        fake.says("시험구독부터 정리해 보세요", checked = listOf(Checked("정기지출", List(30) { "구독 ${it + 1} 9,900원" })))
+        fake.says("그렇게 하면 돼요", checked = listOf(Checked("목표", listOf("여행 자금"))))
+        fake.says("이렇게 바꿀까요?", "월급에서 정기지출과 적금을 뺀 돈으로 셌어요. ".repeat(6), listOf(dear, remove), listOf(Checked("이번 달 요약", listOf("합계 9,900원"))))
+        show()
+        ask("뭘 줄이면 좋을까?")
+        ask("그럼 어떻게 하면 돼?")
+        await("그렇게 하면 돼요")
+        fold(0).assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        fold(0).assertIsDisplayed()
+        rule.onNodeWithText("구독 1 9,900원", substring = true).assertIsDisplayed()
+
+        ask("카드로 보여 줘")
+        await("저장 전이에요")
+        fold(2).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("합계 9,900원", substring = true).assertIsDisplayed()
     }
 
     // ---- 멈추기, 늦은 답, 화면을 떠나기 ----
@@ -257,12 +299,12 @@ class SecretaryChatTest {
         send(fee)
         await("정기지출을 확인하고 있어요")
         rule.onNode(typing).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "정기지출을 확인하고 있어요"))
+        until { count(hasContentDescription("멈추기")) == 1 }
         rule.onNodeWithContentDescription("보내기").assertDoesNotExist()
         rule.onNodeWithContentDescription("멈추기").assertTouchHeightIsEqualTo(48.dp).performClick()
         rule.waitForIdle()
         assertEquals(0 to 0, count(typing) to count(sent))
         assertEquals("물은 말은 고쳐 물을 수 있게 돌아온다", fee, typed())
-        rule.onNodeWithContentDescription("보내기").assertIsEnabled()
 
         // 멈춘 요청이 끝나기 전에 새로 물어도 섞이지 않는다.
         val next = CompletableDeferred<Unit>()
@@ -277,6 +319,33 @@ class SecretaryChatTest {
         await("새 답이에요")
         gone("늦은 답이에요")
         rule.onNodeWithTag("record-card").assertDoesNotExist()
+    }
+
+    /** 급하게 두 번 눌러도 보내자마자 멈추거나, 멈추자마자 되돌아온 말을 다시 보내지 않는다. */
+    @Test fun aSecondQuickTapDoesNotPressTheButtonThatTookThePlace() {
+        fake.answers.add { CompletableDeferred<Unit>().await(); error("오지 않는다") }
+        show()
+        type(fee)
+        rule.waitForIdle()
+        val button = rule.onNodeWithContentDescription("보내기").getBoundsInRoot()
+        fun tap() = rule.onRoot().performTouchInput { click(Offset(((button.left + button.right) / 2).toPx(), ((button.top + button.bottom) / 2).toPx())) }
+        rule.mainClock.autoAdvance = false
+        tap()
+        repeat(200) { if (fake.asked.isEmpty()) { Thread.sleep(10); shadowOf(Looper.getMainLooper()).idle() } }
+        assertEquals(1, fake.asked.size)
+        rule.mainClock.advanceTimeBy(100)
+        tap()
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals(1, count(typing))
+        rule.mainClock.advanceTimeBy(1_000)
+        tap()
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("기다리는 중에는 멈출 수 있다", 0 to fee, count(typing) to typed())
+        tap()
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals(0 to fee, count(typing) to typed())
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithContentDescription("보내기").assertIsEnabled()
     }
 
     @Test fun whatIsBeingTypedIsNotOverwrittenAndCannotBeSentMeanwhile() {
@@ -410,6 +479,16 @@ class SecretaryChatTest {
         rule.onNodeWithText("질문은 200자까지 입력할 수 있어요.").assertIsDisplayed()
     }
 
+    /** 기기가 되묻던 중이거나 확인을 기다리는 카드가 있어도 긴 말은 기기가 가로채지 않는다. */
+    @Test fun aLongQuestionInTheMiddleOfARecordAlsoGoesToTheSecretary() {
+        fake.says("여행과 생신을 함께 준비해 볼게요")
+        show()
+        ask("시험구독 12,000원으로 바꿔줘")
+        await("저장 전이에요")
+        ask("이번 달에는 여행도 가야 하고 부모님 생신도 있어서 걱정이에요. ".repeat(8))
+        await("여행과 생신을 함께 준비해 볼게요")
+    }
+
     // ---- 제안과 기록 ----
 
     @Test fun aNewProposalReplacesTheOneThatWasWaiting() {
@@ -428,6 +507,18 @@ class SecretaryChatTest {
         val before = fake.asked[1].before
         assertEquals(listOf("요금제를 바꿔 보고 싶어", "12,000원으로 바꿀까요?"), before.map { it.text })
         assertEquals(listOf(dear) to "저장 전", before[1].cards to before[1].state)
+    }
+
+    /** 번호가 든 말을 막은 뒤에도 앞의 카드에 "응"이라고 할 수 있다. */
+    @Test fun aBlockedMessageDoesNotForgetTheProposal() {
+        fake.says("요금제를 바꿀게요", cards = listOf(dear))
+        show()
+        ask("요금제를 바꿔 보고 싶어")
+        send("110-123-456789 이 계좌야")
+        await("입력을 지웠어요")
+        ask("응")
+        await("기록했어요")
+        assertEquals(1 to 1, saved.size to fake.asked.size)
     }
 
     /** 묻는 사이에 할 일만 바뀌어도 저장할 수 없다. 이미 저장한 카드의 되돌리기와 답은 결제 알림이 새로 와도 남는다. */
@@ -513,7 +604,7 @@ class SecretaryChatTest {
             rule.waitForIdle()
             assertEquals(help, typed())
             fake.says("비서의 답이에요")
-            rule.onNodeWithContentDescription("보내기").performClick()
+            press()
             await("비서의 답이에요")
             rule.onNodeWithContentDescription("대화 지우기").performClick()
             rule.waitForIdle()
@@ -521,7 +612,7 @@ class SecretaryChatTest {
         assertEquals(helps, fake.asked.map { it.question })
         rule.onNodeWithText("더 보기").performClick()
         rule.waitForIdle()
-        for (words in listOf("비서에게 맡기기", "비서에게 물으면 질문과 비서가 찾은 기록을 Anthropic에 보내요.")) rule.onNodeWithText(words, substring = true).assertExists()
+        for (words in listOf("비서에게 맡기기", "비서에게 물으면 질문, 앞에서 비서와 나눈 말, 비서가 찾은 기록을 Anthropic에 보내요.")) rule.onNodeWithText(words, substring = true).assertExists()
         gone("보내기를 누를 때만")
     }
 
@@ -538,6 +629,9 @@ class SecretaryChatTest {
         ask("응")
         await("기록했어요")
         assertEquals(1 to 0, saved.size to fake.asked.size)
+        // 살펴볼 때 기록은 이미 나갔다. 비서를 꺼도 기기에서만 처리했다고 적지 않는다.
+        rule.runOnUiThread { secretary = null }
+        rule.onNodeWithText("내 기록 · 외부 AI에 보냈어요").assertExists()
     }
 
     /** 비서가 없으면 새로 받는 것이 있어도 화면이 그대로이고, 직접 적은 말도 기기가 답한다. */

@@ -38,7 +38,7 @@ class SecretaryTalkTest {
     private val app = ApplicationProvider.getApplicationContext<OwnKeyApplication>()
     private val company = Company.ANTHROPIC
     private val changes = JSONObject().put("changes", JSONArray(listOf(change("action" to "remove_charge", "id" to "c1"), change("action" to "change_charge", "id" to "c2", "day" to 21))))
-    private val server = Scripted(company.says(NETFLIX), company.calls(Triple("a1", "overview", "{}")), company.calls(Triple("b1", "propose_changes", changes.toString())),
+    private val server = Scripted(company.says(NETFLIX), company.calls(Triple("a0", "calculate", JSONObject().put("expression", "300,000원 * 2").put("assume", "300,000원").toString()), Triple("a1", "overview", "{}")), company.calls(Triple("b1", "propose_changes", changes.toString())),
         company.says("넷플릭스부터 정리하는 안이에요. 아래에서 확인해 주세요."), null)
     /** 두 번째 도구를 부르는 요청을 붙잡아 둔다. */
     private val gate = CountDownLatch(1)
@@ -85,6 +85,7 @@ class SecretaryTalkTest {
         rule.await("넷플릭스부터 정리하는 안이에요")
         assertEquals(4, server.sent.size)
         rule.onNodeWithText("AI가 만든 답 · Anthropic · Claude Haiku 5.5").assertExists()
+        rule.onNodeWithText("비서가 정한 가정 · 300,000원").assertExists()
         rule.onNodeWithText("넷플릭스 삭제").assertExists()
         assertEquals("누르기 전에는 바뀌지 않는다", listOf(netflix, gym), expenses())
 
@@ -98,6 +99,7 @@ class SecretaryTalkTest {
 
         // 답을 기다리는 사이에 다른 화면에서 동의를 거두면 요청이 끊기고 물은 말만 남는다.
         rule.onNodeWithTag("assistant-input").performTextInput("그럼 다음 달은 어떨까?")
+        rule.waitUntil(6_000) { rule.onAllNodes(hasContentDescription("보내기") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("보내기").performClick()
         rule.waitUntil(6_000) { rule.waitForIdle(); server.sent.size == 5 }
         assertTrue("카드가 어디까지 갔는지 비서가 안다", "저장했다가 되돌림" in server.sent.last().text)

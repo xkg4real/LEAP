@@ -266,8 +266,9 @@ fun AssistantScreen(
             val before = conversation.told(over)
             conversation.start(question, over) { mine ->
                 val (device, settled) = withContext(Dispatchers.Default) {
-                    val found = if (question.length > IntentModel.MAX_LENGTH) TOO_LONG else engine.respond(question, previous)
-                    val done = !sure && engine.settles(question, previous, found)
+                    val long = question.length > IntentModel.MAX_LENGTH
+                    val found = if (long) TOO_LONG else engine.respond(question, previous)
+                    val done = !sure && !long && engine.settles(question, previous, found)
                     if (done && !still) delay(TYPING_MILLIS)
                     found to done
                 }
@@ -300,7 +301,8 @@ fun AssistantScreen(
             editing = null
             routeProblem = null
             if (blocked) {
-                if (previous !is Topic.Talk) conversation.topic = null
+                // 확인을 기다리는 카드에는 이어서 "응"이라고 할 수 있다.
+                if (previous !is Topic.Talk && previous != Topic.Proposed) conversation.topic = null
                 return
             }
             // 눌러서 보낸 추천 질문은 기기가 답할 수 있는 말이다.
@@ -373,6 +375,7 @@ fun AssistantScreen(
         fun handOver(turn: Turn) = entrust(turn.question.orEmpty(), turn.previous, sure = true, over = turn)
         /** 먼저 살펴본 것을 대화에 넣는다. 묻지 않은 말이라 물은 말풍선이 없다. */
         fun show(found: AgentOutcome.Reviewed) {
+            conversation.consulted = true
             conversation.topic = Topic.Proposed.takeIf { found.cards.isNotEmpty() }
             conversation.add(Turn(null, Reply(found.headline, found.items.joinToString("\n\n") { "${it.title}\n${it.reason}" }, cards = found.cards), seen, null,
                 written = Written(dailyBy, found.checked, found.items.mapNotNull { it.link }.distinct())))
@@ -557,6 +560,7 @@ fun AssistantScreen(
                                         // 비서를 끈 뒤에는 길게 물은 말을 다시 물을 수 없다.
                                         val askable = turn.question != null && turn.question.length <= limit
                                         if (written != null) Caption("AI가 만든 답 · ${written.by}")
+                                        if (written != null && written.assumed.isNotEmpty()) Caption("$ASSUMED · ${written.assumed.joinToString(", ")}")
                                         reply.plan?.let { PlanCard(it, reply.detail, goalActionLabel, onGoal, onSavePlan) }
                                         reply.inquiry?.let { Draft(it) }
                                         reply.link?.takeIf { reply.plan == null }?.let { link -> Pill(link.label, open = true) { onOpen(link) } }
@@ -568,7 +572,11 @@ fun AssistantScreen(
                                                 if (latest) conversation.topic = null
                                             }, again = again.takeIf { askable },
                                             edit = reply.cards.singleOrNull()?.entry?.takeIf { it.editable }?.let { entry -> onEdit?.let { open -> { open(entry) { card, undo -> entered(turn, card, undo) } } } })
-                                        if (written != null && written.checked.isNotEmpty()) CheckedRecords(written.checked, turn.open) { turn.open = !turn.open }
+                                        if (written != null && written.checked.isNotEmpty()) CheckedRecords(written.checked, turn.open) {
+                                            turn.open = !turn.open
+                                            // 맨 아래로 맞추면 앞의 답에서 누른 자리가 화면 밖으로 밀린다.
+                                            rest.at = -1
+                                        }
                                         if (moved && (reply.fromLedger || written != null && reply.cards.isEmpty())) {
                                             Caption("이 답 뒤에 기록이 바뀌었어요.")
                                             if (latest && askable) Pill("다시 물어보기", enabled = !busy && input.isEmpty(), onClick = again)
@@ -639,14 +647,20 @@ fun AssistantScreen(
                     if (blocked) Text("번호나 이메일처럼 보이는 내용이 있어 입력을 지웠어요. 금액이면 ‘17,000원’처럼 ‘원’을 붙여 주세요.",
                         modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodySmall, color = colors.error)
+                    // 기기가 읽는 동안은 거의 바로 끝나므로 비서에게 물은 뒤에만 단추를 바꾼다.
+                    val stoppable = errand?.doing != null
+                    /** 조금 늦게 따라온다. 급하게 두 번 누른 것이 같은 자리에 막 바뀐 단추를 누르지 않게 그동안 둘 다 막는다. */
+                    val settled by produceState(stoppable, stoppable) {
+                        if (value != stoppable) delay(TYPING_MILLIS)
+                        value = stoppable
+                    }
                     CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
                         Composer(input, {
                             blocked = false
                             if (it.isEmpty()) editing = null
                             input = it
-                        }, !busy && !tooLong, inputFocus, guided != null, { writing = it },
-                            // 기기가 읽는 동안은 거의 바로 끝난다. 비서에게 물은 뒤에만 단추가 바뀐다.
-                            stop = conversation::stop.takeIf { errand?.doing != null }) { send(input, typed = true) }
+                        }, !busy && !settled && !tooLong, inputFocus, guided != null, { writing = it },
+                            stop = conversation::stop.takeIf { stoppable && settled }) { send(input, typed = true) }
                     }
                 }
             }
@@ -681,7 +695,8 @@ private val AgentOutcome.Reviewed.headline get() = if (items.isEmpty()) "오늘 
 private fun Assistant.settles(said: String, previous: Topic?, found: ConversationReply): Boolean = when {
     previous is Topic.Talk && found.topic == previous && found.act != Act.ACCEPT -> false
     found.act != null || found.reply.cards.isNotEmpty() -> true
-    else -> previous is Topic.Talk && found != respond(said, null)
+    // 문의 문구가 든 답은 부를 때마다 다른 것이라 답 전체를 견주지 않는다.
+    else -> previous is Topic.Talk && respond(said, null).let { it.topic != found.topic || it.reply.title != found.reply.title }
 }
 
 /** 감지 내역으로 답한 뒤에 그 내역이 바뀌었는지. 비서의 답은 결제 알림이 새로 와도 가리지 않는다. */

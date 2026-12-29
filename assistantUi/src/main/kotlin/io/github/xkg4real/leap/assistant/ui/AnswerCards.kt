@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.agent.Checked
 import io.github.xkg4real.leap.assistant.*
 import io.github.xkg4real.leap.followup.InquiryDraft
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** 보낼 문장을 그대로 보여 주고 한 번씩 허락받는다. 계속 허용하는 선택은 두지 않는다. 처음에는 받는 곳과 조건에 먼저 동의를 받는다. */
 @Composable
@@ -145,9 +149,18 @@ internal fun Draft(inquiry: InquiryDraft) {
 @Composable
 internal fun CheckedRecords(checked: List<Checked>, open: Boolean, toggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.widthIn(max = bubbleWidth).then(if (open) Modifier.fillMaxWidth() else Modifier).clip(cardShape).background(colors.surface)
+    val view = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.widthIn(max = bubbleWidth).then(if (open) Modifier.fillMaxWidth() else Modifier).bringIntoViewRequester(view).clip(cardShape).background(colors.surface)
         .border(1.dp, colors.outlineVariant, cardShape)) {
-        Row(Modifier.clickable(null, PressRipple(), role = Role.Button, onClick = toggle)
+        Row(Modifier.clickable(null, PressRipple(), role = Role.Button) {
+            toggle()
+            // 밀리는 움직임이 끝나야 놓인 자리를 안다. 그다음에 펼친 만큼 보이게 올린다.
+            scope.launch {
+                delay(ANSWER.toLong())
+                view.bringIntoView()
+            }
+        }
             .semantics { stateDescription = if (open) "펼쳐짐" else "접힘" }.then(if (open) Modifier.fillMaxWidth() else Modifier)
             .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -158,7 +171,7 @@ internal fun CheckedRecords(checked: List<Checked>, open: Boolean, toggle: () ->
             checked.forEach { (title, lines) ->
                 Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-                    lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
+                    lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium.copy(lineBreak = words), color = colors.onSurfaceVariant) }
                 }
             }
         }

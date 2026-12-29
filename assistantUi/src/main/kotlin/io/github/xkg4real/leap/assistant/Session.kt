@@ -26,7 +26,14 @@ internal data class Seen(val ledger: List<Any?>, val detected: List<Any?>)
 internal val String.company get() = substringBefore(" · ")
 
 /** 비서가 쓴 답에 딸린 것. [by]는 답을 만든 회사와 모델이고, [links]는 먼저 살펴본 할 일마다 여는 화면이다. */
-internal class Written(val by: String, val checked: List<Checked>, val links: List<AssistantLink> = emptyList())
+internal class Written(val by: String, found: List<Checked>, val links: List<AssistantLink> = emptyList()) {
+    val checked = found.filter { it.title != ASSUMED }
+    /** 비서가 고른 금액. 기록에서 확인한 것이 아니라서 접어 두지 않는다. */
+    val assumed = found.filter { it.title == ASSUMED }.flatMap { it.lines }
+}
+
+/** `AgentRunner`가 비서가 고른 금액을 모아 적는 제목. */
+internal const val ASSUMED = "비서가 정한 가정"
 
 /** Each turn owns its draft selection, even if the same question is repeated. 단추로 되돌린 뒤의 답에는 [question]이 없다. */
 internal class Turn(
@@ -44,8 +51,8 @@ internal class Turn(
     /** 기기가 답했지만 비서에게 맡겨 볼 만한 말이다. */
     val mayEntrust: Boolean = false,
 ) {
-    /** 이 말을 나눌 때의 비서. 연결이나 동의가 바뀌면 앞에서 나눈 말을 새 비서에게 알려 주지 않는다. */
-    var secretary: Secretary? = null
+    /** 몇 번째 비서와 나눈 말인지. 비서를 들고 있으면 연결을 끊은 뒤에도 키가 대화와 함께 남는다. */
+    var term = 0
     /** 확인한 기록을 펼쳤는지. */
     var open by mutableStateOf(false)
     var state by mutableStateOf(CardState.WAITING)
@@ -82,6 +89,8 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
     internal var errand by mutableStateOf<Errand?>(null)
         private set
     private var secretary: Secretary? = null
+    /** 연결이나 동의가 바뀔 때마다 는다. 앞에서 나눈 말을 새 비서에게 알려 주지 않는다. */
+    private var term = 0
     internal var openedPlan: Any? = null
     /** 캐릭터가 인사했는지. 다른 화면에 다녀오거나 휴대폰을 돌려도 처음처럼 다시 나타나지 않는다. */
     internal var greeted = false
@@ -102,7 +111,7 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
 
     /** [over]가 대화에 있으면 그 자리에 놓는다. */
     internal fun add(turn: Turn, over: Turn? = null) {
-        turn.secretary = secretary
+        turn.term = term
         val at = history.indexOfFirst { it === over }
         if (at >= 0) {
             history[at] = turn
@@ -116,11 +125,12 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
     fun serve(next: Secretary?) {
         if (next === secretary) return
         secretary = next
+        term++
         stop()
     }
 
     /** 지금 비서와 [before] 앞까지 나눈 말. 기기의 답에는 결제한 곳과 금액이 있을 수 있어 본문을 넣지 않는다. */
-    internal fun told(before: Turn?): List<Said> = history.takeWhile { it !== before }.filter { secretary != null && it.secretary === secretary }.flatMap { turn ->
+    internal fun told(before: Turn?): List<Said> = history.takeWhile { it !== before }.filter { secretary != null && it.term == term }.flatMap { turn ->
         val asked = turn.question?.let { Said(mine = true, it) }
         val answer = if (turn.written != null) Said(mine = false, "${turn.reply.title}\n${turn.reply.detail}".trim(), turn.cards, turn.state.told.takeIf { turn.cards.isNotEmpty() })
             else asked?.let { Said(mine = false, "앱이 답함") }

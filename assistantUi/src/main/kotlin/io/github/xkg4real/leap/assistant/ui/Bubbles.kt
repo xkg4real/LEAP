@@ -56,7 +56,7 @@ internal val bubbleWidth: Dp @Composable get() =
     with(LocalDensity.current) { minOf(LocalWindowInfo.current.containerSize.width.toDp() * .84f, 520.dp) }
 
 /** 큰 글자에서도 금액과 낱말이 두 줄로 갈라지지 않게 한다. */
-private val words = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)
+internal val words = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)
 private val speech @Composable get() = MaterialTheme.typography.bodyLarge.copy(lineBreak = words)
 
 private val sentShape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)

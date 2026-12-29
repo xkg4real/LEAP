@@ -231,7 +231,7 @@ private fun Words(greeting: Greeting, host: Host) {
 }
 
 /** 첫 화면과 대화의 맨 위에 늘 남기는 안내. 외부 AI를 연결했으면 보낸 문장이 남는다는 것도 함께 말한다. [company]는 비서의 회사다. */
-internal fun privacy(outside: Boolean, company: String?) = "대화는 저장하지 않아요. " + (if (company != null) "비서가 찾은 기록은 ${company}에 보내고, 물은 말은 이 휴대폰에 90일까지 적어 둬요. "
+internal fun privacy(outside: Boolean, company: String?) = "대화는 저장하지 않아요. " + (if (company != null) "물은 말과 비서가 찾은 기록은 ${company}에 보내고, 보낸 내역은 이 휴대폰에 90일까지 적어 둬요. "
     else if (outside) "외부 AI에 보낸 문장만 이 휴대폰에 90일까지 적어 둬요. " else "") +
     "계좌·카드번호는 적지 마세요."
 
@@ -293,7 +293,7 @@ internal fun GuideSheet(from: Guided, hold: String?, welcome: Welcome, recent: S
         Words("대화는 저장하지 않아요. 앱을 닫으면 사라져요. 계좌번호나 카드번호는 입력하지 마세요.")
         if (company != null) {
             Spacer(Modifier.height(8.dp))
-            Words("비서에게 물으면 질문과 비서가 찾은 기록을 ${company}에 보내요. 물은 말과 보낸 기록의 종류는 이 휴대폰에 90일까지 적어 두고, 받은 회사는 그 회사의 정책대로 보관해요. " +
+            Words("비서에게 물으면 질문, 앞에서 비서와 나눈 말, 비서가 찾은 기록을 ${company}에 보내요. 물은 말과 보낸 기록의 종류는 이 휴대폰에 90일까지 적어 두고, 받은 회사는 그 회사의 정책대로 보관해요. " +
                 "적어 둔 내역은 내 정보의 ‘개인정보 보호’에서 보고 지울 수 있어요. 비서를 끄려면 내 정보의 ‘실제 AI 연결’에서 동의를 거두면 돼요.")
         } else if (outside) {
             Spacer(Modifier.height(8.dp))

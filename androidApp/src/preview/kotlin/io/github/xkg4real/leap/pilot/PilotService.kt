@@ -30,7 +30,7 @@ internal const val LOOK_MILLIS = 500L
 /** 켜 두고 해지를 시작하지 않으면 스스로 끈다. 동의 화면에 같은 시간을 적는다. */
 internal const val IDLE_MILLIS = 600_000L
 /** 멈춘 까닭을 읽을 시간. */
-internal const val READ_MILLIS = 10_000
+internal const val READ_MILLIS = 30_000
 private const val MOST_NODES = 3_000
 
 /**

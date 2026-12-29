@@ -231,7 +231,8 @@ jobs:
               sys.exit(f"::error::결제 자동 감지 서비스 선언과 접근 보호를 확인하세요. {sys.argv[1]}")
           PYTHON
           done
-          # 화면을 읽고 누르는 접근성 서비스는 체험판에만 하나 있고, 동의하기 전까지 꺼져 있어야 합니다.
+          # 화면을 읽고 누르는 접근성 서비스는 체험판에만 하나 있고, 시스템만 연결할 수 있어야 합니다.
+          # 꺼 두면 접근성 설정의 목록에 나타나지 않아 켤 수 없습니다. 동의하기 전에 켜면 스스로 꺼지는 것은 PilotTest가 봅니다.
           for apk in "${preview[@]}" "${debug[@]}" "${release[@]}" "${online[@]}"; do
             manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
             python3 - "$apk" 3<<< "$manifest" <<'PYTHON'
@@ -246,7 +247,7 @@ jobs:
                 'io.github.xkg4real.leap.pilot.PilotService"' not in services[0] or
                 'android.permission.BIND_ACCESSIBILITY_SERVICE"' not in services[0] or
                 not re.search(r'android:exported.*?=(?:false|(?:\(type 0x12\))?0x0)\b', services[0]) or
-                not re.search(r'android:enabled.*?=(?:false|(?:\(type 0x12\))?0x0)\b', services[0])):
+                re.search(r'android:enabled.*?=(?:false|(?:\(type 0x12\))?0x0)\b', services[0])):
               sys.exit(f"::error::해지 도우미의 접근성 서비스 선언을 확인하세요. {sys.argv[1]}")
           PYTHON
           done

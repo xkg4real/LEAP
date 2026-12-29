@@ -125,8 +125,9 @@ internal class OwnKeyConnection(
             access = Access(model, key)
             keeps = true
         }
-        // 못 읽은 동의는 없는 동의다.
+        // 못 읽은 동의는 없는 동의다. 글이나 회사가 바뀌어 없는 것이 된 동의는 지운다. 두면 글이 되돌아갔을 때 묻지 않고 되살아난다.
         agreed = onDisk { consent.read() }.getOrNull()?.takeIf { it.company == (model?.company ?: it.company) }
+        if (agreed == null) onDisk(consent::clear)
         renew()
         // 동의가 없어졌으면 그 동의로 살펴본 글도 두지 않는다.
         if (agreed?.daily != true) onDisk(review::clear)

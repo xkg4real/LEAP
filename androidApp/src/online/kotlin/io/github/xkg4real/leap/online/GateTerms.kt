@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.online
 
 import io.github.xkg4real.leap.secretary.DAILY
+import io.github.xkg4real.leap.secretary.FROM_NOTICES
 import io.github.xkg4real.leap.secretary.SecretaryTerms
 import io.github.xkg4real.leap.secretary.contacts
 
@@ -10,9 +11,7 @@ internal class GateTerms(companies: String) : SecretaryTerms() {
     private val receivers = listOf("아래 ‘개인정보 처리방침 보기’의 13번(LEAP)") + companies.split(", ").mapNotNull { name -> contacts[name]?.let { "$it($name)" } }
     override val opening = "LEAP AI가 내 기록을 직접 찾아보고 계산해서 답해요. 그러려면 찾아본 기록을 LEAP 서버를 거쳐 ${companies}에 보내야 해요."
     // 1.0을 처음 깐 사람에게는 ‘전’이 없다. 누가 읽어도 맞는 말로 적는다.
-    override val change = "알림에서 읽은 것도 보내요" to "알림 읽기를 켰다면 꼭 확인해 주세요. 결제는 종류와 업종, 달마다 더한 금액과 건수를, 입출금은 등록한 일정이 확인됐는지를 보내요. " +
-        "‘해지 신청 뒤에 결제된 것 1건’처럼 알림에서 찾은 신호의 종류와 건수도 보내요. 전부터 LEAP을 쓰던 분에게는 이 정보를 외부 AI에 보내지 않는다고 안내했어요. 비서에 동의하면 달라져요."
-    override val read = "알림에서 읽은 것은 위에 적은 대로 보내요."
+    override val change = "알림에서 읽은 것도 보내요" to "알림 읽기를 켰다면 꼭 확인해 주세요. $FROM_NOTICES 전부터 LEAP을 쓰던 분에게는 이 정보를 외부 AI에 보내지 않는다고 안내했어요. 비서에 동의하면 달라져요."
     override val along = "정상 앱인지와 하루 횟수를 확인하려고 이 앱에만 쓰는 무작위 번호와 Google Play의 확인 값도 LEAP 서버에 보내요. 인터넷 주소처럼 연결에 필요한 정보도 함께 가요."
     override val daily = DAILY to "누르지 않아도 하루 한 번, 앱을 처음 열 때 기록을 보내요. 물을 수 있는 횟수는 줄지 않아요. 살펴본 글은 그날만 이 휴대폰에 암호화해 둬요."
     override val receiver = listOf(

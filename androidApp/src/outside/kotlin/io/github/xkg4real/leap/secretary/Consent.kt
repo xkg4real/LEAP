@@ -6,6 +6,9 @@ import org.json.JSONObject
 
 internal const val SHOPS = "결제한 곳까지 보내기"
 internal const val DAILY = "매일 먼저 살펴보기"
+/** 선택 항목을 모두 꺼도 알림에서 읽은 것 가운데 나가는 것. */
+internal const val FROM_NOTICES = "결제는 종류와 업종, 달마다 더한 금액과 건수를, 입출금은 등록한 일정이 확인됐는지를 보내요. " +
+    "‘해지 신청 뒤에 결제된 것 1건’처럼 알림에서 찾은 신호의 종류와 건수도 보내요."
 
 /**
  * 비서를 켜기 전에 보여 주는 글 가운데 제목과 단추를 뺀 전부. 받는 곳이 다른 앱마다 하나씩 둔다.
@@ -15,8 +18,8 @@ internal abstract class SecretaryTerms {
     abstract val opening: String
     /** 맨 위에 두는 글. 알림에서 읽은 것을 어디까지 보내는지다. */
     open val change = "전과 달라지는 점" to "알림 읽기를 켰다면 꼭 확인해 주세요. 전에는 알림에서 읽은 정보를 외부 AI에 보내지 않는다고 안내했어요. " +
-        "동의하면 결제는 합계를, 입출금은 등록한 일정이 확인됐는지를 보내요."
-    protected open val read = "알림에서 읽은 결제는 종류, 업종, 달마다 더한 금액만 보내요."
+        "동의하면 $FROM_NOTICES"
+    private val read = "알림에서 읽은 것은 위에 적은 대로 보내요."
     /** 보내는 것의 끝에 붙는 말. 연결에 필요한 정보는 앱마다 다르다. */
     protected abstract val along: String
     val sends get() = listOf(

@@ -13,7 +13,7 @@ internal class SentTalk(private val sent: SentLog, private val provider: String,
         if (id == null) entry = sent.start(title, provider, now(), requests = 1) else sent.more(id, kinds)
     }.isSuccess
 
-    fun answered() { entry?.let { id -> runCatching { sent.finish(id, SentResult.ANSWERED) } } }
+    fun answered() { entry?.let { id -> runCatching { sent.finish(id, SentResult.ANSWERED) }.getOrDefault(Unit) } }
 
     companion object {
         /** 누르지 않았는데 먼저 살펴볼 때 질문 대신 적는 제목. */

@@ -28,13 +28,15 @@ internal abstract class SecretaryTerms {
     abstract val daily: Pair<String, String>
     abstract val receiver: List<Pair<String, String>>
     abstract val rest: List<Pair<String, String>>
+    /** [rest]의 끝에 적는다. */
+    protected val made = "AI가 답을 만들어요" to "생성형 AI라서 틀릴 수 있어요. 기록은 직접 확인을 눌러야 바뀌어요."
 
     val facts get() = listOf(change) + sends + more + shops + daily + receiver + rest
     val text get() = opening + facts.joinToString("") { (title, body) -> "\n$title: $body" }
 }
 
 /** 두 회사가 한국 이용자에게 알리는 방침에 적힌 문의처다. 2026-12-29에 확인했다. */
-internal fun contact(company: String) = if (company == "OpenAI") "privacy@openai.com" else "privacy@anthropic.com"
+internal val contacts = mapOf("OpenAI" to "privacy@openai.com", "Anthropic" to "privacy@anthropic.com")
 
 /** 비서에 한 동의. [text]는 그때 보여 준 글이다. */
 internal data class AiConsent(

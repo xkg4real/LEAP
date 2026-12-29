@@ -3,11 +3,16 @@ package io.github.xkg4real.leap.secretary
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -71,6 +76,14 @@ internal fun ConsentPage(terms: SecretaryTerms, chosen: AiConsent, again: Boolea
             Secondary(if (again) "바꾸지 않기" else "동의하지 않기", enabled = !busy, onClick = refuse)
         }
     }
+}
+
+/** 동의한 자리는 화면 아래쪽이다. 켜졌다는 말이 바로 보이게 위로 올린다. */
+@Composable
+internal fun PageTop() {
+    val top = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) { top.bringIntoView() }
+    Spacer(Modifier.fillMaxWidth().height(8.dp).bringIntoViewRequester(top))
 }
 
 /** 비서를 켠 뒤에 선택 항목을 바꾸는 두 줄. 보내는 것을 줄이는 일은 바로 하고([change]), 늘리는 일은 동의 화면에서 다시 묻는다([ask]). */

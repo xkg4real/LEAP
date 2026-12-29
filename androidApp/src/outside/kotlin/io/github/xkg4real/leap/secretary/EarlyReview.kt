@@ -91,7 +91,11 @@ internal class KeptReview(context: Context) {
  * 하루 한 번 먼저 살펴보기. 화면이 아니라 [scope]에서 돌아 화면을 돌리거나 떠나도 이어지고, 연결이나 동의가 바뀌면 비서의 길이 닫히면서 멈춘다.
  * [secretary]는 부를 수 있을 때만 있고, 없을 때 ‘다시 살펴보기’를 누르면 [gone]을 보인다. 메인 스레드에서만 부른다.
  */
-internal class EarlyReview(private val kept: KeptReview, private val scope: CoroutineScope, private val gone: String, private val secretary: () -> Secretary?) : DailyReview {
+internal class EarlyReview(
+    private val kept: KeptReview, private val scope: CoroutineScope, private val gone: String,
+    /** 오늘은 다시 불러도 답하지 않는다. */ private val spent: () -> Boolean = { false },
+    private val secretary: () -> Secretary?,
+) : DailyReview {
     private val opening = Mutex()
     /** 지금 화면의 날. 파일을 읽기 전에는 없다. */
     private var day by mutableStateOf<Long?>(null)
@@ -109,6 +113,8 @@ internal class EarlyReview(private val kept: KeptReview, private val scope: Coro
     override val provider get() = shown?.provider ?: secretary()?.provider.orEmpty()
     override val today get() = shown?.found
     override val problem get() = if (doing != null || shown != null) null else reason ?: LOST.takeIf { day != null && used == day }
+
+    override val over get() = spent()
 
     override suspend fun open(book: AgentBook) {
         val today = book.today.toEpochDay()

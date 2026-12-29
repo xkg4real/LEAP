@@ -96,7 +96,7 @@ class DailyReviewTest {
         context.forget()
     }
 
-    private fun CoroutineScope.review(kept: KeptReview = KeptReview(context), secretary: () -> Secretary?) = EarlyReview(kept, this, GONE, secretary)
+    private fun CoroutineScope.review(kept: KeptReview = KeptReview(context), secretary: () -> Secretary?) = EarlyReview(kept, this, GONE, secretary = secretary)
 
     @Test fun itLooksOnceADayEvenAfterTheAppWasKilled() = runBlocking {
         val secretary = Fake()

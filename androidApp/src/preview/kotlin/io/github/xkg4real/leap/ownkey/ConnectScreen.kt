@@ -7,8 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,6 +36,7 @@ import io.github.xkg4real.leap.outside.KeyLinks
 import io.github.xkg4real.leap.secretary.AiConsent
 import io.github.xkg4real.leap.secretary.Alert
 import io.github.xkg4real.leap.secretary.Fact
+import io.github.xkg4real.leap.secretary.PageTop
 import io.github.xkg4real.leap.secretary.SendingPanel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -96,10 +95,7 @@ internal fun Connect(connection: OwnKeyConnection, models: List<VendorModel>, li
     // 다른 입력 화면과 왼쪽 끝을 맞춘다. 연결한 뒤의 화면은 카드 화면이라 여백이 좁다.
     if (model == null) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { KeyForm(connection, models, busy = job != null, problem, keep, links, ::run) }
     else if (asking != null) AiConsentScreen(connection, model, asking, busy = job != null, problem, links.showing, ::run) else {
-        // 키를 넣던 자리는 화면 아래쪽이다. 연결됐다는 말이 바로 보이게 위로 올린다.
-        val top = remember { BringIntoViewRequester() }
-        LaunchedEffect(Unit) { top.bringIntoView() }
-        Spacer(Modifier.fillMaxWidth().height(8.dp).bringIntoViewRequester(top))
+        PageTop()
         Connected(connection, model, busy = job != null, problem, keep, links, ::run)
         if (!connection.keeps) StuckKey(connection, busy = job != null, ::run)
         Gap(12)

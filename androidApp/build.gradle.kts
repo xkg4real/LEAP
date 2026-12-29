@@ -15,7 +15,8 @@ val onlinePolicy = rootProject.file("docs/privacy-policy-1.0.md")
 if (leapServer.isNotEmpty()) {
     require(Regex("https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?").matches(leapServer)) { "leap.server는 경로 없는 https 주소여야 합니다." }
     require(leapProject.toLongOrNull()?.let { it > 0 } == true) { "leap.project에 Google Cloud 프로젝트 번호를 넣으세요." }
-    require(leapProvider.matches(Regex("[A-Za-z가-힣 ]{2,40}"))) { "leap.provider에 문장을 받는 회사 이름을 넣으세요. 서버의 LEAP_MODELS와 같아야 합니다." }
+    // 동의 화면과 답에 그대로 나온다. 서버가 쓰는 회사가 하나라도 빠지면 동의받지 않은 곳에 보내는 것이 된다.
+    require(leapProvider.matches(Regex("[A-Za-z가-힣 ]{2,40}(, [A-Za-z가-힣 ]{2,40})*"))) { "leap.provider에 서버의 LEAP_MODELS와 LEAP_AGENT_MODELS가 쓰는 회사를 모두 넣으세요. 둘이면 ‘OpenAI, Anthropic’처럼 적습니다." }
     require("【" !in onlinePolicy.readText()) { "1.0 처리방침에 빈칸이 남아 있어 서버에 연결된 앱을 만들 수 없습니다: docs/privacy-policy-1.0.md" }
 }
 
@@ -143,7 +144,8 @@ androidComponents {
 
 // 회사 키 서버와 함께 견주는 파일은 앱에 들어가지 않는다. 적어 두지 않으면 이 파일만 바뀌었을 때 시험을 건너뛰고 통과로 적는다.
 tasks.withType<Test>().configureEach {
-    if ("Preview" in name) inputs.files(rootProject.files("ml/agent.json", "ml/talk.json")).withPropertyName("agentFiles").withPathSensitivity(PathSensitivity.NAME_ONLY)
+    val shared = if ("Preview" in name) listOf("ml/agent.json", "ml/talk.json") else if ("Online" in name) listOf("ml/steps.json") else emptyList()
+    if (shared.isNotEmpty()) inputs.files(rootProject.files(shared)).withPropertyName("agentFiles").withPathSensitivity(PathSensitivity.NAME_ONLY)
 }
 
 tasks.withType<KotlinJvmCompile>().configureEach {

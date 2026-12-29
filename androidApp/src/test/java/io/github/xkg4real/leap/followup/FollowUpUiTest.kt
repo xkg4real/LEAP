@@ -75,8 +75,18 @@ class FollowUpUiTest {
     private fun tap(label: String) {
         val node = rule.onNode(hasText(label) and hasClickAction())
         if (!node.isDisplayed()) node.performScrollTo()
+        uncover(node)
         node.assertIsEnabled().performClick()
         rule.waitForIdle()
+    }
+
+    /** 저장한 뒤의 알림은 목록을 밀지 않고 그 위에 떠 있다. 누를 것을 덮고 있을 때만 사람처럼 아래로 밀어 치운다. */
+    private fun uncover(node: SemanticsNodeInteraction) {
+        val toast = rule.onAllNodesWithTag("toast").fetchSemanticsNodes().singleOrNull() ?: return
+        if (node.fetchSemanticsNode().boundsInRoot.center !in toast.boundsInRoot) return
+        rule.onNodeWithTag("toast").performTouchInput { swipeDown() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("toast").assertDoesNotExist()
     }
 
     private fun back() {

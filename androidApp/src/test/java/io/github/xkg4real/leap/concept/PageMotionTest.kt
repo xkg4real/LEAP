@@ -5,6 +5,8 @@ import android.provider.Settings
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,15 +22,18 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.assistant.ui.Feel
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -38,6 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /** 화면이 바뀔 때의 움직임과, 처음 볼 때만 움직이는 카드와 그래프를 확인한다. */
 @RunWith(RobolectricTestRunner::class)
@@ -73,6 +79,106 @@ class PageMotionTest {
         val (fromLeft, again) = arriving("공간", "나의 공간")
         assertTrue("$fromLeft $again", fromLeft < again && again - fromLeft <= 48)
         assertEquals(spaces, again)
+    }
+
+    /** 머리글의 로고는 메뉴마다 같은 자리에 있다. 내용과 함께 밀리거나 깜빡이지 않는다. */
+    @Test fun theLogoStaysStillWhileTabsChange() {
+        rule.tapTab("공간")
+        rule.waitForIdle()
+        val logo = rule.onNodeWithText("LEAP").fetchSemanticsNode().boundsInRoot
+        fun pixels() = picture().let { shot ->
+            IntArray(logo.right.toInt() * logo.bottom.toInt()).also { shot.getPixels(it, 0, logo.right.toInt(), 0, 0, logo.right.toInt(), logo.bottom.toInt()) }
+        }
+        val resting = pixels()
+        rule.mainClock.autoAdvance = false
+        for (tab in listOf("내 정보", "목표", "공간")) {
+            rule.onNode(bottomTab(tab)).performClick()
+            repeat(24) { frame ->
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+                for (node in rule.onAllNodesWithText("LEAP").fetchSemanticsNodes()) assertEquals("$tab $frame", logo, node.boundsInRoot)
+                // 두 화면이 겹쳐 바뀌는 동안 바탕이 비치는 만큼만 다르다.
+                val worst = resting.zip(pixels()) { a, b -> (0..16 step 8).maxOf { abs((a shr it and 255) - (b shr it and 255)) } }.max()
+                assertTrue("$tab $frame: $worst", worst <= 16)
+            }
+        }
+    }
+
+    private fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+
+    /** 아래 메뉴로 다시 연 화면은 짧게 떠오르고, 뒤로 온 화면과 돌린 화면은 보던 그대로다. */
+    @Test fun aReopenedTabRisesAgainButGoingBackAndRotatingDoNot() {
+        rule.tapTab("오늘")
+        rule.tapTab("공간")
+        val card = top("정기지출")
+        rule.tapTab("내 정보")
+        rule.mainClock.autoAdvance = false
+        rule.onNode(bottomTab("공간")).performClick()
+        firstFrame()
+        rule.waitForIdle()
+        val heights = List(25) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+            top("정기지출") - card
+        }
+        assertTrue("12dp 안에서 떠오른다 $heights", heights.first() in 8f..24f)
+        assertEquals("내려가지 않는다", heights.sortedDescending(), heights)
+        assertEquals("짧게 끝난다 $heights", 0f, heights[18])
+
+        /** 화면의 글자가 놓인 자리. 떠나는 화면의 글자는 읽히지 않으므로 들어 있지 않다. */
+        fun places() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes()
+            .map { it.config[SemanticsProperties.Text].toString() to it.boundsInRoot }
+        fun still(name: String, resting: List<Pair<String, Rect>>, act: () -> Unit) {
+            rule.mainClock.autoAdvance = false
+            act()
+            // 누른 다음 장면에는 아직 떠나는 화면만 있다.
+            val seen = List(25) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+                places()
+            }.dropWhile { it.size < resting.size }
+            assertTrue("$name ${seen.size}", seen.size > 21)
+            seen.forEachIndexed { frame, now -> assertEquals("$name $frame", resting, now) }
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        still("돌린 화면", places()) { rule.activityRule.scenario.recreate() }
+        rule.tapTab("오늘")
+        val home = places()
+        assertTrue("$home", home.size > 8)
+        rule.tapTab("공간")
+        still("뒤로 온 화면", home) { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
+    }
+
+    @Test fun theChosenTabIconGivesASmallNudge() {
+        val nudge = TargetBasedAnimation(Feel.medium(), Float.VectorConverter, 1f, 1f, NUDGE)
+        val peak = (0..600).maxOf { nudge.getValueFromNanos(it * 1_000_000L) }
+        assertTrue("$peak", peak in 1.1f..1.14f)
+        assertTrue("작아졌다가 돌아오는 것은 거의 보이지 않는다", (0..600).minOf { nudge.getValueFromNanos(it * 1_000_000L) } > .97f)
+
+        /** 메뉴 칸의 위쪽에서 고른 색으로 그려진 그림의 너비. */
+        fun width(tab: String): Int {
+            val cell = rule.onNode(bottomTab(tab)).fetchSemanticsNode().boundsInRoot
+            val shot = picture()
+            val inked = (cell.left.toInt() until cell.right.toInt()).filter { x ->
+                (cell.top.toInt() until cell.top.toInt() + 58).any { y -> shot.getPixel(x, y).let { (it and 255) - (it shr 16 and 255) > 130 } }
+            }
+            return if (inked.isEmpty()) 0 else inked.last() - inked.first()
+        }
+        rule.tapTab("오늘")
+        rule.mainClock.autoAdvance = false
+        fun widest(tab: String, act: () -> Unit): Pair<Int, Int> {
+            act()
+            val seen = List(20) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); width(tab) }
+            rule.mainClock.advanceTimeBy(1_000)
+            return seen.max() to width(tab)
+        }
+        val (chosen, resting) = widest("공간") { rule.onNode(bottomTab("공간")).performClick() }
+        assertTrue("고른 그림이 커졌다 $chosen $resting", chosen - resting in 3..8)
+        val (back, home) = widest("오늘") { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
+        assertTrue("뒤로 온 표시는 커지지 않는다 $back $home", back - home <= 1)
     }
 
     @Test fun changingTabsBeforeTheyArriveEndsOnTheLastOne() {
@@ -207,15 +313,67 @@ class PageMotionTest {
         assertEquals(1, drawn)
     }
 
+    /** 카드가 다 또렷해진 때에도 8dp 넘게 남아 있어야 떠오르는 것이 눈에 보인다. */
+    @Test fun aCardIsClearBeforeItArrives() {
+        val entrance = Entrance(running = true)
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { rule.activity.setContent { LaunchedEffect(Unit) { entrance.run(null) } } }
+        firstFrame()
+        repeat(4) { entrance.claim() }
+        assertEquals(List(4) { 24.dp }, (0..3).map(entrance::below))
+        val clear = arrayOfNulls<Dp>(4)
+        var frames = 0
+        while (entrance.below(3) > 0.dp) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+            frames++
+            for (order in 0..3) if (clear[order] == null && entrance.shown(order) == 1f) clear[order] = entrance.below(order)
+        }
+        assertTrue("${clear.toList()}", clear.all { it != null && it >= 8.dp })
+        assertTrue("기다리게 하지 않는다 $frames", frames * 16 in 480..620)
+        val again = Entrance(running = true, again = true)
+        assertEquals("다시 연 화면은 화면과 함께 나타난다", 1f, again.shown(3))
+        assertEquals(12.dp, again.below(0))
+    }
+
+    /** 카드가 없는 화면은 내용 전체가 한 번 떠오르고, 카드가 있는 화면에서는 겹쳐 움직이지 않는다. */
+    @Test fun aPageWithoutCardsRisesAsOne() {
+        for (cards in listOf(false, true)) {
+            val entrance = Entrance(running = true)
+            rule.mainClock.autoAdvance = false
+            rule.runOnUiThread {
+                rule.activity.setContent {
+                    LaunchedEffect(entrance) { entrance.run(null) }
+                    CompositionLocalProvider(LocalEntrance provides entrance) {
+                        Column(Modifier.risingWhole()) {
+                            Box(Modifier.height(20.dp).fillMaxWidth().testTag("line"))
+                            if (cards) Box(Modifier.rising().height(20.dp).fillMaxWidth().testTag("card"))
+                        }
+                    }
+                }
+            }
+            fun top(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.top
+            firstFrame()
+            rule.waitForIdle()
+            val line = top("line")
+            val card = if (cards) top("card") else 0f
+            if (!cards) assertNull("뒤에 생긴 카드는 따로 떠오르지 않는다", entrance.claim())
+            rule.mainClock.advanceTimeBy(1_000)
+            if (cards) assertTrue("$card", line == top("line") && card - top("card") in 30f..48f)
+            else assertTrue("$line", line - top("line") in 30f..48f)
+        }
+    }
+
     @Test fun cardsRiseOnlyWhenAPageIsNew() {
         var shown by mutableStateOf(true)
         var plain by mutableStateOf(false)
+        var again by mutableStateOf(false)
         var page by mutableStateOf("a")
         lateinit var entrance: Entrance
         rule.runOnUiThread {
             rule.activity.setContent {
                 val holder = rememberSaveableStateHolder()
-                if (shown) holder.SaveableStateProvider(page) { entrance = rememberEntrance(plain) }
+                if (shown) holder.SaveableStateProvider(page) { entrance = rememberEntrance(plain, again) }
             }
         }
         rule.mainClock.autoAdvance = false
@@ -231,7 +389,7 @@ class PageMotionTest {
         assertNull("다 나온 뒤에 생긴 카드", entrance.claim())
 
         fun reopened(change: () -> Unit): Int? {
-            rule.runOnUiThread { shown = false }
+            rule.runOnUiThread { shown = false; again = false }
             rule.waitForIdle()
             rule.mainClock.advanceTimeBy(64)
             rule.runOnUiThread { change(); shown = true }
@@ -240,10 +398,13 @@ class PageMotionTest {
             return entrance.claim()
         }
         assertNull("뒤로 돌아왔다", reopened { })
+        assertEquals("아래 메뉴로 다시 열었다", 0, reopened { again = true })
+        assertEquals("짧게 떠오른다", 1f, entrance.shown(3))
         assertEquals(0, reopened { page = "b" })
         assertNull("목록의 그림이 이어지는 화면", reopened { page = "c"; plain = true })
         still()
         assertNull("애니메이션 삭제", reopened { page = "d"; plain = false })
+        assertNull("애니메이션 삭제", reopened { again = true })
     }
 
     @Test fun chartsGrowOnceWhenTheyAreFirstSeen() {
@@ -323,6 +484,7 @@ class StillPageTest {
         rule.mainClock.autoAdvance = false
         inPlace("처음 여는 메뉴") { rule.onNode(bottomTab("공간")).performClick() }
         inPlace("돌아온 메뉴") { rule.onNode(bottomTab("오늘")).performClick() }
+        inPlace("다시 연 메뉴") { rule.onNode(bottomTab("공간")).performClick() }
         inPlace("내 정보") { rule.onNode(bottomTab("내 정보")).performClick() }
         inPlace("상세") { rule.onNode(hasText("활동 기록") and hasClickAction()).performClick() }
         inPlace("뒤로") { rule.onNodeWithContentDescription("뒤로").performClick() }

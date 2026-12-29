@@ -510,7 +510,7 @@ internal fun Candidate(c: Concept) {
         Primary("추적하기") {
             c.vm.track()
             c.showTracked(item.id)
-            c.feedback("내 구독에 추가했어요", c.vm::undoCandidate)
+            c.done("내 구독에 추가했어요", c.vm::undoCandidate)
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             TextAction("아니에요") {

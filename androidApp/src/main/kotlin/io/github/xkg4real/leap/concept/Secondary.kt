@@ -296,7 +296,7 @@ private fun BenefitDetails(c: Concept) {
         Gap(16)
         Primary("모의 신청하기", enabled = checked == documents.size) {
             c.vm.setApplied(true)
-            c.feedback("모의 신청을 마쳤어요")
+            c.done("모의 신청을 마쳤어요")
         }
     }
 }
@@ -382,7 +382,7 @@ internal fun Choice(label: String, chosen: Boolean, description: String? = null,
             }
         }
         // 고르지 않은 줄에는 아무것도 두지 않는다. 자리는 남겨 글자의 줄바꿈이 달라지지 않게 한다.
-        if (chosen) CheckMark(true) else Spacer(Modifier.size(26.dp))
+        CheckMark(chosen, ring = false)
     }
 }
 

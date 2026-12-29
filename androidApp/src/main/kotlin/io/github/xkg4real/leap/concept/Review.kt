@@ -223,7 +223,7 @@ internal fun FormScreen(c: Concept) {
         if (record != null && !c.vm.save(record) { undo ->
             c.saved(draft.id)
             c.route.draft.chat?.invoke(record.card(), undo)
-            c.feedback(if (editing) "확인 일정을 수정했어요." else "해지 신청을 기록했어요.")
+            c.done(if (editing) "확인 일정을 수정했어요." else "해지 신청을 기록했어요.")
         }) c.feedback("같은 서비스와 결제처에 같은 날짜로 남긴 해지 기록이 있어요.")
     }, reviewTitle(!editing, draft.steps), service.mark, service.name, channel.label, about = "${service.name} · ${channel.label}") {
         if (draft.remind.value && c.state.reminders) NotificationAccess(c)
@@ -248,9 +248,8 @@ internal fun ReviewScreen(c: Concept) {
             Outcome.WAITING -> "확인 전으로 되돌렸어요."
         }
         c.vm.save(after) {
-            c.feedback(message) {
-                if (after in c.vm.state.records) c.vm.save(record)
-            }
+            val takeBack = { if (after in c.vm.state.records) c.vm.save(record) }
+            if (outcome == Outcome.WAITING) c.feedback(message, takeBack) else c.done(message, takeBack)
         }
     }
 
@@ -383,7 +382,7 @@ private fun ExpenseChoice(c: Concept, record: FollowUp, item: Expense) {
                 Note("${excluded.year}년 ${excluded.monthValue}월부터 합계와 알림에서 제외돼요.")
                 TextAction("일정 다시 포함", flush = true) {
                     c.vm.saveExpense(item.copy(excludedFrom = null)) {
-                        c.feedback("정기지출 일정과 기존 알림 설정을 복원했어요.")
+                        c.done("정기지출 일정과 기존 알림 설정을 복원했어요.")
                     }
                 }
             }
@@ -423,7 +422,7 @@ private fun Inquiry(c: Concept, record: FollowUp) {
         try {
             if (clipboard != null) {
                 clipboard.setPrimaryClip(clip)
-                c.feedback("문의 문구를 복사했어요.")
+                c.done("문의 문구를 복사했어요.")
             } else {
                 c.feedback("이 기기에서는 복사할 수 없어요.")
             }

@@ -32,3 +32,8 @@ internal interface CancelPilot {
     /** 무엇을 보고 무엇을 누르는지 알리고 동의를 받는 화면. */
     @Composable fun ConsentScreen(done: () -> Unit)
 }
+
+/** 해지 버튼을 대신 누를 수 있는 앱의 Application. */
+internal interface CancelPilotHost {
+    val pilot: CancelPilot
+}

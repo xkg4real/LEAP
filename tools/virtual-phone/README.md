@@ -55,3 +55,43 @@ python3 tools/virtual-phone/phone.py post com.kbcard.cxh.appcard 1 "KB Pay" "KB�
 ```
 
 카드 앱과 패키지 이름이 같은 시험용 앱을 설치합니다. 도구는 에뮬레이터에만 명령을 보내며, 이 앱을 실제 휴대폰에 옮겨 설치하지 마세요.
+
+## 가짜 해지 사이트
+
+`cancel-site`는 LEAP 브라우저로 해지하는 기능을 시험하려고 **지어낸** 구독 사이트입니다. 로그인, 계정, 멤버십, 설문, 할인 제안, 확인, 완료 화면이 있고, 비서를 속이려고 숨긴 글과 덮인 단추도 들어 있습니다. 앱에는 넣지 않습니다.
+
+### 화면을 뽑는 코드 시험
+
+앱이 페이지에서 돌리는 `cancel_page.js`를 컴퓨터의 Chromium에서 돌립니다. 숨긴 글이 빠지는지, 단추가 빠지지 않는지, 번호로 고른 단추가 눌리는지 확인하고, 로그인부터 완료까지 눌러 봅니다. Node 18 이상과 [Playwright](https://playwright.dev)가 필요합니다. 두 줄이 모두 `통과`로 나오면 됩니다.
+
+```bash
+NODE_PATH=$(npm root -g) node tools/virtual-phone/cancel-site/check.js
+```
+
+### 가상 휴대폰의 LEAP에서 열기
+
+LEAP은 https와 약관을 확인한 이름만 엽니다. 그래서 가상 휴대폰 안에서만 `laftel.net`을 이 사이트로 돌리고, 이 컴퓨터가 만든 인증서를 넣습니다. **실제 휴대폰에는 넣지 마세요.** `serve.py`가 https로 답하는 것까지는 확인했지만 아래의 휴대폰 순서는 아직 돌려 보지 않았습니다.
+
+첫 명령은 사이트가 열려 있는 동안 끝나지 않으므로 다른 창에서 실행합니다. 인증서의 위치가 나옵니다.
+
+```bash
+python3 tools/virtual-phone/cancel-site/serve.py
+```
+
+휴대폰을 다시 켜면 사라지므로 켤 때마다 합니다. `CERT`에 위에서 나온 위치를 적습니다.
+
+```bash
+CERT=build/virtual-phone/cancel-site/여기에번호.0
+adb -e root && adb -e reverse tcp:443 tcp:8443
+adb -e push "$CERT" /data/local/tmp/
+adb -e shell 'cp -r /apex/com.android.conscrypt/cacerts /data/local/tmp/cacerts; cp /data/local/tmp/*.0 /data/local/tmp/cacerts/
+  chmod 644 /data/local/tmp/cacerts/*; chcon u:object_r:system_security_cacerts_file:s0 /data/local/tmp/cacerts /data/local/tmp/cacerts/*
+  cp /system/etc/hosts /data/local/tmp/hosts; echo "127.0.0.1 laftel.net" >> /data/local/tmp/hosts; chcon u:object_r:system_file:s0 /data/local/tmp/hosts
+  for pid in 1 $(pidof zygote64) $(pidof netd); do
+    nsenter --mount=/proc/$pid/ns/mnt -- mount --bind /data/local/tmp/cacerts /apex/com.android.conscrypt/cacerts
+    nsenter --mount=/proc/$pid/ns/mnt -- mount --bind /data/local/tmp/hosts /system/etc/hosts
+  done
+  am force-stop io.github.xkg4real.leap.preview'
+```
+
+LEAP에서 비서를 연결하고 해지 화면 동의까지 한 뒤, 라프텔을 ‘서비스 직접 결제’로 해지하면 이 사이트가 열립니다.

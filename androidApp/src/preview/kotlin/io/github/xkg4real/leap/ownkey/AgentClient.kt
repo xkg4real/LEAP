@@ -67,6 +67,8 @@ internal class AgentPost(private val https: Https = Https()) {
 /** 연결한 회사의 모델. 키와 동의는 [line]이 지키고 여기서는 말의 형식만 바꾼다. */
 internal class AgentClient(
     private val line: AgentLine, private val sent: SentLog, private val now: () -> Long = System::currentTimeMillis,
+    /** 보낸 내역에 질문 대신 적을 제목. 앱이 시킨 일에 쓴다. */
+    private val title: String? = null,
 ) : AgentBrain {
     override fun open(instructions: String, tools: List<ToolSpec>, before: List<Said>, daily: Boolean): AgentChat = Talk(instructions, tools, before, daily)
 
@@ -96,7 +98,7 @@ internal class AgentClient(
 
         override suspend fun say(text: String, millis: Long): AgentStep {
             hear(text)
-            return ask(if (daily) DAILY else text, emptyMap(), millis)
+            return ask(title ?: if (daily) DAILY else text, emptyMap(), millis)
         }
 
         override suspend fun answer(results: List<ToolResult>, note: String?, millis: Long): AgentStep {

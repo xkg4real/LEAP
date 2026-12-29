@@ -31,6 +31,8 @@ internal interface AgentLine {
     /** "Anthropic · Claude Haiku 5.5". */
     val provider: String get() = "${vendor.company} · ${agent.name}"
     val share: Share
+    /** 같은 동의와 키로 꼼꼼한 모델을 쓰는 길. */
+    fun careful(): AgentLine
     fun check()
     suspend fun send(body: ByteArray, millis: Long): AgentReply
 }
@@ -42,6 +44,8 @@ internal interface AgentLine {
 internal class OwnKeyConnection(
     private val models: () -> List<VendorModel>, private val client: () -> VendorClient, private val post: () -> AgentPost,
     private val kept: KeptKey, private val consent: KeptConsent, private val clock: () -> Long,
+    /** 비서 동의에 기대는 다른 동의도 함께 거둔다. 파일을 지우므로 화면 밖의 스레드에서 부른다. */
+    private val onWithdraw: () -> Unit = {},
     private val log: (QuestionRouter) -> QuestionRouter = { it },
 ) {
     private inner class Access(val model: VendorModel, val key: String) {
@@ -92,9 +96,10 @@ internal class OwnKeyConnection(
     private var pass = 0
     private val running = mutableSetOf<Job>()
 
-    private inner class Line(override val vendor: VendorModel, private val key: String, consent: AiConsent, private val mine: Int) : AgentLine {
+    private inner class Line(override val vendor: VendorModel, private val key: String, private val consent: AiConsent, private val mine: Int) : AgentLine {
         override val agent = vendor.agents[if (consent.careful) 1 else 0]
         override val share = Share(shops = consent.shops)
+        override fun careful() = Line(vendor, key, consent.copy(careful = true), mine)
 
         override fun check() = synchronized(running) { if (mine != pass) throw CancellationException("연결이나 동의가 바뀌었어요") }
 
@@ -183,7 +188,8 @@ internal class OwnKeyConnection(
     suspend fun withdraw() {
         revoke()
         agreed = null
-        onDisk { consent.clear() }
+        // 둘로 나누면 그 사이에 화면을 떠났을 때 기대는 동의가 남는다.
+        onDisk { try { consent.clear() } finally { onWithdraw() } }
     }
 
     /** 키를 보관하지 않으면 다음 날 살펴볼 수 없다. */
@@ -219,7 +225,7 @@ internal class OwnKeyConnection(
         forget()
         keeps = false
         agreed = null
-        try { consent.clear() } finally { kept.clear() }
+        try { consent.clear() } finally { try { onWithdraw() } finally { kept.clear() } }
     }
 
     /** [stuck] stays true until the file is really gone. */

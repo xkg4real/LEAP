@@ -20,9 +20,9 @@ internal data class SentSentence(
     /** 비서가 함께 보낸 기록의 종류와 건수. */
     val kinds: Map<String, Int> = emptyMap(),
 ) {
-    /** "정기지출 12건, 결제 합계 2달 · 요청 4번". */
+    /** "정기지출 12건, 결제 합계 2달 · 요청 4번". 해지는 "해지 화면 12번 · 요청 13번"이다. */
     val along: String? get() = if (requests == 0) null else kinds.entries.joinToString(", ") { (kind, count) ->
-        "$kind $count" + if (kind.endsWith("합계")) "달" else "건"
+        "$kind $count" + if (kind.endsWith("합계")) "달" else if (kind.endsWith("화면")) "번" else "건"
     }.ifEmpty { "함께 보낸 기록 없음" } + " · 요청 ${requests}번"
 }
 

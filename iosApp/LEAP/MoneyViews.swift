@@ -6,10 +6,8 @@ struct MonthView: View {
 
     var body: some View {
         let book = model.book
-        let excluded = book.expenses.filter { $0.group == .excluded }
-        let isBlank = !model.isExample && excluded.count == book.expenses.count
         Page {
-            if isBlank {
+            if !model.isExample, book.expenses.allSatisfy({ $0.group == .excluded }) {
                 Panel(bottom: 20) {
                     SectionTitle(book.expenses.isEmpty ? "등록한 정기지출이 없어요" : "이번 달에 예정된 정기지출이 없어요").padding(.bottom, 16)
                     AddExpense()
@@ -19,11 +17,9 @@ struct MonthView: View {
                 if book.month.count > 0 { SpendShare(month: book.month) }
                 if !book.upcoming.isEmpty { Schedule(title: "결제 예정", rows: book.upcoming) }
                 if !book.passed.isEmpty { Schedule(title: model.isExample ? "결제한 내역" : "지난 결제 일정", rows: book.passed) }
-                ExpensePanel(title: ExpenseRow.Group.notThisMonth.title, rows: book.absent)
+                OtherPanel(rows: book.absent)
+                if !model.isExample { AddExpense().padding(.top, 4) }
             }
-            // 추가 화면에서도 되살리거나 지울 수 있지만, 합계에서 뺀 항목이 무엇인지 여기에서 바로 보여 준다.
-            ExpensePanel(title: ExpenseRow.Group.excluded.title, rows: excluded)
-            if !isBlank, !model.isExample { AddExpense().padding(.top, 4) }
         }
         .barTitle("정기지출")
     }
@@ -41,6 +37,7 @@ struct SubscriptionsView: View {
     var body: some View {
         let book = model.book
         let filter = picked ?? SubscriptionFilter(book, showsRecords: showsRecords)
+        let find = Button("해지 방법 찾기") { router.sheet = .cancel(nil) }
         Page {
             PageTitle("내 구독").padding(.horizontal, 14).padding(.vertical, 4)
             FilterBar(selection: filter) { picked = $0 }
@@ -49,7 +46,7 @@ struct SubscriptionsView: View {
             case .reviewing: records(book.reviewing, empty: "지금 확인할 해지 기록이 없어요.")
             case .complete: records(book.reviewed, empty: "아직 확인을 마친 기록이 없어요.")
             }
-            if !model.isExample { AddExpense().padding(.top, 4) }
+            if !model.isExample { find.buttonStyle(.secondary).padding(.top, 4) }
         }
         // 기록을 확인하고 돌아왔을 때 다른 갈래로 옮겨 가지 않게 처음 고른 것을 붙잡아 둔다.
         .onAppear { if picked == nil { picked = filter } }
@@ -60,9 +57,8 @@ struct SubscriptionsView: View {
             if !Set(new).isSubset(of: old) { picked = .reviewing }
         }
         .bottomAction {
-            // 등록한 기록이 없으면 등록이 먼저다. 큰 파란 단추는 한 화면에 하나만 둔다.
-            let isBlank = !model.isExample && book.expenses.isEmpty && book.records.isEmpty
-            Button("해지 방법 찾기") { router.sheet = .cancel(nil) }.buttonStyle(BlockStyle(isPrimary: !isBlank))
+            // 큰 파란 단추는 한 화면에 하나만 두고, 가장 자주 하는 등록에 준다. 예시에는 등록이 없다.
+            if model.isExample { find.buttonStyle(.primary) } else { AddExpense() }
         }
         .spaceBar("구독", asks: true)
     }
@@ -71,7 +67,7 @@ struct SubscriptionsView: View {
     private func using(_ book: RecordBook) -> some View {
         let active = book.subscriptions
         let others = book.absent.filter { !$0.isFixed }
-        Panel(bottom: 16) {
+        Panel(bottom: active.rows.isEmpty ? 20 : 8) {
             if active.rows.isEmpty {
                 Note(model.isExample ? "아직 추적 중인 구독이 없어요."
                     : others.isEmpty ? "등록한 구독료가 없어요." : "이번 달에 결제되는 구독이 없어요.")
@@ -80,16 +76,15 @@ struct SubscriptionsView: View {
                 HeroAmount(text: book.month.subscriptions.text)
                 ForeignTotal(text: active.foreign)
                 AverageNote(average: active.average)
-                Rule().padding(.top, 14).padding(.bottom, 8)
-                ForEach(active.rows) { ExpenseButton(row: $0) }
+                VStack(spacing: 0) { ForEach(active.rows) { ExpenseButton(row: $0) } }.padding(.top, 10)
             }
         }
-        ExpensePanel(title: ExpenseRow.Group.notThisMonth.title, rows: others)
+        OtherPanel(rows: others)
         BankStart()
     }
 
     private func records(_ rows: [RecordRow], empty: String) -> some View {
-        Panel(top: 14, bottom: 14) {
+        Panel(top: 8, bottom: 8) {
             if rows.isEmpty { Note(empty).padding(.vertical, 12) }
             ForEach(rows) { RecordButton(record: $0) }
         }
@@ -183,8 +178,7 @@ struct FixedView: View {
             } else {
                 HeroAmount(text: book.month.fixed.text)
                 ForeignTotal(text: book.bills.foreign)
-                Note("직접 등록한 일정이에요. 실제 납부 여부는 명세서에서 확인하세요.").padding(.top, 12).padding(.bottom, 16)
-                Rule()
+                Note("직접 등록한 일정이에요. 실제 납부 여부는 명세서에서 확인하세요.").padding(.top, 12).padding(.bottom, 8)
                 ForEach(book.bills.rows) { ExpenseButton(row: $0) }
                 Rule()
                 LineItem(title: "오늘부터 남은 금액", value: book.bills.rest, ending: .none, tint: Palette.blue)
@@ -235,22 +229,30 @@ struct BankView: View {
     var body: some View {
         let book = model.book
         Page {
-            if model.isExample {
-                Button("내 기록으로 돌아가기") {
-                    router.reset()
-                    Task { await model.resumeLive() }
-                }
-                .buttonStyle(.textAction)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 12)
-            }
-            if book.plans.isEmpty { start(day: book.month.day) } else { overview(book) }
-            ForEach(book.plans) { plan in
-                Panel(top: 4, bottom: 4) {
-                    Button { router.sheet = .plan(plan.id) } label: {
-                        LineItem(title: plan.title, note: plan.note, value: plan.price, mark: plan.mark, tint: plan.isChecked ? Palette.mint : nil)
+            SplitRow { PageTitle("입출금") } trailing: {
+                if model.isExample {
+                    Button("내 기록으로 돌아가기") {
+                        router.reset()
+                        Task { await model.resumeLive() }
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.textAction)
+                    // 한 줄에 다 적고, 아주 큰 글자에서만 줄을 바꾼다.
+                    .layoutPriority(1)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            if book.plans.isEmpty {
+                start(day: book.month.day)
+            } else {
+                overview(book)
+                Panel(top: 8, bottom: 8) {
+                    ForEach(book.plans) { plan in
+                        Button { router.sheet = .plan(plan.id) } label: {
+                            LineItem(title: plan.title, note: plan.note, value: plan.price, mark: plan.mark, tint: plan.isChecked ? Palette.mint : nil)
+                        }
+                        .buttonStyle(.press)
+                    }
                 }
             }
             if model.isExample, !book.plans.isEmpty {
@@ -277,17 +279,17 @@ struct BankView: View {
     private func overview(_ book: RecordBook) -> some View {
         let count = book.plans.count
         let checked = count - book.planTotal.left
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
-        return Panel(top: 8, bottom: 10) {
-            layout {
-                SectionTitle("\(book.month.number)월 확인  \(checked) / \(count)건").frame(maxWidth: .infinity, alignment: .leading)
+        return Panel(bottom: 20) {
+            SectionBar { SectionTitle("\(book.month.number)월 확인  \(checked) / \(count)건") } action: {
                 Button("일정 추가") { router.sheet = .plan(nil) }.buttonStyle(.textAction)
             }
-            SplitBar(parts: [(Int64(checked), Palette.mint), (Int64(count - checked), Palette.wash)], height: 8, radius: 4)
-                .padding(.top, 6)
-                .padding(.bottom, 12)
-            ForEach(book.planTotal.sums) { ValueRow(title: "\($0.title) 예정", value: $0.price) }
+            SplitBar(parts: [(Int64(checked), Palette.mint), (Int64(count - checked), Palette.wash)], height: 8, radius: 4, gap: 0)
+                .padding(.vertical, 12)
+            ForEach(book.planTotal.sums) { sum in
+                SplitRow { Note("\(sum.title) 예정") } trailing: { Text(sum.price).textStyle(.item).layoutPriority(1) }
+                    .padding(.vertical, 5)
+                    .accessibilityElement(children: .combine)
+            }
             Note("예정 금액은 정기지출 합계에서 제외해요.").padding(.top, 8)
         }
     }
@@ -331,7 +333,7 @@ struct AssetSpace: View {
                 title: "내 자산을 한곳에 적어 보세요",
                 note: "예금, 적금, CMA, 투자, 대출 금액을 적으면 순자산과 달마다 달라진 금액을 보여드려요. 계좌를 연결하거나 잔액을 읽지 않아요."
             ) {
-                Button("첫 자산 적기") { router.sheet = .asset(nil) }.buttonStyle(.secondary)
+                Button("첫 자산 적기") { router.sheet = .asset(nil) }.buttonStyle(.primary)
             }
         } else {
             summary(book.assetTotal)
@@ -378,7 +380,6 @@ struct AssetSpace: View {
             }
             ForEach(held) { row($0) }
             if !closed.isEmpty {
-                if !held.isEmpty { Rule() }
                 Note("정리한 항목").padding(.top, 10)
                 ForEach(closed) { row($0) }
             }
@@ -401,15 +402,14 @@ private struct AddExpense: View {
     }
 }
 
-/// 제목을 붙인 정기지출 목록. 항목이 없으면 아무것도 보이지 않는다.
-private struct ExpensePanel: View {
-    let title: String
+/// 이번 달 합계에 없는 정기지출. 항목이 없으면 아무것도 보이지 않는다.
+private struct OtherPanel: View {
     let rows: [ExpenseRow]
 
     var body: some View {
         if !rows.isEmpty {
             Panel {
-                SectionTitle(title).padding(.bottom, 8)
+                SectionTitle("이번 달에 나가지 않는 항목").padding(.bottom, 8)
                 ForEach(rows) { ExpenseButton(row: $0) }
             }
         }

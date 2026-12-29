@@ -277,12 +277,9 @@ struct SpaceDetail: View {
 
     @ViewBuilder
     private var expenses: some View {
-        let excluded = model.book.expenses.count { $0.group == .excluded }
         row("구독", value: model.book.spaces.subscriptions, mark: .subs) { router.open(.subscriptions(records: nil)) }
         row("고정비", value: model.book.spaces.fixed, mark: .fixed) { router.open(.fixed) }
-        // 제외한 항목은 어느 합계에도 없으므로 다시 볼 수 있는 화면을 알려 준다.
-        let note = excluded == 0 ? nil : "합계에서 제외한 항목 \(excluded)개도 볼 수 있어요."
-        row("이번 달 정기지출", note: note, mark: .calendar) { router.open(.month) }
+        row("이번 달 정기지출", mark: .calendar) { router.open(.month) }
     }
 
     @ViewBuilder

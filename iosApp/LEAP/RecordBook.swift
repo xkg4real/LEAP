@@ -87,26 +87,17 @@ struct NamedAmount: Identifiable, Equatable, Sendable {
 }
 
 struct ExpenseRow: Identifiable, Equatable, Sendable {
-    enum Group: CaseIterable, Sendable {
-        case subscription, fixed, notThisMonth, excluded
-
-        var title: String {
-            switch self {
-            case .subscription: "구독"
-            case .fixed: "고정비"
-            case .notThisMonth: "이번 달에 나가지 않는 항목"
-            case .excluded: "합계에서 제외한 항목"
-            }
-        }
-    }
+    enum Group: Sendable { case subscription, fixed, notThisMonth, excluded }
 
     let id: String
+    /// 계정 이름까지 붙인 제목. "넷플릭스 · 가족"
     let title: String
+    let name: String
     /// 다른 요금에 포함된 구독은 금액이 없다.
     let price: String?
     var note: String
     let group: Group
-    /// 이번 달에 나가는 날. "오늘" 또는 "28일".
+    /// 이번 달에 나가는 날. "28일"
     let day: String?
     /// 예정일이 지났다. 예시에서는 오늘 것도 결제가 끝난 것으로 본다.
     let isPast: Bool
@@ -139,7 +130,7 @@ struct BillTrend: Equatable, Sendable {
     let change: String
 }
 
-/// 입출금 화면의 일정 카드.
+/// 입출금 화면의 일정 한 줄.
 struct BankPlanRow: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
@@ -157,6 +148,7 @@ struct AssetRow: Identifiable, Equatable, Sendable {
     let name: String
     /// 대출은 -를 붙인다.
     let price: String
+    /// 만기까지 적었으면 마지막으로 확인한 날부터 다음 줄에 적는다.
     let note: String
     let mark: String
     /// 금액을 0원으로 적어 정리한 항목.

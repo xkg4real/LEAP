@@ -122,7 +122,7 @@ private struct Legend: View {
 
     private var name: some View {
         HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 9, height: 9)
+            Circle().fill(color).frame(width: 10, height: 10)
             Text(title).textStyle(.note, Palette.muted)
         }
     }
@@ -187,7 +187,7 @@ struct SpendShare: View {
 
     private func value(_ title: String, _ color: Color, _ amount: String) -> some View {
         HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 4).fill(color).frame(width: 11, height: 11)
+            Circle().fill(color).frame(width: 10, height: 10)
             Text(title).textStyle(.body).frame(maxWidth: .infinity, alignment: .leading)
             Text(amount).textStyle(.item)
         }
@@ -243,9 +243,17 @@ struct MonthBars: View {
         if let selected = months.first(where: { $0.id == picked }) ?? months.last {
             Panel(bottom: 18) {
                 SectionTitle(title).padding(.bottom, 12)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(selected.price).textStyle(.amount)
-                    Text(selected.note).textStyle(.note, Palette.muted)
+                let price = Text(selected.price).textStyle(.amount)
+                let note = Note(selected.note)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        price
+                        note
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        price
+                        note
+                    }
                 }
                 .padding(.bottom, 12)
                 .accessibilityElement(children: .combine)
@@ -435,7 +443,8 @@ struct ExpenseButton: View {
         Button {
             if model.isExample { router.open(row.isFixed ? .bill(row.id) : .subscription(row.id)) } else { router.sheet = .expense(row.id) }
         } label: {
-            LineItem(title: row.title, note: row.note, value: row.price, mark: row.mark, stop: stop)
+            // 날짜가 붙은 줄은 좁아서 이름만 두고 계정은 설명에 적는다.
+            LineItem(title: stop == nil ? row.title : row.name, note: row.note, value: row.price, mark: row.mark, stop: stop)
         }
         .buttonStyle(.press)
     }

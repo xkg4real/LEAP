@@ -25,7 +25,7 @@ extension RecordBook {
         let billed = Dictionary(uniqueKeysWithValues: schedule.billed.map { ($0.id, $0.day) })
         let unbilled = Set(schedule.absent.map { $0.id })
         expenses = ledger.expenses.map { item in
-            let day = billed[item.id].map { $0 == date.dayOfMonth ? "오늘" : "\($0)일" }
+            let day = billed[item.id].map { "\($0)일" }
             let group: ExpenseRow.Group = if day != nil {
                 item.fixed ? .fixed : .subscription
             } else if unbilled.contains(item.id) {
@@ -35,15 +35,14 @@ extension RecordBook {
             }
             let note = switch group {
             case .notThisMonth: item.absence(today: today)
-            case .excluded: item.exclusion ?? ""
-            // 몇 달에 한 번 내거나 이번 달까지만 내는 항목이면 그 사실을 함께 보여 준다. 자동이체 은행은 예시에만 적혀 있다.
+            case .excluded: ""
+            // 자동이체 은행은 예시에만 적혀 있다.
             case .subscription, .fixed:
-                item.autoDebit.map { "\($0.label) 자동이체" }
-                    ?? [item.fixed ? "고정비" : "구독료", item.every > 1 ? ExpenseKt.cycleName(every: item.every) : nil, item.exclusion]
-                    .compactMap(\.self).joined(separator: " · ")
+                [item.autoDebit.map { "\($0.label) 자동이체" } ?? (item.fixed ? "고정비" : "구독료"), item.label]
+                    .filter { !$0.isEmpty }.joined(separator: " · ")
             }
             return ExpenseRow(
-                id: item.id, title: item.title, price: item.included ? nil : item.price,
+                id: item.id, title: item.title, name: item.name, price: item.included ? nil : item.price,
                 note: note, group: group, day: day, isPast: schedule.billed.contains { $0.id == item.id && isPast($0) },
                 mark: item.mark,
                 isFixed: item.fixed
@@ -139,9 +138,13 @@ extension BankPlanRow {
 
 extension AssetRow {
     init(_ item: Holding, today: Int64) {
+        // 만기까지 적은 설명은 한 줄에 들어가지 않는다. 날짜 가운데에서 꺾이지 않게 줄을 바꾼다.
+        var parts = item.summary(today: today).components(separatedBy: " · ")
+        let checked = parts.count > 2 ? parts.removeLast() : nil
         self.init(
             id: item.id, name: item.name, price: Currency.krw.format(amount: item.kind.debt ? -item.amount : item.amount),
-            note: item.summary(today: today), mark: item.kind.icon, isClosed: item.amount == 0
+            note: [parts.joined(separator: " · "), checked].compactMap(\.self).joined(separator: "\n"),
+            mark: item.kind.icon, isClosed: item.amount == 0
         )
     }
 }
@@ -185,13 +188,6 @@ extension AssetTotal {
             },
             stale: holdings.count { $0.stale(today: today) }
         )
-    }
-}
-
-extension Shared.Expense {
-    /// 합계에서 빠지는 달. 빼지 않았으면 `nil`이다.
-    var exclusion: String? {
-        excludedFrom.map { "\($0.year)년 \($0.monthValue)월부터 합계에서 빼요." }
     }
 }
 

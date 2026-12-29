@@ -356,22 +356,32 @@ class WebViewDriverTest {
         assertTrue(clicked())
     }
 
-    /** 비서의 손이 닿아 있는 사이에 사용자가 화면을 만지면 떼지 않고 거둔다. */
-    @Test fun aHandDuringThePressCancelsIt() {
+    /** 대고 떼는 것은 한 번에 끝나 그사이에 끼어들 수 없다. 겨누는 동안이나 닿기를 기다리는 동안 사용자가 화면을 만지면 더 누르지 않는다. */
+    @Test fun aHandDuringThePressStopsIt() {
+        var aiming = {}
         AnsweringWebView.answer = {
             when {
                 it == "(\"state\")" -> AnsweringWebView.CALM
                 it.startsWith("(\"look\"") -> AnsweringWebView.page(AnsweringWebView.item("BUTTON", "해지하기"))
-                it.startsWith("(\"aim\"") -> """{"x":0.5,"y":0.25}"""
-                else -> "\"touch\""
+                it.startsWith("(\"aim\"") -> """{"x":0.5,"y":0.25}""".also { aiming() }
+                it.startsWith("(\"click\"") -> "true"
+                else -> "\"none\""
             }
         }
         val version = done { driver.look() }.version
         val press = start { driver.press(1, version) }
         touch(frame, MotionEvent.ACTION_DOWN)
         pass(3_000)
-        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL), touches.map { it.first })
+        assertEquals("사용자의 첫 손짓은 페이지에 닿지 않는다", listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), touches.map { it.first })
         assertFalse(press.getCompleted())
+        assertFalse("넘겨받은 뒤에는 대신 누르지 않는다", AnsweringWebView.calls.any { it.startsWith("(\"click\"") })
+
+        desk.reply(true)
+        val again = done { driver.look() }.version
+        touches.clear()
+        aiming = { desk.take() }
+        assertFalse(done { driver.press(1, again) })
+        assertTrue(touches.isEmpty())
     }
 
     @Test fun aHandOnTheScreenTakesOverAndTheAgentWaits() {

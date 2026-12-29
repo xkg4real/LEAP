@@ -261,7 +261,8 @@ class AiConsentScreenTest {
         rule.tap("비서 동의 거두기")
         rule.await("보내기를 누른 문장 하나만 나가요")
         assertNull(connection.agreed)
-        assertFalse(File(app.noBackupFilesDir, "ai-consent.v1").exists())
+        // 동의는 바로 거두고 파일은 뒤이어 지운다.
+        rule.waitUntil(6_000) { !File(app.noBackupFilesDir, "ai-consent.v1").exists() }
     }
 
     /** 새 화면이 앞의 화면보다 먼저 시작해도 앱을 떠난 것으로 보지 않는다. */

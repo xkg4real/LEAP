@@ -23,6 +23,8 @@ struct TodayView: View {
                 later(book)
             }
         }
+        // 예시를 시작하거나 기록을 통째로 바꾸면 이 화면으로 온다. 앞의 기록에서 밀어 둔 자리와 펼친 제안을 남기지 않는다.
+        .id(model.run)
         .brandBar(asks: true)
     }
 

@@ -83,7 +83,7 @@ final class FlowTests: XCTestCase {
         tap(next)
     }
 
-    /// 확인 한 장의 한 줄만 고친다. 창이 열리면 적혀 있던 글이 모두 골라져 있으므로 입력란을 누르지 않고 바로 적는다.
+    /// 확인 한 장의 한 줄만 고친다. 창이 열리면 적혀 있던 금액은 모두 골라져 있고 이름은 끝에 커서가 있으므로, 입력란을 누르지 않고 바로 적는다.
     private func fix(_ row: String, _ field: String, _ text: String) {
         tap(rowStarting: row)
         XCTAssertTrue(app.textFields[field].firstMatch.waitForExistence(timeout: 8), "‘\(field)’ 입력란이 없어요")

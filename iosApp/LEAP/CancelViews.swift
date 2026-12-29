@@ -282,9 +282,11 @@ struct ReviewView: View {
     @Environment(Reminders.self) private var reminders
     @Environment(\.isInSheet) private var isInSheet
     @State private var problem: String?
+    /// 지우고 닫히는 동안 보일, 지우기 전의 모습.
+    @State private var kept: RecordRow?
 
     var body: some View {
-        if let record = model.book.records.first(where: { $0.id == id }) {
+        if let record = kept ?? model.book.records.first(where: { $0.id == id }) {
             Page(isQuiet: true) {
                 ServiceHeading(service: record.service, caption: record.channel.name)
                 status(record)
@@ -342,8 +344,8 @@ struct ReviewView: View {
             Rule().padding(.bottom, 12)
             ValueRow(title: "해지 신청일", value: record.requested)
             ValueRow(title: "결제 예정일", value: record.due)
-            if let checked = model.checkedTime(id) {
-                ValueRow(title: "직접 확인한 때", value: checked)
+            if let checked = record.checked {
+                ValueRow(title: "직접 확인한 때", value: model.checkedTime(id) ?? checked)
             } else {
                 ValueRow(title: "결제일 알림", value: reminder)
                 Button("날짜 및 알림 수정") {
@@ -361,7 +363,12 @@ struct ReviewView: View {
             DeleteButton(
                 title: "기록 삭제", question: "기록을 삭제할까요?",
                 message: "\(record.service.name)의 이 기록만 지워요. 실제 구독에는 영향이 없어요.",
-                delete: { await model.deleteRecord(id) },
+                delete: {
+                    kept = record
+                    let problem = await model.deleteRecord(id)
+                    if problem != nil { kept = nil }
+                    return problem
+                },
                 done: {
                     router.close(.record(id))
                     router.say(FollowUpText.removed)

@@ -6,9 +6,11 @@ struct CustomSpaceDetail: View {
 
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
+    /// 지우고 닫히는 동안 보일, 지우기 전의 모습.
+    @State private var kept: CustomSpaceRow?
 
     var body: some View {
-        if let space = model.book.spaces.custom.first(where: { $0.id == id }) {
+        if let space = kept ?? model.book.spaces.custom.first(where: { $0.id == id }) {
             let goals = model.book.goals.goals.filter { space.goals.contains($0.id) }
             Page {
                 TitleRow(title: space.title, action: "공간 편집") { router.sheet = .customSpace(id) }
@@ -26,7 +28,12 @@ struct CustomSpaceDetail: View {
                 DeleteButton(
                     title: "공간 삭제", question: "공간을 삭제할까요?",
                     message: "이 공간과 저장한 계산이 지워져요. 연결한 목표와 일정, 점검 예약은 유지돼요.",
-                    delete: { await model.deleteSpace(id) },
+                    delete: {
+                        kept = space
+                        let problem = await model.deleteSpace(id)
+                        if problem != nil { kept = nil }
+                        return problem
+                    },
                     done: {
                         router.close(.customSpace(id))
                         router.say("공간을 삭제했어요.")

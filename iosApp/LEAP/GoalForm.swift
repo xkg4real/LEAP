@@ -71,6 +71,10 @@ private struct GoalForm: View {
             }
             if let id = original.id { removal(id, shown) }
         }
+        // 화면을 연 채 달이 바뀌면 남은 달도 하나 준다. 그대로 두면 고치지 않은 기한이 한 달 밀린다.
+        .onChange(of: original.months) { old, months in
+            if draft.months == old { draft.months = months }
+        }
     }
 
     private func finish(_ result: GoalChange) -> String? {

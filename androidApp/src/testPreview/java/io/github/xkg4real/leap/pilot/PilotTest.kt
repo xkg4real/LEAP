@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -67,12 +68,15 @@ class Node : ShadowAccessibilityNodeInfo() {
     @RealObject private lateinit var node: AccessibilityNodeInfo
     var name: String? = null
     var reads = 0
+    /** 휴대폰에서 이미 바뀐 글. 다시 읽으면 이것이 나온다. */
+    var fresh: String? = null
     /** Robolectric은 부를 때마다 사본을 주어 센 것이 사라진다. */
     val inside = mutableListOf<AccessibilityNodeInfo>()
 
     @Implementation override fun getChildCount() = inside.size
     @Implementation override fun getChild(index: Int): AccessibilityNodeInfo = inside[index]
     @Implementation override fun getText(): CharSequence? { reads++; return super.getText() }
+    @Implementation override fun refresh() = super.refresh().also { fresh?.let(node::setText) }
     @Implementation fun findAccessibilityNodeInfosByViewId(id: String): List<AccessibilityNodeInfo> =
         (if (name == id) listOf(node) else emptyList<AccessibilityNodeInfo>()) + inside.flatMap { shadow(it).findAccessibilityNodeInfosByViewId(id) }
 }
@@ -354,6 +358,87 @@ class PilotTest {
         assertEquals(1, row.taps())
     }
 
+    /** 화면을 읽는 사이에 목록의 줄이나 웹의 단추가 다른 글로 바뀔 수 있다. */
+    @Test fun aButtonWhoseTextChangedWhileReadingIsNotPressed() {
+        ready()
+        pilot.start(netflix)
+        val row = button("Netflix")
+        shadow(row).fresh = "디즈니+"
+        front(screen(row))
+        assertEquals(0, row.taps())
+        val inner = node("Netflix")
+        val outer = node(tap = true, inside = arrayOf(inner))
+        shadow(inner).fresh = "디즈니+"
+        front(screen(outer))
+        assertEquals(0, outer.taps())
+    }
+
+    /** 찾는 것이 없으면 내려 보되, 사용자가 인증번호 같은 것을 적고 있으면 그 자리를 움직이지 않는다. */
+    @Test fun theListIsScrolledButNotWhileTheUserIsTyping() {
+        ready()
+        pilot.start(netflix)
+        val field = node("123", tap = true).apply { isEditable = true; isFocused = true }
+        val list = node(inside = arrayOf(button("다른 앱"), field)).apply {
+            addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+            setBoundsInScreen(Rect(0, 0, 1_170, 2_000))
+        }
+        fun scrolls() = shadow(list).performedActions.count { it == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }
+        front(screen(list).apply { setBoundsInScreen(Rect(0, 0, 1_170, 2_532)) })
+        idle(5_000)
+        assertEquals(0, scrolls())
+        field.isFocused = false
+        look()
+        assertEquals(1, scrolls())
+        assertEquals(0, field.taps() + shadow(field).reads)
+    }
+
+    /** 막대가 바뀌기 전에 ‘누르기’를 한 번 더 눌러도 다음에 물을 것까지 허락한 것이 아니다. */
+    @Test fun aSecondTapDoesNotAnswerTheNextQuestion() {
+        val one = "com.google.android.apps.subscriptions.red"
+        val main = ComponentName(one, "$one.Main")
+        shadowOf(app.packageManager).addActivityIfNotPresent(main)
+        shadowOf(app.packageManager).addIntentFilterForActivity(main, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        pilot.agree()
+        switchOn()
+        assertTrue(pilot.start(netflix.copy(name = "Google One", serviceId = "googleone", channel = BillingChannel.WEB)))
+        assertEquals(main, shadowOf(app).nextStartedActivity.component)
+        for (label in listOf("메뉴", "설정")) front(screen(button(label, app = one), app = one))
+        val first = button("멤버십 취소", app = one)
+        front(screen(node("Google One", app = one), first, app = one))
+        assertEquals(0, first.taps())
+        yes()
+        look()
+        assertEquals(1, first.taps())
+        yes()
+        val last = button("멤버십 취소", app = one)
+        front(screen(node("Google One", app = one), last, app = one))
+        look()
+        assertEquals(0, last.taps())
+        assertEquals(PilotState.Running("LEAP이 누를까요?"), pilot.state)
+        yes()
+        look()
+        assertEquals(1, last.taps())
+    }
+
+    /** 화면 읽기로 막대를 만지면 막대가 앞 화면으로 잡힌다. 그때 글을 바꾸면 손가락 아래의 단추가 사라진다. */
+    @Test fun touchingTheBarDoesNotTakeTheQuestionAway() {
+        ready()
+        pilot.start(netflix)
+        front(screen(button("Netflix")))
+        front(screen(node("넷플릭스"), button("정기 결제 취소")))
+        front(screen(button("계속")))
+        val last = button("정기 결제 취소")
+        front(screen(node("넷플릭스"), last))
+        assertEquals(PilotState.Running("LEAP이 누를까요?"), pilot.state)
+        idle(30_000)
+        front(screen(node("LEAP이 누를까요?", app = app.packageName), app = app.packageName))
+        assertEquals(PilotState.Running("LEAP이 누를까요?"), pilot.state)
+        yes()
+        look()
+        front(screen(node("넷플릭스"), last))
+        assertEquals(1, last.taps())
+    }
+
     @Test fun onlyInstalledAppsAndSurveyedSubscriptionsHaveAPlan() {
         assertNull("앱이 없으면 화면을 열어 주기만 한다", pilot.plan(netflix))
         install(STORE)
@@ -401,7 +486,7 @@ class PilotManifestTest {
     }
 
     @Test fun theTermsSayWhatIsReadWhenItEndsAndWhatBanksMayDo() {
-        for (part in listOf("접근성 권한", "‘해지하기’를 누른 그 구독만", "앱 이름만 확인", "AI가 버튼을 고르지 않아요", "외부 AI에도 보내지 않아요", "비밀번호 칸", "권한을 꺼요", "10분 동안", "은행", "거둘 수 있어요"))
+        for (part in listOf("접근성 권한", "‘해지하기’를 누른 그 구독만", "버튼과 구독의 이름, 할인 제안, 해지됐다는 글", "앱 이름만 확인", "AI가 버튼을 고르지 않아요", "외부 AI에도 보내지 않아요", "비밀번호 칸", "권한을 꺼요", "10분 동안", "은행", "거둘 수 있어요"))
             assertTrue(part, part in PilotTerms.text)
         assertFalse(PilotTerms.text.any { it in "→—" })
     }

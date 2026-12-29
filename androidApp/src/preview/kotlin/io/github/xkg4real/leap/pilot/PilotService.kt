@@ -104,7 +104,7 @@ internal class PilotService : AccessibilityService() {
 
     private suspend fun go(run: CancelRun) {
         var allowed = false
-        val bar = PilotBar(this, stop = pilot::stop, mine = { stop("마지막 버튼은 직접 누르기로 했어요.") }, yes = { allowed = true },
+        val bar = PilotBar(this, stop = pilot::stop, mine = { stop("마지막 버튼은 직접 누르기로 했어요.") }, yes = { allowed = this.bar?.move is CancelMove.Ask },
             home = { home(); off() }, close = ::off).also { bar = it }
         bar.show(run, CancelMove.Wait)
         val numbers = HashMap<AccessibilityNodeInfo, Int>()
@@ -137,7 +137,8 @@ internal class PilotService : AccessibilityService() {
                 CancelMove.SignIn -> if (bar.move != move) bar.place(top = true)
                 else -> Unit
             }
-            bar.show(run, move)
+            // 화면 읽기로 막대를 만지는 동안에는 막대가 앞 화면으로 잡힌다. 그때 글을 바꾸면 손가락 아래의 단추가 사라진다.
+            if (move != CancelMove.Wait || seen.screen.app != packageName) bar.show(run, move)
             pilot.report(PilotState.Running(bar.title))
         }
     }
@@ -152,9 +153,16 @@ internal class PilotService : AccessibilityService() {
         packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
-    private inner class Seen(val screen: Screen, private val taps: Map<Int, AccessibilityNodeInfo> = emptyMap(), private val list: AccessibilityNodeInfo? = null) {
-        /** 그사이 사라졌거나 휴대폰이 받아 주지 않으면 거짓이다. */
-        fun press(button: Int) = taps[button]?.let { it.refresh() && it.performAction(AccessibilityNodeInfo.ACTION_CLICK) } == true
+    /** [sources]는 사본의 글마다 그 글이 있던 자리다. */
+    private inner class Seen(
+        val screen: Screen, private val sources: List<AccessibilityNodeInfo> = emptyList(),
+        private val taps: Map<Int, AccessibilityNodeInfo> = emptyMap(), private val list: AccessibilityNodeInfo? = null,
+    ) {
+        /** 읽는 사이에 사라졌거나 글이 바뀌었거나 휴대폰이 받아 주지 않으면 거짓이다. */
+        fun press(button: Int) = taps[button]?.let { tap ->
+            screen.nodes.zip(sources).all { (copy, node) -> copy.button != button || node.refresh() && node.text?.toString() == copy.text && node.contentDescription?.toString() == copy.description } &&
+                tap.refresh() && tap.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        } == true
         fun scroll() { list?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }
         fun isLow(button: Int) = taps[button]?.let { it.bounds().centerY() * 2 > resources.displayMetrics.heightPixels } == true
     }
@@ -191,13 +199,15 @@ internal class PilotService : AccessibilityService() {
             if (node.isEditable || node.text == null && node.contentDescription == null && !node.isCheckable) return@mapNotNull null
             val button = tap?.let { numbers.getOrPut(it) { numbers.size }.also { number -> taps[number] = tap } }
             @Suppress("DEPRECATION") val picked = if (node.isCheckable) node.isChecked else null
-            ScreenNode(node.text?.toString(), node.contentDescription?.toString(), button, node.isEnabled && tap?.isEnabled != false, picked = picked)
+            ScreenNode(node.text?.toString(), node.contentDescription?.toString(), button, node.isEnabled && tap?.isEnabled != false, picked = picked) to node
         }
+        // 사용자가 인증번호를 적고 있으면 그 자리를 움직이지 않는다.
+        val typing = shown.any { (node) -> node.isEditable && node.isFocused }
         // 화면의 절반보다 낮은 목록은 옆으로 미는 줄일 때가 많다.
         val list = shown.map { it.first }.lastOrNull { node ->
             node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD } && node.bounds().height() * 2 > height
         }
-        return Seen(Screen(app, address, copies, more = list != null), taps, list)
+        return Seen(Screen(app, address, copies.map { it.first }, more = list != null && !typing), copies.map { it.second }, taps, list)
     }
 }
 

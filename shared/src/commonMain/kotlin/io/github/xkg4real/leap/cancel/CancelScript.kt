@@ -112,7 +112,7 @@ sealed interface CancelMove {
     data object SignIn : CancelMove
     /** 사용자가 직접 해야 이어진다. */
     data class Yours(val what: String) : CancelMove
-    /** 마지막 단추를 눌러도 되는지 묻는다. */
+    /** 마지막 단추를 눌러도 되는지 묻는다. [label]은 화면에 있는 그 단추의 이름이다. */
     data class Ask(val button: Int, val label: String) : CancelMove
     data class Stop(val reason: String) : CancelMove
     data class Done(val seen: String) : CancelMove
@@ -132,8 +132,8 @@ class CancelRun internal constructor(val script: CancelScript, private val names
     private var signing: Long? = null
     private var allowed = false
     private var end: CancelMove? = null
-    /** 한 번 누른 단추는 다시 누르지 않는다. 이름이 같은 다음 단추와 헷갈리지 않게 한다. */
-    private val used = mutableSetOf<Int>()
+    /** 한 번 누른 단추는 글이 바뀌기 전에는 다시 누르지 않는다. 이름이 같은 다음 단추와 헷갈리지 않게 한다. */
+    private val used = mutableSetOf<Pair<Int, String>>()
     /** 누른 화면마다 이미 있던 글. 그 뒤에 새로 나온 글만 끼어든 제안이나 완료로 본다. */
     private val seen = mutableSetOf<String>()
 
@@ -170,13 +170,17 @@ class CancelRun internal constructor(val script: CancelScript, private val names
         val nodes = if (here) screen.nodes else emptyList()
         val locked = nodes.any { it.password }
         val step = script.steps.getOrNull(at)
-        val found = if (locked || step == null) emptyList() else buttons(nodes, step.labels.ifEmpty { names }).filter { it.enabled }.mapNotNull { it.button }.distinct()
+        val found = if (locked || step == null) emptyList() else buttons(nodes, step.labels.ifEmpty { names }).filter { it.enabled }.distinctBy { it.button }
 
         if (locked || screen.app in script.apps && screen.address?.let(::hostOf) in script.signIn) signing = signing ?: now
         signing?.let { since ->
+            if (locked || !here) stepped = now
             // 비밀번호 다음에 인증번호를 묻는 화면도 있다. 찾던 단추가 보일 때까지는 로그인하는 중으로 본다.
-            if (locked || !here || found.isEmpty() && step != null && step.yours == null)
-                return if (now - since >= SIGN_IN_MILLIS) CancelMove.Stop("로그인을 5분 동안 기다리다 멈췄어요.") else CancelMove.SignIn
+            if (locked || !here || found.isEmpty() && step != null && step.yours == null) return when {
+                now - since >= SIGN_IN_MILLIS -> CancelMove.Stop("로그인을 5분 동안 기다리다 멈췄어요.")
+                screen.more && now - stepped >= SETTLE_MILLIS -> CancelMove.Scroll
+                else -> CancelMove.SignIn
+            }
             begun += now - since
             stepped = now
             signing = null
@@ -192,17 +196,20 @@ class CancelRun internal constructor(val script: CancelScript, private val names
             else CancelMove.Wait
         }
 
-        val last = at == script.steps.lastIndex
+        // 바로 다음이 마지막이고 이름이 같으면, 사용자가 이 단추를 먼저 눌러 이미 마지막 화면일 수 있다.
+        val closing = script.steps.last().labels.takeIf { at >= script.steps.lastIndex - 1 }?.find { label -> found.any { plain(label) in it.said } }
         // 목록에서 고르는 곳에서는 엉뚱한 구독이 열릴 수 있어 해지하는 단추마다 이름을 본다.
-        val sure = named || !last && !(script.names.isEmpty() && step.labels.any(::cancels))
+        val sure = named || closing == null && !(script.names.isEmpty() && step.labels.any(::cancels))
         if (found.size > 1) return CancelMove.Stop("같은 이름이 여러 개라 누르지 않았어요.")
         val picks = nodes.mapNotNull { it.picked }
-        if (found.size == 1 && (step.yours == null || picks.isEmpty() || true in picks) && sure) {
-            return when {
-                last && !script.checked && !allowed -> CancelMove.Ask(found.single(), step.labels.first())
-                now - stepped >= STEP_MILLIS -> CancelMove.Stop("버튼이 눌리지 않아 멈췄어요.")
-                else -> CancelMove.Press(found.single())
+        val button = found.singleOrNull()?.button
+        if (button != null && (step.yours == null || picks.isEmpty() || true in picks) && sure) {
+            if (closing != null && !script.checked && !allowed) {
+                // 사용자가 생각하는 동안에는 단계의 시간이 가지 않는다. 전체 시간은 간다.
+                stepped = now
+                return CancelMove.Ask(button, closing)
             }
+            return if (now - stepped >= STEP_MILLIS) CancelMove.Stop("버튼이 눌리지 않아 멈췄어요.") else CancelMove.Press(button)
         }
         // 사용자가 이 단추를 먼저 눌렀으면 다음 단추가 보인다. 그대로 두면 이름이 같은 마지막 단추를 이 단추로 알고 묻지 않은 채 누른다.
         val ahead = step.yours != null || step.labels == script.steps.last().labels
@@ -211,7 +218,6 @@ class CancelRun internal constructor(val script: CancelScript, private val names
             return decide(screen, now)
         }
         if (step.yours != null && (found.isEmpty() || false in picks && true !in picks)) {
-            // 사용자가 하는 동안에는 단계의 시간이 가지 않는다. 전체 시간은 간다.
             stepped = now
             return CancelMove.Yours(step.yours)
         }
@@ -228,18 +234,21 @@ class CancelRun internal constructor(val script: CancelScript, private val names
     /** 글이 똑같고 아직 누르지 않은 단추. 꺼져 있는 것도 있다. */
     private fun buttons(nodes: List<ScreenNode>, labels: List<String>): List<ScreenNode> {
         val wanted = labels.map(::plain)
-        return nodes.filter { node -> node.button != null && node.button !in used && node.said.any { it in wanted } }
+        return nodes.filter { node -> node.button != null && node.said.any { it in wanted && node.button to it !in used } }
     }
 
     /** 단추가 실제로 눌렸다. */
     fun pressed(button: Int, screen: Screen, now: Long) {
-        used += button
-        for (node in screen.nodes) seen += node.said
+        for (node in screen.nodes) {
+            seen += node.said
+            if (node.button == button) for (said in node.said) used += button to said
+        }
         at++
         stepped = now
+        allowed = false
     }
 
-    /** 사용자가 화면 위에서 마지막 단추를 눌러도 된다고 했다. */
+    /** 사용자가 화면 위에서 물은 단추를 눌러도 된다고 했다. 그 단추 하나에만 쓴다. */
     fun allow(now: Long) {
         allowed = true
         stepped = now
@@ -259,6 +268,7 @@ fun cancelRun(offer: CancelOffer, now: Long): CancelRun? {
         BillingChannel.WEB -> cancelScripts.find { it.id == offer.serviceId || plain(offer.name) in it.names.map(::plain) }
         else -> null
     } ?: return null
-    val names = script.names.ifEmpty { offer.names() }
+    // 단추의 글에 든 이름은 어느 화면에나 있어 그 구독이 맞는지 가릴 수 없다.
+    val names = script.names.ifEmpty { offer.names().filter { name -> script.steps.none { step -> step.labels.any { plain(name) in plain(it) } } } }
     return if (names.isEmpty()) null else CancelRun(script, names, now)
 }

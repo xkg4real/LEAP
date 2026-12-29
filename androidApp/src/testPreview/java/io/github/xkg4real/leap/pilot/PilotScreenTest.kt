@@ -173,7 +173,7 @@ class PilotBarTest {
         val bar = bar()
         bar.show(CancelMove.Ask(7, "정기 결제 취소"))
         rule.onNodeWithText("LEAP이 누를까요?").assertIsDisplayed()
-        rule.onNodeWithText("‘정기 결제 취소’ 버튼을 누르면 해지돼요.").assertIsDisplayed()
+        rule.onNodeWithText("‘정기 결제 취소’ 버튼을 누르면 바로 해지될 수 있어요.").assertIsDisplayed()
         val (yes, no) = listOf("누르기", "제가 할게요").map { rule.onNode(hasText(it) and hasClickAction()).fetchSemanticsNode().size }
         assertEquals(yes, no)
         tap("누르기")

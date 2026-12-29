@@ -95,8 +95,9 @@ class CancelScriptTest {
                     val label = step.labels.getOrNull(which) ?: step.labels.lastOrNull() ?: "Netflix"
                     val shown = screen(name, button("  ${label.uppercase()} ", index))
                     if (step.yours != null) assertEquals(CancelMove.Yours(step.yours), look(screen(name)), script.id)
-                    if (index == script.steps.lastIndex) {
-                        assertIs<CancelMove.Ask>(look(shown), script.id)
+                    // 바로 다음이 마지막이고 이름이 같은 단추도 묻는다.
+                    if (index == script.steps.lastIndex || index == script.steps.lastIndex - 1 && label in script.steps.last().labels) {
+                        assertEquals(CancelMove.Ask(index, label), look(shown), script.id)
                         run.allow(now)
                     }
                     assertEquals(CancelMove.Press(index), look(shown), "${script.id} $label")
@@ -130,6 +131,9 @@ class CancelScriptTest {
     @Test fun aPressedButtonIsNeverPressedAgainForTheNextStepWithTheSameName() = with(web("googleone")) {
         look(screen(button("메뉴", 1))); look(screen(button("설정", 2)))
         val first = button("멤버십 취소", 3)
+        // 첫 단추도 마지막 단추와 이름이 같아 누르기 전에 묻는다.
+        assertEquals(CancelMove.Ask(3, "멤버십 취소"), look(screen(text("Google One"), first)))
+        run.allow(now)
         assertEquals(CancelMove.Press(3), look(screen(text("Google One"), first)))
         assertEquals(CancelMove.Wait, hold(screen(text("Google One"), first), 10_000))
         assertEquals(CancelMove.Ask(4, "멤버십 취소"), look(screen(text("Google One"), first, button("멤버십 취소", 4))))
@@ -326,6 +330,64 @@ class CancelScriptTest {
         }
     }
 
+    /** 바로 다음 단추와 이름이 같으면 사용자가 앞의 것을 먼저 눌러 이미 마지막 화면일 수 있다. */
+    @Test fun aButtonThatMayAlreadyBeTheLastOneIsAskedToo() {
+        with(web("laftel")) {
+            look(screen(button("MY", 1))); look(screen(button("라프텔 멤버십", 2)))
+            assertIs<CancelMove.Yours>(look(screen(text("라프텔 멤버십"))))
+            // ‘결제 예정’을 누른 김에 ‘멤버십 해지하기 >’까지 직접 눌렀다.
+            assertEquals(CancelMove.Ask(4, "멤버십 해지하기"), look(screen(text("라프텔 멤버십을 해지할까요?"), button("멤버십 해지하기", 4))))
+            assertEquals(listOf(1, 2), pressed)
+        }
+        // 이름이 다르면 마지막 단추가 아니므로 바로 누른다.
+        with(web("laftel")) {
+            look(screen(button("MY", 1))); look(screen(button("라프텔 멤버십", 2)))
+            assertEquals(CancelMove.Press(3), look(screen(button("멤버십 해지하기 >", 3))))
+        }
+        // 한 번 허락한 것으로 다음 단추까지 누르지 않는다.
+        with(web("googleone")) {
+            look(screen(button("메뉴", 1))); look(screen(button("설정", 2)))
+            assertTrue("이름이 없어" in reason(hold(screen(button("멤버십 취소", 3)), 25_000)))
+        }
+        with(web("googleone")) {
+            look(screen(button("메뉴", 1))); look(screen(button("설정", 2)))
+            val first = screen(text("Google One"), button("멤버십 취소", 3))
+            assertEquals(CancelMove.Ask(3, "멤버십 취소"), look(first))
+            run.allow(now)
+            assertEquals(CancelMove.Press(3), look(first))
+            assertEquals(CancelMove.Ask(4, "멤버십 취소"), look(screen(text("Google One"), button("멤버십 취소", 4))))
+        }
+    }
+
+    /** 화면이 바뀌어도 아래쪽 단추는 그대로 두고 글만 바꾸는 앱이 많다. */
+    @Test fun aButtonThatGotANewNameIsAnotherButton() = with(play()) {
+        toConfirm()
+        assertEquals(CancelMove.Ask(5, "정기 결제 취소"), look(screen(text("넷플릭스 정기 결제를 취소할까요?"), button("정기 결제 취소", 5))))
+    }
+
+    @Test fun theQuestionNamesTheButtonOnTheScreen() = with(web("githubcopilot")) {
+        for ((index, label) in listOf("Plans and usage", "Manage subscription", "Cancel subscription").withIndex()) look(screen(button(label, index)))
+        assertEquals(CancelMove.Ask(9, "Cancel Copilot Max"), look(screen(text("GitHub Copilot"), button("cancel copilot max", 9))))
+    }
+
+    /** 오래 생각하다 알림 창을 잠깐 내려도, 화면 읽기로 막대를 만져도 바로 멈추지 않는다. */
+    @Test fun thinkingAboutTheLastButtonDoesNotUseTheStep() = with(play()) {
+        toConfirm()
+        hold(screen(*confirm), 60_000)
+        assertEquals(CancelMove.Wait, look(screen(app = "com.android.systemui")))
+        assertEquals(CancelMove.Ask(7, "정기 결제 취소"), look(screen(*confirm)))
+    }
+
+    /** 로그인하고 나온 화면에서 단추가 아래에 있으면 내려서 찾는다. 가만히 두면 5분 동안 로그인하라고만 한다. */
+    @Test fun afterSigningInTheButtonIsLookedForFurtherDown() = with(web("microsoft365")) {
+        assertEquals(CancelMove.SignIn, hold(screen(address = "login.live.com/login"), 30_000))
+        val page = screen(text("Microsoft 365"), more = true)
+        assertEquals(CancelMove.SignIn, look(page))
+        assertEquals(CancelMove.Scroll, hold(page, 5_000))
+        assertEquals(CancelMove.SignIn, look(screen(ScreenNode(null, password = true), more = true)))
+        assertEquals(CancelMove.Press(1), look(screen(button("관리", 1))))
+    }
+
     /** 완료 글까지 확인한 순서는 다시 묻지 않는다. 앱에는 아직 그런 순서가 없다. */
     @Test fun aCheckedScriptDoesNotAsk() {
         val script = CancelScript("test", "시험", app = "test.app", steps = listOf(CancelStep(listOf("구독 해지"))), done = listOf("해지했어요"), checked = true)
@@ -371,6 +433,8 @@ class CancelScriptTest {
             assertEquals(id, cancelRun(offer(name, service, BillingChannel.WEB), 0)?.script?.id, name)
         // 직접 지은 이름이 눌러서는 안 되는 말이면 목록에서 고를 수 없다.
         for (name in listOf("구매", "결제 수단 변경", "Upgrade", "X", " ")) assertNull(cancelRun(offer(name), 0), name)
+        // 단추의 글에 든 이름은 어느 화면에나 있어 그 구독이 맞는지 가릴 수 없다.
+        for (name in listOf("구독", "취소", "Subscription")) assertNull(cancelRun(offer(name), 0), name)
     }
 
     private fun CancelScript.plan() = CancelRun(this, names.ifEmpty { listOf("넷플릭스") }, 0).plan

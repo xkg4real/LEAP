@@ -106,7 +106,7 @@ internal class PilotBar(
         val note = when (move) {
             CancelMove.SignIn -> "로그인하면 이어서 할게요. 비밀번호는 읽지 않아요."
             is CancelMove.Yours -> "하고 나면 이어서 할게요."
-            is CancelMove.Ask -> "‘${move.label}’ 버튼을 누르면 해지돼요."
+            is CancelMove.Ask -> "‘${move.label}’ 버튼을 누르면 바로 해지될 수 있어요."
             is CancelMove.Stop -> move.reason
             else -> null
         }

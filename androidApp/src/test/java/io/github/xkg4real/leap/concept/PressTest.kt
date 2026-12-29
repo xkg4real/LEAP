@@ -1,6 +1,8 @@
 package io.github.xkg4real.leap.concept
 
 import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,6 +35,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -42,6 +45,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.core.view.children
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import io.github.xkg4real.leap.MainActivity
@@ -325,7 +329,7 @@ class PressTest {
         assertEquals(android.graphics.Color.green(pixel("bare")).toFloat(), android.graphics.Color.green(pixel("plain")).toFloat(), 16f)
     }
 
-    /** 자판으로 옮겨 온 초점은 물결이 있는 것에도, 판이 있는 줄에도 보인다. */
+    /** 자판으로 옮겨 온 초점은 물결이 있는 것에도, 판이 있는 줄과 알약 탭에도 보인다. */
     @Test fun keyboardFocusStaysVisible() {
         lateinit var mode: InputModeManager
         rule.show {
@@ -334,10 +338,11 @@ class PressTest {
                 Box(Modifier.testTag("elsewhere").height(20.dp).fillMaxWidth().focusable())
                 Box(Modifier.fillMaxWidth().height(80.dp).testTag("plain").clickable { })
                 LineItem("활동 기록") { }
+                PillTabs(names.map { it to it }, chosen) { }
             }
         }
         rule.runOnUiThread { assertTrue(mode.requestInputMode(InputMode.Keyboard)) }
-        for (node in listOf(rule.onNodeWithTag("plain"), rule.onNodeWithText("활동 기록"))) {
+        for (node in listOf(rule.onNodeWithTag("plain"), rule.onNodeWithText("활동 기록"), rule.onNodeWithText("둘"))) {
             rule.onNodeWithTag("elsewhere").requestFocus()
             rule.waitForIdle()
             val at = node.fetchSemanticsNode().boundsInRoot
@@ -407,6 +412,7 @@ class PressTest {
         assertTrue("$path", path.count { it.first > home.first + 8 && it.first < far - 8 } >= 5)
         assertTrue("한 덩어리로 옮겨 간다 $path", path.all { kotlin.math.abs(it.last - it.first - width) <= 2 })
         assertTrue("되돌아가지 않는다 $path", path.zipWithNext().all { (a, b) -> b.first >= a.first - 1 })
+        assertTrue("다 와서 튀지 않는다 $path", path.zipWithNext { a, b -> b.first - a.first }.last { it != 0 } <= 1)
         // 가는 중에 다른 탭을 누르면 지금 자리에서 이어 간다.
         rule.choose("하나")
         rule.frames(5)
@@ -416,6 +422,45 @@ class PressTest {
         rule.frames(40)
         assertEquals(rule.onNodeWithText("둘").fetchSemanticsNode().boundsInRoot.center.x, pill().let { (it.first + it.last) / 2f }, 1.5f)
         for (name in names) rule.onNodeWithText(name).assertHeightIsAtLeast(48.dp)
+    }
+
+    /** 화면 읽기는 고른 탭이 무엇이든 "3개 중 2번째"처럼 놓인 차례대로 센다. */
+    @Test fun theScreenReaderCountsTabsInTheirOrder() {
+        tabs()
+        fun compose(view: View): View? = view.takeIf { it is ViewRootForTest }
+            ?: (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::compose)
+        val reader = compose(rule.activity.window.decorView)!!.accessibilityNodeProvider
+        for (pick in names) {
+            rule.choose(pick)
+            rule.frames(40)
+            val places = names.map { name ->
+                val item = reader.createAccessibilityNodeInfo(rule.onNodeWithText(name).fetchSemanticsNode().id)!!.collectionItemInfo!!
+                assertEquals(name, name == pick, item.isSelected)
+                item.columnIndex
+            }
+            assertEquals("$pick 고름", listOf(0, 1, 2), places)
+        }
+    }
+
+    /** 미끄러지는 동안에는 그리기만 한다. 장면마다 탭을 다시 짜지 않는다. */
+    @Test fun slidingOnlyDraws() {
+        var built = 0
+        val options = object : AbstractList<Pair<String, String>>() {
+            private val all = names.map { it to it }
+            override val size get() = all.size
+            override fun get(index: Int) = all[index]
+            // 탭을 다시 짤 때마다 목록을 처음부터 읽는다.
+            override fun iterator() = all.iterator().also { built++ }
+        }
+        rule.show { Box(Modifier.padding(24.dp)) { PillTabs(options, chosen) { chosen = it } } }
+        rule.mainClock.autoAdvance = false
+        rule.choose("셋")
+        rule.frames(1)
+        val before = built
+        val start = pill()
+        rule.frames(6)
+        assertNotEquals(start, pill())
+        assertEquals(before, built)
     }
 
     /** 글자를 두 배로 키워 칸이 두 줄로 나뉘면 알약이 줄을 건너 날아가지 않고 새 자리에 바로 놓인다. */

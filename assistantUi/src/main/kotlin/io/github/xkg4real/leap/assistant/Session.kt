@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.xkg4real.leap.assistant.ui.CancelFlow
 import io.github.xkg4real.leap.agent.Checked
 import io.github.xkg4real.leap.agent.Said
 import io.github.xkg4real.leap.agent.Secretary
@@ -60,6 +61,8 @@ internal class Turn(
     var undo by mutableStateOf<(((Boolean) -> Unit) -> Unit)?>(null)
     /** 카드의 단추 대신 입력 화면에서 저장했으면 그때 저장한 내용. */
     var entered by mutableStateOf<Card?>(null)
+    /** 해지할지 묻는 카드의 상태. 다른 화면이나 다른 앱에 다녀와도 남는다. */
+    val cancel = reply.cancel?.let(::CancelFlow)
     val cards get() = entered?.let(::listOf) ?: reply.cards
 }
 
@@ -92,6 +95,7 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
     /** 연결이나 동의가 바뀔 때마다 는다. 앞에서 나눈 말을 새 비서에게 알려 주지 않는다. */
     private var term = 0
     internal var openedPlan: Any? = null
+    internal var openedReview: Any? = null
     /** 캐릭터가 인사했는지. 다른 화면에 다녀오거나 휴대폰을 돌려도 처음처럼 다시 나타나지 않는다. */
     internal var greeted = false
     /** 캐릭터가 함께 기뻐한 기록의 수. 화면을 떠나 있는 동안 입력 화면에서 저장한 것도 돌아와서 센다. */

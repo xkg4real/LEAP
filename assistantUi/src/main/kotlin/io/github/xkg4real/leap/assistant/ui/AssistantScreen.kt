@@ -102,12 +102,16 @@ fun AssistantScreen(
     onRecord: ((List<Entry>, (Recorded) -> Unit) -> Unit)? = null,
     /** 읽은 내용을 채운 입력 화면을 연다. 그 화면에서 저장하면 저장한 내용과 되돌리기를 돌려받아 카드에 남긴다. */
     onEdit: ((Entry, saved: (Card, undo: ((Boolean) -> Unit) -> Unit) -> Unit) -> Unit)? = null,
+    /** 해지 카드가 앱에 부탁하는 일. 없으면 카드를 그리지 않는다. */
+    cancel: CancelHost? = null,
     onGoal: () -> Unit = {},
     goalActionLabel: String = "목표 설정",
     onSavePlan: (() -> Unit)? = null,
     session: AssistantSession? = null,
     /** 자금 계획을 물으면서 여는 화면의 이름. 같은 이름으로는 한 번만 묻는다. */
     openPlan: String? = null,
+    /** 오늘 먼저 살펴본 것을 대화에 넣으면서 여는 화면의 이름. */
+    openReview: String? = null,
     receipts: List<Payment> = emptyList(),
     router: QuestionRouter? = null,
     /** 기록을 보고 답하는 비서. 연결하고 동의한 동안에만 있다. 없으면 기기가 모두 답한다. */
@@ -156,7 +160,7 @@ fun AssistantScreen(
     val still = context.still
     // 대화를 지우면 큰 모습으로 내려오도록 대화보다 오래 둔다.
     val host = remember(held) {
-        val blank = conversation.history.isEmpty() && conversation.errand == null && openPlan == null
+        val blank = conversation.history.isEmpty() && conversation.errand == null && openPlan == null && openReview == null
         Host(blank, arriving = blank && !still && !held.greeted, still)
     }
     // Each send captures the latest engine. Only clearing the conversation or changing modes resets it.
@@ -252,7 +256,7 @@ fun AssistantScreen(
                     if (result.act == Act.REVISE) waiting?.state = CardState.REPLACED
                     conversation.topic = result.topic
                     conversation.add(Turn(question, result.reply, seen, previous, typed = typed && result.act == null, failed = failed,
-                        mayEntrust = result.act == null && previous !is Topic.Talk && (!typed || result.reply.cards.isNotEmpty())), over)
+                        mayEntrust = result.act == null && result.reply.cancel == null && previous !is Topic.Talk && (!typed || result.reply.cards.isNotEmpty())), over)
                 }
             }
         }
@@ -286,7 +290,7 @@ fun AssistantScreen(
                 if (outcome is AgentOutcome.Answered) {
                     val proposed = outcome.reply.cards.isNotEmpty()
                     if (proposed) history.forEach { if (it.cards.isNotEmpty() && it.state == CardState.WAITING) it.state = CardState.REPLACED }
-                    conversation.topic = if (proposed) Topic.Proposed else null
+                    conversation.topic = if (proposed) Topic.Proposed else outcome.reply.cancel?.let(Topic::Ending)
                     conversation.add(Turn(question, outcome.reply, seen, previous, typed = true, written = Written(helper.provider, outcome.checked)), over)
                 } else reply(question, previous, typed = true, device, failed = (outcome as? AgentOutcome.Failed)?.reason ?: "답을 만들다가 문제가 생겼어요", over)
             }
@@ -302,7 +306,7 @@ fun AssistantScreen(
             routeProblem = null
             if (blocked) {
                 // 확인을 기다리는 카드에는 이어서 "응"이라고 할 수 있다.
-                if (previous !is Topic.Talk && previous != Topic.Proposed) conversation.topic = null
+                if (previous !is Topic.Talk && previous !is Topic.Ending && previous != Topic.Proposed) conversation.topic = null
                 return
             }
             // 눌러서 보낸 추천 질문은 기기가 답할 수 있는 말이다.
@@ -394,6 +398,12 @@ fun AssistantScreen(
                 ask(PLAN_QUESTION, null)
             }
         }
+        LaunchedEffect(openReview, daily, errand == null) {
+            if (openReview != null && conversation.openedReview != openReview && errand == null && daily != null) {
+                conversation.openedReview = openReview
+                show(daily)
+            }
+        }
         val last = history.lastOrNull()
         // "외부 AI로 읽기"를 누르면 보낼 문장과 버튼이 가려지지 않게 끌어올린다.
         var reread by remember(last) { mutableStateOf(false) }
@@ -404,7 +414,7 @@ fun AssistantScreen(
         val shown = places.follow(history, busy, awaited)
         val moves = remember { Moves(context.still) }
         // 카드의 단추가 바뀌어 높이가 달라질 때도 앞의 말이 튀지 않는다.
-        val change = listOf(tail, reread, errand?.doing, history.map { it.state to it.open })
+        val change = listOf(tail, reread, errand?.doing, history.map { Triple(it.state, it.open, it.cancel?.stage) })
         moves.notice(change, sending = busy)
         LaunchedEffect(change) { moves.settle() }
         // Include the scroll container's bottom padding and leave breathing room above the question.
@@ -572,6 +582,7 @@ fun AssistantScreen(
                                                 if (latest) conversation.topic = null
                                             }, again = again.takeIf { askable },
                                             edit = reply.cards.singleOrNull()?.entry?.takeIf { it.editable }?.let { entry -> onEdit?.let { open -> { open(entry) { card, undo -> entered(turn, card, undo) } } } })
+                                        turn.cancel?.let { flow -> if (cancel != null) CancelCard(flow, today, cancel, enabled = !busy) }
                                         if (written != null && written.checked.isNotEmpty()) CheckedRecords(written.checked, turn.open) {
                                             turn.open = !turn.open
                                             // 맨 아래로 맞추면 앞의 답에서 누른 자리가 화면 밖으로 밀린다.
@@ -682,7 +693,7 @@ private fun Reread(onClick: () -> Unit) = Pill("잘못 읽었나요? 외부 AI�
  * 알아듣고 답한 질문을 외부 AI로 다시 읽어 볼 만한지. 질문으로 다시 읽으면 확인을 기다리던 카드나 묻던 말이 사라진다.
  * 인사와 쓰는 방법, 해지한 개수는 바깥의 코드에 없어 다시 읽어도 나아지지 않는다.
  */
-private fun Turn.mayReread(engine: Assistant) = question != null && typed && reply.cards.isEmpty() && previous !is Topic.Talk &&
+private fun Turn.mayReread(engine: Assistant) = question != null && typed && reply.cards.isEmpty() && reply.cancel == null && previous !is Topic.Talk &&
     !engine.chatted(question, reply) && !engine.asksStopped(question)
 
 /** 앱이 쓰는 한 줄. AI가 쓴 말은 대화에 넣은 뒤에 회사와 함께 보인다. */
@@ -694,9 +705,9 @@ private val AgentOutcome.Reviewed.headline get() = if (items.isEmpty()) "오늘 
  */
 private fun Assistant.settles(said: String, previous: Topic?, found: ConversationReply): Boolean = when {
     previous is Topic.Talk && found.topic == previous && found.act != Act.ACCEPT -> false
-    found.act != null || found.reply.cards.isNotEmpty() -> true
+    found.act != null || found.reply.cards.isNotEmpty() || found.reply.cancel != null -> true
     // 문의 문구가 든 답은 부를 때마다 다른 것이라 답 전체를 견주지 않는다.
-    else -> previous is Topic.Talk && respond(said, null).let { it.topic != found.topic || it.reply.title != found.reply.title }
+    else -> (previous is Topic.Talk || previous is Topic.Ending) && respond(said, null).let { it.topic != found.topic || it.reply.title != found.reply.title }
 }
 
 /** 감지 내역으로 답한 뒤에 그 내역이 바뀌었는지. 비서의 답은 결제 알림이 새로 와도 가리지 않는다. */

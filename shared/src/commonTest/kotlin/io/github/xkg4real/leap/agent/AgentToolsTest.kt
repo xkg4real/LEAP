@@ -550,10 +550,10 @@ class AgentToolsTest {
             }
             if (node.has("items")) check(node.child("items"))
         }
-        val names = listOf("overview", "list_charges", "calendar", "list_plans", "list_assets", "list_goals", "list_tasks", "spending", "suggestions", "cancel_guide", "what_if", "calculate", "propose_changes")
+        val names = listOf("overview", "list_charges", "calendar", "list_plans", "list_assets", "list_goals", "list_tasks", "spending", "suggestions", "cancel_guide", "offer_cancel", "what_if", "calculate", "propose_changes")
         assertEquals(names, Desk(book()).tools.specs.map { it.name })
         val daily = Desk(book(), daily = true).tools
-        assertEquals(names + "report_today", daily.specs.map { it.name })
+        assertEquals(names - "offer_cancel" + "report_today", daily.specs.map { it.name })
         for (spec in daily.specs) {
             check(parseJson(spec.schema) as JsonObject)
             assertTrue(daily.doing(spec.name).endsWith("고 있어요"))

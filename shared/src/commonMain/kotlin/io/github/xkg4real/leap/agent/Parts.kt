@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.agent
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.LedgerView
@@ -36,6 +37,8 @@ internal interface Toolbox {
     fun doing(name: String): String
     val checked: List<Checked>
     val cards: List<Card>
+    /** 답 아래에 띄울, 해지할지 묻는 카드. */
+    val cancel: CancelOffer? get() = null
     /** 답에 붙일 화면. 마지막으로 확인한 기록이나 해지 안내다. */
     val link: AssistantLink?
     /** `report_today`를 불렀을 때만 있다. */

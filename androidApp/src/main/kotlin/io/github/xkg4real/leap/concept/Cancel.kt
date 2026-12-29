@@ -9,18 +9,46 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import io.github.xkg4real.leap.assistant.ui.CancelHands
 import io.github.xkg4real.leap.assistant.ui.CancelHost
+import io.github.xkg4real.leap.browse.BrowseEnd
 import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.cancel.CancelWay
+import io.github.xkg4real.leap.outside.CancelBrowser
 import io.github.xkg4real.leap.outside.CancelPilot
+import io.github.xkg4real.leap.outside.CancelPilotHost
 import io.github.xkg4real.leap.outside.PilotState
 
-/** 대화의 해지 카드에 넘기는 것. [consent]는 버튼까지 맡기는 데 동의를 받는 화면을 연다. */
+internal val cancelPilot: CancelPilot? @Composable get() = (LocalContext.current.applicationContext as? CancelPilotHost)?.pilot
+internal val cancelBrowser: CancelBrowser? @Composable get() = LocalContext.current.applicationContext as? CancelBrowser
+
+/** 대화의 해지 카드에 넘기는 것. 비서가 켜져 있고 약관이 막지 않는 곳이면 LEAP 브라우저로, 아니면 정해 둔 순서로 버튼까지 누른다. */
 @Composable
-internal fun Concept.cancelHost(consent: () -> Unit): CancelHost {
+internal fun Concept.cancelHost(): CancelHost {
     val context = LocalContext.current
-    val pilot = context.applicationContext as? CancelPilot
+    val pilot = cancelPilot
+    val browser = cancelBrowser
+    val helped = ownKey?.secretary != null
     return CancelHost(open = context::openCancel, ask = { offer, saved -> open(Page.FORM, checkNotNull(offer.serviceId), offer.channel) { chat = saved } },
-        record = vm::record, hands = { pilot?.hands(it, consent) })
+        record = vm::record, hands = { offer ->
+            browser?.takeIf { helped || nav.browses(offer) }?.hands(nav, offer) { open(Page.BROWSER_CONSENT) } ?: pilot?.hands(offer) { open(Page.CANCEL_CONSENT) }
+        })
+}
+
+/** 그 구독의 브라우저가 열려 있거나 방금 닫혔는지. 그사이 연결이 끊겨도 결과를 카드에 알린다. */
+private fun Navigation.browses(offer: CancelOffer) = browsing?.first == offer || browsed?.first == offer
+
+/** 이미 해지돼 있었다는 것은 다른 구독의 글을 읽은 것일 수 있어, 바로 기록하지 않고 마쳤는지 묻는다. */
+internal fun CancelBrowser.hands(nav: Navigation, offer: CancelOffer, consent: () -> Unit): CancelHands? {
+    val site = site(offer) ?: return null
+    val end = nav.browsed?.takeIf { it.first == offer }?.second
+    return CancelHands(listOf("비서가 ${site.domain}에서 해지하는 화면을 찾아요.", "로그인은 직접 해요. 그동안 비서는 화면을 보지 않아요.", "해지로 이어지는 단추를 누르기 전에 한 번 더 물어요."),
+        ready, "LEAP 브라우저에서 해지하고 있어요".takeIf { nav.browsing?.first == offer }, end is BrowseEnd.Cancelled,
+        when (end) {
+            is BrowseEnd.Already -> "이미 해지된 것으로 보여요. 화면에 ‘${end.seen}’라고 나왔어요."
+            is BrowseEnd.Stopped -> end.reason
+            is BrowseEnd.Cancelled, null -> null
+        },
+        start = { nav.browsing = offer to site; true }, stop = { nav.browsing = null }, clear = { nav.browsed = null }, consent = consent,
+        promise = "비서가 LEAP 안에서 해지까지 진행해요. 로그인은 직접 하고, 마지막에 한 번 더 물어봐요.")
 }
 
 internal fun CancelPilot.hands(offer: CancelOffer, consent: () -> Unit): CancelHands? = plan(offer)?.let { steps ->

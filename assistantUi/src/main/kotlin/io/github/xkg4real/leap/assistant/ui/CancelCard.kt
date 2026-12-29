@@ -70,6 +70,8 @@ class CancelHands(
     val start: () -> Boolean, val stop: () -> Unit, val clear: () -> Unit,
     /** 무엇을 누르는지 알리고 동의를 받는 화면을 연다. */
     val consent: () -> Unit,
+    /** 고르면 무엇이 일어나는지 한 줄로. */
+    val promise: String = "LEAP이 해지 버튼까지 눌러요.",
 )
 
 enum class CancelStage {
@@ -290,7 +292,7 @@ private fun Asking(flow: CancelFlow, offer: CancelOffer, way: CancelWay, hands: 
         Column {
             Fact("결제처", channel.label)
             PressText({ flow.pick(null) }, flush, enabled) { Text("결제처 바꾸기") }
-            Quiet(if (hands == null) way.promise else "LEAP이 해지 버튼까지 눌러요." + if (hands.ready) "" else " 처음에는 무엇을 누르는지 알리고 동의를 받아요.")
+            Quiet(if (hands == null) way.promise else hands.promise + if (hands.ready) "" else " 처음에는 무엇을 보고 누르는지 알리고 동의를 받아요.")
             Steps(hands?.steps ?: way.steps, open = false)
         }
     }

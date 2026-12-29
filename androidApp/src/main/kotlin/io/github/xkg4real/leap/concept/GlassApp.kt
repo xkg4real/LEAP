@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.xkg4real.leap.R
-import io.github.xkg4real.leap.agent.AgentBook
 import io.github.xkg4real.leap.assistant.Advice
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.AssistantSession
@@ -56,6 +55,9 @@ import io.github.xkg4real.leap.assistant.ui.PressIcon
 import io.github.xkg4real.leap.assistant.ui.PressRipple
 import io.github.xkg4real.leap.assistant.ui.PressText
 import io.github.xkg4real.leap.assistant.ui.Pressed
+import io.github.xkg4real.leap.browse.BrowseEnd
+import io.github.xkg4real.leap.browse.CancelSite
+import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BillingChannel
@@ -85,7 +87,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     SUBS("구독"), FIXED("고정비"), BANK("입출금"), PERKS("혜택"),
     BANK_FORM("입출금 일정"), ASSET_FORM("자산 금액"), BANK_SETTINGS("입출금 감지 설정"),
     MONEY("정기지출"), CANDIDATE("새로 발견한 결제"), SERVICES("해지 안내"),
-    GUIDE("해지 방법"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
+    GUIDE("해지 방법"), CANCEL_CONSENT("해지 버튼까지 맡기기"), BROWSER_CONSENT("비서에게 해지 맡기기"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
     PERKS_INFO("혜택"), BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
     COMPARE("지난달과 비교"), RECEIPTS("결제 내역 찾기"), RECEIPT("결제 상세"), INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
@@ -132,6 +134,11 @@ internal class Navigation : ViewModel() {
     /** 지금 화면이 뒤로 와서 다시 보이는 것인지. 아래 메뉴에서 고른 화면과 달리 보던 그대로 있다. */
     var returned = false
         private set
+
+    /** 비서에게 맡긴 해지. 있는 동안 해지 전용 브라우저가 앱 위를 덮는다. */
+    var browsing by mutableStateOf<Pair<CancelOffer, CancelSite>?>(null)
+    /** 방금 닫은 브라우저의 결과. 해지 카드가 읽고 비운다. */
+    var browsed by mutableStateOf<Pair<CancelOffer, BrowseEnd>?>(null)
 
     var pendingReminder by mutableStateOf<ReminderTarget?>(null)
     /** 안내 카드가 막 나온 탭. 그 화면이 첫 단추를 보여 주면 비운다. */
@@ -207,7 +214,7 @@ internal class Navigation : ViewModel() {
 
 /** Each outgoing screen keeps its own route until the transition completes. */
 internal class Concept(
-    val vm: ConceptModel, val route: Route, private val nav: Navigation,
+    val vm: ConceptModel, val route: Route, val nav: Navigation,
     val fromReview: Boolean, private val seen: ConceptUiState?, private val notify: (Told) -> Unit,
 ) {
     /** 떠나는 화면에서는 마지막으로 맨 위에 있을 때의 기록이다. */
@@ -656,7 +663,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
         .onFocusChanged { writing = it.hasFocus }
     val grouped = route.page.tab != null || route.page in setOf(
         Page.PERKS, Page.AI_CONNECT, Page.AI_EXAM, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
-        Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN, Page.PASTE, Page.HELP,
+        Page.CANCEL_CONSENT, Page.BROWSER_CONSENT, Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN, Page.PASTE, Page.HELP,
     )
     // 한 번에 하나씩 묻는 화면은 바탕이 달라도 글의 왼쪽 끝이 같다.
     val narrow = grouped && route.page != Page.SAVE_PLAN
@@ -681,16 +688,18 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
                 { c.open(Page.AI_CONNECT) }
             } else null,
             secretary = own?.secretary,
-            book = { share -> AgentBook(state, LocalDate.ofEpochDay(state.today), c.vm.payments, c.vm.signals, c.vm.bankRows, state.demo, share) },
+            book = c.vm::book,
             daily = daily?.today,
             dailyBy = daily?.provider.orEmpty(),
             openPlan = route.key.takeIf { route.id == OPEN_PLAN },
+            openReview = route.key.takeIf { route.id == OPEN_REVIEW },
             session = c.assistant,
             goals = state.goalViews(state.today),
             tasks = state.tasks,
             advice = ideas.asShown().map { Advice(it.key, it.title, it.reason, it.action) },
             onRecord = c.vm::record,
             onEdit = c::edit,
+            cancel = c.cancelHost(),
             onGoal = c::openPlanGoal,
             goalActionLabel = state.planGoalLabel(),
             onSavePlan = { c.open(Page.SAVE_PLAN) },
@@ -760,6 +769,8 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
                     Page.PASTE -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) { PasteScreen(c) }
                     Page.DETECTION_SETTINGS, Page.BANK_SETTINGS -> DetectionSettings(c)
                     Page.CONSENT -> ConsentScreen(c)
+                    Page.CANCEL_CONSENT -> cancelPilot?.ConsentScreen(c::back)
+                    Page.BROWSER_CONSENT -> cancelBrowser?.ConsentScreen(c::back)
                     Page.BANK_FORM -> BankForm(c)
                     Page.ASSET_FORM -> AssetForm(c)
                     Page.SUBS -> Subscriptions(c)

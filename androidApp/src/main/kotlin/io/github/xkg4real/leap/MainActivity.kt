@@ -18,6 +18,7 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import io.github.xkg4real.leap.concept.*
 import io.github.xkg4real.leap.followup.Reminders
 import kotlinx.coroutines.delay
@@ -71,7 +72,13 @@ class MainActivity : ComponentActivity() {
                 LookAhead(model)
                 CompositionLocalProvider(LocalResumeCount provides resumeCount, LocalLaunch provides launch) {
                     Box(Modifier.skipping(launch)) {
-                        GlassApp(model, navigation)
+                        val browsing = navigation.browsing
+                        // 브라우저가 덮는 동안 화면 읽기가 뒤의 화면으로 넘어가지 않게 한다.
+                        Box(if (browsing == null) Modifier else Modifier.clearAndSetSemantics {}) { GlassApp(model, navigation) }
+                        if (browsing != null) cancelBrowser?.BrowserScreen(browsing.first, browsing.second) { end ->
+                            navigation.browsed = browsing.first to end
+                            navigation.browsing = null
+                        }
                         if (launch != null) LaunchScene(launch)
                     }
                 }

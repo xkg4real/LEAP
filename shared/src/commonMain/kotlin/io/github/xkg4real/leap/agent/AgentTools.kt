@@ -20,6 +20,9 @@ import io.github.xkg4real.leap.automation.sameShop
 import io.github.xkg4real.leap.automation.shopBrand
 import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.automation.text
+import io.github.xkg4real.leap.cancel.CancelOffer
+import io.github.xkg4real.leap.cancel.cancelAsk
+import io.github.xkg4real.leap.cancel.contract
 import io.github.xkg4real.leap.concept.CALENDAR_MONTHS
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
@@ -151,6 +154,8 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
     private var guide: AssistantLink? = null
     override var today: List<TodayItem>? = null
         private set
+    override var cancel: CancelOffer? = null
+        private set
 
     private fun tool(name: String, doing: String, about: String, vararg fields: Pair<String, JsonObject>, run: (JsonObject) -> ToolText) =
         Tool(ToolSpec(name, about, form(*fields).toString()), doing, run)
@@ -173,6 +178,9 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         tool("suggestions", "앱의 제안을 살펴보고 있어요", "앱의 규칙이 기록에서 찾은 챙길 일과 그 까닭. 무엇을 줄일지, 무엇을 챙길지 물으면 부르세요.") { suggestions() },
         tool("cancel_guide", "해지 방법을 찾고 있어요", "구독을 해지하는 공식 순서를 결제한 곳별로 알려 줘요. 해지 방법을 물으면 부르세요. 해지 화면을 여는 단추는 앱이 답 아래에 붙이니 주소를 적지 마세요.",
             "service" to text("서비스 이름. 질문에 [가게1]이 있으면 그대로 적어요")) { cancelGuide(it) },
+        // 매일 살펴보기에는 답이 없어 카드를 붙일 자리가 없다.
+        if (daily) null else tool("offer_cancel", "해지할지 묻는 카드를 만들고 있어요", "사용자가 구독을 해지해 달라고 하면 해지할지 묻는 카드를 답 아래에 띄워요. 묻기만 하고, 해지는 사용자가 카드에서 고른 뒤에 시작해요. 한 번에 하나만 돼요. 어느 구독인지 모르면 먼저 물어보세요.",
+            "subscription" to text("등록한 정기지출이면 c1 같은 번호, 아니면 서비스 이름. 질문에 [가게1]이 있으면 그대로 적어요")) { offerCancel(it) },
         tool("what_if", "바꿨을 때를 계산하고 있어요", "정기지출을 빼거나 더 모으거나 더 쓰면 어떻게 달라지는지 앞뒤를 견줘요. 해지하면 얼마 아끼는지, 더 모을 수 있는지, 목표를 이룰 수 있는지 물으면 부르세요. left는 월급에서 정기지출 월평균, 적금, CMA, 정기이체, more_saving, more_spending을 뺀 값이고, short는 목표에 달마다 모자란 금액이에요.",
             "remove" to list("뺄 정기지출의 번호. 없으면 빈 목록", text("c1 같은 번호")),
             "more_saving" to text("매달 더 모을 원화 금액. \"300,000\"처럼 적어요. 없으면 null", empty = true),
@@ -543,6 +551,20 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             Rows("registered", (if (service == null) own else ledger.expenses.filter { it.service == service.id }).map { item ->
                 Row(CHARGES, item.brief().also { row -> item.nextCharge(book.today)?.let { row.on("next", it.toEpochDay()) } })
             }))
+    }
+
+    private fun offerCancel(input: JsonObject): ToolText {
+        val asked = input.string("subscription").trim().ifEmpty { wrong("subscription에 정기지출의 번호나 서비스 이름을 적으세요.") }
+        val charge = if (Regex("[cC][0-9]+").matches(asked)) find(HandleKind.CHARGE, asked).let { id -> ledger.expenses.first { it.id == id } } else null
+        val name = charge?.title ?: curtain.place(asked) ?: asked
+        if (contract.containsMatchIn(name)) wrong("보험, 금융 상품, 카드, 약정은 해지 카드를 띄울 수 없어요. 가입한 회사에 남은 기간과 돌려받을 돈을 확인하라고 답하세요.")
+        val reply = cancelAsk(ledger, book.today, name, charge?.id)
+        cancel = reply.cancel
+        // 이미 신청했거나 끝난 상품이면 카드 대신 그 까닭을 돌려준다.
+        val offer = reply.cancel ?: return answer(JsonObject().put("card", "띄우지 않았어요").put("why", read("${reply.title}\n${reply.detail}")))
+        look("해지 카드", listOf(offer.name), null)
+        return answer(JsonObject().put("card", "답 아래에 띄웠어요. 아직 해지하지 않았어요").put("subscription", curtain.name(offer.name))
+            .put("paid_through", offer.channel?.label ?: "카드에서 사용자가 골라요"))
     }
 
     private fun CancelRoute.shown() = JsonObject().put("paid_through", channel.label).put("steps", JsonList(steps))

@@ -22,8 +22,8 @@ internal const val OPEN_REVIEW = "open-review"
 internal val ownKey: OwnKeyAi? @Composable get() = LocalContext.current.applicationContext as? OwnKeyAi
 
 /** 비서가 살펴볼 기록의 지금 사본. */
-private fun ConceptModel.book(own: OwnKeyAi) =
-    AgentBook(state, LocalDate.ofEpochDay(state.today), readable, signals, bankRows, state.demo, own.secretary?.share ?: Share())
+internal fun ConceptModel.book(share: Share) = AgentBook(state, LocalDate.ofEpochDay(state.today), readable, signals, bankRows, state.demo, share)
+private fun ConceptModel.book(own: OwnKeyAi) = book(own.secretary?.share ?: Share())
 
 /**
  * 그날 앱을 처음 열 때 비서가 먼저 살펴보게 한다. 하루에 한 번만 보내는 일과 요청을 이어 가는 일은 [OwnKeyAi.daily]가 맡으므로

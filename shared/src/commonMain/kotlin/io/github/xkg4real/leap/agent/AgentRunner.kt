@@ -157,6 +157,7 @@ class AgentRunner internal constructor(
             // 카드에 적힌 값은 앱이 쓴 것이라 답에서 말해도 된다.
             box.cards.forEach(::learn)
             return known.check(text, names) + listOfNotNull(when {
+                box.cancel != null -> if (claimsSaved(text)) Flaw("아직 해지하거나 저장한 것이 없어요. 아래 카드에서 고르면 시작한다고 써 주세요", true) else null
                 box.cards.isNotEmpty() -> if (claimsSaved(text)) Flaw("아직 저장하지 않았어요. 카드에서 확인하면 저장된다고 써 주세요", false) else null
                 // 카드 없이 저장했다고 하면 거짓이다. 앞에서 보여 준 카드를 말하는 것일 수도 있으면 버리지는 않는다.
                 claimsSaved(text) || claimsOffer(text) -> Flaw("propose_changes를 부르지 않아 저장하거나 제안한 것이 없어요. 바꿀 일이면 propose_changes를 부르고, 전에 적힌 기록이면 ‘적혀 있어요’라고 써 주세요", !offeredBefore)
@@ -170,7 +171,7 @@ class AgentRunner internal constructor(
         private fun answered(text: String): AgentOutcome {
             val (title, detail) = curtain.reveal(text).titled()
             // 비서의 답은 결제 알림이 새로 와도 가리지 않는다.
-            return AgentOutcome.Answered(Reply(title, detail, box.link, usesDetection = false, cards = box.cards), checked())
+            return AgentOutcome.Answered(Reply(title, detail, box.link, usesDetection = false, cards = box.cards, cancel = box.cancel), checked())
         }
 
         private fun reviewed(): AgentOutcome {

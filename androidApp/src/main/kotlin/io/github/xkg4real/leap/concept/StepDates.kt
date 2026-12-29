@@ -79,16 +79,21 @@ private fun Days(month: YearMonth, selected: Long?, today: Long, asking: Asking,
         val first = month.atDay(1).toEpochDay()
         // 1970년 1월 1일은 목요일이다. 일요일을 첫 칸으로 센다.
         val lead = Math.floorMod(first + 4, 7L).toInt()
-        val cells = List(lead) { null } + (1..month.lengthOfMonth())
-        for (week in cells.chunked(7)) Row(Modifier.fillMaxWidth()) {
+        val weeks = (List(lead) { null } + (1..month.lengthOfMonth())).chunked(7)
+        for (week in weeks) Row(Modifier.fillMaxWidth()) {
             for (day in week) if (day == null) Spacer(Modifier.weight(1f)) else {
                 val date = first + day - 1
                 DayCell("$day", fullDate(date), date == selected, date == today, Modifier.weight(1f), asking.enabled) { onPick(date) }
             }
             repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
         }
+        // 고치는 창은 아래에 붙어 있어 높이가 달라지면 화살표가 올라가고, 이어 누른 손가락이 날짜에 닿는다. 늘 여섯 주만큼 둔다.
+        if (asking.editing) Spacer(Modifier.height(maxOf(48.dp, dayCircle) * (6 - weeks.size)))
     }
 }
+
+/** 글자를 키우면 함께 커지는 원. */
+private val dayCircle @Composable get() = with(LocalDensity.current) { maxOf(40.dp, 16.sp.toDp() * 1.7f) }
 
 @Composable
 private fun Months(month: YearMonth, asking: Asking, pick: (YearMonth) -> Unit) {
@@ -118,8 +123,7 @@ private fun Turn(label: String, back: Boolean, enabled: Boolean, onClick: () -> 
 /** 고른 날은 파란 원, 오늘은 파란 글자로 구별한다. */
 @Composable
 internal fun DayCell(label: String, spoken: String, selected: Boolean, today: Boolean, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
-    // 글자를 키우면 원도 함께 커진다.
-    val circle = with(LocalDensity.current) { maxOf(40.dp, 16.sp.toDp() * 1.7f) }
+    val circle = dayCircle
     Box(modifier.clip(CircleShape).selectable(selected, null, PressRipple(Pressed.ICON), enabled, Role.Button, onClick)
         .semantics { contentDescription = if (today) "$spoken, 오늘" else spoken }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
         val pick = rememberPick(selected)

@@ -206,6 +206,7 @@ extension RecordRow {
             requested: DateTextKt.fullDate(day: record.requestedDay),
             due: DateTextKt.fullDate(day: record.dueDay),
             checked: record.checkedDay.map { DateTextKt.fullDate(day: $0.int64Value) },
+            reminds: record.remind,
             inquiry: record.outcome == .charged ? record.inquiry { DateTextKt.fullDate(day: $0.int64Value) } : nil,
             expenses: expenses.filter { !$0.fixed && $0.service == record.serviceId }.map {
                 Expense(id: $0.id, title: $0.title, note: $0.included ? $0.cycle : "\($0.cycle) · \($0.price)", exclusion: $0.excludedFrom.map { "\($0.year)년 \($0.monthValue)월부터 합계와 알림에서 제외돼요." })

@@ -120,6 +120,7 @@ struct MonthGrid: View {
     private let id: String
     private let pick: @MainActor (Int64) -> Void
 
+    @Environment(\.asking) private var asking
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page: MonthPage
     @State private var isPickingMonth = false
@@ -171,9 +172,10 @@ struct MonthGrid: View {
     }
 
     private var days: some View {
-        VStack(spacing: 0) {
+        let weeks = Array(stride(from: 1 - page.lead, through: page.count, by: 7))
+        return VStack(spacing: 0) {
             WeekdayRow()
-            ForEach(Array(stride(from: 1 - page.lead, through: page.count, by: 7)), id: \.self) { start in
+            ForEach(weeks, id: \.self) { start in
                 HStack(spacing: 0) {
                     ForEach(start..<start + 7, id: \.self) { day in
                         if (1...page.count).contains(day) {
@@ -186,6 +188,8 @@ struct MonthGrid: View {
                 }
             }
         }
+        // 고치는 창은 아래에 붙어 있어 높이가 달라지면 화살표가 올라가고, 이어 누른 손가락이 날짜에 닿는다. 늘 여섯 주만큼 둔다.
+        .padding(.bottom, asking.isEditing ? CGFloat(6 - weeks.count) * 48 : 0)
     }
 
     private var months: some View {

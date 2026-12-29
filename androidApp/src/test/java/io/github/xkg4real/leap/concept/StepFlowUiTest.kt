@@ -16,8 +16,11 @@ import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.date.fullDate
+import io.github.xkg4real.leap.followup.BillingChannel
+import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
+import io.github.xkg4real.leap.followup.Outcome
 import io.github.xkg4real.leap.followup.TestKeys
 import org.junit.Assert.*
 import org.junit.Rule
@@ -462,6 +465,45 @@ class StepFlowUiTest {
         rule.onNode(isDialog()).assertExists()
         rule.answer("assetAmount", "4000000", "바꾸기")
         rule.assertRow("잔액", "4,000,000원")
+    }
+
+    /** 결과를 적으면 같은 자리에 반대되는 결과의 단추가 놓인다. */
+    @Test fun aHurriedDoubleTapDoesNotTurnAReviewAround() {
+        val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
+        rule.waitUntil(8_000) { rule.runOnIdle { !model.loading } }
+        val stopped = FollowUp("stopped", "netflix", BillingChannel.WEB, today.minusDays(9).toEpochDay(), today.minusDays(1).toEpochDay(), false)
+        rule.runOnIdle { model.save(stopped) {} }
+        rule.saved(model)
+        open(Page.REVIEW, "stopped")
+        val at = rule.onNode(hasText("결제 내역이 없어요") and hasClickAction()).fetchSemanticsNode().boundsInRoot.center
+        rule.mainClock.autoAdvance = false
+        repeat(2) {
+            rule.onRoot().performTouchInput { down(at); advanceEventTime(40); up() }
+            // 휴대폰에서는 두 번째 손가락이 닿기 전에 저장이 끝난다.
+            rule.saved(model)
+            rule.mainClock.advanceTimeBy(100)
+        }
+        rule.mainClock.autoAdvance = true
+        rule.saved(model)
+        rule.onNodeWithText("추가 결제가 있었어요").assertExists()
+        assertEquals(Outcome.NO_CHARGE, ledger().records.single().outcome)
+        // 잠시 뒤에는 바꿔 적을 수 있다.
+        rule.mainClock.advanceTimeBy(500)
+        rule.press("추가 결제가 있었어요")
+        rule.saved(model)
+        assertEquals(Outcome.CHARGED, ledger().records.single().outcome)
+    }
+
+    /** 고치는 창은 아래에 붙어 있다. 달마다 높이가 다르면 화살표를 이어 누른 손가락이 날짜에 닿아 엉뚱한 날로 바뀐다. */
+    @Test fun turningTheMonthKeepsTheSheetInPlace() {
+        open(Page.ASSET_FORM, "old")
+        rule.press("만기일")
+        fun height() = rule.onNodeWithTag("assetMaturity").fetchSemanticsNode().size.height
+        val first = height()
+        repeat(12) {
+            rule.press(hasContentDescription("다음 달"))
+            assertEquals(first, height())
+        }
     }
 
     @Test fun twoTapsBeforeTheScreenChangesLeaveOneStepToGoBack() {

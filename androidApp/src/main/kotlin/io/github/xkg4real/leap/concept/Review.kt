@@ -273,44 +273,48 @@ internal fun ReviewScreen(c: Concept) {
     val lateApproval = if (stage == Stage.NO_CHARGE) {
         c.vm.signals.firstOrNull { it.reviewId == record.id }?.payment
     } else null
-    when (stage) {
-        Stage.DUE, Stage.UPCOMING -> {
-            val due = stage == Stage.DUE
-            Section(if (due) "추가로 결제된 내역이 있나요?" else "결제 예정일에 다시 확인해 주세요")
-            Gap(10)
-            Note("${reviewDay(record.dueDay)} 전후 명세서에서 결제처와 이용 기간을 확인해 주세요.")
-            Gap(20)
-            if (due) {
-                Primary("결제 내역이 없어요") { update(Outcome.NO_CHARGE) }
+    // 결과를 적으면 같은 자리에 다른 결과의 단추가 놓인다. 급하게 두 번 눌러 반대로 적히지 않게 한다.
+    val tap = remember(record.id) { LastTap() }
+    Column(Modifier.fillMaxWidth().ignoreSecondTap(tap, "$stage ${lateApproval != null}")) {
+        when (stage) {
+            Stage.DUE, Stage.UPCOMING -> {
+                val due = stage == Stage.DUE
+                Section(if (due) "추가로 결제된 내역이 있나요?" else "결제 예정일에 다시 확인해 주세요")
                 Gap(10)
+                Note("${reviewDay(record.dueDay)} 전후 명세서에서 결제처와 이용 기간을 확인해 주세요.")
+                Gap(20)
+                if (due) {
+                    Primary("결제 내역이 없어요") { update(Outcome.NO_CHARGE) }
+                    Gap(10)
+                }
+                Secondary("결제 내역이 있어요") { update(Outcome.CHARGED) }
             }
-            Secondary("결제 내역이 있어요") { update(Outcome.CHARGED) }
-        }
-        Stage.CHARGED -> {
-            Inquiry(c, record)
-            Gap(10)
-            Secondary("문의가 해결됐어요") { update(Outcome.RESOLVED) }
-        }
-        Stage.NO_CHARGE, Stage.RESOLVED -> {
-            if (lateApproval != null) {
-                Section("확인 후 승인 알림이 왔어요")
+            Stage.CHARGED -> {
+                Inquiry(c, record)
                 Gap(10)
-                Note("${reviewTime(lateApproval.atMillis)} · ${lateApproval.price}")
-                Note("기존 기록은 그대로예요. 명세서에서 결제처와 이용 기간을 다시 확인해 주세요.")
+                Secondary("문의가 해결됐어요") { update(Outcome.RESOLVED) }
+            }
+            Stage.NO_CHARGE, Stage.RESOLVED -> {
+                if (lateApproval != null) {
+                    Section("확인 후 승인 알림이 왔어요")
+                    Gap(10)
+                    Note("${reviewTime(lateApproval.atMillis)} · ${lateApproval.price}")
+                    Note("기존 기록은 그대로예요. 명세서에서 결제처와 이용 기간을 다시 확인해 주세요.")
+                    Gap(18)
+                    Primary("다시 확인해도 청구가 없어요") { update(Outcome.NO_CHARGE) }
+                } else {
+                    Section(if (stage == Stage.NO_CHARGE) "명세서 확인을 마쳤어요" else "문의를 마쳤어요")
+                    Gap(10)
+                    Note("나중에 결제 내역을 발견하면 이 기록에서 다시 확인할 수 있어요.")
+                }
                 Gap(18)
-                Primary("다시 확인해도 청구가 없어요") { update(Outcome.NO_CHARGE) }
-            } else {
-                Section(if (stage == Stage.NO_CHARGE) "명세서 확인을 마쳤어요" else "문의를 마쳤어요")
-                Gap(10)
-                Note("나중에 결제 내역을 발견하면 이 기록에서 다시 확인할 수 있어요.")
+                Secondary("추가 결제가 있었어요") { update(Outcome.CHARGED) }
             }
-            Gap(18)
-            Secondary("추가 결제가 있었어요") { update(Outcome.CHARGED) }
         }
-    }
-    if (stage == Stage.NO_CHARGE && lateApproval == null) RecurringChoice(c, record)
-    if (record.outcome != Outcome.WAITING) {
-        TextAction("확인 전으로 되돌리기", flush = true) { update(Outcome.WAITING) }
+        if (stage == Stage.NO_CHARGE && lateApproval == null) RecurringChoice(c, record)
+        if (record.outcome != Outcome.WAITING) {
+            TextAction("확인 전으로 되돌리기", flush = true) { update(Outcome.WAITING) }
+        }
     }
     Gap(24)
     Rule()

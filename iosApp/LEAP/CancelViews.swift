@@ -277,6 +277,8 @@ struct ReviewView: View {
     @State private var problem: String?
     /// 지우고 닫히는 동안 보일, 지우기 전의 모습.
     @State private var kept: RecordRow?
+    /// 결과를 막 적었다. 급하게 두 번 누르면 두 번째는 같은 자리에 막 놓인 다른 결과를 누르게 되어 받지 않는다.
+    @State private var isSettling = false
 
     var body: some View {
         if let record = kept ?? model.book.records.first(where: { $0.id == id }) {
@@ -340,7 +342,7 @@ struct ReviewView: View {
             if let checked = record.checked {
                 ValueRow(title: "직접 확인한 때", value: model.checkedTime(id) ?? checked)
             } else {
-                ValueRow(title: "결제일 알림", value: reminder)
+                ValueRow(title: "결제일 알림", value: reminder(record))
                 Button("날짜 및 알림 수정") {
                     if isInSheet { router.steps.append(.followUp(id)) } else { router.sheet = .followUp(id) }
                 }
@@ -372,8 +374,8 @@ struct ReviewView: View {
     }
 
     /// 켜 두었어도 울리지 않을 까닭이 있으면 그것을 먼저 말한다.
-    private var reminder: String {
-        if model.followUpDraft(id)?.reminds != true { return "꺼짐" }
+    private func reminder(_ record: RecordRow) -> String {
+        if !record.reminds { return "꺼짐" }
         if !reminders.isOn(model) { return "전체 알림 꺼짐" }
         if model.isExample { return "켜짐 · 체험용" }
         if reminders.access != .allowed { return "휴대폰 알림 꺼짐" }
@@ -381,11 +383,15 @@ struct ReviewView: View {
     }
 
     private func review(_ result: ReviewResult) {
+        guard !isSettling else { return }
+        isSettling = true
         Task {
             let change = await model.recordResult(id, result)
             problem = change.problem
             // 또 결제된 것은 잘된 일이 아니므로 기록했어도 체크를 붙이지 않는다.
             if problem == nil { router.say(result.message, isDone: result == .noCharge || result == .resolved, undo: change.undo) }
+            try? await Task.sleep(for: .milliseconds(300))
+            isSettling = false
         }
     }
 }

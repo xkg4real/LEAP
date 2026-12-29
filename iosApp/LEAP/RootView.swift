@@ -141,7 +141,11 @@ private struct MainTabs: View {
     /// 방금 한 일을 소리로도 알리고 잠시 뒤에 지운다. 되돌릴 수 있거나 화면을 읽는 중이면 더 오래 둔다.
     private func showSnack() async {
         guard let snack = router.snack else { return }
-        AccessibilityNotification.Announcement(snack.text).post()
+        // 시트가 닫히면 VoiceOver가 뒤의 화면으로 초점을 옮기며 앞의 말을 끊는다. 옮긴 뒤에 끊기지 않게 알린다.
+        if isReading { guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return } }
+        var words = AttributedString(snack.text)
+        words.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(words).post()
         let seconds = isReading ? 20 : snack.undo == nil ? 4 : 10
         guard (try? await Task.sleep(for: .seconds(seconds))) != nil else { return }
         router.dismiss(snack)

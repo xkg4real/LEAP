@@ -217,6 +217,8 @@ struct RecordRow: Identifiable, Equatable, Sendable {
     let requested: String
     let due: String
     let checked: String?
+    /// 결제일 알림을 켜 두었는지.
+    let reminds: Bool
     /// 추가 결제를 확인한 기록에만 있다.
     let inquiry: String?
     /// 같은 서비스로 등록한 정기지출. 어느 계정을 해지했는지는 사용자만 안다.

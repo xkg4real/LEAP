@@ -262,7 +262,10 @@ final class FlowTests: XCTestCase {
 
         // 저장하면 그 기록을 연다. 오늘이 예정일이라 바로 확인할 수 있다.
         expect("추가로 결제된 내역이 있나요?")
-        tap("결제 내역이 있어요")
+        // 급하게 두 번 눌러도 같은 자리에 놓인 다른 결과로 바뀌지 않는다.
+        app.buttons["결제 내역이 없어요"].firstMatch.doubleTap()
+        expect("명세서 확인을 마쳤어요")
+        tap("추가 결제가 있었어요")
         tap("문구 복사하기")
         expect("복사했어요")
         tap("문의가 해결됐어요")
@@ -650,6 +653,18 @@ final class FlowTests: XCTestCase {
         app.swipeDown(velocity: .fast)
         XCTAssertTrue(title.waitForNonExistence(timeout: 8))
         shot("flow-assistant-landscape")
+
+        // 하나만 고치는 창에는 닫는 단추가 없어 가로 화면에서도 쓸어내려 닫혀야 한다.
+        XCUIDevice.shared.orientation = .portrait
+        launch("-sample", "-screen", "edit-asset")
+        asks("무엇을 고칠까요?")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        tap(rowStarting: "종류")
+        asks("무엇을 적을까요?")
+        shot("flow-fix-landscape")
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(app.staticTexts["무엇을 적을까요?"].waitForNonExistence(timeout: 8))
+        asks("무엇을 고칠까요?")
     }
 
     /// 안내대로 결제 문구를 붙여 넣어 첫 지출을 적는다. 적고 나도 안내는 이어진다.

@@ -66,6 +66,8 @@ class CancelHost(
     val hands: (CancelOffer) -> CancelHands? = { null },
     /** 사용자가 적은 사이트에서 비서가 대신 누르지 않는 까닭. 대신 누르거나 알릴 것이 없으면 null이다. */
     val caution: (CancelOffer) -> String? = { null },
+    /** 예시 내역을 둘러보는 중이다. 기록은 예시에만 남는다. */
+    val example: Boolean = false,
 )
 
 /** 버튼을 대신 누르는 기능의 지금 모습. 앱이 그 기능의 상태를 읽어 채운다. */
@@ -85,6 +87,10 @@ class CancelHands(
     val consent: () -> Unit,
     /** 고르면 무엇이 일어나는지 한 줄로. */
     val promise: String = "LEAP이 해지 버튼까지 눌러요.",
+    /** 화면의 글을 AI 회사에 보내며 진행한다. */
+    val sends: Boolean = false,
+    /** 마지막에 묻는 창에서 해지하지 않기로 했다. 멈춘 것이 아니라 카드를 처음으로 돌린다. */
+    val declined: Boolean = false,
 )
 
 enum class CancelStage {

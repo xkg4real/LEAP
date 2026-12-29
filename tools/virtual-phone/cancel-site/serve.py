@@ -1,5 +1,6 @@
-"""가짜 해지 사이트를 https로 연다. LEAP의 브라우저는 https와 약관을 확인한 이름만 열기 때문이다. 사용법은 README.md에 있다."""
+"""가짜 해지 사이트와 가짜 AI를 https로 연다. LEAP은 https와 정해 둔 이름만 열기 때문이다. 사용법은 README.md에 있다."""
 import http.server
+import json
 import pathlib
 import ssl
 import subprocess
@@ -8,10 +9,13 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from phone import HOME  # noqa: E402
+from pretend import answer  # noqa: E402
 
 WORK = HOME / "cancel-site"
 # 사람이 약관을 확인한 네 곳 가운데 하나다. 가상 휴대폰 안에서만 이 이름을 여기로 돌린다.
 NAME = "laftel.net"
+# 이 이름으로 온 것은 정해 둔 답만 하는 pretend.py가 받는다. 실제 회사로는 아무것도 가지 않는다.
+AI = "api.anthropic.com"
 PORT = 8443
 
 
@@ -26,7 +30,7 @@ def certificate():
         openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", 30, "-subj", "/CN=LEAP virtual phone test",
                 "-addext", "basicConstraints=critical,CA:TRUE", "-keyout", "ca.key", "-out", "ca.pem")
         openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", 30, "-subj", f"/CN={NAME}", "-CA", "ca.pem", "-CAkey", "ca.key",
-                "-addext", f"subjectAltName=DNS:{NAME}", "-addext", "basicConstraints=critical,CA:FALSE", "-addext", "extendedKeyUsage=serverAuth",
+                "-addext", f"subjectAltName=DNS:{NAME},DNS:{AI}", "-addext", "basicConstraints=critical,CA:FALSE", "-addext", "extendedKeyUsage=serverAuth",
                 "-keyout", "site.key", "-out", "site.pem")
     # Android는 이 번호로 인증서를 찾는다.
     number = openssl("x509", "-subject_hash_old", "-noout", "-in", "ca.pem").strip()
@@ -43,6 +47,17 @@ class Pages(http.server.SimpleHTTPRequestHandler):
             self.path = "/login.html"
         super().do_GET()
 
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        # 키는 적지 않는다. 무엇이 나갔는지 눈으로 볼 수 있게 마지막 말만 보인다.
+        print("받음:", json.dumps(body["messages"][-1], ensure_ascii=False)[:1500], flush=True)
+        reply = json.dumps(answer(body), ensure_ascii=False).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(reply)))
+        self.end_headers()
+        self.wfile.write(reply)
+
 
 if __name__ == "__main__":
     print("가상 휴대폰에 넣을 인증서:", certificate())
@@ -50,5 +65,5 @@ if __name__ == "__main__":
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(WORK / "site.pem", WORK / "site.key")
     server.socket = context.wrap_socket(server.socket, server_side=True)
-    print(f"https://{NAME}/ 로 답합니다. 멈추려면 Ctrl+C를 누르세요.")
+    print(f"https://{NAME}/ 와 https://{AI}/ 로 답합니다. 멈추려면 Ctrl+C를 누르세요.")
     server.serve_forever()

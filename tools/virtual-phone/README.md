@@ -89,9 +89,9 @@ LEAP에서 동의한 뒤 접근성 설정에서 ‘LEAP 해지 도우미’를 �
 NODE_PATH=$(npm root -g) node tools/virtual-phone/cancel-site/check.js
 ```
 
-### 가상 휴대폰의 LEAP에서 열기
+### 가상 휴대폰의 LEAP에서 처음부터 끝까지 가 보기
 
-LEAP은 https와 약관을 확인한 이름만 엽니다. 그래서 가상 휴대폰 안에서만 `laftel.net`을 이 사이트로 돌리고, 이 컴퓨터가 만든 인증서를 넣습니다. **실제 휴대폰에는 넣지 마세요.** `serve.py`가 https로 답하는 것까지는 확인했지만 아래의 휴대폰 순서는 아직 돌려 보지 않았습니다.
+LEAP은 https와 약관을 확인한 이름만 엽니다. 그래서 가상 휴대폰 안에서만 `laftel.net`을 이 사이트로, `api.anthropic.com`을 정해 둔 답만 하는 가짜 AI([pretend.py](cancel-site/pretend.py))로 돌리고, 이 컴퓨터가 만든 인증서를 넣습니다. 실제 회사로는 아무것도 가지 않습니다. **실제 휴대폰에는 넣지 마세요.** `serve.py`가 https로 답하는 것까지는 확인했지만 아래의 휴대폰 순서는 아직 돌려 보지 않았습니다.
 
 첫 명령은 사이트가 열려 있는 동안 끝나지 않으므로 다른 창에서 실행합니다. 인증서의 위치가 나옵니다.
 
@@ -107,7 +107,7 @@ adb -e root && adb -e reverse tcp:443 tcp:8443
 adb -e push "$CERT" /data/local/tmp/
 adb -e shell 'cp -r /apex/com.android.conscrypt/cacerts /data/local/tmp/cacerts; cp /data/local/tmp/*.0 /data/local/tmp/cacerts/
   chmod 644 /data/local/tmp/cacerts/*; chcon u:object_r:system_security_cacerts_file:s0 /data/local/tmp/cacerts /data/local/tmp/cacerts/*
-  cp /system/etc/hosts /data/local/tmp/hosts; echo "127.0.0.1 laftel.net" >> /data/local/tmp/hosts; chcon u:object_r:system_file:s0 /data/local/tmp/hosts
+  cp /system/etc/hosts /data/local/tmp/hosts; echo "127.0.0.1 laftel.net api.anthropic.com" >> /data/local/tmp/hosts; chcon u:object_r:system_file:s0 /data/local/tmp/hosts
   for pid in 1 $(pidof zygote64) $(pidof netd); do
     nsenter --mount=/proc/$pid/ns/mnt -- mount --bind /data/local/tmp/cacerts /apex/com.android.conscrypt/cacerts
     nsenter --mount=/proc/$pid/ns/mnt -- mount --bind /data/local/tmp/hosts /system/etc/hosts
@@ -115,4 +115,4 @@ adb -e shell 'cp -r /apex/com.android.conscrypt/cacerts /data/local/tmp/cacerts;
   am force-stop io.github.xkg4real.leap.preview'
 ```
 
-LEAP에서 비서를 연결하고 해지 화면 동의까지 한 뒤, 라프텔을 ‘서비스 직접 결제’로 해지하면 이 사이트가 열립니다.
+LEAP에서 Anthropic을 고르고 **실제 키 대신** `sk-ant-`로 시작하는 아무 글자를 넣어 연결합니다. 비서와 해지 화면에 동의한 뒤, 라프텔을 ‘서비스 직접 결제’로 해지하면 이 사이트가 열리고 가짜 AI가 완료 화면까지 갑니다. 비서에게 “이번 달 얼마 나가?”, “할 일 정리해 줘”라고 물으면 조회와 제안도 볼 수 있습니다. 첫 명령을 돌린 창에는 앱이 보낸 말이 나옵니다. 지어낸 기록으로만 하세요.

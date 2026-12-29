@@ -38,7 +38,12 @@ enum DebugStart {
     /// 답을 기다리는 모습을 찍는 동안 답하지 않는다.
     static var keepsWaiting: Bool { UserDefaults.standard.string(forKey: "screen") == "chat-waiting" }
 
+    /// 화면을 찍는 쪽이 기다리는 파일. 기록을 다 적고 화면을 열면 걸린 시간을 적는다.
+    private static let ready = URL.temporaryDirectory.appending(path: "ready")
+
     static func prepare(_ model: LedgerModel, _ router: Router) async {
+        let start = ContinuousClock.now
+        defer { try? Data("\(ContinuousClock.now - start)".utf8).write(to: ready) }
         if has("-sample") { await fill(model) }
         if has("-salary") {
             let problem = await model.save(PlanDraft(kind: "SALARY", amount: "3000000", day: "25"))

@@ -289,7 +289,7 @@ struct OpenerRow: View {
                             // 옆으로 미는 줄이라 바깥에 그리면 잘린다.
                             .guided(example, radius: 20, across: 0, along: 0)
                     }
-                    ForEach(asks, id: \.self) { ask in ChatPill(text: ask, look: .plain) { send(ask, $0) }.disabled(isHeld) }
+                    ForEach(asks, id: \.self) { ask in ChatPill(text: ask, look: .plain) { send(ask, $0) }.disabled(isHeld).modifier(SeenPart()) }
                 }
                 .padding(.leading, 14)
                 .padding(.trailing, 8)
@@ -313,6 +313,27 @@ struct OpenerRow: View {
                 .fixedSize()
                 .accessibilityHint(ChatText.openMore)
                 .padding(.trailing, 14)
+        }
+    }
+
+    /// 화면 읽기가 짚는 자리를 줄에서 보이는 만큼으로 줄인다. 그러지 않으면 `더 보기`를 짚었을 때 그 뒤에 가려진 말이 대신 읽히기도 한다.
+    /// 다 가려진 말은 빼 둔다. 모두 `더 보기` 안에 있다.
+    private struct SeenPart: ViewModifier {
+        private struct Part: Shape {
+            let seen: CGRect
+            func path(in rect: CGRect) -> Path { Path(rect.intersection(seen)) }
+        }
+
+        @State private var seen = CGRect.infinite
+
+        func body(content: Content) -> some View {
+            content
+                .contentShape(.accessibility, Part(seen: seen))
+                .accessibilityHidden(seen.isEmpty)
+                .onGeometryChange(for: CGRect.self) { pill in
+                    let whole = CGRect(origin: .zero, size: pill.size)
+                    return pill.bounds(of: .scrollView(axis: .horizontal))?.intersection(whole) ?? whole
+                } action: { seen = $0 }
         }
     }
 

@@ -324,6 +324,14 @@ final class FlowTests: XCTestCase {
         app.swipeDown(velocity: .fast)
         XCTAssertTrue(element("쓰던 말을 보내거나 지운 뒤에 고를 수 있어요.").waitForNonExistence(timeout: 8))
         tap("대화 지우기")
+        // 사라졌다 돌아온 뒤에도 그 자리를 짚으면 뒤에 가려진 말이 아니라 이 단추가 나온다.
+        let more = app.buttons["더 보기"].firstMatch
+        for _ in 0..<3 {
+            XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            type("월급", into: field, "질문 입력란")
+            XCTAssertTrue(more.wait(for: \.isHittable, toEqual: false, timeout: 8))
+            tap("대화 지우기")
+        }
 
         // 물어볼 말을 고르면 바로 묻고, 인사는 물러난다.
         tap("더 보기")

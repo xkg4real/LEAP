@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import io.github.xkg4real.leap.R
+import io.github.xkg4real.leap.agent.AgentBook
 import io.github.xkg4real.leap.assistant.Advice
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.AssistantSession
@@ -54,6 +56,7 @@ import io.github.xkg4real.leap.assistant.ui.PressIcon
 import io.github.xkg4real.leap.assistant.ui.PressRipple
 import io.github.xkg4real.leap.assistant.ui.PressText
 import io.github.xkg4real.leap.assistant.ui.Pressed
+import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.CollectionLab
@@ -122,7 +125,7 @@ internal class Navigation : ViewModel() {
         private set
     private var visit = 0
     /** 앱에 하나뿐인 대화. 어느 화면에서 열어도 이어지고 기기에 저장하지 않는다. */
-    val assistant = AssistantSession()
+    val assistant = AssistantSession(viewModelScope)
     val current get() = stack.last()
     val previous get() = stack.dropLast(1).lastOrNull()
     /** 지금 화면이 뒤로 와서 다시 보이는 것인지. 아래 메뉴에서 고른 화면과 달리 보던 그대로 있다. */
@@ -318,6 +321,9 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
                 PressText({ model.error = null }) { Text("확인") }
             })
     }
+    // 대화 화면을 떠나 있는 동안 연결이나 동의가 바뀌어도 하던 요청을 멈춘다.
+    val secretary = (LocalContext.current.applicationContext as? OwnKeyAi)?.secretary
+    LaunchedEffect(secretary) { nav.assistant.serve(secretary) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
@@ -628,13 +634,21 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
         val state = c.state
         val ideas = c.vm.ideas()
         val outside = LocalContext.current.applicationContext as? OutsideAi
+        val own = outside as? OwnKeyAi
+        // 먼저 살펴본 것은 내 기록에 관한 말이라 예시 내역에는 섞지 않는다.
+        val daily = own?.daily.takeUnless { state.demo }
         AssistantScreen(
-            onConnect = if (outside is OwnKeyAi && outside.router == null) {
+            onConnect = if (own != null && own.secretary == null) {
                 { c.open(Page.AI_CONNECT) }
             } else null,
+            secretary = own?.secretary,
+            book = { share -> AgentBook(state, LocalDate.ofEpochDay(state.today), c.vm.payments, c.vm.signals, c.vm.bankRows, state.demo, share) },
+            daily = daily?.today,
+            dailyBy = daily?.provider.orEmpty(),
             openPlan = route.key.takeIf { route.id == OPEN_PLAN },
             session = c.assistant,
             goals = state.goalViews(state.today),
+            tasks = state.tasks,
             advice = ideas.asShown().map { Advice(it.key, it.title, it.reason, it.action) },
             onRecord = c.vm::record,
             onEdit = c::edit,

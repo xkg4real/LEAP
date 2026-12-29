@@ -21,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -69,18 +71,22 @@ internal fun Footer(modifier: Modifier, wanted: (Int) -> Unit, above: @Composabl
     }
 }
 
+/** 가로로 돌린 휴대폰처럼 낮은 창. */
+internal val lowWindow: Boolean @Composable get() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
+
+/** [stop]이 있으면 보내기 단추가 멈추기로 바뀐다. 기다리는 동안에도 다음 말을 적어 둘 수 있다. */
 @Composable
-internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, focus: FocusRequester, guided: Boolean, writing: (Boolean) -> Unit, submit: () -> Unit) {
+internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, focus: FocusRequester, guided: Boolean, writing: (Boolean) -> Unit,
+    stop: (() -> Unit)? = null, submit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ready = enabled && value.isNotBlank()
     var focused by remember { mutableStateOf(false) }
     val highlight by animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "input focus")
     /** 보낼 말이 있으면 단추가 살아난다. */
-    val live by animateFloatAsState(if (ready) 1f else 0f, tween(160), label = "send")
+    val live by animateFloatAsState(if (ready || stop != null) 1f else 0f, tween(160), label = "send")
     val shape = RoundedCornerShape(29.dp)
     // 가로 화면에서는 위아래의 여백을 줄여 대화에 자리를 준다.
-    val low = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (low) 4.dp else 10.dp)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (lowWindow) 4.dp else 10.dp)
         .background(colors.surface, shape)
         .border(if (guided) 2.dp else 1.dp, lerp(colors.outlineVariant, colors.primary, if (guided) 1f else highlight), shape)
         .padding(start = 18.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
@@ -108,13 +114,18 @@ internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean,
                     inner()
                 }
             })
-        PressIcon(submit, Modifier.semantics { contentDescription = "보내기" }, ready) {
+        PressIcon(stop ?: submit, Modifier.semantics { contentDescription = if (stop == null) "보내기" else "멈추기" }, ready || stop != null) {
             Box(Modifier.size(39.dp).graphicsLayer {
                 scaleX = .9f + .1f * live
                 scaleY = scaleX
             }.background(lerp(colors.primaryContainer, colors.primary, live), CircleShape), contentAlignment = Alignment.Center) {
                 val tint = lerp(colors.primary, colors.onPrimary, live)
                 Canvas(Modifier.size(21.dp)) {
+                    if (stop != null) {
+                        val side = size.width * .52f
+                        drawRoundRect(tint, center - Offset(side / 2, side / 2), Size(side, side), CornerRadius(2.5.dp.toPx()))
+                        return@Canvas
+                    }
                     val mid = center
                     val d = size.width * .3f
                     drawLine(tint, mid + Offset(0f, d), mid - Offset(0f, d), 2.dp.toPx(), StrokeCap.Round)

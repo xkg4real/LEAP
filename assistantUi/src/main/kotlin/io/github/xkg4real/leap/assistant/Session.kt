@@ -5,12 +5,35 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.xkg4real.leap.agent.Checked
+import io.github.xkg4real.leap.agent.Said
+import io.github.xkg4real.leap.agent.Secretary
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 
-/** 확인 카드가 지금 어디까지 왔는지. */
-internal enum class CardState { WAITING, SAVING, SAVED, UNDONE, DECLINED, REPLACED, FAILED }
+/** 확인 카드가 지금 어디까지 왔는지. [told]는 비서에게 알려 주는 말이다. */
+internal enum class CardState(val told: String) {
+    WAITING("저장 전"), SAVING("저장 전"), SAVED("저장함"), UNDONE("저장했다가 되돌림"), DECLINED("그만둠"), REPLACED("다른 제안으로 바뀜"), FAILED("저장하지 못함"),
+}
 
 /** 답을 만들 때의 기록. 지금 기록과 다르면 화면에서 알려 준다. */
 internal data class Seen(val ledger: List<Any?>, val detected: List<Any?>)
+
+/** "Anthropic · Claude Haiku"에서 회사만. */
+internal val String.company get() = substringBefore(" · ")
+
+/** 비서가 쓴 답에 딸린 것. [by]는 답을 만든 회사와 모델이고, [links]는 먼저 살펴본 할 일마다 여는 화면이다. */
+internal class Written(val by: String, found: List<Checked>, val links: List<AssistantLink> = emptyList()) {
+    val checked = found.filter { it.title != ASSUMED }
+    /** 비서가 고른 금액. 기록에서 확인한 것이 아니라서 접어 두지 않는다. */
+    val assumed = found.filter { it.title == ASSUMED }.flatMap { it.lines }
+}
+
+/** `AgentRunner`가 비서가 고른 금액을 모아 적는 제목. */
+internal const val ASSUMED = "비서가 정한 가정"
 
 /** Each turn owns its draft selection, even if the same question is repeated. 단추로 되돌린 뒤의 답에는 [question]이 없다. */
 internal class Turn(
@@ -21,7 +44,17 @@ internal class Turn(
     val filled: Boolean = false,
     /** 직접 적어 물은 말. 누른 추천 질문이나 카드에 답한 "응"은 외부 AI로 다시 읽을 까닭이 없다. */
     val typed: Boolean = false,
+    /** 비서가 쓴 답이다. 문장 하나의 뜻만 맡기는 [provider]와는 다르다. */
+    val written: Written? = null,
+    /** 비서가 답하지 못한 까닭. [reply]는 기기가 대신 한 답이다. */
+    val failed: String? = null,
+    /** 기기가 답했지만 비서에게 맡겨 볼 만한 말이다. */
+    val mayEntrust: Boolean = false,
 ) {
+    /** 몇 번째 비서와 나눈 말인지. 비서를 들고 있으면 연결을 끊은 뒤에도 키가 대화와 함께 남는다. */
+    var term = 0
+    /** 확인한 기록을 펼쳤는지. */
+    var open by mutableStateOf(false)
     var state by mutableStateOf(CardState.WAITING)
     var problem by mutableStateOf<String?>(null)
     var undo by mutableStateOf<(((Boolean) -> Unit) -> Unit)?>(null)
@@ -30,16 +63,34 @@ internal class Turn(
     val cards get() = entered?.let(::listOf) ?: reply.cards
 }
 
+/** 비서에게 맡긴 말 하나. [over]가 있으면 기기가 이미 답한 말이라 그 답의 자리에 비서의 답을 놓는다. */
+internal class Errand(val question: String, val over: Turn?) {
+    /** 비서가 하고 있는 일 한 줄. 기기가 먼저 읽는 동안에는 없다. */
+    var doing by mutableStateOf<String?>(null)
+    var job: Job? = null
+    /** 대화에 아직 없는 말. */
+    val asking get() = question.takeIf { over == null }
+}
+
 /**
  * The one conversation of the app. It lives in memory only: never in a Bundle, a file or a log.
  * Leaving the screen keeps it, so an answer can be read next to the records it came from.
+ * 비서의 요청은 화면이 아니라 [scope]에서 돈다. 화면을 돌리거나 다른 화면을 보아도 이어진다.
  */
-class AssistantSession {
+class AssistantSession(private val scope: CoroutineScope = MainScope()) {
     internal val history = mutableStateListOf<Turn>()
     internal var topic by mutableStateOf<Topic?>(null)
     internal var input by mutableStateOf("")
     /** 답을 받지 못했어도 문장은 나갔을 수 있다. 지울 때까지 기기에서만 처리했다고 표시하지 않는다. */
     internal var sentOut by mutableStateOf(false)
+    /** 비서에게 물은 적이 있다. 비서를 끈 뒤에도 기록은 이미 나갔으므로 지울 때까지 그렇게 적는다. */
+    internal var consulted by mutableStateOf(false)
+    /** 비서가 답하고 있는 말. 늦게 온 답은 이것이 아직 그 말인지 보고 버린다. */
+    internal var errand by mutableStateOf<Errand?>(null)
+        private set
+    private var secretary: Secretary? = null
+    /** 연결이나 동의가 바뀔 때마다 는다. 앞에서 나눈 말을 새 비서에게 알려 주지 않는다. */
+    private var term = 0
     internal var openedPlan: Any? = null
     /** 캐릭터가 인사했는지. 다른 화면에 다녀오거나 휴대폰을 돌려도 처음처럼 다시 나타나지 않는다. */
     internal var greeted = false
@@ -58,9 +109,56 @@ class AssistantSession {
         day = today
     }
 
-    internal fun add(turn: Turn) {
+    /** [over]가 대화에 있으면 그 자리에 놓는다. */
+    internal fun add(turn: Turn, over: Turn? = null) {
+        turn.term = term
+        val at = history.indexOfFirst { it === over }
+        if (at >= 0) {
+            history[at] = turn
+            return
+        }
         if (history.size >= 30) history.removeAt(0)
         history.add(turn)
+    }
+
+    /** 지금 답하는 비서. 연결, 동의나 범위가 바뀌면 다른 비서이므로 하던 일을 멈춘다. */
+    fun serve(next: Secretary?) {
+        if (next === secretary) return
+        secretary = next
+        term++
+        stop()
+    }
+
+    /** 지금 비서와 [before] 앞까지 나눈 말. 기기의 답에는 결제한 곳과 금액이 있을 수 있어 본문을 넣지 않는다. */
+    internal fun told(before: Turn?): List<Said> = history.takeWhile { it !== before }.filter { secretary != null && it.term == term }.flatMap { turn ->
+        val asked = turn.question?.let { Said(mine = true, it) }
+        val answer = if (turn.written != null) Said(mine = false, "${turn.reply.title}\n${turn.reply.detail}".trim(), turn.cards, turn.state.told.takeIf { turn.cards.isNotEmpty() })
+            else asked?.let { Said(mine = false, "앱이 답함") }
+        listOfNotNull(asked, answer)
+    }
+
+    internal fun start(question: String, over: Turn?, answer: suspend (Errand) -> Unit) {
+        val mine = Errand(question, over)
+        errand = mine
+        waiting = true
+        mine.job = scope.launch {
+            // 연결이나 동의가 바뀌면 요청이 스스로 끊긴다. 답하지 못한 것이 아니라 멈춘 것이다.
+            val answered = try { answer(mine); true } catch (_: CancellationException) { false }
+            if (errand === mine) if (answered) release() else stop()
+        }
+    }
+
+    /** 화면을 먼저 비우고 요청을 끊는다. 물은 말은 쓰던 글이 없으면 입력란에 되돌린다. */
+    internal fun stop() {
+        val mine = errand ?: return
+        release()
+        if (input.isEmpty()) input = mine.asking.orEmpty()
+        mine.job?.cancel()
+    }
+
+    private fun release() {
+        errand = null
+        waiting = false
     }
 
     /** 대화를 시작했는지. 처음 안내는 그 전에만 보여 준다. */
@@ -70,10 +168,12 @@ class AssistantSession {
         internal set
 
     fun clear() {
+        stop()
         history.clear()
         topic = null
         input = ""
         sentOut = false
+        consulted = false
         cheered = 0
         waiting = false
         generation++

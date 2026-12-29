@@ -150,7 +150,7 @@ struct ExpenseForm: View {
             }
         }
         // 고정비에는 '따로 내지 않음'이 없다.
-        .onChange(of: draft.isFixed) { if draft.isFixed, draft.cycle == 0 { draft.cycle = 1 } }
+        .onChange(of: draft.isFixed) { if draft.isFixed, draft.cycle == 0 { draft.pay(every: 1) } }
         .sheet(item: $picking) { page(for: $0, check) }
     }
 

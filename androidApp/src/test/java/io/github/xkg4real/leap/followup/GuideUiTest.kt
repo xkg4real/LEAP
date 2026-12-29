@@ -16,9 +16,12 @@ import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
 import io.github.xkg4real.leap.concept.Holding
+import io.github.xkg4real.leap.concept.Idea
+import io.github.xkg4real.leap.concept.IdeaPage
 import io.github.xkg4real.leap.concept.GuideStore
 import io.github.xkg4real.leap.concept.Navigation
 import io.github.xkg4real.leap.concept.Page
+import io.github.xkg4real.leap.concept.Priority
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
@@ -303,6 +306,19 @@ class GuideUiTest {
     @Test fun anOldBalanceAloneShortensTheCardOnToday() = shortensTheCard {
         val day = state.today - 40
         saveHolding(Holding("old", AssetKind.DEPOSIT, "예금", mapOf(YearMonth.from(LocalDate.ofEpochDay(day)) to 1_000_000L), day)) {}
+    }
+    /** 결제 알림에서 나온 제안은 직접 적은 것이 아니라서, 숨겨도 처음 카드가 그대로다. */
+    @Test fun hidingAnIdeaFromAnAlertKeepsTheFirstCard() {
+        awaitCard(GuideTab.TODAY, 1)
+        val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
+        val idea = Idea(Priority.REVIEW, "급여로 추정되는 입금", "알림", "일정 대조", "income", IdeaPage.BANK_FORM, "event:1")
+        rule.runOnUiThread { model.pauseIdea(idea.key) {} }
+        rule.waitUntil(8_000) {
+            rule.waitForIdle()
+            model.state.ideaPauses.isNotEmpty()
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText(Guide.step(GuideTab.TODAY).title).assertExists()
     }
     @Test fun aCheckAloneShortensTheCardOnToday() =
         shortensTheCard { saveTask(CheckTask("check", "월말 확인", state.today + 11)) {} }

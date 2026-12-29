@@ -66,7 +66,8 @@ internal fun ConceptModel.guideStep(nav: Navigation, route: Route) = route.takeI
  * 결제 알림에서만 찾은 내용은 직접 적은 것이 아니라서 세지 않는다.
  */
 private val ConceptUiState.fillsToday get() = expenses.isNotEmpty() || records.isNotEmpty() || goals.isNotEmpty() ||
-    pendingTasks().isNotEmpty() || hasCalendar(LocalDate.ofEpochDay(today)) || hasPausedIdeas(today) || ideas(emptyList(), emptyList()).isNotEmpty()
+    pendingTasks().isNotEmpty() || hasCalendar(LocalDate.ofEpochDay(today)) ||
+    ideas(emptyList(), emptyList(), includePaused = true).isNotEmpty()
 
 /** 카드가 말하는 단추의 이름과, 그 카드가 막 나온 화면인지. */
 internal class GuideTarget(val step: GuideStep, private val nav: Navigation) {

@@ -23,11 +23,11 @@ struct ExpenseDraft: Hashable, Sendable {
     var aliases: Set<String> = []
     /// 붙여 넣은 글에서 읽은 값으로 채웠는지. 저장하지 않는다.
     var isPasted = false
-    /// 붙여 넣은 글이 적어 둔 주기를 바꿨을 때만 있다. 저장하지 않는다.
+    /// 글의 날짜로 채운 결제일이 있을 때만 있다. 저장하지 않는다.
     var kept: KeptDates?
 }
 
-/// 붙여 넣은 글 때문에 바뀐 결제일을 되돌릴 때 쓰는 값. 뜻과 규칙은 공용 코어의 `MovedDates`에 있다.
+/// 붙여 넣은 글로 채운 결제일이 주기를 바꿀 때 어떻게 달라지는지. 뜻과 규칙은 공용 코어의 `MovedDates`에 있다.
 struct KeptDates: Hashable, Sendable {
     struct Dates: Hashable, Sendable {
         let day: String
@@ -37,6 +37,7 @@ struct KeptDates: Hashable, Sendable {
     let cycle: Int
     let written: Dates
     let read: Dates
+    let at: Int
     let filled: Dates
 }
 

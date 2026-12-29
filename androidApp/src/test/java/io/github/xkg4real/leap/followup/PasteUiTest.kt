@@ -210,6 +210,24 @@ class PasteUiTest {
         assertEquals(Triple(chosen.dayOfMonth, 1, null), ledger().expenses.first { it.id == "netflix" }.run { Triple(day, every, first) })
     }
 
+    /** 새로 적을 때도 직접 고친 날은 주기를 바꿔도 남는다. */
+    @Test fun aNewItemKeepsTheDateChosenByHand() {
+        val chosen = today.withDayOfMonth(if (paid.dayOfMonth == 20) 21 else 20)
+        openPaste()
+        write("티빙 13,900원 승인 $stamp\n연간 이용권 출시")
+        tap("이 내용으로 적기")
+        await(hasText("이대로 저장할까요?"))
+        rule.press("결제일")
+        rule.pickDate(chosen)
+        rule.assertRow("결제일", fullDate(chosen.toEpochDay()))
+        rule.press("결제 주기")
+        rule.press("매월")
+        rule.assertRow("결제일", "${chosen.dayOfMonth}일")
+        rule.save("지출 저장")
+        rule.waitUntil(8_000) { ledger().expenses.size == 3 }
+        assertEquals(Triple(chosen.dayOfMonth, 1, null), ledger().expenses.first { it.service == "tving" }.run { Triple(day, every, first) })
+    }
+
     @Test fun aChargeAfterCancellingLeadsToItsRecordFirst() {
         openPaste()
         write("웨이브 13,900원 승인 $stamp")

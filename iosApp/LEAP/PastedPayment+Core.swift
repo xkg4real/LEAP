@@ -43,18 +43,21 @@ extension LedgerModel {
 extension ExpenseDraft {
     /// 붙여 넣은 결제에서 읽은 값을 채운다. 이미 적어 둔 결제일과 주기는 그대로 두고, 글에 주기가 적혀 있을 때만 바꾼다.
     mutating func fill(_ charge: PaidCharge) {
+        // 새로 적는 항목과 따로 내지 않던 구독에는 지킬 결제일이 없다.
+        let isFresh = id == nil || cycle == 0
         isPasted = true
         currency = charge.currency
         amount = charge.amount
         // 다른 요금에 포함돼 있던 구독이 따로 결제됐으면 이제 따로 내는 것이다.
         cycle = charge.every ?? max(cycle, 1)
-        if let paid = charge.day {
-            if day.isEmpty { day = "\(LocalDate.companion.ofEpochDay(epochDay: paid).dayOfMonth)" }
-            if next == nil { next = paid }
+        if isFresh {
+            move(MovedDates.companion.fresh(every: charge.every.map { KotlinInt(value: Int32($0)) }, day: charge.day.map { KotlinLong(value: $0) }))
+        } else if next == nil {
+            next = charge.day
         }
     }
 
-    /// 글에 적힌 주기가 적어 둔 것과 다르면 옛 주기의 결제일도 맞지 않아 글의 날짜로 바꾼다. 글에 날짜가 없으면 비워서 적게 한다.
+    /// 결제일을 글의 날짜로 바꾼다. 글에 날짜가 없으면 비워서 적게 한다.
     fileprivate mutating func move(_ moved: MovedDates) {
         kept = KeptDates(moved)
         day = moved.filled.day
@@ -62,7 +65,7 @@ extension ExpenseDraft {
     }
 
     /// 결제 주기를 바꾼다. 날짜를 고르던 항목을 매월로 바꾸면 고른 날짜의 일을 이어서 쓴다.
-    /// 붙여 넣은 글 때문에 바뀐 결제일을 언제 되돌리는지는 공용 코어의 `MovedDates`가 정한다.
+    /// 글에서 읽은 결제일이 어떻게 달라지는지는 공용 코어의 `MovedDates`가 정한다.
     mutating func pay(every cycle: Int) {
         self.cycle = cycle
         if cycle > 0, let paid = kept?.core.pay(picked: Int32(cycle), now: KeptDates.Dates(day: day, next: next).core) {
@@ -76,10 +79,10 @@ extension ExpenseDraft {
 
 private extension KeptDates {
     init(_ moved: MovedDates) {
-        self.init(cycle: Int(moved.every), written: Dates(moved.written), read: Dates(moved.read), filled: Dates(moved.filled))
+        self.init(cycle: Int(moved.every), written: Dates(moved.written), read: Dates(moved.read), at: Int(moved.at), filled: Dates(moved.filled))
     }
 
-    var core: MovedDates { MovedDates(every: Int32(cycle), written: written.core, read: read.core, filled: filled.core) }
+    var core: MovedDates { MovedDates(every: Int32(cycle), written: written.core, read: read.core, at: Int32(at), filled: filled.core) }
 }
 
 private extension KeptDates.Dates {

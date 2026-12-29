@@ -207,15 +207,11 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
     }
 
     private fun cycle(input: ExpenseInput) = Question("cycle", "얼마나 자주 내나요?", "결제 주기",
-        if (input.bundled) "따로 내지 않음" else cycleName(d.every.value), holds = listOf(d.every, d.included, d.day)) { asking ->
+        if (input.bundled) "따로 내지 않음" else cycleName(d.every.value), holds = listOf(d.every, d.included, d.day, d.next)) { asking ->
         val options = CYCLES.map { Choice(it, cycleName(it)) } + if (input.bill) emptyList() else listOf(Choice(INCLUDED, "따로 내지 않음", note = "다른 요금에 포함"))
         ChoiceTiles(options, if (input.bundled) INCLUDED else d.every.value, asking) { picked ->
             d.included.value = picked == INCLUDED
-            if (picked != INCLUDED) {
-                // Moving between a day and a date keeps what the user already typed.
-                if (picked == 1 && d.day.value.isEmpty()) d.day.value = d.next.value?.let { LocalDate.ofEpochDay(it).dayOfMonth.toString() }.orEmpty()
-                d.every.value = picked
-            }
+            if (picked != INCLUDED) d.pay(picked)
         }
         Gap(14)
         Hint("결제되는 달에만 합계에 넣어요.")

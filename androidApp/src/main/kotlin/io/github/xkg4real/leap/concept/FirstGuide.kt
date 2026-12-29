@@ -59,8 +59,11 @@ private val GuideTab.page get() = Page.entries.first { it.guide == this }
 /** 지금 화면에 띄울 카드. 특정 목표처럼 하위 화면으로 연 탭과 예시, 대화를 시작한 뒤와 공간의 순서를 바꾸는 동안에는 띄우지 않는다. */
 internal fun ConceptModel.guideStep(nav: Navigation, route: Route) = route.takeIf { it.id.isEmpty() }?.page?.guide
     ?.takeIf { guide.showing && !state.demo && !(it == GuideTab.ASSISTANT && nav.assistant.run { started || waiting }) && !(it == GuideTab.SPACES && nav.editingSpaces) }
-    // 월급이나 만기만 적어도 달력이 맨 위에 와서 카드가 말하는 단추를 아래로 민다.
-    ?.let { Guide.step(it, recorded = state.expenses.isNotEmpty() || state.records.isNotEmpty() || state.hasCalendar(LocalDate.ofEpochDay(state.today))) }
+    ?.let { Guide.step(it, recorded = state.fillsToday) }
+
+/** 적은 내용이 오늘 화면의 첫 단추보다 먼저 나오는지. 정기지출이 없어도 달력과 목표, 점검이 [Home]의 맨 위에 와서 단추를 아래로 민다. */
+private val ConceptUiState.fillsToday get() = expenses.isNotEmpty() || records.isNotEmpty() || goals.isNotEmpty() ||
+    pendingTasks().isNotEmpty() || hasCalendar(LocalDate.ofEpochDay(today))
 
 /** 카드가 말하는 단추의 이름과, 그 카드가 막 나온 화면인지. */
 internal class GuideTarget(val step: GuideStep, private val nav: Navigation) {

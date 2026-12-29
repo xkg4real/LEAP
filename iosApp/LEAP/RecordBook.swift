@@ -69,6 +69,11 @@ struct RecordBook: Equatable, Sendable {
     var hasReminder = false
 
     var isEmpty: Bool { expenses.isEmpty && plans.isEmpty && assets.isEmpty && records.isEmpty }
+
+    /// 적은 내용이 오늘 화면의 첫 단추보다 먼저 나오는지. 정기지출이 없어도 제안과 점검, 목표, 입출금이 위에 와서 단추를 아래로 민다.
+    var fillsToday: Bool {
+        board.headline != .start || !board.ideas.isEmpty || board.hasPausedIdeas || !goals.tasks.isEmpty || !goals.goals.isEmpty || !plans.isEmpty
+    }
 }
 
 /// 그림으로 견줄 금액과 화면에 적을 글.

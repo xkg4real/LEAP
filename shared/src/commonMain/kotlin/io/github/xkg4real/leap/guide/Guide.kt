@@ -54,7 +54,7 @@ object Guide {
 
     /** 첫 기록을 적은 뒤의 오늘 화면. 이미 한 일을 다시 권하지 않고, 적은 것이 보이게 짧게 말한다. 단추는 내려야 보여서 테두리를 두르지 않는다. */
     private val written = GuideStep(GuideTab.TODAY, "적은 내용을 여기에서 확인해요", emptyList(),
-        "다가올 날짜도 함께 나와요. 더 적으려면 아래로 내려 ‘정기지출 추가’를 누르세요.")
+        "더 적으려면 아래로 내려 ‘정기지출 추가’를 누르세요.")
 
     fun step(tab: GuideTab) = steps[tab.ordinal]
     /** [recorded]는 오늘 화면에 적은 내용이 먼저 나와서 첫 화면의 단추가 아래로 밀렸는지다. */

@@ -9,8 +9,11 @@ import androidx.lifecycle.ViewModelProvider
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.Goal
+import io.github.xkg4real.leap.concept.GoalKind
 import io.github.xkg4real.leap.concept.GuideStore
 import io.github.xkg4real.leap.concept.Navigation
 import io.github.xkg4real.leap.concept.Page
@@ -280,15 +283,20 @@ class GuideUiTest {
         noCard()
     }
 
-    /** 월급만 적어도 달력이 맨 위에 와서 카드가 말하던 단추가 밀린다. 보이지 않는 단추를 누르라고 하지 않는다. */
-    @Test fun aSalaryAloneShortensTheCardOnToday() {
+    /** 정기지출이 없어도 적은 내용이 맨 위에 와서 카드가 말하던 단추를 민다. 보이지 않는 단추를 누르라고 하지 않는다. */
+    private fun shortensTheCard(write: ConceptModel.() -> Unit) {
         awaitCard(GuideTab.TODAY, 1)
-        val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
-        rule.runOnUiThread { model.saveBankPlan(BankPlan("salary", BankKind.SALARY, "월급", 3_000_000, 25)) {} }
+        rule.runOnUiThread { ViewModelProvider(rule.activity)[ConceptModel::class.java].write() }
         await(hasText(Guide.step(GuideTab.TODAY, recorded = true).title))
         rule.onNodeWithText(Guide.step(GuideTab.TODAY).title).assertDoesNotExist()
         rule.onNodeWithText("정기지출 추가", useUnmergedTree = true).assertExists()
     }
+    @Test fun aSalaryAloneShortensTheCardOnToday() =
+        shortensTheCard { saveBankPlan(BankPlan("salary", BankKind.SALARY, "월급", 3_000_000, 25)) {} }
+    @Test fun aGoalAloneShortensTheCardOnToday() =
+        shortensTheCard { saveGoal(Goal("trip", "여행", GoalKind.SAVINGS, 1_000_000, state.currentMonth, state.currentMonth.plusMonths(12))) {} }
+    @Test fun aCheckAloneShortensTheCardOnToday() =
+        shortensTheCard { saveTask(CheckTask("check", "월말 확인", state.today + 11)) {} }
 
     @Test fun everyLineOfTheManualOpensAScreen() {
         await(card)

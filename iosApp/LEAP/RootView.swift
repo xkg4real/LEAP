@@ -108,7 +108,7 @@ private struct MainTabs: View {
               router.tab != .spaces || !router.isEditingSpaces else { return nil }
         // 숨긴 공간은 화면에 없으므로 누르라고 하지 않는다.
         let hidden = router.tab == .spaces ? SpaceOrder(spaces).items.filter { !$0.isShown }.map(\.title) : []
-        return guide.step(on: router.tab, without: hidden, isRecorded: model.book.board.headline != .start)
+        return guide.step(on: router.tab, without: hidden, isRecorded: model.book.fillsToday)
     }
 
     /// 카드가 바뀐 것을 한 곳에서만 알린다. 안내가 데려왔으면 카드의 제목으로 초점을 옮기고, 탭을 직접 눌렀으면 말로만 알린다.

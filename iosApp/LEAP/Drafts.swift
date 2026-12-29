@@ -23,6 +23,17 @@ struct ExpenseDraft: Hashable, Sendable {
     var aliases: Set<String> = []
     /// 붙여 넣은 글에서 읽은 값으로 채웠는지. 저장하지 않는다.
     var isPasted = false
+    /// 붙여 넣은 글이 적어 둔 주기를 바꿨을 때만 있다. 주기를 되돌리면 결제일도 되돌린다. 저장하지 않는다.
+    var moved: MovedDates?
+}
+
+/// 주기가 바뀌기 전에 적어 둔 결제일과 글에서 읽은 결제일.
+struct MovedDates: Hashable, Sendable {
+    let cycle: Int
+    let writtenDay: String
+    let writtenNext: Int64?
+    var readDay = ""
+    var readNext: Int64?
 }
 
 /// 정기지출을 추가하는 시트 안에서 넘어가는 화면.

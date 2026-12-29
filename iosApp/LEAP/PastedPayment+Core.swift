@@ -45,6 +45,8 @@ extension ExpenseDraft {
         currency = charge.currency
         amount = charge.amount
         if let every = charge.every, every != cycle, !isTrial {
+            // 새로 적는 항목과 따로 내지 않던 구독에는 되돌릴 결제일이 없다.
+            if id != nil, cycle > 0 { moved = MovedDates(cycle: cycle, writtenDay: day, writtenNext: next) }
             day = ""
             next = nil
         }
@@ -54,5 +56,7 @@ extension ExpenseDraft {
             if day.isEmpty { day = "\(LocalDate.companion.ofEpochDay(epochDay: paid).dayOfMonth)" }
             if next == nil { next = paid }
         }
+        moved?.readDay = day
+        moved?.readNext = next
     }
 }

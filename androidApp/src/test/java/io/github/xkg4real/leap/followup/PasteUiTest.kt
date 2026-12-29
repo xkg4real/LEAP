@@ -16,7 +16,9 @@ import io.github.xkg4real.leap.concept.Page
 import io.github.xkg4real.leap.concept.assertRow
 import io.github.xkg4real.leap.concept.fix
 import io.github.xkg4real.leap.concept.pickDay
+import io.github.xkg4real.leap.concept.press
 import io.github.xkg4real.leap.concept.save
+import io.github.xkg4real.leap.date.fullDate
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -166,6 +168,27 @@ class PasteUiTest {
         rule.save("수정 저장")
         rule.waitUntil(8_000) { ledger().expenses.first { it.id == "class" }.every == 1 }
         assertEquals(17_000L to 9, ledger().expenses.first { it.id == "class" }.let { it.amount to it.day })
+    }
+
+    /** 광고 문구 때문에 주기를 잘못 읽었으면, 주기만 되돌려도 적어 둔 결제일이 돌아온다. */
+    @Test fun goingBackToTheOldCycleBringsBackItsDay() {
+        val year = fullDate(paid.toEpochDay())
+        openPaste()
+        write("넷플릭스 17,000원 승인 $stamp\n연간 이용권 출시")
+        tap("넷플릭스")
+        await(hasText("이렇게 고칠까요?"))
+        rule.assertRow("결제일", year)
+        rule.press("결제 주기")
+        rule.press("매월")
+        rule.assertRow("결제일", "5일")
+        rule.press("결제 주기")
+        rule.press("매년")
+        rule.assertRow("결제일", year)
+        rule.press("결제 주기")
+        rule.press("매월")
+        rule.save("수정 저장")
+        rule.waitUntil(8_000) { ledger().expenses.first { it.id == "netflix" }.amount == 17_000L }
+        assertEquals(Triple(5, 1, null), ledger().expenses.first { it.id == "netflix" }.run { Triple(day, every, first) })
     }
 
     @Test fun aChargeAfterCancellingLeadsToItsRecordFirst() {

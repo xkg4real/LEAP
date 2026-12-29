@@ -116,6 +116,30 @@ struct PasteTests {
         #expect(same.draft.cycle == 12 && same.draft.next == model.today + 40)
     }
 
+    /// 광고 문구 때문에 주기를 잘못 읽었으면, 주기만 되돌려도 적어 둔 결제일이 돌아온다.
+    @Test func goingBackToTheOldCycleBringsBackItsDay() async throws {
+        let model = await open(ExpenseDraft(service: "netflix", amount: "13500", day: "5"))
+        let paid = model.today - 3
+        for text in ["넷플릭스 17,000원 승인 \(stamp(paid))\n연간 이용권 출시", "넷플릭스 연간 구독 17,000원 결제완료"] {
+            var draft = try #require(read(text, model).matches.first).draft
+            #expect(draft.cycle == 12 && draft.moved != nil)
+            draft.pay(every: 1)
+            #expect(draft.day == "5" && draft.next == nil && draft.amount == "17000" && model.check(draft).isReady)
+        }
+        // 다시 매년을 고르면 글의 날짜이고, 직접 고친 날짜는 바꾸지 않는다.
+        var draft = try #require(read("넷플릭스 연간 이용권 170,000원 승인 \(stamp(paid))", model).matches.first).draft
+        draft.pay(every: 1)
+        draft.pay(every: 12)
+        #expect(draft.next == paid)
+        draft.next = paid - 1
+        draft.pay(every: 6)
+        #expect(draft.next == paid - 1)
+        // 새로 적는 항목은 되돌릴 결제일이 없어 글의 날짜를 그대로 쓴다.
+        var fresh = try form(read("티빙 연간 이용권 119,000원 승인 \(stamp(paid))", model).next)
+        fresh.pay(every: 1)
+        #expect(fresh.moved == nil && fresh.day == "\(date(paid).day ?? 0)")
+    }
+
     /// 다른 요금에 포함됐다고 적어 둔 구독이 따로 결제됐으면 이제 따로 내는 것이다. 형식만 맞춘 결제일은 쓰지 않는다.
     @Test func anIncludedSubscriptionIsNowPaidSeparately() async throws {
         let model = await open(ExpenseDraft(service: "netflix", cycle: 0))

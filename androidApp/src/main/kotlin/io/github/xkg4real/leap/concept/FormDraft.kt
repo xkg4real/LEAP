@@ -87,17 +87,21 @@ internal class ExpenseDraft(
     val label = mutableStateOf(item?.label.orEmpty())
     val currency = mutableStateOf(payment?.currency ?: item?.currency ?: Currency.KRW)
     val amount = mutableStateOf(payment?.let { it.currency.plain(it.amount) } ?: item?.takeUnless { it.included }?.let { it.currency.plain(it.amount) } ?: "")
+    /** The date shown for [Expense.first]. Saving it unchanged keeps the original day, such as the 31st. */
+    val shown = item?.let { ExpenseInput.shownDate(it, today) }
     // 글에 적힌 주기가 적어 둔 것과 다르면 옛 주기의 결제일도 맞지 않는다. 글의 날짜로 바꾸고, 없으면 묻는다. 체험 중이면 첫 결제일을 지킨다.
-    private val moved = item != null && paidEvery != null && paidEvery != item.every && !item.inTrial(today)
+    private val moved = item != null && !item.included && paidEvery != null && paidEvery != item.every && !item.inTrial(today)
+    private val usual = item?.every
+    private val writtenDay = item?.day?.toString().orEmpty()
+    private val readDay = paidDay?.let { LocalDate.ofEpochDay(it).dayOfMonth.toString() }.orEmpty()
+    private val readNext = paidDay
     // 다른 요금에 포함된 구독의 결제일은 형식만 맞춘 1일이라 쓰지 않는다.
-    val day = mutableStateOf((item?.takeUnless { moved || it.included && payment != null }?.day ?: paidDay?.let { LocalDate.ofEpochDay(it).dayOfMonth })?.toString().orEmpty())
+    val day = mutableStateOf(if (item == null || moved || item.included && payment != null) readDay else writtenDay)
     val every = mutableStateOf(paidEvery ?: item?.every ?: 1)
     // A charge for an included subscription means it is paid separately now.
     val included = mutableStateOf(item?.included == true && payment == null)
     val trial = mutableStateOf(item?.inTrial(today) ?: false)
-    /** The date shown for [Expense.first]. Saving it unchanged keeps the original day, such as the 31st. */
-    val shown = item?.let { ExpenseInput.shownDate(it, today) }
-    val next = mutableStateOf(if (moved) paidDay else shown ?: paidDay)
+    val next = mutableStateOf(if (moved) readNext else shown ?: readNext)
     val aliases = mutableStateOf(item?.aliases.orEmpty())
     val resumeFrom = mutableStateOf<YearMonth?>(null)
     val remind = mutableStateOf(item?.remind ?: false)
@@ -106,6 +110,18 @@ internal class ExpenseDraft(
     val choosingCurrency = mutableStateOf(false)
     val deleting = mutableStateOf(false)
     val steps = Steps(item != null, handed || payment != null)
+
+    /** 결제 주기를 바꾼다. 글의 주기를 잘못 읽어서 적어 둔 주기로 되돌리면 결제일도 적어 둔 날로 돌아온다. 직접 고친 날짜는 그대로 둔다. */
+    fun pay(picked: Int) {
+        every.value = picked
+        if (moved) {
+            val back = picked == usual
+            if (day.value == writtenDay || day.value == readDay) day.value = if (back) writtenDay else readDay
+            if (next.value == shown || next.value == readNext) next.value = if (back) shown else readNext
+        }
+        // Moving between a day and a date keeps what the user already typed.
+        if (picked == 1 && day.value.isEmpty()) day.value = next.value?.let { LocalDate.ofEpochDay(it).dayOfMonth.toString() }.orEmpty()
+    }
 }
 
 /** [spoken]은 대화에서 읽은 목표, [preselected]는 자금 계획에서 넘어온 일정이다. */

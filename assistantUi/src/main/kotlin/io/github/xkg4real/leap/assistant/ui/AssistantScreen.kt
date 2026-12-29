@@ -195,6 +195,7 @@ fun AssistantScreen(
             }
             pending = true
             asking = question
+            conversation.waiting = true
             val generation = conversation.generation
             scope.launch {
                 var answered = false
@@ -222,6 +223,7 @@ fun AssistantScreen(
                 } finally {
                     pending = false
                     asking = null
+                    if (conversation.generation == generation) conversation.waiting = false
                     // 답이 나오기 전에 화면을 떠났으면 물은 말을 입력란에 남긴다.
                     if (!answered && conversation.generation == generation && conversation.input.isEmpty()) conversation.input = question
                 }

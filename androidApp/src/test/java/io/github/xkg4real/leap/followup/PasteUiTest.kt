@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Navigation
 import io.github.xkg4real.leap.concept.Page
@@ -138,6 +139,33 @@ class PasteUiTest {
         assertEquals(2, ledger().expenses.size)
         rule.waitForIdle()
         assertEquals(Page.HOME, pages.current.page)
+    }
+
+    /** 주기가 바뀌면 옛 주기의 다음 결제일이 아니라 글의 날짜부터 센다. 글에 날짜가 없으면 옛 날짜로 두지 않고 묻는다. */
+    @Test fun aNewCycleTakesItsDateFromTheMessage() {
+        fun change(text: String) {
+            openPaste()
+            write(text)
+            tap("새봄클래스")
+        }
+        await(hasText("정기지출 추가") and hasClickAction())
+        val old = Expense("class", "새봄클래스", 17_000, 1, service = CUSTOM_SERVICE, every = 6, first = today.plusDays(40).withDayOfMonth(1).toEpochDay())
+        rule.runOnUiThread { ViewModelProvider(rule.activity)[ConceptModel::class.java].saveExpense(old) {} }
+        rule.waitUntil(8_000) { ledger().expenses.any { it.id == "class" } }
+        change("새봄클래스 연간 이용권 170,000원 승인 $stamp")
+        await(hasText("이렇게 고칠까요?"))
+        rule.assertRow("한 번에 내는 금액", "170,000원")
+        rule.save("수정 저장")
+        rule.waitUntil(8_000) { ledger().expenses.first { it.id == "class" }.every == 12 }
+        assertEquals(paid.toEpochDay(), ledger().expenses.first { it.id == "class" }.first)
+        rule.waitForIdle()
+        change("새봄클래스 1개월 이용권 17,000원 결제완료")
+        await(hasText("매월 며칠에 나가나요?"))
+        rule.pickDay(9)
+        await(hasText("이렇게 고칠까요?"))
+        rule.save("수정 저장")
+        rule.waitUntil(8_000) { ledger().expenses.first { it.id == "class" }.every == 1 }
+        assertEquals(17_000L to 9, ledger().expenses.first { it.id == "class" }.let { it.amount to it.day })
     }
 
     @Test fun aChargeAfterCancellingLeadsToItsRecordFirst() {

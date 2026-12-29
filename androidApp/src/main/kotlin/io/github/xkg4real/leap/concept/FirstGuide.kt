@@ -30,6 +30,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
+import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.guide.Guide
 import io.github.xkg4real.leap.guide.GuideProgress
 import io.github.xkg4real.leap.guide.GuideStep
@@ -57,8 +58,9 @@ private val GuideTab.page get() = Page.entries.first { it.guide == this }
 
 /** 지금 화면에 띄울 카드. 특정 목표처럼 하위 화면으로 연 탭과 예시, 대화를 시작한 뒤와 공간의 순서를 바꾸는 동안에는 띄우지 않는다. */
 internal fun ConceptModel.guideStep(nav: Navigation, route: Route) = route.takeIf { it.id.isEmpty() }?.page?.guide
-    ?.takeIf { guide.showing && !state.demo && !(it == GuideTab.ASSISTANT && nav.assistant.started) && !(it == GuideTab.SPACES && nav.editingSpaces) }
-    ?.let { Guide.step(it, recorded = state.expenses.isNotEmpty() || state.records.isNotEmpty()) }
+    ?.takeIf { guide.showing && !state.demo && !(it == GuideTab.ASSISTANT && nav.assistant.run { started || waiting }) && !(it == GuideTab.SPACES && nav.editingSpaces) }
+    // 월급이나 만기만 적어도 달력이 맨 위에 와서 카드가 말하는 단추를 아래로 민다.
+    ?.let { Guide.step(it, recorded = state.expenses.isNotEmpty() || state.records.isNotEmpty() || state.hasCalendar(LocalDate.ofEpochDay(state.today))) }
 
 /** 카드가 말하는 단추의 이름과, 그 카드가 막 나온 화면인지. */
 internal class GuideTarget(val step: GuideStep, private val nav: Navigation) {

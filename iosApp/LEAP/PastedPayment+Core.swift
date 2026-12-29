@@ -39,10 +39,15 @@ extension LedgerModel {
 
 extension ExpenseDraft {
     /// 붙여 넣은 결제에서 읽은 값을 채운다. 이미 적어 둔 결제일과 주기는 그대로 두고, 글에 주기가 적혀 있을 때만 바꾼다.
+    /// 주기가 바뀌면 옛 주기의 결제일도 맞지 않아 글의 날짜로 바꾸고, 글에 날짜가 없으면 비워서 적게 한다. 체험 중이면 첫 결제일을 지킨다.
     mutating func fill(_ charge: PaidCharge) {
         isPasted = true
         currency = charge.currency
         amount = charge.amount
+        if let every = charge.every, every != cycle, !isTrial {
+            day = ""
+            next = nil
+        }
         // 다른 요금에 포함돼 있던 구독이 따로 결제됐으면 이제 따로 내는 것이다.
         cycle = charge.every ?? max(cycle, 1)
         if let paid = charge.day {

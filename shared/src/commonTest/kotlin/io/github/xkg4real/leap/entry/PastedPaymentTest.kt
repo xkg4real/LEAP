@@ -45,6 +45,13 @@ class PastedPaymentTest {
     }
 
     @Test
+    fun thePictureIsTheOneShownAfterSaving() {
+        for (name in listOf("새봄관리비", "새봄월세", "새봄헬스", "넷플릭스")) {
+            assertEquals(Expense("a", name, 60_000, 5).mark, read("$name 60,000원 승인 12/20 10:11").mark, name)
+        }
+    }
+
+    @Test
     fun onlyTheProcessorIsNotAName() {
         val apple = read("APPLE.COM/BILL 14,900원 승인 12/05 09:12", listOf(Expense("a", "가맹점 미확인", 14_900, 5, service = CUSTOM_SERVICE)))
         assertEquals("" to "Apple 결제로 낸 결제", apple.name to apple.title)

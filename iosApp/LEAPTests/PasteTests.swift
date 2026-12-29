@@ -101,6 +101,21 @@ struct PasteTests {
         #expect(yearly.draft.cycle == 12)
     }
 
+    /// 주기가 바뀌면 옛 주기의 다음 결제일을 새 주기의 결제일로 저장하지 않는다.
+    @Test func aNewCycleTakesItsDateFromTheMessage() async throws {
+        let model = await open()
+        #expect(await model.save(ExpenseDraft(service: "netflix", amount: "150000", cycle: 12, next: model.today + 40)) == nil)
+        let paid = model.today - 3
+        let match = try #require(read("넷플릭스 6개월 이용권 90,000원 승인 \(stamp(paid))", model).matches.first)
+        #expect(match.draft.cycle == 6 && match.draft.next == paid && model.check(match.draft).isReady)
+        // 글에 날짜가 없으면 옛 날짜를 남기지 않고 적게 한다.
+        let undated = try #require(read("넷플릭스 6개월 이용권 90,000원 결제완료", model).matches.first)
+        #expect(undated.draft.next == nil && undated.draft.day.isEmpty && !model.check(undated.draft).isReady)
+        // 주기가 그대로면 적어 둔 날짜를 지킨다.
+        let same = try #require(read("넷플릭스 연간 이용권 170,000원 승인 \(stamp(paid))", model).matches.first)
+        #expect(same.draft.cycle == 12 && same.draft.next == model.today + 40)
+    }
+
     /// 다른 요금에 포함됐다고 적어 둔 구독이 따로 결제됐으면 이제 따로 내는 것이다. 형식만 맞춘 결제일은 쓰지 않는다.
     @Test func anIncludedSubscriptionIsNowPaidSeparately() async throws {
         let model = await open(ExpenseDraft(service: "netflix", cycle: 0))

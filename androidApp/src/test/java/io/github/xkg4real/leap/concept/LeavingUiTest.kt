@@ -17,6 +17,7 @@ import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.TestKeys
+import io.github.xkg4real.leap.guide.GuideProgress
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -205,11 +206,22 @@ class LeavingUiTest {
         }
     }
 
-    @Test fun theKeyboardLeavesWithThePageAndTheListBehindStaysPut() {
+    @Test fun theKeyboardLeavesWithThePageAndTheListBehindStaysPut() = theListBehindStaysPut()
+
+    /** 처음 안내의 카드가 있는 화면은 글자판이 떠 있는 동안에도 카드의 자리를 비워 둔다. */
+    @Test fun theListBehindTheGuideStaysPutUnderTheKeyboardToo() {
+        rule.waitUntil(8_000) { !model.loading }
+        rule.runOnUiThread { model.updateGuide(GuideProgress.started) }
+        rule.waitForIdle()
+        theListBehindStaysPut { rule.onNodeWithTag("first-guide").assertIsDisplayed() }
+    }
+
+    private fun theListBehindStaysPut(check: () -> Unit = {}) {
         rule.waitUntil(8_000) { !model.loading }
         rule.tapTab("공간")
         ime(0)
-        repeat(6) { rule.onRoot().performTouchInput { swipeUp(startY = height * .7f, endY = height * .2f) } }
+        check()
+        repeat(12) { rule.onRoot().performTouchInput { swipeUp(startY = height * .5f, endY = height * .1f) } }
         rule.waitForIdle()
         val row = rule.onNode(hasText("새로운 공간 만들기") and hasClickAction())
         val before = row.fetchSemanticsNode().boundsInRoot
@@ -224,6 +236,7 @@ class LeavingUiTest {
         rule.waitForIdle()
         assertEquals(before, row.fetchSemanticsNode().boundsInRoot)
         rule.onNode(bottomTab("공간")).assertIsDisplayed()
+        check()
     }
 
     /** 고치던 창은 알림으로 연 화면 위에 남지 않고, 돌아오면 다시 있다. */

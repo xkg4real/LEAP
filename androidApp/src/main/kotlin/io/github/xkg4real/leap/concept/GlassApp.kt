@@ -354,7 +354,9 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
             val window = LocalWindowInfo.current
             val room = { route: Route, given: Int ->
                 val whole = window.containerSize.height - bars.getTop(density) - bars.getBottom(density)
-                val told = if (typing) null else model.guideStep(nav, route)?.tab
+                // 카드의 자리는 글자판이 떠도 남긴다. 떠나거나 돌아오는 화면이 그만큼 길어지면 보던 자리를 잃는다.
+                // 글자를 적는 LEAP AI만 비우지 않는다. 막대와 카드가 글자판보다 높으면 입력란 아래에 빈 띠가 생긴다.
+                val told = model.guideStep(nav, route)?.tab?.takeUnless { typing && route == nav.current && it == GuideTab.ASSISTANT }
                 val kept = barHeight.intValue + (told?.let(cardHeights::get) ?: 0)
                 (kept - (whole - given)).coerceIn(0, kept)
             }

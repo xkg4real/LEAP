@@ -7,6 +7,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.GuideStore
 import io.github.xkg4real.leap.concept.Navigation
@@ -250,6 +253,41 @@ class GuideUiTest {
         assertFalse("예시에서 나눈 대화로 LEAP AI를 본 것으로 세지 않는다", "ASSISTANT" in saved().orEmpty())
         rule.tapTab("LEAP AI")
         await(hasText(Guide.step(GuideTab.ASSISTANT).title))
+    }
+
+    /** 물은 말을 보내면 답을 기다리는 동안에도 카드가 다시 나오지 않는다. */
+    @Test fun askingPutsTheCardAwayAtOnce() {
+        awaitCard(GuideTab.TODAY, 1)
+        rule.tapTab("LEAP AI")
+        awaitCard(GuideTab.ASSISTANT, 2)
+        rule.onNodeWithTag("assistant-input").performTextInput("이번 달 정기지출 얼마야?")
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("assistant-input").performImeAction()
+        rule.mainClock.advanceTimeByFrame()
+        var waited = 0
+        val start = System.currentTimeMillis()
+        while (!pages.assistant.started && System.currentTimeMillis() - start < 8_000) {
+            rule.waitForIdle()
+            if (!pages.assistant.started) {
+                rule.onNode(card).assertDoesNotExist()
+                waited++
+            }
+            rule.mainClock.advanceTimeByFrame()
+            Thread.sleep(2)
+        }
+        assertTrue("답을 기다리는 장면을 보았다: $waited", waited > 10)
+        rule.mainClock.autoAdvance = true
+        noCard()
+    }
+
+    /** 월급만 적어도 달력이 맨 위에 와서 카드가 말하던 단추가 밀린다. 보이지 않는 단추를 누르라고 하지 않는다. */
+    @Test fun aSalaryAloneShortensTheCardOnToday() {
+        awaitCard(GuideTab.TODAY, 1)
+        val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
+        rule.runOnUiThread { model.saveBankPlan(BankPlan("salary", BankKind.SALARY, "월급", 3_000_000, 25)) {} }
+        await(hasText(Guide.step(GuideTab.TODAY, recorded = true).title))
+        rule.onNodeWithText(Guide.step(GuideTab.TODAY).title).assertDoesNotExist()
+        rule.onNodeWithText("정기지출 추가", useUnmergedTree = true).assertExists()
     }
 
     @Test fun everyLineOfTheManualOpensAScreen() {

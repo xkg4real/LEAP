@@ -156,11 +156,11 @@ struct TodayTests {
         #expect(board.payments.isEmpty)
     }
 
-    /// 알림을 끈 해지 기록은 오늘 화면에만 나온다.
-    @Test func listsOnlyRecordsWithAReminder() async throws {
+    /// 확인일이 된 해지 기록은 알림을 끄고 적었어도 오늘 화면과 알림 화면에 똑같이 나온다. 종의 점만 알림을 켠 기록을 센다.
+    @Test func onlyTheBellAsksForAReminder() async throws {
         let model = await open()
         #expect(await model.save(netflix(model)) == nil)
-        #expect(model.book.board.due.count == 1 && model.book.board.reviews.isEmpty && !model.book.hasReminder)
+        #expect(model.book.board.due.count == 1 && model.book.board.reviews == model.book.board.due && !model.book.hasReminder)
         let newest = try #require(model.newestRecord)
         var draft = try #require(model.followUpDraft(newest))
         draft.reminds = true

@@ -10,7 +10,6 @@ import io.github.xkg4real.leap.automation.PaymentParser
 import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.automation.TIME
 import io.github.xkg4real.leap.automation.completeText
-import io.github.xkg4real.leap.automation.payeeMark
 import io.github.xkg4real.leap.automation.resolved
 import io.github.xkg4real.leap.automation.sameShop
 import io.github.xkg4real.leap.automation.timestamp
@@ -20,6 +19,7 @@ import io.github.xkg4real.leap.collect.RawNotification
 import io.github.xkg4real.leap.concept.CYCLES
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.cycleName
+import io.github.xkg4real.leap.concept.expenseMark
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.date.fullDate
@@ -65,7 +65,7 @@ class PastedPayment private constructor(
     /** 결제 대행 이름만 적힌 글이면 비어 있다. 그때는 다음 화면에서 서비스를 고른다. */
     val name = payment?.let { if (it.merchantId == SHOP) it.shop.orEmpty() else it.displayMerchant }.orEmpty()
     val title = name.ifEmpty { payment?.channel?.let { "${it.label}로 낸 결제" }.orEmpty() }
-    val mark = if (name.isEmpty()) "receipt" else payeeMark(name)
+    val mark = if (name.isEmpty()) "receipt" else expenseMark(name)
     val price = payment?.price.orEmpty()
     /** "매년 · 2026년 12월 5일 결제" */
     val detail = listOfNotNull(every?.let(::cycleName), day?.let { "${fullDate(it)} 결제" }).joinToString(" · ")

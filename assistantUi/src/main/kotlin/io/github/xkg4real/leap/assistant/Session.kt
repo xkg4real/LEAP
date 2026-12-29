@@ -59,14 +59,18 @@ class AssistantSession {
         history.add(turn)
     }
 
-    /** 처음 안내는 대화를 시작하기 전에만 보여 준다. */
+    /** 대화를 시작했는지. 처음 안내는 그 전에만 보여 준다. */
     val started get() = history.isNotEmpty()
+    /** 물은 말의 답을 기다리는 중. 답이 나오기 전에 떠나면 물은 적이 없는 것과 같아서 [started]와 따로 둔다. */
+    var waiting by mutableStateOf(false)
+        internal set
 
     fun clear() {
         history.clear()
         topic = null
         input = ""
         sentOut = false
+        waiting = false
         generation++
     }
 }

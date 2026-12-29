@@ -54,10 +54,10 @@ object Guide {
 
     /** 첫 기록을 적은 뒤의 오늘 화면. 이미 한 일을 다시 권하지 않고, 적은 것이 보이게 짧게 말한다. 단추는 내려야 보여서 테두리를 두르지 않는다. */
     private val written = GuideStep(GuideTab.TODAY, "적은 내용을 여기에서 확인해요", emptyList(),
-        "이번 달 합계와 다가올 날짜가 나와요. 더 적으려면 아래로 내려 ‘정기지출 추가’를 누르세요.")
+        "다가올 날짜도 함께 나와요. 더 적으려면 아래로 내려 ‘정기지출 추가’를 누르세요.")
 
     fun step(tab: GuideTab) = steps[tab.ordinal]
-    /** [recorded]는 정기지출이나 해지 기록을 하나라도 적었는지다. */
+    /** [recorded]는 오늘 화면에 적은 내용이 먼저 나와서 첫 화면의 단추가 아래로 밀렸는지다. */
     fun step(tab: GuideTab, recorded: Boolean) = if (recorded && tab == GuideTab.TODAY) written else step(tab)
 
     /** 사용법의 목록. [automatic]은 결제 알림을 스스로 읽을 수 있는 안드로이드에서만 참이다. */

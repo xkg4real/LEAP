@@ -106,6 +106,8 @@ fun AssistantScreen(
     guided: Modifier? = null,
     /** 대화 아래에 있는 추천 질문과 입력란의 높이. 화면 위에 뜨는 알림이 가리지 않게 한다. */
     footed: (Int) -> Unit = {},
+    /** 머리글과 추천 질문, 입력란이 모두 들어가는 데 드는 높이. 처음 안내의 카드가 이만큼을 남긴다. */
+    needed: (Int) -> Unit = {},
     /** 지금 몇 시인지. 인사만 달라진다. */
     hour: () -> Int = { LocalTime.now().hour },
 ) {
@@ -386,10 +388,11 @@ fun AssistantScreen(
             }
             GuideSheet(from, hold, welcome, recent, outside, onConnect, { guiding = null }, ::send, fill)
         }
+        var head by remember { mutableIntStateOf(0) }
         Box(modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 // 첫 화면에서는 머리글의 글자가 아래까지 내려와 있다. 대화보다 위에 두어야 누를 수 있다.
-                Header(Modifier.zIndex(1f).fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp), back = {
+                Header(Modifier.zIndex(1f).onSizeChanged { head = it.height }.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp), back = {
                     PressIcon(onBack, Modifier.semantics { contentDescription = "뒤로" }) {
                         BackArrow()
                     }
@@ -506,14 +509,7 @@ fun AssistantScreen(
                             "앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요.".takeIf { localCheck == false })
                     }
                 }
-                Column(Modifier.onSizeChanged { footed(it.height) }) {
-                    val tooLong = input.length > IntentModel.MAX_LENGTH
-                    if (tooLong) Text("질문은 ${IntentModel.MAX_LENGTH}자까지 입력할 수 있어요.",
-                        modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.bodySmall, color = colors.error)
-                    if (blocked) Text("번호나 이메일처럼 보이는 내용이 있어 입력을 지웠어요. 금액이면 ‘17,000원’처럼 ‘원’을 붙여 주세요.",
-                        modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.bodySmall, color = colors.error)
+                Footer(Modifier.onSizeChanged { footed(it.height) }, { needed(head + it) }, {
                     if (last != null && !pending && input.isEmpty() && !reread && !last.outdated(seen)) {
                         val questions = remember(last, engine, topic) { engine.related(last.question.orEmpty(), last.reply, topic) }
                         if (questions.isNotEmpty()) FollowUps(questions, places, shown.last().answer, Modifier.onSizeChanged { rest.row = it.height }, ::send)
@@ -522,13 +518,23 @@ fun AssistantScreen(
                         val asks = listOfNotNull(recent) + welcome.asks.map { it.question }
                         // 적기 시작해도 줄의 자리는 비워 둔다. 인사와 캐릭터가 글자 하나에 오르내리지 않는다.
                         Box(Modifier.heightIn(min = rowHeight())) {
-                            androidx.compose.animation.AnimatedVisibility(input.isEmpty(), enter = if (still) EnterTransition.None else fadeIn(tween(160)),
+                            // 글을 적어 둔 채로 처음 안내의 카드가 돌아와도, 카드가 누르라고 하는 예시는 그 자리에 있다.
+                            androidx.compose.animation.AnimatedVisibility(input.isEmpty() || guided != null, enter = if (still) EnterTransition.None else fadeIn(tween(160)),
                                 exit = if (still) ExitTransition.None else fadeOut(tween(90))) {
                                 Openers(asks.take(3), welcome.examples.firstOrNull().takeIf { guided != null || asks.size < 3 }, guided, places,
-                                    host.coming(LAG * 2).onSizeChanged { rest.row = it.height }, { if (input.isEmpty()) send(it) }, { if (input.isEmpty()) fill(it) }) { guiding = Guided.TALK }
+                                    host.coming(LAG * 2).onSizeChanged { rest.row = it.height }, input.isEmpty() || guided == null,
+                                    { if (input.isEmpty()) send(it) }, { if (input.isEmpty() || guided != null) fill(it) }) { guiding = Guided.TALK }
                             }
                         }
                     } else if (pending) Spacer(Modifier.height(rowHeight()))
+                }) {
+                    val tooLong = input.length > IntentModel.MAX_LENGTH
+                    if (tooLong) Text("질문은 ${IntentModel.MAX_LENGTH}자까지 입력할 수 있어요.",
+                        modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall, color = colors.error)
+                    if (blocked) Text("번호나 이메일처럼 보이는 내용이 있어 입력을 지웠어요. 금액이면 ‘17,000원’처럼 ‘원’을 붙여 주세요.",
+                        modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall, color = colors.error)
                     CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
                         Composer(input, {
                             blocked = false

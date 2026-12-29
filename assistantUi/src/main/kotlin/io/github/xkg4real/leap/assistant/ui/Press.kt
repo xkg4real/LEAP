@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
@@ -221,10 +222,10 @@ enum class Look { FILL, SOFT, LINE }
 /** 누르면 바탕까지 줄어드는 단추. */
 @Composable
 fun PressButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, look: Look = Look.FILL,
-    padding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit) {
+    padding: PaddingValues = ButtonDefaults.ContentPadding, shape: Shape = ButtonDefaults.shape, content: @Composable RowScope.() -> Unit) {
     val source = remember { MutableInteractionSource() }
     val primary = MaterialTheme.colorScheme.primary
-    Button(onClick, modifier.pressScale(source, Pressed.BUTTON), enabled, colors = when (look) {
+    Button(onClick, modifier.pressScale(source, Pressed.BUTTON), enabled, shape, colors = when (look) {
         Look.FILL -> ButtonDefaults.buttonColors()
         Look.SOFT -> ButtonDefaults.filledTonalButtonColors()
         Look.LINE -> ButtonDefaults.outlinedButtonColors(contentColor = primary)

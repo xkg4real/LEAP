@@ -55,8 +55,9 @@ internal fun Spaces(c: Concept) {
             // 설명이 한 줄이든 두 줄이든 나란한 두 카드의 높이를 맞춘다.
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 group.forEach { space ->
-                    Box(Modifier.weight(1f).fillMaxHeight().guided(space.title, 24.dp, across = 2.dp, along = 2.dp), propagateMinConstraints = true) {
-                        Panel(top = 18, bottom = 18, onClick = { c.open(Page.SPACE_DETAIL, space.key) }, pressed = if (columns > 1) Pressed.ROW else Pressed.CARD) {
+                    Box(Modifier.weight(1f).fillMaxHeight(), propagateMinConstraints = true) {
+                        Panel(top = 18, bottom = 18, onClick = { c.open(Page.SPACE_DETAIL, space.key) }, pressed = if (columns > 1) Pressed.ROW else Pressed.CARD,
+                            around = Modifier.guided(space.title, 24.dp, across = 2.dp, along = 2.dp)) {
                             SpaceCard(c.state, space, layout.pinned == space)
                         }
                     }

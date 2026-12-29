@@ -2,6 +2,8 @@ package io.github.xkg4real.leap.followup
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Insets
+import android.view.WindowInsets
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -59,6 +61,7 @@ class GuideUiTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     private val card = hasTestTag("first-guide")
+    private val field = hasTestTag("assistant-input")
     private val pages get() = ViewModelProvider(rule.activity)[Navigation::class.java]
     private fun await(matcher: SemanticsMatcher) {
         rule.waitUntil(8_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
@@ -94,7 +97,7 @@ class GuideUiTest {
     private fun assertPressesAreVisible(tab: GuideTab) {
         val top = rule.onNode(card).fetchSemanticsNode().boundsInRoot.top
         for (press in Guide.step(tab).presses) {
-            val target = if (press == Guide.ASK_FIELD) hasTestTag("assistant-input") else hasText(press) and hasClickAction()
+            val target = if (press == Guide.ASK_FIELD) field else hasText(press) and hasClickAction() and !field
             val node = rule.onNode(target)
             node.assertIsDisplayed()
             val box: Rect = node.fetchSemanticsNode().boundsInRoot
@@ -353,6 +356,48 @@ class GuideUiTest {
 
     @Config(fontScale = 2f)
     @Test fun hugeTextScrollsInsideTheCard() = awaitTitleAndButtons()
+
+    /** 위아래에 시스템 막대가 있는 휴대폰. */
+    private fun bars() = rule.runOnUiThread {
+        val edge = (24 * context.resources.displayMetrics.density).toInt()
+        rule.activity.window.decorView.dispatchApplyWindowInsets(WindowInsets.Builder()
+            .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, edge, 0, 0)).setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, edge)).build())
+    }
+
+    // 자리가 좁아도 카드가 누르라고 하는 입력란은 눌려 납작해지지 않는다.
+    @Config(qualifiers = "ko-rKR-w780dp-h360dp-land-xxhdpi")
+    @Test fun theQuestionFieldKeepsItsHeightOnAShortScreen() = theQuestionFieldKeepsItsHeight()
+
+    @Config(qualifiers = "ko-rKR-w360dp-h640dp-xxhdpi", fontScale = 2f)
+    @Test fun theQuestionFieldKeepsItsHeightInHugeText() = theQuestionFieldKeepsItsHeight()
+
+    private fun theQuestionFieldKeepsItsHeight() {
+        bars()
+        await(hasText(Guide.step(GuideTab.TODAY).title))
+        rule.tapTab("LEAP AI")
+        await(hasText(Guide.step(GuideTab.ASSISTANT).title))
+        val beside = rule.onNode(field).fetchSemanticsNode().boundsInRoot
+        val top = rule.onNode(card).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("$beside / $top", beside.bottom <= top + 1)
+        assertFirstPressIsVisible(GuideTab.ASSISTANT)
+        for (label in listOf("건너뛰기", "다음")) rule.onNodeWithText(label).assertIsDisplayed()
+        tap("건너뛰기")
+        noCard()
+        assertEquals(rule.onNode(field).fetchSemanticsNode().boundsInRoot.height, beside.height, 1f)
+    }
+
+    @Test fun theExampleIsStillThereWhenTheCardComesBackToADraft() {
+        val example = Guide.step(GuideTab.ASSISTANT).tips.first().press
+        awaitCard(GuideTab.TODAY, 1)
+        rule.tapTab("LEAP AI")
+        awaitCard(GuideTab.ASSISTANT, 2)
+        rule.onNodeWithTag("assistant-input").performTextInput("커피")
+        rule.waitForIdle()
+        assertPressesAreVisible(GuideTab.ASSISTANT)
+        tap(example)
+        rule.onNodeWithTag("assistant-input").assertTextContains(example)
+        assertPressesAreVisible(GuideTab.ASSISTANT)
+    }
 
     private fun awaitTitleAndButtons() {
         await(hasText(Guide.step(GuideTab.TODAY).title))

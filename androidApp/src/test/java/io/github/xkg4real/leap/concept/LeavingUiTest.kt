@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.concept
 import android.app.Application
 import android.graphics.Insets
 import android.view.WindowInsets
+import android.view.WindowInsetsAnimation
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -31,6 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.LocalDate
+import kotlin.math.abs
 
 /** 저장하거나 지우거나 뒤로 가서 화면이 떠나는 짧은 동안 무엇이 보이고 무엇이 눌리는지 본다. */
 @RunWith(RobolectricTestRunner::class)
@@ -215,6 +217,52 @@ class LeavingUiTest {
         rule.runOnUiThread { model.updateGuide(GuideProgress.started) }
         rule.waitForIdle()
         theListBehindStaysPut { rule.onNodeWithTag("first-guide").assertIsDisplayed() }
+    }
+
+    /** 글자판이 다 올라올 높이를 먼저 알리고 그 높이까지 올린다. 실제 휴대폰은 이렇게 알린다. */
+    private fun raise(px: Int, look: () -> Unit) {
+        val view = rule.activity.window.decorView
+        fun insets(ime: Int) = WindowInsets.Builder()
+            .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, 48, 0, 0)).setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, 48))
+            .setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, ime)).setVisible(WindowInsets.Type.ime(), true).build()
+        val animation = WindowInsetsAnimation(WindowInsets.Type.ime(), null, 280)
+        rule.runOnUiThread {
+            view.dispatchWindowInsetsAnimationPrepare(animation)
+            view.dispatchApplyWindowInsets(insets(px))
+            view.dispatchWindowInsetsAnimationStart(animation, WindowInsetsAnimation.Bounds(Insets.NONE, Insets.of(0, 0, 0, px)))
+        }
+        for (step in 1..18) {
+            rule.runOnUiThread { view.dispatchWindowInsetsAnimationProgress(insets(px * step / 18), listOf(animation)) }
+            frame()
+            look()
+        }
+        rule.runOnUiThread { view.dispatchWindowInsetsAnimationEnd(animation) }
+        repeat(40) { frame(); look() }
+    }
+
+    /** 글자판이 오르기 시작할 때 카드가 한꺼번에 사라져도, 캐릭터가 내려오다 말고 돌아가지 않는다. */
+    @Config(qualifiers = "ko-rKR-w360dp-h640dp-xhdpi")
+    @Test fun theCharacterDoesNotDipWhenTheKeyboardReplacesTheGuide() {
+        rule.waitUntil(8_000) { !model.loading }
+        rule.runOnUiThread { model.updateGuide(GuideProgress.started) }
+        ime(0)
+        rule.tapTab("LEAP AI")
+        rule.onNodeWithTag("first-guide").assertIsDisplayed()
+        fun character() = rule.onNodeWithTag("character").fetchSemanticsNode().boundsInRoot.top
+        fun field() = rule.onNodeWithTag("assistant-input").fetchSemanticsNode().boundsInRoot.bottom
+        rule.mainClock.autoAdvance = false
+        val characters = mutableListOf(character())
+        val fields = mutableListOf(field())
+        raise(640) {
+            characters += character()
+            fields += field()
+        }
+        rule.onNodeWithTag("first-guide").assertDoesNotExist()
+        for (places in listOf(characters, fields)) {
+            val steps = places.zipWithNext { a, b -> b - a }.filter { abs(it) > 1 }
+            assertTrue("한쪽으로만 움직인다: $places", steps.all { it > 0 } || steps.all { it < 0 })
+        }
+        rule.mainClock.autoAdvance = true
     }
 
     private fun theListBehindStaysPut(check: () -> Unit = {}) {

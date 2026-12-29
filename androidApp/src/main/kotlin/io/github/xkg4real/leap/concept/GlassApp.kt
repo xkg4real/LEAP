@@ -282,6 +282,8 @@ private class ActionSlot {
     var height by mutableIntStateOf(0)
     /** 대화 아래에 있는 추천 질문과 입력란의 높이. */
     var chat by mutableIntStateOf(0)
+    /** 대화 화면에서 머리글과 추천 질문, 입력란이 모두 들어가는 데 드는 높이. */
+    var needs by mutableIntStateOf(0)
     val foot get() = if (render != null) height else chat
 }
 /** 맨 위에 있는 화면의 고정 단추. 알림이 그 위에 선다. */
@@ -299,6 +301,7 @@ internal fun FixedAction(content: @Composable () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     if (model.loading || model.loadFailed) {
@@ -377,12 +380,16 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
             // 화면이 받은 높이로 모자란 만큼을 센다.
             val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
             val window = LocalWindowInfo.current
+            val rising = WindowInsets.imeAnimationTarget
             val room = { route: Route, given: Int ->
                 val whole = window.containerSize.height - bars.getTop(density) - bars.getBottom(density)
                 // 카드의 자리는 글자판이 떠도 남긴다. 떠나거나 돌아오는 화면이 그만큼 길어지면 보던 자리를 잃는다.
-                // 글자를 적는 LEAP AI만 비우지 않는다. 막대와 카드가 글자판보다 높으면 입력란 아래에 빈 띠가 생긴다.
-                val told = model.guideStep(nav, route)?.tab?.takeUnless { typing && route == nav.current && it == GuideTab.ASSISTANT }
-                val kept = barHeight.intValue + (told?.let(cardHeights::get) ?: 0)
+                val told = model.guideStep(nav, route)?.tab
+                val full = barHeight.intValue + (told?.let(cardHeights::get) ?: 0)
+                // 막대와 카드가 글자판보다 높으면 LEAP AI의 입력란 아래에 빈 띠가 생긴다. 글자판이 다 올라올 높이까지만 비운다.
+                // 올라오는 동안에 화면이 길어졌다가 줄지 않아, 캐릭터와 인사가 내려오다 말고 돌아가지 않는다.
+                val coming = rising.getBottom(density)
+                val kept = if (typing && coming > 0 && route == nav.current && told == GuideTab.ASSISTANT) minOf(full, maxOf(coming, barHeight.intValue)) else full
                 (kept - (whole - given)).coerceIn(0, kept)
             }
             // 화면을 바꾼 누르기에 이어 급하게 한 번 더 누른 것이 막 놓인 화면이나 메뉴를 누르지 않게 한다.
@@ -415,7 +422,9 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
                 }
             }, Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize().ignoreSecondTap(tap, nav.current.key)) { parts, limits ->
                 val bar = parts.getOrNull(2)?.measure(limits.copy(minHeight = 0))
-                val guide = parts.getOrNull(3)?.measure(limits.copy(minHeight = 0))
+                // LEAP AI에서는 카드가 가리키는 예시와 입력란이 눌리지 않게 그만큼을 남긴다. 카드의 글은 안에서 밀어 읽는다.
+                val most = if (step?.tab == GuideTab.ASSISTANT) maxOf(limits.maxHeight - (bar?.height ?: 0) - (footing.slot?.needs ?: 0), 150.dp.roundToPx()) else limits.maxHeight
+                val guide = parts.getOrNull(3)?.measure(limits.copy(minHeight = 0, maxHeight = minOf(most, limits.maxHeight)))
                 if (bar != null) barHeight.intValue = bar.height
                 if (guide != null && step != null) cardHeights[step.tab] = guide.height
                 val screens = parts[0].measure(limits)
@@ -681,6 +690,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
             // 카드가 말하는 예시에 테두리를 두르고, 가려져 있으면 보이게 민다. 옆으로 미는 줄이라 바깥에 그리면 잘린다.
             guided = LocalGuide.current?.let { Modifier.guided(CHARGE_EXAMPLE, 20.dp, across = (-1).dp, along = (-1).dp) },
             footed = { slot.chat = it },
+            needed = { slot.needs = it },
         )
         return
     }

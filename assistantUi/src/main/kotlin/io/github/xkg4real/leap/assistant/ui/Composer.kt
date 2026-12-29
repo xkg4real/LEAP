@@ -27,11 +27,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 
 /** 이어서 물을 만한 말. 한 줄로 두고 옆으로 민다. 답이 나온 뒤에 왼쪽부터 나타난다. */
@@ -40,6 +44,28 @@ internal fun FollowUps(questions: List<String>, places: Places, arrival: Clock, 
     Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp).testTag("follow-ups"),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         questions.forEachIndexed { order, question -> Pill(question, Modifier.popping(arrival, order), plain = true, places = places) { send(question) } }
+    }
+}
+
+/**
+ * 대화 아래에 고정된 것. 자리가 모자라면 입력란과 잘못 적었다는 말부터 지키고, 위의 줄은 납작하게 누르지 않고 비운다.
+ * [wanted]는 모두 들어가는 데 드는 높이다. 실제로 받은 높이가 아니어서, 자리를 정하는 쪽과 서로 줄이기만 하지 않는다.
+ */
+@Composable
+internal fun Footer(modifier: Modifier, wanted: (Int) -> Unit, above: @Composable ColumnScope.() -> Unit, composer: @Composable () -> Unit) {
+    Layout({
+        Column(content = above)
+        Column { composer() }
+    }, modifier) { (rows, field), limits ->
+        val loose = limits.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        val low = field.measure(loose)
+        val top = rows.measure(loose)
+        wanted(low.height + top.height)
+        val kept = if (low.height + top.height <= limits.maxHeight) top.height else 0
+        layout(limits.maxWidth, kept + low.height) {
+            if (kept > 0) top.place(0, 0)
+            low.place(0, kept)
+        }
     }
 }
 
@@ -52,7 +78,9 @@ internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean,
     /** 보낼 말이 있으면 단추가 살아난다. */
     val live by animateFloatAsState(if (ready) 1f else 0f, tween(160), label = "send")
     val shape = RoundedCornerShape(29.dp)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+    // 가로 화면에서는 위아래의 여백을 줄여 대화에 자리를 준다.
+    val low = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (low) 4.dp else 10.dp)
         .background(colors.surface, shape)
         .border(if (guided) 2.dp else 1.dp, lerp(colors.outlineVariant, colors.primary, if (guided) 1f else highlight), shape)
         .padding(start = 18.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),

@@ -287,6 +287,8 @@ internal fun DrawScope.checkStroke(color: Color, drawn: Float) {
 @Composable
 internal fun Panel(
     top: Int = 20, bottom: Int = 12, onClick: (() -> Unit)? = null, pressed: Float = Pressed.CARD,
+    /** 카드와 함께 떠오르고 함께 줄어드는 테두리. */
+    around: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -294,7 +296,7 @@ internal fun Panel(
     val tap = if (onClick != null) Modifier.clickable(
         interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick,
     ) else Modifier
-    Column(Modifier.fillMaxWidth().rising().then(press).cardSurface().then(tap)
+    Column(Modifier.fillMaxWidth().rising().then(press).then(around).cardSurface().then(tap)
         .padding(horizontal = if (compact) 16.dp else 20.dp).padding(top = top.dp, bottom = bottom.dp),
         content = content)
 }

@@ -69,7 +69,7 @@ class AssistantUiTest {
     @Test fun aSentQuestionCanBeEditedAndResubmitted() {
         val question = "이번 달 정기지출 얼마야?"
         openAssistant()
-        rule.onNodeWithText("이런 것도 물어보세요").assertExists()
+        rule.onNodeWithTag("greeting").assertIsDisplayed()
         tap(question)
         awaitReply("12월 정기지출 96,000원")
         rule.onNodeWithContentDescription("질문 수정하기").performClick()
@@ -79,7 +79,7 @@ class AssistantUiTest {
         rule.onNodeWithText("12월 정기지출 96,000원").assertExists()
         rule.onNodeWithContentDescription("대화 지우기").performClick()
         rule.onNodeWithText("12월 정기지출 96,000원").assertDoesNotExist()
-        rule.onNodeWithText("이런 것도 물어보세요").assertExists()
+        rule.onNodeWithTag("greeting").assertIsDisplayed()
     }
 
     @Test fun monthlyAnswerOpensTheLedgerAndReflectsNewlyTrackedSubscriptions() {
@@ -108,6 +108,7 @@ class AssistantUiTest {
 
     @Test fun todaysReviewLinkSelectsPendingRecordsEvenWhenSubscriptionsAreActive() {
         openAssistant()
+        tap("예시 내역 · 기기에서만 처리")
         tap("오늘 확인할 구독은?")
         awaitReply("명세서를 확인할 구독 2건")
         tap("내 기록 보기")

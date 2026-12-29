@@ -25,6 +25,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
@@ -44,11 +45,13 @@ internal fun FollowUps(questions: List<String>, places: Places, arrival: Clock, 
 }
 
 @Composable
-internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, focus: FocusRequester, submit: () -> Unit) {
+internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, focus: FocusRequester, writing: (Boolean) -> Unit, submit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ready = enabled && value.isNotBlank()
     var focused by remember { mutableStateOf(false) }
     val highlight by animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "input focus")
+    /** 보낼 말이 있으면 단추가 살아난다. */
+    val live by animateFloatAsState(if (ready) 1f else 0f, tween(160), label = "send")
     val shape = RoundedCornerShape(29.dp)
     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
         .background(colors.surface, shape)
@@ -56,7 +59,10 @@ internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean,
         .padding(start = 18.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(value, change, modifier = Modifier.weight(1f).testTag("assistant-input")
-            .focusRequester(focus).onFocusChanged { focused = it.isFocused }
+            .focusRequester(focus).onFocusChanged {
+                focused = it.isFocused
+                writing(it.isFocused)
+            }
             .onPreviewKeyEvent {
                 if (ready && it.key == Key.Enter && it.type == KeyEventType.KeyDown) {
                     submit()
@@ -77,9 +83,11 @@ internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean,
             })
         IconButton(onClick = submit, enabled = ready,
             modifier = Modifier.semantics { contentDescription = "보내기" }) {
-            Box(Modifier.size(39.dp).background(if (ready) colors.primary else colors.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center) {
-                val tint = if (ready) colors.onPrimary else colors.primary
+            Box(Modifier.size(39.dp).graphicsLayer {
+                scaleX = .9f + .1f * live
+                scaleY = scaleX
+            }.background(lerp(colors.primaryContainer, colors.primary, live), CircleShape), contentAlignment = Alignment.Center) {
+                val tint = lerp(colors.primary, colors.onPrimary, live)
                 Canvas(Modifier.size(21.dp)) {
                     val mid = center
                     val d = size.width * .3f

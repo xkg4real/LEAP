@@ -118,7 +118,7 @@ class FollowUpUiTest {
         rule.onNodeWithText("다음 결제는 언제야?").assertDoesNotExist()
         rule.onNodeWithText("지출을 줄이려면?").assertDoesNotExist()
         rule.onNodeWithText("이번 달 정기지출 얼마야?").assertDoesNotExist()
-        rule.onNodeWithText("묻거나, 말로 기록하세요").assertExists()
+        rule.onNodeWithTag("greeting").assertIsDisplayed()
         ask("이번 달 정기지출 얼마야?")
         await("등록한 정기지출이 없어요")
         rule.onNodeWithText("96,000원", substring = true).assertDoesNotExist()

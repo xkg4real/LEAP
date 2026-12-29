@@ -48,8 +48,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
-import io.github.xkg4real.leap.assistant.SHOWN_ASKS
-import io.github.xkg4real.leap.assistant.Welcome
 
 /** 말풍선과 그 아래에 붙는 카드의 가장 넓은 폭. */
 internal val bubbleWidth: Dp @Composable get() =
@@ -206,21 +204,3 @@ internal fun Pill(text: String, modifier: Modifier = Modifier, open: Boolean = f
 internal fun Pills(content: @Composable FlowRowScope.() -> Unit) =
     FlowRow(Modifier.widthIn(max = bubbleWidth), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-
-/** 처음 말을 고르게 돕는다. 예시 금액을 그대로 기록하지 않게 [examples][Welcome.examples]는 입력란에만 넣는다. */
-@Composable
-internal fun Starters(welcome: Welcome, recent: String?, places: Places, send: (String) -> Unit, fill: (String) -> Unit) {
-    if (welcome.examples.isNotEmpty()) {
-        Bubble("이렇게 말하면 확인한 뒤 기록해요")
-        Pills { welcome.examples.forEach { example -> Pill(example, plain = true, label = "$example 입력란에 넣기") { fill(example) } } }
-    }
-    val asks = listOfNotNull(recent) + welcome.asks.map { it.question }
-    if (asks.isEmpty()) return
-    var all by remember { mutableStateOf(false) }
-    val shown = SHOWN_ASKS + if (recent != null) 1 else 0
-    Bubble("이런 것도 물어보세요")
-    Pills {
-        (if (all) asks else asks.take(shown)).forEach { ask -> Pill(ask, places = places) { send(ask) } }
-        if (!all && asks.size > shown) Pill("질문 ${asks.size - shown}개 더 보기", plain = true) { all = true }
-    }
-}

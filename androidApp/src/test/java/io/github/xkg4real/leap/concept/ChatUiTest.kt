@@ -199,7 +199,7 @@ class ChatUiTest {
         rule.onNodeWithText("누르기 전에는", substring = true).assertDoesNotExist()
     }
 
-    /** 처음 연 대화는 물어볼 것부터 보여 준다. 연결 설정은 그 아래고, 앱이 스스로 하는 점검은 말하지 않는다. */
+    /** 처음 연 대화는 물어볼 것부터 보여 준다. 연결 설정은 안내 창의 물어볼 말 아래에 있고, 앱이 스스로 하는 점검은 말하지 않는다. */
     @Test fun aNewChatStartsWithQuestionsNotSettings() {
         rule.runOnUiThread {
             rule.activity.setContent {
@@ -209,7 +209,13 @@ class ChatUiTest {
             }
         }
         rule.waitForIdle()
-        val starters = rule.onAllNodes(hasClickAction() and hasText("?", substring = true)).fetchSemanticsNodes().map { it.positionInRoot.y }
+        val asks = hasClickAction() and hasText("?", substring = true)
+        rule.onAllNodes(asks).onFirst().assertIsDisplayed()
+        rule.onNodeWithText("실제 AI 연결").assertDoesNotExist()
+        rule.onNodeWithText("내 기록 · 기기에서만 처리").performClick()
+        rule.waitForIdle()
+        val inGuide = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle))
+        val starters = rule.onAllNodes(asks and inGuide).fetchSemanticsNodes().map { it.positionInRoot.y }
         val connect = rule.onNodeWithText("실제 AI 연결").fetchSemanticsNode().positionInRoot.y
         assertTrue("$starters $connect", starters.isNotEmpty() && starters.all { it < connect })
         Thread.sleep(500)

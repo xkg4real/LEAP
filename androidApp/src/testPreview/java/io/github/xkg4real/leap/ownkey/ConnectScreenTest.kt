@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.view.WindowManager
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -127,7 +128,7 @@ class ConnectScreenTest {
         await("약 \$0.0001")
         assertFalse(secure())
         tap("예시 내역으로 연습하기")
-        await("외부 AI는 보내기를 누를 때만 사용")
+        await("외부 AI에 보낸 문장만 따로")
         rule.onNodeWithText("예시 내역 · 외부 AI는 보내기를 누를 때만").assertExists()
         rule.offer("넷플에 저번에 얼마나 뜯긴 거려나")
         await("본인 API 키로 OpenAI에 바로 보내요")
@@ -268,6 +269,7 @@ class ConnectScreenTest {
         rule.onNodeWithTag("assistant-input").performTextInput("구독료 얼마야")
         assertTrue("다른 화면의 자동 완성은 그대로다", "구독료 얼마야" in autofilled())
         rule.onNodeWithTag("assistant-input").performTextClearance()
+        tap("내 기록 · 기기에서만 처리")
         tap("실제 AI 연결")
         rule.toKey()
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
@@ -330,14 +332,18 @@ class ConnectScreenTest {
 
     @Test fun theConversationLeadsToTheConnectionAndBack() {
         rule.tapTab("LEAP AI")
-        rule.onNodeWithText("내 기록 · 기기에서만 처리").assertExists()
+        tap("내 기록 · 기기에서만 처리")
         tap("실제 AI 연결")
         rule.toKey()
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
         tap("연결하기")
         tap("내 기록으로 대화하기")
         await("내 기록 · 외부 AI는 보내기를 누를 때만")
+        tap("내 기록 · 외부 AI는 보내기를 누를 때만")
+        await("외부 AI는 보내기를 누를 때만 사용하고")
         rule.onNodeWithText("실제 AI 연결").assertDoesNotExist()
+        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        rule.waitForIdle()
         rule.offer("넷플에 저번에 얼마나 뜯긴 거려나")
         assertEquals(1, vendor.sent.size)
     }

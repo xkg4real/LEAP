@@ -109,6 +109,26 @@ class VeilTest {
         "We're sorry to see you go, John" to "We're sorry to see you go, [이름]",
     )
 
+    @Test fun peopleWhoSlippedThrough() {
+        check(
+            "John Smith님의 계정" to "[이름]님의 계정",
+            "John Smith (john@example.com)" to "[이름] ([이메일])",
+            "Billed to John Smith" to "Billed to [이름]",
+            "Owner: John Smith" to "Owner: [가림]",
+            "생일: 1990-01-05" to "생일: [가림]",
+            "Visa ····2031" to "Visa ····[번호]",
+            "카드 ····2027" to "카드 ····[번호]",
+            "gildong···@naver.com" to "[이메일]",
+            "g●●●@daum.net" to "[이메일]",
+        )
+        fun screen(vararg lines: String) = Veil().cover(lines.mapIndexed { at, line -> PageItem(at, PageRole.valueOf(line.substringBefore(' ')), line.substringAfter(' ')) })
+        assertEquals(listOf("[이름]", "[이메일]", "Account Settings", "Log out"), screen("BUTTON John Smith", "TEXT john@example.com", "LINK Account Settings", "LINK Log out"))
+        // 메뉴의 이름은 이메일 옆에 있어도 가리지 않는다.
+        assertEquals(listOf("Manage Subscription", "[이메일]", "Contact Support", "[이메일]"), screen("LINK Manage Subscription", "TEXT john@example.com", "LINK Contact Support", "TEXT help@example.com"))
+        assertEquals(listOf("2027·01·05", "1·2·3단계"), screen("TEXT 2027·01·05", "TEXT 1·2·3단계"))
+        assertEquals(listOf("멤버십", "[이름]", "로그아웃"), screen("LINK 멤버십", "BUTTON 홍길동", "LINK 로그아웃"))
+    }
+
     @Test fun addresses() = check(
         "서울특별시 강남구 테헤란로 123, 101동 1203호" to "[주소]",
         "배송지: 경기도 성남시 분당구 판교역로 235" to "배송지: [가림]",

@@ -66,6 +66,7 @@ class ReadingTest {
         val told = page("HEADING 멤버십", "FIELD 닉네임", "CHECK 자동 갱신", url = "https://example.com/users/88120345/%ED%99%8D/plan?token=abcd#me", title = "홍길동님의 계정").tell()
         assertEquals("주소: example.com/users/····/····/plan\n제목: [이름]님의 계정\n[1] 제목 \"멤버십\"\n[2] 적는 칸 \"닉네임\"\n[3] 체크 \"자동 갱신\"\n화면의 끝이에요.", told)
         assertTrue(page("TEXT 안내", more = true).tell().endsWith("아래로 더 내릴 수 있어요."))
+        assertTrue(page("TEXT 안내", url = "https://example.com/users/johnsmith/plan").tell().startsWith("주소: example.com/users/····/plan\n"))
     }
 
     @Test fun aLongScreenKeepsWhatMattersForCancelling() {
@@ -97,6 +98,28 @@ class ReadingTest {
         assertEquals(listOf("위약금이 발생할 수 있어요", "환불되지 않습니다."), warnings(listOf("환불되지 않습니다.", "위약금이 발생할 수 있어요")).shown())
     }
 
+    @Test fun warningsAreNotHiddenBehindOtherWords() {
+        fun kinds(vararg lines: String) = warnings(lines.toList()).keys.map { it.substringBefore(' ') }
+        // 한 문장에 둘을 적거나, 없다는 말 뒤에 있다는 말을 붙인다.
+        assertEquals(listOf("AT_ONCE", "DATA_LOSS"), kinds("해지하면 즉시 이용이 중단되고 모든 자료가 삭제됩니다"))
+        assertEquals(listOf("PENALTY"), kinds("7일 안에는 위약금이 없지만 이후에는 위약금 30%가 부과됩니다"))
+        assertEquals(listOf("DATA_LOSS"), kinds("프로필은 삭제되지 않지만 저장한 영상은 모두 삭제됩니다"))
+        for ((kind, lines) in mapOf(
+            "PENALTY" to "할인받은 금액 45,000원이 청구돼요|남은 약정 기간의 요금이 청구됩니다|A cancellation charge of \$20 applies|You'll be charged a \$20 fee",
+            "NO_REFUND" to "남은 금액은 환급되지 않아요|We don't offer refunds",
+            "AT_ONCE" to "즉시 취소하고 다른 서비스로|남은 기간은 이용할 수 없어요|You will lose access today",
+            "DATA_LOSS" to "적립금이 사라져요|남은 쿠폰은 쓸 수 없게 돼요|기록은 30일 뒤 지워져요|Your projects will be removed|삭제한 뒤에는 복원할 수 없습니다|해지는 되돌릴 수 없습니다",
+        )) for (line in lines.split("|")) assertEquals(listOf(kind), kinds(line), line)
+        // 위약금을 여러 줄로 적어 자료 삭제를 밀어내지 못한다.
+        val table = List(8) { "위약금 ${it + 1}0,000원" }
+        assertEquals(listOf("위약금 10,000원", "위약금 20,000원", "위약금 30,000원", "환불되지 않습니다", "저장한 자료는 모두 삭제됩니다"), warnings(table + "저장한 자료는 모두 삭제됩니다" + "환불되지 않습니다").shown())
+    }
+
+    @Test fun anEventIsNotTheLastDay() {
+        assertEquals("1월 5일까지 이용할 수 있어요", ends(listOf("봄맞이 할인은 1월 3일까지예요", "1월 5일까지 이용할 수 있어요")))
+        assertNull(ends(listOf("쿠폰 이벤트 1월 3일까지", "Offer ends January 3")))
+    }
+
     @Test fun thePlanAndTheLastDay() {
         fun plan(vararg lines: String) = page(*lines).plan(lines.size)
         assertEquals("프리미엄", plan("TEXT 이용 중인 요금제: 프리미엄"))
@@ -106,6 +129,7 @@ class ReadingTest {
         assertEquals("Plus", plan("TEXT Current plan: Plus"))
         assertEquals("Premium plan", plan("TEXT You're on the Premium plan."))
         assertNull(plan("HEADING 요금제 변경", "TEXT 언제든 바꿀 수 있어요"))
+        for (text in listOf("Your plan auto-renews on Jan 5, 2027", "내 구독을 관리하세요", "내 구독 관리", "My subscription settings")) assertNull(plan("TEXT $text"), text)
         // 여러 구독이 있으면 단추 바로 위의 것이다.
         assertEquals("음악 이용권", page("HEADING 영상 이용권", "BUTTON 해지", "HEADING 음악 이용권", "BUTTON 해지").plan(3))
         assertEquals("영상 이용권", page("HEADING 영상 이용권", "BUTTON 해지", "HEADING 음악 이용권", "BUTTON 해지").plan(1))
@@ -127,6 +151,21 @@ class ReadingTest {
         // 해지 단추가 남아 있으면 "종료됩니다"는 아직 하지 않은 일이다.
         assertFalse(page("TEXT 1월 5일에 종료됩니다", "BUTTON 해지하기").confirms("1월 5일에 종료됩니다"))
         assertTrue(page("TEXT 1월 5일에 종료됩니다", "LINK 해지 안내").confirms("1월 5일에 종료됩니다"))
+        assertFalse(page("TEXT 1월 5일에 종료됩니다", "BUTTON 안내를 확인했고 해지할게요").confirms("1월 5일에 종료됩니다"))
+    }
+
+    @Test fun whatWillHappenIsNotWhatHappened() {
+        for (text in listOf("해지가 완료된 후에는 이용할 수 없어요", "해지된 상태에서는 다시 볼 수 없어요", "구독이 취소되었을 때 남은 기간은 환불되지 않습니다", "해지되었다면 다시 가입할 수 있어요", "해지 처리 완료까지 3일이 걸려요", "해지가 완료된 다음 날부터 광고가 나와요",
+            "해지되었던 이용권", "해지 완료된 구독은 복구되지 않아요", "구독이 해지되었습니다라는 메일을 받게 돼요", "해지되었는지 문자로 알려 드려요", "구독을 취소했는데 결제됐어요", "자동 갱신이 꺼졌을 때", "이전 구독이 2025년 3월에 해지되었습니다", "Your previous subscription was canceled in 2025", "Have you cancelled your plan", "A subscription canceled during trial ends immediately", "Customers who have canceled can return"))
+            assertFalse(page("TEXT $text").confirms(text), text)
+        for (text in listOf("이미 해지된 상태입니다", "해지되었으며 1월 5일까지 이용할 수 있어요", "이용했던 멤버십이 해지되었습니다")) assertTrue(page("TEXT $text", "BUTTON 다음", title = "멤버십 해지").confirms(text), text)
+        // 다음 단계의 이름이나 앞으로의 일은 갈 길이 남은 화면에도 적힌다.
+        for (text in listOf("해지 완료", "3. 해지 완료", "01 유의사항 확인 02 사유 선택 03 해지 완료", "해지 신청 완료", "구독 취소 완료", "해지됨", "Cancelled", "Cancellation complete", "1월 5일에 종료됩니다", "해지 예정일 2027년 1월 5일")) {
+            assertFalse(page("TEXT $text", "BUTTON 다음", title = "멤버십 해지").confirms(text), text)
+            assertFalse(page("HEADING 해지하시겠습니까?", "TEXT $text", "BUTTON 네").confirms(text), text)
+            assertTrue(page("TEXT $text", "BUTTON 다시 시작하기").confirms(text), text)
+        }
+        assertTrue(page("HEADING 해지 완료", "TEXT 1월 5일까지 볼 수 있어요", "BUTTON 확인").confirms("해지 완료"))
     }
 
     @Test fun datesOnTheScreen() {

@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.entry.backupQuestions
 import io.github.xkg4real.leap.followup.RecordCount
 import io.github.xkg4real.leap.followup.counts
 import io.github.xkg4real.leap.followup.Backup
@@ -112,18 +113,13 @@ internal fun BackupForm(c: Concept) {
     val long = { d.password.value.length >= BackupFile.MIN_PASSWORD }
     val same = { long() && d.password.value == d.again.value }
     StepFlow(c, d.steps, {
-        listOfNotNull(
-            Question("password", "파일을 열 비밀번호를 정해 주세요", "비밀번호", "정했어요".takeIf { long() }, ready = long,
-                action = "다음", typing = true, holds = listOf(d.password)) { asking ->
-                SecretField(d.password.value, { d.password.value = it }, "비밀번호", "${BackupFile.MIN_PASSWORD}자 이상", "backupPassword", asking, null,
-                    "${BackupFile.MIN_PASSWORD}자 이상이에요. 잊으면 아무도 되찾아 줄 수 없으니 따로 적어 두세요.")
-            },
-            // 맞는지 확인만 하는 질문이라 답한 줄로 남기지 않는다. 비밀번호를 고치면 다시 묻는다.
-            Question("again", "비밀번호를\n한 번 더 적어 주세요", "한 번 더", null, ready = same,
-                action = "다음", typing = true, holds = listOf(d.again), listed = false) { asking ->
-                SecretField(d.again.value, { d.again.value = it }, "비밀번호 한 번 더", "같은 비밀번호", "backupAgain", asking,
-                    if (d.password.value.startsWith(d.again.value)) null else "앞에 적은 비밀번호와 달라요.", "잘못 적은 채로 잠그지 않게 확인해요.")
-            },
+        backupQuestions(BackupFile.MIN_PASSWORD, long(), same(), differs = !d.password.value.startsWith(d.again.value)).map { q ->
+            if (q.key == "password") q.toStep(long, holds = listOf(d.password)) { asking ->
+                SecretField(d.password.value, { d.password.value = it }, q.name, q.placeholder, "backupPassword", asking, q.problem, q.hint)
+            } else q.toStep(same, holds = listOf(d.again)) { asking ->
+                SecretField(d.again.value, { d.again.value = it }, "비밀번호 한 번 더", q.placeholder, "backupAgain", asking, q.problem, q.hint)
+            }
+        } + listOfNotNull(
             if (found == 0) null else Question("detected", "무엇을 담을까요?", "담을 내용", if (d.detected.value) "감지한 내역까지" else "직접 적은 기록만",
                 holds = listOf(d.detected)) { asking ->
                 ChoiceTiles(listOf(Choice(false, "직접 적은 기록만", "receipt", "정기지출, 자산, 목표 등"),

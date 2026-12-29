@@ -124,16 +124,38 @@ class HoldingInput(
 }
 
 /** 해지 신청 기록 입력 화면의 판단. */
-class FollowUpInput(private val serviceId: String, private val channel: BillingChannel, private val requested: Long, private val due: Long?, today: Long) {
-    val problem = when {
-        requested > today -> "신청일은 오늘까지 선택할 수 있어요."
-        (due ?: requested) < requested -> "결제 예정일은 신청일과 같거나 늦어야 해요."
-        else -> null
-    }
-    val ready = due != null && problem == null && channel != BillingChannel.UNKNOWN
+class FollowUpInput(
+    private val serviceId: String, private val channel: BillingChannel, private val requested: Long, private val due: Long?, private val today: Long,
+) {
+    val requestedProblem = if (requested > today) "신청일은 오늘까지 선택할 수 있어요." else null
+    /** 신청일이 틀린 동안에는 예정일을 탓하지 않는다. */
+    val dueProblem = if (requestedProblem == null && due != null && due < requested) "결제 예정일은 신청일과 같거나 늦어야 해요." else null
+    val problem = requestedProblem ?: dueProblem
+    val requestedReady = requestedProblem == null
+    val dueReady = due != null && dueProblem == null
+    val ready = requestedReady && dueReady && channel != BillingChannel.UNKNOWN
 
     fun record(id: String, remind: Boolean): FollowUp? =
         if (!ready || due == null) null else FollowUp(id, serviceId, channel, requested, due, remind)
+
+    /** 차례로 물을 것. [remind]는 이 기록의 알림, [reminders]는 전체 알림이다. */
+    fun questions(demo: Boolean, remind: Boolean, reminders: Boolean): List<FormQuestion> {
+        val note = if (demo) "체험용 설정으로 실제 알림은 울리지 않아요." else "확인일 오전 9시 무렵에 한 번 알려드려요. 기기 상태에 따라 늦어질 수 있어요."
+        return listOf(
+            FormQuestion("requested", "언제 해지를 신청했나요?", "해지 신청일", fullDate(requested), ready = requestedReady, action = STEP_NEXT,
+                problem = requestedProblem, hint = "${if (demo) "체험 기준일" else "오늘"} · ${fullDate(today)}"),
+            FormQuestion("due", "다음 결제 예정일이 언제인가요?", "다음 결제 예정일", due?.let(::fullDate), ready = dueReady,
+                problem = dueProblem, hint = "해지 전에 예정돼 있던 다음 결제일을 선택해 주세요. 지난 날짜도 선택할 수 있어요."),
+            alarmQuestion("결제일에 알려드릴까요?", note, reminders),
+            switchRow("alarm", "결제일 알림", if (remind && !reminders) "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요." else note),
+        )
+    }
+}
+
+/** 해지 신청 기록을 저장하고 지운 뒤의 말. */
+object FollowUpQuestions {
+    const val REMOVED = "기록을 삭제했어요."
+    fun saved(fresh: Boolean) = if (fresh) "해지 신청을 기록했어요." else "확인 일정을 수정했어요."
 }
 
 /** Large balances are easy to mistype by a digit. "1억 2,000만 원" is easier to check than zeros. */

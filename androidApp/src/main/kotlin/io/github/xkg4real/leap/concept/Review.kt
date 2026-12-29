@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.entry.FollowUpInput
+import io.github.xkg4real.leap.entry.FollowUpQuestions
 import io.github.xkg4real.leap.followup.*
 import java.time.Instant
 import java.time.ZoneId
@@ -183,39 +184,34 @@ internal fun FormScreen(c: Concept) {
     val today = c.state.today
     val draft = c.route.draft.stop ?: StopDraft(existing, c.route.draft.due, today).also { c.route.draft.stop = it }
     val requestPermission = rememberNotificationRequest(c)
-    val alarmNote = if (c.state.demo) "체험용 설정으로 실제 알림은 울리지 않아요."
-        else "확인일 오전 9시 무렵에 한 번 알려드려요. 기기 상태에 따라 늦어질 수 있어요."
     fun input() = FollowUpInput(service.id, channel, draft.requested.value, draft.due.value, today)
 
-    fun questions() = buildList {
-        val problem = input().problem
-        val late = draft.requested.value > today
-        add(Question("requested", "언제 해지를 신청했나요?", "해지 신청일", reviewDay(draft.requested.value),
-            ready = { draft.requested.value <= today }, action = "다음", holds = listOf(draft.requested)) { asking ->
-            MonthGrid(draft.requested.value, today, "requestedDate", asking) {
-                draft.requested.value = it
-                asking.done()
+    fun remind(on: Boolean) {
+        draft.remind.value = on
+        if (on && c.state.reminders) requestPermission()
+    }
+
+    fun questions() = input().questions(c.state.demo, draft.remind.value, c.state.reminders).map { q ->
+        when (q.key) {
+            "requested" -> q.toStep({ input().requestedReady }, holds = listOf(draft.requested)) { asking ->
+                MonthGrid(draft.requested.value, today, "requestedDate", asking) {
+                    draft.requested.value = it
+                    asking.done()
+                }
+                Gap(10)
+                Under(q.problem, null, q.hint)
             }
-            Gap(10)
-            Under(problem.takeIf { late }, null, if (c.state.demo) "체험 기준일 · ${reviewDay(today)}" else "오늘 · ${reviewDay(today)}")
-        })
-        add(Question("due", "다음 결제 예정일이 언제인가요?", "다음 결제 예정일", draft.due.value?.let(::reviewDay),
-            ready = { input().ready || (draft.due.value != null && draft.requested.value > today) }, holds = listOf(draft.due)) { asking ->
-            MonthGrid(draft.due.value, today, "dueDate", asking) {
-                draft.due.value = it
-                asking.done()
+            "due" -> q.toStep({ input().dueReady }, holds = listOf(draft.due)) { asking ->
+                MonthGrid(draft.due.value, today, "dueDate", asking) {
+                    draft.due.value = it
+                    asking.done()
+                }
+                Gap(10)
+                Under(q.problem, null, q.hint)
             }
-            Gap(10)
-            Under(problem.takeUnless { late }, null, "해지 전에 예정돼 있던 다음 결제일을 선택해 주세요. 지난 날짜도 선택할 수 있어요.")
-        })
-        add(alarmQuestion("결제일에 알려드릴까요?", alarmNote, c, draft.remind, requestPermission))
-        add(switchRow("alarm") {
-            SwitchLine("결제일 알림", if (draft.remind.value && !c.state.reminders) "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요."
-                else alarmNote, draft.remind.value) {
-                draft.remind.value = it
-                if (it && c.state.reminders) requestPermission()
-            }
-        })
+            "askAlarm" -> q.toStep(skip = { remind(false) }, onAction = { remind(true) }) { Hint(q.hint.orEmpty()) }
+            else -> q.toStep(skip = {}, row = { q.row?.let { SwitchLine(it.title, it.note, draft.remind.value, ::remind) } })
+        }
     }
 
     StepFlow(c, draft.steps, ::questions, Saving(if (editing) "수정 저장" else "기록 저장", { input().ready }) {
@@ -352,7 +348,7 @@ internal fun ReviewScreen(c: Concept) {
                     deleting = false
                     c.vm.delete(record.id) {
                         c.back()
-                        c.feedback("기록을 삭제했어요.")
+                        c.feedback(FollowUpQuestions.REMOVED)
                     }
                 }
             },

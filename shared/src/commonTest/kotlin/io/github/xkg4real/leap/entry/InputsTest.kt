@@ -161,6 +161,12 @@ class InputsTest {
         fun input(requested: Long, due: Long?) = FollowUpInput("netflix", BillingChannel.WEB, requested, due, today)
         assertEquals("신청일은 오늘까지 선택할 수 있어요.", input(today + 1, today + 2).problem)
         assertEquals("결제 예정일은 신청일과 같거나 늦어야 해요.", input(today, today - 1).problem)
+        // 두 날의 문제는 겹치지 않는다. 신청일이 틀렸으면 예정일을 골랐는지만 본다.
+        fun FollowUpInput.each() = listOf(requestedProblem != null, dueProblem != null, requestedReady, dueReady)
+        assertEquals(listOf(true, false, false, true), input(today + 2, today + 1).each())
+        assertEquals(listOf(false, true, true, false), input(today, today - 1).each())
+        assertEquals(listOf(false, false, true, false), input(today, null).each())
+        assertEquals(listOf(false, false, true, true), input(today, today).each())
         assertFalse(input(today, null).ready || FollowUpInput("netflix", BillingChannel.UNKNOWN, today, today, today).ready)
         assertEquals(today + 3, input(today, today + 3).record("r", false)?.dueDay)
     }

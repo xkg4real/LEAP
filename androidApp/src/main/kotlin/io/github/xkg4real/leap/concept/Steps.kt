@@ -44,6 +44,7 @@ internal class Question(
 
 /** 확인 화면에 놓는 스위치 한 줄. */
 internal fun switchRow(key: String, row: @Composable () -> Unit) = Question(key, "", "", null, skip = {}, row = row, asked = false) {}
+internal fun FormQuestion.toStep(ready: () -> Boolean = { true }, skip: (() -> Unit)? = null, onAction: () -> Unit = {}, holds: List<MutableState<*>> = emptyList(), row: (@Composable () -> Unit)? = null, content: @Composable (Asking) -> Unit = {}) = Question(key, ask, name, answer, mark, ready, skip, action, onAction, typing, holds, row, asked, listed, content)
 
 internal fun FormQuestion.toStep(
     ready: () -> Boolean = { true }, skip: (() -> Unit)? = null, onAction: () -> Unit = {}, holds: List<MutableState<*>> = emptyList(),

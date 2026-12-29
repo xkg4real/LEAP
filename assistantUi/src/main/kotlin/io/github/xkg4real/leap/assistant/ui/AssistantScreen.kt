@@ -190,9 +190,7 @@ fun AssistantScreen(
                 // 기다리는 사이 대화를 지웠으면 새 대화에 답을 붙이지 않는다.
                 if (conversation.generation == generation) {
                     conversation.topic = null
-                    // 카드에 "되돌렸어요"라고 적히므로 말풍선은 무엇이 어떻게 됐는지만 말한다.
-                    val reply = undoneReply(turn.cards, turn.problem)
-                    conversation.add(Turn(spoken, if (done) Reply(reply.detail, "") else reply, seen, null))
+                    conversation.add(Turn(spoken, takenBackReply(turn.cards, turn.problem), seen, null))
                 }
                 undoing.complete()
             }
@@ -347,14 +345,13 @@ fun AssistantScreen(
         // 다른 화면에서 묻고 들어온 말은 다음 장면에 나온다. 그 사이에 인사가 번쩍이지 않게 한다.
         val blank = history.isEmpty() && asking == null && (openPlan == null || conversation.openedPlan == openPlan)
         val welcome = remember(engine, onRecord != null) { engine.welcome(writes = onRecord != null) }
-        val recent = "최근 어디서 결제했어?".takeIf { receipts.isNotEmpty() }
         val fill: (String) -> Unit = {
             blocked = false
             input = it
             inputFocus.requestFocus()
         }
         val outside = router != null && router.reach.covers(demo)
-        val note = privacy(outside)
+        val note = chatNote(outside)
         /** 처음 할 말이나 이어서 물을 말의 줄이 차지하던 높이. */
         @Composable fun rowHeight() = with(LocalDensity.current) { rest.row?.toDp() ?: 48.dp }
         var guiding by remember { mutableStateOf<Guided?>(null) }
@@ -381,12 +378,7 @@ fun AssistantScreen(
         val noted = animateFloatAsState(if (blank) 0f else 1f, if (still) snap() else tween(200, 110), label = "Note")
         LaunchedEffect(blank, fits) { if (!blank || fits != null) host.move(up = !hanging) }
         guiding?.let { from ->
-            val hold = when {
-                pending -> "답이 나온 뒤에 고를 수 있어요."
-                input.isNotEmpty() -> "쓰던 말을 보내거나 지운 뒤에 고를 수 있어요."
-                else -> null
-            }
-            GuideSheet(from, hold, welcome, recent, outside, onConnect, { guiding = null }, ::send, fill)
+            GuideSheet(from, holdNote(pending, input.isNotEmpty()), welcome, outside, onConnect, { guiding = null }, ::send, fill)
         }
         var head by remember { mutableIntStateOf(0) }
         Box(modifier.fillMaxSize()) {
@@ -403,12 +395,13 @@ fun AssistantScreen(
                             heading()
                         })
                         Row(host.caption().roomy(hanging, Modifier.clip(RoundedCornerShape(14.dp))
-                            .clickable(null, PressRipple(Pressed.TEXT), onClickLabel = "대화와 개인정보 안내 보기", role = Role.Button) { guiding = Guided.PRIVACY }).padding(start = 8.dp, end = 4.dp),
+                            .clickable(null, PressRipple(Pressed.TEXT), onClickLabel = PLACE_LABEL, role = Role.Button) { guiding = Guided.PRIVACY }).padding(start = 8.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            LockedText((if (demo) "예시 내역" else "내 기록") + when {
-                                conversation.sentOut -> " · 보낸 문장만 외부에서 해석"
-                                router != null && router.ownKey && router.reach.covers(demo) -> " · 외부 AI는 보내기를 누를 때만"
-                                else -> " · 기기에서만 처리"
+                            val source = if (demo) "예시 내역" else "내 기록"
+                            LockedText(when {
+                                conversation.sentOut -> "$source · 보낸 문장만 외부에서 해석"
+                                router != null && router.ownKey && router.reach.covers(demo) -> "$source · 외부 AI는 보내기를 누를 때만"
+                                else -> chatPlace(demo)
                             }, locked = !conversation.sentOut, Modifier.weight(1f, fill = false))
                             Arrow(colors.onSurfaceVariant, with(LocalDensity.current) { 14.sp.toDp() })
                         }
@@ -449,7 +442,7 @@ fun AssistantScreen(
                                         turn == null -> null
                                         turn.provider != null -> "외부 AI(${turn.provider})가 " + (if (turn.filled) "문장을 읽었어요. 금액과 날짜는 이 휴대폰에서 채웠어요."
                                             else turn.readAs?.let { "‘$it’로 해석했어요. 답은 이 휴대폰에서 계산했어요." } ?: "앱이 답하지 않는 주제로 해석했어요.")
-                                        else -> turn.reply.readAs?.let { "‘$it’로 읽었어요." }
+                                        else -> turn.reply.readAs?.let(::heardAs)
                                     }
                                     if (heard != null) Caption(heard, Modifier.pushed(moves).padding(bottom = 8.dp).graphicsLayer { alpha = place.answer.part(0, ANSWER) })
                                     // 저장하거나 그만둔 뒤에는 "누르기 전에는 저장하지 않아요"가 아래 카드와 어긋난다.
@@ -471,7 +464,7 @@ fun AssistantScreen(
                                             }, again = { ask(turn.question.orEmpty(), turn.previous, turn.typed) },
                                             edit = reply.cards.singleOrNull()?.entry?.takeIf { it.editable }?.let { entry -> onEdit?.let { open -> { open(entry) { card, undo -> entered(turn, card, undo) } } } })
                                         if (moved && reply.fromLedger) {
-                                            Caption("이 답 뒤에 기록이 바뀌었어요.")
+                                            Caption(ANSWER_MOVED)
                                             if (latest) Pill("다시 물어보기", enabled = !pending && input.isEmpty(), onClick = again)
                                         }
                                         if (latest && reply.choices.isNotEmpty()) Leaving(gone = pending, Modifier.layoutId(EACH)) {
@@ -506,7 +499,7 @@ fun AssistantScreen(
                     androidx.compose.animation.AnimatedVisibility(blank, Modifier.fillMaxSize(), EnterTransition.None,
                         if (still) ExitTransition.None else fadeOut(tween(110))) {
                         Front(currentGreeting(today, hour), host, note,
-                            "앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요.".takeIf { localCheck == false })
+                            CHECK_FAILED.takeIf { localCheck == false })
                     }
                 }
                 Footer(Modifier.onSizeChanged { footed(it.height) }, { needed(head + it) }, {
@@ -514,14 +507,12 @@ fun AssistantScreen(
                         val questions = remember(last, engine, topic) { engine.related(last.question.orEmpty(), last.reply, topic) }
                         if (questions.isNotEmpty()) FollowUps(questions, places, shown.last().answer, Modifier.onSizeChanged { rest.row = it.height }, ::send)
                     } else if (blank) {
-                        // 물어볼 것이 거의 없는 첫날과 처음 안내를 보는 동안에는 기록하는 말을 먼저 보인다.
-                        val asks = listOfNotNull(recent) + welcome.asks.map { it.question }
                         // 적기 시작해도 줄의 자리는 비워 둔다. 인사와 캐릭터가 글자 하나에 오르내리지 않는다.
                         Box(Modifier.heightIn(min = rowHeight())) {
                             // 글을 적어 둔 채로 처음 안내의 카드가 돌아와도, 카드가 누르라고 하는 예시는 그 자리에 있다.
                             androidx.compose.animation.AnimatedVisibility(input.isEmpty() || guided != null, enter = if (still) EnterTransition.None else fadeIn(tween(160)),
                                 exit = if (still) ExitTransition.None else fadeOut(tween(90))) {
-                                Openers(asks.take(3), welcome.examples.firstOrNull().takeIf { guided != null || asks.size < 3 }, guided, places,
+                                Openers(welcome.openers, welcome.opener(guided != null), guided, places,
                                     host.coming(LAG * 2).onSizeChanged { rest.row = it.height }, input.isEmpty() || guided == null,
                                     { if (input.isEmpty()) send(it) }, { if (input.isEmpty() || guided != null) fill(it) }) { guiding = Guided.TALK }
                             }
@@ -529,10 +520,10 @@ fun AssistantScreen(
                     } else if (pending) Spacer(Modifier.height(rowHeight()))
                 }) {
                     val tooLong = input.length > IntentModel.MAX_LENGTH
-                    if (tooLong) Text("질문은 ${IntentModel.MAX_LENGTH}자까지 입력할 수 있어요.",
+                    if (tooLong) Text(TOO_LONG,
                         modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodySmall, color = colors.error)
-                    if (blocked) Text("번호나 이메일처럼 보이는 내용이 있어 입력을 지웠어요. 금액이면 ‘17,000원’처럼 ‘원’을 붙여 주세요.",
+                    if (blocked) Text(HELD_BACK,
                         modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodySmall, color = colors.error)
                     CompositionLocalProvider(LocalSaveableStateRegistry provides null) {

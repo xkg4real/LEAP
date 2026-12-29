@@ -29,11 +29,9 @@ data class LedgerAnswer(
     /** 해지 방법을 물을 때 이미 말한 결제처. 있으면 다시 고르지 않고 그 순서를 연다. */
     val channel: BillingChannel?,
 ) {
-    val relatedTitle get() = topic.relatedTitle
     val fromLedger get() = reply.fromLedger
-    /** 확인 카드의 단추와, 저장한 뒤 그 자리에 적는 말. */
+    /** 확인 카드의 단추에 적는 말. */
     val confirmLabel get() = reply.cards.confirmLabel
-    val savedLabel get() = reply.cards.savedLabel
     /** 읽은 값을 채워 입력 화면에서 고칠 수 있는 기록. */
     val editable get() = reply.cards.singleOrNull()?.entry?.takeIf { it.editable }
 }

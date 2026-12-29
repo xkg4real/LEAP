@@ -74,7 +74,7 @@ internal fun TaskForm(c: Concept) {
         val storePlan = canSavePlan && draft.savePlan.value
         if (task != null) c.vm.saveTask(task, savePlan = storePlan) {
             c.back()
-            c.done(if (storePlan) "점검 일정을 저장하고 계획을 보관했어요." else "${date(task.dueDay, c.state.today)} 점검을 저장했어요.")
+            c.done(TaskQuestions.saved(task.dueDay, c.state.today, storePlan))
         }
     }, reviewTitle(existing == null, draft.steps), "task", existing?.title ?: "점검 등록", goal?.let { "연결한 목표 · ${it.title}" },
         top = {

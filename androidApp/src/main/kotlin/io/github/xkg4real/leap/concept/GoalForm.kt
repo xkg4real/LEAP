@@ -39,7 +39,7 @@ internal fun GoalForm(c: Concept) {
         val goal = input().goal(UUID.randomUUID().toString(), draft.plans.value)
         if (goal != null) c.vm.saveGoal(goal) { undo ->
             if (fromPlan) c.replace(Page.GOAL_REVIEW, goal.id) else c.back()
-            c.done(if (existing == null) "목표를 만들었어요." else "목표를 수정했어요.", undo)
+            c.done(GoalQuestions.saved(fresh = existing == null), undo)
         }
     }, reviewTitle(existing == null, draft.steps), kind.icon, existing?.title ?: "${kind.label} 목표", existing?.kind?.label,
         top = {

@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.entry.EntryLimits
 import io.github.xkg4real.leap.entry.FormQuestion
 import io.github.xkg4real.leap.entry.SpaceInput
+import io.github.xkg4real.leap.entry.SpaceQuestions
 import io.github.xkg4real.leap.entry.acceptsName
 import java.util.UUID
 
@@ -50,7 +51,7 @@ internal fun SpaceForm(c: Concept) {
         val value = input().space(UUID.randomUUID().toString(), old, draft.goals.value, draft.plans.value)
         if (value != null) c.vm.saveSpace(value) {
             if (old == null) c.replace(Page.CUSTOM_SPACE, value.id) else c.back()
-            c.done(if (old == null) "공간을 만들었어요." else "공간을 수정했어요.")
+            c.done(SpaceQuestions.saved(fresh = old == null))
         }
     }, if (old == null) "이대로 만들까요?" else reviewTitle(false, draft.steps), "space", old?.title ?: "새로운 공간") {
         if (s.goals.isEmpty() && s.bankPlans.isEmpty()) {
@@ -94,7 +95,7 @@ internal fun SavePlan(c: Concept) {
             val linked = if (goal == null) space else space.copy(goalIds = space.goalIds + goal.id)
             c.vm.saveSpace(linked.withSnapshot(snapshot)) {
                 if (fixed == null) c.replace(Page.CUSTOM_SPACE, space.id) else c.back()
-                c.done("자금 계획을 저장했어요.")
+                c.done(SpaceQuestions.PLAN_SAVED)
             }
         }
     }, "이번 달 전체 자금 계획", "space", existing?.title ?: "새 공간", "저장할 공간",

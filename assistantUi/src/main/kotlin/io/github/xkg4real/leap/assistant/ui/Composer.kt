@@ -37,6 +37,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.assistant.INPUT_HINT
+import io.github.xkg4real.leap.assistant.INPUT_LABEL
 
 /** 이어서 물을 만한 말. 한 줄로 두고 옆으로 민다. 답이 나온 뒤에 왼쪽부터 나타난다. */
 @Composable
@@ -96,14 +98,14 @@ internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean,
                     true
                 } else false
             }
-            .semantics { contentDescription = "질문 입력란" }, singleLine = true,
+            .semantics { contentDescription = INPUT_LABEL }, singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
             cursorBrush = SolidColor(colors.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onSend = { submit() }),
             decorationBox = { inner ->
                 Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text("묻거나 기록할 내용을 적어 주세요", color = colors.onSurfaceVariant, maxLines = 1,
+                    if (value.isEmpty()) Text(INPUT_HINT, color = colors.onSurfaceVariant, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                     inner()
                 }

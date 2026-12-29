@@ -4,19 +4,19 @@ import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.SignalKind
 import io.github.xkg4real.leap.followup.Outcome
 
-/** 추천 질문 앞의 그림. */
-enum class AskMark { WALLET, CALENDAR, CHART, CHECK, GUIDE, MESSAGE }
+/** 대화를 시작할 때 보여 줄 질문. [examples]는 말로 적을 수 있는 기록의 예다. 금액을 그대로 적지 않게 입력란에만 넣는다. */
+data class Welcome(val asks: List<String>, val examples: List<String>) {
+    /** 입력란 위에 늘어놓는 질문. 나머지는 더 보기에 모은다. */
+    val openers get() = asks.take(SHOWN_ASKS)
 
-data class Prompt(val mark: AskMark, val question: String)
-
-/** 대화를 시작할 때 보여 줄 말과 질문. [examples]는 말로 적을 수 있는 기록의 예다. 금액을 그대로 적지 않게 입력란에만 넣는다. */
-data class Welcome(val headline: String, val asks: List<Prompt>, val examples: List<String>)
+    /** 질문 앞에 놓는 기록의 예. 물어볼 것이 거의 없는 첫날과, 처음 안내가 이 말을 가리키는 동안([guided])에만 있다. */
+    fun opener(guided: Boolean) = examples.firstOrNull().takeIf { guided || asks.size < SHOWN_ASKS }
+}
 
 /** 말로 적을 수 있는 정기지출의 예. 처음 안내도 이 문장을 가리킨다. */
 const val CHARGE_EXAMPLE = "넷플릭스 17,000원 매달 5일"
 
-/** 처음에 펼쳐 두는 추천 질문의 수. */
-const val SHOWN_ASKS = 5
+private const val SHOWN_ASKS = 3
 
 private fun fixedQuestion(demo: Boolean) = if (demo) "고정비가 왜 늘었어?" else "이번 달 고정비 얼마야?"
 
@@ -27,6 +27,7 @@ private const val REVIEW_QUESTION = "오늘 확인할 구독은?"
 private const val INQUIRY_QUESTION = "재결제 문의 문구 써줘"
 private const val GUIDE_QUESTION = "넷플릭스 해지 방법 알려줘"
 private const val CHARGED_QUESTION = "해지했는데 또 결제됐어"
+private const val RECENT_QUESTION = "최근 어디서 결제했어?"
 
 private val Assistant.charged get() = records.any { it.outcome == Outcome.CHARGED }
 private val Assistant.spending get() = samples != null
@@ -34,34 +35,35 @@ private val Assistant.spending get() = samples != null
 /** [writes]는 이 화면에서 말로 기록할 수 있는지다. */
 fun Assistant.welcome(writes: Boolean): Welcome {
     val examples = if (writes && spending) listOf(CHARGE_EXAMPLE, "월급 300만원 25일", "예금 500만원 있어") else emptyList()
-    return Welcome(if (examples.isEmpty()) "무엇이 궁금하세요?" else "묻거나, 말로 기록하세요", asks(), examples)
+    return Welcome(asks(), examples)
 }
 
-private fun Assistant.asks(): List<Prompt> = buildList {
+private fun Assistant.asks(): List<String> = buildList {
     val blank = spending && !demo && signals.isEmpty() && plans.isEmpty() && records.isEmpty() && samples.isNullOrEmpty() &&
         receipts.isEmpty() && assets.isEmpty()
     if (blank) {
         // 기록이 하나도 없으면 기록 없이도 답할 수 있는 질문을 먼저 보여 준다.
-        add(Prompt(AskMark.GUIDE, GUIDE_QUESTION))
-        add(Prompt(AskMark.MESSAGE, CHARGED_QUESTION))
+        add(GUIDE_QUESTION)
+        add(CHARGED_QUESTION)
         return@buildList
     }
-    if (charged) add(Prompt(AskMark.MESSAGE, INQUIRY_QUESTION))
-    if (advice.isNotEmpty()) add(Prompt(AskMark.CHECK, FIRST_QUESTION))
-    if (signals.isNotEmpty()) add(Prompt(AskMark.CHART, SAVE_QUESTION))
-    if (spending) add(Prompt(AskMark.WALLET, TOTAL_QUESTION))
-    if (spending && !demo) add(Prompt(AskMark.CHART, PLAN_QUESTION))
-    if (assets.isNotEmpty()) add(Prompt(AskMark.WALLET, ASSET_QUESTION))
-    if (goals.isNotEmpty()) add(Prompt(AskMark.CHART, "목표 진행 상황 보여줘"))
-    if (spending && receipts.isNotEmpty()) add(Prompt(AskMark.CHART, COMPARE_QUESTION))
-    if (spending) add(Prompt(AskMark.CALENDAR, NEXT_QUESTION))
-    if (!samples.isNullOrEmpty() && plans.any { it.kind == BankKind.SALARY }) add(Prompt(AskMark.CHART, PAY_QUESTION))
-    if (plans.isNotEmpty()) add(Prompt(AskMark.CALENDAR, BANK_QUESTION))
-    if (signals.isEmpty() && spending && !demo) add(Prompt(AskMark.CHART, SAVE_QUESTION))
-    if (spending) add(Prompt(AskMark.CHART, fixedQuestion(demo)))
-    add(Prompt(AskMark.CHECK, REVIEW_QUESTION))
-    add(Prompt(AskMark.GUIDE, GUIDE_QUESTION))
-    if (!spending && !charged) add(Prompt(AskMark.MESSAGE, CHARGED_QUESTION))
+    if (receipts.isNotEmpty()) add(RECENT_QUESTION)
+    if (charged) add(INQUIRY_QUESTION)
+    if (advice.isNotEmpty()) add(FIRST_QUESTION)
+    if (signals.isNotEmpty()) add(SAVE_QUESTION)
+    if (spending) add(TOTAL_QUESTION)
+    if (spending && !demo) add(PLAN_QUESTION)
+    if (assets.isNotEmpty()) add(ASSET_QUESTION)
+    if (goals.isNotEmpty()) add("목표 진행 상황 보여줘")
+    if (spending && receipts.isNotEmpty()) add(COMPARE_QUESTION)
+    if (spending) add(NEXT_QUESTION)
+    if (!samples.isNullOrEmpty() && plans.any { it.kind == BankKind.SALARY }) add(PAY_QUESTION)
+    if (plans.isNotEmpty()) add(BANK_QUESTION)
+    if (signals.isEmpty() && spending && !demo) add(SAVE_QUESTION)
+    if (spending) add(fixedQuestion(demo))
+    add(REVIEW_QUESTION)
+    add(GUIDE_QUESTION)
+    if (!spending && !charged) add(CHARGED_QUESTION)
 }
 
 /** [question]에 [reply]로 답한 뒤 이어서 물을 만한 질문. 세 개까지 고른다. 초안을 쓰거나 고를 것이 남은 답 뒤에는 권하지 않는다. */
@@ -85,9 +87,6 @@ fun Assistant.related(question: String, reply: Reply, topic: Topic?): List<Strin
     }
     return next.filterNot { it == question }.take(3)
 }
-
-/** 이어서 물을 질문 위에 적는 말. */
-val Topic?.relatedTitle get() = this?.let { "${it.label} 이어서 묻기" } ?: "관련 질문"
 
 /** 저장한 기록에서 계산한 답. 기록이 바뀌면 숫자가 달라질 수 있다. */
 val Reply.fromLedger get() = cards.isEmpty() && (plan != null || link != null && link !is AssistantLink.Guide &&

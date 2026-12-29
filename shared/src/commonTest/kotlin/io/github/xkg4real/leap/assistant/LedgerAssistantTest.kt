@@ -53,7 +53,7 @@ class LedgerAssistantTest {
     fun everySuggestedQuestionHasAnAnswer() {
         for (ledger in listOf(empty, full, full.copy(records = emptyList()), empty.copy(holdings = full.holdings), empty.copy(bankPlans = full.bankPlans))) {
             val assistant = LedgerAssistant(ledger, today)
-            val questions = assistant.welcome.asks.map { it.question }
+            val questions = assistant.welcome.asks
             assertTrue(questions.size >= 2 && questions.distinct() == questions)
             for (question in questions) {
                 val answer = assistant.ask(question, null)

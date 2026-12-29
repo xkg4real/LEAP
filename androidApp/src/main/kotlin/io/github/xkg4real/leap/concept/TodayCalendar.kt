@@ -48,7 +48,6 @@ import io.github.xkg4real.leap.assistant.ui.PressRipple
 import io.github.xkg4real.leap.assistant.ui.Pressed
 import io.github.xkg4real.leap.assistant.ui.still
 import io.github.xkg4real.leap.automation.BankPlan
-import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import kotlin.math.abs
@@ -129,11 +128,11 @@ private fun Modifier.flipping(back: (() -> Unit)?, next: (() -> Unit)?): Modifie
 /** 이번 달 합계를 누르면 정기지출 화면이 열린다. 그 화면은 이번 달만 보여 주므로 다른 달의 합계는 누를 수 없다. */
 @Composable
 private fun MonthTotal(c: Concept, shown: MonthCalendar) {
-    val current = shown.month == c.state.currentMonth
+    val current = shown.isCurrent
     val link = if (current) Modifier.clickable(null, PressPlate(), role = Role.Button) { c.open(Page.MONEY) } else Modifier
     Column(Modifier.fillMaxWidth().then(link).padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (current) "이번 달 정기지출" else "${shown.month.monthValue}월 정기지출", color = ink,
+            Text(shown.heading, color = ink,
                 style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).arriving(shown.month, sideways = true))
             if (current) Symbol("next", 17, muted)
         }
@@ -149,12 +148,10 @@ private fun MonthTotal(c: Concept, shown: MonthCalendar) {
 
 @Composable
 private fun MonthBar(shown: MonthCalendar, away: Boolean, onToday: () -> Unit, onBack: (() -> Unit)?, onNext: (() -> Unit)?) {
-    val month = shown.month
-    val name = "${month.monthValue}월"
     // 오른쪽 화살표를 토요일 줄에 맞춘다.
     Row(Modifier.toPanelEdge().padding(start = panelSide), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (month.year == shown.today.year) name else "${month.year}년 $name", color = ink, style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f).arriving(month, sideways = true).semantics { heading(); liveRegion = LiveRegionMode.Polite })
+        Text(shown.name, color = ink, style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f).arriving(shown.month, sideways = true).semantics { heading(); liveRegion = LiveRegionMode.Polite })
         if (away) TextAction("오늘", accessibilityLabel = "오늘로 돌아가기", onClick = onToday)
         Arrow("이전 달 보기", back = true, onBack)
         Arrow("다음 달 보기", back = false, onNext)
@@ -272,7 +269,7 @@ private fun DayPlans(c: Concept, day: CalendarDay, pick: (LocalDate) -> Unit) {
 @Composable
 private fun DayRows(c: Concept, day: CalendarDay, today: LocalDate, pick: (LocalDate) -> Unit) {
     val state = c.state
-    if (day.payments.size > 1) Note("합계 ${day.payments.sums().text()}")
+    day.sumNote?.let { Note(it) }
     if (day.count > 0) Gap(4)
     day.payments.forEach { ExpenseRow(c, it, day.note(it)) }
     day.income.forEach { PlanRow(c, it, day) }
@@ -294,7 +291,7 @@ private fun PlanRow(c: Concept, plan: BankPlan, day: CalendarDay) {
 /** 오늘 나갈 돈이 없을 때 적는 다음 결제. 누르면 달력이 그날로 간다. */
 @Composable
 private fun NextLine(state: ConceptUiState, next: NextPayment, pick: (LocalDate) -> Unit) {
-    val reachable = state.currentMonth.monthsUntil(YearMonth.from(next.date)) <= CALENDAR_MONTHS
+    val reachable = next.reachable(LocalDate.ofEpochDay(state.today))
     val link = if (reachable) Modifier.clickable(null, PressPlate(), onClickLabel = "달력에서 보기", role = Role.Button) { pick(next.date) } else Modifier
     Row(Modifier.fillMaxWidth().then(link).heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(buildAnnotatedString {

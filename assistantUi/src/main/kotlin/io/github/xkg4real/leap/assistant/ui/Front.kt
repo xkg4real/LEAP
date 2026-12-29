@@ -41,9 +41,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import io.github.xkg4real.leap.assistant.Greeting
-import io.github.xkg4real.leap.assistant.Welcome
-import io.github.xkg4real.leap.assistant.greeting
+import io.github.xkg4real.leap.assistant.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -229,10 +227,6 @@ private fun Words(greeting: Greeting, host: Host) {
     }
 }
 
-/** 첫 화면과 대화의 맨 위에 늘 남기는 안내. 외부 AI를 연결했으면 보낸 문장이 남는다는 것도 함께 말한다. */
-internal fun privacy(outside: Boolean) = "대화는 저장하지 않아요. " + (if (outside) "외부 AI에 보낸 문장만 이 휴대폰에 90일까지 적어 둬요. " else "") +
-    "계좌·카드번호는 적지 마세요."
-
 /** 처음 할 말. [guided]는 처음 안내가 가리키는 [example]에 두를 테두리다. 묻는 말은 셋까지만 두고 나머지는 [more]에 모은다. [free]가 아니면 쓰던 글이 있어 바로 물을 수 없다. 옆으로 밀지 않아도 [more]는 늘 보인다. */
 @Composable
 internal fun Openers(asks: List<String>, example: String?, guided: Modifier?, places: Places, modifier: Modifier = Modifier, free: Boolean = true,
@@ -241,10 +235,10 @@ internal fun Openers(asks: List<String>, example: String?, guided: Modifier?, pl
     Row(modifier.fillMaxWidth().padding(end = 14.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).fading(scroll).horizontalScroll(scroll).padding(start = 14.dp, end = 8.dp).testTag("openers"),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (example != null) Pill(example, guided ?: Modifier, plain = true, label = "$example 입력란에 넣기", lead = "기록 예") { fill(example) }
+            if (example != null) Pill(example, guided ?: Modifier, plain = true, label = fillLabel(example), lead = EXAMPLE_LEAD) { fill(example) }
             asks.forEach { ask -> Pill(ask, plain = true, enabled = free, places = places) { send(ask) } }
         }
-        Pill("더 보기", label = "할 수 있는 일 모두 보기", onClick = more)
+        Pill(MORE, label = MORE_LABEL, onClick = more)
     }
 }
 
@@ -269,7 +263,7 @@ internal enum class Guided { TALK, PRIVACY }
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GuideSheet(from: Guided, hold: String?, welcome: Welcome, recent: String?, outside: Boolean, connect: (() -> Unit)?, dismiss: () -> Unit,
+internal fun GuideSheet(from: Guided, hold: String?, welcome: Welcome, outside: Boolean, connect: (() -> Unit)?, dismiss: () -> Unit,
     send: (String) -> Unit, fill: (String) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -279,8 +273,8 @@ internal fun GuideSheet(from: Guided, hold: String?, welcome: Welcome, recent: S
         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.onSurface)
     @Composable fun Words(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
     @Composable fun Privacy() {
-        Heading("대화와 개인정보")
-        Words("대화는 저장하지 않아요. 앱을 닫으면 사라져요. 계좌번호나 카드번호는 입력하지 마세요.")
+        Heading(PRIVACY_TITLE)
+        Words(PRIVACY_TEXT)
         if (outside) {
             Spacer(Modifier.height(8.dp))
             Words("외부 AI는 보내기를 누를 때만 사용해요. 보낸 문장은 이 휴대폰에 90일까지 적어 두고, 받은 회사는 그 회사의 정책대로 보관해요. " +
@@ -292,22 +286,22 @@ internal fun GuideSheet(from: Guided, hold: String?, welcome: Welcome, recent: S
         }
     }
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, containerColor = colors.surface,
-        modifier = Modifier.semantics { paneTitle = if (from == Guided.PRIVACY) "대화와 개인정보" else "할 수 있는 일" }) {
+        modifier = Modifier.semantics { paneTitle = if (from == Guided.PRIVACY) PRIVACY_TITLE else MORE_TITLE }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
             if (from == Guided.PRIVACY) Privacy()
             if (hold != null) Text(hold, Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
             if (welcome.examples.isNotEmpty()) {
-                Heading("말로 기록하기")
+                Heading(WRITE_TITLE)
                 Chips {
                     welcome.examples.forEach { example ->
-                        Pill(example, plain = true, label = "$example 입력란에 넣기", enabled = hold == null) { leave { fill(example) } }
+                        Pill(example, plain = true, label = fillLabel(example), enabled = hold == null) { leave { fill(example) } }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Words("읽은 내용을 먼저 보여 드리고, 확인한 것만 기록해요.")
+                Words(WRITE_TEXT)
             }
-            Heading("물어보기")
-            Chips { (listOfNotNull(recent) + welcome.asks.map { it.question }).forEach { ask -> Pill(ask, enabled = hold == null) { leave { send(ask) } } } }
+            Heading(ASK_TITLE)
+            Chips { welcome.asks.forEach { ask -> Pill(ask, enabled = hold == null) { leave { send(ask) } } } }
             if (from != Guided.PRIVACY) Privacy()
         }
     }

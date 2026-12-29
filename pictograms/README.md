@@ -22,7 +22,7 @@
 - 원화 기호, 은행 건물, 카드 모양은 쓰지 않는다. 금융 업종의 동전과 지폐 그림과도 겹치지 않게 한다. 동전은 적금의 저금통, CMA의 꽃, 저축 병, 대출의 손에 얹은 것처럼 다른 물건의 일부로만 나온다.
 - 뒤로, 닫기, 화살표, 아래쪽 메뉴처럼 화면을 조작하는 아이콘은 선으로 그린 `ic_*.xml`을 그대로 쓴다. 픽토그램으로 바꾸지 않는다.
 
-안드로이드는 [`Icons.kt`](../androidApp/src/main/kotlin/io/github/xkg4real/leap/concept/Icons.kt)와 [`KindIcons.kt`](../androidApp/src/main/kotlin/io/github/xkg4real/leap/concept/KindIcons.kt)가 이름을 그림에 연결합니다. 공용 코어의 아이콘 이름은 바꾸지 않았습니다. 아이폰에는 `Assets.xcassets/Kinds`로 그림만 넣었고, 화면에는 아직 연결하지 않았습니다.
+어떤 그림을 쓸지는 두 앱 모두 공용 코어의 [`KindIcons.kt`](../shared/src/commonMain/kotlin/io/github/xkg4real/leap/concept/KindIcons.kt)가 정합니다. 안드로이드는 [`Icons.kt`](../androidApp/src/main/kotlin/io/github/xkg4real/leap/concept/Icons.kt)가 그 이름을 그림에 연결하고, 아이폰은 `Assets.xcassets/Kinds`의 같은 그림을 씁니다.
 
 ## 그리는 규칙
 

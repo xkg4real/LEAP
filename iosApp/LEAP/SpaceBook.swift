@@ -84,6 +84,9 @@ struct PlanValues: Equatable, Sendable {
 
 /// 네 공간을 보여 줄 순서. 규칙은 공용 코어의 `SpaceLayout`에 있고, 저장하는 글도 안드로이드와 같다.
 struct SpaceOrder: Equatable, Sendable {
+    /// 배치를 저장하는 이름.
+    static let key = "spaces.layout"
+
     struct Item: Identifiable, Equatable, Sendable {
         let id: String
         let title: String

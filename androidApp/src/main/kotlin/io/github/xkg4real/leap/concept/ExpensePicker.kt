@@ -39,7 +39,12 @@ internal fun ServicePicker(c: Concept, draft: ExpenseDraft, asking: Asking, pick
         Hint("일치하는 항목이 없어요.")
         Gap(8)
     }
-    Box(Modifier.stepSurface(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp)) {
+    Column(Modifier.stepSurface(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp)) {
+        // 예시를 보는 동안에는 실제 문자를 붙여 넣게 하지 않는다. 이름을 찾는 동안에는 찾은 것이 먼저다.
+        if (typed.isEmpty() && draft.steps.counting && !asking.editing && !c.state.demo) {
+            LineItem("결제 문구 붙여 넣기", "카드 문자나 결제 알림을 복사해서", icon = "paste") { c.open(Page.PASTE) }
+            Rule()
+        }
         LineItem(if (none) "‘$typed’ 직접 입력" else "직접 입력", "목록에 없는 항목", icon = "receipt") {
             pick(CUSTOM_SERVICE, typed, false)
             asking.done()

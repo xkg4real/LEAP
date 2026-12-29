@@ -60,6 +60,8 @@ private fun FirstHome(c: Concept) {
         Note("넷플릭스나 통신비 하나만 적어 보세요. 다음 결제일을 달력에서 알려드려요.")
         Gap(20)
         AddExpense(c)
+        Gap(10)
+        Secondary("해지 방법 찾기") { c.open(Page.SERVICES) }
     }
     DetectionHome(c)
     Gap(12)
@@ -70,8 +72,6 @@ private fun FirstHome(c: Concept) {
         Gap(12)
         QuickServices(c)
     }
-    Gap(12)
-    Secondary("해지 방법 찾기") { c.open(Page.SERVICES) }
     Gap(18)
 }
 

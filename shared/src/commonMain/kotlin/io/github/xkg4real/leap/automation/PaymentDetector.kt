@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.automation
 
 import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
 import io.github.xkg4real.leap.followup.subscriptionServices
@@ -145,11 +146,12 @@ object PaymentDetector {
     }
 
     // 한 계정을 해지해도 다른 계정은 계속 결제된다. 남은 계정으로 설명되는 승인은 재청구로 보지 않는다.
-    private fun otherAccount(charge: Payment, review: FollowUp, recent: List<Payment>, registered: List<Contract>): Boolean {
-        val active = registered.filter { it.active }
-        if (active.size < 2) return false
-        val cancelled = active.minWith(compareBy({ dayGap(it.day, dayOfMonth(review.dueDay)) }, { it.id }))
-        val others = active.count { it !== cancelled && it.amount == charge.amount && near(it, charge) }
+    internal fun otherAccount(charge: Payment, review: FollowUp, recent: List<Payment>, registered: List<Contract>): Boolean {
+        if (registered.size < 2) return false
+        // 해지한 계정을 합계에서 이미 제외했을 수 있으므로 제외한 항목에서도 찾는다. 해지를 신청하기 전에 제외한 항목은 그 계정이 아니다.
+        val requested = YearMonth.from(LocalDate.ofEpochDay(review.requestedDay))
+        val cancelled = registered.filter { it.excludedFrom == null || it.excludedFrom > requested }.minWithOrNull(compareBy({ dayGap(it.day, dayOfMonth(review.dueDay)) }, { it.active }, { it.id })) ?: return false
+        val others = registered.count { it.active && it !== cancelled && it.amount == charge.amount && near(it, charge) }
         return recent.count { it.amount == charge.amount && abs(it.day - charge.day) <= NEAR_DAYS } <= others
     }
 

@@ -107,10 +107,21 @@ class PageMotionTest {
         assertEquals(before, left("내 정보와 설정"))
     }
 
-    /** 떠나는 화면의 단추가 아래로 튀거나, 맨 아래까지 내려 본 자리를 잃지 않는다. */
+    /** 떠나는 화면의 단추가 아래로 튀거나, 맨 아래까지 내려 본 자리를 잃지 않는다. 막대 위에 처음 안내의 카드가 있어도 같다. */
     @Test fun thePageBehindStaysPutWhenTheTabBarComesAndGoes() {
         rule.tapTab("내 정보")
-        repeat(4) { rule.onRoot().performTouchInput { swipeUp(startY = height * .7f, endY = height * .2f) } }
+        rule.onNodeWithTag("first-guide").assertIsDisplayed()
+        leaveAndReturn()
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("건너뛰기").performClick()
+        rule.waitUntil(8_000) { rule.onAllNodesWithTag("first-guide").fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(8_000) { rule.onAllNodesWithText("에서 다시 볼 수 있어요", substring = true).fetchSemanticsNodes().isEmpty() }
+        leaveAndReturn()
+    }
+
+    private fun leaveAndReturn() {
+        // 안내 카드를 밀지 않게 그 위에서 민다.
+        repeat(8) { rule.onRoot().performTouchInput { swipeUp(startY = height * .5f, endY = height * .1f) } }
         rule.waitForIdle()
         val row = rule.onNode(hasText("오픈소스 라이선스") and hasClickAction())
         val before = row.fetchSemanticsNode().boundsInRoot

@@ -32,9 +32,10 @@ internal fun Space.metric(state: ConceptUiState) = metric(state, state.today).le
 internal fun Spaces(c: Concept) {
     val preferences = if (c.state.demo) null else LocalContext.current.getSharedPreferences("spaces", Context.MODE_PRIVATE)
     var settings by rememberSaveable { mutableStateOf(preferences?.getString("layout", null).orEmpty()) }
-    var editing by rememberSaveable { mutableStateOf(false) }
+    val editing = c.editingSpaces
     val layout = remember(settings) { SpaceLayout.decode(settings) }
-    PageTitle("나의 공간", if (editing) "완료" else "편집") { editing = !editing }
+    SideEffect { c.hideSpaces(layout.hidden.map { it.title }.toSet()) }
+    PageTitle("나의 공간", if (editing) "완료" else "편집") { c.editSpaces(!editing) }
     if (editing) {
         EditSpaces(layout) { updated ->
             if (updated == layout) c.feedback("공간을 하나 이상 표시해 주세요.")
@@ -54,7 +55,7 @@ internal fun Spaces(c: Concept) {
             // 설명이 한 줄이든 두 줄이든 나란한 두 카드의 높이를 맞춘다.
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 group.forEach { space ->
-                    Box(Modifier.weight(1f).fillMaxHeight(), propagateMinConstraints = true) {
+                    Box(Modifier.weight(1f).fillMaxHeight().guided(space.title, 24.dp, across = 2.dp, along = 2.dp), propagateMinConstraints = true) {
                         Panel(top = 18, bottom = 18, onClick = { c.open(Page.SPACE_DETAIL, space.key) }) {
                             SpaceCard(c.state, space, layout.pinned == space)
                         }

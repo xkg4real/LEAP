@@ -156,11 +156,36 @@ struct TodayTests {
         #expect(board.payments.isEmpty)
     }
 
-    /// 알림을 끈 해지 기록은 오늘 화면에만 나온다.
-    @Test func listsOnlyRecordsWithAReminder() async throws {
+    /// 정기지출이 없어도 적은 내용이 첫 단추를 아래로 밀면 처음 안내의 카드를 짧게 바꾼다.
+    @Test func knowsWhatPushesTheFirstButtonsDown() async throws {
+        // 앞의 기록이 섞이지 않게 저마다 새 폴더에 적는다.
+        func blank() async -> LedgerModel {
+            let model = LedgerModel(file: LedgerFile(folder: folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)))
+            await model.reload()
+            return model
+        }
+        let empty = await blank()
+        #expect(!empty.book.fillsToday)
+        let goal = await blank()
+        #expect(await goal.save(GoalDraft(title: "여행", amount: "1000000")).problem == nil)
+        #expect(goal.book.fillsToday && goal.book.board.headline == .start)
+        let task = await blank()
+        #expect(await task.save(TaskDraft(title: "월말 확인", due: task.today + 11)) == nil)
+        #expect(task.book.fillsToday && task.book.board.headline == .start)
+        let salary = await blank()
+        #expect(await salary.save(PlanDraft(kind: "SALARY", label: "월급", amount: "3000000", day: "25")) == nil)
+        #expect(salary.book.fillsToday && salary.book.board.headline == .start)
+        // 만기가 먼 자산은 오늘 화면에 나오지 않는다.
+        let asset = await blank()
+        #expect(await asset.save(AssetDraft(kind: "DEPOSIT", name: "예금", amount: "1000000", hasMaturity: true, maturity: asset.today + 90)) == nil)
+        #expect(!asset.book.fillsToday)
+    }
+
+    /// 확인일이 된 해지 기록은 알림을 끄고 적었어도 오늘 화면과 알림 화면에 똑같이 나온다. 종의 점만 알림을 켠 기록을 센다.
+    @Test func onlyTheBellAsksForAReminder() async throws {
         let model = await open()
         #expect(await model.save(netflix(model)) == nil)
-        #expect(model.book.board.due.count == 1 && model.book.board.reviews.isEmpty && !model.book.hasReminder)
+        #expect(model.book.board.due.count == 1 && model.book.board.reviews == model.book.board.due && !model.book.hasReminder)
         let newest = try #require(model.newestRecord)
         var draft = try #require(model.followUpDraft(newest))
         draft.reminds = true

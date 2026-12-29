@@ -41,6 +41,7 @@ internal fun SecondaryScreen(c: Concept) {
         Page.BENEFIT -> BenefitDetails(c)
         Page.MORE -> More(c)
         Page.SCENARIOS -> Scenarios(c)
+        Page.HELP -> Manual(c)
         Page.PREFS -> Preferences(c)
         Page.SOURCES -> Sources(c)
         Page.LOG -> ActivityLog(c)
@@ -309,6 +310,9 @@ private fun More(c: Concept) {
         if (c.state.demo) {
             LineItem("내 기록으로 돌아가기", "예시 모드 종료", icon = "storage", accent = true) { c.resumeLive() }
         }
+        if (!c.state.demo) LineItem("사용법", "하고 싶은 일마다 누를 곳", icon = "guide") { c.open(Page.HELP) }
+        LineItem("체험 시나리오", if (c.state.demo) c.state.scenario.label else "예시 내역으로 둘러보기",
+            icon = "sample") { c.open(Page.SCENARIOS) }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
         if (own != null) {
             LineItem("실제 AI 연결", if (own.router == null) "본인 API 키로, 보내기를 누른 말만" else "${own.router?.provider}에 연결됨", icon = "pay-ai") { c.open(Page.AI_CONNECT) }
@@ -319,8 +323,6 @@ private fun More(c: Concept) {
         LineItem("혜택", "예시로만 체험할 수 있어요", icon = "gift") {
             c.open(if (c.state.demo) Page.PERKS else Page.PERKS_INFO)
         }
-        LineItem("체험 시나리오", if (c.state.demo) c.state.scenario.label else "예시 내역으로 둘러보기",
-            icon = "sample") { c.open(Page.SCENARIOS) }
         if (!c.state.demo && LocalContext.current.applicationContext is CollectionLab) {
             LineItem("수집 시험", "개발자용", icon = "detect") { c.open(Page.LAB) }
         }
@@ -535,6 +537,10 @@ private fun Privacy(c: Concept) {
         Gap(8)
         Note("선택한 금융 앱의 결제 알림에서 서비스, 금액, 시각, 결제 경로, 알림 앱과 취소 여부를 읽어요. 일반 결제처 기록을 켜면 가맹점명도 저장할 수 있어요. 입출금은 별도로 선택한 앱에서만 종류, 입출금 방향, 금액과 시각, 앱 구분을 읽어요. 알림 원문, 계좌번호와 거래 상대 이름은 저장하지 않아요.")
         LineItem("감지 설정", icon = "detect") { c.open(Page.DETECTION_SETTINGS) }
+        Gap(20)
+        Section("붙여 넣은 결제 문구는 저장하지 않아요")
+        Gap(8)
+        Note("결제처와 금액, 날짜와 주기를 읽는 데만 쓰고, 확인해서 저장한 항목만 남겨요. 클립보드는 붙여 넣기 단추를 누를 때만 읽어요.")
         Gap(20)
         Section("AI 대화는 저장하지 않아요")
         Gap(8)

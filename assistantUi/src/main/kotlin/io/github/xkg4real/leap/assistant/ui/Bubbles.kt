@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
+import io.github.xkg4real.leap.assistant.CHARGE_EXAMPLE
 import io.github.xkg4real.leap.assistant.SHOWN_ASKS
 import io.github.xkg4real.leap.assistant.Welcome
 
@@ -209,10 +210,14 @@ internal fun Pills(content: @Composable FlowRowScope.() -> Unit) =
 
 /** 처음 말을 고르게 돕는다. 예시 금액을 그대로 기록하지 않게 [examples][Welcome.examples]는 입력란에만 넣는다. */
 @Composable
-internal fun Starters(welcome: Welcome, recent: String?, places: Places, send: (String) -> Unit, fill: (String) -> Unit) {
+internal fun Starters(welcome: Welcome, recent: String?, places: Places, guided: Modifier?, send: (String) -> Unit, fill: (String) -> Unit) {
     if (welcome.examples.isNotEmpty()) {
         Bubble("이렇게 말하면 확인한 뒤 기록해요")
-        Pills { welcome.examples.forEach { example -> Pill(example, plain = true, label = "$example 입력란에 넣기") { fill(example) } } }
+        Pills {
+            welcome.examples.forEach { example ->
+                Pill(example, guided?.takeIf { example == CHARGE_EXAMPLE } ?: Modifier, plain = true, label = "$example 입력란에 넣기") { fill(example) }
+            }
+        }
     }
     val asks = listOfNotNull(recent) + welcome.asks.map { it.question }
     if (asks.isEmpty()) return

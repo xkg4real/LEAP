@@ -88,6 +88,8 @@ fun AssistantScreen(
     assets: List<AssetBalance> = emptyList(),
     /** 답에는 쓰지 않지만 밖으로 보낼 문장에서 가릴 이름. */
     otherNames: List<String> = emptyList(),
+    /** 처음 안내가 말하는 예시에 두를 테두리. 있으면 입력란에도 테두리를 두른다. */
+    guided: Modifier? = null,
 ) {
     val held = session ?: remember { AssistantSession() }
     // 날짜나 모드가 바뀌면 화면을 그리기 전에 비운다.
@@ -193,6 +195,7 @@ fun AssistantScreen(
             }
             pending = true
             asking = question
+            conversation.waiting = true
             val generation = conversation.generation
             scope.launch {
                 var answered = false
@@ -220,6 +223,7 @@ fun AssistantScreen(
                 } finally {
                     pending = false
                     asking = null
+                    if (conversation.generation == generation) conversation.waiting = false
                     // 답이 나오기 전에 화면을 떠났으면 물은 말을 입력란에 남긴다.
                     if (!answered && conversation.generation == generation && conversation.input.isEmpty()) conversation.input = question
                 }
@@ -342,7 +346,7 @@ fun AssistantScreen(
                 Bubble(welcome.headline, Modifier.pushed(moves), detail = "대화는 저장하지 않아요. 앱을 닫으면 사라져요. " +
                     (if (router != null && router.reach.covers(demo)) "외부 AI에 보낸 문장만 따로 90일까지 적어 둬요. " else "") + "계좌번호나 카드번호는 입력하지 마세요.")
                 if (blank) {
-                    Starters(welcome, "최근 어디서 결제했어?".takeIf { receipts.isNotEmpty() }, places, ::send) {
+                    Starters(welcome, "최근 어디서 결제했어?".takeIf { receipts.isNotEmpty() }, places, guided, ::send) {
                         input = it
                         inputFocus.requestFocus()
                     }
@@ -443,7 +447,7 @@ fun AssistantScreen(
                     blocked = false
                     if (it.isEmpty()) editing = null
                     input = it
-                }, !pending && !tooLong, inputFocus) { send(input, typed = true) }
+                }, !pending && !tooLong, inputFocus, guided != null) { send(input, typed = true) }
             }
         }
     }

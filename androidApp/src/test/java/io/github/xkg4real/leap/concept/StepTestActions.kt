@@ -33,6 +33,12 @@ internal fun ComposeTestRule.save(label: String) {
     waitUntil(8_000) { onAllNodesWithText(label).fetchSemanticsNodes().isEmpty() }
 }
 
+/** 저장이 끝날 때까지 기다린다. 파일은 그보다 먼저 바뀌고, 저장하는 동안에는 화면이 누르는 것을 받지 않는다. */
+internal fun ComposeTestRule.saved(model: ConceptModel) = waitUntil(8_000) {
+    waitForIdle()
+    !model.saving
+}
+
 /** 확인 화면의 한 줄을 열어 그것만 고친다. */
 internal fun ComposeTestRule.fix(row: String, tag: String, text: String) {
     press(row)

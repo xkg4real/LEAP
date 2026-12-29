@@ -30,5 +30,6 @@
   "space": {"name": "맞춤 공간", "object": "서류철", "used": "직접 만든 공간"},
   "storage": {"name": "데이터 관리", "object": "서랍장", "used": "데이터 관리"},
   "sample": {"name": "체험 시나리오", "object": "지도", "used": "예시 내역 둘러보기"},
-  "guide": {"name": "도움말", "object": "이정표", "used": "해지 방법, 안내"}
+  "guide": {"name": "도움말", "object": "이정표", "used": "해지 방법, 사용법, 안내"},
+  "paste": {"name": "붙여 넣기", "object": "테이프로 붙인 쪽지", "used": "결제 문구 붙여 넣기"}
 }

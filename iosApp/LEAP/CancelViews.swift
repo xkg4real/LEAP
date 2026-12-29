@@ -204,11 +204,13 @@ private struct RouteLink: View {
 /// 이미 적은 해지 기록의 날짜와 알림을 고친다.
 struct FollowUpSheet: View {
     let id: String
+    /// 앞 화면에서 들어왔으면 취소 대신 뒤로 가기가 보인다.
+    var canCancel = true
 
     @Environment(LedgerModel.self) private var model
 
     var body: some View {
-        if let draft = model.followUpDraft(id) { FollowUpForm(draft) } else { MissingRecord() }
+        if let draft = model.followUpDraft(id) { FollowUpForm(draft, canCancel: canCancel) } else { MissingRecord() }
     }
 }
 
@@ -272,6 +274,7 @@ struct ReviewView: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(Reminders.self) private var reminders
+    @Environment(\.isInSheet) private var isInSheet
     @State private var problem: String?
 
     var body: some View {
@@ -337,10 +340,15 @@ struct ReviewView: View {
                 ValueRow(title: "직접 확인한 때", value: checked)
             } else {
                 ValueRow(title: "결제일 알림", value: reminder)
-                Button("날짜 및 알림 수정") { router.sheet = .followUp(id) }.buttonStyle(.textAction)
+                Button("날짜 및 알림 수정") {
+                    if isInSheet { router.steps.append(.followUp(id)) } else { router.sheet = .followUp(id) }
+                }
+                .buttonStyle(.textAction)
             }
             Rule().padding(.top, 12)
-            Button { router.open(.guide(record.service, record.channel)) } label: {
+            Button {
+                if isInSheet { router.steps.append(.guide(record.service, record.channel)) } else { router.open(.guide(record.service, record.channel)) }
+            } label: {
                 LineItem(title: "해지 방법 보기", mark: Icon.help.rawValue)
             }
             .buttonStyle(.press)

@@ -78,13 +78,14 @@ internal fun ExpenseEntry(c: Concept) {
                 resume -> "일정을 다시 포함했어요."
                 existing == null -> "지출을 저장했어요."
                 else -> "지출을 수정했어요."
-            }, undo, expense.card(existing))
+            }, undo, expense.card(existing), c::savedExpense)
         }
     }, reviewTitle(existing == null, draft.steps), form.mark(input), if (named) input.title.ifEmpty { "직접 입력" } else "$sort 등록", sort.takeIf { named },
         top = {
             Gap(8)
             Hint(when {
                 c.state.demo -> "예시 내역에만 반영돼요. 실제 알림은 보내지 않아요."
+                draft.pasted -> "붙여 넣은 글에서 읽은 내용이에요. 정기적으로 나가는 돈이 맞는지 금액과 날짜를 확인해 주세요."
                 suggested -> "알림에서 찾은 금액이에요. 매월 나가는 돈이 맞는지 금액과 날짜를 확인해 주세요."
                 else -> "계획을 세우기 위한 기록이에요. 실제 결제나 자동이체는 일어나지 않아요."
             })
@@ -115,7 +116,7 @@ internal fun ExpenseEntry(c: Concept) {
 /** 정기지출을 적을 때 차례로 묻는 것. 고른 답에 따라 다음 질문이 달라진다. */
 private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDraft, private val existing: Expense?, private val suggested: Boolean) {
     fun input() = ExpenseInput(d.service.value, d.name.value, d.label.value, d.fixed.value, d.currency.value, d.amount.value, d.day.value,
-        d.every.value, d.included.value, d.trial.value, d.next.value, d.shown, existing, c.state.expenses, c.state.today)
+        d.every.value, d.included.value, d.trial.value, d.next.value, d.shown, existing, c.state.expenses, c.state.today, d.trialDate.value)
 
     val excluded = existing?.excludedFrom
     /** 제외한 일정을 이번에 다시 넣는다. */
@@ -206,15 +207,11 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
     }
 
     private fun cycle(input: ExpenseInput) = Question("cycle", "얼마나 자주 내나요?", "결제 주기",
-        if (input.bundled) "따로 내지 않음" else cycleName(d.every.value), holds = listOf(d.every, d.included, d.day)) { asking ->
+        if (input.bundled) "따로 내지 않음" else cycleName(d.every.value), holds = listOf(d.every, d.included, d.day, d.next, d.moved)) { asking ->
         val options = CYCLES.map { Choice(it, cycleName(it)) } + if (input.bill) emptyList() else listOf(Choice(INCLUDED, "따로 내지 않음", note = "다른 요금에 포함"))
         ChoiceTiles(options, if (input.bundled) INCLUDED else d.every.value, asking) { picked ->
             d.included.value = picked == INCLUDED
-            if (picked != INCLUDED) {
-                // Moving between a day and a date keeps what the user already typed.
-                if (picked == 1 && d.day.value.isEmpty()) d.day.value = d.next.value?.let { LocalDate.ofEpochDay(it).dayOfMonth.toString() }.orEmpty()
-                d.every.value = picked
-            }
+            if (picked != INCLUDED) d.pay(picked)
         }
         Gap(14)
         Hint("결제되는 달에만 합계에 넣어요.")
@@ -226,10 +223,10 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
     }
 
     private fun date(input: ExpenseInput) = Question("date", if (input.onTrial) "처음 결제되는 날이 언제인가요?" else "결제일이 언제인가요?",
-        if (input.onTrial) "첫 결제일" else "결제일", d.next.value?.let(::fullDate),
-        ready = { input().run { day != null && dateProblem == null } }, holds = listOf(d.next)) { asking ->
-        MonthGrid(d.next.value, c.state.today, "expenseDate", asking) {
-            d.next.value = it
+        if (input.onTrial) "첫 결제일" else "결제일", input.date?.let(::fullDate),
+        ready = { input().run { day != null && dateProblem == null } }, holds = listOf(d.next, d.trialDate)) { asking ->
+        MonthGrid(input.date, c.state.today, "expenseDate", asking) {
+            (if (input.onTrial) d.trialDate else d.next).value = it
             asking.done()
         }
         Gap(10)

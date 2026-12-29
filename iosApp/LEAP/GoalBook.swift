@@ -27,7 +27,7 @@ struct GoalRow: Identifiable, Equatable, Sendable {
     let isOver: Bool
     /// "통합 저축 · 2027년 3월까지"
     let caption: String
-    /// 남은 금액과 이번 달 목표. 두 줄일 수 있다.
+    /// 남은 금액과 이번 달 목표, 개수에서 뺀 구독. 여러 줄일 수 있다.
     let status: String
     /// 금액이 아니라 구독의 개수를 세는 상한이다.
     let countsSubscriptions: Bool

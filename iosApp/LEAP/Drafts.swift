@@ -13,6 +13,8 @@ struct ExpenseDraft: Hashable, Sendable {
     var cycle = 1
     var isTrial = false
     var next: Int64?
+    /// 체험을 켠 동안 고른 첫 결제일. 체험을 끄면 `next`가 그대로 남는다.
+    var trialDate: Int64?
     /// 화면을 열 때 보여 준 결제일. 바꾸지 않으면 처음 적은 날짜를 그대로 둔다.
     var shown: Int64?
     /// 합계에서 뺀 항목이면 언제부터 빠지는지.
@@ -21,6 +23,85 @@ struct ExpenseDraft: Hashable, Sendable {
     var reminds = false
     /// 안드로이드에서 이 항목에 연결한 결제처의 이름.
     var aliases: Set<String> = []
+    /// 붙여 넣은 글에서 읽은 값으로 채웠는지. 저장하지 않는다.
+    var isPasted = false
+    /// 글의 날짜로 채운 결제일이 있을 때만 있다. 저장하지 않는다.
+    var kept: KeptDates?
+}
+
+/// 붙여 넣은 글로 채운 결제일이 주기를 바꿀 때 어떻게 달라지는지. 뜻과 규칙은 공용 코어의 `MovedDates`에 있다.
+struct KeptDates: Hashable, Sendable {
+    struct Dates: Hashable, Sendable {
+        let day: String
+        let next: Int64?
+    }
+
+    let cycle: Int
+    let written: Dates
+    let read: Dates
+    let filled: Dates
+}
+
+/// 정기지출을 추가하는 시트 안에서 넘어가는 화면.
+enum ExpenseStep: Hashable, Sendable {
+    case form(ExpenseDraft)
+    case paste
+    /// 어떤 항목인지 고른다. 결제에서 읽은 값이 있으면 고른 항목에 채운다.
+    case pick(PaidCharge?)
+    /// 해지를 신청한 기록. 보고 돌아와도 붙여 넣은 글이 남아 있게 시트 안에서 연다.
+    case record(String)
+    /// 그 기록에서 이어 보는 해지 방법과 일정 수정.
+    case guide(CancelService, CancelRoute)
+    case followUp(String)
+}
+
+/// 붙여 넣은 결제 문구에서 읽어 입력란에 채울 값. 원문은 담지 않는다.
+struct PaidCharge: Hashable, Sendable {
+    let currency: String
+    let amount: String
+    /// 글에 적힌 결제일. 없으면 짐작해서 채우지 않는다.
+    let day: Int64?
+    /// 글에 적힌 결제 주기(개월).
+    let every: Int?
+}
+
+/// 붙여 넣은 글을 읽은 결과.
+enum PastedRead: Equatable, Sendable {
+    /// 채울 수 없는 까닭과 다음에 할 일.
+    case problem(String)
+    case payment(PastedCharge)
+}
+
+struct PastedCharge: Equatable, Sendable {
+    /// 같은 곳의 결제로 보이는, 이미 적어 둔 항목.
+    struct Match: Identifiable, Equatable, Sendable {
+        let title: String
+        let note: String
+        let action: String
+        let mark: String
+        /// 누르면 열 입력 화면의 처음 값.
+        let draft: ExpenseDraft
+        var id: ExpenseDraft { draft }
+    }
+
+    /// 해지를 신청한 뒤에 결제됐는지 확인할 기록.
+    struct Review: Equatable, Sendable {
+        let id: String
+        let note: String
+    }
+
+    let title: String
+    let detail: String
+    let price: String
+    let mark: String
+    let notes: [String]
+    let matches: [Match]
+    let review: Review?
+    /// 새로 적는 단추의 말과, 누르면 여는 화면.
+    let action: String
+    /// 이미 적어 둔 항목이 있을 때 단추 위에 적는 말. 새로 적으면 같은 지출이 둘이 될 수 있다.
+    let actionNote: String?
+    let next: ExpenseStep
 }
 
 /// 새로 추가할 항목이나, 합계에서 빼 둔 일정.
@@ -50,6 +131,8 @@ struct ExpenseCheck: Equatable, Sendable {
     let isOnTrial: Bool
     /// 매달 같은 날이 아니라 날짜를 골라야 한다.
     let needsDate: Bool
+    /// 날짜 칸에 보여 줄 날. 체험 중이면 첫 결제일이다.
+    let date: Int64?
     /// 같은 서비스를 이미 등록했다. 다른 계정이면 구분할 이름이 필요하다.
     let needsLabel: Bool
     let unit: String

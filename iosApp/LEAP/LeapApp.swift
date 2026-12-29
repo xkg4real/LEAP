@@ -6,6 +6,7 @@ struct LeapApp: App {
     @State private var router = Router()
     @State private var reminders = Reminders()
     @State private var conversation = Conversation()
+    @State private var guide: FirstGuide
 
     init() {
         Pretendard.register()
@@ -14,8 +15,10 @@ struct LeapApp: App {
         BackupFile.discard()
         #if DEBUG
         _model = State(initialValue: DebugStart.usesTemporaryFile ? LedgerModel(file: DebugStart.temporaryFile()) : LedgerModel())
+        _guide = State(initialValue: DebugStart.usesTemporaryFile ? FirstGuide(shows: DebugStart.showsGuide) : FirstGuide())
         #else
         _model = State(initialValue: LedgerModel())
+        _guide = State(initialValue: FirstGuide())
         #endif
     }
 
@@ -26,6 +29,7 @@ struct LeapApp: App {
                 .environment(router)
                 .environment(reminders)
                 .environment(conversation)
+                .environment(guide)
         }
     }
 }

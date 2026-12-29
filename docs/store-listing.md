@@ -10,8 +10,8 @@
 | 간단한 설명 | `구독료, 고정비, 월급과 저축 일정을 한곳에. 내 결제 내역, 저희도 못 봅니다.` | 80자 |
 | 카테고리 | 금융 | |
 | 연락처 | `contact@quantgeneration.com`. 스토어에 공개됩니다. | 이메일 필수 |
-| 웹사이트 | `leap.quantgeneration.com` ([초안](../web/README.md)) | |
-| 개인정보처리방침 | `leap.quantgeneration.com/privacy.html` | |
+| 웹사이트 | 【LEAP 도메인】 ([초안](../web/README.md)) | |
+| 개인정보처리방침 | 【LEAP 도메인】`/privacy.html` | |
 
 ### 자세한 설명
 

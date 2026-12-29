@@ -11,6 +11,7 @@ import time
 from functools import partial
 
 from fastapi import FastAPI, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -56,6 +57,7 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
     """[engines] are tried in order. [verify] raises Refused unless the install is genuine. Without a [helper] there is no /v1/agent."""
     ask = ask or partial(vendors.ask, send=partial(vendors.https, timeout=VENDOR_SECONDS), attempts=1)
     cap = micros(monthly_usd)
+    swept = 0
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
 
     @app.exception_handler(RequestValidationError)
@@ -64,6 +66,11 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
+        # What was only kept for a day goes with the first request after it, even a health check. Once a minute is enough.
+        nonlocal swept
+        if swept != int(now() // 60):
+            swept = int(now() // 60)
+            await run_in_threadpool(ledger.sweep, now())
         length = request.headers.get("content-length", "")
         if request.method == "POST" and not length.isdecimal():
             return problem(411, "invalid")

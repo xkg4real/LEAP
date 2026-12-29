@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.xkg4real.leap.assistant.ui.CancelFlow
+import io.github.xkg4real.leap.agent.AgentOutcome
 import io.github.xkg4real.leap.agent.Checked
 import io.github.xkg4real.leap.agent.Said
 import io.github.xkg4real.leap.agent.Secretary
@@ -48,12 +49,14 @@ internal class Turn(
     /** 비서가 쓴 답이다. 문장 하나의 뜻만 맡기는 [provider]와는 다르다. */
     val written: Written? = null,
     /** 비서가 답하지 못한 까닭. [reply]는 기기가 대신 한 답이다. */
-    val failed: String? = null,
+    val failed: AgentOutcome.Failed? = null,
     /** 기기가 답했지만 비서에게 맡겨 볼 만한 말이다. */
     val mayEntrust: Boolean = false,
 ) {
     /** 몇 번째 비서와 나눈 말인지. 비서를 들고 있으면 연결을 끊은 뒤에도 키가 대화와 함께 남는다. */
     var term = 0
+    /** 비밀로 보여 돌아온 말이거나 그때 함께 보낸 앞말이다. 어느 것이 까닭인지 알 수 없어 모두 다시 보내지 않는다. */
+    var withheld = false
     /** 확인한 기록을 펼쳤는지. */
     var open by mutableStateOf(false)
     var state by mutableStateOf(CardState.WAITING)
@@ -116,6 +119,10 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
     /** [over]가 대화에 있으면 그 자리에 놓는다. */
     internal fun add(turn: Turn, over: Turn? = null) {
         turn.term = term
+        if (turn.failed?.secret == true) {
+            turn.withheld = true
+            history.takeWhile { it !== over }.forEach { it.withheld = true }
+        }
         val at = history.indexOfFirst { it === over }
         if (at >= 0) {
             history[at] = turn
@@ -134,7 +141,7 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
     }
 
     /** 지금 비서와 [before] 앞까지 나눈 말. 기기의 답에는 결제한 곳과 금액이 있을 수 있어 본문을 넣지 않는다. */
-    internal fun told(before: Turn?): List<Said> = history.takeWhile { it !== before }.filter { secretary != null && it.term == term }.flatMap { turn ->
+    internal fun told(before: Turn?): List<Said> = history.takeWhile { it !== before }.filter { secretary != null && it.term == term && !it.withheld }.flatMap { turn ->
         val asked = turn.question?.let { Said(mine = true, it) }
         val answer = if (turn.written != null) Said(mine = false, "${turn.reply.title}\n${turn.reply.detail}".trim(), turn.cards, turn.state.told.takeIf { turn.cards.isNotEmpty() })
             else asked?.let { Said(mine = false, "앱이 답함") }

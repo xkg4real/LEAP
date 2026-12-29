@@ -19,6 +19,7 @@ import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.TestKeys
+import io.github.xkg4real.leap.gate.AiGate
 import io.github.xkg4real.leap.gate.StepFailure
 import io.github.xkg4real.leap.outside.SentLog
 import io.github.xkg4real.leap.outside.SentResult
@@ -151,7 +152,7 @@ class GateBrainTest {
         assertTrue(chat.say("질문", 60_000) is AgentStep.Calls)
         assertTrue(chat.answer(listOf(result("a")), null, 60_000) is AgentStep.Says)
         assertEquals("state_1", backend.bodies[1].getString("state"))
-        backend.replies += 200 to """{"state":null,"says":"긴 답","left":18}"""
+        backend.replies += 200 to """{"state":null,"says":"긴 답","left":18,"resets_in":60}"""
         assertTrue(chat.say("고쳐 주세요", 60_000) is AgentStep.Says)
         assertEquals("state_2", backend.bodies[2].getString("state"))
         assertTrue("답이 길어" in reason(chat.say("또 고쳐 주세요", 60_000)))
@@ -243,7 +244,7 @@ class GateBrainTest {
     /** 자정이 지나면 남은 횟수는 모르는 것이 되고, 하던 대화는 그대로 이어진다. */
     @Test fun midnightInKoreaStartsANewCountAndTheTalkGoesOn() = runBlocking {
         time = OffsetDateTime.parse("2026-12-29T23:59:50+09:00").toInstant().toEpochMilli()
-        backend.calls(Triple("a", "overview", "{}"), left = 0).says("답", left = 20)
+        backend.calls(Triple("a", "overview", "{}"), left = 0, resets = 10).says("답", left = 20, resets = 86_390)
         val chat = chat()
         chat.say("질문", 60_000)
         assertEquals(0, quota.left)
@@ -258,6 +259,153 @@ class GateBrainTest {
         assertEquals(20, quota.left)
     }
 
+    private fun at(text: String) { time = OffsetDateTime.parse(text).toInstant().toEpochMilli() }
+
+    /** 서버의 남은 횟수는 요청을 받은 날의 것이다. 자정을 넘겨 온 0을 새 날의 것으로 적으면 하루 종일 묻지 못한다. */
+    @Test fun anAnswerThatCrossesMidnightDoesNotCloseTheNewDay() = runBlocking {
+        for (reply in listOf(200, 429)) {
+            context.getSharedPreferences("outside", Context.MODE_PRIVATE).edit().clear().commit()
+            val quota = quota()
+            val line = GateLine(backend.gateway, scope, "OpenAI", sent, quota, passes, passes.now) { time }
+            at("2026-12-29T23:59:50+09:00")
+            backend.sent.clear()
+            backend.replies.clear()
+            backend.hold = 0
+            if (reply == 200) backend.says("확인했어요", left = 0, resets = 10) else backend.fails(429, "daily_cost", resets = 10)
+            val asking = async(Dispatchers.Default) { GateSecretary(line, Share()) { 0 }.ask("얼마 나가?", emptyList(), book(), {}) }
+            while (backend.asked.isEmpty()) delay(5)
+            at("2026-12-30T00:00:05+09:00")
+            backend.open()
+            asking.await()
+            assertNull("$reply", quota.left)
+            assertFalse(quota.looked)
+            at("2026-12-30T18:00:00+09:00")
+            backend.hold = Int.MAX_VALUE
+            backend.replies.clear()
+            backend.says("확인했어요")
+            assertTrue(GateSecretary(line, Share()) { 0 }.ask("얼마 나가?", emptyList(), book(today.plusDays(1)), {}) is AgentOutcome.Answered)
+        }
+    }
+
+    /** 휴대폰의 시계가 서버보다 2분 빠르다. 자정에 맞춰 물었더니 서버는 아직 어제였다. */
+    @Test fun aClockThatRunsAheadDoesNotCloseTheNewDay() = runBlocking {
+        for (code in listOf("daily_limit", "daily_cost")) {
+            context.getSharedPreferences("outside", Context.MODE_PRIVATE).edit().clear().commit()
+            val quota = quota()
+            val secretary = GateSecretary(GateLine(backend.gateway, scope, "OpenAI", sent, quota, passes, passes.now) { time }, Share()) { 0 }
+            at("2026-12-30T00:00:30+09:00")
+            backend.sent.clear()
+            backend.replies.clear()
+            backend.fails(429, code, resets = 90)
+            assertTrue(secretary.ask("얼마 나가?", emptyList(), book(today.plusDays(1)), {}) is AgentOutcome.Failed)
+            assertEquals("그동안은 묻지 않는다", 0, quota.left)
+            assertTrue(secretary.ask("얼마 나가?", emptyList(), book(today.plusDays(1)), {}) is AgentOutcome.Failed)
+            assertEquals(1, backend.asked.size)
+            at("2026-12-30T00:02:01+09:00")
+            backend.replies.clear()
+            backend.says("확인했어요")
+            assertTrue(code, secretary.ask("얼마 나가?", emptyList(), book(today.plusDays(1)), {}) is AgentOutcome.Answered)
+            assertEquals(19, quota.left)
+        }
+    }
+
+    /** 앞말에는 조회한 이름과 금액이 있다. 도구를 부르지 않은 답이어도 아무것도 함께 보내지 않은 것이 아니다. */
+    @Test fun theWordsOfBeforeAreNotedToo() = runBlocking {
+        backend.says("그대로 두셔도 돼요")
+        val before = listOf(Said(true, "얼마 나가?"), Said(false, "한빛피트니스에 매달 88,000원이 나가요", listOf(Card(Entry.Check("x"), "한빛피트니스", listOf("금액" to "88,000원")))))
+        secretary().ask("그건 줄일 수 있을까?", before, book(), {})
+        assertTrue("한빛피트니스" in backend.asked.single() && "88,000" in backend.asked.single())
+        assertEquals("앞에서 나눈 말 2번 · 요청 1번", entry().along)
+        sent.clear()
+        secretary().ask("얼마 나가?", emptyList(), book(), {})
+        assertEquals("함께 보낸 기록 없음 · 요청 1번", entry().along)
+    }
+
+    /** 서버가 회사에 넘기지 않았다고 분명히 말한 것과, 어디까지 갔는지 모르는 것을 나눠 적는다. */
+    @Test fun whatTheServerKeptFromTheCompanyIsNotedAsSuch() = runBlocking {
+        val kept = "LEAP 서버까지만 갔고 AI 회사에는 보내지 않았어요"
+        for ((status, code) in listOf(422 to "private", 429 to "daily_limit", 429 to "daily_cost", 503 to "monthly_limit", 409 to "edition", 422 to "date", 401 to "session")) {
+            sent.clear()
+            backend.replies.clear()
+            backend.fails(status, code)
+            chat().say("질문", 60_000)
+            assertEquals(code, kept, entry().result.label)
+        }
+        for ((status, code) in listOf(503 to "unavailable", 503 to "busy", 413 to "too_long", 500 to "")) {
+            sent.clear()
+            backend.replies.clear()
+            backend.fails(status, code)
+            chat().say("질문", 60_000)
+            assertEquals(code, SentResult.UNKNOWN, entry().result)
+        }
+        // 앞 걸음은 이미 회사가 받았다.
+        sent.clear()
+        backend.replies.clear()
+        backend.calls(Triple("a", "overview", "{}")).fails(422, "private")
+        backend.sent.clear()
+        chat().run { say("질문", 60_000); answer(listOf(result("a")), null, 60_000) }
+        assertEquals(SentResult.UNKNOWN, entry().result)
+        // 회사가 바쁘다고 해서 다시 보낸 뒤에 거절당했다. 처음 것이 회사까지 갔을 수 있다.
+        sent.clear()
+        backend.replies.clear()
+        backend.sent.clear()
+        backend.fails(503, "busy").fails(503, "monthly_limit")
+        chat().say("질문", 60_000)
+        assertEquals(SentResult.UNKNOWN, entry().result)
+    }
+
+    /** 까닭이 어디에 있는지에 따라 할 수 있는 일이 다르다. 조회한 기록은 앞말에 넣지 않으므로 질문까지 버리지 않는다. */
+    @Test fun whereTheSecretWasDecidesWhatCanBeDone() = runBlocking {
+        val before = listOf(Said(true, "얼마 나가?"), Said(false, "확인했어요"))
+        backend.fails(422, "private")
+        suspend fun failed(words: List<Said>) = secretary().ask("또 있어?", words, book(), {}) as AgentOutcome.Failed
+        failed(emptyList()).run { assertEquals(listOf(true, false, true), listOf(sent, again, secret)); assertTrue("빼고 다시" in reason) }
+        failed(before).run { assertEquals(listOf(true, true, true), listOf(sent, again, secret)); assertTrue("앞에서 나눈 말은 빼고 보내요" in reason) }
+        backend.replies.clear()
+        backend.sent.clear()
+        backend.calls(Triple("a", "overview", "{}")).fails(422, "private")
+        failed(before).run { assertEquals(listOf(true, false, false), listOf(sent, again, secret)); assertTrue("찾아본 기록에" in reason) }
+    }
+
+    /** 정상 앱인지 확인하다가 시간이 다 됐다. 답이 늦은 것이 아니라 보내지 않은 것이다. */
+    @Test fun aCheckThatTakesAllTheTimeSendsNothing() = runBlocking {
+        val slow = AiGate("https://api.example.com", { "0f8fad5b-d9cb-469f-a165-70867728950e" }, { Thread.sleep(1_500); "proof" },
+            connect = { java.net.URL("http://127.0.0.1:${backend.port}${it.path}").openConnection() as java.net.HttpURLConnection })
+        backend.says("답")
+        val line = GateLine(slow, scope, "OpenAI", sent, quota, passes, passes.now) { time }
+        assertEquals(StepFailure.SLOW.words, reason(GateBrain(line, "2026-12-29", demo = false, shops = false).open("", emptyList(), emptyList(), false).say("질문", 300)))
+        delay(2_000)
+        assertTrue(backend.asked.isEmpty() && sent.read(time).isEmpty())
+    }
+
+    /** 한 달 비용을 다 쓴 날에는 질문을 다시 내보내지 않는다. 다음 날에는 다시 물어본다. 상한을 올렸을 수 있다. */
+    @Test fun aSpentMonthIsAskedAboutOnceADay() = runBlocking {
+        backend.fails(503, "monthly_limit")
+        val secretary = secretary()
+        repeat(3) { assertTrue("다음 달" in (secretary.ask("얼마 나가?", emptyList(), book(), {}) as AgentOutcome.Failed).reason) }
+        assertTrue("다음 달" in (secretary.review(book(), {}) as AgentOutcome.Failed).reason)
+        assertEquals(1, backend.asked.size)
+        time += 13 * 3_600_000L
+        backend.replies.clear()
+        backend.says("확인했어요")
+        assertTrue(secretary.ask("얼마 나가?", emptyList(), book(today.plusDays(1)), {}) is AgentOutcome.Answered)
+    }
+
+    /** 첫 걸음에 답을 받았으면 서버는 오늘의 살펴보기를 썼다고 센다. 그 뒤에 멈추면 오늘은 다시 할 수 없다. */
+    @Test fun aLookThatStopsOnItsWayIsOverForToday() = runBlocking {
+        backend.calls(Triple("a", "overview", "{}"), left = 20).fails(503, "unavailable")
+        val failed = secretary().review(book(), {}) as AgentOutcome.Failed
+        assertEquals("오늘은 살펴보다가 멈췄어요. 내일 앱을 열면 다시 살펴볼게요.", failed.reason)
+        assertTrue(quota.looked && quota().looked)
+        assertEquals("질문은 따로 센다", 20, quota.left)
+        // 첫 걸음에서 멈췄으면 다시 해 볼 수 있다.
+        time += 24 * 3_600_000L
+        backend.replies.clear()
+        backend.fails(503, "unavailable")
+        assertEquals(StepFailure.UNAVAILABLE.words, (secretary().review(book(today.plusDays(1)), {}) as AgentOutcome.Failed).reason)
+        assertFalse(quota.looked)
+    }
+
     @Test fun theLimitsOfTheDayAreRemembered() = runBlocking {
         for ((code, left) in listOf("daily_limit" to 0, "daily_cost" to 0, "monthly_limit" to null, "busy" to null)) {
             context.getSharedPreferences("outside", Context.MODE_PRIVATE).edit().clear().commit()
@@ -267,6 +415,7 @@ class GateBrainTest {
             GateBrain(GateLine(backend.gateway, scope, "OpenAI", sent, fresh, passes, passes.now) { time }, "2026-12-29", demo = false, shops = false).open("", emptyList(), emptyList(), false).say("질문", 60_000)
             assertEquals(code, left, fresh.left)
             assertEquals("횟수를 다 썼어도 먼저 살펴보기는 따로 센다", code == "daily_cost", fresh.looked)
+            assertEquals(code == "monthly_limit", fresh.month)
         }
         backend.replies.clear()
         backend.fails(429, "daily_done")
@@ -335,7 +484,7 @@ class GateBrainTest {
     }
 
     @Test fun onADayThatIsUsedUpTheQuestionStaysOnThePhone() = runBlocking {
-        quota.tell(0)
+        quota.tell(0, time + 12 * 3_600_000L)
         val outcome = secretary().ask("얼마 나가?", emptyList(), book(), {})
         assertTrue("자정" in (outcome as AgentOutcome.Failed).reason)
         assertTrue(backend.sent.isEmpty() && sent.read(time).isEmpty())
@@ -352,7 +501,7 @@ class GateBrainTest {
         assertTrue("999,999" in backend.bodies[1].getString("say"))
         backend.sent.clear()
         backend.replies.clear()
-        backend.replies += 200 to """{"state":null,"says":"이번 달에는 999,999원이 나가요","left":3}"""
+        backend.replies += 200 to """{"state":null,"says":"이번 달에는 999,999원이 나가요","left":3,"resets_in":60}"""
         assertTrue(secretary().ask("얼마 나가?", emptyList(), book(), {}) is AgentOutcome.Failed)
         assertEquals(1, backend.asked.size)
     }

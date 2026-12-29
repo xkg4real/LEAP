@@ -31,8 +31,10 @@ from ml import agent, vendors, wire
 LUNA, HAIKU = vendors.MODELS["luna"], vendors.MODELS["haiku"]
 NOON = datetime(2026, 12, 29, 12, tzinfo=KST).timestamp()
 SAMPLES = json.loads((agent.FOLDER / "agent_samples.json").read_text(encoding="utf-8"))
+LEAKS = json.loads((agent.FOLDER / "leaks.json").read_text(encoding="utf-8"))
 TALK = json.loads((agent.FOLDER / "talk.json").read_text(encoding="utf-8"))
 EDITION = agent.editions()[SAMPLES["edition"]]
+LIMITS = ("daily_limit", "daily_done", "daily_cost", "monthly_limit")
 QUESTION = "이번 달 얼마 나가?"
 ANSWER = "이번 달은 106,900원이에요."
 
@@ -112,7 +114,11 @@ class AssistantTest(unittest.TestCase):
         return self.post(client, {"kind": "cancel", "edition": EDITION.key, "today": "2026-12-29", "service": "라프텔", "site": "laftel.net", **changes})
 
     def refused(self, reply, status, code):
-        self.assertEqual((status, {"code": code}), (reply.status_code, reply.json()))
+        # Only a limit ends by itself, so only a limit says when.
+        body = {"code": code, **({"resets_in": reply.json().get("resets_in")} if code in LIMITS else {})}
+        self.assertEqual((status, body), (reply.status_code, reply.json()))
+        if code in LIMITS:
+            self.assertIn(body["resets_in"], range(1, 86_401))
 
     def wait_for(self, done):
         until = time.monotonic() + 5
@@ -139,7 +145,7 @@ class AssistantTest(unittest.TestCase):
                 answer = self.ask(client, **body) if "before" in body else self.post(client, {**turn, "state": body["state"]})
                 self.assertEqual(200, answer.status_code, answer.text)
                 body = answer.json()
-                self.assertEqual({"state", "left", *expected}, body.keys())
+                self.assertEqual({"state", "left", "resets_in", *expected}, body.keys())
                 self.assertEqual(expected, {key: body[key] for key in expected})
             field = "messages" if name == "haiku" else "input"
             for sent, size in zip(self.company.bodies, company["sizes"], strict=True):
@@ -191,7 +197,7 @@ class AssistantTest(unittest.TestCase):
         for body in (results, again):
             answer = self.post(client, {**json.loads(body), "state": answer.json()["state"]})
             self.assertEqual({**said, "state": ""}, {**answer.json(), "state": ""})
-        self.assertEqual({**stopped, "left": 18}, self.ask(client).json())
+        self.assertEqual({**stopped, "left": 18, "resets_in": 43_200}, self.ask(client).json())
         self.assertEqual(200, self.post(client, {**json.loads(cancel), "edition": EDITION.key}).status_code)
         for code in ("session", "edition", "state", "too_long", "date", "private", "invalid", "daily_limit", "daily_done", "daily_cost", "steps", "monthly_limit", "busy", "unavailable"):
             self.assertRegex(text, rf"\| [0-9]{{3}} `{code}` \|")
@@ -400,7 +406,7 @@ class AssistantTest(unittest.TestCase):
                 if why == "strange":
                     self.refused(got, 503, "unavailable")
                 else:
-                    self.assertEqual((200, why, {"stopped", "left"}), (got.status_code, got.json()["stopped"], set(got.json())))
+                    self.assertEqual((200, why, {"stopped", "left", "resets_in"}), (got.status_code, got.json()["stopped"], set(got.json())))
                 self.assertGreater(self.month(), 0)
 
     # ---- Limits ----
@@ -431,6 +437,43 @@ class AssistantTest(unittest.TestCase):
         self.assertEqual([200] + [429] * 7, sorted(answer.status_code for answer in answers))
         self.assertEqual({"daily_done"}, {answer.json()["code"] for answer in answers if answer.status_code == 429})
         self.assertEqual(20, next(answer for answer in answers if answer.status_code == 200).json()["left"])
+
+    def test_every_count_says_how_long_the_day_still_lasts(self):
+        # The answer may arrive after midnight, and the phone's clock may run ahead. Seconds need no clock to be compared.
+        self.time = datetime(2026, 12, 29, 23, 59, 49, 500_000, tzinfo=KST).timestamp()
+        client = self.open(calls(), questions=1, usd=9, daily_usd=9)
+        first = self.ask(client).json()
+        self.assertEqual((0, 11), (first["left"], first["resets_in"]))
+        limits = [self.ask(client), self.ask(client, kind="daily"), self.ask(client, kind="daily")]
+        self.assertEqual([(200, 11), (429, 11)], [(answer.status_code, answer.json()["resets_in"]) for answer in limits[1:]])
+        self.assertEqual({"code": "daily_limit", "resets_in": 11}, limits[0].json())
+        self.time += 11
+        later = self.post(client, {"state": first["state"], "results": self.results("a1")}).json()
+        self.assertEqual((1, 86_400), (later["left"], later["resets_in"]))
+        for changes, code in (({"everyone_usd": 0.001}, "daily_cost"), ({"usd": 0.001}, "monthly_limit")):
+            answer = self.ask(self.open(**changes), OTHER)
+            self.assertEqual({"code": code, "resets_in": 86_400}, answer.json())
+        self.assertEqual({"code": "date"}, self.ask(client, today="2026-12-20").json())
+
+    def test_the_counts_of_yesterday_go_with_whatever_comes_next(self):
+        rows = lambda: [self.ledger._db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in ("calls", "days", "talks")]
+        later = {"nothing but a health check": lambda client: client.get("/health"), "a sentence": lambda client: client.post("/v1/route", json={"question": "넷플 얼마"}, headers=self.headers[OTHER]),
+                 "a refused question": lambda client: self.ask(client, OTHER, today="2020-01-01"), "a request without a session": lambda client: client.post("/v1/agent", content=b"{}")}
+        for name, come in later.items():
+            self.time = NOON
+            client = self.open(calls())
+            self.assertEqual(200, client.post("/v1/route", json={"question": "넷플 얼마"}, headers=self.headers[INSTALL]).status_code)
+            self.assertEqual(200, self.ask(client).status_code)
+            self.assertEqual([1, 1, 1], rows())
+            # A session lasts fifteen minutes, so the next day begins right after it.
+            self.time = datetime(2026, 12, 29, 23, 59, 30, tzinfo=KST).timestamp()
+            self.headers = {install: {"Authorization": "Bearer " + client.post("/v1/session", json={"install": install, "integrity": "genuine"}).json()["token"]} for install in (INSTALL, OTHER)}
+            self.assertEqual([1, 1, 0], rows(), "a talk goes when it can no longer go on")
+            self.time += 31
+            come(client)
+            left = self.ledger._db.execute("SELECT day FROM calls UNION SELECT day FROM days").fetchall()
+            self.assertNotIn(("2026-12-29",), left, name)
+            self.ledger._db.executescript("DELETE FROM calls; DELETE FROM days; DELETE FROM talks")
 
     def test_parallel_steps_cannot_pass_a_cap(self):
         ledger = Ledger(self.path)
@@ -599,12 +642,10 @@ class AssistantTest(unittest.TestCase):
         self.assertEqual(19, self.post(client, {"state": state, "results": self.results("a1")}).json()["left"])
 
     def test_numbers_that_pass_the_card_check_addresses_and_codes_are_found(self):
-        for text in ("4111111111111111", "4111 1111 1111 1111", "5555-5555-5555-4444", "3782 822463 10005", "378282246310005", "6304 0000 0000 0000", "５５５５ 5555 5555 ４４４４",
-                     "4111\u200b1111 1111 1111".replace(" ", ""), "1234 4111 1111 1111 1111", "ＭＥ＠example．com", "me.you+x@mail.example.co.kr에 보내", "비밀번호는 abcd야", "비밀번호: hunter2!", "비번 1234",
-                     "4111-1111 1111-1111", "4111  1111  1111  1111", "4111 - 1111 - 1111 - 1111", "4111.1111.1111.1111", "4111–1111–1111–1111", "4111\u20111111\u20111111\u20111111", "3782-822463 10005",
-                     "9430 0312 3456 7895", "4111\u20661111\ufe0f1111\u180e1111", json.dumps({"memo": "4111-1111 1111-1111"}), '{"비밀번호":"hunter22"}', "4111 1111 1111 1111 12/27",
-                     json.dumps({"memo": '비밀번호: "hunter22"'}, ensure_ascii=False), json.dumps({"memo": "비밀번호 1234"}), r'{"m":"\u0034111 1111 1111 1111"}', r'{"m":"me\u0040example.com"}',
-                     "비번은 9876이야", "인증번호 483920", "[Web발신] 인증번호[483920]", "OTP 123456", "PIN 1234", "password: hunter22", "Your verification code is 123456", "1234가 내 비밀번호야", "CVC 123", '{"memo":"비밀번호 1234"}'):
+        # The same examples hold the phone to these rules, see SecretsTest.kt. These six are escaped, as only a tool result is.
+        for text in LEAKS["named"] + LEAKS["numbers"] + [
+                json.dumps({"memo": "4111-1111 1111-1111"}), json.dumps({"memo": '비밀번호: "hunter22"'}, ensure_ascii=False), json.dumps({"memo": '비밀번호: "hunter22"'}), json.dumps({"memo": "비밀번호 1234"}),
+                r'{"m":"\u0034111 1111 1111 1111"}', r'{"m":"me\u0040example.com"}']:
             self.assertTrue(leaks(text), text)
 
     def test_what_the_phone_really_sends_is_not_mistaken_for_a_secret(self):
@@ -617,12 +658,7 @@ class AssistantTest(unittest.TestCase):
             answer = self.post(client, {"state": state, "results": self.results("a1", content=text)})
             self.assertEqual(200, answer.status_code, text)
             state = answer.json()["state"]
-        for text in ("비밀번호 변경", "비밀번호를 입력하고 맨 아래의 ‘해지예약’", "비밀번호 100일마다 변경", "비밀번호 변경일 2026-12-29", "비밀번호 2026-12-29 변경", "비밀번호 2026년", "인증번호 6자리", "비밀번호 12자 이상",
-                     "Password last changed 2026-12-29", '링크 "비밀번호"\n[1234] 링크 "결제"', '{"name":"비밀번호","amount":"17,000원"}', "비밀번호는 Google에서 관리해요", "OTP 2026-12-29", "shopping 1234",
-                     "비밀번호, 인증번호, 계좌번호를 묻거나 입력하라고 할 수 없어요", "2026-12-29 2027-01-05 2027-02-05 2027-03-05", "1234567890128원", "1,234,567,890,128원",
-                     "(17,000원 + 9,900원) * 12 - 1234567", "3,000,000 500,000 300,000 1,250,000", "123456789012",
-                     "2023 2024 2025 2026", "2023-2024 2025-2026", "1000 2000 3000 4000", "3000 2000 1000 4000", "4000-3000-2000-1000", "02-3456-7890 1588-1239", "1588-1234 1577-1234 1688-0000",
-                     "월급에서 500000이 암호화폐로 나갔어", "1Password 299달러", '{"name":"비밀번호","amount":"1700"}'):
+        for text in LEAKS["plain"]:
             self.assertFalse(leaks(text), text)
 
     def test_nothing_that_was_said_reaches_a_log_or_the_disk(self):
@@ -672,7 +708,7 @@ class AssistantTest(unittest.TestCase):
         with mock.patch.object(assistant, "MAX_STATE", 3_000):
             client = self.open(calls(), lambda name: {**reply(name, says=ANSWER), "content": [{"type": "thinking", "thinking": "", "signature": noise}, {"type": "text", "text": ANSWER}]}, engines=[HAIKU])
             state = self.ask(client).json()["state"]
-            self.assertEqual({"state": None, "says": ANSWER, "left": 19}, self.post(client, {"state": state, "results": self.results("a1")}).json())
+            self.assertEqual({"state": None, "says": ANSWER, "left": 19, "resets_in": 43_200}, self.post(client, {"state": state, "results": self.results("a1")}).json())
             client = self.open(lambda name: {**reply(name, ("a1", "overview")), "content": [{"type": "thinking", "thinking": "", "signature": noise}, {"type": "tool_use", "id": "a1", "name": "overview", "input": {}}]}, engines=[HAIKU])
             self.refused(self.ask(client), 413, "too_long")
 

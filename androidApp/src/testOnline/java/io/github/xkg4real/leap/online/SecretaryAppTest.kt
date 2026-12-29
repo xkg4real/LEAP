@@ -193,6 +193,20 @@ class SecretaryConsentTest : ServedTest() {
         assertTrue(says("달마다 더한 금액만") && !says("밖으로 보내지 않아요"))
     }
 
+    /** 하나만 끈 사람이 전부 끈 줄 알지 않게 까닭을 말한다. */
+    @Test fun turningOneOffThatCannotBeSavedTellsWhyItIsAllOff() {
+        openSecretary()
+        switch(SHOPS).performClick()
+        rule.press("동의하고 비서 켜기")
+        rule.await("비서가 켜져 있어요")
+        consent.delete()
+        File(consent, "inside").apply { parentFile!!.mkdirs() }.writeText("x")
+        switch(SHOPS).assertIsOn().performClick()
+        rule.await("비서가 꺼져 있어요")
+        assertTrue(says("고른 것을 저장하지 못해 비서를 껐어요. 다시 켜 주세요."))
+        assertNull(app.secretary)
+    }
+
     /** 저장하지 못하면 켜지지 않는다. */
     @Test fun aConsentThatCannotBeWrittenIsNoConsent() {
         File(consent, "inside").apply { parentFile!!.mkdirs() }.writeText("x")
@@ -311,6 +325,71 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
         assertEquals("chat", backend.bodies[1].getString("kind"))
     }
 
+    /** 휴대폰이 거르지 못한 말을 서버가 돌려보냈다. 뺄 것이 없는 다음 질문까지 막거나 그 말을 다시 보내지 않는다. */
+    @Test fun wordsTheServerRefusedAreNotSentAgainWithTheNextQuestion() {
+        backend.fails(422, "private").says("넷플릭스부터 살펴보세요")
+        rule.tapTab("LEAP AI")
+        ask("새로 생긴 비밀 낱말은 abcd1234인데 구독을 줄이려면 뭐부터 하면 좋을까?")
+        rule.await("AI 회사에 보내지 않았어요")
+        assertFalse("그대로 다시 보내면 또 거절당한다", says("다시 시도"))
+        ask(QUESTION)
+        rule.await("넷플릭스부터 살펴보세요")
+        assertEquals(2, backend.asked.size)
+        assertFalse(backend.asked.last(), "abcd1234" in backend.asked.last())
+        // 그 뒤로는 앞말이 다시 이어진다.
+        ask("그럼 다음 달은 어떨까?")
+        until { backend.asked.size == 3 }
+        assertEquals(listOf(QUESTION, "넷플릭스부터 살펴보세요"), backend.bodies.last().getJSONArray("before").objects().map { it.getString("text") })
+    }
+
+    /** 앞말 때문에 거절당했을 수도 있다. 다시 시도하면 앞말 없이 보낸다. */
+    @Test fun aRefusalBecauseOfTheWordsOfBeforeIsRetriedWithoutThem() {
+        backend.says("넷플릭스부터 살펴보세요").fails(422, "private").says("한빛피트니스도 살펴보세요")
+        rule.tapTab("LEAP AI")
+        ask(QUESTION)
+        rule.await("넷플릭스부터 살펴보세요")
+        ask("또 살펴볼 것이 있을까?")
+        rule.await("AI 회사에 보내지 않았어요")
+        rule.press("다시 시도")
+        rule.await("한빛피트니스도 살펴보세요")
+        assertTrue(backend.bodies[1].has("before"))
+        assertFalse(backend.bodies[2].has("before"))
+        assertEquals("또 살펴볼 것이 있을까?", backend.bodies[2].getString("say"))
+        // 까닭이 있던 앞말은 다시 시도해 답을 받은 뒤에도 돌아오지 않는다. 돌아오면 다음 질문이 또 거절당한다.
+        ask("그럼 다음 달은 어떨까?")
+        until { backend.asked.size == 4 }
+        assertEquals(listOf("또 살펴볼 것이 있을까?", "한빛피트니스도 살펴보세요"), backend.bodies[3].getJSONArray("before").objects().map { it.getString("text") })
+    }
+
+    @Test fun aPasswordWrittenAnyWayStaysOnThePhone() {
+        backend.says("답")
+        rule.tapTab("LEAP AI")
+        for (said in listOf("넷플릭스 패스워드는 abcd123야 이걸로 뭐 할 수 있어?", "와이파이 암호는 abcd1234인데 통신비를 줄이려면 뭐부터 하면 좋을까?")) {
+            ask(said)
+            rule.await("입력을 지웠어요")
+        }
+        assertTrue(backend.sent.isEmpty())
+    }
+
+    /** 다음 달까지 같은 답이 올 단추를 두지 않고, 질문도 더 내보내지 않는다. */
+    @Test fun aSpentMonthLeavesNoButtonThatDoesNothing() {
+        backend.fails(503, "monthly_limit")
+        rule.tapTab("LEAP AI")
+        ask("이번 달 얼마 나가는지 알려 줄래?")
+        rule.await("이번 달에 LEAP이 준비한 비서의 사용량을 모두 썼어요.")
+        assertTrue(says("101,500원"))
+        assertFalse(says("다시 시도") || says("비서에게 맡기기") || says("자정"))
+        ask(QUESTION)
+        rule.await("비서가 답하지 못해 앱이 답했어요")
+        assertEquals(1, backend.asked.size)
+        rule.press(hasContentDescription("대화 지우기"))
+        rule.waitForIdle()
+        assertFalse("첫 화면도 답해 주겠다고 하지 않는다", says("기록을 찾아보고 답해 드릴게요"))
+        openSecretary()
+        rule.await("다음 달에 다시 물을 수 있어요")
+        assertFalse(says("자정"))
+    }
+
     /** 대화의 안내도 LEAP 서버를 거친다고 말한다. */
     @Test fun theGuideOfTheConversationTellsTheRoute() {
         rule.tapTab("LEAP AI")
@@ -394,11 +473,76 @@ class DailyDoneTest : ServedTest(agreed = true, daily = true) {
     }
 
     @Test fun theRulesOfThePhoneStayAndThereIsNoButtonThatDoesNothing() {
-        rule.await("오늘은 이미 한 번 살펴봤어요. 내일 앱을 열면 다시 살펴볼게요.")
+        rule.await("오늘 살펴볼 수 있는 한 번을 이미 썼어요. 내일 앱을 열면 다시 살펴볼게요.")
         assertFalse(says("다시 살펴보기"))
         rule.onNodeWithText("LEAP의 제안").assertExists()
         assertEquals(1, backend.asked.size)
     }
+}
+
+/** 살펴보던 도중에 AI 회사가 답하지 못했다. 서버는 오늘의 한 번을 이미 셌다. */
+class HaltedLookTest : ServedTest(agreed = true, daily = true) {
+    override fun prepare() {
+        super.prepare()
+        backend.calls(Triple("a", "overview", "{}"), left = 20).fails(503, "unavailable")
+    }
+
+    @Test fun nothingOffersALookThatIsAlwaysRefused() {
+        rule.await("오늘은 살펴보다가 멈췄어요. 내일 앱을 열면 다시 살펴볼게요.")
+        assertFalse(says("다시 살펴보기") || says("잠시 뒤에"))
+        assertEquals(2, backend.asked.size)
+    }
+}
+
+/** 이번 달 비용을 다 쓴 뒤에 앱을 열었다. */
+class SpentMonthLookTest : ServedTest(agreed = true, daily = true) {
+    override fun prepare() {
+        super.prepare()
+        backend.fails(503, "monthly_limit")
+    }
+
+    @Test fun nothingOffersALookThatIsAlwaysRefused() {
+        rule.await("이번 달에 LEAP이 준비한 비서의 사용량을 모두 썼어요.")
+        assertFalse(says("다시 살펴보기"))
+    }
+}
+
+/** 낮은 창과 큰 글자에서도 새 답의 제목이 보인다. 남은 횟수는 그 답의 아래로 옮겨 간다. */
+abstract class CrampedTalkTest : ServedTest(agreed = true) {
+    /** 답 제목이 화면에 보이는 높이와 온전한 높이. */
+    private fun seen(text: String) = rule.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().last().run { boundsInRoot.height to size.height }
+    protected fun check(least: Float) {
+        backend.says("넷플릭스부터 살펴보세요", left = 19).says("한빛피트니스도 살펴보세요", left = 5).says("그대로 두셔도 돼요", left = 0)
+        rule.tapTab("LEAP AI")
+        val shown = mutableListOf<Pair<Float, Int>>()
+        for ((question, answer) in listOf(QUESTION to "넷플릭스부터 살펴보세요", "또 살펴볼 것이 있을까?" to "한빛피트니스도 살펴보세요", "그대로 둬도 괜찮을까?" to "그대로 두셔도 돼요", "이번 달 얼마 나가?" to "정기지출 예정 101,500원")) {
+            ask(question)
+            rule.await(answer)
+            rule.waitForIdle()
+            shown += seen(answer)
+        }
+        for ((height, whole) in shown) assertTrue("$shown", height >= whole * least)
+        assertTrue("다 썼다는 말과 언제 다시 되는지는 답 아래에 있다", says("오늘은 비서에게 더 물을 수 없어요. 한국 시각으로 자정이 지나면"))
+        assertTrue("머리글이 접혀 대화를 밀어내지 않는다", header.lineCount <= 2)
+    }
+    private val header get() = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also { lines ->
+        rule.onAllNodesWithText("보내요", substring = true, useUnmergedTree = true).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(lines) }
+    }.single()
+}
+
+@Config(qualifiers = "ko-rKR-w780dp-h360dp-land-xxhdpi")
+class LowTalkTest : CrampedTalkTest() {
+    @Test fun theAnswerIsSeen() = check(.5f)
+}
+
+@Config(qualifiers = "ko-rKR-w360dp-h780dp-xxhdpi", fontScale = 2f)
+class LargeTalkTest : CrampedTalkTest() {
+    @Test fun theAnswerIsSeen() = check(1f)
+}
+
+@Config(qualifiers = "ko-rKR-w320dp-h568dp-xxhdpi", fontScale = 1.6f)
+class SmallTalkTest : CrampedTalkTest() {
+    @Test fun theAnswerIsSeen() = check(1f)
 }
 
 /** 서버가 두 회사를 함께 쓴다. */

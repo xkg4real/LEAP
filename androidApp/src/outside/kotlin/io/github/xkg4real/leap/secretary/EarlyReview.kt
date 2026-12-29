@@ -169,7 +169,11 @@ internal class EarlyReview(
                     look = next
                     onDisk { kept.write(next) }
                 }
-                is AgentOutcome.Failed -> reason = outcome.reason
+                is AgentOutcome.Failed -> {
+                    reason = outcome.reason
+                    // 아무것도 나가지 않았으면 오늘 보냈다고 적어 두지 않는다. 앱을 다시 켜면 다시 살펴본다. 켜 둔 동안에는 단추로만 다시 한다.
+                    if (!outcome.sent) onDisk { kept.release() }
+                }
                 is AgentOutcome.Answered -> Unit
             }
         } finally {

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.agent.Spent
 
 /** 이어서 물을 만한 말. 한 줄로 두고 옆으로 민다. 답이 나온 뒤에 왼쪽부터 나타난다. */
 @Composable
@@ -79,24 +80,37 @@ internal fun Footer(modifier: Modifier, wanted: (Int) -> Unit, above: @Composabl
 /** 이만큼 남았을 때부터 눈에 띄게 알린다. */
 private const val FEW = 5
 
+/** 꼭 알려야 할 때만 있는 짧은 말. 넉넉히 남았으면 null이다. */
+internal fun fewLeft(left: Int?, spent: Spent?): String? = when {
+    spent == Spent.MONTH -> "이번 달에는 비서에게 더 물을 수 없어요"
+    spent == Spent.DAY -> "오늘은 비서에게 더 물을 수 없어요"
+    left != null && left <= FEW -> "오늘은 ${left}번만 더 물을 수 있어요"
+    else -> null
+}
+
 /**
  * 오늘 비서에게 더 물을 수 있는 횟수. 넉넉할 때는 작은 글씨로 두고, 다 쓰면 언제 다시 되는지 적는다.
- * 창이 낮거나 글자가 커서 답이 보일 자리가 모자라면 꼭 필요한 말만 남긴다. 언제 다시 되는지는 그때의 답에도 적혀 있다.
+ * 답이 보일 자리가 모자란 화면([tight])에서는 대화를 시작한 뒤에 여기에 두지 않고 답 아래에 [fewLeft]만 적는다.
  */
 @Composable
-internal fun LeftToday(left: Int) {
+internal fun LeftToday(left: Int?, spent: Spent?) {
     val colors = MaterialTheme.colorScheme
-    val tight = LocalWindowInfo.current.containerSize.height / LocalDensity.current.run { density * fontScale } < 480
     val spoken = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }
-    if (left > FEW) {
-        if (!tight) Text("오늘 ${left}번 더 물을 수 있어요", Modifier.fillMaxWidth().padding(horizontal = 20.dp), style = MaterialTheme.typography.labelSmall,
+    val few = fewLeft(left, spent)
+    if (few == null) {
+        if (left != null) Text("오늘 ${left}번 더 물을 수 있어요", Modifier.fillMaxWidth().padding(horizontal = 20.dp), style = MaterialTheme.typography.labelSmall,
             textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
-    } else if (left > 0) // 바로 위에 누르는 추천 질문이 있어 알약 모양이나 파란 글자로 쓰지 않는다.
-        Text("오늘은 ${left}번만 더 물을 수 있어요", spoken, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = colors.onSurface)
-    else Text("오늘은 비서에게 더 물을 수 없어요" + if (tight) "" else ". 앱이 대신 답하고, 한국 시각으로 자정이 지나면 다시 물을 수 있어요.",
+    } else if (spent == null) // 바로 위에 누르는 추천 질문이 있어 알약 모양이나 파란 글자로 쓰지 않는다.
+        Text(few, spoken, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = colors.onSurface)
+    else Text(few + if (tight) "" else if (spent == Spent.MONTH) ". 앱이 대신 답하고, 다음 달에 다시 물을 수 있어요." else ". 앱이 대신 답하고, 한국 시각으로 자정이 지나면 다시 물을 수 있어요.",
         spoken.background(colors.primaryContainer, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
         style = MaterialTheme.typography.labelMedium.copy(lineBreak = LineBreak.Heading), textAlign = TextAlign.Center, color = colors.onPrimaryContainer)
 }
+
+/** 창이 낮거나 글자가 커서 답이 보일 자리가 모자란 화면. */
+internal val tight: Boolean @Composable get() = LocalWindowInfo.current.containerSize.height / LocalDensity.current.run { density * fontScale } < 480
+/** 창이 좁거나 글자가 커서 머리글의 한 줄이 세 줄을 넘게 접히는 화면. */
+internal val narrow: Boolean @Composable get() = LocalWindowInfo.current.containerSize.width / LocalDensity.current.run { density * fontScale } < 260
 
 /** 가로로 돌린 휴대폰처럼 낮은 창. */
 internal val lowWindow: Boolean @Composable get() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp

@@ -90,16 +90,17 @@ class AiGateStepTest {
     }
 
     private fun told(reply: StepReply): JSONObject = when (reply) {
-        is StepReply.Calls -> JSONObject().put("state", reply.state).put("calls", JSONArray(reply.calls.map { JSONObject().put("id", it.id).put("name", it.name).put("arguments", it.arguments) })).put("left", reply.left)
-        is StepReply.Says -> JSONObject().put("state", reply.state ?: JSONObject.NULL).put("says", reply.text).put("left", reply.left)
-        is StepReply.Stopped -> JSONObject().put("stopped", if (reply.refused) "refused" else "cut").put("left", reply.left)
+        is StepReply.Calls -> JSONObject().put("state", reply.state).put("calls", JSONArray(reply.calls.map { JSONObject().put("id", it.id).put("name", it.name).put("arguments", it.arguments) })).put("left", reply.left).put("resets_in", reply.resets)
+        is StepReply.Says -> JSONObject().put("state", reply.state ?: JSONObject.NULL).put("says", reply.text).put("left", reply.left).put("resets_in", reply.resets)
+        is StepReply.Stopped -> JSONObject().put("stopped", if (reply.refused) "refused" else "cut").put("left", reply.left).put("resets_in", reply.resets)
         is StepReply.Failed -> error("${reply.why}")
     }
 
     private val open = StepRequest.Open(daily = false, "54593935", "2026-12-29", demo = false, shops = false, emptyList(), "비밀 질문")
-    private val good = """{"state": "s1", "says": "답", "left": 7}"""
+    private val good = """{"state": "s1", "says": "답", "left": 7, "resets_in": 60}"""
     private fun AiGate.ask(millis: Long = 60_000, call: StepCall = StepCall { true }) = step(open, millis, call)
     private fun why(reply: StepReply) = (reply as StepReply.Failed).why
+    private val limits = listOf(StepFailure.DAILY_LIMIT, StepFailure.DAILY_DONE, StepFailure.DAILY_COST, StepFailure.MONTHLY_LIMIT)
 
     @Test fun everyRequestIsTheOneTheServerTakesWordForWord() {
         val gate = gate()
@@ -128,8 +129,11 @@ class AiGateStepTest {
             requests.clear()
             replies.clear()
             answer(status, body.toString())
-            val failure = why(gate().ask())
+            val reply = gate().ask() as StepReply.Failed
+            val failure = reply.why
             assertEquals(body.getString("code"), failure.code)
+            assertEquals("하루가 지나면 풀리는 것에는 남은 시간이 있다", failure in limits, reply.resets == 43_200)
+            assertEquals("$failure", failure !in listOf(StepFailure.TOO_LONG, StepFailure.BUSY, StepFailure.UNAVAILABLE), reply.kept)
             // 다시 보내는 것은 세션을 새로 받았을 때와 서버가 바쁠 때 한 번뿐이다.
             val again = failure == StepFailure.SESSION || failure == StepFailure.BUSY
             assertEquals("$status $body", if (again) 2 else 1, asked.size)
@@ -140,13 +144,19 @@ class AiGateStepTest {
 
     @Test fun answersThatAreNotFromTheServerAreFailuresToo() {
         for ((reply, expected) in listOf((413 to "") to StepFailure.TOO_LONG, (502 to "<html>Bad Gateway</html>") to StepFailure.UNAVAILABLE, (503 to "") to StepFailure.UNAVAILABLE,
-            (429 to """{"code": "daily_limit", "say": "x"}""") to StepFailure.UNAVAILABLE, (429 to """{"code": 3}""") to StepFailure.UNAVAILABLE, (404 to """{"detail":"Not Found"}""") to StepFailure.UNAVAILABLE,
+            (429 to """{"code": "daily_limit", "say": "x"}""") to StepFailure.UNAVAILABLE, (429 to """{"code": 3}""") to StepFailure.UNAVAILABLE, (429 to """{"code": "daily_limit", "resets_in": 60, "say": "x"}""") to StepFailure.UNAVAILABLE, (404 to """{"detail":"Not Found"}""") to StepFailure.UNAVAILABLE,
             (500 to " ".repeat(5_000)) to StepFailure.UNAVAILABLE, (204 to "") to StepFailure.UNAVAILABLE)) {
             requests.clear()
             replies.clear()
             answer(reply.first, reply.second)
             assertEquals("$reply", expected, why(gate().ask()))
             assertEquals(1, asked.size)
+        }
+        // 남은 시간이 이상하면 한도에 걸렸다는 것만 믿는다.
+        for (seconds in listOf("0", "86401", "-1", "\"60\"", "1.5", "null")) {
+            replies.clear()
+            answer(429, """{"code": "daily_limit", "resets_in": $seconds}""")
+            (gate().ask() as StepReply.Failed).run { assertEquals(seconds, StepFailure.DAILY_LIMIT to null, why to resets) }
         }
         replies.clear()
         replies += { it.responseHeaders.add("Location", "/elsewhere"); it.say(302, "") }
@@ -156,7 +166,7 @@ class AiGateStepTest {
 
     @Test fun aSessionThatEndsInTheMiddleIsRenewedAndTheSameStateGoesOn() {
         val gate = gate()
-        answer(200, """{"state": "s1", "calls": [{"id": "a", "name": "overview", "arguments": "{}"}], "left": 19}""")
+        answer(200, """{"state": "s1", "calls": [{"id": "a", "name": "overview", "arguments": "{}"}], "left": 19, "resets_in": 60}""")
         val first = gate.ask() as StepReply.Calls
         replies.clear()
         answer(401, """{"code": "session"}""")
@@ -184,6 +194,11 @@ class AiGateStepTest {
             assertEquals(StepFailure.BUSY, why(gate(rest = 2_000).ask(millis)))
             assertEquals("$millis", count, asked.size)
         }
+        // 바쁘다고 한 요청은 회사까지 갔을 수 있어, 다시 보낸 것이 서버에서 멈췄어도 회사에 가지 않았다고 하지 않는다.
+        replies.clear()
+        answer(503, """{"code": "busy"}""")
+        answer(503, """{"code": "monthly_limit", "resets_in": 60}""")
+        (gate().ask() as StepReply.Failed).run { assertEquals(Triple(StepFailure.MONTHLY_LIMIT, 60, false), Triple(why, resets, kept)) }
         // 세션이 끝난 것과 겹쳐도 하나씩만 다시 보낸다.
         requests.clear()
         replies.clear()
@@ -194,12 +209,12 @@ class AiGateStepTest {
 
     @Test fun aReplyOfAnotherShapeIsNotUsed() {
         val call = """{"id": "a", "name": "overview", "arguments": "{}"}"""
-        val calls = """{"state": "s", "calls": [$call], "left": 1}"""
-        for (body in listOf("", "[]", "{}", "$good {}", good.dropLast(1), good.dropLast(1) + """, "model": "x"}""", good.replace("7", "\"7\""), good.replace("7", "7.5"), good.replace("7", "-1"), good.replace("7", "null"),
+        val calls = """{"state": "s", "calls": [$call], "left": 1, "resets_in": 60}"""
+        for (body in listOf("", "[]", "{}", "$good {}", good.dropLast(1), good.dropLast(1) + """, "model": "x"}""", good.replace("7", "\"7\""), good.replace("7", "7.5"), good.replace("7", "-1"), good.replace("7", "null"), good.replace(", \"resets_in\": 60", ""), good.replace("60", "0"), good.replace("60", "86401"), good.replace("60", "\"60\""),
             good.replace("\"s1\"", "3"), good.replace("\"s1\"", "\"\""), good.replace("\"s1\"", "\"가나\""), good.replace("\"s1\"", "\"${"a".repeat(200 * 1024 + 1)}\""), good.replace("\"답\"", "null"), good.replace("\"답\"", "[\"답\"]"),
-            """{"says": "답", "left": 7}""", calls.replace("\"s\"", "null"), calls.replace("[$call]", "[]"), calls.replace("[$call]", call), calls.replace("[$call]", "[null]"), calls.replace("\"{}\"", "{}"), calls.replace("\"overview\"", "\"가 나\""),
+            """{"says": "답", "left": 7, "resets_in": 60}""", calls.replace("\"s\"", "null"), calls.replace("[$call]", "[]"), calls.replace("[$call]", call), calls.replace("[$call]", "[null]"), calls.replace("\"{}\"", "{}"), calls.replace("\"overview\"", "\"가 나\""),
             calls.replace("\"a\"", "\"\""), calls.replace("\"a\"", "1"), calls.replace(call, call.dropLast(1) + """, "x": 1}"""), calls.replace(call, List(65) { call }.joinToString(",")), calls.replace("\"calls\"", "\"says\": \"답\", \"calls\""),
-            """{"stopped": "why", "left": 1}""", """{"stopped": "cut"}""", """{"code": "busy"}""", good.replace("답", "가".repeat(200_000)))) {
+            """{"stopped": "why", "left": 1, "resets_in": 60}""", """{"stopped": "cut", "resets_in": 60}""", """{"code": "busy"}""", good.replace("답", "가".repeat(200_000)))) {
             requests.clear()
             replies.clear()
             answer(200, body)
@@ -209,7 +224,7 @@ class AiGateStepTest {
         replies.clear()
         replies += { it.sendResponseHeaders(200, 2); it.responseBody.use { out -> out.write(byteArrayOf(-1, -2)) } }
         assertEquals(StepFailure.STRANGE, why(gate().ask()))
-        for ((body, seen) in listOf("""{"state": null, "says": "답", "left": 0}""" to StepReply.Says::class, calls to StepReply.Calls::class, calls.replace(call, List(64) { call }.joinToString(",")) to StepReply.Calls::class)) {
+        for ((body, seen) in listOf("""{"state": null, "says": "답", "left": 0, "resets_in": 86400}""" to StepReply.Says::class, calls to StepReply.Calls::class, calls.replace(call, List(64) { call }.joinToString(",")) to StepReply.Calls::class)) {
             replies.clear()
             answer(200, body)
             assertEquals(seen, gate().ask()::class)
@@ -258,6 +273,33 @@ class AiGateStepTest {
         }
         assertEquals(StepFailure.NO_SESSION, why(gate { error("no Play services") }.ask()))
         assertTrue(asked.isEmpty())
+    }
+
+    /** 답을 받지 못할 질문을 보내면 횟수와 비용만 나간다. 새로 받은 세션은 남아 있어 다시 물으면 바로 보낸다. */
+    @Test fun whenTheSessionTookAllTheTimeTheQuestionStaysOnThePhone() {
+        answer(200, good)
+        for ((took, count) in listOf(40_000L to 1, 40_001L to 0, 57_000L to 0, 61_000L to 0)) {
+            requests.clear()
+            val gate = gate { time += took; "proof" }
+            val asked = mutableListOf<Long>()
+            val reply = gate.ask(call = StepCall { asked += time; true })
+            assertEquals("$took", count, this.asked.size)
+            assertEquals("보내지 않았으면 내역에 적으라고도 하지 않는다", count, asked.size)
+            if (count == 0) assertEquals(StepFailure.SLOW, why(reply)) else assertTrue(reply is StepReply.Says)
+            assertTrue(gate.ask() is StepReply.Says)
+            assertEquals(1, opened)
+        }
+        // 세션을 거절당해 새로 받을 때도 같다.
+        requests.clear()
+        replies.clear()
+        answer(401, """{"code": "session"}""")
+        answer(200, good)
+        var first = true
+        val gate = gate { if (!first) time += 45_000; first = false; "proof" }
+        assertEquals(StepFailure.SLOW, why(gate.ask()))
+        assertEquals(1, asked.size)
+        // 세션을 새로 받지 않았으면 남은 시간이 짧아도 부른 쪽이 정한 대로 보낸다.
+        assertTrue(gate.ask(5_000) is StepReply.Says)
     }
 
     @Test fun aRequestThatIsTooLongStaysOnThePhone() {

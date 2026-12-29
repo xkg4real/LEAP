@@ -8,6 +8,7 @@ import io.github.xkg4real.leap.agent.ToolCall
 import io.github.xkg4real.leap.agent.ToolResult
 import io.github.xkg4real.leap.agent.ToolSpec
 import io.github.xkg4real.leap.outside.SentLog
+import io.github.xkg4real.leap.outside.TALK
 import io.github.xkg4real.leap.secretary.CUT
 import io.github.xkg4real.leap.secretary.REFUSED
 import io.github.xkg4real.leap.secretary.SentTalk
@@ -82,6 +83,8 @@ internal class AgentClient(
         /** 모델 쪽에 둘 수 없는 앞의 말. 다음에 사용자 쪽에서 하는 말에 붙인다. */
         private val aside = mutableListOf<String>()
         private val note = SentTalk(sent, line.provider, now)
+        /** 함께 보내는 앞말. 첫 요청에만 적는다. */
+        private var told = if (before.isEmpty()) emptyMap() else mapOf(TALK to before.size)
 
         init {
             for (said in before) if (said.mine) hear(said.text) else {
@@ -100,7 +103,7 @@ internal class AgentClient(
 
         override suspend fun say(text: String, millis: Long): AgentStep {
             hear(text)
-            return ask(title ?: if (daily) SentTalk.DAILY else text, emptyMap(), millis)
+            return ask(title ?: if (daily) SentTalk.DAILY else text, told.also { told = emptyMap() }, millis)
         }
 
         override suspend fun answer(results: List<ToolResult>, note: String?, millis: Long): AgentStep {

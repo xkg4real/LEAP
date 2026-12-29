@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ml import agent, vendors, wire
 
 from .leaks import leaks
-from .limits import Ledger, micros, today
+from .limits import Ledger, micros, resets_in, today
 from .seal import Seal
 
 MAX_BODY = 256 * 1024
@@ -94,6 +94,10 @@ class Next(Strict):
     note: Annotated[str, Field(min_length=1, max_length=1_000, pattern=_SEEN)] | None = None
 
 
+# These end by themselves when the day does. The month is asked about once a day.
+LIMITS = ("daily_limit", "daily_done", "daily_cost", "monthly_limit")
+
+
 class Refusal(Exception):
     """An answer without a step. `spent` tells whether it uses up the question or the state: a vendor may charge for the
     request, or will never take it. Free and uncounted, refused words could be sent forever with LEAP's key."""
@@ -158,7 +162,7 @@ class Assistant:
                     raise Refusal(422, "private")
                 return 200, (self._next if isinstance(body, Next) else self._first)(body, install, now)
         except Refusal as refusal:
-            return refusal.status, {"code": refusal.code}
+            return refusal.status, {"code": refusal.code, **({"resets_in": resets_in(now)} if refusal.code in LIMITS else {})}
 
     def _first(self, body: Question | Cancel, install: str, now: float) -> dict:
         edition = self._editions.get(body.edition)
@@ -194,8 +198,8 @@ class Assistant:
                 if refusal.code not in ("busy", "unavailable"):
                     break  # A limit is in the way of the next vendor too.
                 continue
-            self._ledger.begin(talk["id"], talk["until"], now)
-            return self._reply(talk, done, install, day)
+            self._ledger.begin(talk["id"], talk["until"])
+            return self._reply(talk, done, install, day, now)
         if spent:
             raise Refusal(503, "unavailable")
         self._ledger.unask(install, day, count)
@@ -232,7 +236,7 @@ class Assistant:
             if not refusal.spent:  # Nothing happened, so the same request may come once more.
                 self._ledger.turn_back(talk["id"], talk["step"])
             raise
-        return self._reply(talk, done, install, day)
+        return self._reply(talk, done, install, day, now)
 
     def _order(self, kind: str) -> list[str]:
         if kind != "cancel":
@@ -275,9 +279,10 @@ class Assistant:
         log.info("agent %s model=%s step=%d ms=%d", done[0].stopped or "ok", model.key, talk["step"] + 1, (self._clock() - started) * 1000)
         return done
 
-    def _reply(self, talk: dict, done: tuple[wire.Step, list[dict]], install: str, day: str) -> dict:
+    def _reply(self, talk: dict, done: tuple[wire.Step, list[dict]], install: str, day: str, now: float) -> dict:
         step, items = done
-        left = {"left": max(self._questions - self._ledger.asked(install, day), 0)}
+        # Both belong to the moment the request came. The phone counts the seconds from when it sent it.
+        left = {"left": max(self._questions - self._ledger.asked(install, day), 0), "resets_in": resets_in(now)}
         if step.stopped:
             return {"stopped": step.stopped, **left}
         state = self._seal.close({**talk, "step": talk["step"] + 1, "messages": talk["messages"] + items, "waiting": [call["id"] for call in step.calls]}, install)

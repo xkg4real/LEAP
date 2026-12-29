@@ -140,6 +140,7 @@ class AiGateTest {
                 listOf(StepRequest.Past(true, "넷플릭스 지워줘"), StepRequest.Past(false, "지울까요?", listOf(StepRequest.PastCard("넷플릭스 삭제", listOf("금액" to "17,000원"))), "저장 전")), question)
             val asked = step(open) as StepReply.Calls
             assertEquals("overview" to 19, asked.calls.single().name to asked.left)
+            assertTrue(asked.resets in 1..86_400)
             val found = StepRequest.Results(asked.state, listOf(StepRequest.Found(asked.calls.single().id, "{}", failed = false)), null)
             val said = step(found) as StepReply.Says
             assertEquals("시험용 서버의 답이에요.", said.text)

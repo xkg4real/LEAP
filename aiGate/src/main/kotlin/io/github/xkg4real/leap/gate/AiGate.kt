@@ -70,6 +70,7 @@ class AiGate(
      * 비서의 한 걸음. 답이 오거나 [millis]가 지날 때까지 부른 스레드를 막고, 예외를 던지지 않는다.
      * 스스로 다시 보내는 것은 두 가지뿐이다. 세션을 거절당하면 새로 받아 한 번, 서버가 바쁘다고 하면 쉬었다가 한 번이다.
      * 답을 받지 못한 요청은 서버가 이미 처리했을 수 있어 다시 보내지 않는다.
+     * 세션을 새로 받느라 답을 기다릴 시간이 남지 않았으면 보내지 않는다. 서버는 휴대폰이 떠난 것을 몰라 횟수와 비용만 쓴다.
      */
     fun step(request: StepRequest, millis: Long, call: StepCall): StepReply {
         val until = clock() + millis
@@ -79,6 +80,7 @@ class AiGate(
         var rested = false
         while (true) {
             if (call.cancelled) return StepReply.Failed(StepFailure.CANCELLED)
+            val before = clock()
             val used = try {
                 session(refused)
             } catch (e: NoSession) {
@@ -86,6 +88,7 @@ class AiGate(
             } catch (_: Exception) {
                 return StepReply.Failed(StepFailure.NO_SESSION)
             }
+            if (clock() - before >= WAITED && until - clock() < ENOUGH) return StepReply.Failed(StepFailure.SLOW)
             val reply = send(body, used, until, call)
             val why = (reply as? StepReply.Failed)?.why
             when {
@@ -94,25 +97,24 @@ class AiGate(
                     rested = true
                     call.pause(rest)
                 }
-                else -> return reply
+                // 바쁘다고 한 요청은 회사까지 갔을 수 있다. 다시 보낸 것이 서버에서 멈췄어도 회사에 가지 않았다고 하지 않는다.
+                else -> return if (rested && reply is StepReply.Failed) StepReply.Failed(reply.why, reply.resets) else reply
             }
         }
     }
 
     private fun send(body: ByteArray, session: Session, until: Long, call: StepCall): StepReply {
         val left = until - clock()
-        if (left <= 0) return StepReply.Failed(StepFailure.LATE)
+        if (left <= 0) return StepReply.Failed(StepFailure.SLOW)
         var sent = false
-        val failure = try {
+        return try {
             val reply = post("/v1/agent", body, session.token, minOf(8_000, left).toInt(), left.toInt(), MAX_REPLY, call, until) { sent = true }
                 ?: return StepReply.Failed(if (call.cancelled) StepFailure.CANCELLED else StepFailure.UNSENT)
-            if (reply.status == 200) return reply.text?.let(::stepReply) ?: StepReply.Failed(StepFailure.STRANGE)
-            StepFailure.of(reply.status, reply.text?.let(::errorCode).orEmpty())
+            if (reply.status == 200) reply.text?.let(::stepReply) ?: StepReply.Failed(StepFailure.STRANGE) else failure(reply.status, reply.text)
         } catch (e: Exception) {
             // 그만두어 끊은 연결도 인터넷이 끊긴 것과 똑같이 실패한다. 예외의 글에는 주소나 토큰이 섞일 수 있어 버린다.
-            if (call.cancelled) StepFailure.CANCELLED else if (!sent) StepFailure.OFFLINE else if (e is SocketTimeoutException) StepFailure.LATE else StepFailure.LOST
+            StepReply.Failed(if (call.cancelled) StepFailure.CANCELLED else if (!sent) StepFailure.OFFLINE else if (e is SocketTimeoutException) StepFailure.LATE else StepFailure.LOST)
         }
-        return StepReply.Failed(failure)
     }
 
     /** [refused]는 서버가 방금 거절한 세션이다. 그사이 다른 요청이 새로 받았으면 그것을 쓴다. */
@@ -199,8 +201,10 @@ class AiGate(
         const val MAX_STEP = 256 * 1024
         /** 봉인한 대화가 200KB까지이고 나머지는 답이나 도구를 부르는 말이다. */
         private const val MAX_REPLY = 512 * 1024
-        /** 다시 보낸 답을 기다릴 시간이 이보다 적으면 다시 보내지 않는다. */
+        /** 쉬거나 세션을 기다린 뒤에 답을 기다릴 시간이 이보다 적으면 보내지 않는다. */
         private const val ENOUGH = 20_000L
+        /** 세션을 받는 데 이만큼 걸렸으면 기다린 것이다. */
+        private const val WAITED = 1_000L
         private val address = Regex("https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
         private val code = Regex("[A-Za-z0-9_]{1,32}")
         private val fields = linkedSetOf("intent", "service", "period")

@@ -7,13 +7,15 @@ import io.github.xkg4real.leap.outside.SentResult
 internal class SentTalk(private val sent: SentLog, private val provider: String, private val now: () -> Long) {
     private var entry: Long? = null
 
-    /** 요청 하나를 보내기 전에 부른다. 거짓이면 적지 못한 것이니 보내지 않는다. [title]은 첫 요청에만 쓴다. */
+    /** 요청 하나를 보내기 전에 부른다. 거짓이면 적지 못한 것이니 보내지 않는다. [title]은 첫 요청에만 쓴다. [kinds]는 그 요청에 함께 담는 것이다. */
     fun write(title: String, kinds: Map<String, Int>): Boolean = runCatching {
         val id = entry
-        if (id == null) entry = sent.start(title, provider, now(), requests = 1) else sent.more(id, kinds)
+        if (id == null) entry = sent.start(title, provider, now(), requests = 1, kinds) else sent.more(id, kinds)
     }.isSuccess
 
-    fun answered() { entry?.let { id -> runCatching { sent.finish(id, SentResult.ANSWERED) }.getOrDefault(Unit) } }
+    fun answered() = end(SentResult.ANSWERED)
+    fun returned() = end(SentResult.RETURNED)
+    private fun end(result: SentResult) { entry?.let { id -> runCatching { sent.finish(id, result) } } }
 
     companion object {
         /** 누르지 않았는데 먼저 살펴볼 때 질문 대신 적는 제목. */

@@ -31,31 +31,34 @@ sealed interface StepRequest {
 
 /** 받은 것. [state][Calls.state]는 뜯어보지 않고 다음 걸음에 그대로 돌려준다. */
 sealed interface StepReply {
-    /** [left]는 오늘 남은 질문 수다. */
-    class Calls(val state: String, val calls: List<Call>, val left: Int) : StepReply
+    /** [left]는 오늘 남은 질문 수이고, [resets]초 뒤에 새로 시작된다. 휴대폰의 시계는 서버와 다를 수 있어 날짜로 받지 않는다. */
+    class Calls(val state: String, val calls: List<Call>, val left: Int, val resets: Int) : StepReply
     /** [state]가 null이면 답은 쓸 수 있지만 이어서 말할 수 없다. */
-    class Says(val state: String?, val text: String, val left: Int) : StepReply
+    class Says(val state: String?, val text: String, val left: Int, val resets: Int) : StepReply
     /** AI가 답하지 않겠다고 했거나([refused]), 답이 길어 잘렸다. 이어 갈 수 없다. */
-    class Stopped(val refused: Boolean, val left: Int) : StepReply
-    class Failed(val why: StepFailure) : StepReply
+    class Stopped(val refused: Boolean, val left: Int, val resets: Int) : StepReply
+    /** [resets]는 하루의 한도에 걸렸을 때만 있다. [kept]면 LEAP 서버까지만 갔고 AI 회사에는 넘어가지 않았다. */
+    class Failed(val why: StepFailure, val resets: Int? = null, val kept: Boolean = false) : StepReply
 
     class Call(val id: String, val name: String, val arguments: String)
 }
 
-enum class StepFailure(internal val status: Int = 0, internal val code: String = "") {
+/** [kept]는 서버가 AI 회사에 넘기기 전에 거절하는 것이다. */
+enum class StepFailure(internal val status: Int = 0, internal val code: String = "", internal val kept: Boolean = false) {
     /** 새로 받은 세션도 거절했다. */
-    SESSION(401, "session"),
-    EDITION(409, "edition"),
-    STATE(409, "state"),
+    SESSION(401, "session", kept = true),
+    EDITION(409, "edition", kept = true),
+    STATE(409, "state", kept = true),
+    /** 답이 길어 이어 갈 수 없는 것도 이것이라, 회사까지 갔을 수 있다. */
     TOO_LONG(413, "too_long"),
-    DATE(422, "date"),
-    PRIVATE(422, "private"),
-    INVALID(422, "invalid"),
-    DAILY_LIMIT(429, "daily_limit"),
-    DAILY_DONE(429, "daily_done"),
-    DAILY_COST(429, "daily_cost"),
-    STEPS(429, "steps"),
-    MONTHLY_LIMIT(503, "monthly_limit"),
+    DATE(422, "date", kept = true),
+    PRIVATE(422, "private", kept = true),
+    INVALID(422, "invalid", kept = true),
+    DAILY_LIMIT(429, "daily_limit", kept = true),
+    DAILY_DONE(429, "daily_done", kept = true),
+    DAILY_COST(429, "daily_cost", kept = true),
+    STEPS(429, "steps", kept = true),
+    MONTHLY_LIMIT(503, "monthly_limit", kept = true),
     /** 한 번 더 보냈는데도 바쁘거나, 다시 보낼 시간이 없었다. */
     BUSY(503, "busy"),
     UNAVAILABLE(503, "unavailable"),
@@ -64,6 +67,8 @@ enum class StepFailure(internal val status: Int = 0, internal val code: String =
     UNVERIFIED,
     /** 정상 앱인지 확인하거나 세션을 받지 못했다. 비서의 말은 나가지 않았다. */
     NO_SESSION,
+    /** 정상 앱인지 확인하느라 시간을 다 써 보내지 않았다. */
+    SLOW,
     /** 연결하지 못해 나가지 않았다. */
     OFFLINE,
     /** 보냈지만 시간 안에 답이 없다. */
@@ -137,16 +142,17 @@ private val tool = Regex("[A-Za-z0-9_-]{1,64}")
 internal fun stepReply(text: String): StepReply? {
     val body = text.json() ?: return null
     val left = (body.opt("left") as? Int)?.takeIf { it in 0..10_000 } ?: return null
+    val resets = body.resets() ?: return null
     val state = (body.opt("state") as? String)?.takeIf { it.length <= MAX_STATE && sealed.matches(it) }
     return when (body.keys().asSequence().toSet()) {
-        setOf("state", "calls", "left") -> {
+        setOf("state", "calls", "left", "resets_in") -> {
             val calls = (body.opt("calls") as? JSONArray)?.takeIf { it.length() in 1..64 } ?: return null
-            StepReply.Calls(state ?: return null, List(calls.length()) { (calls.opt(it) as? JSONObject)?.call() ?: return null }, left)
+            StepReply.Calls(state ?: return null, List(calls.length()) { (calls.opt(it) as? JSONObject)?.call() ?: return null }, left, resets)
         }
-        setOf("state", "says", "left") -> if (state == null && !body.isNull("state")) null else StepReply.Says(state, body.opt("says") as? String ?: return null, left)
-        setOf("stopped", "left") -> when (body.opt("stopped")) {
-            "refused" -> StepReply.Stopped(refused = true, left)
-            "cut" -> StepReply.Stopped(refused = false, left)
+        setOf("state", "says", "left", "resets_in") -> if (state == null && !body.isNull("state")) null else StepReply.Says(state, body.opt("says") as? String ?: return null, left, resets)
+        setOf("stopped", "left", "resets_in") -> when (body.opt("stopped")) {
+            "refused" -> StepReply.Stopped(refused = true, left, resets)
+            "cut" -> StepReply.Stopped(refused = false, left, resets)
             else -> null
         }
         else -> null
@@ -159,8 +165,13 @@ private fun JSONObject.call(): StepReply.Call? {
     return StepReply.Call(id, name, arguments).takeIf { id.length in 1..200 && tool.matches(name) }
 }
 
-/** `{"code": "…"}`의 낱말. 다른 모양이면 빈 글이다. */
-internal fun errorCode(text: String): String = text.json()?.takeIf { it.length() == 1 }?.opt("code") as? String ?: ""
+/** `{"code": "…"}`이나 `{"code": "…", "resets_in": 3600}`. 다른 모양이면 코드가 빈 글이다. */
+internal fun failure(status: Int, text: String?): StepReply.Failed {
+    val body = text?.json()?.takeIf { it.keys().asSequence().toSet() in setOf(setOf("code"), setOf("code", "resets_in")) }
+    return StepFailure.of(status, body?.opt("code") as? String ?: "").let { StepReply.Failed(it, body?.resets(), it.kept) }
+}
+
+private fun JSONObject.resets(): Int? = (opt("resets_in") as? Int)?.takeIf { it in 1..86_400 }
 
 /** 뒤에 다른 글이 붙어 있으면 JSON 하나가 아니다. */
 private fun String.json(): JSONObject? = try {

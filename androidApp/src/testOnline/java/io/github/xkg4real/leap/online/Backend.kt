@@ -60,10 +60,11 @@ internal class Backend : AutoCloseable {
     val gateway = AiGate("https://api.example.com", { "0f8fad5b-d9cb-469f-a165-70867728950e" }, { "proof" },
         connect = { URL("http://127.0.0.1:$port${it.path}").openConnection() as HttpURLConnection }, rest = 1)
 
-    fun calls(vararg calls: Triple<String, String, String>, left: Int = 19) = apply { replies += 200 to JSONObject().put("state", "state_${replies.size + 1}")
-        .put("calls", JSONArray(calls.map { (id, name, arguments) -> JSONObject().put("id", id).put("name", name).put("arguments", arguments) })).put("left", left).toString() }
-    fun says(text: String, left: Int = 19) = apply { replies += 200 to JSONObject().put("state", "state_${replies.size + 1}").put("says", text).put("left", left).toString() }
-    fun fails(status: Int, code: String) = apply { replies += status to """{"code":"$code"}""" }
+    fun calls(vararg calls: Triple<String, String, String>, left: Int = 19, resets: Int = 43_200) = apply { replies += 200 to JSONObject().put("state", "state_${replies.size + 1}")
+        .put("calls", JSONArray(calls.map { (id, name, arguments) -> JSONObject().put("id", id).put("name", name).put("arguments", arguments) })).put("left", left).put("resets_in", resets).toString() }
+    fun says(text: String, left: Int = 19, resets: Int = 43_200) = apply { replies += 200 to JSONObject().put("state", "state_${replies.size + 1}").put("says", text).put("left", left).put("resets_in", resets).toString() }
+    /** 하루가 지나면 풀리는 것에만 남은 시간이 있다. */
+    fun fails(status: Int, code: String, resets: Int = 43_200) = apply { replies += status to if (code.startsWith("daily") || code.startsWith("monthly")) """{"code":"$code","resets_in":$resets}""" else """{"code":"$code"}""" }
 
     override fun close() {
         open()

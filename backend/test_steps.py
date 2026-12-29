@@ -111,7 +111,7 @@ def errors():
     ask, told = {**CHAT, **PLAIN, "say": "질문"}, []
 
     def refused(name, reply, code):
-        assert reply.json() == {"code": code}, (name, reply.text)
+        assert reply.json().get("code") == code, (name, reply.text)
         told.append({"when": name, "status": reply.status_code, "body": reply.json()})
 
     def go(state, call="call_1"):

@@ -81,7 +81,8 @@
         "arguments": "{\"month\":null,\"query\":\"넷플 \\\"저번\\\"\",\"kind\":\"all\"}"
        }
       ],
-      "left": 19
+      "left": 19,
+      "resets_in": 43200
      }
     },
     {
@@ -108,7 +109,8 @@
         "arguments": "{\"expression\":\"106,900원 / 2\",\"assume\":null}"
        }
       ],
-      "left": 19
+      "left": 19,
+      "resets_in": 43200
      }
     },
     {
@@ -125,7 +127,8 @@
      "reply": {
       "state": "state_3",
       "says": "이번 달 정기지출은 106,900원이에요.\n- 넷플릭스가 가장 커요.",
-      "left": 19
+      "left": 19,
+      "resets_in": 43200
      }
     },
     {
@@ -136,7 +139,8 @@
      "reply": {
       "state": "state_4",
       "says": "이번 달 정기지출은 106,900원이에요.",
-      "left": 19
+      "left": 19,
+      "resets_in": 43200
      }
     }
    ]
@@ -162,7 +166,8 @@
         "arguments": "{\"from\":\"2026-12-29\",\"to\":\"2027-01-04\"}"
        }
       ],
-      "left": 20
+      "left": 20,
+      "resets_in": 43200
      }
     },
     {
@@ -184,7 +189,8 @@
         "arguments": "{\"items\":[]}"
        }
       ],
-      "left": 20
+      "left": 20,
+      "resets_in": 43200
      }
     }
    ]
@@ -203,7 +209,8 @@
      },
      "reply": {
       "stopped": "refused",
-      "left": 19
+      "left": 19,
+      "resets_in": 43200
      }
     }
    ]
@@ -222,7 +229,8 @@
      },
      "reply": {
       "stopped": "cut",
-      "left": 19
+      "left": 19,
+      "resets_in": 43200
      }
     }
    ]
@@ -242,7 +250,8 @@
      "reply": {
       "state": null,
       "says": "답이에요.",
-      "left": 19
+      "left": 19,
+      "resets_in": 43200
      }
     }
    ]
@@ -323,7 +332,8 @@
    "when": "오늘 이미 살펴봤다",
    "status": 429,
    "body": {
-    "code": "daily_done"
+    "code": "daily_done",
+    "resets_in": 43200
    }
   },
   {
@@ -337,21 +347,24 @@
    "when": "오늘의 질문을 다 썼다",
    "status": 429,
    "body": {
-    "code": "daily_limit"
+    "code": "daily_limit",
+    "resets_in": 43200
    }
   },
   {
    "when": "오늘 쓸 수 있는 비용을 다 썼다",
    "status": 429,
    "body": {
-    "code": "daily_cost"
+    "code": "daily_cost",
+    "resets_in": 43200
    }
   },
   {
    "when": "이번 달 전체 비용을 다 썼다",
    "status": 503,
    "body": {
-    "code": "monthly_limit"
+    "code": "monthly_limit",
+    "resets_in": 43200
    }
   }
  ]

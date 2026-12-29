@@ -37,11 +37,14 @@ class NetworkGuardTest {
     }
 
     /** 보내는 부분을 부르는 곳도 정해져 있다. 새 화면이 몰래 보내면 여기서 걸린다. */
-    @Test fun onlyTheVendorClientUsesThatFileAndOnlyTheRouterAndTheExamSend() {
+    @Test fun onlyTheTwoClientsUseThatFileAndOnlyTheRouterTheExamAndTheSecretarySend() {
         fun users(name: String) = sources.filter { Regex(name).containsMatchIn(it.readText()) }.map { it.name }.toSet()
-        assertEquals(setOf("Https.kt", "VendorClient.kt"), users("\\bHttps\\("))
+        assertEquals(setOf("Https.kt", "VendorClient.kt", "AgentClient.kt"), users("\\bHttps\\("))
         assertEquals(setOf("VendorClient.kt", "OwnKeyConnection.kt", "OwnKeyApplication.kt"), users("\\bVendorClient\\b"))
         assertEquals(setOf("OwnKeyConnection.kt", "Exam.kt"), users("connection\\.(ask|record)\\(|client\\(\\)\\."))
+        // 비서의 요청은 키와 동의를 지키는 길 하나로만 나간다.
+        assertEquals(setOf("OwnKeyConnection.kt"), users("\\bpost\\(\\)\\."))
+        assertEquals(setOf("AgentClient.kt"), users("\\bline\\.send\\("))
     }
 
     @Test fun onlyTheTwoCompaniesOfTheRequestsAreReachable() {

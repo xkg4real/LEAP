@@ -143,6 +143,48 @@ MODELS = {m.key: m for m in (
 )}
 
 
+MAX_AGENT_OUTPUT = 16_000  # Reasoning tokens count too, and a cut answer cannot be used.
+CACHE_WRITE = 1.25  # Both vendors bill input written to the cache at this multiple of the input price.
+
+
+@dataclass(frozen=True)
+class Agent:
+    """A model for the assistant of the trial app. The phone fills in the instructions, the tools and the messages."""
+    name: str
+    price_in: float  # USD per million tokens
+    price_read: float  # Input read from the cache
+    price_out: float
+    body: dict
+    long: dict | None = None  # Multipliers for the whole request when its prompt is over this many tokens.
+
+
+# The messages come last, so each request starts with the very bytes of the one before it.
+def _claude_agent(model):
+    return {
+        "model": model, "max_tokens": MAX_AGENT_OUTPUT, "output_config": {"effort": "medium"},
+        "cache_control": {"type": "ephemeral"}, "tools": "{{tools}}", "system": "{{instructions}}", "messages": "{{messages}}",
+    }
+
+
+def _openai_agent(model):
+    return {
+        "model": model, "store": False, "include": ["reasoning.encrypted_content"], "reasoning": {"effort": "medium"},
+        "max_output_tokens": MAX_AGENT_OUTPUT, "parallel_tool_calls": True,
+        "tools": "{{tools}}", "instructions": "{{instructions}}", "input": "{{messages}}",
+    }
+
+
+_GPT_LONG = {"over": 272_000, "in": 2, "out": 1.5}
+# The default model first, then the careful one. Anthropic's prices are from its pricing page in December 2026.
+# OpenAI's page could not be opened, so its prices are from search results that quote it.
+AGENTS = {
+    "luna": (Agent("GPT-6 Luna", 0.10, 0.01, 0.50, _openai_agent("gpt-6-luna"), _GPT_LONG),
+             Agent("GPT-6.2 Sol", 2, 0.10, 10, _openai_agent("gpt-6.2-sol"), _GPT_LONG)),
+    "haiku": (Agent("Claude Haiku 5.5", 0.10, 0.01, 0.50, _claude_agent("claude-haiku-5-5"), {"over": 100_000, "in": 5, "out": 5}),
+              Agent("Claude Sonnet 5.6", 2, 0.10, 10, _claude_agent("claude-sonnet-5-6"))),
+}
+
+
 def clean_key(raw: str) -> str:
     """Undo paste accidents that have only one possible reading: repeats, quotes, spaces, control characters."""
     parts = ["".join(c for c in part if c.isprintable() and c != "\ufeff").strip("\"'") for part in raw.split()]

@@ -31,8 +31,9 @@ class CurtainTest {
         val curtain = curtain()
         for (text in listOf("110123456700 여기로 보내", "110-123-456700로 이체해줘", "110 123 456 700", "계좌번호 알려줘", "카드 1234567890123", "１１０１２３４５６７００ 보내줘",
             "110-123-456789원", "내 비밀번호는 abcd")) assertNull(curtain.question(text), text)
-        for (text in listOf("월급 3,000,000원에서 얼마 남아?", "1000000000원 모으려면?", "월급 300 적금 50씩 넣으면?", "2027년 6월까지 5,000,000원", "1,234,567,890원", "12월 29일에 뭐 나가?"))
+        for (text in listOf("월급 3,000,000원에서 얼마 남아?", "1000000000원 모으려면?", "월급 300 적금 50씩 넣으면?", "2027년 6월까지 5,000,000원", "1,234,567,890원", "12월 29일에 뭐 나가?", "300000000 원 모으려면?", "월급 3000000 적금 500000"))
             assertEquals(text, curtain.question(text))
+        assertNull(curtain.question("110 123 456700 원"))
     }
 
     @Test
@@ -84,6 +85,9 @@ class CurtainTest {
         val signals = listOf(Signal(SignalKind.DUPLICATE, paid(null, "tving")), Signal(SignalKind.RECHARGE, paid(null, "power")), Signal(SignalKind.INCREASE, paid(null)))
         assertEquals("[가게1] 해지 방법", curtain(signals = signals).question("티빙 해지 방법"))
         assertEquals("티빙 해지 방법", curtain(signals = signals, expenses = listOf(Expense("tving", "티빙", 9_900, 2))).question("티빙 해지 방법"))
+        // 다른 표기도 같은 번호로 바꾼다.
+        assertEquals("[가게1] 해지 방법", curtain(signals = signals).question("TVING 해지 방법"))
+        assertEquals("TVING 해지 방법", curtain(signals = signals, expenses = listOf(Expense("tving", "티빙", 9_900, 2))).question("TVING 해지 방법"))
         assertEquals("쿠팡 와우 말고 [가게1]에서", curtain("쿠팡").question("쿠팡 와우 말고 쿠팡에서"))
         assertEquals("전기요금 가맹점 미확인", curtain(signals = signals).text("전기요금 가맹점 미확인"))
     }
@@ -95,6 +99,24 @@ class CurtainTest {
         for (text in same) assertEquals(text, curtain.text(text))
         assertEquals("[가게1]에서 [가게4]랑 [가게7]는", curtain.text("공차에서 CU랑 마트는"))
         assertEquals("어제 [가게5] 얼마", curtain.text("어제 365 얼마"))
+    }
+
+    /** 상점 이름이 단위와 같아도 금액, 날짜, 건수를 망가뜨리지 않는다. */
+    @Test
+    fun unitsStayUnits() {
+        val curtain = curtain("원", "일", "건", "만원", "1", "GOOGLE CLOUD")
+        for (text in listOf("17,000원", "12월 29일 3건", "30만원", "[가게1]에서", "1건 11일", "Google Play 결제, Google 계정")) assertEquals(text, curtain.text(text))
+        assertEquals("[가게4]에서 [가게6]", curtain.text("만원에서 Google Cloud"))
+        assertEquals("[가게1]에 얼마", curtain("APPLE").text("apple에 얼마"))
+    }
+
+    @Test
+    fun hiddenNamesAreFoundWithTheirEndings() {
+        val curtain = curtain("공차", "별빛정신과의원")
+        for (ending in listOf("엔", "나", "라고", "라는", "말고", "처럼", "예요", "였어", "에서만", "랑")) {
+            assertEquals("[가게1]$ending 얼마", curtain.question("공차$ending 얼마"))
+            assertEquals("[가게2]$ending 얼마", curtain.question("별빛정신과$ending 얼마"))
+        }
     }
 
     @Test

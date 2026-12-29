@@ -173,7 +173,8 @@ class AgentToolsTest {
         assertEquals(won(plan.unallocated), seen.string("left_this_month"))
         assertEquals(won(plan.unallocated - 730_000), seen.string("left_after_transfers"))
         assertEquals(listOf("월세 이체" to "700,000원", "모임 회비" to "30,000원", "ChatGPT" to "USD 20.00"), seen.list("not_counted").objects().map { it.string("name") to it.string("amount") })
-        assertEquals(listOf(1L, 3L, 2L, 1L), listOf("next_charge_days_left", "goals", "tasks", "cancellations_to_check").map(seen::long))
+        // 확인일이 된 기록과 해지 신청 뒤에 결제 알림이 온 기록. 오늘 화면도 둘 다 확인하라고 한다.
+        assertEquals(listOf(1L, 3L, 2L, 2L), listOf("next_charge_days_left", "goals", "tasks", "cancellations_to_check").map(seen::long))
         assertEquals("지난달 말보다 200,000원 늘었어요", seen.string("net_assets_change"))
         // 월급이 없으면 짐작하지 않고 까닭을 적는다.
         val poor = Desk(book(ledger = Ledger(emptyList(), listOf(netflix)))).ask("overview")
@@ -193,6 +194,8 @@ class AgentToolsTest {
         }
         val all = of(null).list("charges").objects().associateBy { it.string("name") }
         assertEquals(expenses.size, all.size)
+        // 합계에서 뺀 항목은 목록에는 있지만 다른 화면처럼 개수에 넣지 않는다.
+        assertEquals(desk.ask("overview").long("charges_count") to 1L, of(null).let { it.long("count") to it.long("excluded_count") })
         val yearly = all.getValue("연회비")
         assertEquals(listOf("120,000원", "매년 3월 5일", "10,000원", "2027-03-05", "금요일", "고정비"), listOf("amount", "cycle", "monthly_average", "next_date", "next_weekday", "kind").map(yearly::string))
         assertEquals(66L, yearly.long("next_days_left"))
@@ -208,6 +211,10 @@ class AgentToolsTest {
         assertEquals(0L, of(null, query = "없는 이름").long("count"))
         assertContains(desk.refused("list_charges", """{"month":"2026-11","query":null,"kind":"all"}"""), "spending")
         desk.refused("list_charges", """{"month":"2028-01","query":null,"kind":"all"}""")
+        // 다음 결제가 없는 항목도 "매년 3월 6일"의 날짜를 적어 둔다.
+        val ended = Desk(book(ledger = Ledger(emptyList(), listOf(fee.copy(day = 6, first = at(2026, 3, 6), excludedFrom = month)))))
+        assertEquals("매년 3월 6일", ended.ask("list_charges", """{"month":null,"query":null,"kind":"all"}""").list("charges").objects().single().string("cycle"))
+        assertContains(ended.facts.dates, "2026-03-06")
         // 달마다 가리키는 번호가 같다.
         assertEquals(all.getValue("넷플릭스").string("id"), of("2027-05").list("charges").objects().first { it.string("name") == "넷플릭스" }.string("id"))
     }
@@ -227,6 +234,8 @@ class AgentToolsTest {
         assertEquals(listOf("2026-12-31" to "가계부 정리", "2027-01-01" to "보험 비교", "2027-01-31" to "가계부 정리"),
             events.filter { it.string("type") == "할 일" }.map { it.string("date") to it.string("name") })
         assertEquals(listOf("2026-12-27" to "라프텔", "2027-01-08" to "Spotify Premium"), events.filter { it.string("type") == "해지 확인" }.map { it.string("date") to it.string("name") })
+        // 들어올 예금과 갚을 대출이 모두 만기라서 어느 쪽인지 적는다.
+        assertEquals("예금", events.single { it.string("type") == "만기" }.string("kind"))
         assertEquals(1, desk.ask("calendar", """{"from":"2026-12-31","to":"2026-12-31"}""").list("events").objects().count { it.string("type") == "결제" })
         desk.ask("calendar", """{"from":"2027-01-01","to":"2027-03-03"}""")
         for ((from, to) in listOf("2027-01-01" to "2027-03-04", "2026-11-30" to "2026-12-05", "2027-01-05" to "2027-01-04", "2027-12-20" to "2028-01-02", "2027-02-30" to "2027-03-01", "내일" to "2027-03-01"))
@@ -256,6 +265,8 @@ class AgentToolsTest {
             listOf("current", "remaining", "needed_a_month", "progress", "linked_plans_a_month", "deadline").map(goals[0]::string))
         assertEquals("117,000원" to "상한보다 17,000원 많아요", goals[1].string("current") to goals[1].string("status"))
         assertEquals("4개" to "상한보다 1개 많아요", goals[2].string("current") to goals[2].string("status"))
+        // 화면에 적힌 기준도 준다. 외화와 따로 내지 않는 구독이 빠졌고, 모은 금액은 직접 확인한 일정만 센 값이다.
+        assertEquals(listOf("통합 저축 · 2027-03까지 직접 확인한 일정 기준", "정기지출 상한 · 12월 등록 기준 · 외화 제외", "구독 개수 상한 · 12월 등록 기준 · 다른 요금에 포함된 1개 제외"), goals.map { it.string("basis") })
 
         val tasks = desk.ask("list_tasks")
         assertEquals(listOf("2026-11-30" to "매월 31일", "2027-01-01" to "한 번"), tasks.list("tasks").objects().map { it.string("due_date") to it.string("repeat") })
@@ -285,6 +296,20 @@ class AgentToolsTest {
         assertEquals("모름", none.string("total"))
     }
 
+    /** 이번 달에 감지를 켠 사람에게 지난달은 0원이 아니라 모르는 달이다. */
+    @Test
+    fun monthsBeforeTheFirstPaymentAreUnknown() {
+        val desk = Desk(AgentBook(ledger, today, payments.filter { it.day >= at(2026, 12, 1) }))
+        val seen = desk.ask("spending", """{"month":null,"place":null}""")
+        assertEquals(listOf("모름", "모름", "모름"), listOf("last_month_same_days", "last_month_total", "change").map(seen::string))
+        assertEquals("모름", desk.ask("spending", """{"month":"2026-11","place":null}""").string("total"))
+        assertEquals(1, desk.tools.checked.single().lines.count { "일 · " in it })
+        // 지난달 하순에 켰으면 같은 날짜까지는 모르고 한 달 합계는 그때부터의 값이다.
+        val late = Desk(AgentBook(ledger, LocalDate.of(2026, 12, 6), listOf(paid("달빛식당", LocalDate.of(2026, 11, 20), 9_000), paid("달빛식당", LocalDate.of(2026, 11, 21), 8_000))))
+            .ask("spending", """{"month":null,"place":null}""")
+        assertEquals("모름" to "17,000원", late.string("last_month_same_days") to late.string("last_month_total"))
+    }
+
     @Test
     fun categoriesHideHealthAndSinglePaymentsUntilShared() {
         fun names(on: Boolean) = Desk(book(on)).ask("spending", """{"month":null,"place":null}""").list("categories").objects().associate { it.string("category") to it.string("amount") }
@@ -306,8 +331,11 @@ class AgentToolsTest {
         assertEquals(token, seen.string("place"))
         assertEquals("104,730원" to 2L, seen.string("total") to seen.long("total_count"))
         assertEquals("별빛정신과의원 · 12월 1~29일 · 104,730원 · 2건", desk.tools.checked.single().lines.single())
-        // 넓은 말로 어디에 갔는지 알아낼 수 없다.
-        assertEquals(0L, desk.ask("spending", """{"month":null,"place":"정신과"}""").long("total_count"))
+        // 넓은 말로 어디에 갔는지 알아낼 수 없고, 쓰지 않았다고 잘못 알려 주지도 않는다. 간 곳이 없을 때와 답이 같다.
+        val vague = listOf("정신과", "치과").map { desk.run("spending", """{"month":null,"place":"$it"}""") }
+        for (result in vague) assertEquals("모름", (parseJson(result.content) as JsonObject).string("total"))
+        assertEquals(vague[0].content.replace("정신과", "치과"), vague[1].content)
+        assertEquals(1L, desk.ask("spending", """{"month":null,"place":"넷플"}""").long("total_count"))
         assertEquals(2L, Desk(book(on = true)).ask("spending", """{"month":null,"place":"정신과"}""").long("total_count"))
         // 한 건뿐이면 합계가 그 결제의 금액이라 보내지 않지만 휴대폰에는 보여 준다.
         val once = Desk(book())
@@ -343,6 +371,10 @@ class AgentToolsTest {
         // 목표의 기한만 바꿔 볼 수도 있다.
         val later = desk.ask("what_if", """{"remove":[],"more_saving":null,"more_spending":null,"goal":"g1","target":null,"deadline":"2027-11"}""")
         assertEquals(won(trip.copy(deadline = YearMonth.of(2027, 11)).progress(month, plans, expenses).monthly!!), later.string("needed_a_month"))
+        // 0원은 비서가 정한 가정이 아니다.
+        val nothing = Desk(book())
+        nothing.ask("what_if", """{"remove":["c1"],"more_saving":"0","more_spending":"0","goal":null,"target":null,"deadline":null}""")
+        assertTrue(nothing.facts.assumed.isEmpty())
         // 월급이 없으면 모자란 금액도 모른다.
         val poor = Desk(book(ledger = Ledger(emptyList(), expenses))).ask("what_if", """{"remove":["c1"],"more_saving":null,"more_spending":null,"goal":null,"target":"1,000,000","deadline":"2027-06"}""")
         assertEquals("모름" to "모름", poor.string("left_after") to poor.string("short_a_month"))
@@ -351,6 +383,10 @@ class AgentToolsTest {
             """{"remove":"c1"}""", """{"remove":[],"more_saving":"30만"}""", """{"remove":[],"more_saving":300000}""", """{"remove":[],"more_saving":0.5}""", """{"remove":[],"target":"100"}""",
             """{"remove":[],"target":"100","deadline":"2026-11"}""", """{"remove":[],"goal":"g2"}""", """{"remove":[],"goal":"g1","deadline":"2099-01"}""", """{"remove":[],"goal":"raw-trip"}"""))
             desk.refused("what_if", arguments)
+        // 받아들이지 않은 계산의 금액은 가정으로 적지 않는다.
+        val failed = Desk(book())
+        failed.refused("what_if", """{"remove":[],"more_saving":"70,000","more_spending":null,"goal":"g1","target":null,"deadline":"2099-01"}""")
+        assertTrue(failed.facts.assumed.isEmpty())
     }
 
     @Test
@@ -371,16 +407,31 @@ class AgentToolsTest {
         unknown.refused("cancel_guide", """{"service":" "}""")
     }
 
+    /** 해지 순서에 적힌 영문 이름으로도 [가게1]이 어디인지 드러나지 않는다. */
+    @Test
+    fun cancelGuideKeepsAHiddenServiceHidden() {
+        for (service in listOf("netflix", "youtube", "spotify")) {
+            val book = AgentBook(Ledger(emptyList(), emptyList()), today, signals = listOf(Signal(SignalKind.DUPLICATE, paid(null, today, 17_000, service))))
+            val desk = Desk(book)
+            val name = desk.book.signals.single().name
+            assertEquals("[가게1] 해지 방법", Curtain(book).question("$name 해지 방법"))
+            val sent = desk.run("cancel_guide", """{"service":"[가게1]"}""").content
+            assertFalse(listOf("netflix", "넷플릭스", "youtube", "유튜브", "spotify", "스포티파이").any { it in sent.lowercase() }, sent)
+            assertEquals(AssistantLink.Guide(service), desk.tools.link)
+        }
+    }
+
     @Test
     fun suggestionsCountSignalsUntilShared() {
         val closed = Desk(book()).ask("suggestions")
         assertEquals(ledger.ideas(now, payments = payments).asShown().map { it.title }, closed.list("suggestions").objects().map { it.string("title") })
-        assertEquals(mapOf("해지 신청 뒤에 결제된 것" to 1L, "같은 결제가 두 번 잡힌 것" to 1L, "정기결제로 보이는 것" to 2L),
-            closed.list("payment_signals").objects().associate { it.string("what") to it.long("count") })
-        assertEquals(1L, closed.long("salary_like_deposits"))
+        assertEquals(mapOf("해지 신청 뒤에 결제된 것" to 1L, "같은 결제가 두 번 잡힌 것" to 1L, "정기결제로 보이는 것" to 2L, "급여로 추정되는 입금" to 1L),
+            closed.list("notice_signals").objects().associate { it.string("what") to it.long("count") })
+        // 건수만 보내도 보낸 내역에 남는다.
+        assertEquals(mapOf("앱의 제안" to 1), Desk(AgentBook(Ledger(emptyList(), emptyList()), today, rows = rows)).run("suggestions").kinds)
         val open = Desk(book(on = true)).ask("suggestions")
         assertEquals(ledger.ideas(now, signals, rows, payments = payments).asShown().map { it.title to it.reason }, open.list("suggestions").objects().map { it.string("title") to it.string("reason") })
-        assertFalse(open.has("payment_signals"))
+        assertFalse(open.has("notice_signals"))
     }
 
     // ---- 보내지 않는 것 ----
@@ -415,6 +466,7 @@ class AgentToolsTest {
             check("[0-9.]+%") { it.value in desk.facts.rates }
             check("[0-9]{4}-[0-9]{2}(-[0-9]{2})?") { it.value in desk.facts.dates }
             check("매월 ([0-9]+)일") { it.groupValues[1].toInt() in desk.facts.days }
+            check("([0-9]+)월 ([0-9]+)일") { found -> desk.facts.dates.any { it.endsWith(found.groupValues.drop(1).joinToString("") { "-" + it.padStart(2, '0') }) } }
             check(":([0-9]+)[,}]") { it.groupValues[1].toLong() in desk.facts.counts }
         }
     }
@@ -463,6 +515,8 @@ class AgentToolsTest {
         assertEquals(won(many.sumOf { it.amount }) to 200L, seen.string("month_total") to seen.long("count"))
         val calendar = desk.run("calendar", """{"from":"2026-12-01","to":"2027-01-31"}""")
         assertTrue(calendar.content.length <= 12_000 && "left_out" in calendar.content)
+        val sameDay = Desk(book(ledger = Ledger(emptyList(), many.map { it.copy(day = 30) }))).run("overview")
+        assertTrue(sameDay.content.length <= 12_000 && "next_charge " in (parseJson(sameDay.content) as JsonObject).string("left_out"), "${sameDay.content.length}")
         val shown = desk.tools.checked.first()
         assertEquals(9, shown.lines.size)
         assertEquals("외 193건", shown.lines.last())

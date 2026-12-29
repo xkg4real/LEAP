@@ -32,6 +32,7 @@ import io.github.xkg4real.leap.concept.TodayBoard
 import io.github.xkg4real.leap.concept.absence
 import io.github.xkg4real.leap.concept.asShown
 import io.github.xkg4real.leap.concept.change
+import io.github.xkg4real.leap.concept.context
 import io.github.xkg4real.leap.concept.foreign
 import io.github.xkg4real.leap.concept.ideas
 import io.github.xkg4real.leap.concept.monthlyAverage
@@ -217,7 +218,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
 
     private fun overview(): ToolText {
         val schedule = MonthSchedule(ledger.expenses, book.today)
-        val board = TodayBoard(ledger, book.today, demo = book.demo)
+        val board = TodayBoard(ledger, book.today, book.signals.mapNotNullTo(mutableSetOf()) { it.reviewId }, book.demo)
         val next = ledger.nextPayment(book.today)
         val plan = ledger.planSnapshot(now)
         val moves = ledger.bankPlans.filter { it.kind == BankKind.TRANSFER || it.kind == BankKind.WITHDRAWAL }
@@ -226,8 +227,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val head = JsonObject().put("today", day(now)).put("weekday", weekday(now)).put("month", month(thisMonth))
             .put("charges_count", number(schedule.active.size)).sums("month_total", schedule.billed.sums())
             .sums("still_to_pay", board.upcoming.sums()).put("still_to_pay_count", number(board.upcoming.size))
-        if (next == null) head.put("next_charge", "예정된 결제가 없어요")
-        else head.on("next_charge", next.date.toEpochDay()).put("next_charge", JsonList(next.items.map { it.brief() }))
+        if (next == null) head.put("next_charge_why", "예정된 결제가 없어요") else head.on("next_charge", next.date.toEpochDay())
         if (plan == null) head.put("left_this_month", UNKNOWN).put("left_why", if (total(BankKind.SALARY) == 0L) NO_SALARY else "이번 달에 나가는 원화 정기지출이 없어요")
         else {
             head.put("salary", money(plan.salary)).put("savings", money(plan.savings ?: 0)).put("cma", money(plan.cma ?: 0))
@@ -235,12 +235,13 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             if (moves.isNotEmpty()) head.put("left_after_transfers", money(plan.unallocated - moves.sumOf { it.amount }))
         }
         head.netAssets()
-        head.put("goals", number(ledger.goals.size)).put("tasks", number(waiting.size)).put("cancellations_to_check", number(board.due.size + board.charged.size))
+        head.put("goals", number(ledger.goals.size)).put("tasks", number(waiting.size)).put("cancellations_to_check", number((board.due + board.charged).distinct().size))
         look("이번 달", listOfNotNull(
             "${thisMonth.monthValue}월 정기지출 ${schedule.billed.sums().text()}", "남은 결제 ${board.upcoming.sums().text()} · ${board.upcoming.size}건",
             next?.let { "다음 결제 ${shortDate(it.date.toEpochDay(), now)} · ${it.items.joinToString(", ") { item -> item.title }}" },
             plan?.let { "월급에서 남는 돈 ${won(it.unallocated)}" }, ledger.holdings.net(thisMonth)?.let { "순자산 ${won(it)}" }), AssistantLink.Monthly)
         return answer(head, Rows("not_counted", moves.map { Row(PLANS, it.brief()) } + foreign.map { Row(CHARGES, it.brief()) }),
+            Rows("next_charge", next?.items.orEmpty().map { Row(CHARGES, it.brief()) }),
             counts = mapOf(CHARGES to schedule.active.size, PLANS to ledger.bankPlans.size, ASSETS to ledger.holdings.size))
     }
 
@@ -250,12 +251,13 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         if (month > thisMonth.plusMonths(CALENDAR_MONTHS)) wrong("month는 이번 달부터 ${CALENDAR_MONTHS}개월 뒤까지예요.")
         val kind = input.textOrNull("kind") ?: "all"
         if (kind !in listOf("all", "subscription", "fixed")) wrong("kind는 all, subscription, fixed 가운데 하나예요.")
-        val query = input.textOrNull("query")?.ifBlank { null }
+        val query = input.filled("query")
         val picked = ledger.expenses.filter { (kind == "all" || it.fixed == (kind == "fixed")) && (query == null || it.isCalled(query)) }
         val schedule = MonthSchedule(picked, if (month == thisMonth) book.today else month.atDay(1))
         val out = picked - schedule.active.toSet()
-        val head = JsonObject().put("month", month(month)).put("count", number(picked.size)).sums("month_total", schedule.billed.sums())
+        val head = JsonObject().put("month", month(month)).put("count", number(schedule.active.size)).sums("month_total", schedule.billed.sums())
             .sums("monthly_average", schedule.active.monthlyAverage())
+        if (out.isNotEmpty()) head.put("excluded_count", number(out.size))
         if (kind != "all" || query != null) head.put("totals_note", "아래 목록만 더한 값이에요")
         val billed = schedule.billed.sortedBy { it.day }
         val items = (billed + schedule.absent + out).map { shown ->
@@ -266,6 +268,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             if (!item.included) {
                 facts.monthDay(item.day)
                 facts.count(item.every.toLong())
+                item.first?.let(::day)
                 row.put("monthly_average", money(listOf(item).monthlyAverage().getValue(item.currency), item.currency)).put("free_trial", item.inTrial(now))
                 val next = item.nextCharge(book.today)
                 if (next == null) row.put("next_date", "예정 없음") else row.on("next", next.toEpochDay())
@@ -305,7 +308,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             for (item in day.payments) add(at, CHARGES, "결제", item.title, item.brief(), item.amount, item.currency)
             for (plan in day.income) add(at, PLANS, "들어올 돈", plan.label, plan.brief(), plan.amount)
             for (plan in day.transfers) add(at, PLANS, "저축·이체", plan.label, plan.brief(), plan.amount)
-            for (item in day.maturing) add(at, ASSETS, "만기", item.name, JsonObject().put("id", handles.of(HandleKind.ASSET, item.name)).put("name", curtain.name(item.name)).put("amount", money(item.amount)), item.amount)
+            for (item in day.maturing) add(at, ASSETS, "만기", item.name, JsonObject().put("id", handles.of(HandleKind.ASSET, item.name)).put("name", curtain.name(item.name)).put("kind", item.kind.label).put("amount", money(item.amount)), item.amount)
         }
         for (task in ledger.pendingTasks(now)) {
             var at = task.nextDue(now)
@@ -363,6 +366,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             val row = JsonObject().put("id", handles.of(HandleKind.GOAL, goal.id)).put("name", curtain.name(goal.title)).put("kind", goal.kind.label)
                 .put("target", value(goal.target)).put("current", value(progress.value)).put("remaining", value(progress.remaining))
                 .put("status", read(progress.status.substringBefore('\n')))
+                .put("basis", read(goal.context(thisMonth, ledger.bankPlans, ledger.expenses).second.substringBefore('\n')))
             if (!goal.kind.cap) row.put("progress", rate("${progress.percent(goal)}%")).put("deadline", month(goal.deadline)).put("months_left", number(progress.months.toInt()))
                 .put("needed_a_month", progress.monthly?.let(::money) ?: "없음").put("linked_plans_a_month", money(goal.planned()))
                 .put("plans", JsonList(goal.planIds.map { handles.of(HandleKind.PLAN, it) }))
@@ -403,26 +407,29 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val month = input.month("month") ?: thisMonth
         val last = month == thisMonth.minusMonths(1)
         if (month != thisMonth && !last) wrong("month는 이번 달($thisMonth)과 지난달(${thisMonth.minusMonths(1)})만 돼요.")
-        val asked = input.textOrNull("place")?.ifBlank { null }
+        val asked = input.filled("place")
         val place = asked?.let { curtain.place(it) ?: it }
         val report = SpendingReport(book.payments, ledger.expenses.map { it.charge(book.today) }, book.today)
-        val match = place?.let(::paidAt) ?: { true }
-        val period = (if (last) report.previous else report.current).where(match)
+        val whole = if (last) report.previous else report.current
+        val head = JsonObject().put("month", month(month)).put("from", day(whole.from.toEpochDay())).put("until", day(whole.to.toEpochDay()))
+        if (asked != null) head.put("place", asked)
+        // 첫 결제를 저장하기 전은 쓰지 않은 때가 아니라 모르는 때다.
+        if (report.since == null || report.since > whole.to) return answer(head.put("total", UNKNOWN).put("total_why", "이 기간에 저장한 결제 알림이 없어요. 결제 자동 감지를 켠 때부터 쌓여요"))
+        val match = (if (place == null) { _ -> true } else paidAt(place)) ?: return answer(head.put("total", UNKNOWN)
+            .put("total_why", "이 이름과 똑같은 결제처를 찾지 못했어요. 결제한 곳의 이름은 보내지 않아 비슷한 곳이 있는지 알려 주지 못해요. 쓰지 않았다고 답하지 말고 앱에서 확인하라고 안내하세요"))
+        val period = whole.where(match)
         val same = report.same.where(match)
         val before = report.previous.where(match)
-        val head = JsonObject().put("month", month(month)).put("from", day(period.from.toEpochDay())).put("until", day(period.to.toEpochDay()))
-        if (asked != null) head.put("place", asked)
-        if (book.payments.isEmpty()) return answer(head.put("total", UNKNOWN).put("total_why", "저장한 결제 알림이 없어요. 결제 자동 감지를 켜면 그때부터 쌓여요"))
         head.paid("total", period)
         if (last) head.put("change", UNKNOWN).put("change_why", "이번 달을 넣으면 지난달 같은 날짜까지와 견줘요")
         else {
-            head.paid("last_month_same_days", same).paid("last_month_total", before)
+            for ((name, part) in listOf("last_month_same_days" to same, "last_month_total" to before)) if (report.since <= part.to) head.paid(name, part) else head.put(name, UNKNOWN)
             if (report.comparable && period.count + same.count > 0) head.put("change", change(period, same))
             else head.put("change", UNKNOWN).put("change_why", if (report.comparable) "견줄 결제가 없어요" else "지난달 같은 날짜까지의 결제 기록이 없어요")
         }
         // 저장을 시작한 날은 곧 첫 결제의 날짜라서 선택 항목을 끈 사람에게는 날짜를 적지 않는다.
-        if (report.partial) head.put("records_since", if (book.share.shops) day(report.since!!.toEpochDay()) else "지난달 도중").put("records_note", "그 전 결제는 빠졌을 수 있어요")
-        if (place != null && period.count == 0) head.put("place_note", "이 기간에 그 이름으로 저장한 결제가 없어요. 질문에 [가게1]이 있으면 그대로 적으세요")
+        if (report.partial) head.put("records_since", if (book.share.shops) day(report.since.toEpochDay()) else "지난달 도중").put("records_note", "그 전 결제는 빠졌을 수 있어요")
+        if (place != null && period.count == 0) head.put("place_note", "이 기간에 그 이름으로 저장한 결제가 없어요")
         head.put("total_note", "알림으로 읽은 결제에서 취소를 뺀 값이에요. 실제 청구액은 명세서로 확인해요")
         if (!book.share.shops) head.put("hidden_note", "결제한 곳의 이름과 한 건뿐인 금액은 보내지 않아요. 병원·약국과 한 건뿐인 업종은 그 밖에 합쳤어요. 실제 금액은 답 아래 확인한 기록에 있어요")
         val old = same.takeUnless { last || !report.comparable }
@@ -439,15 +446,19 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         return answer(head, *lists.toTypedArray(), counts = mapOf(SUMS to if (last || before.count == 0) 1 else 2))
     }
 
-    /** 이름이 [name]인 결제처의 결제. 선택 항목을 끈 사람은 이름의 일부로 찾지 않는다. "정신과"처럼 넓은 말로 어디에 갔는지 알아낼 수 있어서다. */
-    private fun paidAt(name: String): (Payment) -> Boolean {
+    /** 이름이 [name]인 결제처의 결제. 선택 항목을 끈 사람은 이름의 일부로 찾지 않고 null이다. "정신과"처럼 넓은 말로 어디에 갔는지 알아낼 수 있어서다. */
+    private fun paidAt(name: String): ((Payment) -> Boolean)? {
         val key = IntentModel.compactQuery(name)
         val own = ledger.expenses.firstOrNull { key == IntentModel.compactQuery(it.name) || key == IntentModel.compactQuery(it.title) }
-        val service = if (own != null) own.service.takeIf { it != CUSTOM_SERVICE } else serviceNames.find { it.first == key }?.second
+        val service = if (own != null) own.service.takeIf { it != CUSTOM_SERVICE } else serviceNames.find { it.first == IntentModel.compactQuery(IntentModel.everyday(name)) }?.second
         if (service != null) return { it.merchantId == service }
         if (own != null) return { sameShop(own.merchant.ifEmpty { own.name }, it.shop) }
         val exact = { payment: Payment -> payment.shop != null && (sameShop(name, payment.shop) || key == IntentModel.compactQuery(shopBrand(payment.shop))) }
-        return if (!book.share.shops || book.payments.any(exact)) exact else { payment -> key.length >= 2 && key in IntentModel.compactQuery(payment.displayMerchant) }
+        return when {
+            book.payments.any(exact) -> exact
+            book.share.shops -> { payment -> key.length >= 2 && key in IntentModel.compactQuery(payment.displayMerchant) }
+            else -> null
+        }
     }
 
     private fun kinds(period: SpendPeriod, before: SpendPeriod?): List<Row> = SpendKind.entries.mapNotNull { kind ->
@@ -495,21 +506,19 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val signals = if (book.share.shops) book.signals else emptyList()
         val rows = if (book.share.shops) book.rows else emptyList()
         ideas = ledger.ideas(now, signals, rows, book.demo, payments = book.payments).asShown()
-        val head = JsonObject().put("count", number(ideas.size))
-        val lines = ideas.map { "${it.title} · ${it.reason}" }.toMutableList()
-        if (!book.share.shops) {
-            val found = book.signals.groupBy { it.kind }.toList().sortedBy { it.first }
+        val counted = if (book.share.shops) emptyList() else {
             val pay = ledger.ideas(now, emptyList(), book.rows, book.demo).count { it.page == IdeaPage.BANK_FORM && (it.id.startsWith("event:") || it.id.startsWith("match:")) }
-            head.put("payment_signals", JsonList(found.map { (kind, items) -> JsonObject().put("what", signalNames.getValue(kind)).put("count", number(items.size)) }))
-                .put("salary_like_deposits", number(pay))
-            lines += found.map { (kind, items) -> "${signalNames.getValue(kind)} ${items.size}건" } + listOfNotNull("급여로 추정되는 입금 ${pay}건".takeIf { pay > 0 })
+            book.signals.groupBy { it.kind }.toList().sortedBy { it.first }.map { (kind, items) -> signalNames.getValue(kind) to items.size } + listOfNotNull(("급여로 추정되는 입금" to pay).takeIf { pay > 0 })
         }
-        look(IDEAS, lines, ideas.firstOrNull()?.let { AssistantLink.Suggestion(it.key, it.title) })
-        return answer(head, Rows("suggestions", ideas.map { idea ->
-            val row = JsonObject().put("id", handles.of(HandleKind.IDEA, idea.key)).put("title", read(idea.title)).put("reason", read(idea.reason)).put("next_step", idea.action)
-            idea.days?.let { if (it < 0) row.put("days_ago", number(-it.toInt())) else row.put("days_left", number(it.toInt())) }
-            Row(IDEAS, row)
-        }))
+        look(IDEAS, ideas.map { "${it.title} · ${it.reason}" } + counted.map { (what, count) -> "$what ${count}건" }, ideas.firstOrNull()?.let { AssistantLink.Suggestion(it.key, it.title) })
+        val lists = listOfNotNull(
+            if (book.share.shops) null else Rows("notice_signals", counted.map { (what, count) -> Row(IDEAS, JsonObject().put("what", what).put("count", number(count))) }),
+            Rows("suggestions", ideas.map { idea ->
+                val row = JsonObject().put("id", handles.of(HandleKind.IDEA, idea.key)).put("title", read(idea.title)).put("reason", read(idea.reason)).put("next_step", idea.action)
+                idea.days?.let { if (it < 0) row.put("days_ago", number(-it.toInt())) else row.put("days_left", number(it.toInt())) }
+                Row(IDEAS, row)
+            }))
+        return answer(JsonObject().put("count", number(ideas.size)), *lists.toTypedArray())
     }
 
     // ---- 안내와 계산 ----
@@ -538,15 +547,16 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val removed = input.textsOrNull("remove").orEmpty().map { handle -> find(HandleKind.CHARGE, handle).let { id -> ledger.expenses.first { it.id == id } } }.distinct()
         val saving = input.won("more_saving")
         val spending = input.won("more_spending")
-        val goal = input.textOrNull("goal")?.let { handle -> find(HandleKind.GOAL, handle).let { id -> ledger.goals.first { it.id == id } } }
+        val goal = input.filled("goal")?.let { handle -> find(HandleKind.GOAL, handle).let { id -> ledger.goals.first { it.id == id } } }
         val target = input.won("target")
         val deadline = input.month("deadline")
         if (goal?.kind?.cap == true) wrong("${goal.title}은 모으는 목표가 아니라 상한이에요. 지금 값은 list_goals로 확인하세요.")
         if (goal == null && (target == null) != (deadline == null)) wrong("target과 deadline은 함께 적으세요.")
         if (target == 0L) wrong("target은 1원부터예요.")
         if (deadline != null && deadline < thisMonth) wrong("deadline은 이번 달부터예요.")
+        val aim = goal?.let { runCatching { it.copy(target = target ?: it.target, deadline = deadline ?: it.deadline) }.getOrNull() ?: wrong("목표 금액이나 기한이 목표에 적을 수 있는 범위를 넘어요.") }
         // 비서가 정한 금액이면 가정이라고 적어 둔다. 아래의 계산 결과와 우연히 같을 수 있어 먼저 본다.
-        for (value in listOfNotNull(saving, spending, target)) if (!facts.knows(value, Currency.KRW)) facts.assume(value, Currency.KRW)
+        for (value in listOfNotNull(saving, spending, target)) if (value > 0 && !facts.knows(value, Currency.KRW)) facts.assume(value, Currency.KRW)
         val rest = ledger.expenses - removed.toSet()
         val before = MonthSchedule(ledger.expenses, book.today)
         val after = MonthSchedule(rest, book.today)
@@ -565,10 +575,9 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val withdrawals = ledger.bankPlans.filter { it.kind == BankKind.WITHDRAWAL }
         var needed: Long? = null
         var planned = 0L
-        if (goal != null) {
-            val aim = runCatching { goal.copy(target = target ?: goal.target, deadline = deadline ?: goal.deadline) }.getOrNull() ?: wrong("목표 금액이나 기한이 목표에 적을 수 있는 범위를 넘어요.")
+        if (aim != null) {
             val progress = aim.progress(thisMonth, ledger.bankPlans, rest)
-            head.put("goal", handles.of(HandleKind.GOAL, goal.id)).put("goal_name", curtain.name(goal.title))
+            head.put("goal", handles.of(HandleKind.GOAL, aim.id)).put("goal_name", curtain.name(aim.title))
             target?.let { head.put("target", money(it)) }
             head.put("deadline", month(aim.deadline)).put("remaining", money(progress.remaining)).put("months_left", number(progress.months.toInt()))
             needed = progress.monthly
@@ -593,7 +602,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
 
     private fun calculation(input: JsonObject): ToolText {
         val expression = input.string("expression")
-        return calculate(expression, input.textOrNull("assume")?.ifBlank { null }, facts).also { if (!it.failed) look("계산", listOf(expression.trim()), null) }
+        return calculate(expression, input.filled("assume"), facts).also { if (!it.failed) look("계산", listOf(expression.trim()), null) }
     }
 
     private fun report(input: JsonObject): ToolText {
@@ -603,14 +612,14 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             val title = item.string("title").trim().ifEmpty { wrong("title이 비었어요.") }
             val open = item.string("open")
             if (open !in screens) wrong("open은 ${screens.keys.joinToString()} 가운데 하나예요.")
-            val idea = item.textOrNull("idea")?.ifBlank { null }?.let { handle ->
+            val idea = item.filled("idea")?.let { handle ->
                 find(HandleKind.IDEA, handle).let { key -> ideas.find { it.key == key } } ?: wrong("${handle}은 없는 제안이에요. suggestions를 먼저 부르세요.")
             }
             if (open == FROM_IDEA && idea == null) wrong("open이 suggestion이면 idea에 제안의 번호를 적으세요.")
             TodayItem(curtain.reveal(title), curtain.reveal(item.string("reason").trim()),
                 if (open == FROM_IDEA && idea != null) AssistantLink.Suggestion(idea.key, idea.title) else screens[open], idea?.key)
         }
-        return ToolText("적었어요. 이제 한 문장으로 마무리하세요.")
+        return ToolText("적었어요.")
     }
 
     // ---- 결과 만들기 ----
@@ -699,14 +708,15 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
     private fun find(kind: HandleKind, handle: String): String =
         handles.find(kind, handle) ?: wrong("${handle.take(12)}은 없는 번호예요. 목록을 조회해 번호를 확인하세요.")
 
-    private fun JsonObject.month(name: String): YearMonth? = textOrNull(name)?.ifBlank { null }?.let {
+    private fun JsonObject.filled(name: String): String? = textOrNull(name)?.ifBlank { null }
+    private fun JsonObject.month(name: String): YearMonth? = filled(name)?.let {
         runCatching { YearMonth.parse(it.trim()) }.getOrNull() ?: wrong("${name}은 $MONTH 하나로 적으세요.")
     }
     private fun JsonObject.day(name: String): LocalDate = runCatching {
         val (year, month, day) = string(name).trim().split('-').map { it.toInt() }
         LocalDate.of(year, month, day)
     }.getOrNull() ?: wrong("${name}은 $DATE 하나로 적으세요.")
-    private fun JsonObject.won(name: String): Long? = textOrNull(name)?.ifBlank { null }?.let {
+    private fun JsonObject.won(name: String): Long? = filled(name)?.let {
         Currency.KRW.parse(it.trim().removeSuffix("원").trim()) ?: wrong("${name}은 \"300,000\"처럼 원 단위 숫자로 적으세요.")
     }
 

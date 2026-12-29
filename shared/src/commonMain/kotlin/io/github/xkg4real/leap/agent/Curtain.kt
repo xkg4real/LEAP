@@ -15,7 +15,8 @@ private val everyday = words("구독 구독료 정기결제 정기지출 고정�
     "목표 계획 제안 일정 달력 할일 만기 해지 취소 환불 알림 금액 합계 요금 얼마 언제 오늘 내일 어제 이번 이번달 지난달 다음달 매달 매월 하나 전부 전체 모두 가게 상점 기록 내역 추가 삭제 수정 확인")
 
 /** 짧은 이름 뒤에 붙어도 이름으로 보는 말. "공차에서"는 공차이고 "공차례"는 아니다. */
-private val particles = words("은 는 이 가 을 를 의 도 만 에 로 와 과 랑 요 에서 에서는 에서도 에서만 에선 에는 에도 에만 에다 에다가 으로 이랑 하고 까지 부터 보다 에게 한테 야 이야 인데")
+private val particles = words("은 는 이 가 을 를 의 도 만 에 로 와 과 랑 요 에서 에서는 에서도 에서만 에선 에는 에도 에만 에다 에다가 으로 이랑 하고 까지 부터 보다 에게 한테 야 이야 인데 " +
+    "엔 나 이나 라도 이라도 라고 이라고 라는 이라는 말고 처럼 예요 이에요 였어 이었어")
 
 private val numbered = Regex("\\[가게 ?([0-9]{1,6})\\]")
 
@@ -41,12 +42,17 @@ internal class Curtain(book: AgentBook) {
             book.ledger.expenses.flatMap { it.aliases + it.merchant }).distinctBy(::key).filter { it.isNotBlank() && key(it) !in recorded }
         shops = if (book.share.shops) emptyList() else read
         val hidden = shops.withIndex().filter { key(it.value) !in everyday }
-        // "별빛정신과의원"을 "별빛정신과"로 줄여 불러도 알아본다.
+        // "별빛정신과의원"을 "별빛정신과"로 줄여 불러도 알아본다. "GOOGLE CLOUD"의 앞부분은 해지 안내의 "Google Play"와 겹쳐서 뺀다.
         val shortened = hidden.flatMap { (at, shop) -> key(shop).let { key -> (4 until key.length).map { Name(key.take(it), "[가게${at + 1}]", whole = true) } } }
-        // "쿠팡"에서 쓴 돈이 있어도 "쿠팡 와우"는 누구나 아는 구독의 이름이다.
-        val services = subscriptionServices.flatMap { it.aliases }.map { found(it, null) }
+            .filter { it.key[0].isLetter() && it.key !in everyday && it.key != "google" && it.key != "apple" }
+        // "쿠팡"에서 쓴 돈이 있어도 "쿠팡 와우"는 누구나 아는 구독의 이름이다. 가린 구독은 "Netflix"처럼 다른 표기도 같은 번호로 바꾼다.
+        val services = subscriptionServices.flatMap { service ->
+            val names = service.aliases + service.name
+            val at = hidden.find { shop -> names.any { key(it) == key(shop.value) } }?.index
+            names.map { found(it, at?.let { "[가게${at + 1}]" }) }
+        }
         names = (own.map { found(it, name(it).takeIf { shown -> shown != it }) } + hidden.map { (at, shop) -> found(shop, "[가게${at + 1}]") } +
-            read.filter { name(it) != it }.map { found(it, name(it)) } + services + shortened.filter { it.key[0].isLetter() && it.key !in everyday })
+            read.filter { name(it) != it }.map { found(it, name(it)) } + services + shortened)
             .distinctBy { it.key }.sortedByDescending { it.key.length }.groupBy { it.key.first() }
     }
 
@@ -123,7 +129,8 @@ internal class Curtain(book: AgentBook) {
         if (before.continues(this[start]) || after.continues(this[at - 1])) return null
         if (!name.whole) return at
         if (name.key.none { it.isLetter() } && (before.joins() || after.joins() && getOrNull(at + 1)?.isDigit() == true)) return null
-        if (before?.isLetterOrDigit() == true && !before.latin && !this[start].latin) return null
+        // "17,000원"의 "원"과 "[가게1]"의 "1"은 앞 글자에 이어진 말이다. "근처CU"는 아니다.
+        if (before?.isLetterOrDigit() == true && (before.isDigit() || this[start].isDigit() || !before.latin && !this[start].latin)) return null
         val rest = substring(at).takeWhile { it.isLetterOrDigit() }
         return at.takeIf { rest.isEmpty() || rest in particles || this[at - 1].latin && !this[at - 1].isDigit() || rest[0].latin }
     }
@@ -141,13 +148,19 @@ private fun Char?.joins() = this != null && this in ",.-:/"
  */
 private fun String.holdsLongNumber(): Boolean {
     var digits = 0
+    var gap = false
     var broken = false
     for (char in "$this\n") when {
-        char.isDigit() -> digits++
-        char == ' ' || char in "-‐‑–—−" -> broken = digits > 0
+        char.isDigit() -> {
+            digits++
+            broken = broken || gap
+            gap = false
+        }
+        char == ' ' || char in "-‐‑–—−" -> gap = digits > 0
         else -> {
             if (digits >= 9 && (broken || char != '원')) return true
             digits = 0
+            gap = false
             broken = false
         }
     }

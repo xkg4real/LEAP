@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.followup.Stage
-import kotlinx.coroutines.flow.first
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -451,40 +450,21 @@ private val ACTION_SIDE = 12.dp
 
 /** 원화 합계 바로 아래에 둔다. 환율을 조회하지 않으므로 더하지 않았다는 사실을 함께 알린다. */
 @Composable
-internal fun ForeignTotal(foreign: Map<Currency, Long>, explain: Boolean = true) {
+internal fun ForeignTotal(foreign: Map<Currency, Long>, of: Any, explain: Boolean = true) {
     if (foreign.isEmpty()) return
     Gap(4)
-    Text("+ ${foreign.text()}", color = ink, style = type.titleLarge)
+    Rolling("+ ${foreign.text()}", of, type.titleLarge)
     if (explain) Note("외화는 환산하지 않고 따로 합산해요.")
 }
 
-/** 자릿수는 오른쪽에서부터 고정한다. 값이 달라진 숫자만 짧게 굴린다. */
+/**
+ * 크게 보여 주는 금액. 마지막으로 본 금액에서 새 금액으로 구른다.
+ * [of]는 무엇의 금액인지다. 합계는 [book]을 넘겨, 예시로 바꾸거나 날이 바뀌었을 때 상관없는 금액에서 구르지 않게 한다.
+ */
 @Composable
-internal fun HeroAmount(amount: Long, initial: Long = amount, currency: Currency = Currency.KRW) {
-    var displayed by remember { mutableLongStateOf(initial) }
-    val page = LocalMotion.current?.visibility?.transition
-    LaunchedEffect(amount) {
-        if (displayed != amount && page != null) {
-            snapshotFlow { page.currentState }.first { it != EnterExitState.PreEnter }
-        }
-        displayed = amount
-    }
-    val label = currency.format(displayed)
-    if (compact) {
-        Text(label, style = type.headlineMedium, color = ink)
-        return
-    }
-    Row(Modifier.clearAndSetSemantics { contentDescription = label; liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically) {
-        label.forEachIndexed { position, digit ->
-            key(label.length - position) {
-                AnimatedContent(digit, transitionSpec = {
-                    slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(160)) togetherWith
-                        slideOutVertically(tween(200)) { -it / 2 } + fadeOut(tween(140))
-                }, label = "Amount") {
-                    Text(it.toString(), color = ink, style = type.headlineLarge)
-                }
-            }
-        }
-    }
+internal fun HeroAmount(amount: Long, of: Any, initial: Long = amount, currency: Currency = Currency.KRW) {
+    val small = compact
+    // 구르는 숫자는 서로 닿지 않게 제목처럼 자간을 좁히지 않는다.
+    val style = if (small) type.headlineMedium else type.headlineLarge.copy(letterSpacing = 0.sp)
+    Rolling(currency.format(amount), of, style, currency.format(initial), named = !small)
 }

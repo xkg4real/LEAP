@@ -1,12 +1,6 @@
 package io.github.xkg4real.leap.concept
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,6 +8,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,8 +16,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -30,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.xkg4real.leap.assistant.ui.still
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.date.fullDate
@@ -57,11 +56,11 @@ internal fun MonthGrid(selected: Long?, today: Long, tag: String, asking: Asking
             Turn(if (years) "이전 해" else "이전 달", back = true, month.year > 1970) { month = month.minusMonths(step) }
             Turn(if (years) "다음 해" else "다음 달", back = false, month.year < 2100) { month = month.plusMonths(step) }
         }
+        val still = LocalContext.current.still
         if (years) Months(month, asking) { month = it; years = false }
         else AnimatedContent(month, contentKey = { it.toString() }, transitionSpec = {
-            val side = if (targetState > initialState) 1 else -1
-            (slideInHorizontally(tween(220)) { side * it / 8 } + fadeIn(tween(180)) togetherWith fadeOut(tween(90)))
-        }, label = "Month") { shown -> Days(shown, selected, today, asking, onPick) }
+            turning(targetState.compareTo(initialState), still)
+        }, label = "Month") { shown -> Box(touch) { Days(shown, selected, today, asking, onPick) } }
     }
 }
 
@@ -117,9 +116,12 @@ internal fun DayCell(label: String, spoken: String, selected: Boolean, today: Bo
     val circle = with(LocalDensity.current) { maxOf(40.dp, 16.sp.toDp() * 1.7f) }
     Box(modifier.clip(CircleShape).selectable(selected, enabled, Role.Button, onClick = onClick)
         .semantics { contentDescription = if (today) "$spoken, 오늘" else spoken }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(circle).then(if (selected) Modifier.background(blue, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
-            Text(label, Modifier.clearAndSetSemantics {}, maxLines = 1, softWrap = false,
-                color = if (selected) MaterialTheme.colorScheme.onPrimary else if (today) blue else ink,
+        val pick = rememberPick(selected)
+        val fill = blue
+        val (plain, lit) = (if (today) blue else ink) to MaterialTheme.colorScheme.onPrimary
+        Box(Modifier.size(circle).drawBehind { with(pick) { mark { drawCircle(fill, alpha = it) } } }, contentAlignment = Alignment.Center) {
+            // 원이 짙어진 만큼만 글자색을 바꾼다. 먼저 바뀌면 흰 바탕의 흰 글자가 된다.
+            BasicText(label, Modifier.clearAndSetSemantics {}, maxLines = 1, softWrap = false, color = { lerp(plain, lit, pick.shown) },
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(if (selected || today) 700 else 500)))
         }
     }

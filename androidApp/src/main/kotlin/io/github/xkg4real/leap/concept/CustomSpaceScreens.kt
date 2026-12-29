@@ -34,7 +34,7 @@ internal fun CustomSpaces(c: Concept) {
             Gap(4)
             for (goal in other) {
                 LineItem(goal.title, goal.kind.label, icon = goal.kind.icon) { c.open(Page.GOALS, goal.id) }
-                GoalBar(goal, state.goalProgress(goal))
+                GoalBar(goal, state)
                 Gap(8)
             }
         }
@@ -79,7 +79,7 @@ private fun SavedCalculation(c: Concept, space: CustomSpace, snapshot: PlanSnaps
     LineItem("${snapshot.dateLabel} · 전체 재정", status, if (expanded) "접기" else "보기", "history", true) {
         expanded = !expanded
     }
-    if (expanded) {
+    Unfold(expanded) {
         SnapshotValues(snapshot)
         TextAction("저장한 계산 삭제", danger = true, flush = true) { deleting = true }
         if (deleting) AlertDialog(onDismissRequest = { deleting = false }, containerColor = paper, title = { Section("저장한 계산을 삭제할까요?") },
@@ -116,7 +116,7 @@ internal fun CustomSpaceDetail(c: Concept) {
         val watched = tasks.any { it.goalId == goal.id }
         Panel(top = 8, bottom = if (watched) 20 else 8) {
             LineItem(goal.title, goal.kind.label, icon = goal.kind.icon) { c.open(Page.GOALS, goal.id) }
-            GoalBar(goal, s.goalProgress(goal))
+            GoalBar(goal, s)
             if (!watched) {
                 Gap(4)
                 TextAction("점검 예약", accessibilityLabel = "${goal.title} 점검 예약", flush = true) {

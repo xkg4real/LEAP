@@ -66,8 +66,8 @@ private fun FixedCosts(c: Concept) {
                 Note(if (others.isEmpty()) "통신비, 전기요금, 보험료를 등록하면 매월 결제 일정을 볼 수 있어요."
                     else "이번 달에 나가는 고정비가 없어요.")
             } else {
-                HeroAmount(c.state.bills)
-                ForeignTotal(bills.foreign())
+                HeroAmount(c.state.bills, c.state.book)
+                ForeignTotal(bills.foreign(), c.state.book)
                 Gap(12)
                 Note("직접 등록한 일정이에요. 실제 납부 여부는 명세서에서 확인하세요.")
                 Gap(8)
@@ -102,7 +102,7 @@ private fun FixedCosts(c: Concept) {
             Secondary("체험 시나리오 보기") { c.open(Page.SCENARIOS) }
         } else {
             val previous = bills.sumOf { it.previous }
-            HeroAmount(c.state.bills)
+            HeroAmount(c.state.bills, c.state.book)
             Gap(6)
             Note(monthChange(c.state.bills, previous), color = changeColor(c.state.bills - previous))
             Gap(18)
@@ -149,7 +149,7 @@ private fun BillDetails(c: Concept) {
         Title(item.title)
     }
     Gap(12)
-    HeroAmount(item.amount)
+    HeroAmount(item.amount, item.id)
     Gap(6)
     Note(monthChange(item.amount, item.previous), color = changeColor(item.amount - item.previous))
     item.autoDebit?.let { bank ->

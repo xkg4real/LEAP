@@ -180,7 +180,7 @@ internal fun ReceiptDetail(c: Concept) {
     Gap(14)
     Title(payment.displayMerchant, Modifier.joinName())
     Gap(6)
-    HeroAmount(payment.amount, currency = payment.currency)
+    HeroAmount(payment.amount, payment.id, currency = payment.currency)
     if (payment.cancelled) {
         Gap(4)
         Note(if (payment.partial) "결제한 금액 가운데 일부를 돌려받았어요." else "취소된 결제예요.", color = blue)

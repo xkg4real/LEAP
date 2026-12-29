@@ -87,18 +87,18 @@ internal fun Connect(connection: OwnKeyConnection, models: List<VendorModel>, li
         run { if (connection.setKeeps(on)) null else if (on) NOT_KEPT else "보관한 키를 지우지 못했어요. 다시 꺼 주세요." }
     }
     val model = connection.model
+    val asking = connection.asking
     // 다른 입력 화면과 왼쪽 끝을 맞춘다. 연결한 뒤의 화면은 카드 화면이라 여백이 좁다.
-    if (model == null) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { KeyForm(connection, models, busy = job != null, problem, keep, links, ::run) } else {
+    if (model == null) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { KeyForm(connection, models, busy = job != null, problem, keep, links, ::run) }
+    else if (asking != null) AiConsentScreen(connection, model, asking, busy = job != null, problem, links.showing, ::run) else {
         // 키를 넣던 자리는 화면 아래쪽이다. 연결됐다는 말이 바로 보이게 위로 올린다.
         val top = remember { BringIntoViewRequester() }
         LaunchedEffect(Unit) { top.bringIntoView() }
         Spacer(Modifier.fillMaxWidth().height(8.dp).bringIntoViewRequester(top))
-        Connected(connection, model, busy = job != null, problem, keep, links) {
-            run { if (connection.disconnect()) null else "연결은 끊었지만 보관한 키를 지우지 못했어요. 아래에서 다시 지워 주세요." }
-        }
+        Connected(connection, model, busy = job != null, problem, keep, links, ::run)
         if (!connection.keeps) StuckKey(connection, busy = job != null, ::run)
         Gap(12)
-        Promise(model.company)
+        connection.agreed?.let { AgentPromise(model.company, it) } ?: Promise(model.company)
     }
     Gap(24)
 }
@@ -115,13 +115,28 @@ private fun Promise(company: String) = Panel(bottom = 20) {
         Note("밖으로 나가는 말")
         Text(EXAMPLE_MASKED, color = blue, style = MaterialTheme.typography.titleMedium)
     }
-    Fact("check", mint, "보내기를 누른 문장 하나만 나가요", "금액과 날짜, 직접 지은 이름은 번호로 바꿔요. 넷플릭스 같은 서비스 이름은 그대로 나가요.")
-    Fact("shield", mint, "결제 알림과 저장한 기록은 보내지 않아요", "앞의 대화도 보내지 않아요. 계산은 휴대폰이 해요.")
-    Fact("external", blue, "${company}에 바로 보내요", "미국 회사예요. LEAP 서버는 거치지 않아요.")
+    Fact("check", mint, "보내기를 누른 문장 하나만 나가요" to "금액과 날짜, 직접 지은 이름은 번호로 바꿔요. 넷플릭스 같은 서비스 이름은 그대로 나가요.")
+    Fact("shield", mint, "결제 알림과 저장한 기록은 보내지 않아요" to "앞의 대화도 보내지 않아요. 계산은 휴대폰이 해요.")
+    Straight(company)
+}
+
+/** 비서가 켜져 있을 때 나가는 것. */
+@Composable
+private fun AgentPromise(company: String, given: AiConsent) = Panel(bottom = 20) {
+    Section("비서는 이런 것을 보내요")
+    Fact("check", mint, "질문과 비서가 찾아본 기록이 나가요" to "기록의 이름과 금액, 날짜를 보내요. 비서와 나눈 앞의 말도 함께 보내요. 기록 전체를 한꺼번에 보내지는 않아요.")
+    if (given.shops) Fact("check", mint, "결제한 곳의 이름도 나가요" to "알림에서 읽은 결제와 입출금을 한 건씩, 금액과 날짜까지 보내요.")
+    else Fact("shield", mint, "결제한 곳의 이름은 보내지 않아요" to "알림에서 읽은 결제는 종류, 업종, 달마다 더한 금액만 보내요.")
+    Fact("shield", mint, "알림 원문은 보내지 않아요" to "계좌번호, 카드번호, 비밀번호와 인증번호도 보내지 않아요.")
+    Straight(company)
 }
 
 @Composable
-private fun Fact(icon: String, tone: Color, title: String, text: String) {
+private fun Straight(company: String) = Fact("external", blue, "${company}에 바로 보내요" to "미국 회사예요. LEAP 서버는 거치지 않아요.")
+
+@Composable
+internal fun Fact(icon: String, tone: Color, said: Pair<String, String>) {
+    val (title, text) = said
     Gap(16)
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Symbol(icon, 22, tone)
@@ -129,13 +144,13 @@ private fun Fact(icon: String, tone: Color, title: String, text: String) {
         Column(Modifier.weight(1f)) {
             Text(title, color = ink, style = MaterialTheme.typography.titleSmall)
             Gap(2)
-            Note(text)
+            Hint(text)
         }
     }
 }
 
 @Composable
-private fun Alert(text: String) = Note(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, danger)
+internal fun Alert(text: String) = Note(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, danger)
 
 @Composable
 private fun KeyForm(
@@ -160,7 +175,7 @@ private fun KeyForm(
             Gap(16)
         }
         Heading(when (step) {
-            KeyStep.ABOUT -> "보내기를 누른 말만 실제 AI에게 맡겨요"
+            KeyStep.ABOUT -> if (connection.agreed == null) "보내기를 누른 말만 실제 AI에게 맡겨요" else "키를 다시 넣으면 비서가 켜져요"
             KeyStep.PICK -> "어떤 AI를 쓸까요?"
             KeyStep.KEY -> "${model!!.company} API 키를 넣어 주세요"
         }, MaterialTheme.typography.headlineMedium, heading, Modifier.popIn(lively))
@@ -177,10 +192,15 @@ private fun KeyForm(
 
 @Composable
 private fun About(connection: OwnKeyConnection, models: List<VendorModel>, busy: Boolean, links: KeyLinks, run: (suspend () -> String?) -> Unit) {
+    val given = connection.agreed
     Gap(10)
-    Hint("LEAP은 휴대폰 안에서 답해요. 못 알아들었거나 잘못 읽은 말을, 보내기를 누를 때만 본인 API 키로 맡겨요.")
+    Hint(if (given == null) "LEAP은 휴대폰 안에서 답해요. 못 알아들었거나 잘못 읽은 말을, 보내기를 누를 때만 본인 API 키로 맡겨요."
+        else "전에 한 비서 동의가 남아 있어요. ${given.company} 키를 넣으면 다시 묻지 않고 켜요. 다른 회사를 고르면 새로 물어요.")
     Gap(18)
-    Promise(models.joinToString("나 ") { it.company } + " 중 고른 곳")
+    if (given == null) Promise(models.joinToString("나 ") { it.company } + " 중 고른 곳") else {
+        AgentPromise(given.company, given)
+        Withdraw(connection, busy, run)
+    }
     StuckKey(connection, busy, run)
     if (connection.requests > 0) {
         Gap(12)
@@ -253,7 +273,8 @@ private fun Key(
         StuckKey(connection, busy, run)
     }
     Gap(12)
-    Hint("연결할 때 앱이 정한 문장 하나를 보내 확인해요. $0.001보다 적게 들어요.")
+    Hint("연결할 때 앱이 정한 문장 하나를 보내 확인해요. $0.001보다 적게 들어요." +
+        if (connection.agreed?.company == model.company) " 연결하면 전에 동의한 비서도 다시 켜져요." else "")
     FixedAction {
         Box(EDGE) { Primary(if (busy) "키를 확인하고 있어요" else "연결하기", enabled = !busy && connection.draft.isNotBlank()) { connect() } }
     }
@@ -284,7 +305,8 @@ private fun KeyField(value: String, model: VendorModel, enabled: Boolean, mistak
 
 @Composable
 private fun KeepRow(connection: OwnKeyConnection, enabled: Boolean, keep: (Boolean) -> Unit) =
-    ToggleRow("이 휴대폰에 키 보관", if (connection.keeps) "암호화해 두고, 앱을 다시 켜도 연결돼요. 백업에는 담지 않아요." else "꺼 두면 앱을 떠난 지 10분 뒤에 키를 지워요.",
+    ToggleRow("이 휴대폰에 키 보관", if (!connection.keeps) "꺼 두면 앱을 떠난 지 10분 뒤에 키를 지워요."
+        else "암호화해 두고, 앱을 다시 켜도 연결돼요. 백업에는 담지 않아요." + if (connection.agreed?.daily == true) " 끄면 매일 먼저 살펴보기도 꺼져요." else "",
         connection.keeps) { if (enabled) keep(it) }
 
 /** 열 수 없는 키는 없는 것으로 보고, 지울 길만 남긴다. */
@@ -300,14 +322,17 @@ private fun StuckKey(connection: OwnKeyConnection, busy: Boolean, run: (suspend 
 
 @Composable
 private fun Usage(connection: OwnKeyConnection, links: KeyLinks) {
-    LineItem("지금까지 쓴 요금", "앱을 켠 뒤 ${connection.requests}번 · 정가로 계산한 값", value = "약 ${dollars(connection.cost)}")
+    val unknown = if (connection.unpriced > 0) " · ${connection.unpriced}번은 요금을 알 수 없음" else ""
+    LineItem("지금까지 쓴 요금", "앱을 켠 뒤 ${connection.requests}번 · 정가로 계산한 값$unknown", value = "약 ${dollars(connection.cost)}")
     LineItem(SENT_TITLE, "언제, 어디로 보냈는지 확인") { links.sent() }
 }
 
 @Composable
 private fun Connected(
-    connection: OwnKeyConnection, model: VendorModel, busy: Boolean, problem: String?, keep: (Boolean) -> Unit, links: KeyLinks, disconnect: () -> Unit,
+    connection: OwnKeyConnection, model: VendorModel, busy: Boolean, problem: String?, keep: (Boolean) -> Unit, links: KeyLinks,
+    run: (suspend () -> String?) -> Unit,
 ) {
+    val given = connection.agreed
     Panel(bottom = 8) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Symbol("done", 24, mint)
@@ -315,7 +340,8 @@ private fun Connected(
             Section("${model.name} 연결됨", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         Gap(8)
-        Note("LEAP이 못 알아들은 말에는 보낼 문장과 ‘이 문장 보내기’가 함께 나와요. 잘못 읽었으면 답 아래의 ‘외부 AI로 읽기’를 눌러 주세요. 보내기를 누르지 않으면 나가지 않아요.")
+        Note(if (given == null) "LEAP이 못 알아들은 말에는 보낼 문장과 ‘이 문장 보내기’가 함께 나와요. 잘못 읽었으면 답 아래의 ‘외부 AI로 읽기’를 눌러 주세요. 보내기를 누르지 않으면 나가지 않아요."
+            else "LEAP AI에서 물으면 비서가 기록을 찾아보고 답해요. 물을 때마다 찾아본 기록을 ${model.company}에 보내요.")
         connection.check?.let { check ->
             Gap(8)
             Note("시험 삼아 보낸 “$CHECK_QUESTION”를 " + (check.value?.let(::routedQuestion)?.let { "“$it”로 ${seconds(check.millis)} 만에 알아들었어요." } ?: "알아듣지 못했어요."))
@@ -326,8 +352,12 @@ private fun Connected(
         Rule()
         KeepRow(connection, enabled = !busy, keep)
         problem?.let { Alert(it) }
-        TextAction("연결 끊기", danger = true, flush = true) { if (!busy) disconnect() }
+        TextAction("연결 끊기", danger = true, flush = true) {
+            if (!busy) run { if (connection.disconnect()) null else "연결은 끊었지만 보관한 키를 지우지 못했어요. 아래에서 다시 지워 주세요." }
+        }
     }
+    Gap(12)
+    SecretaryPanel(connection, model, busy, run)
     Gap(12)
     Panel {
         LineItem("예시 내역으로 연습하기", "내 기록 대신 가상 내역으로 대화해요") { links.example() }

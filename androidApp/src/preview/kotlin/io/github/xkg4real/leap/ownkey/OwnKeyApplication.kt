@@ -7,6 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import io.github.xkg4real.leap.agent.AgentBrain
 import io.github.xkg4real.leap.outside.KeyLinks
 import io.github.xkg4real.leap.outside.LoggedRouter
 import io.github.xkg4real.leap.outside.OwnKeyAi
@@ -19,8 +22,13 @@ internal class OwnKeyApplication : Application(), OwnKeyAi {
     private val spec by lazy { RequestSpec(assets.open("requests.json").bufferedReader().use { it.readText() }) }
     private val real by lazy { VendorClient(spec) }
     /** Tests replace the network and nothing else. It is looked up for every request, so none can slip past. */
-    var fake: VendorClient? = null
-    val connection by lazy { OwnKeyConnection({ spec.models }, { fake ?: real }, KeptKey(this), SystemClock::elapsedRealtime) { LoggedRouter(it, sent) } }
+    var fake: Https? = null
+    val connection by lazy {
+        OwnKeyConnection({ spec.models }, { fake?.let { VendorClient(spec, https = it) } ?: real }, { fake?.let(::AgentPost) ?: AgentPost() },
+            KeptKey(this), KeptConsent(this), SystemClock::elapsedRealtime) { LoggedRouter(it, sent) }
+    }
+    /** 비서가 생각하는 곳. 연결과 동의가 모두 있는 동안에만 있고, 화면이 읽으면 바뀔 때 다시 그린다. */
+    val brain: AgentBrain? by derivedStateOf { connection.line?.let { AgentClient(it, sent) } }
     val exam by lazy { Exam(connection, spec.questions, spec.sentences) }
     override val sent by lazy { SentLog(this) }
     override val router get() = connection.router
@@ -32,13 +40,17 @@ internal class OwnKeyApplication : Application(), OwnKeyAi {
         // 결제 알림을 읽는 동안에는 화면이 없어도 앱이 살아 있다. 돌아올 때까지 기다리지 않고 시간이 되면 키를 잊는다.
         val expire = Runnable { connection.expire() }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            // 새 화면이 앞의 화면보다 먼저 시작할 수 있다. 마지막 화면이 가려졌을 때만 떠난 것이다.
+            private var shown = 0
             // 알림을 받느라 앱이 켜졌을 때는 보관한 키를 꺼내지 않는다.
             override fun onActivityCreated(activity: Activity, state: Bundle?) { scope.launch { connection.restore() } }
             override fun onActivityStarted(activity: Activity) {
+                shown++
                 main.removeCallbacks(expire)
                 connection.onReturn()
             }
             override fun onActivityStopped(activity: Activity) {
+                if (--shown > 0) return
                 connection.onLeave()
                 main.postDelayed(expire, OwnKeyConnection.KEEP_MILLIS)
             }

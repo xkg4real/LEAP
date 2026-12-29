@@ -5,12 +5,17 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.xkg4real.leap.agent.Share
 import io.github.xkg4real.leap.assistant.QuestionRouter
 import io.github.xkg4real.leap.assistant.Reach
 import io.github.xkg4real.leap.assistant.RecordCode
 import io.github.xkg4real.leap.assistant.RouteResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
 /** 연결하기 전의 세 걸음. 무엇이 나가는지 먼저 알리고, 쓸 AI를 고른 다음 키를 받는다. */
@@ -19,13 +24,24 @@ internal enum class KeyStep { ABOUT, PICK, KEY }
 /** The first request after a key is entered. It proves the key, the credit and the model at once. */
 internal const val CHECK_QUESTION = "넷플에 저번에 얼마나 뜯긴 거려나"
 
+/** 비서가 보내는 길. 키를 내주지 않는다. 길을 연 뒤로 연결이나 동의가 달라졌으면 보내지 않고 취소한다. */
+internal interface AgentLine {
+    val vendor: VendorModel
+    val agent: AgentModel
+    /** "Anthropic · Claude Haiku 5.5". */
+    val provider: String get() = "${vendor.company} · ${agent.name}"
+    val share: Share
+    fun check()
+    suspend fun send(body: ByteArray, millis: Long): AgentReply
+}
+
 /**
  * The user's key and what it has cost since the app started. The key lives in memory only and is forgotten after ten minutes away,
  * unless the user asked to keep it on this phone.
  */
 internal class OwnKeyConnection(
-    private val models: () -> List<VendorModel>, private val client: () -> VendorClient, private val kept: KeptKey,
-    private val clock: () -> Long,
+    private val models: () -> List<VendorModel>, private val client: () -> VendorClient, private val post: () -> AgentPost,
+    private val kept: KeptKey, private val consent: KeptConsent, private val clock: () -> Long,
     private val log: (QuestionRouter) -> QuestionRouter = { it },
 ) {
     private inner class Access(val model: VendorModel, val key: String) {
@@ -49,6 +65,9 @@ internal class OwnKeyConnection(
         private set
     var requests by mutableIntStateOf(0)
         private set
+    /** 답이 늦거나 끊겨서 요금을 알 수 없는 요청의 수. */
+    var unpriced by mutableIntStateOf(0)
+        private set
     /** USD since the app started. */
     var cost by mutableDoubleStateOf(0.0)
         private set
@@ -61,6 +80,51 @@ internal class OwnKeyConnection(
     var choice by mutableStateOf<VendorModel?>(null)
     var check by mutableStateOf<VendorAnswer<RouteResult.Found>?>(null)
         private set
+    /** 비서에 한 동의. 연결이 끊겨 있으면 다음에 같은 회사를 연결할 때까지 기다린다. */
+    var agreed by mutableStateOf<AiConsent?>(null)
+        private set
+    /** 동의를 묻는 중이면 지금까지 고른 것. */
+    var asking by mutableStateOf<AiConsent?>(null)
+    /** 연결과 동의가 모두 있을 때만 있고, 하나라도 달라지면 새 길로 바뀐다. */
+    var line by mutableStateOf<AgentLine?>(null)
+        private set
+    /** 길의 번호. 비서는 다른 스레드에서 보내므로 [running]을 잠그고 본다. */
+    private var pass = 0
+    private val running = mutableSetOf<Job>()
+
+    private inner class Line(override val vendor: VendorModel, private val key: String, consent: AiConsent, private val mine: Int) : AgentLine {
+        override val agent = vendor.agents[if (consent.careful) 1 else 0]
+        override val share = Share(shops = consent.shops)
+
+        override fun check() = synchronized(running) { if (mine != pass) throw CancellationException("연결이나 동의가 바뀌었어요") }
+
+        override suspend fun send(body: ByteArray, millis: Long): AgentReply {
+            val job = currentCoroutineContext().job
+            synchronized(running) {
+                check()
+                running += job
+            }
+            return try {
+                counted(AgentReply::cost) { post().send(vendor, agent, key, body, millis) }
+            } finally {
+                synchronized(running) { running -= job }
+            }
+        }
+    }
+
+    /** 열어 둔 길을 닫고 돌던 요청을 끊는다. 이미 보낸 것은 되돌릴 수 없다. */
+    private fun revoke() {
+        line = null
+        synchronized(running) {
+            pass++
+            running.toList()
+        }.forEach { it.cancel() }
+    }
+
+    private fun renew() {
+        val now = access ?: return
+        line = agreed?.let { Line(now.model, now.key, it, synchronized(running) { pass }) }
+    }
 
     /** A key that was kept is ready again without any request. */
     suspend fun restore() {
@@ -72,23 +136,63 @@ internal class OwnKeyConnection(
             access = Access(model, key)
             keeps = true
         }
+        // 못 읽은 동의는 없는 동의다.
+        agreed = onDisk { consent.read() }.getOrNull()?.takeIf { it.company == (model?.company ?: it.company) }
+        renew()
         ready = true
     }
 
     /** Use the key only after the vendor has accepted it. */
     suspend fun connect(model: VendorModel, key: String): VendorAnswer<RouteResult.Found> {
+        revoke()
         access = null
         expired = false
-        return counted { client().ask(model, key, CHECK_QUESTION) }.also {
+        val answer = counted({ it.cost }) { client().ask(model, key, CHECK_QUESTION) }
+        withContext(NonCancellable) {
             access = Access(model, key)
-            check = it
+            check = answer
             draft = ""
             if (keeps) keeps = keep(model, key)
+            if (agreed?.company != model.company) withdraw()
+            if (agreed == null) asking = AiConsent(model.company)
+            renew()
+            dropDaily()
         }
+        return answer
+    }
+
+    /**
+     * 동의와 거기서 고른 것을 적는다. 바꾸는 동안에는 보내지 않는다.
+     * 적지 못하면 동의가 없는 것이고, 키를 보관하지 못하면 매일 먼저 살펴보기만 켜지 않는다.
+     */
+    suspend fun agree(next: AiConsent): Boolean = withContext(NonCancellable) {
+        revoke()
+        val now = access
+        if (next.daily && !keeps && now != null) keeps = keep(now.model, now.key)
+        val given = next.copy(daily = next.daily && keeps)
+        val saved = onDisk { consent.write(given) }.isSuccess
+        if (saved) {
+            agreed = given
+            asking = null
+            renew()
+        } else withdraw()
+        saved
+    }
+
+    /** 파일을 지우지 못해도 잠근 열쇠는 사라지므로 동의가 되살아나지 않는다. */
+    suspend fun withdraw() {
+        revoke()
+        agreed = null
+        onDisk { consent.clear() }
+    }
+
+    /** 키를 보관하지 않으면 다음 날 살펴볼 수 없다. */
+    private suspend fun dropDaily() {
+        agreed?.takeIf { it.daily && !keeps }?.let { agree(it.copy(daily = false)) }
     }
 
     /** False when the phone could not do what the switch says. */
-    suspend fun setKeeps(on: Boolean): Boolean {
+    suspend fun setKeeps(on: Boolean): Boolean = withContext(NonCancellable) {
         val now = access
         val done = when {
             now == null -> true
@@ -96,23 +200,26 @@ internal class OwnKeyConnection(
             else -> wipe()
         }
         if (done) keeps = on
-        return done
+        dropDaily()
+        done
     }
 
-    /** The key in memory goes first, so nothing can be sent even when the file cannot be wiped. */
-    suspend fun disconnect(): Boolean {
+    /** The key in memory goes first, so nothing can be sent even when the file cannot be wiped. 누르자마자 화면을 떠나도 끝까지 지운다. */
+    suspend fun disconnect(): Boolean = withContext(NonCancellable) {
         forget()
         step = KeyStep.ABOUT
         choice = null
         keeps = false
-        return wipe()
+        withdraw()
+        wipe()
     }
 
     /** For erasing the whole app, which ends the process right after. Throws when the file stays. */
     fun erase() {
         forget()
         keeps = false
-        kept.clear()
+        agreed = null
+        try { consent.clear() } finally { kept.clear() }
     }
 
     /** [stuck] stays true until the file is really gone. */
@@ -123,20 +230,32 @@ internal class OwnKeyConnection(
 
     private suspend fun <T> onDisk(work: () -> T): Result<T> = withContext(NonCancellable + Dispatchers.IO) { runCatching(work) }
 
-    suspend fun ask(question: String) = connected().let { counted { client().ask(it.model, it.key, question) } }
-    suspend fun record(masked: String): VendorAnswer<List<RecordCode>> = connected().let { counted { client().record(it.model, it.key, masked) } }
+    suspend fun ask(question: String) = connected().let { counted({ it.cost }) { client().ask(it.model, it.key, question) } }
+    suspend fun record(masked: String): VendorAnswer<List<RecordCode>> = connected().let { counted({ it.cost }) { client().record(it.model, it.key, masked) } }
 
     private fun connected() = access ?: throw VendorException("연결이 끊겼어요. 내 정보의 ‘실제 AI 연결’에서 키를 다시 넣어 주세요.")
 
-    private suspend fun <T> counted(send: suspend () -> VendorAnswer<T>): VendorAnswer<T> = try {
-        send().also { cost += it.cost }
-    } finally {
-        requests++
+    private suspend fun <T> counted(price: (T) -> Double?, send: suspend () -> T): T {
+        var paid: Double? = null
+        return try {
+            send().also { paid = price(it) }
+        } catch (e: VendorException) {
+            if (!e.billed) paid = 0.0
+            throw e
+        } finally {
+            synchronized(running) {
+                requests++
+                val known = paid
+                if (known == null) unpriced++ else cost += known
+            }
+        }
     }
 
     private fun forget() {
+        revoke()
         access = null
         check = null
+        asking = null
         draft = ""
     }
 
@@ -160,7 +279,7 @@ internal class OwnKeyConnection(
         override val reach get() = Reach.BOTH
         override val ownKey get() = true
         override val terms get() = listOf(
-            "보내는 정보" to "위 문장과 LEAP이 미리 정한 분류 안내문, 본인 API 키를 보내요. 인터넷 주소처럼 연결에 필요한 정보도 ${model.company}가 알 수 있어요. 결제 알림과 저장한 기록, 앞의 대화는 보내지 않아요.",
+            "보내는 정보" to "위 문장과 LEAP이 미리 정한 분류 안내문, 본인 API 키를 보내요. 인터넷 주소처럼 연결에 필요한 정보도 ${model.company}가 알 수 있어요. 이 문장을 보낼 때 결제 알림과 저장한 기록, 앞의 대화는 함께 보내지 않아요.",
             "받는 곳" to "${model.company}(미국), ${model.name}. LEAP 서버를 거치지 않아요.",
             "보관" to "본인 계정에 적용되는 ${model.company}의 API 정책을 따라요. 사람 이름이나 연락처가 있으면 보내지 마세요.",
         )

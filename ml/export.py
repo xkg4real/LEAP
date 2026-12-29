@@ -33,6 +33,11 @@ def sentences() -> list[list[str]]:
     return [row[2:] for row in _shuffled((r for r in rows if r[0] == "test"), lambda r: r[1])]
 
 
+def agent(model: vendors.Agent) -> dict:
+    return {"name": model.name, "price_in": model.price_in, "price_read": model.price_read,
+            "price_write": model.price_in * vendors.CACHE_WRITE, "price_out": model.price_out, "long": model.long, "body": model.body}
+
+
 def requests() -> dict:
     cases = _shuffled((c for c in compare.load() if c.split == "test"), lambda c: c.id)
     return {
@@ -42,6 +47,7 @@ def requests() -> dict:
             "price_in": model.price_in, "price_out": model.price_out, "headers": model.headers("{{key}}"),
             "body": model.body(routing.PROMPT, "{{question}}", routing.SCHEMA),
             "record_body": model.body(recording.PROMPT, "{{question}}", recording.SCHEMA),
+            "agent": [agent(one) for one in vendors.AGENTS[model.key]],
         } for model, company in ((vendors.MODELS[key], name) for key, name in MODELS.items())],
         "questions": [[*c.route, c.question] for c in cases],
         "sentences": sentences(),

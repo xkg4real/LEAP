@@ -47,6 +47,10 @@ import io.github.xkg4real.leap.assistant.AssistantSession
 import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.UNDO_TOO_LATE
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
+import io.github.xkg4real.leap.assistant.ui.PressIcon
+import io.github.xkg4real.leap.assistant.ui.PressRipple
+import io.github.xkg4real.leap.assistant.ui.PressText
+import io.github.xkg4real.leap.assistant.ui.Pressed
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.Stage
@@ -658,7 +662,7 @@ private fun AppBar(c: Concept) {
         verticalAlignment = Alignment.CenterVertically) {
         if (page.tab != null) {
             if (!page.isTab) {
-                IconButton(onClick = c::back, modifier = Modifier.semantics { contentDescription = "뒤로" }) { Symbol("back") }
+                PressIcon(onClick = c::back, modifier = Modifier.semantics { contentDescription = "뒤로" }) { Symbol("back") }
             } else Gap(12)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Icon(painter = androidx.compose.ui.res.painterResource(R.drawable.brand_mark),
@@ -669,7 +673,7 @@ private fun AppBar(c: Concept) {
                     letterSpacing = (-.55).sp, maxLines = 1)
             }
             if (!c.state.demo && page !in setOf(Page.MORE, Page.SPACE_DETAIL, Page.SPACES, Page.GOALS)) {
-                TextButton(onClick = { c.open(Page.ASSISTANT) }) {
+                PressText(onClick = { c.open(Page.ASSISTANT) }) {
                     Symbol("chat", 19, blue)
                     Gap(5)
                     Text(if (compact) "AI" else "AI에게 묻기", style = MaterialTheme.typography.bodySmall,
@@ -677,13 +681,13 @@ private fun AppBar(c: Concept) {
                             contentDescription = "AI에게 묻기"
                         } else Modifier)
                 }
-            } else if (c.state.demo) TextButton(onClick = { c.open(Page.SCENARIOS) }) {
+            } else if (c.state.demo) PressText(onClick = { c.open(Page.SCENARIOS) }) {
                 Text(if (compact) "예시" else "12.20 · 예시", color = muted, style = MaterialTheme.typography.bodySmall)
                 Gap(3)
                 Symbol("down", 14, muted)
             }
             val hasDot = c.state.hasReminder || (!c.state.demo && c.state.reminders && c.vm.signals.isNotEmpty())
-            IconButton(onClick = { c.open(Page.ACTIVITY) }, modifier = Modifier.semantics {
+            PressIcon(onClick = { c.open(Page.ACTIVITY) }, modifier = Modifier.semantics {
                 contentDescription = "알림"
                 if (hasDot) stateDescription = "새 알림 있음"
             }) {
@@ -696,7 +700,7 @@ private fun AppBar(c: Concept) {
         } else {
             // 한 번에 하나씩 묻는 화면에서는 휴대폰의 뒤로 가기와 똑같이 앞 질문으로 간다.
             val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-            IconButton(onClick = { back?.onBackPressed() ?: c.back() }, modifier = Modifier.semantics { contentDescription = "뒤로" }) { Symbol("back") }
+            PressIcon(onClick = { back?.onBackPressed() ?: c.back() }, modifier = Modifier.semantics { contentDescription = "뒤로" }) { Symbol("back") }
             Text(c.route.title,
                 style = MaterialTheme.typography.titleMedium, color = ink, modifier = Modifier.weight(1f))
             if (c.state.demo) Text("예시", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 12.dp))
@@ -736,7 +740,7 @@ private fun TabBar(nav: Navigation, activeTab: Page, modifier: Modifier = Modifi
                 val selected = tab == activeTab
                 val color by animateColorAsState(if (selected) blue else muted, tween(160), label = "Tab")
                 Column(Modifier.weight(weight(tab)).clip(CircleShape)
-                    .selectable(selected, role = Role.Tab) { nav.select(tab) }
+                    .selectable(selected, null, PressRipple(Pressed.ICON), role = Role.Tab) { nav.select(tab) }
                     .heightIn(min = 54.dp).padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Symbol(tab.icon, 22, color)

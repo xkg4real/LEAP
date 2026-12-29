@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import io.github.xkg4real.leap.BuildConfig
+import io.github.xkg4real.leap.assistant.ui.PressPlate
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.CollectionLab
@@ -271,7 +272,7 @@ private fun BenefitDetails(c: Concept) {
         } else {
             val ready = name in c.state.documents
             Row(
-                Modifier.fillMaxWidth().toggleable(value = ready, role = Role.Checkbox) {
+                Modifier.fillMaxWidth().toggleable(ready, null, PressPlate(), role = Role.Checkbox) {
                     c.vm.setDocument(name, it)
                 }.heightIn(min = 56.dp).padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -369,7 +370,7 @@ private fun More(c: Concept) {
 @Composable
 internal fun Choice(label: String, chosen: Boolean, description: String? = null, select: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().selectable(selected = chosen, role = Role.RadioButton, onClick = select)
+        Modifier.fillMaxWidth().selectable(chosen, null, PressPlate(), role = Role.RadioButton, onClick = select)
             .heightIn(min = 52.dp).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),

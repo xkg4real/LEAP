@@ -9,14 +9,15 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +31,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.xkg4real.leap.assistant.ui.PressIcon
+import io.github.xkg4real.leap.assistant.ui.PressRipple
+import io.github.xkg4real.leap.assistant.ui.Pressed
+import io.github.xkg4real.leap.assistant.ui.pressScale
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.date.fullDate
@@ -93,8 +98,9 @@ private fun Months(month: YearMonth, asking: Asking, pick: (YearMonth) -> Unit) 
             for (number in row) {
                 val chosen = number == month.monthValue
                 val shape = RoundedCornerShape(16.dp)
-                Box(Modifier.weight(1f).stepSurface(shape).then(if (chosen) Modifier.border(2.dp, blue, shape) else Modifier)
-                    .selectable(chosen, asking.enabled, Role.Button) { pick(YearMonth.of(month.year, number)) }
+                val source = remember { MutableInteractionSource() }
+                Box(Modifier.weight(1f).pressScale(source).stepSurface(shape).then(if (chosen) Modifier.border(2.dp, blue, shape) else Modifier)
+                    .selectable(chosen, source, ripple(), asking.enabled, Role.Button) { pick(YearMonth.of(month.year, number)) }
                     .heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
                     Text("${number}월", color = ink, style = MaterialTheme.typography.titleSmall)
                 }
@@ -105,7 +111,7 @@ private fun Months(month: YearMonth, asking: Asking, pick: (YearMonth) -> Unit) 
 
 @Composable
 private fun Turn(label: String, back: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(onClick, Modifier.semantics { contentDescription = label }, enabled) {
+    PressIcon(onClick, Modifier.semantics { contentDescription = label }, enabled) {
         Box(Modifier.rotate(if (back) 180f else 0f)) { Symbol("next", 22, if (enabled) ink else muted.copy(alpha = .4f)) }
     }
 }
@@ -115,7 +121,7 @@ private fun Turn(label: String, back: Boolean, enabled: Boolean, onClick: () -> 
 internal fun DayCell(label: String, spoken: String, selected: Boolean, today: Boolean, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     // 글자를 키우면 원도 함께 커진다.
     val circle = with(LocalDensity.current) { maxOf(40.dp, 16.sp.toDp() * 1.7f) }
-    Box(modifier.clip(CircleShape).selectable(selected, enabled, Role.Button, onClick = onClick)
+    Box(modifier.clip(CircleShape).selectable(selected, null, PressRipple(Pressed.ICON), enabled, Role.Button, onClick)
         .semantics { contentDescription = if (today) "$spoken, 오늘" else spoken }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(circle).then(if (selected) Modifier.background(blue, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
             Text(label, Modifier.clearAndSetSemantics {}, maxLines = 1, softWrap = false,

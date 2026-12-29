@@ -389,7 +389,11 @@ class CancelErrand(
             val known = agreed
             val other = agreedPlan?.let { old -> here != null && old.letters() !in here.letters() && here.letters() !in old.letters() } == true
             if (known != null && !other && known.containsAll(notices.keys)) return
-            if (!resting { desk.approve(Approval(offer.name, item.text.clean().clip(MAX_BUTTON), here?.clip(MAX_NOTE), ends(row?.let(::listOf) ?: read.toList()), notices.shown())) }) throw Over(BrowseEnd.Declined)
+            if (!resting { desk.approve(Approval(offer.name, item.text.clean().clip(MAX_BUTTON), here?.clip(MAX_NOTE), ends(row?.let(::listOf) ?: read.toList()), notices.shown())) }) {
+                // 앞에서 승인한 구독은 이미 해지됐을 수 있다. 그 뒤에 다른 구독을 거절한 것이면 마쳤는지 묻게 한다.
+                if (other) stop("승인하지 않은 단추는 누르지 않았어요")
+                throw Over(BrowseEnd.Declined)
+            }
             agreed = known.orEmpty() + notices.keys
             agreedPlan = here ?: agreedPlan
         }

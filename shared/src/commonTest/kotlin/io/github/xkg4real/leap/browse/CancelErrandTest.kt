@@ -339,7 +339,8 @@ class CancelErrandTest {
         val site = Site("list" to Screen("https://www.video.example/list", "HEADING 영상 이용권", "BUTTON 해지하기 > one", "HEADING 음악 이용권", "BUTTON 해지"),
             "one" to Screen("https://www.video.example/list", "TEXT 영상 이용권 해지 예정", "HEADING 음악 이용권", "BUTTON 해지"))
         val desk = Desk(site, yes = { it.plan == "영상 이용권" })
-        assertEquals(BrowseEnd.Declined, run(Model(look, press("해지하기"), press("해지")), site, desk))
+        // 앞에서 승인한 것은 이미 해지됐다. 다른 구독을 거절한 것을 해지하지 않기로 한 것으로 보면 기록이 남지 않는다.
+        assertEquals(BrowseEnd.Stopped("승인하지 않은 단추는 누르지 않았어요"), run(Model(look, press("해지하기"), press("해지")), site, desk))
         assertEquals(listOf("영상 이용권", "음악 이용권"), desk.asked.map { it.plan })
         assertEquals(listOf("해지하기"), site.pressed)
     }
@@ -441,7 +442,7 @@ class CancelErrandTest {
         val video = arrayOf("HEADING 달빛영상", "TEXT 매달 13,500원", "TEXT 다음 결제일 2027년 1월 14일", "BUTTON 이용권 해지 > two")
         val site = Site("list" to Screen("https://www.video.example/list", "HEADING 이용 중인 멤버십", *music, "BUTTON 이용권 해지 > one", *video), "one" to Screen("https://www.video.example/list", "HEADING 이용 중인 멤버십", *music, "TEXT 처리하고 있어요", "BUTTON 새로 고침", *video), "two" to done)
         val desk = Desk(site, yes = { it.plan?.contains("뮤직") == true })
-        assertEquals(BrowseEnd.Declined, run(Model(look, press("이용권 해지"), press("이용권 해지")), site, desk))
+        assertEquals(BrowseEnd.Stopped("승인하지 않은 단추는 누르지 않았어요"), run(Model(look, press("이용권 해지"), press("이용권 해지")), site, desk))
         assertEquals(listOf<String?>("달빛뮤직 매달 7,900원 다음 결제일 2027년 2월 3일", "달빛영상 매달 13,500원 다음 결제일 2027년 1월 14일"), desk.asked.map { it.plan })
         // 다른 구독의 날짜를 섞어 보이지 않는다.
         assertTrue("1월 14일" in desk.asked.last().ends.orEmpty(), "${desk.asked}")

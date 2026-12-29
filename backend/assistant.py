@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ml import agent, vendors, wire
 
 from .leaks import leaks
-from .limits import Ledger, micros, today
+from .limits import Ledger, micros, resets_in, today
 from .seal import Seal
 
 MAX_BODY = 256 * 1024
@@ -32,6 +32,9 @@ SECONDS = 50  # The phone gives up on a step after 60.
 ENOUGH = 20  # The next vendor is not asked with less time than this.
 AT_ONCE = 24  # Of the 40 threads that serve requests, so /v1/route keeps answering while models think.
 EACH = 4  # Places of one phone: a question, the daily look, a cancellation and a step that nobody waits for any more.
+# Requests of one phone in a minute, whatever comes of them. What is refused with 422 counts nowhere else and still has to be
+# parsed and searched. A question, the daily look and a cancellation at once make about 90, with two seconds for each step.
+A_MINUTE = 120
 # A web page can hide instructions. Haiku followed them in 0 of 30 tries and Luna in 6 (docs/cancel.md), so OpenAI reads pages
 # with its careful model.
 PAGES = {"haiku": 0, "luna": 1}
@@ -93,6 +96,10 @@ class Next(Strict):
     note: Annotated[str, Field(min_length=1, max_length=1_000, pattern=_SEEN)] | None = None
 
 
+# These end by themselves when the day does. The month is asked about once a day.
+LIMITS = ("daily_limit", "daily_done", "daily_cost", "monthly_limit")
+
+
 class Refusal(Exception):
     """An answer without a step. `spent` tells whether it uses up the question or the state: a vendor may charge for the
     request, or will never take it. Free and uncounted, refused words could be sent forever with LEAP's key."""
@@ -117,13 +124,24 @@ def ceiling(model: vendors.Agent, tokens: int) -> int:
 
 class Assistant:
     def __init__(self, *, ledger: Ledger, secret: bytes, engines: list[tuple[vendors.Model, str]], monthly_usd: float, daily_usd: float = DAILY_USD,
-                 questions: int = QUESTIONS, editions: dict[str, agent.Edition] | None = None, send=vendors.https, clock=time.monotonic):
-        """[engines] are companies with their keys, tried in order for the first step of a talk."""
+                 everyone_usd: float | None = None, questions: int = QUESTIONS, editions: dict[str, agent.Edition] | None = None, send=vendors.https, clock=time.monotonic):
+        """[engines] are companies with their keys, tried in order for the first step of a talk. [everyone_usd] is for all phones
+        in one day. An install that starts anew gets a new day of its own, so without it a few dozen of them end everyone's month."""
         self._ledger, self._seal, self._send, self._clock = ledger, Seal(secret), send, clock
         self._engines = {model.key: (model, key) for model, key in engines}
         self._month, self._day, self._questions = micros(monthly_usd), micros(daily_usd), questions
+        self._everyone = micros(monthly_usd / 10 if everyone_usd is None else everyone_usd)
         self._editions = editions or agent.editions()
         self._lock, self._places = threading.Lock(), Counter()
+        self._minute, self._came = 0, Counter()
+
+    def welcome(self, install: str, now: float) -> bool:
+        """Count one request of this minute. False when the phone has sent too many. Nothing is kept of the minute before."""
+        with self._lock:
+            if self._minute != int(now // 60):
+                self._minute, self._came = int(now // 60), Counter()
+            self._came[install] += 1
+            return self._came[install] <= A_MINUTE
 
     @contextmanager
     def _place(self, install: str):
@@ -146,7 +164,7 @@ class Assistant:
                     raise Refusal(422, "private")
                 return 200, (self._next if isinstance(body, Next) else self._first)(body, install, now)
         except Refusal as refusal:
-            return refusal.status, {"code": refusal.code}
+            return refusal.status, {"code": refusal.code, **({"resets_in": resets_in(now)} if refusal.code in LIMITS else {})}
 
     def _first(self, body: Question | Cancel, install: str, now: float) -> dict:
         edition = self._editions.get(body.edition)
@@ -182,8 +200,8 @@ class Assistant:
                 if refusal.code not in ("busy", "unavailable"):
                     break  # A limit is in the way of the next vendor too.
                 continue
-            self._ledger.begin(talk["id"], talk["until"], now)
-            return self._reply(talk, done, install, day)
+            self._ledger.begin(talk["id"], talk["until"])
+            return self._reply(talk, done, install, day, now)
         if spent:
             raise Refusal(503, "unavailable")
         self._ledger.unask(install, day, count)
@@ -220,7 +238,7 @@ class Assistant:
             if not refusal.spent:  # Nothing happened, so the same request may come once more.
                 self._ledger.turn_back(talk["id"], talk["step"])
             raise
-        return self._reply(talk, done, install, day)
+        return self._reply(talk, done, install, day, now)
 
     def _order(self, kind: str) -> list[str]:
         if kind != "cancel":
@@ -242,11 +260,11 @@ class Assistant:
         # No tokenizer makes more tokens than bytes. The vendor has already counted everything up to its last answer.
         most = len(request) if talk["tokens"] is None else min(len(request), talk["tokens"] + len(wire.dumps(added).encode()))
         held = actual = ceiling(model, most)
-        limit = self._ledger.hold(install, day, held, self._day, self._month)
+        limit = self._ledger.hold(install, day, held, self._day, self._month, self._everyone)
         if limit:
-            if limit == "month":
-                log.warning("agent monthly cap reached")
-            raise Refusal(429, "daily_cost") if limit == "day" else Refusal(503, "monthly_limit")
+            if limit != "day":
+                log.warning("agent monthly cap reached" if limit == "month" else "agent daily cap of everyone reached")
+            raise Refusal(503, "monthly_limit") if limit == "month" else Refusal(429, "daily_cost")
         started = self._clock()
         try:
             data = wire.ask(vendor, key, request, seconds=end - started, send=self._send)
@@ -263,9 +281,10 @@ class Assistant:
         log.info("agent %s model=%s step=%d ms=%d", done[0].stopped or "ok", model.key, talk["step"] + 1, (self._clock() - started) * 1000)
         return done
 
-    def _reply(self, talk: dict, done: tuple[wire.Step, list[dict]], install: str, day: str) -> dict:
+    def _reply(self, talk: dict, done: tuple[wire.Step, list[dict]], install: str, day: str, now: float) -> dict:
         step, items = done
-        left = {"left": max(self._questions - self._ledger.asked(install, day), 0)}
+        # Both belong to the moment the request came. The phone counts the seconds from when it sent it.
+        left = {"left": max(self._questions - self._ledger.asked(install, day), 0), "resets_in": resets_in(now)}
         if step.stopped:
             return {"stopped": step.stopped, **left}
         state = self._seal.close({**talk, "step": talk["step"] + 1, "messages": talk["messages"] + items, "waiting": [call["id"] for call in step.calls]}, install)

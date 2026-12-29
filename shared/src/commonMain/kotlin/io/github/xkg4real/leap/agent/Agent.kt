@@ -92,17 +92,34 @@ sealed interface AgentOutcome {
     /** 먼저 살펴본 결과. [items]는 세 개까지이고 할 일이 없으면 비어 있다. */
     data class Reviewed(val items: List<TodayItem>, val cards: List<Card>, val checked: List<Checked>) : AgentOutcome
     /** 답을 쓰지 못했다. 화면은 기기의 답으로 바꾸고 [reason]을 한 줄로 보여 준다. */
-    data class Failed(val reason: String) : AgentOutcome
+    data class Failed(
+        val reason: String,
+        /** 질문이나 기록이 이 휴대폰을 떠났을 수 있다. */
+        val sent: Boolean = true,
+        /** 같은 말을 다시 해 볼 만하다. */
+        val again: Boolean = true,
+        /** 비밀로 보이는 것이 있어 받는 쪽이 돌려보냈다. 이 말과 그때 함께 보낸 앞말은 다음 질문에 다시 보내지 않는다. */
+        val secret: Boolean = false,
+    ) : AgentOutcome
 }
 
+/** 지금 물어도 비서가 답하지 못하는 까닭. 언제 다시 되는지가 다르다. */
+enum class Spent { DAY, MONTH }
+
 /**
- * 기록을 보고 답하는 비서. 본인 키를 연결하고 동의한 동안에만 있다.
+ * 기록을 보고 답하는 비서. 동의한 동안에만 있다.
  * 부르기 전에 화면이 `holdsSecret`에 걸리는 말을 막는다.
  */
 interface Secretary {
     /** 답을 만드는 회사와 모델. "Anthropic · Claude Haiku"처럼 답 아래에 적는다. */
     val provider: String
     val share: Share
+    /** LEAP 서버를 거쳐 보낸다. 거짓이면 본인 키로 회사에 바로 보낸다. */
+    val relayed: Boolean get() = false
+    /** 오늘 더 물을 수 있는 횟수. 한도가 없거나 아직 모르면 null이다. 화면이 읽으면 바뀔 때 다시 그린다. */
+    val left: Int? get() = null
+    /** 있으면 비서가 질문을 내보내지 않는다. */
+    val spent: Spent? get() = Spent.DAY.takeIf { left == 0 }
 
     suspend fun ask(question: String, before: List<Said>, book: AgentBook, watch: AgentWatch): AgentOutcome
 

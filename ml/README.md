@@ -79,13 +79,15 @@ python3 ml/ask/check.py --adopt ml/ask/out   # 만든 것을 앱에 넣고 made.
 
 ## 비서의 지침과 도구 목록
 
-[회사 키 서버](../docs/agent-server.md)는 앱의 공용 코드가 내보낸 파일만 읽습니다. 여기서 고치지 마세요.
+[회사 키 서버](../docs/agent-server.md)는 앱의 공용 코드가 내보낸 파일만 읽습니다. `leaks.json`만 손으로 쓰고 나머지는 여기서 고치지 마세요.
 
 | 파일 | 내용 | 만드는 곳 |
 | --- | --- | --- |
 | [agent.json](agent.json) | 지침의 틀, 도구 목록, 해지 순서. 판은 이 파일의 해시에서 정해집니다. | 공용 코드의 `AgentFileTest` |
 | [agent_samples.json](agent_samples.json) | 채운 지침의 해시, 거름막을 지난 도구 결과와 화면의 예. 시험과 `--try --agent`가 씁니다. | 같은 시험 |
+| [steps.json](steps.json) | 정식 앱과 회사 키 서버가 주고받은 요청, 답, 오류. 서버의 시험이 진짜 서버 코드로 만들고 앱의 시험이 같은 파일로 견줍니다. | `python -m backend.test_steps --export` |
 | [talk.json](talk.json) | 대화 하나와 두 회사에 보낼 요청. [wire.py](wire.py)와 체험판의 `AgentClient`를 같은 파일로 시험합니다. | `python ml/export.py` |
+| [leaks.json](leaks.json) | 비밀번호, 인증번호, 카드번호와 이메일이 적힌 말과, 비슷하지만 막으면 안 되는 말. 서버(`backend/leaks.py`)와 휴대폰(`Secrets.kt`)이 같은 말을 막는지 두 쪽의 시험이 견줍니다. 서버가 막는 말을 늘리면 여기에 먼저 적습니다. | 손으로 |
 
 지침, 도구, 해지 순서를 바꿨으면 이 한 줄로 앞의 두 파일과 앱의 `AGENT_EDITION`을 다시 만듭니다.
 
@@ -94,6 +96,7 @@ python3 ml/ask/check.py --adopt ml/ask/out   # 만든 것을 앱에 넣고 made.
 ```
 
 - 도구를 더하거나 빼거나 차례를 바꿨으면 이어서 `python ml/export.py`도 돌립니다. 빠뜨리면 시험이 알려 줍니다.
+- 판이 바뀌므로 마지막에 `python -m backend.test_steps --export`를 돌립니다.
 - **앱을 내보낸 뒤에 바꾼다면** 먼저 `agent.json`을 `agent.<지금의 판>.json`으로 복사해 둡니다. 서버는 이 파일들도 읽어 옛 앱에 옛 지침과 도구를 줍니다. 그 앱을 쓰는 사람이 없어지면 지웁니다.
 
 ## 외부 모델 비교

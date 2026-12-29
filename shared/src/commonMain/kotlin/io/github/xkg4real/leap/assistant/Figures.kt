@@ -231,6 +231,7 @@ internal fun String.blank(ranges: List<IntRange>) = ranges.fold(this) { text, ra
 internal fun mayHoldSecret(raw: String, expected: Boolean = false): Boolean {
     val text = buildString { for (char in raw) append((if (char in '！'..'～') char - 0xfee0 else char).lowercaseChar()) }
     if (expected && Regex("\\s*[0-9]{1,12}\\s*").matches(text)) return false
+    if (raw.tellsSecret()) return true
     val figures = text.money().filter { it.sure || text.substring(it.range).endsWith("00") }
     var rest = text.blank(figures.map { it.range })
     val today = LocalDate.of(2000, 1, 1)

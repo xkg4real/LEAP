@@ -27,7 +27,7 @@ internal fun Concept.cancelHost(): CancelHost {
     val context = LocalContext.current
     val pilot = cancelPilot
     val browser = cancelBrowser
-    val helped = ownKey?.secretary != null
+    val helped = outsideAi?.secretary != null
     val example = state.demo
     return CancelHost(open = context::openCancel, ask = { offer, until, saved -> open(Page.FORM, checkNotNull(offer.serviceId), offer.channel) {
             chat = saved

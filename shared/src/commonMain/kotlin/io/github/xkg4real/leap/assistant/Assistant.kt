@@ -193,6 +193,8 @@ class Assistant(
     internal val outside: String? = null,
     /** 기록을 보고 답하는 비서의 회사. 비서를 켜 둔 동안에만 있다. 그동안에는 기록이 휴대폰에만 있다고 말하지 않는다. */
     internal val secretary: String? = null,
+    /** 비서에게 물은 말이 LEAP 서버를 거친다. */
+    internal val relayed: Boolean = false,
 ) {
     internal val goals = goals.filterNot { PrivateInput.mayContainSecret(it.title) }
     internal val names = OwnNames(samples.orEmpty())

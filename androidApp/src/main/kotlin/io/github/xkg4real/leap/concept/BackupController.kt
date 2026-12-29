@@ -13,7 +13,7 @@ import io.github.xkg4real.leap.followup.BackupException
 import io.github.xkg4real.leap.followup.BackupFile
 import io.github.xkg4real.leap.followup.BackupProblem
 import io.github.xkg4real.leap.followup.FollowUpStore
-import io.github.xkg4real.leap.outside.OwnKeyAi
+import io.github.xkg4real.leap.outside.OutsideAi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,8 +106,8 @@ internal class BackupController(private val app: Application?, private val scope
 
     /** 기록, 감지 내역, 설정, 암호 키와 예약한 알림을 모두 지운다. 성공하면 앱이 바로 닫힌다. */
     fun eraseEverything() {
-        // 아래에서 앱의 파일이 통째로 지워진다. 그 일이 실패해도 요금이 나갈 수 있는 키는 남기지 않는다.
-        runCatching { (app as? OwnKeyAi)?.eraseKey() }
+        // 아래에서 앱의 파일이 통째로 지워진다. 그 일이 실패해도 요금이 나갈 수 있는 키와 기록을 보내는 동의는 남기지 않는다.
+        runCatching { (app as? OutsideAi)?.erase() }
         val erased = runCatching { app!!.getSystemService(ActivityManager::class.java).clearApplicationUserData() }.getOrDefault(false)
         if (!erased) problem = "지우지 못했어요. 휴대폰 설정의 앱 정보 > LEAP > 저장공간에서 데이터를 삭제해 주세요."
     }

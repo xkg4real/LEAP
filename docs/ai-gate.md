@@ -75,7 +75,7 @@
 
 문장과 정답은 [records.tsv](../ml/records.tsv), 지시문은 [recording.py](../ml/recording.py)에 있습니다. 통과 기준은 [회사 키 문서](company-key.md#1단계-통과-기준)에 미리 적어 두었습니다.
 
-**아직 만들지 않은 것** 서버의 기록 읽기, 1.0 앱 연결. 체험판 시험을 통과한 뒤에 만듭니다.
+**아직 만들지 않은 것** 가린 문장을 서버로 보내 말로 기록하기. 체험판 시험을 통과한 뒤에 만듭니다. 기록을 보고 답하는 [비서](agent-server.md)는 서버와 1.0 앱에 넣었습니다.
 
 ## 구성
 
@@ -87,9 +87,9 @@
 | [backend/](../backend/README.md) | 문장을 받아 코드 세 개를 돌려주는 서버 |
 | [integrity.py](../backend/integrity.py) | 휴대폰이 보낸 정상 앱 확인 값을 Google에 물어 검사합니다. Google 장애와 거절을 구분합니다. |
 | [deploy/](../deploy/README.md) | 이미지, HTTPS 프록시와 배포 절차. 실행하지 않았습니다. |
-| [online 빌드](../androidApp/src/online/kotlin/io/github/xkg4real/leap/online/OnlineApplication.kt) | LEAP 서버로 보내는 1.0 준비용 앱. 서버 주소 없이 빌드하면 보내기 기능이 없습니다. CI가 만들고 검사만 합니다. |
+| [online 빌드](../androidApp/src/online/kotlin/io/github/xkg4real/leap/online/OnlineApplication.kt) | LEAP 서버로 보내는 1.0 준비용 앱. 문장 하나의 뜻을 맡기고, 동의한 사람은 [비서](agent.md#정식-앱의-비서)를 씁니다. 서버 주소 없이 빌드하면 두 기능이 모두 없습니다. CI가 만들고 검사만 합니다. |
 | [SentLog.kt](../androidApp/src/main/kotlin/io/github/xkg4real/leap/outside/SentLog.kt) | 보낸 문장과 비서에게 물은 말, 함께 보낸 기록의 종류와 건수를 휴대폰에 암호화해 기록합니다. 최근 100건, 최대 90일 |
-| [aiGate/](../aiGate/src/main/kotlin/io/github/xkg4real/leap/gate/AiGate.kt) | LEAP 서버와 통신하는 모듈. `online` 앱에만 들어갑니다. 다른 모듈에 의존하지 않아 금액이나 기록의 자료형을 받을 수 없습니다. |
+| [aiGate/](../aiGate/src/main/kotlin/io/github/xkg4real/leap/gate/AiGate.kt) | LEAP 서버와 통신하는 모듈. `online` 앱에만 들어갑니다. 다른 모듈에 의존하지 않아 원장이나 알림의 자료형을 받을 수 없습니다. 문장을 묻는 요청에는 금액이나 기록을 넘길 자리가 없고, 비서의 요청은 휴대폰이 거른 글만 받습니다. |
 | [RoutedQuestion.kt](../shared/src/commonMain/kotlin/io/github/xkg4real/leap/assistant/RoutedQuestion.kt) | 받은 코드를 휴대폰이 아는 질문으로 바꿉니다. |
 
 ## 반례로 검토한 내용
@@ -127,7 +127,7 @@
 ### 남아 있는 약점
 
 - **1분 60번 제한은 모두가 함께 씁니다.** 공격자가 한도를 채우면 정상 이용자도 외부 해석을 못 씁니다. 휴대폰의 답은 그대로 나오므로 서비스가 멈추지는 않습니다. IP별 제한은 IP를 저장하지 않는다는 원칙과 충돌해 넣지 않았습니다.
-- **앱을 지우고 다시 깔면 하루 횟수가 새로 시작됩니다.** 월 비용 상한이 마지막 방어입니다.
+- **앱을 지우고 다시 깔면 하루 횟수가 새로 시작됩니다.** 월 비용 상한이 마지막 방어입니다. 비서는 모두의 하루 비용 상한이 그 앞에 하나 더 있습니다.
 - **문장에 적힌 이름이나 병명은 자동으로 알아낼 수 없습니다.** 보내기 전에 문장을 보여 주고 이용자가 판단합니다.
 - **AI가 뜻을 잘못 고를 수 있습니다.** 비교 시험에서 Luna는 197개 중 5개를 맞히지 못했습니다. 해석한 질문을 답 위에 표시합니다.
 

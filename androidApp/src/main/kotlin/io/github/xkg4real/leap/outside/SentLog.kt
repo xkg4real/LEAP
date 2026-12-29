@@ -11,20 +11,25 @@ internal enum class SentResult(val label: String) {
     /** 비서의 답. */
     ANSWERED("답을 받았어요"),
     LIMIT("하루 횟수를 넘어 해석하지 않았어요"),
+    /** LEAP 서버가 받자마자 돌려보냈다. */
+    RETURNED("LEAP 서버까지만 갔고 AI 회사에는 보내지 않았어요"),
 }
 
 internal data class SentSentence(
     val id: Long, val at: Long, val text: String, val provider: String, val result: SentResult,
     /** 비서가 답하느라 보낸 횟수. 문장 하나만 보냈으면 0이다. */
     val requests: Int = 0,
-    /** 비서가 함께 보낸 기록의 종류와 건수. */
+    /** 비서가 함께 보낸 앞말의 수와 기록의 종류, 건수. */
     val kinds: Map<String, Int> = emptyMap(),
 ) {
     /** "정기지출 12건, 결제 합계 2달 · 요청 4번". 해지는 "해지 화면 12번 · 요청 13번"이다. */
     val along: String? get() = if (requests == 0) null else kinds.entries.joinToString(", ") { (kind, count) ->
-        "$kind $count" + if (kind.endsWith("합계")) "달" else if (kind.endsWith("화면")) "번" else "건"
+        "$kind $count" + if (kind.endsWith("합계")) "달" else if (kind.endsWith("화면") || kind == TALK) "번" else "건"
     }.ifEmpty { "함께 보낸 기록 없음" } + " · 요청 ${requests}번"
 }
+
+/** 비서와 앞서 나눈 말. 조회한 이름과 금액이 들어 있을 수 있어, 기록을 새로 찾아보지 않았어도 함께 보냈다고 적는다. */
+internal const val TALK = "앞에서 나눈 말"
 
 /** 외부 AI에 보낸 내역. 결제 기록과 키와 파일을 따로 쓰고, 이 휴대폰 밖으로 나가지 않는다. */
 internal class SentLog(context: Context) {
@@ -38,10 +43,10 @@ internal class SentLog(context: Context) {
     }
 
     @Synchronized
-    fun start(text: String, provider: String, now: Long, requests: Int = 0): Long {
+    fun start(text: String, provider: String, now: Long, requests: Int = 0, kinds: Map<String, Int> = emptyMap()): Long {
         val kept = load().filter { it.recent(now) }
         val id = (kept.maxOfOrNull { it.id } ?: 0) + 1
-        save((kept + SentSentence(id, now, text, provider, SentResult.UNKNOWN, requests)).takeLast(MAX_COUNT))
+        save((kept + SentSentence(id, now, text, provider, SentResult.UNKNOWN, requests, kinds)).takeLast(MAX_COUNT))
         return id
     }
 

@@ -35,10 +35,17 @@ class Ledger:
                 self._db.execute("ROLLBACK")
                 raise
 
-    def take(self, install: str, day: str, limit: int) -> bool:
-        """Count one question for this install today. Counts of earlier days are deleted on the way."""
+    def sweep(self, now: float):
+        """Delete the counts of earlier days and the talks that can no longer go on. A talk outlives its last state, so an old state never finds a free row."""
         def work(db):
-            db.execute("DELETE FROM calls WHERE day < ?", (day,))
+            for table in ("calls", "days"):
+                db.execute(f"DELETE FROM {table} WHERE day < ?", (today(now).strftime("%Y-%m-%d"),))
+            db.execute("DELETE FROM talks WHERE until < ?", (now,))
+        self._write(work)
+
+    def take(self, install: str, day: str, limit: int) -> bool:
+        """Count one question for this install today."""
+        def work(db):
             row = db.execute("SELECT n FROM calls WHERE day = ? AND install = ?", (day, install)).fetchone()
             if row and row[0] >= limit:
                 return False
@@ -72,7 +79,6 @@ class Ledger:
 
     def ask(self, install: str, day: str, count: str, limit: int) -> bool:
         def work(db):
-            db.execute("DELETE FROM days WHERE day < ?", (day,))
             db.execute("INSERT OR IGNORE INTO days (day, install) VALUES (?, ?)", (day, install))
             return db.execute(f"UPDATE days SET {count} = {count} + 1 WHERE day = ? AND install = ? AND {count} < ?", (day, install, limit)).rowcount == 1
         return self._write(work)
@@ -86,8 +92,9 @@ class Ledger:
             row = self._db.execute("SELECT asked FROM days WHERE day = ? AND install = ?", (day, install)).fetchone()
         return row[0] if row else 0
 
-    def hold(self, install: str, day: str, amount: int, daily: int, monthly: int) -> str:
-        """Like reserve, for one install's day and everyone's month together. Returns the limit that is in the way, or ""."""
+    def hold(self, install: str, day: str, amount: int, daily: int, monthly: int, everyone: int | None = None) -> str:
+        """Like reserve, for one install's day, everyone's month and, with [everyone], everyone's day together.
+        Returns the limit that is in the way, or ""."""
         def work(db):
             row = db.execute("SELECT micros FROM days WHERE day = ? AND install = ?", (day, install)).fetchone()
             if (row[0] if row else 0) + amount > daily:
@@ -95,6 +102,9 @@ class Ledger:
             row = db.execute("SELECT micros FROM spend WHERE month = ?", (talking(day),)).fetchone()
             if (row[0] if row else 0) + amount > monthly:
                 return "month"
+            # The rows of a day are the installs of that day, so their sum needs no counter of its own.
+            if everyone is not None and db.execute("SELECT COALESCE(SUM(micros), 0) FROM days WHERE day = ?", (day,)).fetchone()[0] + amount > everyone:
+                return "everyone"
             db.execute("INSERT INTO days (day, install, micros) VALUES (?, ?, ?) ON CONFLICT (day, install) DO UPDATE SET micros = micros + excluded.micros", (day, install, amount))
             db.execute("INSERT INTO spend VALUES (?, ?) ON CONFLICT (month) DO UPDATE SET micros = micros + excluded.micros", (talking(day), amount))
             return ""
@@ -106,12 +116,9 @@ class Ledger:
             db.execute("UPDATE spend SET micros = micros + ? WHERE month = ?", (actual - held, talking(day)))
         self._write(work)
 
-    def begin(self, talk: str, until: float, now: float):
-        """Remember a talk whose first step is done. Rows outlive their last state, so an old state never finds a free row."""
-        def work(db):
-            db.execute("DELETE FROM talks WHERE until < ?", (now,))
-            db.execute("INSERT INTO talks VALUES (?, 1, ?)", (talk, until))
-        self._write(work)
+    def begin(self, talk: str, until: float):
+        """Remember a talk whose first step is done."""
+        self._write(lambda db: db.execute("INSERT INTO talks VALUES (?, 1, ?)", (talk, until)))
 
     def turn(self, talk: str, step: int, until: float) -> bool:
         """Use a state once. Of two requests with the same state only one gets True."""
@@ -123,6 +130,11 @@ class Ledger:
 
 def today(now: float) -> datetime:
     return datetime.fromtimestamp(now, KST)
+
+
+def resets_in(now: float) -> int:
+    """Seconds until the day ends in Korea and the counts start anew. Korea has no daylight saving time."""
+    return math.ceil(86_400 - (now + 9 * 3600) % 86_400)
 
 
 def talking(day: str) -> str:

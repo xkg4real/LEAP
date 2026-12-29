@@ -54,7 +54,7 @@ internal fun ConceptModel.ideas(includePaused: Boolean = false) = state.ideas(si
 @Composable
 internal fun IdeaPanel(c: Concept) {
     // 비서가 먼저 살펴보고 고른 제안은 바로 위의 카드에 있다.
-    val covered = ownKey?.daily?.takeUnless { c.state.demo }?.today?.items.orEmpty().mapNotNull { it.ideaKey }
+    val covered = outsideAi?.daily?.takeUnless { c.state.demo }?.today?.items.orEmpty().mapNotNull { it.ideaKey }
     val ideas = c.vm.ideas().filterNot { it.key in covered }
     val paused = c.state.hasPausedIdeas(c.state.today)
     if (ideas.isEmpty() && !paused) return

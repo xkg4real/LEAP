@@ -10,12 +10,12 @@ import io.github.xkg4real.leap.assistant.QuestionRouter
 import io.github.xkg4real.leap.assistant.Reach
 import io.github.xkg4real.leap.assistant.RecordCode
 import io.github.xkg4real.leap.assistant.RouteResult
-import kotlinx.coroutines.CancellationException
+import io.github.xkg4real.leap.secretary.AiConsent
+import io.github.xkg4real.leap.secretary.KeptConsent
+import io.github.xkg4real.leap.secretary.KeptReview
+import io.github.xkg4real.leap.secretary.Passes
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
 /** 연결하기 전의 세 걸음. 무엇이 나가는지 먼저 알리고, 쓸 AI를 고른 다음 키를 받는다. */
@@ -92,43 +92,27 @@ internal class OwnKeyConnection(
     /** 연결과 동의가 모두 있을 때만 있고, 하나라도 달라지면 새 길로 바뀐다. */
     var line by mutableStateOf<AgentLine?>(null)
         private set
-    /** 길의 번호. 비서는 다른 스레드에서 보내므로 [running]을 잠그고 본다. */
-    private var pass = 0
-    private val running = mutableSetOf<Job>()
+    private val passes = Passes()
 
     private inner class Line(override val vendor: VendorModel, private val key: String, private val consent: AiConsent, private val mine: Int) : AgentLine {
         override val agent = vendor.agents[if (consent.careful) 1 else 0]
         override val share = Share(shops = consent.shops)
         override fun careful() = Line(vendor, key, consent.copy(careful = true), mine)
 
-        override fun check() = synchronized(running) { if (mine != pass) throw CancellationException("연결이나 동의가 바뀌었어요") }
+        override fun check() = passes.check(mine)
 
-        override suspend fun send(body: ByteArray, millis: Long): AgentReply {
-            val job = currentCoroutineContext().job
-            synchronized(running) {
-                check()
-                running += job
-            }
-            return try {
-                counted(AgentReply::cost) { post().send(vendor, agent, key, body, millis) }
-            } finally {
-                synchronized(running) { running -= job }
-            }
-        }
+        override suspend fun send(body: ByteArray, millis: Long): AgentReply = passes.send(mine) { counted(AgentReply::cost) { post().send(vendor, agent, key, body, millis) } }
     }
 
     /** 열어 둔 길을 닫고 돌던 요청을 끊는다. 이미 보낸 것은 되돌릴 수 없다. */
     private fun revoke() {
         line = null
-        synchronized(running) {
-            pass++
-            running.toList()
-        }.forEach { it.cancel() }
+        passes.revoke()
     }
 
     private fun renew() {
         val now = access ?: return
-        line = agreed?.let { Line(now.model, now.key, it, synchronized(running) { pass }) }
+        line = agreed?.let { Line(now.model, now.key, it, passes.now) }
     }
 
     /** A key that was kept is ready again without any request. */
@@ -256,7 +240,7 @@ internal class OwnKeyConnection(
             if (!e.billed) paid = 0.0
             throw e
         } finally {
-            synchronized(running) {
+            synchronized(this) {
                 requests++
                 val known = paid
                 if (known == null) unpriced++ else cost += known

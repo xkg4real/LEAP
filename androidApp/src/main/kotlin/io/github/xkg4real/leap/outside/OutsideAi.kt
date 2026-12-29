@@ -15,7 +15,26 @@ internal interface OutsideAi {
     /** 아직 보낼 준비가 안 됐으면 null이고, 화면은 보내기를 제안하지 않는다. */
     val router: QuestionRouter?
     val sent: SentLog
+    /** 기록을 보내는 데 동의한 동안에만 있다. 화면이 읽으면 바뀔 때 다시 그린다. */
+    val secretary: Secretary? get() = null
+    /** 하루 한 번 먼저 살펴보기. 동의의 선택 항목을 켠 동안에만 있다. */
+    val daily: DailyReview? get() = null
+    /** 키 없이 동의만으로 비서를 켜고 거두는 화면. LEAP 서버를 거치는 앱에만 있고, 서버 주소를 넣고 빌드하지 않으면 없다. */
+    val setup: SecretarySetup? get() = null
+    /** 동의와 보관한 것까지 지운다. 모든 기록을 지울 때 부른다. */
+    fun erase() = Unit
 }
+
+internal interface SecretarySetup {
+    @Composable fun Screen(links: SetupLinks)
+}
+
+/** 비서를 켜는 화면에서 갈 수 있는 곳. */
+internal class SetupLinks(
+    val ask: () -> Unit, val sent: () -> Unit, val policy: () -> Unit, val leave: () -> Unit,
+    /** 이 화면이 맨 위에 있다. 떠나는 동안에는 뒤로 가기를 가로채지 않는다. */
+    val showing: () -> Boolean,
+)
 
 /** 연결 화면에서 갈 수 있는 곳. 저장한 기록이나 대화를 넘길 자리는 두지 않는다. */
 internal class KeyLinks(
@@ -34,6 +53,8 @@ internal interface DailyReview {
     val doing: String?
     /** 오늘 살펴보지 못한 까닭. */
     val problem: String?
+    /** 오늘은 다시 살펴봐도 소용이 없다. */
+    val over: Boolean get() = false
     /** 오늘 아직 부르지 않았고 부를 수 있으면 살펴본다. 하루에 한 번만 보낸다. */
     suspend fun open(book: AgentBook)
     /** ‘다시 살펴보기’를 눌렀을 때. */
@@ -47,10 +68,7 @@ internal interface OwnKeyAi : OutsideAi {
     @Composable fun ExamScreen()
     /** 보관한 키까지 지운다. 모든 기록을 지울 때 부른다. */
     fun eraseKey()
-    /** 연결하고 기록을 보내는 데 동의한 동안에만 있다. 화면이 읽으면 바뀔 때 다시 그린다. */
-    val secretary: Secretary? get() = null
-    /** 하루 한 번 먼저 살펴보기. 동의의 선택 항목을 켠 동안에만 있다. */
-    val daily: DailyReview? get() = null
+    override fun erase() = eraseKey()
 }
 
 /**

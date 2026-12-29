@@ -1,0 +1,371 @@
+{
+ "edition": "54593935",
+ "talks": [
+  {
+   "name": "묻고 조회하고 고쳐 쓴다",
+   "steps": [
+    {
+     "request": {
+      "kind": "chat",
+      "edition": "54593935",
+      "today": "2026-12-29",
+      "demo": false,
+      "shops": false,
+      "before": [
+       {
+        "mine": true,
+        "text": "넷플릭스 지워줘"
+       },
+       {
+        "mine": false,
+        "text": "지울까요?\n아래 카드에서 확인해 주세요.",
+        "cards": [
+         {
+          "title": "넷플릭스 삭제",
+          "rows": [
+           [
+            "금액",
+            "17,000원"
+           ],
+           [
+            "결제일",
+            "매달 12일"
+           ]
+          ]
+         },
+         {
+          "title": "월급 확인",
+          "rows": []
+         }
+        ],
+        "state": "저장 전"
+       },
+       {
+        "mine": true,
+        "text": "응"
+       },
+       {
+        "mine": false,
+        "text": "앱이 답함"
+       },
+       {
+        "mine": false,
+        "text": "",
+        "cards": [
+         {
+          "title": "티빙 \"베이직\"",
+          "rows": [
+           [
+            "금액",
+            "USD 5.99/월"
+           ]
+          ]
+         }
+        ],
+        "state": "그만둠"
+       }
+      ],
+      "say": "이번 달 얼마 나가?\n넷플 \\ \"저번\" 거도 🎬"
+     },
+     "reply": {
+      "state": "state_1",
+      "calls": [
+       {
+        "id": "call_1",
+        "name": "overview",
+        "arguments": "{}"
+       },
+       {
+        "id": "call_2",
+        "name": "list_charges",
+        "arguments": "{\"month\":null,\"query\":\"넷플 \\\"저번\\\"\",\"kind\":\"all\"}"
+       }
+      ],
+      "left": 19,
+      "resets_in": 43200
+     }
+    },
+    {
+     "request": {
+      "state": "state_1",
+      "results": [
+       {
+        "id": "call_1",
+        "content": "{\"month_total\":\"106,900원\",\"left\":\"모름\"}"
+       },
+       {
+        "id": "call_2",
+        "content": "month는 이번 달부터 12개월 뒤까지예요.",
+        "failed": true
+       }
+      ]
+     },
+     "reply": {
+      "state": "state_2",
+      "calls": [
+       {
+        "id": "call_3",
+        "name": "calculate",
+        "arguments": "{\"expression\":\"106,900원 / 2\",\"assume\":null}"
+       }
+      ],
+      "left": 19,
+      "resets_in": 43200
+     }
+    },
+    {
+     "request": {
+      "state": "state_2",
+      "results": [
+       {
+        "id": "call_3",
+        "content": "{\"result\":\"53,450원\"}"
+       }
+      ],
+      "note": "이제 도구를 더 부르지 말고 지금까지 조회한 값으로 답해 주세요."
+     },
+     "reply": {
+      "state": "state_3",
+      "says": "이번 달 정기지출은 106,900원이에요.\n- 넷플릭스가 가장 커요.",
+      "left": 19,
+      "resets_in": 43200
+     }
+    },
+    {
+     "request": {
+      "state": "state_3",
+      "say": "방금 쓴 것은 사용자에게 보이지 않았어요. 아래를 고쳐 처음부터 다시 써 주세요.\n- 17,001원은 조회한 값이 아니에요"
+     },
+     "reply": {
+      "state": "state_4",
+      "says": "이번 달 정기지출은 106,900원이에요.",
+      "left": 19,
+      "resets_in": 43200
+     }
+    }
+   ]
+  },
+  {
+   "name": "매일 먼저 살펴본다",
+   "steps": [
+    {
+     "request": {
+      "kind": "daily",
+      "edition": "54593935",
+      "today": "2026-12-29",
+      "demo": false,
+      "shops": false,
+      "say": "오늘 할 일을 살펴봐 주세요."
+     },
+     "reply": {
+      "state": "state_1",
+      "calls": [
+       {
+        "id": "call_1",
+        "name": "calendar",
+        "arguments": "{\"from\":\"2026-12-29\",\"to\":\"2027-01-04\"}"
+       }
+      ],
+      "left": 20,
+      "resets_in": 43200
+     }
+    },
+    {
+     "request": {
+      "state": "state_1",
+      "results": [
+       {
+        "id": "call_1",
+        "content": "{}"
+       }
+      ]
+     },
+     "reply": {
+      "state": "state_2",
+      "calls": [
+       {
+        "id": "call_2",
+        "name": "report_today",
+        "arguments": "{\"items\":[]}"
+       }
+      ],
+      "left": 20,
+      "resets_in": 43200
+     }
+    }
+   ]
+  },
+  {
+   "name": "예시를 보며 결제한 곳까지 보낸다. AI가 답하지 않는다",
+   "steps": [
+    {
+     "request": {
+      "kind": "chat",
+      "edition": "54593935",
+      "today": "2026-12-29",
+      "demo": true,
+      "shops": true,
+      "say": "달빛식당에서 얼마 썼어?"
+     },
+     "reply": {
+      "stopped": "refused",
+      "left": 19,
+      "resets_in": 43200
+     }
+    }
+   ]
+  },
+  {
+   "name": "답이 길어 잘린다",
+   "steps": [
+    {
+     "request": {
+      "kind": "chat",
+      "edition": "54593935",
+      "today": "2026-12-29",
+      "demo": false,
+      "shops": false,
+      "say": "전부 알려 줘"
+     },
+     "reply": {
+      "stopped": "cut",
+      "left": 19,
+      "resets_in": 43200
+     }
+    }
+   ]
+  },
+  {
+   "name": "답은 있지만 이어 갈 수 없다",
+   "steps": [
+    {
+     "request": {
+      "kind": "chat",
+      "edition": "54593935",
+      "today": "2026-12-29",
+      "demo": false,
+      "shops": false,
+      "say": "전부 알려 줘"
+     },
+     "reply": {
+      "state": null,
+      "says": "답이에요.",
+      "left": 19,
+      "resets_in": 43200
+     }
+    }
+   ]
+  }
+ ],
+ "errors": [
+  {
+   "when": "세션이 없다",
+   "status": 401,
+   "body": {
+    "code": "session"
+   }
+  },
+  {
+   "when": "모르는 판이다",
+   "status": 409,
+   "body": {
+    "code": "edition"
+   }
+  },
+  {
+   "when": "이미 쓴 state다",
+   "status": 409,
+   "body": {
+    "code": "state"
+   }
+  },
+  {
+   "when": "길이를 적지 않았다",
+   "status": 411,
+   "body": {
+    "code": "invalid"
+   }
+  },
+  {
+   "when": "요청이 256KB를 넘는다",
+   "status": 413,
+   "body": {
+    "code": "too_long"
+   }
+  },
+  {
+   "when": "휴대폰의 날짜가 다르다",
+   "status": 422,
+   "body": {
+    "code": "date"
+   }
+  },
+  {
+   "when": "비밀번호로 보인다",
+   "status": 422,
+   "body": {
+    "code": "private"
+   }
+  },
+  {
+   "when": "형식이 다르다",
+   "status": 422,
+   "body": {
+    "code": "invalid"
+   }
+  },
+  {
+   "when": "AI 회사가 잠시 바쁘다",
+   "status": 503,
+   "body": {
+    "code": "busy"
+   }
+  },
+  {
+   "when": "AI 회사가 답하지 못했다",
+   "status": 503,
+   "body": {
+    "code": "unavailable"
+   }
+  },
+  {
+   "when": "오늘 이미 살펴봤다",
+   "status": 429,
+   "body": {
+    "code": "daily_done",
+    "resets_in": 43200
+   }
+  },
+  {
+   "when": "걸음을 다 썼다",
+   "status": 429,
+   "body": {
+    "code": "steps"
+   }
+  },
+  {
+   "when": "오늘의 질문을 다 썼다",
+   "status": 429,
+   "body": {
+    "code": "daily_limit",
+    "resets_in": 43200
+   }
+  },
+  {
+   "when": "오늘 쓸 수 있는 비용을 다 썼다",
+   "status": 429,
+   "body": {
+    "code": "daily_cost",
+    "resets_in": 43200
+   }
+  },
+  {
+   "when": "이번 달 전체 비용을 다 썼다",
+   "status": 503,
+   "body": {
+    "code": "monthly_limit",
+    "resets_in": 43200
+   }
+  }
+ ]
+}

@@ -52,6 +52,7 @@ class SecretaryChatTest {
 
     /** 정해 둔 차례대로 답한다. */
     private class Fake(override val provider: String = "Anthropic · Claude Haiku 5.5", override val share: Share = Share()) : Secretary {
+        override var left by mutableStateOf<Int?>(null)
         val asked = mutableListOf<Asked>()
         val answers = ArrayDeque<suspend (AgentWatch) -> AgentOutcome>()
         override suspend fun ask(question: String, before: List<Said>, book: AgentBook, watch: AgentWatch): AgentOutcome {
@@ -552,6 +553,33 @@ class SecretaryChatTest {
         rule.waitForIdle()
         tap("되돌리기")
         assertTrue(saved.isEmpty())
+    }
+
+    // ---- 하루에 물을 수 있는 횟수 ----
+
+    /** 한도가 없는 앱에는 아무것도 보이지 않는다. 다섯 번부터 화면 읽기에도 알리고, 다 쓰면 소용없는 단추를 뺀다. */
+    @Test fun theNumberLeftIsQuietUntilItIsFew() {
+        val spoken = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
+        show()
+        gone("더 물을 수")
+        rule.onNodeWithText("기록을 찾아보고 답해 드릴게요").assertExists()
+        rule.runOnUiThread { fake.left = 0 }
+        rule.waitForIdle()
+        gone("찾아보고 답해 드릴게요")
+        rule.runOnUiThread { fake.left = 6 }
+        rule.waitForIdle()
+        rule.onNode(hasText("오늘 6번 더 물을 수 있어요") and !spoken).assertExists()
+        rule.runOnUiThread { fake.left = 5 }
+        rule.waitForIdle()
+        rule.onNode(hasText("오늘은 5번만 더 물을 수 있어요") and spoken).assertExists()
+        fake.fails("지금은 비서가 답할 수 없어요.")
+        ask("이번 달 어때 보여?")
+        await("비서가 답하지 못해 앱이 답했어요. 지금은 비서가 답할 수 없어요.")
+        rule.onNode(hasText("다시 시도") and hasClickAction()).assertExists()
+        rule.runOnUiThread { fake.left = 0 }
+        rule.waitForIdle()
+        rule.onNode(hasText("한국 시각으로 자정이 지나면", substring = true) and spoken).assertExists()
+        gone("다시 시도")
     }
 
     // ---- 비서에게 알려 주는 앞말 ----

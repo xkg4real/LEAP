@@ -20,6 +20,19 @@ class ConversationTest {
     )
     private val engine = Assistant(emptyList(), 20_000, charges, demo = false, bankPlans = plans)
 
+    /** 기록이 어디로 가는지 묻는 말의 답은 비서가 보내는 길을 따라 바뀐다. */
+    @Test fun wordsAboutPrivacyFollowTheRouteOfTheSecretary() {
+        fun ask(question: String, secretary: String?, relayed: Boolean) =
+            Assistant(emptyList(), 20_000, charges, demo = false, secretary = secretary, relayed = relayed).respond(question, null).reply.detail
+        val privacy = "내 정보 안전해?"
+        assertTrue("운영자는 볼 수 없어요" in ask(privacy, null, false))
+        assertTrue(ask(privacy, "OpenAI", false).let { "운영자는 볼 수 없어요" in it && "물은 말이 OpenAI에 가요" in it && "LEAP 서버" !in it })
+        // LEAP 서버를 지나가는데 LEAP은 볼 수 없다고 하면 거짓이다.
+        assertTrue(ask(privacy, "LEAP 서버와 OpenAI", true).let { "볼 수 없어요" !in it && "물은 말이 LEAP 서버와 OpenAI에 가요. LEAP 서버는 전하기만 하고 저장하지 않아요." in it })
+        assertTrue("OpenAI의 AI가" in ask("너 누구야?", "OpenAI", false))
+        assertTrue(ask("너 누구야?", "LEAP 서버와 OpenAI", true).let { "서버와 OpenAI의 AI" !in it && "LEAP 서버와 OpenAI에 가요" in it })
+    }
+
     @Test fun recurringExpensesCanBeNarrowedBeforeAnnualizingSubscriptions() {
         val all = charges + SampleCharge("power", "전기요금", 35_000, 10, true, 35_000)
         val expenses = Assistant(emptyList(), 20_000, all, demo = false)

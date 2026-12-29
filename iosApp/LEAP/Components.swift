@@ -8,6 +8,8 @@ struct Page<Content: View>: View {
     var isQuiet = false
     /// 화면 옆 여백. 비우면 카드가 있는 화면은 좁게, 없는 화면은 넓게 둔다.
     var side: CGFloat?
+    /// 화면의 위 여백.
+    var top: CGFloat = 6
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -15,7 +17,7 @@ struct Page<Content: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) { content }
                     .padding(.horizontal, side ?? (isQuiet ? 20 : 12))
-                    .padding(.top, 6)
+                    .padding(.top, top)
                     .padding(.bottom, 24)
                     .frame(maxWidth: 600)
                     .frame(maxWidth: .infinity)
@@ -225,7 +227,7 @@ struct Note: View {
         self.color = color
     }
 
-    var body: some View { Text(text).textStyle(.note, color ?? Palette.muted) }
+    var body: some View { Text(text.unbroken).textStyle(.note, color ?? Palette.muted).accessibilityLabel(text) }
 }
 
 extension View {
@@ -725,9 +727,8 @@ struct InquiryDraft: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(text)
-                .textStyle(.body)
-                .textSelection(.enabled)
+            // 골라서 복사하면 10분 뒤에 지워지지 않으므로 아래의 단추로만 복사하게 한다.
+            Text(text.unbroken).textStyle(.body).accessibilityLabel(text)
             Text("복사한 문구는 이 아이폰의 클립보드에만 두고 10분 뒤에 지워요. 자동으로 보내지 않으니 내용을 확인하고 직접 보내 주세요.")
                 .textStyle(.note, Palette.muted)
             Button(isCopied ? "복사했어요" : "문구 복사하기") {

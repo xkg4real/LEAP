@@ -29,8 +29,9 @@ struct SentBubble: View {
     @State private var presses = 0
 
     var body: some View {
-        Text(text)
+        Text(text.unbroken)
             .textStyle(.body, Palette.onBlue)
+            .accessibilityLabel(text)
             .padding(.horizontal, 16)
             .padding(.vertical, 11)
             .background(Palette.blue, in: .rect(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
@@ -64,10 +65,9 @@ struct AnswerBubble: View {
         ZStack(alignment: .topLeading) {
             if let title {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).textStyle(.body, Palette.ink, .bold)
-                    if !detail.isEmpty { Text(detail).textStyle(.body) }
+                    Text(title.unbroken).textStyle(.body, Palette.ink, .bold).accessibilityLabel(title)
+                    if !detail.isEmpty { Text(detail.unbroken).textStyle(.body).accessibilityLabel(detail) }
                 }
-                .textSelection(.enabled)
                 .modifier(Revealing(time: time))
                 .transition(.identity)
                 .accessibilityElement(children: .combine)

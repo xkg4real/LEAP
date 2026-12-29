@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 import Testing
 import UIKit
@@ -26,6 +27,21 @@ struct DesignTests {
     @Test func everyPayeePictureIsInTheApp() {
         for name in Mark.pictures { #expect(UIImage(named: name) != nil, "\(name)") }
         #expect(CancelService.all.first { $0.id == "netflix" }?.mark == "pay-video")
+    }
+
+    /// iOS는 숫자와 한글 사이에서 줄을 바꾼다. 금액과 날짜는 띄어쓰기에서만 바뀌어야 한다.
+    @Test func numbersKeepTheirUnits() throws {
+        #expect("2026년 11월 30일, 3개월".unbroken.replacing("\u{2060}", with: "|") == "2026|년 11|월 30|일, 3|개월")
+        #expect("USD 20.00 · 넷플릭스".unbroken == "USD 20.00 · 넷플릭스")
+        let font = try #require(UIFont(name: Pretendard.regular.face, size: 17))
+        /// "18,000"까지만 들어가는 폭에서 첫 줄에 남는 글자의 수.
+        func firstLine(_ text: String) -> Int {
+            let width = ("아니 18,000" as NSString).size(withAttributes: [.font: font]).width + 2
+            let line = NSAttributedString(string: text, attributes: [.font: font]) as CFAttributedString
+            return CTTypesetterSuggestLineBreak(CTTypesetterCreateWithAttributedString(line), 0, width)
+        }
+        #expect(firstLine("아니 18,000원") > 3)
+        #expect(firstLine("아니 18,000원".unbroken) == 3)
     }
 
     /// 이름이 어긋나면 그 줄만 조용히 영수증 그림이 된다.

@@ -97,7 +97,7 @@ struct CurrencyPicker: View {
                 HStack(spacing: 8) {
                     Note("통화")
                     HStack(spacing: 4) {
-                        Text(LedgerModel.currencies.first { $0.id == selection }?.title ?? "").textStyle(.label)
+                        Text(LedgerModel.currencies.first { $0.id == selection }?.title ?? "").textStyle(.label).lineLimit(1).fixedSize()
                         Symbol(.down, 16, Palette.muted)
                     }
                 }

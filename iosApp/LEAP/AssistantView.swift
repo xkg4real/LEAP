@@ -274,7 +274,7 @@ struct AssistantView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             // 첫 화면에는 아래로 지나가는 말풍선이 없다.
-            if !isBlank { BottomFade() }
+            if !isBlank { BackdropFade() }
         }
     }
 
@@ -348,6 +348,8 @@ struct AssistantView: View {
             .accessibilityLabel("보내기")
             .disabled(!conversation.canSend)
         }
+        // 큰 글자에서 위의 줄과 높이를 나눌 때 상자가 글자보다 납작해지지 않게 한다.
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.leading, 18)
         .padding([.vertical, .trailing], 5)
         .background(Palette.paper, in: .rect(cornerRadius: 29))

@@ -71,12 +71,13 @@ private struct TaskCard: View {
 
     var body: some View {
         Panel(bottom: 16) {
-            SplitRow { SectionTitle(task.title) } trailing: {
+            SectionBar { SectionTitle(task.title) } action: {
                 // 글자가 짧아 누를 자리를 넓힌다.
                 Button { router.sheet = .task(.edit(task.id)) } label: { Text("수정").frame(minWidth: 44, alignment: .trailing) }
                     .buttonStyle(.textAction)
                     .accessibilityLabel("\(task.title) 점검 수정")
             }
+            .padding(.bottom, 4)
             Note(task.when, Palette.blue)
             Note(reminder)
             if let goal {
@@ -109,7 +110,7 @@ private struct TaskCard: View {
         return Button("검토 완료") { isAsking = true }
             .buttonStyle(.secondary)
             .disabled(model.isSaving)
-            .padding(.top, 8)
+            .padding(.top, 14)
             .alert(question, isPresented: $isAsking) {
                 Button("검토 기록") {
                     Task {

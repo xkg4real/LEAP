@@ -88,22 +88,57 @@ extension View {
     }
 }
 
+extension String {
+    /// 줄 끝에서 "18,000 / 원"처럼 숫자와 단위가 갈라지지 않게 사이에 보이지 않는 글자를 넣는다. 보이는 글에만 쓰고 복사하거나 읽어 주는 글에는 쓰지 않는다.
+    var unbroken: String {
+        var joined = UnicodeScalarView()
+        var isAfterDigit = false
+        for letter in unicodeScalars {
+            if isAfterDigit, ("가"..."힣").contains(letter) { joined.append("\u{2060}") }
+            joined.append(letter)
+            isAfterDigit = ("0"..."9").contains(letter)
+        }
+        return String(joined)
+    }
+}
+
 /// 화면 전체에 까는 바탕. 카드가 없는 화면은 글이 잘 읽히게 유리 모드에서는 색을 옅게, 나머지에서는 카드와 같은 색으로 칠한다.
 struct Backdrop: View {
     var isQuiet = false
 
+    var body: some View { BackdropPicture(isQuiet: isQuiet).ignoresSafeArea().accessibilityHidden(true) }
+}
+
+/// 화면 아래에 붙은 것의 뒤에 깐다. 지나가는 글은 가리되 `Backdrop`과 같은 그림을 같은 자리에 그려, 색이 끊긴 띠가 생기지 않게 한다.
+struct BackdropFade: View {
+    var body: some View {
+        GeometryReader { area in
+            let place = area.frame(in: .global)
+            BackdropPicture(isQuiet: false).frame(width: place.width, height: place.maxY).offset(y: -place.minY)
+        }
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                Color.black
+            }
+        }
+        .padding(.top, -12)
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+private struct BackdropPicture: View {
+    let isQuiet: Bool
+
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Group {
-            if Theme.shared.look(scheme) == .glass {
-                Canvas(opaque: true) { [isQuiet] in Self.paint(&$0, $1, isQuiet) }
-            } else {
-                isQuiet ? Palette.paper : Palette.base
-            }
+        if Theme.shared.look(scheme) == .glass {
+            Canvas(opaque: true) { [isQuiet] in Self.paint(&$0, $1, isQuiet) }
+        } else {
+            isQuiet ? Palette.paper : Palette.base
         }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
     }
 
     private nonisolated static func paint(_ context: inout GraphicsContext, _ size: CGSize, _ isQuiet: Bool) {

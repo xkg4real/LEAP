@@ -126,10 +126,10 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
         let here = trail.current(shown.items)
         let question = shown.items.first { $0.key == here }
         let canGoBack = trail.canGoBack(shown.items)
-        Page(isQuiet: isQuiet, side: 20) {
+        Page(isQuiet: isQuiet, side: 20, top: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                // 화면의 위 여백까지 보이게 그만큼 올려 잡는다.
-                Color.clear.frame(height: 6).id(StartAtTop.id).padding(.top, -6)
+                // 화면의 위 여백. 맨 위로 되돌릴 때 이 여백까지 보인다.
+                Color.clear.frame(height: 6).id(StartAtTop.id)
                 if trail.counts { StepProgress(items: shown.items, here: here) }
                 Group {
                     if let question { ask(question, shown.items, trail) } else { summary(shown) }

@@ -115,8 +115,8 @@ private struct GoalCard: View {
             HStack(spacing: 12) {
                 if !typeSize.isAccessibilitySize { Mark(name: goal.mark) }
                 VStack(alignment: .leading, spacing: 0) {
-                    SplitRow { SectionTitle(goal.title) } trailing: {
-                        Button("수정") { router.sheet = .goal(goal.id) }
+                    SectionBar { SectionTitle(goal.title) } action: {
+                        Button { router.sheet = .goal(goal.id) } label: { Text("수정").frame(minWidth: 44, alignment: .trailing) }
                             .buttonStyle(.textAction)
                             .accessibilityLabel("\(goal.title) 목표 수정")
                     }

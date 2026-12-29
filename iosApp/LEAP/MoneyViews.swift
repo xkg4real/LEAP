@@ -375,7 +375,9 @@ struct AssetSpace: View {
     private func list(held: [AssetRow], closed: [AssetRow]) -> some View {
         Panel(bottom: 8) {
             SectionBar { SectionTitle("적어 둔 자산") } action: {
-                Button("추가") { router.sheet = .asset(nil) }.buttonStyle(.textAction).accessibilityLabel("자산 추가")
+                Button { router.sheet = .asset(nil) } label: { Text("추가").frame(minWidth: 44, alignment: .trailing) }
+                    .buttonStyle(.textAction)
+                    .accessibilityLabel("자산 추가")
             }
             .padding(.bottom, 6)
             ForEach(held) { row($0) }

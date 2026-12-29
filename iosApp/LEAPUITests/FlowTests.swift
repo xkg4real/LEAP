@@ -577,6 +577,26 @@ final class FlowTests: XCTestCase {
         expect("자산에 적었어요.")
     }
 
+    /// 가로 화면에서 적는 동안 입력란은 위 막대와 글자판 사이에 다 보인다. 적기 전에 돌려도, 적다가 돌려도 같다.
+    func testWritingAQuestionInLandscape() {
+        launch("-empty", "-screen", "assistant")
+        let field = named("assistant-input"), send = app.buttons["보내기"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        func isWhole(_ name: String) {
+            shot(name)
+            let bar = app.navigationBars.firstMatch.frame.maxY, keyboard = app.keyboards.firstMatch.frame.minY
+            XCTAssertGreaterThanOrEqual(send.frame.minY, bar - 1, name)
+            XCTAssertLessThanOrEqual(send.frame.maxY, keyboard + 1, name)
+        }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        type("넷플릭스 해지 방법 알려줘", into: field, "질문 입력란")
+        isWhole("flow-landscape-typing")
+        XCUIDevice.shared.orientation = .portrait
+        isWhole("flow-portrait-typing")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        isWhole("flow-landscape-turned")
+    }
+
     /// 낮은 화면에서 가장 큰 글자로 길게 적어도 입력란이 위 막대 뒤로 올라가지 않는다.
     func testWritingALongQuestionInLandscapeWithTheLargestText() {
         launch("-empty", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-screen", "assistant")

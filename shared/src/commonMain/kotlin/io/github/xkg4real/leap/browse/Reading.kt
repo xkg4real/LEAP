@@ -198,10 +198,13 @@ internal fun PageView.plan(before: Int): String? {
     return null
 }
 
+private val bare = setOf("해지", "해지하기", "구독해지", "멤버십해지", "이용권해지", "구독취소", "cancel", "cancelsubscription", "cancelmembership", "cancelplan")
+
 /** 목록에서 이 단추가 딸린 구독. 같은 이름의 단추가 여럿일 때 어느 것을 누르는지 알려 준다. */
 internal fun List<PageItem>.row(at: Int): String? {
     val told = take(at).takeLastWhile { it.told }
-    return told.drop(maxOf(0, told.indexOfLast { it.role == PageRole.HEADING })).joinToString(" ") { it.text.clean() }.ifEmpty { null }
+    // ‘해지’라고만 적힌 제목은 구독의 이름이 아니다.
+    return told.drop(maxOf(0, told.indexOfLast { it.role == PageRole.HEADING })).map { it.text.clean() }.filter { it.letters() !in bare }.joinToString(" ").ifEmpty { null }
 }
 
 private val clock = Regex("[0-9]+(?: ?: ?[0-9]+)+|[0-9]+ ?(?:(?:분 ?[0-9]+ ?)?초(?!과)|min(?:utes?)? ?[0-9]+ ?s(?:ec(?:onds?)?)?|s(?:ec(?:onds?)?)?(?![a-z]))", RegexOption.IGNORE_CASE)

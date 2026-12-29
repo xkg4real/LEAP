@@ -16,19 +16,22 @@ enum class Headline {
     DUE,
     /** 해지 신청 뒤에 결제된 기록. */
     CHARGED,
-    /** 이번 달에 남은 다음 결제. */
+    /** 이번 달에 남은 다음 결제. 달력이 말하므로 큰 제목은 없다. */
     NEXT,
     /** 아직 오지 않은 확인일. */
     REVIEW,
     /** 정기지출은 있지만 이번 달에 나가는 것이 없다. 모두 합계에서 뺐을 때도 그렇다. */
     NONE_THIS_MONTH,
-    /** 이번 달 예정일이 모두 지났다. */
+    /** 이번 달 예정일이 모두 지났다. 이것도 달력이 말한다. */
     ALL_PASSED,
     /** 해지 기록만 있고 모두 확인했다. */
     REVIEWED,
     /** 예시에 보여 줄 것이 없을 때의 안내. */
     EXPLORE,
 }
+
+/** 달력이 없을 때 대신 보여 줄 안내. [Headline]의 같은 이름과 뜻이 같다. */
+enum class TodayGuide { REVIEW, NONE_THIS_MONTH, REVIEWED, EXPLORE }
 
 /**
  * 오늘 화면의 내용과 순서. [linked]는 확인한 뒤에 결제 알림이 와서 다시 볼 해지 기록이다.
@@ -55,11 +58,30 @@ class TodayBoard(book: LedgerView, today: LocalDate, linked: Set<String> = empty
         schedule.billed.isEmpty() -> Headline.NONE_THIS_MONTH
         else -> Headline.ALL_PASSED
     }
-    /** 큰 제목에서 이미 말한 결제를 뺀 나머지 일정. */
-    val later = if (headline == Headline.NEXT) upcoming.drop(1) else upcoming
-    /** 큰 제목으로 말하지 않은 다음 확인일. */
-    val reviewLater = nextReview.takeIf { headline != Headline.REVIEW }
+    /** 달력에 보여 줄 일정이 있는지. */
+    val calendar = book.hasCalendar(today)
+    /** 달력 아래에 적는 남은 결제. 오늘 나갈 돈은 달력 카드가 이미 말한다. */
+    val later = upcoming.filterNot { it.day == today.dayOfMonth }
+    /** 안내로 말하지 않은 다음 확인일. */
+    val reviewLater = nextReview.takeIf { calendar || urgent }
+    /** 이번 달 결제가 하나도 없을 때 그 까닭을 적을 항목. */
+    val absent = if (schedule.billed.isEmpty()) schedule.absent else emptyList()
+    /** 해지 기록을 모두 확인한 사실은 달력이 있어도 알린다. 그때는 화면 아래쪽에 둔다. */
+    val guide = when (headline) {
+        Headline.REVIEW -> TodayGuide.REVIEW.takeUnless { calendar }
+        Headline.NONE_THIS_MONTH -> TodayGuide.NONE_THIS_MONTH.takeUnless { calendar }
+        Headline.REVIEWED -> TodayGuide.REVIEWED
+        Headline.EXPLORE -> TodayGuide.EXPLORE.takeUnless { calendar }
+        else -> null
+    }
 }
+
+/**
+ * 적은 내용이 오늘 화면의 첫 단추보다 먼저 나오는지. 정기지출이 없어도 달력과 목표, 점검, 제안이 맨 위에 와서 단추를 아래로 민다.
+ * 결제 알림에서만 찾은 내용은 직접 적은 것이 아니라서 세지 않는다.
+ */
+fun LedgerView.fillsToday(today: LocalDate): Boolean = expenses.isNotEmpty() || records.isNotEmpty() || goals.isNotEmpty() ||
+    pendingTasks(today.toEpochDay()).isNotEmpty() || hasCalendar(today) || ideas(today.toEpochDay(), includePaused = true).isNotEmpty()
 
 /** 오늘이 예정일이고 이번 달 거래를 아직 확인하지 않은 입출금 일정. */
 fun LedgerView.bankToday(today: LocalDate): List<BankPlan> {

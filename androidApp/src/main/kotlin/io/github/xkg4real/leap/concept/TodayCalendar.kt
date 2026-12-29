@@ -68,7 +68,7 @@ internal fun CalendarPanel(c: Concept) {
         DayPlans(c, shown.days[picked.dayOfMonth - 1], ::pick)
         if (registered && !state.demo) {
             Gap(10)
-            Note("직접 등록한 일정이에요. 실제 결제 여부는 명세서에서 확인해 주세요.")
+            Note(SCHEDULE_NOTE)
         }
     }
 }
@@ -102,13 +102,8 @@ private fun MonthTotal(c: Concept, shown: MonthCalendar) {
         HeroAmount(shown.total)
         ForeignTotal(shown.foreign)
         Gap(4)
-        val (before, after) = if (c.state.demo) "결제" to "예정" else "지난 일정" to "오늘부터"
         // 큰 글자에서는 말이 중간에서 끊기지 않도록 줄을 나눈다.
-        Note(when {
-            shown.payments == 0 -> "예정된 결제가 없어요"
-            current -> "$before ${won(shown.passed)}${if (compact) "\n" else " · "}$after ${won(shown.left)}"
-            else -> "결제 ${shown.payments}건 예정"
-        })
+        Note(shown.summary.joinToString(if (compact) "\n" else " · "))
     }
 }
 
@@ -224,14 +219,11 @@ private fun DayPlans(c: Concept, day: CalendarDay, pick: (LocalDate) -> Unit) {
     }
     if (day.payments.size > 1) Note("합계 ${day.payments.sums().text()}")
     if (day.count > 0) Gap(4)
-    day.payments.forEach { item ->
-        val kind = item.autoDebit?.takeIf { state.demo }?.let { "${it.label} 자동이체" } ?: if (item.fixed) "고정비" else "구독료"
-        ExpenseRow(c, item, "$kind · " + if (day.date > today) "예정" else item.status(today, state.demo))
-    }
-    day.income.forEach { PlanRow(c, it, day, today) }
-    day.transfers.forEach { PlanRow(c, it, day, today) }
+    day.payments.forEach { ExpenseRow(c, it, day.note(it)) }
+    day.income.forEach { PlanRow(c, it, day) }
+    day.transfers.forEach { PlanRow(c, it, day) }
     day.maturing.forEach { item ->
-        LineItem(item.name, "${item.kind.label} 만기", bankWon(item.amount), item.kind.icon) { c.open(Page.ASSET_FORM, item.id) }
+        LineItem(item.name, day.note(item), bankWon(item.amount), item.kind.icon) { c.open(Page.ASSET_FORM, item.id) }
     }
     if (day.isToday && day.payments.isEmpty()) state.nextPayment(today)?.let { next ->
         Gap(4)
@@ -240,24 +232,20 @@ private fun DayPlans(c: Concept, day: CalendarDay, pick: (LocalDate) -> Unit) {
 }
 
 @Composable
-private fun PlanRow(c: Concept, plan: BankPlan, day: CalendarDay, today: LocalDate) {
-    // 확인 여부는 이번 달 거래만 기록한다.
-    val status = if (YearMonth.from(day.date) == c.state.currentMonth) plan.status(today) else "예정"
-    LineItem(plan.label, listOf(plan.kind.title, status).filter { it != plan.label }.joinToString(" · "),
-        (if (plan in day.income) "+" else "") + bankWon(plan.amount), plan.kind.icon) { c.open(Page.BANK_FORM, "plan:${plan.id}") }
+private fun PlanRow(c: Concept, plan: BankPlan, day: CalendarDay) {
+    LineItem(plan.label, day.note(plan), day.price(plan), plan.kind.icon) { c.open(Page.BANK_FORM, "plan:${plan.id}") }
 }
 
 /** 오늘 나갈 돈이 없을 때 적는 다음 결제. 누르면 달력이 그날로 간다. */
 @Composable
 private fun NextLine(state: ConceptUiState, next: NextPayment, pick: (LocalDate) -> Unit) {
-    val single = next.items.singleOrNull()?.title ?: "${next.items.size}건"
     val reachable = state.currentMonth.monthsUntil(YearMonth.from(next.date)) <= CALENDAR_MONTHS
     val link = if (reachable) Modifier.clip(RoundedCornerShape(10.dp))
         .clickable(onClickLabel = "달력에서 보기", role = Role.Button) { pick(next.date) } else Modifier
     Row(Modifier.fillMaxWidth().then(link).heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(buildAnnotatedString {
             withStyle(SpanStyle(color = muted, fontWeight = FontWeight(500))) { append("다음 결제  ") }
-            append("${date(next.date.toEpochDay(), state.today)} $single ${next.items.sums().text()}")
+            append(next.text(LocalDate.ofEpochDay(state.today)))
         }, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.titleSmall)
         if (reachable) Symbol("next", 17, muted)
     }

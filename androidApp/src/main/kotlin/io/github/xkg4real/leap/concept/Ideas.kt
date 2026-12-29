@@ -19,13 +19,6 @@ internal fun ConceptUiState.ideas(
     signals: List<Signal>, rows: List<BankRow>, includePaused: Boolean = false, payments: List<Payment> = emptyList(),
 ) = ideas(today, signals, rows, demo, includePaused, payments)
 
-/** 공용 코어는 만기에 모두 저금통을, 목표에 모두 과녁을 쓴다. 목록에서 본 그림과 같도록 그 자산과 목표의 그림을 찾는다. */
-internal fun ConceptUiState.icon(idea: Idea) = when (idea.page) {
-    IdeaPage.ASSET_FORM -> holdings.find { it.id == idea.id }?.kind?.icon
-    IdeaPage.GOAL_REVIEW -> goals.find { it.id == idea.id }?.kind?.icon
-    else -> null
-} ?: idea.icon
-
 /** 앱에 보이는 모든 제안. 읽지 못한 결제 내역으로는 지출이 늘었다고 말하지 않는다. */
 internal fun ConceptModel.ideas(includePaused: Boolean = false) = state.ideas(signals, bankRows, includePaused,
     if (!state.demo && (detection.failed || detection.stopping || detection.loading)) emptyList() else payments)

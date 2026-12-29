@@ -40,7 +40,7 @@ private val PayeeCategory.picture get() = when (this) {
     PayeeCategory.OTHER -> R.drawable.pay_other
 }
 
-/** 앱이 정한 종류와 메뉴의 그림. 앞의 일곱 이름은 공용 코어가 정해 두 앱이 함께 쓰므로 바꾸지 않는다. */
+/** 앱이 정한 종류와 메뉴의 그림. 두 앱이 같은 이름에 같은 그림을 쓰도록 공용 코어의 [kindPictures]와 맞춘다. */
 private val kinds = mapOf(
     "savings" to R.drawable.kind_savings,
     "bank" to R.drawable.kind_bank,

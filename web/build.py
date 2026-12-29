@@ -1,6 +1,6 @@
 """LEAP 웹사이트를 만든다. 표준 라이브러리만 쓴다.
 
-소개, 로드맵, 지원은 site/의 글로, 처리방침은 docs/privacy-policy.md로 만든다. 운영자 정보는 site.json 한 곳에 적는다.
+소개와 지원은 site/의 글로, 처리방침은 docs/privacy-policy.md로 만든다. 운영자 정보는 site.json 한 곳에 적는다.
 
     python web/build.py            공개용. 빈칸 【 】이나 초안 표시가 남아 있으면 실패한다.
     python web/build.py --draft    검토용. 초안 표시를 붙이고 검색에 나오지 않게 한다.
@@ -25,7 +25,6 @@ ASSETS = (".css", ".js", ".webp", ".mp4", ".woff2")
 # 파일 이름: (메뉴 이름, body의 class, 제목, 검색 결과에 나오는 설명)
 PAGES = {
     "index": ("소개", "home", "LEAP: 매달 나가는 돈, 한눈에", "구독료, 고정비, 월급과 저축 일정을 휴대폰 안에서만 정리하는 안드로이드 앱 LEAP을 소개합니다."),
-    "roadmap": ("로드맵", "roadmap", "LEAP 로드맵", "LEAP이 지금 확인하고 있는 것과 다음 단계로 넘어가는 조건입니다."),
     "support": ("지원", "support", "LEAP 지원", "LEAP의 결제 알림, 백업, 기록 삭제에 관한 답과 문의처입니다."),
     "privacy": ("처리방침", "policy", "LEAP 개인정보 처리방침", "LEAP 앱이 이용자의 정보를 다루는 방법입니다."),
 }

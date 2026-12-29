@@ -168,6 +168,13 @@
     if (pinned) chase('story', at, .11, draw);
   };
   const settle = () => { measure(); scrolled(); if (pinned) draw(values.get('story').now); play(); };
+  // 고정된 첫 장면에서는 앱 화면이 자리를 잡는 곳까지 내려간다.
+  opening.querySelector('[href="#look"]').addEventListener('click', event => {
+    if (!pinned) return;
+    event.preventDefault();
+    scrollTo({ top: story.offsetTop + innerHeight * 1.25, behavior: 'smooth' });
+    document.getElementById('look').focus({ preventScroll: true });
+  });
   addEventListener('scroll', scrolled, { passive: true });
   addEventListener('resize', settle);
   calm.addEventListener('change', () => { wanted = !calm.matches; show(); settle(); });

@@ -63,7 +63,7 @@ a:hover { text-underline-offset: 3px; }
 .home .top.on-ask { background: var(--paper); }
 .home .top.on-goals { background: var(--sand); color: var(--on-sand); }
 .home .top.on-inside { background: var(--night); color: var(--on-night); }
-.home .top.on-now { background: transparent; color: #fff; }
+.home .top.on-now { background: rgb(28 37 47 / .82); backdrop-filter: blur(14px); color: #fff; }
 .home .top:is(.on-alerts, .on-goals, .on-inside, .on-now) .brand svg { fill: currentColor; }
 .film { position: absolute; inset: 0; height: 100svh; overflow: hidden; background: #22282c url(film-wide.webp) center / cover; }
 .film video { height: 100%; object-fit: cover; }
@@ -158,11 +158,6 @@ a:hover { text-underline-offset: 3px; }
 .inside a { color: var(--sun); }
 .inside .lead { margin: clamp(28px, 4vw, 52px) 0 20px; font-size: clamp(19px, 2vw, 28px); }
 
-.wont { padding: clamp(96px, 12vw, 170px) var(--gutter); }
-.wont ul { margin-top: clamp(32px, 4vw, 56px); }
-.wont li { display: grid; gap: 4px 40px; padding: 26px 0; border-top: 1px solid var(--line); color: var(--soft); }
-.wont strong { color: var(--ink); font-size: clamp(22px, 2.2vw, 30px); line-height: 1.4; }
-
 .now { min-height: 100svh; display: flex; align-items: flex-end; background: #6f7674 url(wall.webp) center / cover; color: #fff; }
 .now::before { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(12 22 34 / .86), rgb(12 22 34 / .5) 55%, rgb(12 22 34 / .1)), linear-gradient(to right, rgb(12 22 34 / .5), transparent 62%); }
 .now .wide { width: 100%; }
@@ -176,6 +171,9 @@ a:hover { text-underline-offset: 3px; }
 
 .foot { padding: 56px var(--gutter) 64px; background: var(--dawn); color: var(--soft); font-size: 15px; }
 .foot > * { max-width: 1240px; margin-inline: auto; }
+.foot h2 { font-size: 16px; line-height: 1.6; letter-spacing: 0; font-weight: 650; }
+.foot ol { margin-block: 8px 32px; padding: 0 0 32px 20px; border-bottom: 1px solid var(--line); list-style: decimal; }
+.foot li { max-width: 62em; padding-left: 2px; }
 .foot dl { display: flex; flex-wrap: wrap; gap: 6px 28px; }
 .foot dl div { display: flex; gap: 8px; }
 .foot dt { font-weight: 650; }
@@ -241,7 +239,6 @@ tbody th { font-weight: 650; min-width: 150px; }
 
 @media (min-width: 860px) {
   .alerts .head { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: end; }
-  .wont li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); align-items: baseline; }
   .answers section { grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr); }
   .answers h2 { grid-row: 1 / 9; padding-top: 10px; }
   .answers details { grid-column: 2; }

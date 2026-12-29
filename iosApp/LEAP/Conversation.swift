@@ -106,7 +106,6 @@ final class Conversation {
 
     /// 대화를 시작할 때 보여 줄 말. `examples`는 말로 적을 수 있는 기록의 예다.
     struct Welcome: Equatable, Sendable {
-        let headline: String
         let asks: [String]
         let examples: [String]
     }
@@ -131,7 +130,7 @@ final class Conversation {
 
     static let maxLength = Int(LedgerAssistant.companion.MAX_LENGTH)
     /// 처음에 펼쳐 두는 추천 질문의 수.
-    static let shownAsks = Int(SuggestionsKt.SHOWN_ASKS)
+    static let shownAsks = 3
     static let planQuestion = PlanAnswersKt.PLAN_QUESTION
     private static let maxTurns = 30
 
@@ -438,7 +437,7 @@ extension Conversation.RecordCard.Item {
 
 extension Conversation.Welcome {
     fileprivate init(_ welcome: Shared.Welcome) {
-        self.init(headline: welcome.headline, asks: welcome.asks.map(\.question), examples: welcome.examples)
+        self.init(asks: welcome.asks, examples: welcome.examples)
     }
 }
 

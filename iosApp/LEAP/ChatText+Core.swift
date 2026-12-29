@@ -4,8 +4,8 @@ import Shared
 enum ChatText {
     /// 첫 말풍선의 안내. 묻는 말을 이 아이폰 밖으로 보내지 않는다.
     static let note = ChatTextKt.chatNote(outside: false)
-    static let examples = ChatTextKt.EXAMPLES_LINE
-    static let asks = ChatTextKt.ASKS_LINE
+    static let examples = ChatTextKt.WRITE_TITLE
+    static let asks = ChatTextKt.ASK_TITLE
     static let checkFailed = ChatTextKt.CHECK_FAILED
     static let inputHint = ChatTextKt.INPUT_HINT
     static let tooLong = ChatTextKt.TOO_LONG
@@ -21,6 +21,6 @@ enum ChatText {
 
     /// 머리글 아래에 적는 말.
     static func place(isExample: Bool) -> String { ChatTextKt.chatPlace(demo: isExample) }
-    static func moreAsks(_ count: Int) -> String { ChatTextKt.moreAsks(count: Int32(count)) }
+    static let more = ChatTextKt.MORE
     static func heardAs(_ question: String) -> String { ChatTextKt.heardAs(question: question) }
 }

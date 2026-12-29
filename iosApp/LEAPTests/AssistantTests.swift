@@ -388,7 +388,6 @@ struct AssistantTests {
     @Test func startsWithExamplesAndQuestions() async {
         let model = await open()
         let conversation = start(model)
-        #expect(conversation.welcome?.headline == "묻거나, 말로 기록하세요")
         #expect(conversation.welcome?.examples.first == "넷플릭스 17,000원 매달 5일")
         #expect((conversation.welcome?.asks.count ?? 0) > Conversation.shownAsks)
         #expect(conversation.welcome?.asks.contains(total) == true)

@@ -12,7 +12,7 @@ struct ChatStart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AnswerBubble(title: welcome.headline, detail: ChatText.note)
+            AnswerBubble(title: ChatText.note)
             if isBlank {
                 Group {
                     Starters(welcome: welcome, send: send, fill: fill)
@@ -49,7 +49,7 @@ private struct Starters: View {
             ChatPills {
                 ForEach(shown, id: \.self) { ask in ChatPill(text: ask) { send(ask, $0) } }
                 if shown.count < welcome.asks.count {
-                    ChatPill(text: ChatText.moreAsks(welcome.asks.count - shown.count), look: .plain) { _ in showsAll = true }
+                    ChatPill(text: ChatText.more, look: .plain) { _ in showsAll = true }
                 }
             }
         }

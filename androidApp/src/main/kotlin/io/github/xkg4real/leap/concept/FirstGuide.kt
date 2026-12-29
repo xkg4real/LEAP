@@ -56,16 +56,16 @@ internal val Page.guide get() = when (this) {
 private val GuideTab.page get() = Page.entries.first { it.guide == this }
 
 /** 지금 화면에 띄울 카드. 특정 목표처럼 하위 화면으로 연 탭과 예시, 대화를 시작한 뒤와 공간의 순서를 바꾸는 동안에는 띄우지 않는다. */
-internal fun ConceptModel.guideStep(nav: Navigation) = nav.current.takeIf { it.id.isEmpty() }?.page?.guide
+internal fun ConceptModel.guideStep(nav: Navigation, route: Route) = route.takeIf { it.id.isEmpty() }?.page?.guide
     ?.takeIf { guide.showing && !state.demo && !(it == GuideTab.ASSISTANT && nav.assistant.started) && !(it == GuideTab.SPACES && nav.editingSpaces) }
-    ?.let(Guide::step)
+    ?.let { Guide.step(it, recorded = state.expenses.isNotEmpty() || state.records.isNotEmpty()) }
 
 /** 카드가 말하는 단추의 이름과, 그 카드가 막 나온 화면인지. */
 internal class GuideTarget(val step: GuideStep, private val nav: Navigation) {
     val waiting get() = nav.revealing == step.tab
     /** 한 번만 화면을 옮긴다. 저장하고 돌아왔을 때 보던 자리를 바꾸지 않는다. */
     suspend fun reveal(name: String, action: suspend () -> Unit) {
-        if (!waiting || name != step.tips.first().press) return
+        if (!waiting || name != step.tips.firstOrNull()?.press) return
         action()
         nav.revealing = null
     }
@@ -93,7 +93,7 @@ internal fun Modifier.guided(name: String, corner: Dp, across: Dp = 4.dp, along:
 
 /** 탭 화면 아래에 붙는 안내 한 장. 설명은 누를 수 없는 글이고, 누를 수 있는 것은 두 단추뿐이다. */
 @Composable
-internal fun GuideCard(step: GuideStep, progress: GuideProgress, room: Dp, skip: () -> Unit, advance: () -> Unit) {
+internal fun GuideCard(step: GuideStep, progress: GuideProgress, room: Dp, modifier: Modifier = Modifier, skip: () -> Unit, advance: () -> Unit) {
     val last = progress.next(step.tab) == null
     val total = GuideTab.entries.size
     val count = "탭 ${total}개 가운데 ${progress.count(step.tab)}개를 봤어요"
@@ -102,7 +102,7 @@ internal fun GuideCard(step: GuideStep, progress: GuideProgress, room: Dp, skip:
     val shape = RoundedCornerShape(24.dp)
     val surface = if (LocalGlass.current) Modifier.background(paper, shape).glassSurface(shape, dock = true)
         else Modifier.shadow(7.dp, shape).background(paper).border(1.dp, line, shape)
-    Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 6.dp else 14.dp).padding(top = 8.dp)
+    Column(modifier.fillMaxWidth().padding(horizontal = if (compact) 6.dp else 14.dp).padding(top = 8.dp)
         // 설명하는 화면이 항상 보이게 자리를 남긴다.
         .heightIn(max = maxOf(room - 270.dp, 150.dp)).then(surface).testTag("first-guide")
         .semantics { paneTitle = "처음 안내" }
@@ -175,16 +175,17 @@ internal fun Manual(c: Concept) {
 
 private val ManualPlace.icon get() = when (this) {
     ManualPlace.EXPENSE -> "receipt"
-    ManualPlace.PASTE, ManualPlace.ASSISTANT -> "chat"
-    ManualPlace.DETECTION -> "eye"
+    ManualPlace.PASTE -> "paste"
+    ManualPlace.DETECTION -> "detect"
     ManualPlace.BANK -> "income"
-    ManualPlace.ASSET -> "bank"
+    ManualPlace.ASSET -> Space.ASSET.picture
     ManualPlace.MONTH -> "calendar"
+    ManualPlace.ASSISTANT -> "chat"
     ManualPlace.REMINDERS -> "bell"
-    ManualPlace.CANCEL -> "external"
+    ManualPlace.CANCEL -> "guide"
     ManualPlace.RECORDS -> "check"
     ManualPlace.GOAL -> "goal"
-    ManualPlace.DATA -> "folder"
+    ManualPlace.DATA -> "storage"
 }
 
 private fun Concept.open(place: ManualPlace) = when (place) {

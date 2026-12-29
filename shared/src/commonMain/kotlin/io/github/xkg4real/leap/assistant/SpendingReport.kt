@@ -26,6 +26,8 @@ class SpendPeriod internal constructor(val from: LocalDate, val to: LocalDate, p
         all.take(5).map { payment -> LocalDate.ofEpochDay(payment.day).let { "${it.monthValue}월 ${it.dayOfMonth}일 · ${payment.price}" } } +
             listOfNotNull("외 ${all.size - 5}건".takeIf { all.size > 5 }) }
 
+    internal fun payments(): List<Payment> = items.map { it.second }
+
     /** 많이 쓴 곳부터. 외화는 원화와 견줄 수 없으므로 뒤에 둔다. */
     fun places(): List<SpendPlace> = items.groupBy { (_, payment) -> shopBrand(payment.displayMerchant) to payment.currency }
         .map { (key, group) -> SpendPlace(key.first, group.first().first, key.second, group.sumOf { it.second.amount }, group.size,
@@ -49,6 +51,9 @@ class SpendingReport(payments: List<Payment>, charges: List<SampleCharge>, today
     val current = period(start, today)
     val previous = period(before, start.minusDays(1))
     val same = period(before, before.withDayOfMonth(minOf(today.dayOfMonth, before.lengthOfMonth())))
+
+    /** 두 날 사이에 쓴 돈. "지난주"나 "최근 7일"처럼 달과 맞지 않는 기간에 쓴다. */
+    internal fun within(from: LocalDate, to: LocalDate) = period(from, to)
 
     /** 저장된 첫 결제가 지난달 1일보다 늦으면 그 전 결제를 놓쳤을 수 있다. */
     val since: LocalDate? = payments.minOfOrNull { it.day }?.let { LocalDate.ofEpochDay(it) }

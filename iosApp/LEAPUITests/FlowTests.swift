@@ -418,7 +418,7 @@ final class FlowTests: XCTestCase {
         save.tap()
         // 저장하면 시작한 오늘 화면으로 돌아온다.
         expect("이번 달 정기지출")
-        expect("구독과 고정비를 적어 보세요")
+        expect("적은 내용을 여기에서 확인해요")
         shot("flow-paste-saved")
         tap("다음")
         expect("돈을 종류별로 모아 봐요")

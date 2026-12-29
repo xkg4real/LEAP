@@ -105,9 +105,9 @@ internal fun PasteScreen(c: Concept) {
     }
     val write = {
         c.open(Page.EXPENSE) {
-            // 결제 대행만 적힌 글이면 서비스를 비워 두고 고르게 한다.
+            // 결제 대행만 적힌 글이면 서비스를 비워 둔다. 그러면 무엇을 내는지부터 묻는다.
             val known = read.name.isNotEmpty()
-            expense = draft(if (known) read.payment?.merchantId ?: SHOP else "", null).apply { choosing.value = !known }
+            expense = draft(if (known) read.payment?.merchantId ?: SHOP else "", null)
         }
     }
     FixedAction {

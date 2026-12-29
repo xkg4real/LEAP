@@ -113,7 +113,7 @@ class GuideUiTest {
         val opened = listOf(
             Triple(GuideTab.TODAY, "정기지출 추가", "결제 문구 붙여 넣기"),
             Triple(GuideTab.SPACES, "정기지출", "고정비"), Triple(GuideTab.SPACES, "자산", "첫 자산 적기"),
-            Triple(GuideTab.GOALS, "목표 만들기", "목표 이름"), Triple(GuideTab.GOALS, "점검 일정", "예정된 점검"),
+            Triple(GuideTab.GOALS, "목표 만들기", "어떤 목표를 세울까요?"), Triple(GuideTab.GOALS, "점검 일정", "예정된 점검"),
             Triple(GuideTab.MORE, "사용법", "무엇을 하고 싶으세요?"), Triple(GuideTab.MORE, "체험 시나리오", "선택한 상황 체험하기"),
         )
         for ((tab, press, shown) in opened) {
@@ -232,8 +232,9 @@ class GuideUiTest {
         awaitCard(GuideTab.TODAY, 1)
         rule.tapTab("내 정보")
         tap("체험 시나리오")
+        tap("일반 사용")
         tap("선택한 상황 체험하기")
-        tap("다시 시작")
+        tap("둘러보기")
         await(hasText("예시", substring = true))
         noCard()
         rule.tapTab("내 정보")
@@ -253,8 +254,8 @@ class GuideUiTest {
 
     @Test fun everyLineOfTheManualOpensAScreen() {
         await(card)
-        val shown = listOf("항목 선택", "결제 문구", "반복 결제와", "입출금", "첫 자산 적기", "정기지출", "묻거나 기록할 내용", "등록한 정기지출이 없어요",
-            "어떤 구독을 해지하나요?", "해지 진행", "목표 이름", "백업 파일 만들기")
+        val shown = listOf("무엇을 내고 있나요?", "결제 문구", "반복 결제와", "입출금", "첫 자산 적기", "정기지출", "묻거나 기록할 내용", "등록한 정기지출이 없어요",
+            "어떤 구독을 해지하나요?", "해지 진행", "어떤 목표를 세울까요?", "백업 파일 만들기")
         val items = Guide.manual(automatic = true).flatMap { it.items }
         assertEquals(shown.size, items.size)
         for ((item, text) in items.zip(shown)) {

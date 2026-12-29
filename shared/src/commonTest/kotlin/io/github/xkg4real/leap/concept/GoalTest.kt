@@ -82,5 +82,8 @@ class GoalTest {
         assertEquals("정기지출 상한 · 12월 등록 기준 · 외화 제외\n0원 / 50,000원\n상한까지 50,000원 남았어요", cap.context(start, emptyList(), listOf(dollars)).second)
         assertEquals("구독 개수 상한 · 12월 등록 기준\n1개 / 3개\n상한까지 2개 남았어요",
             cap.copy(kind = GoalKind.SUBSCRIPTION_CAP, target = 3).context(start, emptyList(), listOf(dollars)).second)
+        // 대화는 포함된 구독도 함께 세므로 숫자가 다른 까닭을 적는다.
+        assertEquals("구독 개수 상한 · 12월 등록 기준 · 다른 요금에 포함된 1개 제외\n1개 / 3개\n상한까지 2개 남았어요",
+            cap.copy(kind = GoalKind.SUBSCRIPTION_CAP, target = 3).context(start, emptyList(), listOf(dollars, Expense("tving", "티빙", 0, 1))).second)
     }
 }

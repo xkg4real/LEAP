@@ -32,12 +32,14 @@ internal fun BillTrend(today: LocalDate, charges: List<Expense>) {
     val priorMonth = today.minusMonths(1).monthValue
     val description = "누적 고정비. ${priorMonth}월 ${won(previous)}, ${month}월 ${day}일까지 ${won(paid)} 납부, " +
         "남은 예정액 ${won(total - paid)}"
+    val growth = rememberGrowth()
     Column(Modifier.fillMaxWidth()) {
-        Canvas(Modifier.fillMaxWidth().height(112.dp).semantics { contentDescription = description }
+        Canvas(growth.watched.fillMaxWidth().height(112.dp).semantics { contentDescription = description }
             .padding(horizontal = 3.dp, vertical = 10.dp)) {
             val days = today.lengthOfMonth()
+            val grown = growth.of()
             fun x(d: Int) = size.width * (d - 1) / (days - 1)
-            fun y(value: Long) = size.height * (1f - value.toFloat() / scale)
+            fun y(value: Long) = size.height * (1f - grown * value.toFloat() / scale)
             fun steps(first: Int, last: Int, initial: Long, prior: Boolean = false) = Path().apply {
                 var amount = initial
                 moveTo(x(if (first == 1) 1 else first - 1), y(amount))

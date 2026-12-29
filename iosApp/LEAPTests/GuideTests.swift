@@ -74,6 +74,16 @@ struct GuideTests {
         #expect(seen == [.today, .spaces, .goals, .more])
     }
 
+    /// 첫 기록을 적은 뒤의 오늘 화면에서는 이미 한 일을 다시 권하지 않는다. 차례는 그대로 이어진다.
+    @Test func doesNotAskForWhatIsAlreadyDone() throws {
+        let guide = try open(hasRecords: false)
+        guide.visit(.today)
+        let before = try #require(guide.step(on: .today)), after = try #require(guide.step(on: .today, isRecorded: true))
+        #expect(before.title != after.title && !before.tips.isEmpty && after.tips.isEmpty && after.note != nil)
+        #expect(after.count == before.count && !after.isLast && guide.advance(from: .today) == .spaces)
+        #expect(guide.step(on: .spaces, isRecorded: true) == guide.step(on: .spaces))
+    }
+
     /// 첫 단추는 탭마다 처음 볼 때 한 번만 보이게 밀고, 초점은 안내가 데려왔을 때만 옮긴다.
     @Test func movesTheScreenOnlyOnTheFirstLook() throws {
         let guide = try open(hasRecords: false)

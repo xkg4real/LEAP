@@ -9,10 +9,12 @@ import java.io.File
 
 class PolicyTest {
     private val policy = File("../docs/privacy-policy.md").readText()
+    /** 체험판에만 해당하는 마지막 번호. 스토어용 앱과 한 문서를 함께 쓴다. */
+    private val trial = policy.substringAfter("## 15. LEAP 체험판에만 있는 실제 AI 연결\n")
     /** 1.0의 online 빌드가 쓰는 초안. */
     private val next = File("../docs/privacy-policy-1.0.md").readText()
 
-    @Test fun everyLineOfThePolicyIsShownWithoutMarkup() = listOf(policy, next).forEach { policy ->
+    @Test fun everyLineOfThePolicyIsShownWithoutMarkup() = listOf(policy to 15, next to 14).forEach { (policy, last) ->
         val blocks = policyBlocks(policy)
         val shown = blocks.flatMap { block ->
             when (block) {
@@ -29,7 +31,7 @@ class PolicyTest {
         }.map { policyText(it).text }
         for (text in shown) assertFalse(text, listOf("**", "](", "|", "##").any { it in text })
         assertEquals(1, blocks.count { it is PolicyBlock.Heading && it.main })
-        assertEquals((1..14).toList(), blocks.filterIsInstance<PolicyBlock.Heading>().filterNot { it.main }.map { it.text.substringBefore(".").toInt() })
+        assertEquals((1..last).toList(), blocks.filterIsInstance<PolicyBlock.Heading>().filterNot { it.main }.map { it.text.substringBefore(".").toInt() })
         val rows = policy.lines().filter { it.startsWith("|") }
         val tables = policy.lines().count { it.startsWith("|---") }
         assertEquals(rows.size - tables * 2, blocks.count { it is PolicyBlock.Entry })
@@ -37,14 +39,35 @@ class PolicyTest {
 
     @Test fun thePolicyNamesTheLimitsTheAppEnforces() {
         for (text in listOf(policy, next)) assertTrue("90일" in text && "500건" in text && "석 달" in text)
-        assertTrue("최근 ${SentLog.MAX_COUNT}건, 최대 ${SentLog.MAX_DAYS}일" in next)
+        for (text in listOf(trial, next)) assertTrue("최근 ${SentLog.MAX_COUNT}건, 최대 ${SentLog.MAX_DAYS}일" in text)
+    }
+
+    @Test fun thePolicyNamesWhatTheAppKeepsAndSends() {
+        // 여는 장면을 하루에 한 번만 길게 보여 주려고 적는 날짜도 저장하는 정보다.
+        for (text in listOf(policy, next)) assertEquals(2, text.split("앱을 마지막으로 연 날").size - 1)
+        // 알아듣고 답한 말도 이용자가 고르면 나간다.
+        for (text in listOf(trial, next)) assertTrue("잘못 읽었다고 고른" in text)
+    }
+
+    // 앱 정보의 버전이 설명서와 다르면 새로 설치한 것이 맞는지 알 수 없다.
+    @Test fun theAppCarriesTheVersionItsGuideDescribes() {
+        val version = Regex("versionName = \"(.+?)\"").find(File("build.gradle.kts").readText())!!.groupValues[1]
+        val guide = File("../README.md").readLines()
+        assertEquals("# LEAP $version", guide.first())
+        assertTrue("## ${version}에서 달라진 점" in guide)
     }
 
     // 인터넷을 쓰지 않는다는 약속과 쓰는 기능이 한 문서에 섞이면 안 된다.
     @Test fun eachPolicyMatchesWhatItsAppCanSend() {
         assertTrue("인터넷에 연결하는 권한도 없습니다" in policy && "외부 AI 서비스를 쓰지 않으며" in policy)
         assertFalse("인터넷에 연결하는 권한도 없습니다" in next || "외부 AI 서비스를 쓰지 않으며" in next || "인터넷 권한을 넣지 않으며" in next)
-        assertFalse("이 문장 보내기" in policy)
+        val common = policy.removeSuffix(trial)
+        assertFalse("이 문장 보내기" in common || "OpenAI" in common || "Anthropic" in common)
+        assertTrue("스토어용 LEAP에는 이 기능도, 인터넷 권한도 없습니다" in trial && "이 문장 보내기" in trial)
+        // 체험판에서는 사실이 아닌 문장마다 15번을 보라고 적혀 있어야 한다.
+        for (promise in listOf("인터넷 권한을 넣지 않으며", "외부 AI 서비스를 쓰지 않으며", "국외로 이전하지 않습니다"))
+            assertTrue(promise, common.lines().single { promise in it }.contains("15번"))
+        assertTrue("LEAP 체험판" in common.substringBefore("## 1.") && "15번" in common.substringBefore("## 1."))
     }
 
     // 초안 표시만 지우고 빈칸을 남긴 채 공개하는 실수를 막는다.

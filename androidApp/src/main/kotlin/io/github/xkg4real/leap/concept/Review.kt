@@ -1,6 +1,5 @@
 package io.github.xkg4real.leap.concept
 
-import android.app.DatePickerDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -19,23 +18,19 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.entry.FollowUpInput
 import io.github.xkg4real.leap.followup.*
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.UUID
 import kotlinx.coroutines.launch
 
 private fun reviewDay(day: Long) = fullDate(day)
@@ -186,70 +181,52 @@ internal fun FormScreen(c: Concept) {
     val channel = existing?.channel ?: c.route.channel ?: return MissingRecord(c)
     if (channel == BillingChannel.UNKNOWN || service.routes.none { it.channel == channel }) return MissingRecord(c)
     val today = c.state.today
-    val id = rememberSaveable(c.route.id, channel) { existing?.id ?: UUID.randomUUID().toString() }
-    var requested by rememberSaveable(id) { mutableLongStateOf(existing?.requestedDay ?: today) }
-    var due by rememberSaveable(id) { mutableStateOf(existing?.dueDay ?: c.route.draft.due) }
-    var remind by rememberSaveable(id) { mutableStateOf(existing?.remind ?: false) }
-    val input = FollowUpInput(service.id, channel, requested, due, today)
-    val error = input.problem
-
-    ServiceHeading(service, channel.label)
-    Gap(24)
-    Note(if (c.state.demo) "체험 기준일 · ${reviewDay(today)}" else "오늘 · ${reviewDay(today)}")
-    DateField("해지 신청일", requested, today) { requested = it }
-    Rule()
-    DateField("다음 결제 예정일", due, today) { due = it }
-    if (error != null) {
-        Note(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = danger)
-    } else {
-        Note("해지 전에 예정돼 있던 다음 결제일을 선택해 주세요. 지난 날짜도 선택할 수 있어요.")
-    }
-    Gap(24)
-    Rule()
+    val draft = c.route.draft.stop ?: StopDraft(existing, c.route.draft.due, today).also { c.route.draft.stop = it }
     val requestPermission = rememberNotificationRequest(c)
-    ToggleRow("결제일 알림", when {
-        remind && !c.state.reminders -> "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요."
-        c.state.demo -> "체험용 설정으로 실제 알림은 울리지 않아요."
-        else -> "확인일 오전 9시 무렵에 한 번 알려드려요. 기기 상태에 따라 늦어질 수 있어요."
-    }, remind) {
-        remind = it
-        if (it && c.state.reminders) requestPermission()
-    }
-    if (remind && c.state.reminders) NotificationAccess(c)
-    Gap(24)
-    FixedAction {
-        Primary(if (editing) "수정 저장" else "기록 저장", enabled = input.ready && !c.vm.saving) {
-            val record = input.record(id, remind) ?: return@Primary
-            if (!c.vm.save(record) {
-                c.saved(id)
-                c.feedback(if (editing) "확인 일정을 수정했어요." else "해지 신청을 기록했어요.")
-            }) {
-                c.feedback("같은 서비스와 결제처에 같은 날짜로 남긴 해지 기록이 있어요.")
-            }
-        }
-    }
-}
+    val alarmNote = if (c.state.demo) "체험용 설정으로 실제 알림은 울리지 않아요."
+        else "확인일 오전 9시 무렵에 한 번 알려드려요. 기기 상태에 따라 늦어질 수 있어요."
+    fun input() = FollowUpInput(service.id, channel, draft.requested.value, draft.due.value, today)
 
-@Composable
-internal fun DateField(label: String, day: Long?, today: Long, onSelect: (Long) -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    LineItem(label, subtitle = day?.let(::reviewDay) ?: "날짜 선택", icon = "calendar") { open = true }
-    if (open) {
-        val context = LocalContext.current
-        val dialogTheme = if (paper.luminance() < 0.5f) android.R.style.Theme_Material_Dialog_Alert
-            else android.R.style.Theme_Material_Light_Dialog_Alert
-        DisposableEffect(context, dialogTheme) {
-            val initial = LocalDate.ofEpochDay(day ?: today)
-            val dialog = DatePickerDialog(context, dialogTheme, { _, year, month, date ->
-                onSelect(LocalDate.of(year, month + 1, date).toEpochDay())
-            }, initial.year, initial.monthValue - 1, initial.dayOfMonth)
-            dialog.setOnDismissListener { open = false }
-            dialog.show()
-            onDispose {
-                dialog.setOnDismissListener(null)
-                dialog.dismiss()
+    fun questions() = buildList {
+        val problem = input().problem
+        val late = draft.requested.value > today
+        add(Question("requested", "언제 해지를 신청했나요?", "해지 신청일", reviewDay(draft.requested.value),
+            ready = { draft.requested.value <= today }, action = "다음", holds = listOf(draft.requested)) { asking ->
+            MonthGrid(draft.requested.value, today, "requestedDate", asking) {
+                draft.requested.value = it
+                asking.done()
             }
-        }
+            Gap(10)
+            Under(problem.takeIf { late }, null, if (c.state.demo) "체험 기준일 · ${reviewDay(today)}" else "오늘 · ${reviewDay(today)}")
+        })
+        add(Question("due", "다음 결제 예정일이 언제인가요?", "다음 결제 예정일", draft.due.value?.let(::reviewDay),
+            ready = { input().ready || (draft.due.value != null && draft.requested.value > today) }, holds = listOf(draft.due)) { asking ->
+            MonthGrid(draft.due.value, today, "dueDate", asking) {
+                draft.due.value = it
+                asking.done()
+            }
+            Gap(10)
+            Under(problem.takeUnless { late }, null, "해지 전에 예정돼 있던 다음 결제일을 선택해 주세요. 지난 날짜도 선택할 수 있어요.")
+        })
+        add(alarmQuestion("결제일에 알려드릴까요?", alarmNote, c, draft.remind, requestPermission))
+        add(switchRow("alarm") {
+            SwitchLine("결제일 알림", if (draft.remind.value && !c.state.reminders) "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요."
+                else alarmNote, draft.remind.value) {
+                draft.remind.value = it
+                if (it && c.state.reminders) requestPermission()
+            }
+        })
+    }
+
+    StepFlow(c, draft.steps, ::questions, Saving(if (editing) "수정 저장" else "기록 저장", { input().ready }) {
+        val record = input().record(draft.id, draft.remind.value)
+        if (record != null && !c.vm.save(record) { undo ->
+            c.saved(draft.id)
+            c.route.draft.chat?.invoke(record.card(), undo)
+            c.feedback(if (editing) "확인 일정을 수정했어요." else "해지 신청을 기록했어요.")
+        }) c.feedback("같은 서비스와 결제처에 같은 날짜로 남긴 해지 기록이 있어요.")
+    }, reviewTitle(!editing, draft.steps), service.mark, service.name, channel.label, about = "${service.name} · ${channel.label}") {
+        if (draft.remind.value && c.state.reminders) NotificationAccess(c)
     }
 }
 
@@ -337,13 +314,13 @@ internal fun ReviewScreen(c: Concept) {
     }
     if (stage == Stage.NO_CHARGE && lateApproval == null) RecurringChoice(c, record)
     if (record.outcome != Outcome.WAITING) {
-        TextAction("확인 전으로 되돌리기") { update(Outcome.WAITING) }
+        TextAction("확인 전으로 되돌리기", flush = true) { update(Outcome.WAITING) }
     }
     Gap(24)
     Rule()
     Gap(18)
-    ReviewInfo("해지 신청일", reviewDay(record.requestedDay))
-    ReviewInfo("결제 예정일", reviewDay(record.dueDay))
+    InfoRow("해지 신청일", reviewDay(record.requestedDay))
+    InfoRow("결제 예정일", reviewDay(record.dueDay))
     val checked = record.checkedDay
     if (checked == null) {
         val reminder = when {
@@ -354,15 +331,15 @@ internal fun ReviewScreen(c: Concept) {
             c.vm.notificationIssue -> "예약 확인 필요"
             else -> "켜짐 · 오전 9시 무렵"
         }
-        ReviewInfo("결제일 알림", reminder)
-        TextAction("날짜 및 알림 수정") { c.open(Page.FORM, record.id) }
+        InfoRow("결제일 알림", reminder)
+        TextAction("날짜 및 알림 수정", flush = true) { c.open(Page.FORM, record.id) }
     } else {
-        ReviewInfo("직접 확인한 때", record.checkedAtMillis?.let(::reviewTime) ?: reviewDay(checked))
+        InfoRow("직접 확인한 때", record.checkedAtMillis?.let(::reviewTime) ?: reviewDay(checked))
     }
     Gap(12)
     Rule()
-    LineItem("해지 방법 보기", icon = "help") { c.open(Page.GUIDE, record.serviceId, record.channel) }
-    TextAction("기록 삭제", danger = true) { deleting = true }
+    LineItem("해지 방법 보기", icon = "guide") { c.open(Page.GUIDE, record.serviceId, record.channel) }
+    TextAction("기록 삭제", danger = true, flush = true) { deleting = true }
     Gap(24)
     if (deleting) {
         AlertDialog(
@@ -404,7 +381,7 @@ private fun ExpenseChoice(c: Concept, record: FollowUp, item: Expense) {
         when {
             excluded != null -> {
                 Note("${excluded.year}년 ${excluded.monthValue}월부터 합계와 알림에서 제외돼요.")
-                TextAction("일정 다시 포함") {
+                TextAction("일정 다시 포함", flush = true) {
                     c.vm.saveExpense(item.copy(excludedFrom = null)) {
                         c.feedback("정기지출 일정과 기존 알림 설정을 복원했어요.")
                     }
@@ -412,7 +389,7 @@ private fun ExpenseChoice(c: Concept, record: FollowUp, item: Expense) {
             }
             kept -> {
                 Note("일정과 알림 설정을 유지해요.")
-                TextAction("다시 선택") { kept = false }
+                TextAction("다시 선택", flush = true) { kept = false }
             }
             else -> {
                 Note("제외하면 다음 달부터 LEAP의 합계와 결제일 알림에서 빠져요. 이번 달 일정과 실제 구독은 그대로예요.")
@@ -422,21 +399,9 @@ private fun ExpenseChoice(c: Concept, record: FollowUp, item: Expense) {
                         c.feedback("다음 달부터 ${item.title} 일정을 제외해요.")
                     }
                 }
-                TextAction("유지") { if (!c.vm.saving) kept = true }
+                TextAction("유지", flush = true) { if (!c.vm.saving) kept = true }
             }
         }
-    }
-}
-
-@Composable
-private fun ReviewInfo(label: String, value: String) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp).semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Note(label, Modifier.padding(end = 10.dp))
-        Text(value, color = ink, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.R
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -18,43 +19,49 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import io.github.xkg4real.leap.followup.CollectionLab
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import io.github.xkg4real.leap.assistant.Advice
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.AssistantSession
 import io.github.xkg4real.leap.assistant.CHARGE_EXAMPLE
+import io.github.xkg4real.leap.assistant.Card
+import io.github.xkg4real.leap.assistant.UNDO_TOO_LATE
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.Stage
 import io.github.xkg4real.leap.followup.goalViews
-import io.github.xkg4real.leap.guide.Guide
 import io.github.xkg4real.leap.guide.GuideProgress
 import io.github.xkg4real.leap.guide.GuideTab
+import io.github.xkg4real.leap.outside.KeyLinks
 import io.github.xkg4real.leap.outside.OutsideAi
+import io.github.xkg4real.leap.outside.OwnKeyAi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 internal val LocalResumeCount = staticCompositionLocalOf { 0 }
-
-// Only the lab Application implements this. Never pass a ledger, message or Context to the demo.
-internal interface SyntheticDemo {
-    /** [onAsk] opens the LEAP AI conversation with the built-in examples. */
-    @Composable fun DemoScreen(onAsk: () -> Unit)
-}
 
 private val PAGE_WIDTH = 600.dp
 
@@ -73,9 +80,11 @@ internal enum class Page(val label: String, val icon: String = "") {
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
     DATA("데이터 관리"), BACKUP("백업 만들기"), RESTORE("백업에서 되살리기"),
     CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"), LICENSES("오픈소스 라이선스"), SENT(SENT_TITLE),
-    EXPENSE("정기지출"), PASTE("결제 문구 붙여 넣기"), HELP("사용법"), LAB("수집 시험"), AI_DEMO("AI 모델 체험"), ACTIVITY("알림"), SUB("구독 상세");
+    EXPENSE("정기지출"), PASTE("결제 문구 붙여 넣기"), HELP("사용법"), LAB("수집 시험"), AI_CONNECT("실제 AI 연결"), AI_EXAM("시험 문제로 채점하기"), ACTIVITY("알림"), SUB("구독 상세");
 
     val isTab get() = icon.isNotEmpty()
+    /** 한 번에 하나씩 묻는 화면. 적던 것이 남아 있고, 화면 읽기는 질문부터 읽는다. */
+    val asks get() = this in setOf(FORM, EXPENSE, DETECTED_EXPENSE, BANK_FORM, ASSET_FORM, GOAL_FORM, SPACE_FORM, SAVE_PLAN, TASK_FORM, BACKUP)
     val tab get() = when (this) {
         SUBS, FIXED, BANK, SPACE_DETAIL -> SPACES
         else -> takeIf { it.isTab }
@@ -88,6 +97,9 @@ internal data class Route(
     // Kept only while this route is reachable in the navigation ViewModel.
     val draft by lazy { FormDraft() }
     val key get() = "${page.name}-${visit}"
+    val title get() = if (page == Page.FORM && channel == null) "일정 수정" else page.label
+    /** 나중에 연 화면이 위에 놓인다. 아래 메뉴의 화면은 메뉴 차례대로 놓아, 빠르게 오가도 위아래가 바뀌지 않는다. */
+    val layer get() = visit + page.ordinal / 100f
 }
 
 internal sealed interface ReminderTarget {
@@ -132,8 +144,7 @@ internal class Navigation : ViewModel() {
             it.id == recordId && it.remind && state.reminders && it.stage(state.today) == Stage.DUE
         }
         // Keep an unfinished form reachable with Back when a notification interrupts it.
-        val keepForm = current.page in setOf(Page.FORM, Page.EXPENSE, Page.DETECTED_EXPENSE, Page.BANK_FORM, Page.ASSET_FORM,
-            Page.GOAL_FORM, Page.SPACE_FORM, Page.SAVE_PLAN, Page.TASK_FORM, Page.PASTE)
+        val keepForm = current.page.asks || current.page == Page.PASTE
         if (!keepForm) focusSubscription("records")
         if (item != null) push(Page.REVIEW, item.id, null)
         else if (keepForm) push(Page.ACTIVITY, "", null)
@@ -172,9 +183,10 @@ internal class Navigation : ViewModel() {
 /** Each outgoing screen keeps its own route until the transition completes. */
 internal class Concept(
     val vm: ConceptModel, val route: Route, private val nav: Navigation,
-    val fromReview: Boolean, private val notify: (String, (() -> Unit)?) -> Unit,
+    val fromReview: Boolean, private val seen: ConceptUiState?, private val notify: (String, (() -> Unit)?) -> Unit,
 ) {
-    val state get() = vm.state
+    /** 떠나는 화면에서는 마지막으로 맨 위에 있을 때의 기록이다. */
+    val state get() = seen?.takeUnless { showing } ?: vm.state
     val assistant get() = nav.assistant
     val editingSpaces get() = nav.editingSpaces
     fun editSpaces(editing: Boolean) { nav.editingSpaces = editing }
@@ -189,9 +201,11 @@ internal class Concept(
             nav.push(page, id, null)
         }
     }
-    fun back() { if (nav.current == route) nav.pop() }
+    /** 이 화면이 맨 위에 있다. 나가는 움직임이 이어지는 동안에는 아니다. */
+    val showing get() = nav.current == route
+    fun back() { if (showing) nav.pop() }
     fun saved(id: String) = nav.saved(id)
-    fun savedExpense() { if (nav.current == route) nav.savedExpense() }
+    fun savedExpense() { if (showing) nav.savedExpense() }
     /** 이미 적기 시작한 입력 화면이 있으면 그 화면으로, 없으면 새 입력 화면으로 간다. */
     fun writeExpense() { if (nav.previous?.page == Page.EXPENSE) back() else open(Page.EXPENSE) }
     /** 기록이 있어도 처음부터 보여 준다. */
@@ -216,8 +230,29 @@ internal class Concept(
         nav.select(Page.ASSISTANT)
     }
     fun resumeLive() { nav.restart(); vm.load() }
+    /** 내 기록으로 대화를 연다. 예시를 둘러보던 중이면 예시를 닫는다. */
+    fun askLive() {
+        if (!state.demo) return open(Page.ASSISTANT)
+        resumeLive()
+        nav.select(Page.ASSISTANT)
+    }
     fun restore(backup: Backup) = vm.restore(backup) { nav.restart() }
     fun feedback(message: String, undo: (() -> Unit)? = null) = notify(message, undo)
+    /** 저장하거나 지운 뒤 돌아간다. 대화의 카드에서 연 화면이면 그 카드가 [card]와 되돌리기를 이어받고, 아니면 아래에 알린다. */
+    fun finish(message: String, undo: Undo, card: Card, leave: () -> Unit = ::back) {
+        val told = route.draft.chat
+        leave()
+        if (told != null) told(card, undo)
+        else feedback(message) { undo { if (!it && vm.error == null) vm.error = UNDO_TOO_LATE } }
+    }
+}
+
+/** 떠나는 화면에서는 [now]가 달라져도 마지막으로 보이던 값을 쓴다. 알림에서 찾은 결제처럼 저장하면 목록에서 빠지는 값에 쓴다. */
+@Composable
+internal fun <T> Concept.kept(now: T): T {
+    val last = remember { mutableListOf(now) }
+    if (showing) last[0] = now
+    return last[0]
 }
 
 // The form owns its action and validation. The page lays the action out below the scroll area.
@@ -277,12 +312,23 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     val typing by remember(density, keyboard) { derivedStateOf { keyboard.getBottom(density) > 0 } }
     Surface(Modifier.fillMaxSize(), color = backdrop) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-            val card = model.guideStep(nav).takeUnless { typing }
+            val tab = nav.current.page.tab
+            val dock = remember { Animatable(if (tab == null) 0f else 1f) }
+            LaunchedEffect(tab != null, typing) {
+                // 글자판이 다 내려간 뒤에 아래에서 올라온다.
+                if (typing) dock.snapTo(0f)
+                else if (tab == null) dock.animateTo(0f, tween(140)) else dock.animateTo(1f, tween(220))
+            }
+            val leaving by remember { derivedStateOf { dock.value > 0f } }
+            // 메뉴가 없는 화면으로 넘어가는 동안에는 떠나온 화면의 카드가 막대와 함께 내려간다.
+            val under = if (tab != null) nav.current else nav.stack.lastOrNull { it.page.tab != null }
+            val card = under?.let { model.guideStep(nav, it) }.takeUnless { typing }
             val hidden = nav.hiddenSpaces.takeIf { card?.tab == GuideTab.SPACES }.orEmpty()
             val step = remember(card, hidden) { card?.without(hidden) }
-            LaunchedEffect(step) {
-                val seen = model.guide.visited(step?.tab ?: return@LaunchedEffect)
-                if (seen != model.guide) nav.revealing = step.tab
+            val told = step?.tab.takeIf { tab != null }
+            LaunchedEffect(told) {
+                val seen = model.guide.visited(told ?: return@LaunchedEffect)
+                if (seen != model.guide) nav.revealing = told
                 model.updateGuide(seen)
             }
             // 대화가 있으면 그 탭에는 카드가 나오지 않는다. 본 것으로 세지 않으면 `다음`이 그 탭으로만 돌아가 끝나지 않는다.
@@ -291,26 +337,64 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
             LaunchedEffect(model.guide, talking) {
                 if (talking) model.updateGuide(model.guide.visited(GuideTab.ASSISTANT))
             }
-            val room = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
-            Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
+            // 막대가 설 자리는 메뉴가 있는 화면마다 스스로 비운다. 막대가 드나들어도 떠나거나 돌아오는 화면의
+            // 높이가 그대로여서, 맨 아래까지 내려 본 자리를 잃거나 아래의 단추가 튀지 않는다.
+            val barHeight = remember { mutableIntStateOf(0) }
+            // 안내 카드의 높이는 탭마다 다르다. 탭을 옮기는 동안 떠나는 화면이 제 카드의 높이를 그대로 비우게 따로 기억한다.
+            val cardHeights = remember { mutableStateMapOf<GuideTab, Int>() }
+            val docking = Modifier.graphicsLayer {
+                translationY = (barHeight.intValue + (step?.tab?.let(cardHeights::get) ?: 0)) * (1 - dock.value)
+                alpha = dock.value
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
+            // 글자판이 가린 만큼은 이미 비어 있다. 막대의 자리와 더하지 않고 모자란 만큼만 비우면, 글자판이 오르내리는 동안
+            // 화면이 원래보다 길어지지 않아 맨 아래까지 내려 본 자리가 밀리지 않는다. 글자판의 높이는 바깥과 다른 때에 읽을 수 있어,
+            // 화면이 받은 높이로 모자란 만큼을 센다.
+            val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            val window = LocalWindowInfo.current
+            val room = { route: Route, given: Int ->
+                val whole = window.containerSize.height - bars.getTop(density) - bars.getBottom(density)
+                val told = if (typing) null else model.guideStep(nav, route)?.tab
+                val kept = barHeight.intValue + (told?.let(cardHeights::get) ?: 0)
+                (kept - (whole - given)).coerceIn(0, kept)
+            }
+            // 화면을 바꾼 누르기에 이어 급하게 한 번 더 누른 것이 막 놓인 화면이나 메뉴를 누르지 않게 한다.
+            val tap = remember { LastTap() }
+            Layout({
+                Box {
                     CompositionLocalProvider(LocalSnackbar provides snackbar,
                         LocalGuide provides remember(step) { step?.let { GuideTarget(it, nav) } }) {
-                        key(nav.epoch) { Screens(model, nav, notify) }
+                        key(nav.epoch) { Screens(model, nav, dock, room, notify) }
                     }
                 }
-                if (step != null) GuideCard(step, model.guide, room, skip = {
-                    model.updateGuide(GuideProgress.done)
-                    notify("‘내 정보 → 사용법’에서 다시 볼 수 있어요", null)
-                }) {
-                    val next = model.guide.next(step.tab)
-                    if (next != null) nav.guideTo(next)
-                    else {
+                if (!typing && (tab != null || leaving)) {
+                    val last = tab ?: nav.stack.lastOrNull { it.page.tab != null }?.page?.tab ?: Page.HOME
+                    val place = if (tab == null) passing.then(docking) else docking
+                    TabBar(nav, last, place)
+                    if (step != null) GuideCard(step, model.guide, with(density) { window.containerSize.height.toDp() }, place, skip = {
                         model.updateGuide(GuideProgress.done)
-                        nav.select(Page.HOME)
+                        notify("‘내 정보 → 사용법’에서 다시 볼 수 있어요", null)
+                    }) {
+                        val next = model.guide.next(step.tab)
+                        if (next != null) nav.guideTo(next)
+                        else {
+                            model.updateGuide(GuideProgress.done)
+                            nav.select(Page.HOME)
+                        }
                     }
                 }
-                nav.current.page.tab?.takeUnless { typing }?.let { TabBar(nav, it) }
+            }, Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize().ignoreSecondTap(tap, nav.current.key)) { parts, limits ->
+                val bar = parts.getOrNull(1)?.measure(limits.copy(minHeight = 0))
+                val guide = parts.getOrNull(2)?.measure(limits.copy(minHeight = 0))
+                if (bar != null) barHeight.intValue = bar.height
+                if (guide != null && step != null) cardHeights[step.tab] = guide.height
+                val screens = parts[0].measure(limits)
+                layout(limits.maxWidth, limits.maxHeight) {
+                    screens.place(0, 0)
+                    val top = limits.maxHeight - (bar?.height ?: 0)
+                    guide?.place(0, top - guide.height)
+                    bar?.place(0, top)
+                }
             }
             if (model.saving || model.detection.busy || model.backup.busy) {
                 BackHandler { }
@@ -351,7 +435,10 @@ internal fun Modifier.joinName(): Modifier {
 }
 
 @Composable
-private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> Unit)?) -> Unit) {
+private fun Screens(
+    vm: ConceptModel, nav: Navigation, dock: Animatable<Float, AnimationVector1D>, room: (Route, Int) -> Int,
+    notify: (String, (() -> Unit)?) -> Unit,
+) {
     val holder = rememberSaveableStateHolder()
     val current = nav.current
     val progress = remember { SeekableTransitionState(current) }
@@ -362,10 +449,17 @@ private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> U
     PredictiveBackHandler(enabled = nav.previous != null) { events ->
         val previous = nav.previous ?: return@PredictiveBackHandler
         val origin = nav.current
+        // 메뉴가 없는 화면에서 돌아갈 때는 막대도 손가락을 따라 올라온다.
+        val docking = origin.page.tab == null && previous.page.tab != null
         try {
-            events.collect { event -> progress.seekTo(event.progress.coerceIn(0f, 1f), previous) }
+            events.collect { event ->
+                val pulled = event.progress.coerceIn(0f, 1f)
+                if (docking) dock.snapTo(FastOutSlowInEasing.transform(pulled))
+                progress.seekTo(pulled, previous)
+            }
             if (nav.current == origin) nav.pop()
         } catch (e: CancellationException) {
+            scope.launch { if (docking && nav.current == origin) dock.animateTo(0f, tween(140)) }
             scope.launch { if (nav.current == origin) progress.animateTo(origin) }
             throw e
         }
@@ -375,49 +469,79 @@ private fun Screens(vm: ConceptModel, nav: Navigation, notify: (String, (() -> U
         transition.AnimatedContent(
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                val backwards = targetState.visit < initialState.visit
+                val backwards = targetState.layer < initialState.layer
                 val detail = if (backwards) initialState.page else targetState.page
                 val duration = 280
+                // Without a size animation nothing is clipped, so the page keeps painting under the status bar.
                 when {
+                    // 두 화면의 바탕이 같아서 위에 놓인 쪽만 옅어지거나 짙어지고, 새 내용은 [sidling]이 옆에서 들여온다.
+                    backwards && targetState.page.isTab && initialState.page.isTab ->
+                        (EnterTransition.None togetherWith fadeOut(tween(100))).using(null)
                     targetState.page.isTab && initialState.page.isTab ->
-                        // Without a size animation nothing is clipped, so the page keeps painting under the status bar.
-                        (fadeIn(tween(160)) togetherWith fadeOut(tween(110))).using(null)
-                    detail == Page.CANDIDATE || detail == Page.REVIEW || detail == Page.SUB ||
+                        (fadeIn(tween(100)) togetherWith ExitTransition.KeepUntilTransitionsFinished).using(null)
+                    detail in JOINED ||
                         (initialState.page == Page.CANDIDATE && targetState.page == Page.SUBS) -> {
                         // The service mark and name settle before detailed amounts appear beneath them.
                         (fadeIn(tween(140, delayMillis = 135)) togetherWith fadeOut(tween(130))).using(null)
                     }
                     backwards -> {
-                        val reveal = slideInHorizontally(tween(duration)) { -it / 5 } +
-                            fadeIn(tween(duration), initialAlpha = .7f)
-                        (reveal togetherWith slideOutHorizontally(tween(duration)) { it })
-                            .apply { targetContentZIndex = -1f }.using(null)
+                        val reveal = slideInHorizontally(tween(duration)) { -it / 12 } +
+                            scaleIn(tween(duration), initialScale = STEP_BACK) + fadeIn(tween(duration), initialAlpha = .7f)
+                        (reveal togetherWith slideOutHorizontally(tween(duration)) { it }).using(null)
                     }
                     else -> {
-                        val cover = slideOutHorizontally(tween(duration)) { -it / 5 } +
-                            fadeOut(tween(duration), targetAlpha = .7f)
-                        (slideInHorizontally(tween(duration)) { it } togetherWith cover).using(null)
+                        val cover = slideOutHorizontally(tween(320, easing = settle)) { -it / 12 } +
+                            scaleOut(tween(320, easing = settle), targetScale = STEP_BACK) + fadeOut(tween(320), targetAlpha = .7f)
+                        (slideInHorizontally(tween(320, easing = settle)) { it } togetherWith cover).using(null)
                     }
-                }
+                }.apply { targetContentZIndex = targetState.layer }
             },
         ) { route ->
             val motion = remember { Continuity(shared, this) }
             val fromReview = remember(route) { nav.previous?.page == Page.REVIEW }
-            val c = Concept(vm, route, nav, fromReview, notify)
+            // 저장하거나 지우면 기록이 바뀌면서 화면이 떠난다. 떠나는 동안 바뀐 기록으로 다시 그리면 방금 저장한 것을 두고
+            // "같은 이름의 자산이 있어요"라고 묻거나 "이 자산은 삭제됐어요"가 비친다.
+            val seen = remember { arrayOfNulls<ConceptUiState>(1) }
+            if (nav.current == route) seen[0] = vm.state
+            val c = Concept(vm, route, nav, fromReview, seen[0], notify)
             DisposableEffect(route) {
                 onDispose {
                     if ((!route.page.isTab || route.visit != 0) && route !in nav.stack) holder.removeState(route.key)
                 }
             }
+            val from = transition.currentState.page
+            val to = transition.targetState.page
+            val step = if (from.isTab && to.isTab) to.compareTo(from).coerceIn(-1, 1) else 0
+            // 이어지는 그림이 있는 화면은 그림이 먼저 자리를 잡으므로 카드가 따로 떠오르지 않는다.
+            val plain = route.page in JOINED || from == Page.CANDIDATE
             holder.SaveableStateProvider(route.key) {
                 // 화면이 바뀌는 동안 떠나는 화면에는 테두리를 두르지 않는다.
-                val guide = LocalGuide.current?.takeIf { it.step.tab == route.page.guide }
-                CompositionLocalProvider(LocalMotion provides motion, LocalGuide provides guide) {
-                    PageBody(c, route == current)
+                val guide = LocalGuide.current?.takeIf { route == current && it.step.tab == route.page.guide }
+                CompositionLocalProvider(LocalMotion provides motion, LocalEntrance provides rememberEntrance(plain), LocalGuide provides guide) {
+                    PageBody(c, route == current, { room(route, it) }, Modifier.sidling(step))
                 }
             }
         }
     }
+}
+
+/** 목록의 그림과 이름이 그대로 이어지는 화면. */
+private val JOINED = setOf(Page.CANDIDATE, Page.REVIEW, Page.SUB)
+/** 새 화면에 자리를 내준 화면이 뒤로 물러난 크기. */
+private const val STEP_BACK = .95f
+
+/** 떠나는 중인 것은 보이기만 하고 누르거나 읽을 수 없다. */
+private val passing = Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
+}
+
+/** 받은 높이에서 [room]만큼 아래를 비운다. 높이를 놓을 때 읽으므로 막대의 높이를 안 그 장면에서 바로 맞는다. */
+private fun Modifier.bottomRoom(room: (Int) -> Int) = layout { measurable, limits ->
+    val kept = room(limits.maxHeight)
+    val page = measurable.measure(limits.offset(vertical = -kept))
+    layout(page.width, page.height + kept) { page.place(0, 0) }
 }
 
 @Composable
@@ -428,34 +552,47 @@ private fun Feedback() {
     }
 }
 
+/** [room]은 메뉴가 있는 화면이 비울 높이다. [modifier]는 바탕을 뺀 내용만 움직인다. */
 @Composable
-private fun PageBody(c: Concept, active: Boolean) {
+private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: Modifier) {
     val route = c.route
     val slot = remember { ActionSlot() }
     val scroll = rememberScrollState()
-    val touch = if (active) Modifier else Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
-        awaitPointerEventScope {
-            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+    val focus = LocalFocusManager.current
+    val keys = LocalSoftwareKeyboardController.current
+    var writing by remember { mutableStateOf(false) }
+    // 글자판은 화면이 떠나기 시작할 때 함께 내린다. 다 떠날 때까지 두면 돌아온 화면의 아래를 한참 가린다.
+    LaunchedEffect(active) {
+        if (!active && writing) {
+            focus.clearFocus()
+            keys?.hide()
         }
     }
+    val touch = (if (!active) passing else if (route.page.asks) Modifier else Modifier.semantics { paneTitle = route.title })
+        .onFocusChanged { writing = it.hasFocus }
     val grouped = route.page.tab != null || route.page in setOf(
-        Page.PERKS, Page.AI_DEMO, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
+        Page.PERKS, Page.AI_CONNECT, Page.AI_EXAM, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
         Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN, Page.PASTE, Page.HELP,
     )
+    // 한 번에 하나씩 묻는 화면은 바탕이 달라도 글의 왼쪽 끝이 같다.
+    val narrow = grouped && route.page != Page.SAVE_PLAN
     val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width > PAGE_WIDTH.roundToPx() }
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val above = bars.getTop(LocalDensity.current)
-    // The tab bar fills the space below a tab page.
-    val below = if (route.page.tab == null) bars.getBottom(LocalDensity.current) else 0
+    val bottom = bars.getBottom(LocalDensity.current)
+    val below = if (route.page.tab == null) bottom else 0
+    // 막대 뒤도 스스로 칠한다. 그러지 않으면 이 화면이 덮은 화면의 글자가 막대 뒤로 비친다.
+    val frame = if (route.page.tab == null) Modifier else Modifier.plainBackground(backdrop, 0, bottom).bottomRoom(room)
     val background = if (LocalGlass.current) Modifier.glassBackground(grouped, wide, above, below)
         else Modifier.plainBackground(if (grouped) backdrop else paper, above, below)
     if (route.page == Page.ASSISTANT) {
         val state = c.state
         val ideas = c.vm.ideas()
-        Column(Modifier.fillMaxSize().then(background).then(touch)) {
+        val outside = LocalContext.current.applicationContext as? OutsideAi
+        Column(frame.fillMaxSize().then(background).then(touch).then(modifier)) {
             AssistantScreen(
-                onTryDemo = if (LocalContext.current.applicationContext is SyntheticDemo) {
-                    { c.open(Page.AI_DEMO) }
+                onConnect = if (outside is OwnKeyAi && outside.router == null) {
+                    { c.open(Page.AI_CONNECT) }
                 } else null,
                 openPlan = route.key.takeIf { route.id == OPEN_PLAN },
                 session = c.assistant,
@@ -510,21 +647,17 @@ private fun PageBody(c: Concept, active: Boolean) {
                 hiddenSignals = c.vm.hiddenSignals,
                 samples = state.charges,
                 assets = state.balances,
-                router = (LocalContext.current.applicationContext as? OutsideAi)?.router,
+                router = outside?.router,
+                otherNames = c.vm.names,
                 // 카드가 말하는 예시에 테두리를 두르고, 가려져 있으면 보이게 민다.
-                guided = LocalGuide.current?.let { Modifier.guided(CHARGE_EXAMPLE, 16.dp) },
+                guided = LocalGuide.current?.let { Modifier.guided(CHARGE_EXAMPLE, 20.dp) },
             )
             if (active) Feedback()
         }
         return
     }
-    Column(Modifier.fillMaxSize().then(background).then(touch)) {
+    Column(frame.fillMaxSize().then(background).then(touch).then(modifier)) {
         AppBar(c)
-        if (route.page == Page.AI_DEMO) {
-            val demo = LocalContext.current.applicationContext as? SyntheticDemo
-            if (active) demo?.DemoScreen(c::askExample)
-            return@Column
-        }
         if (route.page == Page.LAB) {
             val lab = LocalContext.current.applicationContext as? CollectionLab
             if (lab != null) MaterialTheme { lab.Screen(LocalResumeCount.current) }
@@ -537,7 +670,7 @@ private fun PageBody(c: Concept, active: Boolean) {
         } else if (route.page == Page.RECEIPTS) {
             ReceiptSearch(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
         } else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
-            .padding(horizontal = if (grouped) 12.dp else 24.dp)) {
+            .padding(horizontal = if (narrow) 12.dp else 24.dp)) {
             CompositionLocalProvider(LocalAction provides slot) {
                 when (route.page) {
                     Page.HOME -> Home(c)
@@ -576,6 +709,13 @@ private fun PageBody(c: Concept, active: Boolean) {
                     Page.GUIDE -> GuideScreen(c)
                     Page.FORM -> FormScreen(c)
                     Page.REVIEW -> ReviewScreen(c)
+                    // 입력란의 키가 화면 상태에 섞여 저장되지 않게 한다.
+                    Page.AI_CONNECT, Page.AI_EXAM -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                        (LocalContext.current.applicationContext as? OwnKeyAi)?.let { ai ->
+                            if (route.page == Page.AI_EXAM) ai.ExamScreen()
+                            else ai.ConnectScreen(KeyLinks(c::askLive, c::askExample, { c.open(Page.SENT) }, { c.open(Page.AI_EXAM) }) { c.showing })
+                        }
+                    }
                     else -> SecondaryScreen(c)
                 }
             }
@@ -583,7 +723,7 @@ private fun PageBody(c: Concept, active: Boolean) {
         // Feedback stays above the page action and the tab bar, even with enlarged text.
         if (active) Feedback()
         slot.render?.let { block ->
-            Column(Modifier.fillMaxWidth().padding(horizontal = if (grouped) 16.dp else 24.dp, vertical = 10.dp)) { block() }
+            Column(Modifier.fillMaxWidth().padding(horizontal = if (narrow) 16.dp else 24.dp, vertical = 10.dp)) { block() }
         }
     }
 }
@@ -631,8 +771,10 @@ private fun AppBar(c: Concept) {
                 }
             }
         } else {
-            IconButton(onClick = c::back, modifier = Modifier.semantics { contentDescription = "뒤로" }) { Symbol("back") }
-            Text(if (page == Page.FORM && c.route.channel == null) "일정 수정" else page.label,
+            // 한 번에 하나씩 묻는 화면에서는 휴대폰의 뒤로 가기와 똑같이 앞 질문으로 간다.
+            val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            IconButton(onClick = { back?.onBackPressed() ?: c.back() }, modifier = Modifier.semantics { contentDescription = "뒤로" }) { Symbol("back") }
+            Text(c.route.title,
                 style = MaterialTheme.typography.titleMedium, color = ink, modifier = Modifier.weight(1f))
             if (c.state.demo) Text("예시", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 12.dp))
         }
@@ -640,7 +782,7 @@ private fun AppBar(c: Concept) {
 }
 
 @Composable
-private fun TabBar(nav: Navigation, activeTab: Page) {
+private fun TabBar(nav: Navigation, activeTab: Page, modifier: Modifier = Modifier) {
     val tabs = Page.entries.filter { it.isTab }
     val narrow = compact
     fun weight(tab: Page) = when (tab) {
@@ -650,18 +792,22 @@ private fun TabBar(nav: Navigation, activeTab: Page) {
     }
     val weights = tabs.map(::weight)
     val index = tabs.indexOf(activeTab).coerceAtLeast(0)
-    val position by animateFloatAsState(weights.take(index).sum(), tween(240), label = "Selected tab")
-    val width by animateFloatAsState(weights[index], tween(240), label = "Selected tab width")
+    // 가는 쪽의 끝이 먼저 닿고 반대쪽이 따라와, 알약이 조금 늘어났다가 돌아온다.
+    val move = updateTransition(index, label = "Selected tab")
+    val start = move.animateFloat({ tween(if (targetState > initialState) 300 else 200, easing = settle) }, label = "Start") { weights.take(it).sum() }
+    val end = move.animateFloat({ tween(if (targetState > initialState) 200 else 300, easing = settle) }, label = "End") { weights.take(it + 1).sum() }
     val glass = LocalGlass.current
     val bar = if (glass) Modifier.glassSurface(CircleShape, dock = true)
         else Modifier.shadow(7.dp, CircleShape).background(paper).border(1.dp, line, CircleShape)
     val selection = if (glass) Modifier.glassSelection(CircleShape) else Modifier.background(sky, CircleShape)
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (narrow) 6.dp else 14.dp)
+    Box(modifier.fillMaxWidth().padding(horizontal = if (narrow) 6.dp else 14.dp)
         .padding(top = 6.dp, bottom = 8.dp).then(bar).padding(5.dp)) {
-        val cell = maxWidth / weights.sum()
-        Box(Modifier.matchParentSize().wrapContentWidth(Alignment.Start)
-            .offset { androidx.compose.ui.unit.IntOffset((cell * position).roundToPx(), 0) }
-            .width(cell * width).then(selection))
+        Box(Modifier.matchParentSize().layout { measurable, constraints ->
+            val cell = constraints.maxWidth / weights.sum()
+            val left = (cell * start.value).roundToInt()
+            val pill = measurable.measure(Constraints.fixed((cell * end.value).roundToInt() - left, constraints.maxHeight))
+            layout(constraints.maxWidth, constraints.maxHeight) { pill.place(left, 0) }
+        }.then(selection))
         Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { tab ->
                 val selected = tab == activeTab

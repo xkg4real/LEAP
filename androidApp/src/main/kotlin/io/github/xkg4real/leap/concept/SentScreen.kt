@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -66,19 +65,19 @@ internal fun SentScreen(c: Concept) {
             Modifier.semantics { liveRegion = LiveRegionMode.Polite }, danger)
     }
     Gap(8)
-    TextAction("목록 지우기", danger = true) { asking = true }
-    if (asking) AlertDialog(onDismissRequest = { asking = false },
-        title = { Text("보낸 문장 목록을 지울까요?") },
-        text = { Text("휴대폰에 남긴 목록만 지워요. 이미 보낸 문장은 되돌릴 수 없어요.") },
+    TextAction("목록 지우기", danger = true, flush = true) { asking = true }
+    if (asking) AlertDialog(onDismissRequest = { asking = false }, containerColor = paper,
+        title = { Section("보낸 문장 목록을 지울까요?") },
+        text = { Note("휴대폰에 남긴 목록만 지워요. 이미 보낸 문장은 되돌릴 수 없어요.") },
         confirmButton = {
-            TextButton(onClick = {
+            TextAction("삭제", danger = true) {
                 asking = false
                 scope.launch {
                     failed = withContext(Dispatchers.IO) { runCatching { sent?.clear() }.isFailure }
                     version++
                     if (!failed) c.feedback("보낸 문장 목록을 지웠어요")
                 }
-            }) { Text("삭제", color = danger) }
+            }
         },
-        dismissButton = { TextButton(onClick = { asking = false }) { Text("취소") } })
+        dismissButton = { TextAction("취소") { asking = false } })
 }

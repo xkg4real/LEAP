@@ -28,6 +28,17 @@ class GuideTest {
     }
 
     @Test
+    fun doesNotAskForWhatIsAlreadyDone() {
+        val today = Guide.step(GuideTab.TODAY, recorded = true)
+        assertEquals(GuideTab.TODAY, today.tab)
+        assertTrue(today.title != Guide.step(GuideTab.TODAY).title && today.presses.isEmpty())
+        for (tab in GuideTab.entries) {
+            assertTrue(Guide.step(tab, recorded = false) === Guide.step(tab))
+            if (tab != GuideTab.TODAY) assertTrue(Guide.step(tab, recorded = true) === Guide.step(tab))
+        }
+    }
+
+    @Test
     fun keepsGoingAfterTheFirstExpenseAndARestart() {
         val first = GuideProgress.started.visited(GuideTab.TODAY)
         assertEquals("TODAY", first.saved)

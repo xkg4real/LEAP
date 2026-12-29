@@ -28,8 +28,8 @@ android {
         applicationId = "io.github.xkg4real.leap"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 23
-        versionName = "0.10.0"
+        versionCode = 24
+        versionName = "0.11.0"
     }
 
     signingConfigs {
@@ -64,18 +64,11 @@ android {
 
     // 수집 시험 앱의 기록을 보호하기 위해 별도 식별자로 설치한다.
     buildTypes {
-        // 스토어에 올리는 앱. 체험판과 코드와 권한이 같고 식별자와 서명만 다르다.
+        // 스토어에 올리는 앱. 인터넷 권한과 실제 AI에 보내는 코드가 없고, 나머지는 체험판과 같다.
         // 코드를 줄이면 시험한 체험판과 다른 코드가 나가므로 실기기로 확인하기 전에는 켜지 않는다.
         release {
             isMinifyEnabled = false
             signingConfig = uploadKey
-        }
-        // Only this separately installed variant contains the Mistral HTTPS and USB demo transports.
-        create("lab") {
-            applicationIdSuffix = ".lab"
-            signingConfig = signingConfigs.getByName("debug")
-            isDebuggable = false
-            matchingFallbacks += "release"
         }
         // 1.0 준비용. 출시 조건을 갖출 때까지 CI가 빌드와 검사만 하고 APK를 배포하지 않는다 (docs/ai-gate.md).
         create("online") {
@@ -87,6 +80,7 @@ android {
             buildConfigField("String", "LEAP_PROVIDER", "\"$leapProvider\"")
             buildConfigField("long", "LEAP_CLOUD_PROJECT", "${leapProject.ifEmpty { "0" }}L")
         }
+        // 시험자가 쓰는 앱. 본인 API 키로 AI 회사에 바로 보내는 코드와 인터넷 권한은 여기에만 있다 (src/preview).
         create("preview") {
             applicationIdSuffix = ".preview"
             signingConfig = signingConfigs.getByName("debug")
@@ -95,8 +89,8 @@ android {
         }
     }
 
-    // 말로 기록하기의 채점기. 공용 코어의 시험과 같은 파일이고 Lab에만 들어간다.
-    sourceSets.getByName("lab") { kotlin.srcDir("../shared/src/exam/kotlin") }
+    // 말로 기록하기의 채점기. 공용 코어의 시험과 같은 파일이고 체험판에만 들어간다.
+    sourceSets.getByName("preview") { kotlin.srcDir("../shared/src/exam/kotlin") }
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -113,7 +107,7 @@ android {
     }
 }
 
-// 원문은 앱 밖에 하나만 두고 빌드할 때 복사해 넣는다. 처리방침은 docs, AI Lab의 요청 형식과 시험 문제는 ml에 있다.
+// 원문은 앱 밖에 하나만 두고 빌드할 때 복사해 넣는다. 처리방침은 docs, 실제 AI에 보내는 요청 형식과 시험 문제는 ml에 있다.
 abstract class CopyAsset : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val source: RegularFileProperty
     @get:Input abstract val fileName: Property<String>
@@ -134,13 +128,13 @@ androidComponents {
             variant.sources.assets?.addGeneratedSourceDirectory(copy, CopyAsset::assets)
         }
         add("Policy", if (variant.name == "online") "docs/privacy-policy-1.0.md" else "docs/privacy-policy.md", "privacy-policy.md")
-        if (variant.name == "lab") add("Requests", "ml/lab.json", "lab.json")
+        if (variant.name == "preview") add("Requests", "ml/requests.json", "requests.json")
     }
 }
 
-// Lab과 online은 디버그가 아닌 빌드지만 각자의 통신 코드를 시험한다.
+// 체험판과 online은 디버그가 아닌 빌드지만 각자의 통신 코드를 시험한다.
 androidComponents {
-    for (type in listOf("lab", "online")) beforeVariants(selector().withBuildType(type)) { variant ->
+    for (type in listOf("preview", "online")) beforeVariants(selector().withBuildType(type)) { variant ->
         variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
     }
 }

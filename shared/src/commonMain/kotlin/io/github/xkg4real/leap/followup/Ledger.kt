@@ -25,6 +25,10 @@ interface LedgerView {
     val holdings: List<Holding>
 }
 
+/** 직접 지었을 수 있는 모든 이름. 합계에서 뺀 항목과 확인할 일, 공간의 이름도 밖으로 나가면 안 된다. */
+fun LedgerView.names(): List<String> = (expenses.flatMap { listOf(it.name, it.label, it.merchant) + it.aliases } + bankPlans.map { it.label } +
+    goals.map { it.title } + tasks.map { it.title } + spaces.map { it.title } + holdings.map { it.name }).filter { it.isNotBlank() }.distinct()
+
 /** 사용자가 직접 적은 모든 기록. 두 앱이 [LedgerFormat]으로 읽고 쓴다. */
 data class Ledger(
     override val records: List<FollowUp>,

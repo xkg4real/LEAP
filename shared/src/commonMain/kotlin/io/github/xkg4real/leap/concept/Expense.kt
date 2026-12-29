@@ -7,6 +7,7 @@ import io.github.xkg4real.leap.assistant.won
 import io.github.xkg4real.leap.automation.Contract
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.SHOP
+import io.github.xkg4real.leap.automation.PayeeCategory
 import io.github.xkg4real.leap.automation.payeeMark
 import io.github.xkg4real.leap.automation.sumByCurrency
 import io.github.xkg4real.leap.date.LocalDate
@@ -68,7 +69,7 @@ data class Expense(
     val title get() = if (label.isEmpty()) name else "$name · $label"
     val price get() = currency.format(amount)
     /** 이름 앞에 보여 줄 그림. */
-    val mark get() = payeeMark(name, merchant)
+    val mark get() = expenseMark(name, merchant)
     fun activeIn(month: YearMonth) = excludedFrom == null || month < excludedFrom
     val included get() = amount == 0L
     fun inTrial(today: Long) = trial && first != null && today < first
@@ -111,13 +112,20 @@ data class Expense(
     fun charge(today: LocalDate): SampleCharge {
         val month = YearMonth.from(today)
         return SampleCharge(id, name, amount, day.coerceAtMost(month.lengthOfMonth()), fixed, previous, service, label, currency, merchant,
-            every, billedIn(month), nextCharge(today)?.toEpochDay(), inTrial(today.toEpochDay()))
+            every, billedIn(month), nextCharge(today)?.toEpochDay(), inTrial(today.toEpochDay()), first, excludedFrom, day)
     }
 
     companion object {
         fun validName(text: String, limit: Int) = text.isNotBlank() && text == text.trim() && text.length <= limit &&
             text.none { it.isISOControl() } && !PrivateInput.mayContainSecret(text)
     }
+}
+
+private val housing = listOf("월세", "임대료", "관리비")
+
+/** 정기지출의 그림. 월세와 관리비는 전기요금과 같은 공과금이지만 전구 대신 집을 보여 준다. */
+fun expenseMark(vararg names: String): String = payeeMark(*names).let { mark ->
+    if (mark == PayeeCategory.UTILITY.mark && names.any { name -> housing.any { it in name } }) PayeeCategory.HOME.mark else mark
 }
 
 /** 지난달 금액과 견준 말. */

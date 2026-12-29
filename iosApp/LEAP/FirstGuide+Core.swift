@@ -96,10 +96,11 @@ final class FirstGuide {
     // MARK: 카드
 
     /// `tab`에서 보여 줄 카드. 안내가 끝났거나 아직 정하지 않았으면 없다. `hidden`은 화면에 없어 누르라고 하지 않을 이름이다.
-    func step(on tab: AppTab, without hidden: [String] = []) -> GuideCardStep? {
+    /// `isRecorded`는 정기지출이나 해지 기록을 하나라도 적었는지다.
+    func step(on tab: AppTab, without hidden: [String] = [], isRecorded: Bool = false) -> GuideCardStep? {
         guard let progress, progress.showing else { return nil }
         let place = Self.place(tab)
-        let step = Guide.shared.step(tab: place)
+        let step = Guide.shared.step(tab: place, recorded: isRecorded)
         return GuideCardStep(
             tab: tab, title: step.title, tips: step.tips.map { GuideCardStep.Tip(press: $0.press, result: $0.result) }.filter { !hidden.contains($0.press) }, note: step.note,
             count: Int(progress.count(tab: place)), isLast: progress.next(tab: place) == nil

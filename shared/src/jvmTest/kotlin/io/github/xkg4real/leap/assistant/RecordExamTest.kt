@@ -35,7 +35,7 @@ class RecordExamTest {
         for ((split, right) in listOf("dev" to 50, "test" to 82)) {
             val results = rows.filter { it.split == split }.map { row ->
                 val engine = row.sentence.assistant
-                val masked = assertNotNull(engine.mask(row.sentence.text, trial = true), row.id)
+                val masked = assertNotNull(engine.mask(row.sentence.text, Reach.EXAMPLES), row.id)
                 row to row.sentence.judge(engine.fill(masked, answers.getValue(row.id)))
             }
             assertTrue(results.count(true, ExamMark.RIGHT) >= right, results.report())
@@ -47,7 +47,7 @@ class RecordExamTest {
     @Test fun noFigureIsLeftInAMaskedSentence() {
         val spoken = Regex("[일이삼사오육칠팔구십백천만억]{2,}\\s*원|(매달|매월)\\s*([0-9이삼]?십)?[일이삼사오육칠팔구]일")
         for (row in rows) {
-            val masked = assertNotNull(row.sentence.assistant.mask(row.sentence.text, trial = true), row.id).text
+            val masked = assertNotNull(row.sentence.assistant.mask(row.sentence.text, Reach.EXAMPLES), row.id).text
             val rest = masked.replace(Regex("\\[[^]]*]"), " ")
             assertFalse(rest.any { it.isDigit() } || spoken.containsMatchIn(rest), masked)
         }

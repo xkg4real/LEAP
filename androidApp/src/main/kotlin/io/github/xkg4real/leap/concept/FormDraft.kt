@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.concept
 import androidx.compose.runtime.mutableStateOf
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
@@ -13,40 +14,60 @@ import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.entry.ExpenseInput
+import io.github.xkg4real.leap.entry.GoalInput
+import io.github.xkg4real.leap.followup.FollowUp
+import java.util.UUID
 
 // Each navigation entry owns its draft. Keep only editable values, never a receipt, activity or Bundle.
+// [handed] marks values that came from the chat. Such a form opens on the review page and asks only what is missing.
 internal class FormDraft {
     var bank: BankDraft? = null
     var expense: ExpenseDraft? = null
     /** 붙여 넣은 결제 문구. 저장하지 않고 이 화면을 벗어나면 사라진다. */
     val paste = mutableStateOf("")
     var asset: AssetDraft? = null
-    /** 대화에서 읽은 값으로 채워 여는 목표 화면. */
-    var goal: Entry.Goal? = null
+    var goal: GoalDraft? = null
+    var task: TaskDraft? = null
+    var space: SpaceDraft? = null
+    var plan: SavePlanDraft? = null
+    var stop: StopDraft? = null
+    var backup: BackupDraft? = null
     /** 대화에서 읽은 다음 결제일. */
     var due: Long? = null
+    /** 대화의 확인 카드에서 열었으면, 화면에서 저장한 내용과 되돌리기를 그 카드에 넘긴다. */
+    var chat: ((Card, Undo) -> Unit)? = null
     val receipts = mutableStateOf(ReceiptFilter())
 }
 
-internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?) {
+/** 비밀번호는 이 화면이 떠 있는 동안 메모리에만 둔다. */
+internal class BackupDraft {
+    val password = mutableStateOf("")
+    val again = mutableStateOf("")
+    val detected = mutableStateOf(false)
+    val steps = Steps()
+}
+
+internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?, handed: Boolean = false) {
     val planId = plan?.id
     val kind = mutableStateOf(plan?.kind ?: event?.kind ?: preset ?: BankKind.SALARY)
-    val label = mutableStateOf(plan?.label.orEmpty())
+    // 이름을 짓지 않은 일정은 종류의 이름으로 저장된다. 빈칸으로 열어야 종류를 고칠 때 이름도 따라간다.
+    val label = mutableStateOf(plan?.label?.takeUnless { it == plan.kind.title }.orEmpty())
     val amount = mutableStateOf((plan?.amount ?: event?.amount)?.toString().orEmpty())
     val day = mutableStateOf((plan?.day ?: event?.let { LocalDate.ofEpochDay(it.day).dayOfMonth })?.toString().orEmpty())
     val checkedMonth = mutableStateOf(plan?.checkedMonth)
     val remind = mutableStateOf(plan?.remind ?: false)
     val deleting = mutableStateOf(false)
+    val steps = Steps(plan != null, handed || event != null, if (preset != null) setOf("kind") else emptySet())
 }
 
-internal class AssetDraft(item: Holding?) {
+internal class AssetDraft(item: Holding?, handed: Boolean = false) {
     val kind = mutableStateOf(item?.kind ?: AssetKind.DEPOSIT)
-    val name = mutableStateOf(item?.name.orEmpty())
+    val name = mutableStateOf(item?.name?.takeUnless { it == item.kind.label }.orEmpty())
     val amount = mutableStateOf(item?.amount?.toString().orEmpty())
-    val dated = mutableStateOf(item?.maturity != null)
     val maturity = mutableStateOf(item?.maturity)
     val remind = mutableStateOf(item?.remind ?: false)
     val deleting = mutableStateOf(false)
+    val steps = Steps(item != null, handed)
 }
 
 /**
@@ -54,20 +75,20 @@ internal class AssetDraft(item: Holding?) {
  * [pasted]면 글에서 읽은 가맹점을 이름 칸에만 넣는다. 사용자가 이름을 고치면 원래 이름은 어디에도 남기지 않는다.
  */
 internal class ExpenseDraft(
-    service: String, item: Expense?, payment: Payment?, today: Long, paidDay: Long? = payment?.day, paidEvery: Int? = null, pasted: Boolean = false,
+    service: String, item: Expense?, payment: Payment?, today: Long, paidDay: Long? = payment?.day, paidEvery: Int? = null,
+    val pasted: Boolean = false, handed: Boolean = false,
 ) {
-    /** 결제에서 읽은 값으로 채웠는지. */
-    val filled = payment != null
     val service = mutableStateOf(item?.service ?: if (service == SHOP) CUSTOM_SERVICE else service)
+    val query = mutableStateOf("")
     // Keep the shop name even if the user renames the item. Later charges are matched by it.
     val merchant = item?.merchant ?: payment?.shop?.takeUnless { pasted }.orEmpty()
     val name = mutableStateOf(item?.name ?: payment?.shop.orEmpty())
     val fixed = mutableStateOf(item?.fixed ?: false)
     val label = mutableStateOf(item?.label.orEmpty())
     val currency = mutableStateOf(payment?.currency ?: item?.currency ?: Currency.KRW)
-    val amount = mutableStateOf(payment?.let { it.currency.plain(it.amount) } ?: item?.let { it.currency.plain(it.amount) } ?: "")
+    val amount = mutableStateOf(payment?.let { it.currency.plain(it.amount) } ?: item?.takeUnless { it.included }?.let { it.currency.plain(it.amount) } ?: "")
     // 다른 요금에 포함된 구독의 결제일은 형식만 맞춘 1일이라 쓰지 않는다.
-    val day = mutableStateOf((item?.takeUnless { it.included && filled }?.day ?: paidDay?.let { LocalDate.ofEpochDay(it).dayOfMonth })?.toString().orEmpty())
+    val day = mutableStateOf((item?.takeUnless { it.included && payment != null }?.day ?: paidDay?.let { LocalDate.ofEpochDay(it).dayOfMonth })?.toString().orEmpty())
     val every = mutableStateOf(paidEvery ?: item?.every ?: 1)
     // A charge for an included subscription means it is paid separately now.
     val included = mutableStateOf(item?.included == true && payment == null)
@@ -76,12 +97,55 @@ internal class ExpenseDraft(
     val shown = item?.let { ExpenseInput.shownDate(it, today) }
     val next = mutableStateOf(shown ?: paidDay)
     val aliases = mutableStateOf(item?.aliases.orEmpty())
-    val choosingCycle = mutableStateOf(false)
     val resumeFrom = mutableStateOf<YearMonth?>(null)
     val remind = mutableStateOf(item?.remind ?: false)
     // Set when a detected charge belongs to another account of a registered service.
     val separate = mutableStateOf(false)
-    val choosing = mutableStateOf(false)
     val choosingCurrency = mutableStateOf(false)
     val deleting = mutableStateOf(false)
+    val steps = Steps(item != null, handed || payment != null)
+}
+
+/** [spoken]은 대화에서 읽은 목표, [preselected]는 자금 계획에서 넘어온 일정이다. */
+internal class GoalDraft(goal: Goal?, spoken: Entry.Goal?, preselected: Set<String>?, month: YearMonth) {
+    val kind = mutableStateOf(goal?.kind ?: GoalKind.COMBINED)
+    val title = mutableStateOf(goal?.title ?: spoken?.title.orEmpty())
+    val amount = mutableStateOf((goal?.target ?: spoken?.target)?.toString().orEmpty())
+    val months = mutableStateOf(GoalInput.shownMonths(goal?.deadline ?: spoken?.deadline, month))
+    val plans = mutableStateOf(goal?.planIds ?: preselected ?: spoken?.planIds.orEmpty())
+    val deleting = mutableStateOf(false)
+    val steps = Steps(goal != null, spoken != null, if (preselected != null) setOf("kind", "plans") else emptySet())
+}
+
+/** [ready]는 목표나 제안에서 이름과 날짜가 정해져 온 점검이다. */
+internal class TaskDraft(task: CheckTask?, title: String, due: Long, ready: Boolean) {
+    val title = mutableStateOf(title)
+    val due = mutableStateOf(due)
+    val monthly = mutableStateOf(task?.monthly == true)
+    val remind = mutableStateOf(task?.remind == true)
+    val savePlan = mutableStateOf(false)
+    val deleting = mutableStateOf(false)
+    val steps = Steps(task != null, handed = task == null && ready)
+}
+
+internal class SpaceDraft(space: CustomSpace?) {
+    val title = mutableStateOf(space?.title.orEmpty())
+    val goals = mutableStateOf(space?.goalIds.orEmpty())
+    val plans = mutableStateOf(space?.planIds.orEmpty())
+    val steps = Steps(space != null)
+}
+
+/** [space]가 비어 있으면 새 공간에 담는다. */
+internal class SavePlanDraft(space: String, title: String) {
+    val space = mutableStateOf(space)
+    val title = mutableStateOf(title)
+    val steps = Steps(handed = true)
+}
+
+internal class StopDraft(record: FollowUp?, due: Long?, today: Long) {
+    val id = record?.id ?: UUID.randomUUID().toString()
+    val requested = mutableStateOf(record?.requestedDay ?: today)
+    val due = mutableStateOf(record?.dueDay ?: due)
+    val remind = mutableStateOf(record?.remind ?: false)
+    val steps = Steps(record != null, due != null)
 }

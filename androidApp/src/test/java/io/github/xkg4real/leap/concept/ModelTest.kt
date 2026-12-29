@@ -1,16 +1,21 @@
 package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.R
+import io.github.xkg4real.leap.assistant.AssetKind
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.PayeeCategory
 import io.github.xkg4real.leap.automation.payeeMarks
+import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.Outcome
 import io.github.xkg4real.leap.followup.Stage
 import io.github.xkg4real.leap.followup.subscriptionServices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.time.LocalDate
 
 class ModelTest {
@@ -56,13 +61,53 @@ class ModelTest {
     }
 
     @Test fun payeesShowPicturesInsteadOfUnlicensedLogos() {
-        for (name in payeeMarks) assertNotNull(name, picture(name))
-        assertNull("아이콘은 그림이 아니다", picture("receipt"))
+        // 업종을 모르는 결제처만 영수증 그림을 쓴다. 나머지 이름이 그 그림으로 떨어지면 그림을 빠뜨린 것이다.
+        for (name in payeeMarks - PayeeCategory.OTHER.mark) assertNotEquals(name, R.drawable.pay_other, picture(name))
+        assertEquals(R.drawable.pay_other, picture(PayeeCategory.OTHER.mark))
+        assertEquals(R.drawable.pay_other, picture("unknown"))
         assertEquals(listOf(R.drawable.pay_ai, R.drawable.pay_ai, R.drawable.pay_video),
             listOf("chatgpt", "claude", "netflix").map { id -> picture(subscriptionServices.first { it.id == id }.mark) })
         assertEquals(R.drawable.ic_receipt, glyph("unknown"))
         // LEAP의 표시와 허락받은 로고만 앱에 들어간다. 로고를 넣을 때는 docs/brand-services.md에 근거를 적고 여기에 더한다.
         assertEquals(listOf("brand_figma", "brand_mark"), R.drawable::class.java.fields.map { it.name }.filter { it.startsWith("brand_") }.sorted())
+    }
+
+    @Test fun everyKindTheAppNamesHasItsOwnPicture() {
+        val kinds = AssetKind.entries.map { "자산 ${it.label}" to it.icon } + BankKind.entries.map { "입출금 ${it.title}" to it.icon } +
+            GoalKind.entries.map { "목표 ${it.label}" to it.icon } + Space.entries.map { "공간 ${it.title}" to it.picture }
+        for ((name, icon) in kinds) assertNotEquals(name, R.drawable.pay_other, picture(icon))
+        // 같은 목록에 나란히 놓이는 종류끼리는 그림이 달라야 구별된다.
+        assertEquals(AssetKind.entries.size, AssetKind.entries.map { picture(it.icon) }.toSet().size)
+        assertEquals(BankKind.entries.size, BankKind.entries.map { picture(it.icon) }.toSet().size)
+        assertEquals(GoalKind.entries.size, GoalKind.entries.map { picture(it.icon) }.toSet().size)
+        assertEquals(Space.entries.size, Space.entries.map { picture(it.picture) }.toSet().size)
+    }
+
+    /** 모르는 이름은 조용히 영수증이 된다. 이름을 잘못 적거나 없앤 그림을 다시 부르면 여기서 알려 준다. */
+    @Test fun screensNameOnlyPicturesThatExist() {
+        val marks = Regex("""(?:icon = |\bMark\()"([^"]+)"""")
+        // 본인 키 연결 화면의 설명 줄도 그림 이름을 넘긴다.
+        val symbols = Regex("""\b(?:Symbol|Fact)\("([a-z_]+)"""")
+        val missing = listOf("src/main/kotlin", "src/preview/kotlin", "src/online/kotlin", "src/debug/kotlin").flatMap { File(it).walk().filter { file -> file.extension == "kt" } }.flatMap { file ->
+            val code = file.readText()
+            fun names(regex: Regex) = regex.findAll(code).map { it.groupValues[1] }
+            val lost = names(marks).filter { picture(it) == R.drawable.pay_other } + names(symbols).filter { it != "receipt" && glyph(it) == R.drawable.ic_receipt }
+            lost.map { "${file.name} $it" }
+        }
+        assertEquals(emptyList<String>(), missing)
+    }
+
+    @Test fun ideasUseThePictureOfTheAssetOrGoalTheyName() {
+        val today = LocalDate.of(2026, 12, 27)
+        val month = YearMonth.of(2026, 12)
+        fun holding(id: String, kind: AssetKind) =
+            Holding(id, kind, kind.label, mapOf(month to 1_000_000L), today.toEpochDay(), maturity = today.toEpochDay() + 5)
+        val state = ConceptUiState(today = today.toEpochDay(), records = emptyList(), candidate = null, demo = false,
+            expenses = listOf(Expense("netflix", "넷플릭스", 17_000, 28), Expense("tving", "티빙", 13_900, 28)),
+            goals = listOf(Goal("g", "구독 하나만", GoalKind.SUBSCRIPTION_CAP, 1, month)),
+            holdings = listOf(holding("d", AssetKind.DEPOSIT), holding("s", AssetKind.SAVINGS)))
+        val icons = state.ideas(emptyList(), emptyList()).filter { it.id in setOf("d", "s", "g") }.associate { it.id to state.icon(it) }
+        assertEquals(mapOf("d" to "deposit", "s" to "savings", "g" to "subs"), icons)
     }
 
     @Test fun trackingAndIgnoringCanBeUndoneWithoutRevertingOtherWork() {

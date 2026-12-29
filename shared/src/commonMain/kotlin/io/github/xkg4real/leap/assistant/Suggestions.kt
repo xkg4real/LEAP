@@ -64,7 +64,7 @@ private fun Assistant.asks(): List<Prompt> = buildList {
     if (!spending && !charged) add(Prompt(AskMark.MESSAGE, CHARGED_QUESTION))
 }
 
-/** [question]에 [reply]로 답한 뒤 이어서 물을 만한 질문 두 개. 초안을 쓰거나 고를 것이 남은 답 뒤에는 권하지 않는다. */
+/** [question]에 [reply]로 답한 뒤 이어서 물을 만한 질문. 세 개까지 고른다. 초안을 쓰거나 고를 것이 남은 답 뒤에는 권하지 않는다. */
 fun Assistant.related(question: String, reply: Reply, topic: Topic?): List<String> {
     if (reply.draft != null || reply.choices.isNotEmpty() || reply.cards.isNotEmpty() || topic is Topic.Talk) return emptyList()
     val bank = bankPrompts(plans)
@@ -83,7 +83,7 @@ fun Assistant.related(question: String, reply: Reply, topic: Topic?): List<Strin
         reply.link == AssistantLink.Records || reply.link is AssistantLink.Review -> listOf(review, REVIEW_QUESTION, NEXT_QUESTION)
         else -> listOf(TOTAL_QUESTION, REVIEW_QUESTION, "구독료는 얼마야?")
     }
-    return next.filterNot { it == question }.take(2)
+    return next.filterNot { it == question }.take(3)
 }
 
 /** 이어서 물을 질문 위에 적는 말. */
@@ -108,6 +108,40 @@ fun recordedReply(problem: String?) = if (problem == null) Reply("기록했어�
     else Reply("기록하지 못했어요", problem)
 fun undoneReply(problem: String?) = if (problem == null) Reply("되돌렸어요", "기록하기 전 내용으로 돌아갔어요.")
     else Reply("되돌리지 못했어요", problem)
+
+/** 되돌린 뒤 지금 기록이 어떤지 말한다. 카드에 보여 준 내용만으로 알 수 없으면 값을 말하지 않는다. */
+fun undoneReply(cards: List<Card>, problem: String?): Reply {
+    val lines = cards.map { it.restored() ?: return undoneReply(problem) }
+    return if (problem != null || lines.isEmpty()) undoneReply(problem) else Reply("되돌렸어요", lines.joinToString("\n"))
+}
+
+private fun Card.restored(): String? = when (entry) {
+    is Entry.Remove -> "$title 기록을 다시 넣었어요."
+    is Entry.Check -> "$title 확인 표시를 뺐어요. 다시 확인 전이에요."
+    is Entry.Stop -> "$title 해지 기록을 뺐어요."
+    is Entry.Charge -> if (entry.id == null) taken else before()
+    is Entry.Plan -> if (entry.id == null) taken else before()
+    is Entry.Goal -> if (entry.id == null) taken else before()
+    is Entry.Asset -> if (entry.before == null) taken else before()
+}
+
+private val Card.taken get() = "$title 기록을 뺐어요."
+
+/** 고치기 전의 값. 카드에 "9,900원 → 12,000원"처럼 두 값이 다 있을 때만 앞의 값을 말한다. */
+private fun Card.before(): String? = rows.mapIndexed { index, (label, value) ->
+    // 이름이 한글로 끝나지 않으면 "은"과 "는"을 고를 수 없어 항목을 붙여 말한다.
+    val name = if (index > 0) label else if (label == "금액" && title.last() in '가'..'힣') title else "$title $label"
+    val now = name + (if (name.last().hasFinal()) "은" else "는") + " 다시"
+    val old = value.substringBefore(" → ", "")
+    when {
+        old == "포함" -> "$now 다른 요금에 포함돼요."
+        old.isNotEmpty() -> "$now $old${if (old.last().isDigit() || old.last().hasFinal()) "이에요" else "예요"}."
+        entry is Entry.Asset && label == "만기" -> "$now 비어 있어요."
+        entry is Entry.Asset && " 그대로" in value -> "$title 확인 날짜를 되돌렸어요. 금액은 ${value.substringBefore(" 그대로")} 그대로예요."
+        else -> return null
+    }
+}.joinToString(" ").ifEmpty { null }
+
 /** 확인을 기다리는 사이에 기록이 바뀌었다. */
 val expiredReply get() = Reply("다시 말해 주세요", "그 사이에 기록이 바뀌어 저장하지 않았어요.")
 const val UNDO_TOO_LATE = "그 뒤에 기록이 또 바뀌어 되돌리지 못했어요. 해당 화면에서 고쳐 주세요."

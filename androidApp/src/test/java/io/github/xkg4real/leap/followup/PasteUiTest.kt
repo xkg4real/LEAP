@@ -12,6 +12,10 @@ import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Navigation
 import io.github.xkg4real.leap.concept.Page
+import io.github.xkg4real.leap.concept.assertRow
+import io.github.xkg4real.leap.concept.fix
+import io.github.xkg4real.leap.concept.pickDay
+import io.github.xkg4real.leap.concept.save
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -75,6 +79,10 @@ class PasteUiTest {
         tap("결제 문구 붙여 넣기")
         await(hasTestTag("paste-text"))
     }
+    private fun systemBack() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+    }
     private fun write(text: String) {
         rule.onNodeWithTag("paste-text").performTextReplacement(text)
         rule.waitForIdle()
@@ -91,18 +99,19 @@ class PasteUiTest {
         rule.activityRule.scenario.recreate()
         rule.onNodeWithTag("paste-text").assertTextContains("새봄서점", substring = true)
         tap("이 내용으로 적기")
-        // 저장하기 전에는 뒤로 가서 글을 고칠 수 있다.
-        rule.onNodeWithTag("expenseAmount").assertTextContains("9900")
-        rule.runOnUiThread { pages.pop() }
+        // 읽은 것은 다시 묻지 않고 한 장으로 보여 준다. 저장하기 전에는 뒤로 가서 글을 고칠 수 있다.
+        await(hasText("이대로 저장할까요?"))
+        rule.onNodeWithText("붙여 넣은 글에서 읽은 내용이에요", substring = true).assertExists()
+        rule.assertRow("금액", "9,900원")
+        systemBack()
         await(hasTestTag("paste-text"))
         rule.onNodeWithTag("paste-text").assertTextContains("새봄서점", substring = true)
         tap("이 내용으로 적기")
-        rule.onNodeWithTag("expenseAmount").assertTextContains("9900")
-        rule.onNodeWithTag("expenseDay").performScrollTo().assertTextContains("${paid.dayOfMonth}")
-        rule.onNodeWithTag("expenseName").performScrollTo().performTextReplacement("책 구독")
-        tap("지출 저장")
+        rule.assertRow("금액", "9,900원")
+        rule.assertRow("결제일", "${paid.dayOfMonth}일")
+        rule.fix("이름", "expenseName", "책 구독")
+        rule.save("지출 저장")
         rule.waitUntil(8_000) { ledger().expenses.size == 3 }
-        rule.waitForIdle()
         assertEquals("빈 입력 화면을 거치지 않는다", Page.HOME, pages.current.page)
         val saved = ledger().expenses.single { it.name == "책 구독" }
         assertEquals("이름을 바꾸면 글에서 읽은 가게 이름은 남기지 않는다", listOf(9_900L, paid.dayOfMonth, ""),
@@ -121,9 +130,10 @@ class PasteUiTest {
         write("넷플릭스 17,000원 승인 $stamp")
         await(hasText("금액 고치기"))
         tap("넷플릭스")
-        rule.onNodeWithTag("expenseAmount").assertTextContains("17000")
-        rule.onNodeWithTag("expenseDay").performScrollTo().assertTextContains("5")
-        tap("수정 저장")
+        await(hasText("이렇게 고칠까요?"))
+        rule.assertRow("금액", "17,000원")
+        rule.assertRow("결제일", "5일")
+        rule.save("수정 저장")
         rule.waitUntil(8_000) { ledger().expenses.first { it.id == "netflix" }.amount == 17_000L }
         assertEquals(2, ledger().expenses.size)
         rule.waitForIdle()
@@ -148,19 +158,47 @@ class PasteUiTest {
         write("APPLE.COM/BILL 14,900원 승인 $stamp")
         await(hasText("어떤 서비스인지", substring = true))
         tap("이 내용으로 적기")
-        await(hasTestTag("service-search"))
+        await(hasText("무엇을 내고 있나요?"))
+        rule.onNodeWithText("결제 문구 붙여 넣기").assertDoesNotExist()
         rule.onNodeWithTag("service-search").performTextInput("티빙")
         rule.onNode(hasText("티빙") and hasClickAction() and !hasTestTag("service-search")).performClick()
         rule.waitForIdle()
-        rule.onNodeWithTag("expenseAmount").assertTextContains("14900")
-        tap("지출 저장")
+        rule.assertRow("금액", "14,900원")
+        rule.save("지출 저장")
         rule.waitUntil(8_000) { ledger().expenses.any { it.service == "tving" && it.amount == 14_900L } }
+    }
+
+    @Test fun onlyWhatTheMessageDoesNotSayIsAsked() {
+        openPaste()
+        write("새봄서점 9,900원 결제 완료")
+        await(hasText("이 내용으로 적기"))
+        tap("이 내용으로 적기")
+        await(hasText("매월 며칠에 나가나요?"))
+        rule.pickDay(7)
+        await(hasText("이대로 저장할까요?"))
+        rule.save("지출 저장")
+        rule.waitUntil(8_000) { ledger().expenses.any { it.name == "새봄서점" && it.day == 7 && it.amount == 9_900L } }
+        assertEquals(Page.HOME, pages.current.page)
+    }
+
+    /** 항목을 지우면 붙여 넣은 글로 돌아온다. 저장한 때와 달리 적을 것이 남아 있다. */
+    @Test fun deletingTheOldItemComesBackToTheMessage() {
+        openPaste()
+        write("넷플릭스 17,000원 승인 $stamp")
+        tap("넷플릭스")
+        tap("지출 삭제")
+        tap("삭제")
+        rule.waitUntil(8_000) { ledger().expenses.none { it.id == "netflix" } }
+        await(hasTestTag("paste-text"))
+        rule.onNodeWithText("이 내용으로 적기").assertExists()
     }
 
     @Test fun nothingUsefulInTheClipboardKeepsWhatWasTyped() {
         await(hasText("정기지출 추가") and hasClickAction())
         tap("정기지출 추가")
-        rule.onNodeWithTag("expenseAmount").performScrollTo().performTextInput("17000")
+        tap("티빙")
+        rule.onNodeWithTag("expenseAmount").performTextInput("17000")
+        systemBack()
         tap("결제 문구 붙여 넣기")
         await(hasTestTag("paste-text"))
         write("내일 저녁에 만나요")
@@ -172,8 +210,9 @@ class PasteUiTest {
             rule.onNodeWithTag("paste-text").assertTextContains("내일 저녁에 만나요")
         }
         tap("직접 입력하기")
-        await(hasText("항목 선택"))
-        rule.onNodeWithTag("expenseAmount").assertTextContains("17000")
+        await(hasText("무엇을 내고 있나요?"))
+        tap("티빙")
+        rule.onNodeWithTag("expenseAmount").assertTextContains("17,000", substring = true)
         rule.runOnUiThread { pages.pop() }
         rule.waitForIdle()
         assertEquals(Page.HOME, pages.current.page)
@@ -182,11 +221,12 @@ class PasteUiTest {
     @Test fun theExamplesNeverAskForARealMessage() {
         await(hasText("정기지출 추가") and hasClickAction())
         rule.runOnUiThread { pages.select(Page.MORE); pages.push(Page.SCENARIOS, "", null) }
+        tap("일반 사용")
         tap("선택한 상황 체험하기")
-        tap("다시 시작")
+        tap("둘러보기")
         await(hasText("예시", substring = true))
         rule.runOnUiThread { pages.push(Page.EXPENSE, "", null) }
-        await(hasText("항목 선택"))
+        await(hasText("무엇을 내고 있나요?"))
         rule.onNodeWithText("결제 문구 붙여 넣기").assertDoesNotExist()
     }
 }

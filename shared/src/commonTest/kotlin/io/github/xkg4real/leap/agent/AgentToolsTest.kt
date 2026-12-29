@@ -323,8 +323,14 @@ class AgentToolsTest {
         assertEquals("92,000원", seen.string("total"))
         assertEquals(listOf(hidden to 2L, hidden to 1L), seen.list("kinds").objects().map { it.string("amount") to it.long("amount_count") })
         // 갈래마다 두 건이 넘으면 가릴 것이 없다.
-        val plenty = Desk(AgentBook(ledger, today, phone + paid(null, LocalDate.of(2026, 12, 6), 41_000, "power"))).ask("spending", """{"month":null,"place":null}""")
-        assertEquals(listOf("30,000원", "103,000원"), plenty.list("kinds").objects().map { it.string("amount") })
+        fun amounts(list: String, all: List<Payment>, on: Boolean = false) = Desk(AgentBook(ledger, today, all, share = Share(on))).ask("spending", """{"month":null,"place":null}""").list(list).objects().map { it.string("amount") }
+        val plenty = phone + paid(null, LocalDate.of(2026, 12, 6), 41_000, "power")
+        assertEquals(listOf("30,000원", "103,000원"), amounts("kinds", plenty))
+        // 구독 세 건에서 영상 두 건을 빼면 남은 한 건이 나온다. 휴대폰에 따로 보여 주는 종류 쪽을 가린다.
+        val mixed = plenty + paid(null, LocalDate.of(2026, 12, 7), 29_000, "chatgpt")
+        assertEquals(listOf(hidden, hidden), amounts("kinds", mixed))
+        assertEquals(listOf("30,000원", "132,000원"), amounts("categories", mixed))
+        assertEquals(listOf("59,000원", "103,000원"), amounts("kinds", mixed, on = true))
     }
 
     /** 이번 달에 감지를 켠 사람에게 지난달은 0원이 아니라 모르는 달이다. */
@@ -502,7 +508,7 @@ class AgentToolsTest {
         assertEquals("별빛정신과의원 결제가 멈췄는지 확인", made.title)
         val left = ledger.copy(tasks = listOf(CheckTask("raw-t9", made.title!!, made.due!!)))
         val book = book(ledger = left)
-        val shown = Curtain(book).question(made.title!!)!!
+        val shown = Curtain(book).question(made.title)!!
         for ((name, arguments) in listOf("list_tasks" to "{}", "calendar" to """{"from":"2026-12-01","to":"2027-01-31"}""")) {
             val sent = Desk(book).run(name, arguments).content
             assertFalse("별빛" in sent, sent)

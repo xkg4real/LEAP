@@ -6,7 +6,7 @@ LEAP을 소개하고 스토어 심사와 투자·지원사업 검토에 쓰는 �
 |---|---|---|
 | 소개 `index.html` | [site/home.html](site/home.html) | 스토어의 웹사이트 주소, 투자·지원사업 자료 |
 | 지원 `support.html` | [site/support.html](site/support.html) | 자주 묻는 것과 문의처 |
-| 처리방침 `privacy.html` | [docs/privacy-policy.md](../docs/privacy-policy.md) | Google Play에 적을 처리방침 주소. 앱 화면과 같은 문서로 만들므로 문서만 고칩니다. |
+| 처리방침 `privacy.html` | [docs/privacy-policy.md](../docs/privacy-policy.md) | Google Play에 적을 처리방침 주소. 앱 화면과 같은 문서로 만들므로 문서만 고칩니다. 아이폰 앱을 낼 때는 [아이폰 방침](../iosApp/LEAP/privacy-policy.md)도 따로 올려야 합니다. |
 
 외부 글꼴, 스크립트, 분석 도구를 부르지 않고 쿠키도 쓰지 않습니다.
 

@@ -167,8 +167,16 @@ a:hover { text-underline-offset: 3px; }
 .split > div:nth-child(1) { background: #12243b; color: #e6f0fa; }
 .split > div:nth-child(1) p { flex: none; height: 44px; }
 .split dl { flex: 1; display: grid; grid-template: repeat(4, 1fr) / repeat(2, minmax(0, 1fr)); gap: 2px; font-size: clamp(14px, 3.85vw, 15px); }
-.split dl div { display: flex; justify-content: space-between; align-items: center; gap: 0 6px; padding: 0 clamp(10px, (100vw - 250px) / 7, 20px); background: rgb(230 240 250 / .09); white-space: nowrap; line-height: 1.3; }
-.split dl div:first-child { grid-column: 1 / -1; background: rgb(230 240 250 / .17); }
+.split dl div { display: flex; justify-content: space-between; align-items: center; gap: 0 6px; padding: 0 clamp(10px, (100vw - 250px) / 7, 20px); background: var(--tone); color: #fff; white-space: nowrap; line-height: 1.3; }
+.split dl div:first-child { grid-column: 1 / -1; }
+/* 밝기와 채도를 맞추고 색상만 다르게 했다(OKLCH L .49). 초록 적금 칸과 닿는 칸에는 청록을 쓰지 않는다. */
+.split dl div:nth-child(1) { --tone: #34629b; }
+.split dl div:nth-child(2) { --tone: #82560a; }
+.split dl div:nth-child(3) { --tone: #914457; }
+.split dl div:nth-child(4) { --tone: #0f6d76; }
+.split dl div:nth-child(5) { --tone: #914a2d; }
+.split dl div:nth-child(6) { --tone: #605597; }
+.split dl div:nth-child(7) { --tone: #864775; }
 .split dd { font-weight: 650; }
 .split > div:nth-child(2) { background: #176b59; color: #fff; justify-content: center; }
 .split > div:nth-child(3) { background: #fbfdff; color: #12243b; }

@@ -294,6 +294,9 @@ class AiGateStepTest {
         var reply: StepReply? = null
         val waiting = thread { reply = gate.ask(call = call) }
         assertTrue(arrived.await(5, TimeUnit.SECONDS))
+        // 서버가 다 받은 때와 휴대폰이 답을 기다리기 시작하는 때 사이가 아니라, 기다리는 동안에 그만둔다.
+        while (waiting.stackTrace.none { it.methodName == "getResponseCode" }) Thread.sleep(5)
+        Thread.sleep(50)
         call.cancel()
         waiting.join(3_000)
         assertFalse(waiting.isAlive)

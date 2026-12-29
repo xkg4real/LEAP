@@ -5,9 +5,12 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.Navigation
+import io.github.xkg4real.leap.concept.Page
 import io.github.xkg4real.leap.concept.press
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.followup.FollowUpStore
@@ -172,6 +175,22 @@ class SecretaryConsentTest : ServedTest() {
         rule.press("바꾸지 않기")
         rule.press("외부 AI에 보낸 내역")
         rule.await("아직 보낸 것이 없어요.")
+    }
+
+    /** 알림 읽기에 동의할 때도 읽은 것이 어디까지 가는지 지금 상태대로 말한다. */
+    @Test fun theNotificationConsentTellsWhereTheReadingGoes() {
+        val nav = ViewModelProvider(rule.activity)[Navigation::class.java]
+        rule.runOnIdle { nav.push(Page.CONSENT, "", null) }
+        rule.await("지금은 휴대폰 밖으로 보내지 않아요")
+        assertTrue(says("비서에 동의하면 알림에서 읽은 것도 동의한 만큼 LEAP 서버를 거쳐 외부 AI에 보내요."))
+        assertFalse(says("AI 키") || says("외부 AI에도 보내지 않아요"))
+        rule.runOnIdle { nav.pop() }
+        openSecretary()
+        rule.press("동의하고 비서 켜기")
+        rule.await("비서가 켜져 있어요")
+        rule.runOnIdle { nav.push(Page.CONSENT, "", null) }
+        rule.await("비서가 켜져 있어 LEAP 서버와 OpenAI에도 보내요")
+        assertTrue(says("달마다 더한 금액만") && !says("밖으로 보내지 않아요"))
     }
 
     /** 저장하지 못하면 켜지지 않는다. */

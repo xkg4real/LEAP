@@ -163,6 +163,8 @@ class AiGate(
             }
             connection.outputStream.use { it.write(body) }
             onSent()
+            // 끊긴 연결에 답을 물으면 새로 연결해 다시 기다리는 구현이 있다.
+            if (call?.cancelled == true) return null
             val status = connection.responseCode
             // 오류는 낱말 하나다. 그것을 읽지 못해도 상태만으로 정한다.
             if (status != 200) return Response(status, if (call == null) null else runCatching { connection.errorStream?.use { it.text(MAX_RESPONSE, until) } }.getOrNull())

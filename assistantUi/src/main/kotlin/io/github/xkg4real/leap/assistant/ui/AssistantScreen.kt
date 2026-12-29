@@ -631,7 +631,7 @@ fun AssistantScreen(
                     // 인사는 첫 말이 떠날 때 함께 사라진다.
                     androidx.compose.animation.AnimatedVisibility(blank, Modifier.fillMaxSize(), EnterTransition.None,
                         if (still) ExitTransition.None else fadeOut(tween(110))) {
-                        Front(currentGreeting(today, hour).let { if (secretary == null) it else Greeting(it.hello, "기록을 찾아보고 답해 드릴게요") }, host, note,
+                        Front(currentGreeting(today, hour).let { if (secretary == null || left == 0) it else Greeting(it.hello, "기록을 찾아보고 답해 드릴게요") }, host, note,
                             "앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요.".takeIf { localCheck == false })
                     }
                 }

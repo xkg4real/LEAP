@@ -562,6 +562,10 @@ class SecretaryChatTest {
         val spoken = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
         show()
         gone("더 물을 수")
+        rule.onNodeWithText("기록을 찾아보고 답해 드릴게요").assertExists()
+        rule.runOnUiThread { fake.left = 0 }
+        rule.waitForIdle()
+        gone("찾아보고 답해 드릴게요")
         rule.runOnUiThread { fake.left = 6 }
         rule.waitForIdle()
         rule.onNode(hasText("오늘 6번 더 물을 수 있어요") and !spoken).assertExists()

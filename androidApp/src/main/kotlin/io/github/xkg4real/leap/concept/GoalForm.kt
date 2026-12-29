@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ internal fun GoalForm(c: Concept) {
     }
     val draft = c.route.draft.goal ?: GoalDraft(existing, null,
         if (fromPlan) s.bankPlans.filter(GoalKind.COMBINED::accepts).map { it.id }.toSet() else null, s.currentMonth).also { c.route.draft.goal = it }
+    LaunchedEffect(s.currentMonth) { draft.follow(s.currentMonth) }
     val kind by draft.kind
     fun input() = GoalInput(draft.kind.value, draft.title.value, draft.amount.value, draft.months.value, existing, s.currentMonth)
 

@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.concept
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.entry.GoalInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -14,6 +15,21 @@ class GoalTest {
     private val january = start.plusMonths(1)
     private val plan = BankPlan("cma", BankKind.CMA, "여행 CMA", 300_000, 20, checkedMonth = start.toString())
     private val goal = Goal("trip", "여행", GoalKind.COMBINED, 1_000_001, start, january, setOf(plan.id))
+
+    /** 고치는 화면을 연 채 달이 바뀌어도 손대지 않은 기한은 그대로다. 직접 고친 기간은 고친 대로 둔다. */
+    @Test fun theDeadlineStaysWhenTheMonthTurnsWhileEditing() {
+        fun deadline(draft: GoalDraft, month: YearMonth) =
+            GoalInput(goal.kind, goal.title, "${goal.target}", draft.months.value, goal, month).goal(goal.id, goal.planIds)?.deadline
+        val untouched = GoalDraft(goal, null, null, start)
+        assertEquals(january, deadline(untouched, start))
+        untouched.follow(january)
+        assertEquals("1" to january, untouched.months.value to deadline(untouched, january))
+        val changed = GoalDraft(goal, null, null, start).apply { months.value = "6" }
+        changed.follow(january)
+        assertEquals("6", changed.months.value)
+        // 새 목표의 처음 값은 달과 상관없다.
+        assertEquals("12", GoalDraft(null, null, null, start).apply { follow(january) }.months.value)
+    }
 
     @Test fun pairedBankNotificationsMustNotCountTwiceAcrossIndividualAndCombinedGoals() {
         val model = ConceptModel().apply { reset(Scenario.BANK) }

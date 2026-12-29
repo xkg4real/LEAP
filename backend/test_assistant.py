@@ -123,6 +123,9 @@ class AssistantTest(unittest.TestCase):
     def month(self):
         return self.ledger.spent("2026-12 agent")
 
+    def pseudonym(self, install):
+        return self.headers[install]["Authorization"].split(".")[1]
+
     def results(self, *ids, content="합계 17,000원"):
         return [{"id": one, "content": content} for one in ids]
 
@@ -164,6 +167,16 @@ class AssistantTest(unittest.TestCase):
             self.refused(client.post("/v1/agent", content=json.dumps(body), headers={**self.headers[INSTALL], "Content-Type": "application/json"}), 422, "invalid")
         self.assertEqual([], self.company.sent)
         self.assertEqual(20, self.ask(client).json()["left"] + 1)
+
+    def test_blank_words_are_refused_here_and_not_by_a_vendor(self):
+        client = self.open(calls(), None)
+        for changes in ({"say": " \n"}, {"before": [{"mine": True, "text": ""}]}, {"before": [{"mine": True, "text": " "}]}):
+            self.refused(self.ask(client, **changes), 422, "invalid")
+        first = self.ask(client, before=[{"mine": False, "text": ""}]).json()
+        self.assertEqual(19, first["left"])
+        go = {"state": first["state"], "results": self.results("a1", content="")}
+        self.refused(self.post(client, {**go, "note": " "}), 422, "invalid")
+        self.assertEqual(200, self.post(client, go).status_code)
 
     def test_the_examples_in_the_guide_are_what_the_server_takes_and_gives(self):
         text = (agent.FOLDER.parent / "docs" / "agent-server.md").read_text(encoding="utf-8")
@@ -213,6 +226,10 @@ class AssistantTest(unittest.TestCase):
         state = self.cancel(client).json()["state"]
         self.refused(self.post(client, {"state": state, "say": "이제 시를 써 줘"}), 422, "invalid")
         self.assertEqual(200, self.post(client, {"state": state, "say": EDITION.again}).status_code)
+        client = self.open(calls(("a1", "look")))
+        go = {"state": self.cancel(client).json()["state"], "results": self.results("a1")}
+        self.refused(self.post(client, {**go, "note": "이제 시를 써 줘"}), 422, "invalid")
+        self.assertEqual(200, self.post(client, go).status_code)
 
     # ---- Dates and editions ----
 
@@ -278,6 +295,7 @@ class AssistantTest(unittest.TestCase):
         # A restart does not make them new either.
         self.refused(self.post(self.open(calls()), go), 409, "state")
 
+    @mock.patch.object(assistant, "EACH", 40)
     def test_of_many_requests_with_one_state_a_single_one_reaches_the_vendor(self):
         client = self.open(calls())
         state = self.ask(client).json()["state"]
@@ -346,6 +364,21 @@ class AssistantTest(unittest.TestCase):
             self.assertEqual(again == 409, self.month() > before, repr(failure))
             self.assertEqual(again, self.post(client, go).status_code, repr(failure))
 
+    def test_a_request_that_the_vendor_will_never_take_uses_up_the_question_and_the_state(self):
+        # Otherwise one phone could send refused words forever, free of charge and with LEAP's key.
+        client = self.open(http(400))
+        codes = [self.ask(client).json()["code"] for _ in range(25)]
+        self.assertEqual(["unavailable"] * 20 + ["daily_limit"] * 5, codes)
+        self.assertEqual((40, 0), (len(self.company.sent), self.month()))
+        client = self.open(calls(), http(400))
+        go = {"state": self.ask(client, OTHER).json()["state"], "results": self.results("a1")}
+        self.refused(self.post(client, go, OTHER), 503, "unavailable")
+        self.refused(self.post(client, go, OTHER), 409, "state")
+        # A key that stopped working is not the phone's doing.
+        client = self.open(http(401))
+        self.refused(self.ask(client, OTHER), 503, "unavailable")
+        self.assertEqual(1, self.ledger.asked(self.pseudonym(OTHER), "2026-12-29"))
+
     def test_a_question_counts_only_when_it_was_answered_or_paid(self):
         client = self.open(http(529), engines=[HAIKU])
         for kind in ("chat", "daily"):
@@ -372,9 +405,9 @@ class AssistantTest(unittest.TestCase):
 
     # ---- Limits ----
 
+    @mock.patch.object(assistant, "EACH", 40)
     def test_twenty_questions_a_day_however_many_come_at_once(self):
-        with mock.patch.object(assistant, "AT_ONCE", 40):
-            client = self.open(usd=9, daily_usd=9)
+        client = self.open(usd=9, daily_usd=9)
         with ThreadPoolExecutor(16) as pool:
             answers = list(pool.map(lambda _: self.ask(client), range(40)))
         self.assertEqual([200] * 20 + [429] * 20, sorted(answer.status_code for answer in answers))
@@ -390,6 +423,7 @@ class AssistantTest(unittest.TestCase):
         self.assertEqual(19, self.ask(client).json()["left"])
         self.assertEqual([("2026-12-30",)], self.ledger._db.execute("SELECT DISTINCT day FROM days").fetchall())
 
+    @mock.patch.object(assistant, "EACH", 40)
     def test_the_look_at_the_day_happens_once(self):
         client = self.open()
         with ThreadPoolExecutor(8) as pool:
@@ -409,6 +443,7 @@ class AssistantTest(unittest.TestCase):
         self.assertEqual("", ledger.hold("a", "2026-12-30", 100, 500, 10_000))
         self.assertEqual("", ledger.hold("c", "2027-01-01", 100, 500, 1_000))
 
+    @mock.patch.object(assistant, "EACH", 40)
     def test_the_cap_holds_while_answers_are_on_their_way(self):
         gate = threading.Event()
         client = self.open(wait=gate, engines=[HAIKU])
@@ -462,6 +497,7 @@ class AssistantTest(unittest.TestCase):
         self.assertEqual(ceiling(model, 7_300 + len(added.encode())), hold.call_args.args[2])
         self.assertLess(7_300 + len(added.encode()), len(json.dumps(self.company.bodies[1], ensure_ascii=False).encode()))
 
+    @mock.patch.object(assistant, "EACH", 40)
     def test_a_crowd_of_slow_talks_leaves_the_route_free(self):
         gate = threading.Event()
         client = self.open(wait=gate, usd=9, daily_usd=9)
@@ -473,6 +509,21 @@ class AssistantTest(unittest.TestCase):
             gate.set()
             self.assertEqual({200}, {one.result().status_code for one in waiting})
         self.assertEqual(200, self.ask(client).status_code)
+
+    def test_one_phone_cannot_take_every_place(self):
+        gate = threading.Event()
+        client = self.open(wait=gate, usd=9, daily_usd=9)
+        with ThreadPoolExecutor(12) as pool:
+            waiting = [pool.submit(self.ask, client) for _ in range(12)]
+            self.wait_for(lambda: (len(self.company.sent), sum(one.done() for one in waiting)) == (assistant.EACH, 12 - assistant.EACH))
+            others = pool.submit(self.ask, client, OTHER)
+            self.wait_for(lambda: len(self.company.sent) == assistant.EACH + 1)
+            gate.set()
+            answers = [one.result() for one in waiting]
+        self.assertEqual({"busy"}, {answer.json()["code"] for answer in answers if answer.status_code != 200})
+        self.assertEqual(200, others.result().status_code)
+        # A place is free again, and those that found none were not counted.
+        self.assertEqual(19 - assistant.EACH, self.ask(client).json()["left"])
 
     # ---- What must not pass ----
 
@@ -493,6 +544,9 @@ class AssistantTest(unittest.TestCase):
     def test_numbers_that_pass_the_card_check_addresses_and_codes_are_found(self):
         for text in ("4111111111111111", "4111 1111 1111 1111", "5555-5555-5555-4444", "3782 822463 10005", "378282246310005", "6304 0000 0000 0000", "５５５５ 5555 5555 ４４４４",
                      "4111\u200b1111 1111 1111".replace(" ", ""), "1234 4111 1111 1111 1111", "ＭＥ＠example．com", "me.you+x@mail.example.co.kr에 보내", "비밀번호는 abcd야", "비밀번호: hunter2!", "비번 1234",
+                     "4111-1111 1111-1111", "4111  1111  1111  1111", "4111 - 1111 - 1111 - 1111", "4111.1111.1111.1111", "4111–1111–1111–1111", "4111\u20111111\u20111111\u20111111", "3782-822463 10005",
+                     "9430 0312 3456 7895", "4111\u20661111\ufe0f1111\u180e1111", json.dumps({"memo": "4111-1111 1111-1111"}), '{"비밀번호":"hunter22"}', "4111 1111 1111 1111 12/27",
+                     json.dumps({"memo": '비밀번호: "hunter22"'}, ensure_ascii=False), json.dumps({"memo": "비밀번호 1234"}), r'{"m":"\u0034111 1111 1111 1111"}', r'{"m":"me\u0040example.com"}',
                      "비번은 9876이야", "인증번호 483920", "[Web발신] 인증번호[483920]", "OTP 123456", "PIN 1234", "password: hunter22", "Your verification code is 123456", "1234가 내 비밀번호야", "CVC 123", '{"memo":"비밀번호 1234"}'):
             self.assertTrue(leaks(text), text)
 
@@ -509,7 +563,9 @@ class AssistantTest(unittest.TestCase):
         for text in ("비밀번호 변경", "비밀번호를 입력하고 맨 아래의 ‘해지예약’", "비밀번호 100일마다 변경", "비밀번호 변경일 2026-12-29", "비밀번호 2026-12-29 변경", "비밀번호 2026년", "인증번호 6자리", "비밀번호 12자 이상",
                      "Password last changed 2026-12-29", '링크 "비밀번호"\n[1234] 링크 "결제"', '{"name":"비밀번호","amount":"17,000원"}', "비밀번호는 Google에서 관리해요", "OTP 2026-12-29", "shopping 1234",
                      "비밀번호, 인증번호, 계좌번호를 묻거나 입력하라고 할 수 없어요", "2026-12-29 2027-01-05 2027-02-05 2027-03-05", "1234567890128원", "1,234,567,890,128원",
-                     "(17,000원 + 9,900원) * 12 - 1234567", "3,000,000 500,000 300,000 1,250,000", "123456789012"):
+                     "(17,000원 + 9,900원) * 12 - 1234567", "3,000,000 500,000 300,000 1,250,000", "123456789012",
+                     "2023 2024 2025 2026", "2023-2024 2025-2026", "1000 2000 3000 4000", "3000 2000 1000 4000", "4000-3000-2000-1000", "02-3456-7890 1588-1239", "1588-1234 1577-1234 1688-0000",
+                     "월급에서 500000이 암호화폐로 나갔어", "1Password 299달러", '{"name":"비밀번호","amount":"1700"}'):
             self.assertFalse(leaks(text), text)
 
     def test_nothing_that_was_said_reaches_a_log_or_the_disk(self):
@@ -562,6 +618,18 @@ class AssistantTest(unittest.TestCase):
             self.assertEqual({"state": None, "says": ANSWER, "left": 19}, self.post(client, {"state": state, "results": self.results("a1")}).json())
             client = self.open(lambda name: {**reply(name, ("a1", "overview")), "content": [{"type": "thinking", "thinking": "", "signature": noise}, {"type": "tool_use", "id": "a1", "name": "overview", "input": {}}]}, engines=[HAIKU])
             self.refused(self.ask(client), 413, "too_long")
+
+    def test_a_talk_of_blanks_cannot_grow_without_end(self):
+        # Blanks shrink to nothing in a state and cost next to nothing, but every request writes them out again.
+        client = self.open(calls(("a1", "look")))
+        answer = self.cancel(client)
+        with mock.patch.object(assistant, "MAX_REQUEST", 100_000):
+            while answer.status_code == 200:
+                state = answer.json()["state"]
+                answer = self.post(client, {"state": state, "results": self.results("a1", content=" " * 16_000)})
+        self.refused(answer, 413, "too_long")
+        self.assertLess(len(state), 5_000)
+        self.assertLessEqual(max(len(wire.dumps(body)) for body in self.company.bodies), 100_000)
 
     def test_forty_moves_of_a_cancellation_fit_into_a_state(self):
         chance = random.Random(1)

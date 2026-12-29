@@ -8,6 +8,7 @@ import urllib.error
 from datetime import date
 from http.client import RemoteDisconnected
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent
@@ -70,6 +71,12 @@ class WireTest(unittest.TestCase):
                 (TimeoutError(), (False, True)), (ConnectionResetError(), (False, True)), (RemoteDisconnected(), (False, True)),
                 (b"not json", (False, True)), (b"[]", (False, True)), (b"\xff", (False, True)), (vendors.VendorError("응답이 너무 큼", billed=True), (False, True))):
             self.assertEqual(expected, self.failure(reply), repr(reply))
+
+    def test_only_a_request_that_the_vendor_would_never_take_is_refused(self):
+        for code, refused in ((400, True), (413, True), (422, True), (401, False), (403, False), (404, False), (429, False), (500, False), (529, False)):
+            with self.assertRaises(vendors.VendorError) as caught:
+                wire.ask(LUNA, "k", b"{}", seconds=1, send=mock.Mock(side_effect=urllib.error.HTTPError("https://example.invalid", code, "", {}, io.BytesIO(b"{}"))))
+            self.assertEqual(refused, caught.exception.refused, code)
 
     def test_half_of_a_character_is_not_passed_on(self):
         reply = {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": "\ud83d"}]}]}

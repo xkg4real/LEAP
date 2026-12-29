@@ -19,11 +19,11 @@ RETRY = {429, 500, 502, 503, 504, 529}
 
 class VendorError(Exception):
     """A short reason that is safe to print. `fatal` means that later questions would fail too, `busy` that the
-    same request may work in a moment."""
+    same request may work in a moment and `refused` that it never will."""
 
-    def __init__(self, reason: str, *, fatal: bool = False, billed: bool = False, busy: bool = False):
+    def __init__(self, reason: str, *, fatal: bool = False, billed: bool = False, busy: bool = False, refused: bool = False):
         super().__init__(reason)
-        self.fatal, self.billed, self.busy = fatal, billed, busy
+        self.fatal, self.billed, self.busy, self.refused = fatal, billed, busy, refused
 
 
 @dataclass(frozen=True)

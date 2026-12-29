@@ -8,8 +8,9 @@ import logging
 import secrets
 import threading
 import time
+from collections import Counter
+from contextlib import contextmanager
 from datetime import date
-from functools import partial
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -22,6 +23,7 @@ from .seal import Seal
 
 MAX_BODY = 256 * 1024
 MAX_STATE = 200 * 1024  # Leaves room for the next tool results.
+MAX_REQUEST = 2 * 1024 * 1024  # Records and pages fill a state long before this. Blanks take no room there and stop here.
 TTL = 5 * 60  # Counted from the latest moment the reply can leave.
 STEPS = {"chat": 12, "daily": 12, "cancel": 60}
 QUESTIONS = 20
@@ -29,12 +31,14 @@ DAILY_USD = 0.3
 SECONDS = 50  # The phone gives up on a step after 60.
 ENOUGH = 20  # The next vendor is not asked with less time than this.
 AT_ONCE = 24  # Of the 40 threads that serve requests, so /v1/route keeps answering while models think.
+EACH = 4  # Places of one phone: a question, the daily look, a cancellation and a step that nobody waits for any more.
 # A web page can hide instructions. Haiku followed them in 0 of 30 tries and Luna in 6 (docs/cancel.md), so OpenAI reads pages
 # with its careful model.
 PAGES = {"haiku": 0, "luna": 1}
 log = logging.getLogger("leap.backend")
 
-Words = Annotated[str, Field(min_length=1, max_length=4_000)]
+_SEEN = r"\S"  # Anthropic refuses a request that has only blanks in one of its texts.
+Words = Annotated[str, Field(min_length=1, max_length=4_000, pattern=_SEEN)]
 Label = Annotated[str, Field(max_length=300)]
 
 
@@ -84,15 +88,16 @@ class Next(Strict):
     state: str = Field(min_length=1, max_length=MAX_STATE)
     say: Words | None = None
     results: list[Result] | None = Field(None, min_length=1, max_length=64)
-    note: Annotated[str, Field(min_length=1, max_length=1_000)] | None = None
+    note: Annotated[str, Field(min_length=1, max_length=1_000, pattern=_SEEN)] | None = None
 
 
 class Refusal(Exception):
-    """An answer without a step. `billed` tells whether a vendor may charge for it."""
+    """An answer without a step. `spent` tells whether it uses up the question or the state: a vendor may charge for the
+    request, or will never take it. Free and uncounted, refused words could be sent forever with LEAP's key."""
 
-    def __init__(self, status: int, code: str, *, billed: bool = False):
+    def __init__(self, status: int, code: str, *, spent: bool = False):
         super().__init__(code)
-        self.status, self.code, self.billed = status, code, billed
+        self.status, self.code, self.spent = status, code, spent
 
 
 def _texts(value):
@@ -116,20 +121,28 @@ class Assistant:
         self._engines = {model.key: (model, key) for model, key in engines}
         self._month, self._day, self._questions = micros(monthly_usd), micros(daily_usd), questions
         self._editions = editions or agent.editions()
-        self._room = threading.BoundedSemaphore(AT_ONCE)
+        self._lock, self._places = threading.Lock(), Counter()
+
+    @contextmanager
+    def _place(self, install: str):
+        with self._lock:
+            if self._places.total() >= AT_ONCE or self._places[install] >= EACH:
+                raise Refusal(503, "busy")
+            self._places[install] += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._places[install] -= 1
+                self._places += Counter()  # Forgets who has none.
 
     def step(self, body: Question | Cancel | Next, install: str, now: float) -> tuple[int, dict]:
         """The status and the body of the reply. [install] is the pseudonym of the session."""
         try:
-            if any(map(leaks, _texts(body.model_dump(exclude={"state"} if isinstance(body, Next) else None)))):
-                raise Refusal(422, "private")
-            work = partial(self._next if isinstance(body, Next) else self._first, body, install, now)
-            if not self._room.acquire(blocking=False):
-                raise Refusal(503, "busy")
-            try:
-                return 200, work()
-            finally:
-                self._room.release()
+            with self._place(install):
+                if any(map(leaks, _texts(body.model_dump(exclude={"state"} if isinstance(body, Next) else None)))):
+                    raise Refusal(422, "private")
+                return 200, (self._next if isinstance(body, Next) else self._first)(body, install, now)
         except Refusal as refusal:
             return refusal.status, {"code": refusal.code}
 
@@ -148,12 +161,14 @@ class Assistant:
                 raise Refusal(422, "invalid")
             blanks, before, say = {"site": body.site}, [], edition.cancel(body.service)
         else:
+            if any(said.mine and not said.text.strip() for said in body.before):
+                raise Refusal(422, "invalid")
             blanks, before, say = {"demo": body.demo, "shops": body.shops}, [said.model_dump() for said in body.before], body.say
         day, count = today(now).strftime("%Y-%m-%d"), "looked" if body.kind == "daily" else "asked"
         if not self._ledger.ask(install, day, count, 1 if body.kind == "daily" else self._questions):
             raise Refusal(429, "daily_done" if body.kind == "daily" else "daily_limit")
         talk = {"kind": body.kind, "edition": body.edition, "today": body.today, "blanks": blanks, "step": 0, "until": now + SECONDS + TTL}
-        end, billed, last = self._clock() + SECONDS, False, Refusal(503, "unavailable")
+        end, spent, last = self._clock() + SECONDS, False, Refusal(503, "unavailable")
         for n, engine in enumerate(self._order(body.kind)):
             if n and end - self._clock() < ENOUGH:
                 break
@@ -161,13 +176,13 @@ class Assistant:
             try:
                 done = self._call(talk, talk["messages"], install, day, end)
             except Refusal as refusal:
-                billed, last = billed or refusal.billed, refusal
+                spent, last = spent or refusal.spent, refusal
                 if refusal.code not in ("busy", "unavailable"):
                     break  # A limit is in the way of the next vendor too.
                 continue
             self._ledger.begin(talk["id"], talk["until"], now)
             return self._reply(talk, done, install, day)
-        if billed:
+        if spent:
             raise Refusal(503, "unavailable")
         self._ledger.unask(install, day, count)
         raise last
@@ -181,6 +196,8 @@ class Assistant:
         if talk["waiting"]:
             # A vendor refuses the talk unless every call has its result.
             if body.say is not None or [one.id for one in body.results or []] != talk["waiting"]:
+                raise Refusal(422, "invalid")
+            if talk["kind"] == "cancel" and body.note is not None:  # The app never hurries a cancellation.
                 raise Refusal(422, "invalid")
             added = words.results([one.model_dump() for one in body.results], body.note)
         else:
@@ -198,7 +215,7 @@ class Assistant:
         try:
             done = self._call(talk, added, install, day, self._clock() + SECONDS)
         except Refusal as refusal:
-            if not refusal.billed:  # Nothing happened, so the same request may come once more.
+            if not refusal.spent:  # Nothing happened, so the same request may come once more.
                 self._ledger.turn_back(talk["id"], talk["step"])
             raise
         return self._reply(talk, done, install, day)
@@ -218,6 +235,8 @@ class Assistant:
         request = wire.dumps(wire.body(
             model, edition.instructions(talk["kind"], date.fromisoformat(talk["today"]), **talk["blanks"]),
             wire.WIRES[vendor.key].tools(edition.tools(talk["kind"])), talk["messages"])).encode()
+        if len(request) > MAX_REQUEST:
+            raise Refusal(413, "too_long")
         # No tokenizer makes more tokens than bytes. The vendor has already counted everything up to its last answer.
         most = len(request) if talk["tokens"] is None else min(len(request), talk["tokens"] + len(wire.dumps(added).encode()))
         held = actual = ceiling(model, most)
@@ -236,7 +255,7 @@ class Assistant:
         except vendors.VendorError as error:
             actual = actual if error.billed else 0
             log.warning("agent failed model=%s step=%d reason=%s", model.key, talk["step"] + 1, error)
-            raise Refusal(503, "busy" if error.busy else "unavailable", billed=error.billed) from None
+            raise Refusal(503, "busy" if error.busy else "unavailable", spent=error.billed or error.refused) from None
         finally:
             self._ledger.release(install, day, held, actual)
         log.info("agent %s model=%s step=%d ms=%d", done[0].stopped or "ok", model.key, talk["step"] + 1, (self._clock() - started) * 1000)

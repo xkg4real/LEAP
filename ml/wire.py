@@ -175,7 +175,7 @@ def body(agent: vendors.Agent, instructions: str, tools: list[dict], messages: l
 
 
 def ask(model: vendors.Model, key: str, body: bytes, *, seconds: float, send=vendors.https) -> dict:
-    """The vendor's reply, asked for once. A failure says whether it may cost money and whether it may pass soon."""
+    """The vendor's reply, asked for once. A failure says whether it may cost money, may pass soon or is about these very words."""
     headers = {"Content-Type": "application/json", "User-Agent": "LEAP", **model.headers(key)}
     try:
         data = json.loads(send(model.url, headers, body, seconds, MAX_REPLY))
@@ -183,7 +183,7 @@ def ask(model: vendors.Model, key: str, body: bytes, *, seconds: float, send=ven
         code = vendors.error_code(error)
         error.close()
         busy = error.code >= 500 or error.code == 429 and code != "insufficient_quota"
-        raise vendors.VendorError(f"HTTP {error.code}" + (f" [{code}]" if code else ""), busy=busy) from None
+        raise vendors.VendorError(f"HTTP {error.code}" + (f" [{code}]" if code else ""), busy=busy, refused=error.code in (400, 413, 422)) from None
     except urllib.error.URLError as error:  # The request was not sent in full, unless it was slow.
         late = isinstance(error.reason, TimeoutError)
         raise vendors.VendorError("시간 초과" if late else "연결 실패", billed=late, busy=not late) from None

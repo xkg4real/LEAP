@@ -41,7 +41,7 @@ internal interface AgentLine {
  */
 internal class OwnKeyConnection(
     private val models: () -> List<VendorModel>, private val client: () -> VendorClient, private val post: () -> AgentPost,
-    private val kept: KeptKey, private val consent: KeptConsent, private val clock: () -> Long,
+    private val kept: KeptKey, private val consent: KeptConsent, private val review: KeptReview, private val clock: () -> Long,
     private val log: (QuestionRouter) -> QuestionRouter = { it },
 ) {
     private inner class Access(val model: VendorModel, val key: String) {
@@ -139,6 +139,8 @@ internal class OwnKeyConnection(
         // 못 읽은 동의는 없는 동의다.
         agreed = onDisk { consent.read() }.getOrNull()?.takeIf { it.company == (model?.company ?: it.company) }
         renew()
+        // 동의가 없어졌으면 그 동의로 살펴본 글도 두지 않는다.
+        if (agreed?.daily != true) onDisk(review::clear)
         ready = true
     }
 
@@ -175,6 +177,7 @@ internal class OwnKeyConnection(
             agreed = given
             asking = null
             renew()
+            if (!given.daily) onDisk(review::clear)
         } else withdraw()
         saved
     }
@@ -183,7 +186,8 @@ internal class OwnKeyConnection(
     suspend fun withdraw() {
         revoke()
         agreed = null
-        onDisk { consent.clear() }
+        // 둘로 나누면 그 사이에 화면을 떠났을 때 오늘 살펴본 글이 남는다.
+        onDisk { try { consent.clear() } finally { review.clear() } }
     }
 
     /** 키를 보관하지 않으면 다음 날 살펴볼 수 없다. */
@@ -219,7 +223,8 @@ internal class OwnKeyConnection(
         forget()
         keeps = false
         agreed = null
-        try { consent.clear() } finally { kept.clear() }
+        // 하나를 지우지 못해도 나머지는 지운다.
+        listOf(consent::clear, review::clear, kept::clear).map { runCatching(it) }.forEach { it.getOrThrow() }
     }
 
     /** [stuck] stays true until the file is really gone. */

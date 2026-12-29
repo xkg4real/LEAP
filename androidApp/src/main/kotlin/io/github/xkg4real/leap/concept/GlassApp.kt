@@ -114,6 +114,7 @@ internal data class Route(
 }
 
 internal sealed interface ReminderTarget {
+    data object Today : ReminderTarget
     data object Activity : ReminderTarget
     data class FollowUps(val recordId: String?) : ReminderTarget
 }
@@ -148,6 +149,12 @@ internal class Navigation : ViewModel() {
             return
         }
         pendingReminder = null
+        // Keep an unfinished form reachable with Back when a notification interrupts it.
+        val keepForm = current.page.asks || current.page == Page.PASTE
+        if (target is ReminderTarget.Today) {
+            if (keepForm) stack = stack + Route(Page.HOME, visit = ++visit) else select(Page.HOME)
+            return
+        }
         if (target is ReminderTarget.Activity) {
             if (current.page != Page.ACTIVITY) push(Page.ACTIVITY, "", null)
             return
@@ -157,8 +164,6 @@ internal class Navigation : ViewModel() {
         val item = state.records.find {
             it.id == recordId && it.remind && state.reminders && it.stage(state.today) == Stage.DUE
         }
-        // Keep an unfinished form reachable with Back when a notification interrupts it.
-        val keepForm = current.page.asks || current.page == Page.PASTE
         if (!keepForm) focusSubscription("records")
         if (item != null) push(Page.REVIEW, item.id, null)
         else if (keepForm) push(Page.ACTIVITY, "", null)
@@ -268,6 +273,40 @@ internal class Concept(
         if (told != null) return told(card, undo)
         val takeBack = { undo { if (!it && vm.error == null) vm.error = UNDO_TOO_LATE } }
         if (card.entry is Entry.Remove) feedback(message, takeBack) else done(message, takeBack)
+    }
+}
+
+/** 답이 가리키는 화면을 연다. 대화와 오늘 화면이 함께 쓴다. */
+internal fun Concept.open(link: AssistantLink) {
+    when (link) {
+        is AssistantLink.Guide -> if (link.channel == null) open(Page.SERVICES, link.serviceId)
+            else open(Page.GUIDE, link.serviceId, link.channel)
+        is AssistantLink.Review -> open(Page.REVIEW, link.recordId)
+        AssistantLink.Services -> open(Page.SERVICES)
+        AssistantLink.Subscriptions -> showSubscriptions(records = false)
+        AssistantLink.Records -> showSubscriptions(records = true)
+        AssistantLink.Fixed -> open(Page.FIXED)
+        AssistantLink.BankPlans -> open(Page.BANK)
+        AssistantLink.Goals -> open(Page.GOALS)
+        AssistantLink.Assets -> open(Page.SPACE_DETAIL, Space.ASSET.key)
+        AssistantLink.Compare -> open(Page.COMPARE)
+        AssistantLink.Monthly -> open(Page.MONEY)
+        AssistantLink.AddExpense -> open(Page.EXPENSE)
+        is AssistantLink.Goal -> open(Page.GOAL_REVIEW, link.goalId)
+        is AssistantLink.Suggestion -> vm.ideas().find { it.key == link.id }?.let { open(it.route, it.id) }
+            ?: feedback("이미 처리했거나 숨긴 제안이에요")
+        is AssistantLink.CheckSchedule -> {
+            val goal = state.goals.find { it.id == link.goalId }
+            if (goal != null) openGoalCheck(goal) else open(Page.TASK_FORM)
+        }
+        AssistantLink.Insights, AssistantLink.RestoreDetection -> open(Page.INSIGHTS)
+        is AssistantLink.SignalDetail -> open(Page.INSIGHTS, link.signalId)
+        AssistantLink.DetectionSettings -> open(Page.DETECTION_SETTINGS)
+        AssistantLink.RetryDetection -> {
+            // A failed stop may require a destructive retry. Keep confirmation in settings.
+            if (!vm.detection.stopFailed) vm.detection.reload()
+            open(Page.DETECTION_SETTINGS)
+        }
     }
 }
 
@@ -658,38 +697,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
             records = state.records,
             today = state.today,
             onBack = c::back,
-            onOpen = { link ->
-                when (link) {
-                    is AssistantLink.Guide -> if (link.channel == null) c.open(Page.SERVICES, link.serviceId)
-                        else c.open(Page.GUIDE, link.serviceId, link.channel)
-                    is AssistantLink.Review -> c.open(Page.REVIEW, link.recordId)
-                    AssistantLink.Services -> c.open(Page.SERVICES)
-                    AssistantLink.Subscriptions -> c.showSubscriptions(records = false)
-                    AssistantLink.Records -> c.showSubscriptions(records = true)
-                    AssistantLink.Fixed -> c.open(Page.FIXED)
-                    AssistantLink.BankPlans -> c.open(Page.BANK)
-                    AssistantLink.Goals -> c.open(Page.GOALS)
-                    AssistantLink.Assets -> c.open(Page.SPACE_DETAIL, Space.ASSET.key)
-                    AssistantLink.Compare -> c.open(Page.COMPARE)
-                    AssistantLink.Monthly -> c.open(Page.MONEY)
-                    AssistantLink.AddExpense -> c.open(Page.EXPENSE)
-                    is AssistantLink.Goal -> c.open(Page.GOAL_REVIEW, link.goalId)
-                    is AssistantLink.Suggestion -> ideas.find { it.key == link.id }?.let { c.open(it.route, it.id) }
-                        ?: c.feedback("이미 처리했거나 숨긴 제안이에요")
-                    is AssistantLink.CheckSchedule -> {
-                        val goal = state.goals.find { it.id == link.goalId }
-                        if (goal != null) c.openGoalCheck(goal) else c.open(Page.TASK_FORM)
-                    }
-                    AssistantLink.Insights, AssistantLink.RestoreDetection -> c.open(Page.INSIGHTS)
-                    is AssistantLink.SignalDetail -> c.open(Page.INSIGHTS, link.signalId)
-                    AssistantLink.DetectionSettings -> c.open(Page.DETECTION_SETTINGS)
-                    AssistantLink.RetryDetection -> {
-                        // A failed stop may require a destructive retry. Keep confirmation in settings.
-                        if (!c.vm.detection.stopFailed) c.vm.detection.reload()
-                        c.open(Page.DETECTION_SETTINGS)
-                    }
-                }
-            },
+            onOpen = c::open,
             modifier = frame.then(background).then(touch).then(modifier),
             demo = state.demo,
             bankPlans = state.bankPlans,

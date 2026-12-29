@@ -93,6 +93,7 @@ internal fun Home(c: Concept) {
         Panel { Guide(c, board) }
         Gap(12)
     }
+    DailyPanel(c)
     IdeaPanel(c)
     TaskPreview(c)
     GoalsPreview(c)

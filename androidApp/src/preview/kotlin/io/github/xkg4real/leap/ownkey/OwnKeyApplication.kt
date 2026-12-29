@@ -11,6 +11,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import io.github.xkg4real.leap.agent.AgentRunner
 import io.github.xkg4real.leap.agent.Secretary
+import io.github.xkg4real.leap.outside.DailyReview
 import io.github.xkg4real.leap.outside.KeyLinks
 import io.github.xkg4real.leap.outside.LoggedRouter
 import io.github.xkg4real.leap.outside.OwnKeyAi
@@ -26,16 +27,19 @@ internal class OwnKeyApplication : Application(), OwnKeyAi {
     var fake: Https? = null
     val connection by lazy {
         OwnKeyConnection({ spec.models }, { fake?.let { VendorClient(spec, https = it) } ?: real }, { fake?.let(::AgentPost) ?: AgentPost() },
-            KeptKey(this), KeptConsent(this), SystemClock::elapsedRealtime) { LoggedRouter(it, sent) }
+            KeptKey(this), KeptConsent(this), keptReview, SystemClock::elapsedRealtime) { LoggedRouter(it, sent) }
     }
+    private val keptReview by lazy { KeptReview(this) }
+    private val scope = MainScope()
+    private val review by lazy { OwnKeyReview(keptReview, scope) { secretary } }
     override val secretary: Secretary? by derivedStateOf { connection.line?.let { AgentRunner(AgentClient(it, sent), it.provider, it.share, SystemClock::elapsedRealtime) } }
+    override val daily: DailyReview? by derivedStateOf { review.takeIf { connection.agreed?.daily == true } }
     val exam by lazy { Exam(connection, spec.questions, spec.sentences) }
     override val sent by lazy { SentLog(this) }
     override val router get() = connection.router
 
     override fun onCreate() {
         super.onCreate()
-        val scope = MainScope()
         val main = Handler(Looper.getMainLooper())
         // 결제 알림을 읽는 동안에는 화면이 없어도 앱이 살아 있다. 돌아올 때까지 기다리지 않고 시간이 되면 키를 잊는다.
         val expire = Runnable { connection.expire() }

@@ -24,7 +24,6 @@ import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.CollectionLab
 import io.github.xkg4real.leap.outside.OutsideAi
-import io.github.xkg4real.leap.outside.OwnKeyAi
 import io.github.xkg4real.leap.outside.SentLog
 
 @Composable
@@ -305,7 +304,7 @@ private fun BenefitDetails(c: Concept) {
 
 @Composable
 private fun More(c: Concept) {
-    val own = LocalContext.current.applicationContext as? OwnKeyAi
+    val own = ownKey
     PageTitle("내 정보와 설정")
     Panel(top = 8, bottom = 8) {
         if (c.state.demo) {
@@ -316,7 +315,7 @@ private fun More(c: Concept) {
             icon = "sample") { c.open(Page.SCENARIOS) }
         LineItem("AI에게 묻기", "구독료와 다음 결제일 확인", icon = "chat") { c.open(Page.ASSISTANT) }
         if (own != null) {
-            LineItem("실제 AI 연결", if (own.router == null) "본인 API 키로, 보내기를 누른 말만" else "${own.router?.provider}에 연결됨", icon = "pay-ai") { c.open(Page.AI_CONNECT) }
+            LineItem("실제 AI 연결", if (own.router == null) "본인 API 키로, 보내기를 누른 말만" else "${own.router?.provider}에 연결됨${if (own.secretary == null) "" else ", 비서 켜짐"}", icon = "pay-ai") { c.open(Page.AI_CONNECT) }
         }
         if (!c.state.demo || c.state.scenario == Scenario.DETECTION) {
             LineItem("결제 자동 감지", detectionSummary(c), icon = "detect") { c.open(Page.INSIGHTS) }
@@ -335,7 +334,8 @@ private fun More(c: Concept) {
         Gap(6)
         // 앱에서 켰어도 휴대폰에서 막혀 있으면 울리지 않는다.
         val blocked = c.state.reminders && !c.state.demo && !c.vm.notificationAllowed
-        LineItem("결제 알림", if (blocked) "휴대폰에서 LEAP 알림이 꺼져 있어요" else null,
+        val muffled = c.state.morning && !c.state.demo && !c.vm.morningAllowed
+        LineItem("결제 알림", if (blocked || muffled) "휴대폰에서 LEAP 알림이 꺼져 있어요" else if (c.state.morning) "아침 살펴보기를 켰어요" else null,
             value = if (c.state.reminders && !blocked) "켬" else "끔", icon = "bell") { c.open(Page.PREFS) }
         if (c.state.demo) {
             val sourceCount = c.state.sources.size
@@ -430,7 +430,7 @@ private fun Scenarios(c: Concept) {
 
 @Composable
 private fun Preferences(c: Concept) {
-    Title("결제일에 알려드릴까요?")
+    Title("언제 알려드릴까요?")
     Gap(16)
     val requestPermission = rememberNotificationRequest(c)
     ToggleRow("결제일 알림", if (c.state.demo) "확인할 결제 내역을 알림 목록에 표시해요."
@@ -438,7 +438,12 @@ private fun Preferences(c: Concept) {
         c.vm.setReminders(it)
         if (it) requestPermission()
     }
-    if (c.state.reminders) NotificationAccess(c)
+    ToggleRow("아침 살펴보기", "오전 9시 무렵, 새로 챙길 일이 생겼을 때만 몇 가지인지 알려드려요. AI와 인터넷은 쓰지 않아요.", c.state.morning) {
+        c.vm.setMorning(it)
+        if (it) requestPermission()
+    }
+    if (c.state.reminders || c.state.morning) NotificationAccess(c,
+        allowed = (!c.state.reminders || c.vm.notificationAllowed) && (!c.state.morning || c.vm.morningAllowed))
     Gap(16)
     Rule()
     Gap(24)
@@ -449,7 +454,7 @@ private fun Preferences(c: Concept) {
     }
     Gap(12)
     Note(if (c.state.demo) "체험 앱 안에서만 바뀌는 설정이에요. 휴대폰 알림은 보내지 않아요."
-        else "알림은 오전 9시 무렵에 와요. 이미 확인일이 된 해지 기록과 오늘의 정기지출은 알림을 켜면 바로 알려드릴 수 있어요.")
+        else "알림은 오전 9시 무렵에 와요. 이미 확인일이 된 해지 기록과 오늘의 정기지출은 결제일 알림을 켜면 바로 알려드릴 수 있어요.")
 }
 
 private val sourceDescriptions = listOf(
@@ -506,10 +511,18 @@ private fun ActivityLog(c: Concept) {
 @Composable
 private fun Privacy(c: Concept) {
     Title("내 기록은 이렇게 지켜요")
-    val app = LocalContext.current.applicationContext
-    val own = app is OwnKeyAi
-    val outside = app is OutsideAi
-    if (own) {
+    val own = ownKey
+    val outside = LocalContext.current.applicationContext is OutsideAi
+    val secretary = own?.secretary
+    if (secretary != null) {
+        Gap(24)
+        Section("비서가 찾아본 기록을 ${secretary.company}에 보내요")
+        Gap(8)
+        Note("비서에게 물으면 질문과 비서와 나눈 앞의 말, 비서가 찾아본 기록의 이름과 금액, 날짜를 바로 보내요. ${secretary.share.fromNotices}" +
+            if (own.daily == null) "" else " ‘매일 먼저 살펴보기’를 켜 두어서 하루 한 번은 묻지 않아도 보내요. 살펴본 글은 그날만 암호화해 두고 다음 날 앱을 열면 지워요.")
+        Gap(8)
+        Note("알림 원문과 계좌번호, 카드번호, 비밀번호는 보내지 않아요. 키는 보관을 켰을 때만 이 휴대폰에 암호화해 저장해요. 비서 동의는 내 정보의 ‘실제 AI 연결’에서 언제든 거둘 수 있어요.")
+    } else if (own != null) {
         Gap(24)
         Section("외부 AI에는 직접 보낸 문장만 전달해요")
         Gap(8)
@@ -524,13 +537,13 @@ private fun Privacy(c: Concept) {
     }
     if (outside) {
         Gap(8)
-        Note("보낸 문장은 다시 볼 수 있게 이 휴대폰에만 암호화해 적어 둬요. 최근 ${SentLog.MAX_COUNT}건, 최대 ${SentLog.MAX_DAYS}일이에요.")
+        Note((if (secretary == null) "보낸 문장은" else "보낸 질문과 함께 보낸 기록의 종류, 건수는") + " 다시 볼 수 있게 이 휴대폰에만 암호화해 적어 둬요. 최근 ${SentLog.MAX_COUNT}건, 최대 ${SentLog.MAX_DAYS}일이에요.")
         Gap(8)
         LineItem(SENT_TITLE, "언제, 어디로 보냈는지 확인", icon = "history") { c.open(Page.SENT) }
     }
     Gap(24)
     if (!c.state.demo) {
-        Section("저장한 내역은 이 기기에서만 사용해요")
+        Section(if (secretary == null) "저장한 내역은 이 기기에서만 사용해요" else "저장한 내역은 이 휴대폰에 암호화해 둬요")
         Gap(8)
         Note("직접 입력한 정기지출과 입출금 일정, 목표와 해지 기록, 점검, 공간과 보관한 계획은 암호화해 저장해요. 계좌를 연결하거나 실제 결제를 조회하지 않아요.")
         Gap(20)
@@ -545,7 +558,8 @@ private fun Privacy(c: Concept) {
         Gap(20)
         Section("AI 대화는 저장하지 않아요")
         Gap(8)
-        Note("기기에서 질문의 주제를 이어서 해석해요. ${if (outside) "외부 AI에 보낸 문장만 따로 적어 둬요. " else ""}직접 보관한 계산 요약과 기준일은 공간에서 지울 수 있어요. 문의 초안은 정해진 두 문안 중에서 선택해요. 복사한 초안은 클립보드에 남거나 다른 기기에 동기화될 수 있어요.")
+        Note((if (secretary == null) "기기에서 질문의 주제를 이어서 해석해요. ${if (outside) "외부 AI에 보낸 문장만 따로 적어 둬요. " else ""}"
+            else "앱을 닫으면 대화가 사라져요. 비서에게 한 질문만 보낸 내역에 적어 둬요. ") + "직접 보관한 계산 요약과 기준일은 공간에서 지울 수 있어요. 문의 초안은 정해진 두 문안 중에서 선택해요. 복사한 초안은 클립보드에 남거나 다른 기기에 동기화될 수 있어요.")
         Gap(20)
         Section("기록 삭제")
         Gap(8)
@@ -559,7 +573,7 @@ private fun Privacy(c: Concept) {
     Gap(8)
     Note("구독과 결제 내역은 모두 예시예요. 은행이나 카드 계정을 연결하지 않고 문자나 메신저도 읽지 않아요.")
     Gap(24)
-    Section(if (own) "체험 기록은 저장하지 않아요" else "기기 안에서만 처리해요")
+    Section(if (own != null) "체험 기록은 저장하지 않아요" else "기기 안에서만 처리해요")
     Gap(8)
     Note("체험 기록과 설정은 앱을 실행하는 동안만 유지돼요. 앱이 완전히 종료되면 사라져요.")
     Gap(24)

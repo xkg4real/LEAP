@@ -144,13 +144,15 @@ private val notYet = Regex("(아니|아니요|응|음)*(아직(도)?(이야|이�
 private val unsure = Regex("(어디|어떻게|뭘로|뭐로|무엇으로).*(결제|가입|구독|샀|산).*(모르|몰라|기억)|결제처.*(모르|몰라|기억)|^(글쎄요?|음|아|나도|저도|잘|기억이?)*(모르겠|몰라|모름|안나|글쎄).{0,3}$")
 /** 결제처를 고르는 말이 아닌 것. "구글 플레이에서 해지했어"와 "내 카드 내역 보여줘"가 그렇다. */
 private val notPaidAt = Regex("해지|해약|취소|탈퇴|끊|얼마|언제|며칠|몇|줘|주세요|보여|내역|추가|썼|값")
+/** "구글플레이인가?"처럼 자신 없이 한 답. */
+private val doubtful = Regex("(인가|일까|일걸|아닌가|아니야|같은데)요?$")
 
-/** 해지 방법만 묻는 말. 결제처를 이미 말했으면 그곳의 순서를 바로 보인다. */
-private val howTo = Regex("(그럼|그러면|그거|그건)?(해지(하는)?(방)?법(은|이뭐야|뭐야|(을|좀)?(알려|가르쳐)(줘|주세요))?|어떻게해지(해|하지|하나|하면돼)(요)?|해지(는)?어떻게(해|하지)(요)?|해지하려면)")
-
-/** 어디에서 결제했는지에 한 답. 모르겠다는 말도 답이다. 금액이나 때를 묻는 말에 섞인 "요금제"나 "카드"는 답이 아니다. */
-private fun Assistant.biller(asked: String): BillingChannel? = if (unsure.containsMatchIn(IntentModel.compactQuery(asked))) BillingChannel.UNKNOWN
-    else paidIn(asked)?.takeUnless { notPaidAt.containsMatchIn(asked) || asking.containsMatchIn(asked) || asked.money().isNotEmpty() || cancelPlacesIn(asked).isNotEmpty() }
+/** 어디에서 결제했는지에 한 답. 모르겠다는 말도 답이다. 다른 것을 묻는 말에 섞인 "통신사"나 "카드"는 답이 아니다. */
+private fun Assistant.biller(asked: String): BillingChannel? {
+    val key = IntentModel.compactQuery(asked)
+    if (unsure.containsMatchIn(key)) return BillingChannel.UNKNOWN
+    return paidIn(asked)?.takeUnless { notPaidAt.containsMatchIn(asked) || dictation.asks(asked) && !doubtful.containsMatchIn(key) || asked.money().isNotEmpty() || cancelPlacesIn(asked).isNotEmpty() }
+}
 
 /** 앞에서 되물은 결제처에 답한 말인지. */
 fun Assistant.answersBiller(said: String) = biller(said) != null
@@ -171,10 +173,14 @@ internal fun Assistant.cancelAnswer(asked: String, ending: Topic.Ending): Conver
     if (Regex("되돌려|되돌리|원래대로").containsMatchIn(asked)) return ConversationReply(Reply("카드에서 되돌릴 수 있어요", "해지 기록을 남긴 카드의 ‘되돌리기’를 눌러 주세요."), ending)
     if (doneIt.matches(key)) return if (offer.serviceId == null && offer.chargeId == null) ConversationReply(outsideRecords(offer.name), null)
         else respond(paidName(offer.name, offer.channel.takeIf { offer.route != null }) + " 해지했어", null)
-    if (howTo.matches(key)) offer.route?.let { return guide(checkNotNull(offer.serviceId), it.channel, asked) }
     val channel = biller(asked)?.takeUnless { it == BillingChannel.UNKNOWN && offer.channel != null } ?: return null
     return offer.copy(channel = channel).let { ConversationReply(Reply("결제처를 바꿨어요", "고르기 전에는 아무 화면도 열지 않아요.", cancel = it), Topic.Ending(it)) }
 }
+
+/** 카드 다음의 말에 결제처를 되물으려는 답이면, 카드에 적힌 결제처의 순서로 바꾼다. */
+internal fun Assistant.knownBiller(found: ConversationReply, offer: CancelOffer, asked: String): ConversationReply =
+    offer.route?.takeIf { (found.topic as? Topic.Stopping)?.id == offer.serviceId && paidIn(asked) == null }
+        ?.let { guide(checkNotNull(offer.serviceId), it.channel, asked) } ?: found
 
 /** 카드가 떠 있는 사이 정기지출을 고쳤거나 결제일이 지났으면 지금 값으로 바꾼 것. 결제처는 카드에서 고른 그대로 둔다. */
 fun CancelOffer.renewed(charges: List<SampleCharge>): CancelOffer {

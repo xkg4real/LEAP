@@ -129,7 +129,7 @@ class CancelChatTest {
     @Test fun aNewQuestionAfterTheCardGoesToTheSecretary() {
         secretary = fake
         show()
-        for (said in listOf("그거 말고 또 줄일 거 있어?", "가족 요금제로 바꾸면 얼마야?", "배달은 이번 달에 얼마 썼어?", "해지 안 하는 게 나을까?")) {
+        for (said in listOf("그거 말고 또 줄일 거 있어?", "가족 요금제로 바꾸면 얼마야?", "배달은 이번 달에 얼마 썼어?", "해지 안 하는 게 나을까?", "통신사 요금은 왜 올랐지?")) {
             val before = fake.asked.size
             ask("넷플릭스 해지해 줘")
             await("넷플릭스를 해지할까요?")
@@ -161,10 +161,13 @@ class CancelChatTest {
             ask(said)
             assertTrue(said, fake.asked.isEmpty())
         }
-        ask("넷플릭스 해지해 줘")
-        tap("해지 방법은?")
-        ask("배달은 이번 달에 얼마 썼어?")
-        assertEquals(listOf("배달은 이번 달에 얼마 썼어?"), fake.asked)
+        val other = listOf("배달은 이번 달에 얼마 썼어?", "통신사 요금은 왜 올랐지?")
+        for (said in other) {
+            ask("넷플릭스 해지해 줘")
+            tap("해지 방법은?")
+            ask(said)
+        }
+        assertEquals(other, fake.asked)
     }
 
     // ---- 제안과 기록 ----

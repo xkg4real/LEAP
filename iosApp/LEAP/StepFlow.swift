@@ -98,14 +98,17 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
     @State private var leaving: Shown?
     @State private var problem: String?
     @State private var isLeaving = false
-    /// 질문이 막 바뀌었다. 급하게 두 번 누르면 두 번째는 같은 자리에 막 놓인 답이나 저장 단추를 누르게 되어 받지 않는다.
-    @State private var isSettling = false
+    /// 누름을 받기 시작한 화면. 급하게 두 번 누르면 두 번째는 같은 자리에 막 놓인 답이나 저장 단추를 누르게 되어, 막 바뀐 화면은 받지 않는다.
+    @State private var settled: Place?
     /// 확인 화면에서 고치려고 연 질문.
     @State private var open: OpenStep?
     /// 고치는 창이 떠 있거나 내려가는 중이다. 이때 새 창을 열면 iOS가 버린다.
     @State private var isAnswering = false
     /// 비어 있는 줄 이미 아는 답. 처음부터 비어 있던 것과 방금 그냥 닫은 것은 다시 묻지 않는다.
     @State private var known: String?
+
+    /// 묻고 있는 질문. 비어 있으면 확인 화면이다.
+    private struct Place: Equatable { let key: String? }
 
     private struct Shown {
         let items: [StepItem]
@@ -136,12 +139,14 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottom(question, shown, trail) }
-        .allowsHitTesting(!isBusy && !isSettling)
-        .onChange(of: here) { isSettling = true }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // 앞 질문의 단추를 누른 채로 질문이 바뀌면, 손을 뗄 때 새 질문의 단추가 눌리지 않게 다른 단추로 바꾼다.
+            bottom(question, shown, trail).id(here).transition(.identity)
+        }
+        .allowsHitTesting(!isBusy && settled == Place(key: here))
         .task(id: here) {
-            guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
-            isSettling = false
+            guard (try? await Task.settle()) != nil else { return }
+            settled = Place(key: here)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .environment(\.isCompact, width > 0 && width / (hundred / 100) < 295)
@@ -338,6 +343,16 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
     }
 }
 
+extension Task where Success == Never, Failure == Never {
+    /// 화면이 바뀐 뒤 급하게 두 번 누른 것의 두 번째가 지나갈 때까지 기다린다.
+    ///
+    /// 새 화면을 그리느라 바쁘면 그사이에 누른 것이 늦게 온다. 한 번에 기다리면 그리는 동안 시간이 다 지나 버리므로 나누어 센다.
+    @MainActor
+    static func settle() async throws {
+        for _ in 0..<3 { try await sleep(for: .milliseconds(100)) }
+    }
+}
+
 /// 고치려고 연 질문. 같은 질문을 두 번 열어도 새 창으로 뜬다.
 private struct OpenStep: Identifiable {
     let id = UUID()
@@ -413,7 +428,7 @@ private struct OneAnswer<Draft: StepDraft, Answer: View>: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Palette.paper)
         .task {
-            guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
+            guard (try? await Task.settle()) != nil else { return }
             isSettled = true
         }
     }

@@ -390,7 +390,7 @@ struct ReviewView: View {
             problem = change.problem
             // 또 결제된 것은 잘된 일이 아니므로 기록했어도 체크를 붙이지 않는다.
             if problem == nil { router.say(result.message, isDone: result == .noCharge || result == .resolved, undo: change.undo) }
-            try? await Task.sleep(for: .milliseconds(300))
+            try? await Task.settle()
             isSettling = false
         }
     }

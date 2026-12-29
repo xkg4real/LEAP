@@ -234,9 +234,9 @@ struct AssistantView: View {
     }
 
     private func settle(_ isRoomy: Bool) {
-        // 처음 자리를 잡을 때는 움직이지 않고 있어야 할 곳에 바로 있다.
+        // 인사하기 전에 자리를 잡는 동안에는 움직이지 않고 있어야 할 곳에 바로 있다.
         var change = Transaction()
-        change.disablesAnimations = fits == nil
+        change.disablesAnimations = fits == nil || greeted == 0
         withTransaction(change) { fits = isRoomy }
     }
 
@@ -297,17 +297,21 @@ struct AssistantView: View {
 
     /// 적기 시작하면 사라지지만 자리는 비워 둔다. 처음 안내가 가리키는 예는 적어 둔 글이 있어도 그 자리에 있다.
     private func openers(_ welcome: Conversation.Welcome) -> some View {
-        let isGuided = guideStep != nil, isWritten = !conversation.question.isEmpty, isHidden = isWritten && !isGuided
-        return OpenerRow(
-            example: isGuided ? welcome.guidedOpener : welcome.opener, asks: welcome.openers, isHeld: isGuided && isWritten,
-            send: ask, fill: fill, more: { openGuide(from: .talk) }
-        )
-        .opacity(isHidden ? 0 : 1)
-        .animation(reduceMotion ? nil : .easeOut(duration: isHidden ? 0.09 : 0.16), value: isHidden)
-        .allowsHitTesting(!isHidden)
-        .accessibilityHidden(isHidden)
-        .coming(greeted, from: ChatMotion.lag * 2)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
+        let isGuided = guideStep != nil, isWritten = !conversation.question.isEmpty
+        let fade = AnyTransition.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.16)), removal: .opacity.animation(.easeOut(duration: 0.09)))
+        return ZStack {
+            Color.clear.frame(height: rowHeight)
+            // 안 보이게만 하면 화면 읽기에는 남아 있어 아예 뺀다.
+            if isGuided || !isWritten {
+                OpenerRow(
+                    example: isGuided ? welcome.guidedOpener : welcome.opener, asks: welcome.openers, isHeld: isWritten,
+                    send: ask, fill: fill, more: { openGuide(from: .talk) }
+                )
+                .coming(greeted, from: ChatMotion.lag * 2)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
+                .transition(reduceMotion ? .identity : fade)
+            }
+        }
     }
 
     private var field: some View {

@@ -119,6 +119,13 @@ final class FlowTests: XCTestCase {
             .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
     }
 
+    /// 창의 제목을 잡고 화면 아래까지 끌어내린다. 가로 화면에서 화면 전체를 쓸어내리면 알림 센터가 내려온다.
+    private func pullDown(_ title: XCUIElement) {
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)), withVelocity: .fast, thenHoldForDuration: 0
+        )
+    }
+
     private func shot(_ name: String) {
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         picture.name = name
@@ -275,6 +282,17 @@ final class FlowTests: XCTestCase {
         app.alerts.buttons["삭제"].tap()
         // 시작한 오늘 화면으로 돌아온다. 구독 화면에는 없는 글로 확인한다.
         expect("구독 해지 안내")
+    }
+
+    /// 앱을 열자마자 LEAP AI가 보여도, 들어갈 자리가 있으면 캐릭터는 위 막대가 아니라 그 아래에 크게 있다.
+    func testTheCharacterHangsBelowTheBar() {
+        launch("-empty", "-guide", "-screen", "assistant")
+        expect("말로 묻고 기록해요")
+        // 처리하는 곳을 적은 글은 캐릭터 바로 아래에 붙어 다닌다.
+        let places = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "기기에서만 처리"))
+        XCTAssertTrue(places.firstMatch.waitForExistence(timeout: 8))
+        shot("flow-character")
+        XCTAssertGreaterThan(places.allElementsBoundByIndex.first(where: \.isHittable)?.frame.minY ?? 0, 150)
     }
 
     func testAskingAQuestion() {
@@ -650,8 +668,9 @@ final class FlowTests: XCTestCase {
         let title = app.staticTexts["말로 기록하기"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 8))
         shot("flow-more-landscape")
-        app.swipeDown(velocity: .fast)
+        pullDown(title)
         XCTAssertTrue(title.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["더 보기"].firstMatch.isHittable)
         shot("flow-assistant-landscape")
 
         // 하나만 고치는 창에는 닫는 단추가 없어 가로 화면에서도 쓸어내려 닫혀야 한다.
@@ -662,9 +681,10 @@ final class FlowTests: XCTestCase {
         tap(rowStarting: "종류")
         asks("무엇을 적을까요?")
         shot("flow-fix-landscape")
-        app.swipeDown(velocity: .fast)
-        XCTAssertTrue(app.staticTexts["무엇을 적을까요?"].waitForNonExistence(timeout: 8))
-        asks("무엇을 고칠까요?")
+        let question = app.staticTexts["무엇을 적을까요?"].firstMatch
+        pullDown(question)
+        XCTAssertTrue(question.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["취소"].firstMatch.isHittable)
     }
 
     /// 안내대로 결제 문구를 붙여 넣어 첫 지출을 적는다. 적고 나도 안내는 이어진다.

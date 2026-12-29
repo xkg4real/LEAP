@@ -40,7 +40,12 @@ struct ChatFront: View {
                 .accessibilityHidden(isUp)
                 if isBlank {
                     // 자리를 정하는 곳에서는 상태를 바꿀 수 없어, 캐릭터가 들어가는지를 이 칸의 높이로 돌려받는다.
-                    Color.clear.onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { measure($0) }
+                    // 한 번에 여러 번 자리를 잡으면 마지막 답이 오지 않을 때가 있어, 화면의 높이가 바뀔 때마다 새로 묻는다.
+                    ZStack {
+                        Color.clear.onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { measure($0) }
+                            .id(area.size.height)
+                            .transition(.identity)
+                    }
                     FrontWords(greeted: greeted).transition(Self.leaving)
                     notes.transition(Self.leaving)
                 }

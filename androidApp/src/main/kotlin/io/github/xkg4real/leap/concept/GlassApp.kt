@@ -1,6 +1,5 @@
 package io.github.xkg4real.leap.concept
 
-import io.github.xkg4real.leap.R
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.PredictiveBackHandler
@@ -20,15 +19,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
-import io.github.xkg4real.leap.followup.CollectionLab
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -41,26 +40,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import io.github.xkg4real.leap.R
 import io.github.xkg4real.leap.assistant.Advice
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.AssistantSession
 import io.github.xkg4real.leap.assistant.Card
+import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.assistant.UNDO_TOO_LATE
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
+import io.github.xkg4real.leap.assistant.ui.Feel
 import io.github.xkg4real.leap.assistant.ui.PressIcon
 import io.github.xkg4real.leap.assistant.ui.PressRipple
 import io.github.xkg4real.leap.assistant.ui.PressText
 import io.github.xkg4real.leap.assistant.ui.Pressed
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BillingChannel
+import io.github.xkg4real.leap.followup.CollectionLab
 import io.github.xkg4real.leap.followup.Stage
 import io.github.xkg4real.leap.followup.goalViews
 import io.github.xkg4real.leap.outside.KeyLinks
 import io.github.xkg4real.leap.outside.OutsideAi
 import io.github.xkg4real.leap.outside.OwnKeyAi
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 internal val LocalResumeCount = staticCompositionLocalOf { 0 }
 
@@ -118,6 +121,9 @@ internal class Navigation : ViewModel() {
     val assistant = AssistantSession()
     val current get() = stack.last()
     val previous get() = stack.dropLast(1).lastOrNull()
+    /** 지금 화면이 뒤로 와서 다시 보이는 것인지. 아래 메뉴에서 고른 화면과 달리 보던 그대로 있다. */
+    var returned = false
+        private set
 
     var pendingReminder by mutableStateOf<ReminderTarget?>(null)
 
@@ -146,14 +152,20 @@ internal class Navigation : ViewModel() {
     }
 
     fun select(page: Page) {
+        returned = false
         stack = if (page == Page.HOME) listOf(Route(page)) else listOf(Route(Page.HOME), Route(page))
     }
     fun push(page: Page, id: String, channel: BillingChannel?, fill: FormDraft.() -> Unit = {}) {
         // An AI shortcut keeps its originating space or form on the back stack.
         if (page.isTab && page != Page.ASSISTANT && id.isEmpty()) return select(page)
+        returned = false
         stack = stack + Route(page, id, channel, ++visit).also { it.draft.fill() }
     }
-    fun pop() { if (stack.size > 1) stack = stack.dropLast(1) }
+    fun pop() {
+        if (stack.size == 1) return
+        returned = true
+        stack = stack.dropLast(1)
+    }
     fun saved(id: String) {
         val prior = stack.takeWhile { it.page !in listOf(Page.SERVICES, Page.GUIDE, Page.FORM) }
         stack = if (prior.lastOrNull()?.page == Page.REVIEW) prior
@@ -172,7 +184,7 @@ internal class Navigation : ViewModel() {
 /** Each outgoing screen keeps its own route until the transition completes. */
 internal class Concept(
     val vm: ConceptModel, val route: Route, private val nav: Navigation,
-    val fromReview: Boolean, private val seen: ConceptUiState?, private val notify: (String, (() -> Unit)?) -> Unit,
+    val fromReview: Boolean, private val seen: ConceptUiState?, private val notify: (Told) -> Unit,
 ) {
     /** 떠나는 화면에서는 마지막으로 맨 위에 있을 때의 기록이다. */
     val state get() = seen?.takeUnless { showing } ?: vm.state
@@ -215,13 +227,17 @@ internal class Concept(
         nav.select(Page.ASSISTANT)
     }
     fun restore(backup: Backup) = vm.restore(backup) { nav.restart() }
-    fun feedback(message: String, undo: (() -> Unit)? = null) = notify(message, undo)
+    /** 부탁한 것을 저장하거나 마쳤다. 초록 체크가 함께 나온다. */
+    fun done(message: String, undo: (() -> Unit)? = null) = notify(Told(message, undo, done = true))
+    /** 지웠거나, 못 했거나, 알려만 준다. 잘됐다는 체크를 붙이지 않는다. */
+    fun feedback(message: String, undo: (() -> Unit)? = null) = notify(Told(message, undo, done = false))
     /** 저장하거나 지운 뒤 돌아간다. 대화의 카드에서 연 화면이면 그 카드가 [card]와 되돌리기를 이어받고, 아니면 아래에 알린다. */
     fun finish(message: String, undo: Undo, card: Card) {
         val told = route.draft.chat
         back()
-        if (told != null) told(card, undo)
-        else feedback(message) { undo { if (!it && vm.error == null) vm.error = UNDO_TOO_LATE } }
+        if (told != null) return told(card, undo)
+        val takeBack = { undo { if (!it && vm.error == null) vm.error = UNDO_TOO_LATE } }
+        if (card.entry is Entry.Remove) feedback(message, takeBack) else done(message, takeBack)
     }
 }
 
@@ -236,8 +252,11 @@ internal fun <T> Concept.kept(now: T): T {
 // The form owns its action and validation. The page lays the action out below the scroll area.
 private class ActionSlot {
     var render by mutableStateOf<(@Composable () -> Unit)?>(null)
+    var height by mutableIntStateOf(0)
 }
-private val LocalSnackbar = staticCompositionLocalOf<SnackbarHostState> { error("Missing host") }
+/** 맨 위에 있는 화면의 고정 단추. 알림이 그 위에 선다. */
+private class Footing { var slot by mutableStateOf<ActionSlot?>(null) }
+private val LocalFooting = staticCompositionLocalOf<Footing> { error("Missing footing") }
 private val LocalAction = staticCompositionLocalOf<ActionSlot> { error("Missing page") }
 
 @Composable
@@ -270,14 +289,13 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     val haptic = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
     var feedbackRoute by remember { mutableStateOf<Route?>(null) }
-    val notify: (String, (() -> Unit)?) -> Unit = { message, undo ->
+    val notify: (Told) -> Unit = { told ->
         feedbackRoute = nav.current
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-        scope.launch {
+        // 대화의 바닥에는 입력란이 있어 알림을 띄우지 않는다.
+        if (nav.current.page != Page.ASSISTANT) scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            val result = snackbar.showSnackbar(message, if (undo == null) null else "되돌리기",
-                duration = SnackbarDuration.Short)
-            if (result == SnackbarResult.ActionPerformed) undo?.invoke()
+            if (snackbar.showSnackbar(told) == SnackbarResult.ActionPerformed) told.undo?.invoke()
         }
     }
     LaunchedEffect(nav.epoch) { snackbar.currentSnackbarData?.dismiss() }
@@ -317,22 +335,30 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
             }
             // 화면을 바꾼 누르기에 이어 급하게 한 번 더 누른 것이 막 놓인 화면이나 메뉴를 누르지 않게 한다.
             val tap = remember { LastTap() }
+            val footing = remember { Footing() }
+            val floor = remember { mutableIntStateOf(0) }
             Layout({
                 Box {
-                    CompositionLocalProvider(LocalSnackbar provides snackbar) {
+                    CompositionLocalProvider(LocalFooting provides footing) {
                         key(nav.epoch) { Screens(model, nav, dock, room, notify) }
                     }
                 }
+                Toast(snackbar)
                 if (!typing && (tab != null || leaving)) {
                     val last = tab ?: nav.stack.lastOrNull { it.page.tab != null }?.page?.tab ?: Page.HOME
                     TabBar(nav, last, if (tab == null) passing.then(docking) else docking)
                 }
             }, Modifier.widthIn(max = PAGE_WIDTH).fillMaxSize().ignoreSecondTap(tap, nav.current.key)) { parts, limits ->
-                val bar = parts.getOrNull(1)?.measure(limits.copy(minHeight = 0))
+                val bar = parts.getOrNull(2)?.measure(limits.copy(minHeight = 0))
                 if (bar != null) barHeight.intValue = bar.height
                 val screens = parts[0].measure(limits)
+                val toast = parts[1].measure(limits.copy(minWidth = 0, minHeight = 0))
+                // 알림은 화면 위에 떠서 내용의 높이를 바꾸지 않고, 메뉴와 고정된 단추를 가리지 않게 그 위에 선다. 다른 화면으로 떠나면 있던 자리에서 사라진다.
+                if (nav.current == feedbackRoute) floor.intValue =
+                    (if (tab == null) 0 else bar?.height ?: 0) + (footing.slot?.takeIf { it.render != null }?.height ?: 0)
                 layout(limits.maxWidth, limits.maxHeight) {
                     screens.place(0, 0)
+                    toast.place((limits.maxWidth - toast.width) / 2, limits.maxHeight - floor.intValue - toast.height)
                     bar?.place(0, limits.maxHeight - bar.height)
                 }
             }
@@ -377,7 +403,7 @@ internal fun Modifier.joinName(): Modifier {
 @Composable
 private fun Screens(
     vm: ConceptModel, nav: Navigation, dock: Animatable<Float, AnimationVector1D>, room: (Int) -> Int,
-    notify: (String, (() -> Unit)?) -> Unit,
+    notify: (Told) -> Unit,
 ) {
     val holder = rememberSaveableStateHolder()
     val current = nav.current
@@ -451,11 +477,12 @@ private fun Screens(
             }
             val from = transition.currentState.page
             val to = transition.targetState.page
-            val step = if (from.isTab && to.isTab) to.compareTo(from).coerceIn(-1, 1) else 0
+            // 아래 메뉴에서 고른 화면만 옆에서 밀려 들어오고 카드가 다시 떠오른다. 뒤로 돌아온 화면은 보던 그대로 있다.
+            val step = remember { if (route == nav.current && !nav.returned && from.isTab && to.isTab) to.compareTo(from).coerceIn(-1, 1) else 0 }
             // 이어지는 그림이 있는 화면은 그림이 먼저 자리를 잡으므로 카드가 따로 떠오르지 않는다.
             val plain = route.page in JOINED || from == Page.CANDIDATE
             holder.SaveableStateProvider(route.key) {
-                CompositionLocalProvider(LocalMotion provides motion, LocalEntrance provides rememberEntrance(plain)) {
+                CompositionLocalProvider(LocalMotion provides motion, LocalEntrance provides rememberEntrance(plain, again = step != 0)) {
                     PageBody(c, route == current, room, Modifier.sidling(step))
                 }
             }
@@ -469,7 +496,7 @@ private val JOINED = setOf(Page.CANDIDATE, Page.REVIEW, Page.SUB)
 private const val STEP_BACK = .95f
 
 /** 떠나는 중인 것은 보이기만 하고 누르거나 읽을 수 없다. */
-private val passing = Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
+internal val passing = Modifier.clearAndSetSemantics {}.pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
     }
@@ -482,11 +509,13 @@ private fun Modifier.bottomRoom(room: (Int) -> Int) = layout { measurable, limit
     layout(page.width, page.height + kept) { page.place(0, 0) }
 }
 
-/** [room]은 메뉴가 있는 화면이 비울 높이다. [modifier]는 바탕을 뺀 내용만 움직인다. */
+/** [room]은 메뉴가 있는 화면이 비울 높이다. [modifier]는 바탕과 머리글을 뺀 내용만 움직인다. */
 @Composable
 private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: Modifier) {
     val route = c.route
     val slot = remember { ActionSlot() }
+    val footing = LocalFooting.current
+    if (active) SideEffect { footing.slot = slot }
     val scroll = rememberScrollState()
     val focus = LocalFocusManager.current
     val keys = LocalSoftwareKeyboardController.current
@@ -581,20 +610,24 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
         )
         return
     }
-    Column(frame.fillMaxSize().then(background).then(touch).then(modifier)) {
+    Column(frame.fillMaxSize().then(background).then(touch)) {
+        // 머리글은 메뉴마다 같은 자리에 있으므로 그대로 두고 아래의 내용만 움직인다.
         AppBar(c)
+        val body = modifier.weight(1f).fillMaxWidth()
         if (route.page == Page.LAB) {
             val lab = LocalContext.current.applicationContext as? CollectionLab
             if (lab != null) MaterialTheme { lab.Screen(LocalResumeCount.current) }
             return@Column
         }
         if (route.page == Page.BANK) {
-            BankScreen(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
+            BankScreen(c, body.padding(horizontal = 12.dp))
         } else if (route.page == Page.INSIGHTS) {
-            DetectionFeed(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
+            DetectionFeed(c, body.padding(horizontal = 12.dp))
         } else if (route.page == Page.RECEIPTS) {
-            ReceiptSearch(c, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp))
-        } else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
+            ReceiptSearch(c, body.padding(horizontal = 12.dp))
+        } else Column(body.verticalScroll(scroll)
+            // 하나씩 묻는 화면은 질문이 스스로 튀어나온다.
+            .then(if (route.page.asks) Modifier else Modifier.risingWhole())
             .padding(horizontal = if (narrow) 12.dp else 24.dp)) {
             CompositionLocalProvider(LocalAction provides slot) {
                 when (route.page) {
@@ -644,13 +677,9 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
                 }
             }
         }
-        // Feedback stays above the page action and the tab bar, even with enlarged text.
-        if (active) SnackbarHost(LocalSnackbar.current, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            Snackbar(it, containerColor = ink, contentColor = paper, actionColor = paper,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-        }
         slot.render?.let { block ->
-            Column(Modifier.fillMaxWidth().padding(horizontal = if (narrow) 16.dp else 24.dp, vertical = 10.dp)) { block() }
+            Column(Modifier.fillMaxWidth().onSizeChanged { slot.height = it.height }
+                .padding(horizontal = if (narrow) 16.dp else 24.dp, vertical = 10.dp)) { block() }
         }
     }
 }
@@ -743,7 +772,7 @@ private fun TabBar(nav: Navigation, activeTab: Page, modifier: Modifier = Modifi
                     .selectable(selected, null, PressRipple(Pressed.ICON), role = Role.Tab) { nav.select(tab) }
                     .heightIn(min = 54.dp).padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Symbol(tab.icon, 22, color)
+                    Box(Modifier.nudging(selected) { !nav.returned }) { Symbol(tab.icon, 22, color) }
                     Text(tab.label, style = MaterialTheme.typography.labelSmall, color = color,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -752,3 +781,22 @@ private fun TabBar(nav: Navigation, activeTab: Page, modifier: Modifier = Modifi
         }
     }
 }
+
+/** 메뉴를 고른 순간 그림만 살짝 커졌다가 돌아온다. 뒤로 와서 표시가 옮겨 온 것이면 커지지 않는다. */
+@Composable
+private fun Modifier.nudging(selected: Boolean, chosen: () -> Boolean): Modifier {
+    val size = remember { Animatable(1f) }
+    val before = remember { booleanArrayOf(selected) }
+    LaunchedEffect(selected) {
+        val now = selected && !before[0] && chosen()
+        before[0] = selected
+        size.animateTo(1f, Feel.medium(), initialVelocity = if (now) NUDGE else size.velocity)
+    }
+    return graphicsLayer {
+        scaleX = size.value
+        scaleY = size.value
+    }
+}
+
+/** 이 빠르기로 떠밀면 [Feel.medium]에서 1.12배까지 커진다. */
+internal const val NUDGE = 4.5f

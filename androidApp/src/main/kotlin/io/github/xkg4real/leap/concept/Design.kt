@@ -1,7 +1,5 @@
 package io.github.xkg4real.leap.concept
 
-import io.github.xkg4real.leap.date.shortDate
-import io.github.xkg4real.leap.R
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -28,14 +26,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
@@ -45,17 +45,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import io.github.xkg4real.leap.R
 import io.github.xkg4real.leap.assistant.ui.Feel
 import io.github.xkg4real.leap.assistant.ui.PressPlate
 import io.github.xkg4real.leap.assistant.ui.PressRipple
 import io.github.xkg4real.leap.assistant.ui.Pressed
 import io.github.xkg4real.leap.assistant.ui.pressScale
+import io.github.xkg4real.leap.assistant.ui.still
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.text
+import io.github.xkg4real.leap.date.shortDate
 import io.github.xkg4real.leap.followup.Stage
-import kotlinx.coroutines.flow.first
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.flow.first
 
 private val light = lightColorScheme(
     primary = Color(0xFF1761D3), onPrimary = Color.White,
@@ -242,22 +245,40 @@ internal fun Symbol(name: String, size: Int = 22, tint: Color = ink) {
     Icon(painterResource(glyph(name)), null, Modifier.size(size.dp), tint = tint)
 }
 
-/** 여럿 가운데 고른 것을 나타내는 동그란 체크. */
+/**
+ * 여럿 가운데 고른 것을 나타내는 동그란 체크. 고르는 순간에만 선이 그려지고, 처음부터 골라져 있던 것은 다 그려진 채로 있다.
+ * [ring]이 아니면 고르지 않은 자리를 비워 둔다.
+ */
 @Composable
-internal fun CheckMark(checked: Boolean) {
+internal fun CheckMark(checked: Boolean, ring: Boolean = true) {
     val fill = blue
     val edge = MaterialTheme.colorScheme.outline
     val pen = MaterialTheme.colorScheme.onPrimary
-    Canvas(Modifier.size(26.dp)) {
-        if (!checked) return@Canvas drawCircle(edge, size.width / 2 - 1.dp.toPx(), style = Stroke(1.5.dp.toPx()))
-        drawCircle(fill)
-        val unit = size.width / 26f
-        drawPath(Path().apply {
-            moveTo(7.6f * unit, 13.4f * unit)
-            lineTo(11.4f * unit, 17.2f * unit)
-            lineTo(18.6f * unit, 9.4f * unit)
-        }, pen, style = Stroke(2.4f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    val still = LocalContext.current.still
+    val drawn = remember { Animatable(if (checked) 1f else 0f) }
+    LaunchedEffect(checked) {
+        if (!checked) drawn.snapTo(0f) else if (still) drawn.snapTo(1f) else drawn.animateTo(1f, tween(150, easing = settle))
     }
+    Canvas(Modifier.size(26.dp)) {
+        if (checked) {
+            drawCircle(fill)
+            checkStroke(pen, drawn.value)
+        } else if (ring) drawCircle(edge, size.width / 2 - 1.dp.toPx(), style = Stroke(1.5.dp.toPx()))
+    }
+}
+
+/** 체크의 선을 왼쪽 끝부터 [drawn]만큼 그린다. */
+internal fun DrawScope.checkStroke(color: Color, drawn: Float) {
+    if (drawn <= 0f) return
+    val unit = size.width / 26f
+    // 짧은 앞 획이 전체 길이의 3분의 1이다.
+    val first = (drawn * 3).coerceAtMost(1f)
+    val second = (drawn * 3 - 1).coerceAtLeast(0f) / 2
+    drawPath(Path().apply {
+        moveTo(7.6f * unit, 13.4f * unit)
+        lineTo((7.6f + 3.8f * first) * unit, (13.4f + 3.8f * first) * unit)
+        if (second > 0f) lineTo((11.4f + 7.2f * second) * unit, (17.2f - 7.8f * second) * unit)
+    }, color, style = Stroke(2.4f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /** Group related rows on one surface, keeping the whole row as the touch target. [pressed]는 눌렀을 때의 크기다. */

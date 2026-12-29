@@ -113,7 +113,7 @@ private fun PendingTask(c: Concept, task: CheckTask, source: Idea?) {
             text = { Note("점검 기록만 남겨요. 납입 확인과 목표 달성률은 바뀌지 않아요.$next") },
             confirmButton = { TextAction("검토 기록") {
                 confirming = false
-                c.vm.saveTask(checked) { c.feedback("오늘 점검을 마쳤어요.$next") }
+                c.vm.saveTask(checked) { c.done("오늘 점검을 마쳤어요.$next") }
             } },
             dismissButton = { TextAction("나중에") { confirming = false } },
         )

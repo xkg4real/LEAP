@@ -106,7 +106,7 @@ internal fun BackupForm(c: Concept) {
         if (uri == null) backup.reset()
         else backup.save(uri) {
             c.back()
-            c.feedback("백업 파일을 저장했어요")
+            c.done("백업 파일을 저장했어요")
         }
     }
     val long = { d.password.value.length >= BackupFile.MIN_PASSWORD }

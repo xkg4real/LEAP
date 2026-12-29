@@ -29,6 +29,8 @@ internal enum class Opening(internal val end: Int, internal val opens: Int) {
 
     val millis = (end * PACE).toInt()
     val parting = (opens * PACE).toInt()
+    /** 띠가 비켜나 뒤의 화면이 반쯤 보이는 때. */
+    val reveal = parting + (millis - parting) * 2 / 5
 
     companion object {
         /** [fresh]는 돌리거나 되살린 화면이 아니라 새로 켠 것이다. [urgent]는 알림을 눌러 연 것이다. */
@@ -58,6 +60,8 @@ internal class Launch(val opening: Opening) {
     var skipped by mutableStateOf(false)
         private set
     val parted by derivedStateOf { skipped || millis >= opening.parting }
+    /** 화면이 반쯤 보인다. 카드와 그래프는 이때부터 움직인다. 갈라지기 시작할 때 움직이면 띠에 가려진 채로 끝난다. */
+    val revealed by derivedStateOf { skipped || millis >= opening.reveal }
     val over by derivedStateOf { skipped || millis >= opening.millis }
 
     fun skip() { skipped = true }
@@ -87,7 +91,7 @@ internal class Launch(val opening: Opening) {
     }
 }
 
-/** 지금 보이는 여는 장면. 뒤에 있는 화면은 띠가 갈라질 때 움직이기 시작한다. */
+/** 지금 보이는 여는 장면. 뒤에 있는 화면은 반쯤 보일 때 움직이기 시작한다. */
 internal val LocalLaunch = staticCompositionLocalOf<Launch?> { null }
 
 /**

@@ -253,7 +253,7 @@ internal fun LinkSheet(c: Concept, shop: String, dismiss: () -> Unit) {
                     scope.launch {
                         sheet.hide()
                         dismiss()
-                        c.vm.linkShop(item.id, shop) { c.feedback("‘$shop’ 결제를 ${item.title}에 연결했어요.") }
+                        c.vm.linkShop(item.id, shop) { c.done("‘$shop’ 결제를 ${item.title}에 연결했어요.") }
                     }
                 }
             }

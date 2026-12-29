@@ -46,7 +46,7 @@ internal fun Spaces(c: Concept) {
                     preferences?.edit { putString("layout", value) }
                 }
                 save(updated.encode())
-                c.feedback("공간 배치를 바꿨어요") { save(before) }
+                c.done("공간 배치를 바꿨어요") { save(before) }
             }
         }
     } else {

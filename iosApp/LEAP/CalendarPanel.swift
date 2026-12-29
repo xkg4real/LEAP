@@ -10,8 +10,7 @@ struct CalendarPanel: View {
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var picked: PickedDay?
-    @State private var isForward = true
-    @State private var width: CGFloat = 0
+    @State private var course = Course()
     @AccessibilityFocusState private var isTitleFocused: Bool
 
     private var shown: Int64 { PickedDay.day(picked, run: model.run, today: model.today) }
@@ -24,28 +23,23 @@ struct CalendarPanel: View {
         Panel(top: hasExpenses ? 12 : 8, bottom: 18) {
             if hasExpenses { total(month) }
             bar(month)
-            // 겹쳐 놓지 않으면 두 달이 잠깐 위아래로 쌓여 아래 글이 튄다.
-            ZStack(alignment: .top) {
+            MonthSlides(id: month.id, course: course) {
                 Weeks(month: month, picked: day.id) {
                     pick($0.id)
                     AccessibilityNotification.Announcement($0.title).post()
                 }
-                .id(month.id)
-                .transition(reduceMotion ? .identity : .asymmetric(insertion: arriving, removal: .opacity.animation(.turning(0.09))))
             }
             .modifier(Flipping(canGoBack: month.id > 0, canGoOn: month.id < months.count - 1, turn: turn))
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .accessibilityElement(children: .contain)
             // 카드의 옆 여백까지 넓혀야 한 칸이 44pt를 넘는다.
             .padding(.horizontal, -20)
             .gridTypeSize()
-            VStack(alignment: .leading, spacing: 0) {
+            Swap(id: month.kinds.map(\.id)) {
                 if !month.kinds.isEmpty { KindNames(kinds: month.kinds).padding(.top, 8) }
-                Rule().padding(.top, 12).padding(.bottom, 14)
-                plans(day)
-                if hasExpenses, !model.isExample { Note(TodayBook.scheduleNote).padding(.top, 10) }
             }
-            .swapsAtOnce()
+            Rule().padding(.top, 12).padding(.bottom, 14)
+            plans(day)
+            if hasExpenses, !model.isExample { Note(TodayBook.scheduleNote).padding(.top, 10) }
         }
         .sensoryFeedback(.selection, trigger: picked)
         #if DEBUG
@@ -59,21 +53,13 @@ struct CalendarPanel: View {
         #endif
     }
 
-    /// 가는 쪽에서 조금 밀려 들어온다.
-    private var arriving: AnyTransition {
-        .offset(x: (isForward ? 1 : -1) * width / 8).animation(.turning(0.22)).combined(with: .opacity.animation(.turning(0.18)))
-    }
-
     // MARK: 날 고르기
 
-    /// 같은 달의 날짜는 움직임 없이 바꾼다.
     private func pick(_ day: Int64) {
         let from = month.id
         let to = months.first { $0.day(day) != nil }?.id ?? from
-        isForward = to > from
-        withAnimation(to == from || reduceMotion ? nil : .turning(0.22)) {
-            picked = PickedDay(run: model.run, today: model.today, day: day)
-        }
+        if to != from { course.side = to > from ? 1 : -1 }
+        withAnimation(reduceMotion ? nil : .sizing) { picked = PickedDay(run: model.run, today: model.today, day: day) }
     }
 
     private func turn(by step: Int) {
@@ -87,13 +73,16 @@ struct CalendarPanel: View {
     private func go(to day: Int64) {
         pick(day)
         Task {
-            // 바로 옮기면 놓친다.
-            try? await Task.sleep(for: .milliseconds(100))
+            // 바로 옮기면 놓친다. 떠나는 제목이 다 사라진 뒤여야 새 제목으로 간다.
+            try? await Task.sleep(for: .milliseconds(200))
             isTitleFocused = true
         }
     }
 
     // MARK: 카드의 부분
+
+    /// 달마다 다른 말은 넘긴 쪽에서 들어온다.
+    private var sideways: CGSize { CGSize(width: 24 * course.side, height: 0) }
 
     /// 이번 달 합계를 누르면 정기지출 화면이 열린다. 그 화면은 이번 달만 보여 주므로 다른 달의 합계는 누를 수 없다.
     private func total(_ month: CalendarMonth) -> some View {
@@ -102,7 +91,7 @@ struct CalendarPanel: View {
         return Button { if isCurrent { router.open(.month) } } label: {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 0) {
-                    Text(month.heading).textStyle(.item).frame(maxWidth: .infinity, alignment: .leading)
+                    Swap(id: month.id, from: sideways) { Text(month.heading).textStyle(.item) }
                     if isCurrent { Symbol(.next, 17, Palette.muted) }
                 }
                 .swapsAtOnce()
@@ -125,10 +114,7 @@ struct CalendarPanel: View {
 
     private func bar(_ month: CalendarMonth) -> some View {
         HStack(spacing: 0) {
-            Text(month.name)
-                .textStyle(.item)
-                .accessibilityAddTraits(.isHeader)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Swap(id: month.id, from: sideways) { Text(month.name).textStyle(.item).accessibilityAddTraits(.isHeader) }
             if shown != model.today {
                 Button { go(to: model.today) } label: { Text("오늘").padding(.horizontal, 12) }
                     .buttonStyle(.textAction)
@@ -147,7 +133,7 @@ struct CalendarPanel: View {
 
     @ViewBuilder
     private func plans(_ day: CalendarMonth.Day) -> some View {
-        SectionBar { SectionTitle(day.title).accessibilityFocused($isTitleFocused) } action: {
+        SectionBar { Swap(id: day.id) { SectionTitle(day.title).accessibilityFocused($isTitleFocused) } } action: {
             if !model.isExample {
                 // 오늘이면 결제일을 채우지 않고 묻는다.
                 Button { router.sheet = .expense(nil, on: day.isToday ? nil : day.id) } label: {
@@ -158,24 +144,59 @@ struct CalendarPanel: View {
                 .accessibilityIdentifier("calendar-add")
             }
         }
-        if let sum = day.sum { Note(sum) }
-        if !day.lines.isEmpty {
-            VStack(spacing: 0) { ForEach(day.lines) { LineButton(line: $0) } }.padding(.top, 4)
+        Swap(id: day.id) {
+            if let sum = day.sum { Note(sum) }
+            if !day.lines.isEmpty {
+                VStack(spacing: 0) { ForEach(day.lines) { LineButton(line: $0) } }.padding(.top, 4)
+            }
+            if let next = day.next { NextLine(next: next, go: go).padding(.top, 4) }
         }
-        if let next = day.next { NextLine(next: next, go: go).padding(.top, 4) }
     }
 }
 
-extension Animation {
-    fileprivate static func turning(_ time: Double) -> Animation { .timingCurve(0.4, 0, 0.2, 1, duration: time) }
-}
-
 extension View {
-    /// 달을 넘길 때 글은 바로 바꾸고, 카드의 높이를 따라 자리만 함께 움직인다.
-    fileprivate func swapsAtOnce() -> some View { transaction { $0.animation = nil }.geometryGroup() }
-
     /// 더 커지면 두 자리 날짜가 옆 칸과 겹친다. 고른 날의 내용은 아래에 제한 없이 커지는 글로 다시 나온다.
     fileprivate func gridTypeSize() -> some View { dynamicTypeSize(...DynamicTypeSize.accessibility2) }
+}
+
+// MARK: 갈아 끼우기
+
+/// 고른 날이나 달에 따라 바뀌는 자리. 새 내용은 `from`만큼 떨어진 데서 들어오고 있던 내용은 제자리에서 먼저 옅어진다.
+private struct Swap<ID: Hashable, Content: View>: View {
+    let id: ID
+    var from = CGSize(width: 0, height: 8)
+    @ViewBuilder let content: Content
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 0) { content }
+                .fixedSize(horizontal: false, vertical: true)
+                .id(id)
+                .transition(reduceMotion ? .identity : AnyTransition(Arriving(from: from)))
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        // 줄어든 높이 밖의 줄만 자르고, 옆에서 들어오는 말은 자르지 않는다.
+        .padding(.horizontal, 24)
+        .clipped()
+        .padding(.horizontal, -24)
+        // `swapsAtOnce` 안에 있어도 움직이게 한다.
+        .animation(reduceMotion ? nil : .sizing, value: id)
+        .geometryGroup()
+    }
+}
+
+private struct Arriving: Transition {
+    let from: CGSize
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .animation(.settling(0.24)) { $0.offset(phase == .willAppear ? from : .zero) }
+            // 두 말이 고르게 바뀌어야 잠깐 비어 보이지 않는다.
+            .animation(.linear(duration: phase.isIdentity ? 0.16 : 0.08)) { $0.opacity(phase.isIdentity ? 1 : 0) }
+            .leaving(phase)
+    }
 }
 
 // MARK: 날짜
@@ -229,7 +250,7 @@ private struct DayCell: View {
             }
             .padding(.vertical, 3)
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .top)
-            .overlay { if isPicked { RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.blue, lineWidth: 1.5) } }
+            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.blue, lineWidth: 1.5).modifier(PickMark(isPicked: isPicked)) }
             .padding(.horizontal, typeSize.isAccessibilitySize ? 1 : 2)
             .padding(.vertical, 1)
         }
@@ -354,7 +375,7 @@ private struct Flipping: ViewModifier {
             } ended: { moved, speed in
                 let step = CalendarMonth.turn(moved, speed: speed)
                 if step != 0 { turn(step) }
-                withAnimation(.turning(0.22)) { pull = 0 }
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.97)) { pull = 0 }
             })
     }
 }
@@ -362,7 +383,7 @@ private struct Flipping: ViewModifier {
 /// 옆으로 미는 손짓. 위아래로 움직이거나 왼쪽 끝에서 시작하면 나서지 않아서 화면을 미는 것과 뒤로 가는 것을 막지 않는다.
 private struct SidePan: UIGestureRecognizerRepresentable {
     let moved: @MainActor (CGFloat) -> Void
-    let ended: @MainActor (CGSize, CGFloat) -> Void
+    let ended: @MainActor (CGFloat, CGFloat) -> Void
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
@@ -382,12 +403,12 @@ private struct SidePan: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
-        let distance = pan.translation(in: pan.view)
+        let distance = pan.translation(in: pan.view).x
         switch pan.state {
-        case .began, .changed: moved(distance.x)
-        case .ended: ended(CGSize(width: distance.x, height: distance.y), pan.velocity(in: pan.view).x)
+        case .began, .changed: moved(distance)
+        case .ended: ended(distance, pan.velocity(in: pan.view).x)
         // 전화가 오는 것처럼 끊기면 제자리로 돌린다.
-        default: ended(.zero, 0)
+        default: ended(0, 0)
         }
     }
 }

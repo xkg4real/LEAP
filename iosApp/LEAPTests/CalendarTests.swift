@@ -131,15 +131,17 @@ struct CalendarTests {
         #expect(PickedDay.day(picked, run: 2, today: 20_807) == 20_807)
     }
 
-    @Test func turnsOnlyWithAClearSidewaysSwipe() {
-        func turn(_ width: CGFloat, _ height: CGFloat = 0, speed: CGFloat = 0) -> Int {
-            CalendarMonth.turn(CGSize(width: width, height: height), speed: speed)
-        }
-        #expect(turn(-60) == 1 && turn(60) == -1)
-        #expect(turn(-56) == 0 && turn(20, speed: 2_000) == 0)
-        #expect(turn(-90, 60) == 1 && turn(-90, 61) == 0 && turn(-90, -61) == 0)
-        // 밀다가 반대로 튕기면 넘기지 않는다.
-        #expect(turn(-90, speed: -1_000) == 1 && turn(-90, speed: 1_000) == 0 && turn(-90, speed: 200) == 1)
+    @Test func turnsWithAPushOrAFlick() {
+        // 충분히 밀었을 때.
+        #expect(CalendarMonth.turn(-57, speed: 0) == 1 && CalendarMonth.turn(57, speed: 0) == -1)
+        #expect(CalendarMonth.turn(-56, speed: 0) == 0 && CalendarMonth.turn(56, speed: 336) == 0)
+        // 짧게 튕겨도 넘어간다.
+        #expect(CalendarMonth.turn(-12, speed: -337) == 1 && CalendarMonth.turn(12, speed: 337) == -1)
+        // 밀다가 반대로 튕기면 넘기지 않고, 느리게 되돌아온 것은 튕긴 것이 아니다.
+        #expect(CalendarMonth.turn(-90, speed: 337) == 0 && CalendarMonth.turn(90, speed: -337) == 0)
+        #expect(CalendarMonth.turn(-90, speed: 200) == 1)
+        // 손짓이 끊기거나 처음 자리로 돌아왔으면 넘기지 않는다.
+        #expect(CalendarMonth.turn(0, speed: 0) == 0 && CalendarMonth.turn(0, speed: 337) == 0)
     }
 
     // MARK: 속도

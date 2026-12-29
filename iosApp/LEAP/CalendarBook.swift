@@ -65,12 +65,10 @@ struct CalendarMonth: Identifiable, Equatable, Sendable {
     func day(_ id: Int64) -> Day? { days.first { $0.id == id } }
 
     /// 옆으로 민 손짓이 넘길 달. 다음 달은 1, 이전 달은 -1이고 넘기지 않으면 0이다.
-    static func turn(_ moved: CGSize, speed: CGFloat) -> Int {
-        // 화면을 위아래로 미는 것과 헷갈리지 않게 가로가 뚜렷할 때만 넘긴다.
-        guard abs(moved.width) > 56, abs(moved.width) >= abs(moved.height) * 1.5 else { return 0 }
-        // 밀다가 반대로 튕기면 마음을 바꾼 것이다.
-        guard abs(speed) <= 336 || speed * moved.width > 0 else { return 0 }
-        return moved.width < 0 ? 1 : -1
+    static func turn(_ moved: CGFloat, speed: CGFloat) -> Int {
+        // 짧게 튕기거나 충분히 밀었을 때만 넘긴다. 밀다가 반대로 튕기면 마음을 바꾼 것이라 그대로 둔다.
+        guard abs(speed) > 336 ? speed * moved > 0 : abs(moved) > 56 else { return 0 }
+        return moved < 0 ? 1 : -1
     }
 }
 

@@ -14,6 +14,8 @@ sealed class Topic(val label: String, vararg val suggestions: String) {
     @ConsistentCopyVisibility
     data class Talk internal constructor(internal val drafts: List<Draft>, internal val slot: Slot?) : Topic("기록")
     data object Recorded : Topic("기록", "되돌려줘", FIRST_QUESTION)
+    /** 비서가 만든 제안이 확인을 기다린다. */
+    data object Proposed : Topic("제안")
     /** 알아듣지 못해 되물었다. [times]번째라 같은 말로 다시 묻지 않는다. */
     @ConsistentCopyVisibility
     data class Lost internal constructor(internal val times: Int) : Topic("질문")
@@ -102,7 +104,7 @@ private fun resolve(text: String, previous: Topic?): String? {
             amount.matches(rest) || rest in setOf("전부얼마야", "다합치면", "다합치면얼마야", "대출빼면") -> ASSET_QUESTION
             else -> null
         }
-        is Topic.Stopping, is Topic.Talk, is Topic.Looked, is Topic.Lost, is Topic.Kept, Topic.Recorded -> null
+        is Topic.Stopping, is Topic.Talk, is Topic.Looked, is Topic.Lost, is Topic.Kept, Topic.Recorded, Topic.Proposed -> null
         is Topic.Bank -> when {
             amount.matches(rest) || whenDue.matches(rest) || rest in setOf("납입일은", "일정은", "금액은") -> previous.kind.prompt
             else -> null
@@ -204,6 +206,8 @@ private fun Assistant.replied(typed: String, previous: Topic?, kept: Topic.Kept?
     if (asked.length > IntentModel.MAX_LENGTH || holdsSecret(asked, previous)) {
         return ConversationReply(answer(asked), null)
     }
+    // 제안에 한 "응"과 "아니"는 기기가 처리한다. 그 밖의 말은 앞에 아무 말도 없었을 때처럼 읽는다.
+    if (previous == Topic.Proposed) return dictation.decide(asked) ?: replied(typed, null, null, reading)
     if (talk != null) dictation.resume(asked, talk)?.let { return it }
     val question = everyday(asked)
     val text = IntentModel.compactQuery(question)

@@ -2,32 +2,66 @@ package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.concept.GoalKind
 import io.github.xkg4real.leap.followup.BillingChannel
+import io.github.xkg4real.leap.followup.LedgerView
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 
-enum class Shelf { CHARGE, PLAN, ASSET, GOAL }
+enum class Shelf { CHARGE, PLAN, ASSET, GOAL, TASK }
 
 /**
  * 대화에서 읽은 기록 하나. 사용자가 확인하기 전에는 어디에도 저장하지 않는다.
- * [Charge.id], [Plan.id], [Asset.before]가 있으면 그 기록을 고치는 것이고, 이때 비어 있는 값은 그대로 둔다는 뜻이다.
+ * [Charge.id], [Plan.id], [Asset.before], [Goal.id], [Task.id]가 있으면 그 기록을 고치는 것이고, 이때 비어 있는 값은 그대로 둔다는 뜻이다.
  */
 sealed interface Entry {
+    /**
+     * 비서가 제안을 만들 때 본 기록. 답을 기다리는 사이에 고칠 기록이 바뀌었으면 저장하지 않으려고 함께 들고 있다.
+     * 방금 한 말로 만든 카드에는 없다.
+     */
+    val basis: LedgerView? get() = null
+
     data class Charge(
         val id: String?, val service: String, val name: String, val label: String = "", val fixed: Boolean = false,
         val amount: Long? = null, val currency: Currency? = null, val day: Int? = null, val every: Int? = null,
         /** 첫 결제일. 매달 내는 돈이 아니거나 무료 체험일 때만 있다. */
         val first: Long? = null, val trial: Boolean = false,
+        /** 적어 둔 항목의 새 이름과 새 분류. */
+        val rename: String? = null, val refixed: Boolean? = null,
+        override val basis: LedgerView? = null,
     ) : Entry
-    data class Plan(val id: String?, val kind: BankKind, val label: String, val amount: Long? = null, val day: Int? = null) : Entry
-    data class Asset(val before: String?, val kind: AssetKind, val name: String, val amount: Long? = null, val maturity: Long? = null) : Entry
-    /** [planIds]는 새 목표에 모으는 것으로 볼 적금과 CMA 일정이다. [id]가 있으면 그 목표의 금액과 기한만 고친다. */
-    data class Goal(val title: String, val target: Long, val deadline: YearMonth, val planIds: Set<String> = emptySet(), val id: String? = null) : Entry
+    data class Plan(
+        val id: String?, val kind: BankKind, val label: String, val amount: Long? = null, val day: Int? = null,
+        /** 함께 저장하는 목표가 아직 식별자가 없는 이 일정을 가리킬 이름. */
+        val key: String? = null,
+        val rename: String? = null,
+        override val basis: LedgerView? = null,
+    ) : Entry
+    data class Asset(
+        val before: String?, val kind: AssetKind, val name: String, val amount: Long? = null, val maturity: Long? = null,
+        override val basis: LedgerView? = null,
+    ) : Entry
+    /** [planIds]는 새 목표에 모으는 것으로 볼 적금과 CMA 일정의 식별자나 [Plan.key]다. 상한 목표에는 [deadline]이 없다. */
+    data class Goal(
+        val title: String, val target: Long, val deadline: YearMonth?, val planIds: Set<String> = emptySet(), val id: String? = null,
+        val kind: GoalKind = GoalKind.COMBINED,
+        /** 적어 둔 목표에 이을 일정. null이면 이어 둔 그대로 둔다. */
+        val linked: Set<String>? = null,
+        override val basis: LedgerView? = null,
+    ) : Entry
+    data class Task(
+        val id: String?, val title: String?, val due: Long?, val monthly: Boolean?, val goalId: String? = null,
+        /** 매달 며칠인지. 말일 할 일을 2월 28일부터 시작할 때처럼 [due]만으로 알 수 없을 때 있다. */
+        val day: Int? = null,
+        override val basis: LedgerView? = null,
+    ) : Entry
     /** 이번 달 일정을 직접 확인했다는 표시. */
-    data class Check(val planId: String) : Entry
+    data class Check(val planId: String, override val basis: LedgerView? = null) : Entry
+    /** 할 일을 끝냈다는 표시. */
+    data class Finish(val id: String, override val basis: LedgerView? = null) : Entry
     /** 해지를 신청했다는 기록. 다음 결제일에 청구가 없는지 확인하게 한다. */
     data class Stop(val service: String, val channel: BillingChannel, val requested: Long, val due: Long) : Entry
-    data class Remove(val shelf: Shelf, val id: String) : Entry
+    data class Remove(val shelf: Shelf, val id: String, override val basis: LedgerView? = null) : Entry
 }
 
 /** 저장 결과. [undo]는 그 뒤에 다른 기록이 바뀌지 않았을 때만 되돌리고 성공 여부를 알려 준다. */

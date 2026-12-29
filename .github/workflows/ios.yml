@@ -29,8 +29,8 @@ jobs:
   simulator:
     name: 공용 코어 시험과 아이폰 빌드
     runs-on: xcode-27
-    # 전부 돌리면 47분쯤 걸린다. app과 core를 따로 실행하면 맥 두 대에서 동시에 돌아 빨리 끝나지만, 공용 코어를 두 번 빌드해 요금은 더 든다.
-    timeout-minutes: 60
+    # 전부 돌리면 한 시간쯤 걸린다. app과 core를 따로 실행하면 맥 두 대에서 동시에 돌아 빨리 끝나지만, 공용 코어를 두 번 빌드해 요금은 더 든다.
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash

@@ -80,7 +80,7 @@
 
 ## 맥 없이 빌드하기
 
-GitHub의 맥 러너가 [iOS 작업](../.github/workflows/ios.yml)을 실행합니다. **Actions → iOS → Run workflow**를 누릅니다. 이 버튼은 작업 파일이 `main`에 있을 때 보입니다. 전부 한 번에 돌리면 47분쯤 걸립니다. `part`에서 `app`과 `core`를 골라 두 번 실행하면 동시에 돌아 더 빨리 끝나고, 확인하는 내용은 같습니다. 비공개 저장소에서는 [분당 요금](https://docs.github.com/en/billing/reference/actions-runner-pricing)이 붙을 수 있어 자동으로 돌리지 않습니다. 사용 한도는 안드로이드 자동 검사와 함께 쓰므로, 한도에 걸리면 두 작업 모두 시작되지 않습니다.
+GitHub의 맥 러너가 [iOS 작업](../.github/workflows/ios.yml)을 실행합니다. **Actions → iOS → Run workflow**를 누릅니다. 이 버튼은 작업 파일이 `main`에 있을 때 보입니다. 전부 한 번에 돌리면 한 시간쯤 걸립니다. `part`에서 `app`과 `core`를 골라 두 번 실행하면 동시에 돌아 더 빨리 끝나고, 확인하는 내용은 같습니다. 비공개 저장소에서는 [분당 요금](https://docs.github.com/en/billing/reference/actions-runner-pricing)이 붙을 수 있어 자동으로 돌리지 않습니다. 사용 한도는 안드로이드 자동 검사와 함께 쓰므로, 한도에 걸리면 두 작업 모두 시작되지 않습니다.
 
 한 번 실행하면 다음을 확인합니다.
 

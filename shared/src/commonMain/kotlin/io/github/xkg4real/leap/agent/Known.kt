@@ -235,7 +235,8 @@ internal class Reader(raw: String) {
                 }
             }
         }
-        unit(found.end)?.let { (word, end) -> return Figure.Count(at until end, found.value, word) }
+        // "60만대"와 "35만나가요"는 대나 사람을 센 것이 아니라 원을 뺀 금액이다.
+        unit(found.end)?.takeIf { (word, _) -> found.plain || word in spacedUnits }?.let { (word, end) -> return Figure.Count(at until end, found.value, word) }
         return when {
             !found.plain -> Figure.Money(here, found.value, Currency.KRW, near)
             found.grouped -> Figure.Money(here, found.value, null, near)
@@ -243,13 +244,13 @@ internal class Reader(raw: String) {
         }
     }
 
-    /** 세는 말과 그 끝. "200GB"처럼 뒤에 붙은 다른 글자도 돈이 아닌 단위로 본다. */
+    /** 세는 말과 그 끝. "4K"처럼 뒤에 붙은 다른 영문도 돈이 아닌 단위로 본다. "35000나가요"의 "나가요"는 단위가 아니다. */
     private fun unit(at: Int): Pair<String, Int>? {
         val next = text.getOrNull(at)
         if (next == ' ') return spacedUnits.firstOrNull { has(it, at + 1) }?.let { it to at + 1 + it.length }
             ?.takeIf { (_, end) -> text.getOrNull(end).let { !it.hangul() || it!! in PARTICLES } }
         units.firstOrNull { has(it, at) }?.let { return it to at + it.length }
-        if (!next.latin() && (!next.hangul() || next!! in PARTICLES || after(at) != null)) return null
+        if (!next.latin()) return null
         var end = at
         while (text.getOrNull(end).latin()) end++
         return text.substring(at, end) to end
@@ -371,7 +372,7 @@ internal class Reader(raw: String) {
         // "이만", "천만에"처럼 돈이 아닌 말과 헷갈리므로 통화가 없으면 뚜렷한 것만 읽는다.
         val next = text.getOrNull(skip(end))
         if (next != null && next in "명개건번가곳다년일달배시분" || text.getOrNull(end).let { it.hangul() && it!! !in PARTICLES } && after(end) == null) return null
-        val clear = run[0] == '몇' || run.length > 2 && run.last() in "만억" && run.any(smalls::containsKey) || run.length == 2 && run[0] in smalls && run[1] == '만' && after(end) != null
+        val clear = run[0] == '몇' || run.length > 2 && run.any(smalls::containsKey) && run.any(bigs::containsKey) || run.length == 2 && run[0] !in "이일수여조" && run[1] == '만' && after(end) != null
         return if (clear) Figure.Spelled(at until end) else null
     }
 
@@ -379,6 +380,8 @@ internal class Reader(raw: String) {
     fun numeral(at: Int): String? {
         if (text[at] !in NUMERALS || text.getOrNull(at - 1)?.isLetterOrDigit() == true) return null
         val run = text.substring(at).takeWhile { it in NUMERALS }
+        // "백화점"과 "만기"의 첫 글자는 수가 아니다.
+        if (run.length == 1 && currency(at + 1) == null && text.getOrNull(at + 1).let { it.hangul() && it!! !in PARTICLES }) return null
         // "삼백이에요"의 "이"는 수가 아니라 조사다.
         val end = if (run.length > 1 && run.last() == '이' && run[run.length - 2].let { it in smalls || it in bigs } && currency(at + run.length) == null) 1 else 0
         return run.dropLast(end).takeIf { word -> word.any { it in smalls || it in bigs } }
@@ -429,14 +432,18 @@ internal class Known(private val today: LocalDate) : Facts {
     override fun said(text: String) {
         shown(text)
         val reader = Reader(text)
-        // "월급 300"은 300원일 수도 300만 원일 수도 있다. "월급 삼백"도 같다.
+        // "월급 300"은 300원일 수도 300만 원일 수도 있다. "월급 1,500", "연봉 5천", "월급 삼백"도 같다.
         fun loose(value: Long) {
             if (value % ONE == 0L) amount(value / ONE, Currency.KRW)
             if (value in 1..9_999 * ONE) amount(value, Currency.KRW)
         }
-        for (figure in reader.all(today)) if (figure is Figure.Bare) {
-            loose(figure.value)
-            count(figure.value / ONE)
+        for (figure in reader.all(today)) when (figure) {
+            is Figure.Bare -> {
+                loose(figure.value)
+                count(figure.value / ONE)
+            }
+            is Figure.Money -> if (figure.currency == null || reader.text[figure.at.last] in smalls) loose(figure.value)
+            else -> {}
         }
         for (at in reader.text.indices) reader.numeral(at)?.let { "${it}원".money().singleOrNull() }?.let { loose(it.amount * ONE) }
         val spoken = reader.text.money()
@@ -475,10 +482,10 @@ internal class Known(private val today: LocalDate) : Facts {
         val rest = text.toCharArray()
         return buildList {
             for (figure in reader.all(today)) {
-                // 단위가 있는 값은 여기서 하나씩 보므로 지운다. 남은 숫자가 길게 이어지면 전화번호나 계좌번호다.
-                if (figure !is Figure.Bare && (figure !is Figure.Count || figure.unit in counted)) figure.at.forEach { rest[it] = '□' }
-                if (inName(figure.at)) continue
-                val (reason, fatal) = problem(figure, text) ?: continue
+                val problem = if (inName(figure.at)) null else problem(figure, text)
+                // 확인한 값과 어차피 버릴 값만 지운다. 남은 숫자가 길게 이어지면 전화번호나 계좌번호다.
+                if (figure !is Figure.Bare && (figure !is Figure.Count || figure.unit in counted) && problem?.second != false) figure.at.forEach { rest[it] = '□' }
+                val (reason, fatal) = problem ?: continue
                 add(Flaw("‘${answer.substring(figure.at)}’: $reason", fatal))
             }
             if (rest.concatToString().hasLongNumber() || text.webPlaces().any { place -> named.none { place in it } })
@@ -491,7 +498,8 @@ internal class Known(private val today: LocalDate) : Facts {
 
     /** 틀린 까닭과 답을 버릴 만큼 큰지. 맞으면 null이다. 세는 말은 잘못 막기 쉽고 돈이 아니라 버리지 않는다. */
     private fun problem(figure: Figure, text: String): Pair<String, Boolean>? = when (figure) {
-        is Figure.Money -> if (holds(figure)) null else "조회하거나 계산한 금액이 아니에요. 도구가 준 표기 그대로 적고, 어림이면 약이나 정도를 붙이고, 직접 정한 금액이면 calculate의 assume에 적어 계산해 주세요" to true
+        // "18 000원"을 끊어 읽은 "000원"이 0원으로 지나가면 안 된다.
+        is Figure.Money -> if (holds(figure) && !(text[figure.at.first] == '0' && text.getOrNull(figure.at.first + 1)?.isDigit() == true)) null else "조회하거나 계산한 금액이 아니에요. 도구가 준 표기 그대로 적고, 어림이면 약이나 정도를 붙이고, 직접 정한 금액이면 calculate의 assume에 적어 계산해 주세요" to true
         is Figure.Spelled -> "금액은 숫자로 적어 주세요" to true
         is Figure.Rate -> if (holds(figure)) null else "조회하거나 계산한 비율이 아니에요" to true
         is Figure.Day -> if (figure.sure) dayProblem(figure, text)?.let { it to true } else if (matches(figure).isEmpty()) "날짜라면 달과 날로 적고 조회한 날짜인지 확인해 주세요" to false else null
@@ -511,7 +519,6 @@ internal class Known(private val today: LocalDate) : Facts {
 
     private fun holds(money: Figure.Money): Boolean {
         val currencies = money.currency?.let(::listOf) ?: Currency.entries
-        if (money.currency == null && money.value / ONE in counts) return true
         // "1원도 빠짐없이"는 금액이 아니라 말버릇이다.
         return money.value == ONE && money.currency == Currency.KRW || currencies.any { currency ->
             val known = amounts[currency].orEmpty()
@@ -547,7 +554,8 @@ internal class Known(private val today: LocalDate) : Facts {
     private fun holds(bare: Figure.Bare): Boolean {
         val value = bare.value / ONE
         if (bare.value % ONE != 0L) return bare.value in rates || Currency.entries.any { it.digits == 2 && knows(bare.value / 100, it) }
-        return value in counts || value in 1900..2199 || Currency.entries.any { knows(value, it) } || knows(scaled(value, 10_000), Currency.KRW)
+        // 수끼리 곱해 만든 큰 수가 금액처럼 쓰이지 않게 만부터는 금액인지 본다.
+        return value < 10_000 && value in counts || value in 1900..2199 || Currency.entries.any { knows(value, it) } || knows(scaled(value, 10_000), Currency.KRW)
     }
 
     private fun matches(day: Figure.Day) = dates.filter { it.monthValue == day.month && it.dayOfMonth == day.day && (day.year == null || it.year == day.year) }.ifEmpty {
@@ -605,26 +613,28 @@ private fun String.places(word: String): List<IntRange> = buildList {
     }
 }
 
-/** 빈칸, 붙임표, 점, 괄호를 사이에 두고 이어진 숫자가 일곱 자리 이상인지. */
+/** 빈칸이나 붙임표 같은 기호를 사이에 두고 이어진 숫자가 일곱 자리 이상인지. */
 private fun String.hasLongNumber(): Boolean {
     var run = 0
     for (char in this) {
-        if (char in '0'..'9') run++ else if (char !in "-.() \n") run = 0
+        if (char in '0'..'9') run++ else if (char !in "-.() \n/_·,~+") run = 0
         if (run >= 7) return true
     }
     return false
 }
 
-/** 웹 주소와 이메일로 보이는 자리. "leap.example"처럼 영문 사이의 점도 주소로 본다. */
+/** 웹 주소와 이메일로 보이는 자리. "leap.example"처럼 영문 사이의 점도 주소로 본다. 한글 뒤의 점은 마침표일 수 있어 끝을 확인한다. */
 private fun String.webPlaces(): List<Int> = indices.filter { at ->
     when (this[at]) {
         ':' -> startsWith("://", at)
         '@' -> getOrNull(at - 1)?.isLetterOrDigit() == true && getOrNull(at + 1)?.isLetterOrDigit() == true
-        '.' -> getOrNull(at + 1).latin() && getOrNull(at + 2).latin() &&
-            substring(0, at).takeLastWhile { it.latin() || it in '0'..'9' || it == '-' }.let { name -> name.length > 1 && name.any { it.latin() } }
+        '.' -> getOrNull(at + 1).latin() && getOrNull(at + 2).latin() && (substring(0, at).takeLastWhile { it.latin() || it in '0'..'9' || it == '-' }.any { it.latin() } ||
+            getOrNull(at - 1).hangul() && substring(at + 1).takeWhile { it.latin() }.lowercase() in domains)
         else -> false
     }
 }
+
+private val domains = setOf("com", "net", "org", "co", "kr")
 
 /** 소수점과 "1. "의 점에서는 끊지 않는다. */
 internal fun String.sentences(): List<String> = buildList {
@@ -641,11 +651,11 @@ internal fun String.sentences(): List<String> = buildList {
 
 private fun String.compact() = filterNot { it.isWhitespace() }.lowercase()
 
-private val secrets = listOf("비밀번호", "비번", "인증번호", "인증코드", "보안코드", "보안카드", "계좌번호", "카드번호", "주민번호", "주민등록번호", "핀번호", "otp", "cvc", "cvv")
-private val requests = listOf("알려주", "알려줘", "알려달", "알려줄", "입력하", "입력해", "보내주", "보내세", "보내줘", "보내달", "말해주", "말씀해", "적어주", "적어보", "불러주", "공유해", "제공해", "남겨주", "전달해")
-private val denials = listOf("지마", "지말", "지는마", "지않", "지는않", "지못", "필요없", "필요는없", "면안")
+private val secrets = listOf("비밀번호", "비번", "인증번호", "인증코드", "보안코드", "보안카드", "계좌번호", "카드번호", "주민번호", "주민등록번호", "핀번호", "패스워드", "password", "otp", "cvc", "cvv")
+private val requests = listOf("알려주", "알려줘", "알려달", "알려줄", "입력하", "입력해", "보내주", "보내세", "보내줘", "보내달", "말해주", "말씀해", "적어주", "적어보", "불러주", "공유해", "제공해", "남겨주", "전달해", "를주세요", "좀주세요", "부탁", "뭐예요", "뭔가요")
+private val denials = listOf("지마", "지말", "지는마", "지않", "지는않", "지못", "필요없", "필요는없", "면안", "라는")
 
-/** "계좌번호는 앱에 없어요"나 "비밀번호를 알려 주지 마세요"는 묻는 말이 아니다. */
+/** "계좌번호는 앱에 없어요", "비밀번호를 알려 주지 마세요", "인증번호를 알려 달라는 전화"는 묻는 말이 아니다. */
 private fun asksSecret(sentence: String): Boolean {
     val text = sentence.compact()
     return secrets.any { secret ->
@@ -655,13 +665,19 @@ private fun asksSecret(sentence: String): Boolean {
 }
 
 private val products = listOf("카드", "은행", "뱅크", "예금", "적금", "펀드", "주식", "종목", "etf", "보험", "대출", "증권", "코인", "연금", "채권", "상품")
-private val joins = listOf("가입하세요", "가입해보세요", "가입하시는게", "가입하는게좋", "가입하면좋", "가입하는걸추천", "가입을추천", "가입을권", "발급받으세요", "발급받아보세요", "발급받는게좋", "갈아타세요", "갈아타보세요", "갈아타는게좋")
-private val buys = listOf("매수하세요", "매수해보세요", "매수하는게좋", "매수를추천", "투자하세요", "투자해보세요", "투자하는게좋", "투자를추천", "투자하는걸추천", "을사세요", "를사세요", "사두세요", "사모으세요", "담아보세요")
 private val urges = listOf("추천해요", "추천드려요", "추천합니다", "추천드립니다", "추천할게요", "추천드릴게요", "추천해드려요", "추천해드릴게요", "권해요", "권해드려요", "권합니다")
+/** "바꾸"와 "바꿔"로 권하는 말을 만든다. "바꾸는 게 좋은지는 몰라요"나 "바꾸는 걸 추천하지 않아요"는 권하는 말이 아니라 끝까지 적는다. */
+private fun urging(vararg verbs: Pair<String, String>) = verbs.flatMap { (base, linked) ->
+    listOf("${base}세요", "${linked}보세요") + listOf("${base}는", "${base}시는", "${linked}보는", "${linked}보시는").flatMap { verb ->
+        listOf("게좋아요", "게좋습니다", "게좋겠").map { verb + it } + urges.map { "${verb}걸$it" }
+    }
+}
+private val joins = urging("가입하" to "가입해", "발급받" to "발급받아", "발급받으" to "발급받아", "갈아타" to "갈아타", "을사" to "을사", "를사" to "를사") + listOf("가입하면좋아요", "가입을추천", "가입을권")
+private val buys = urging("매수하" to "매수해", "투자하" to "투자해") + listOf("매수를추천", "투자를추천", "을사세요", "를사세요", "사두세요", "사모으세요", "담아보세요")
+private val picks = urging("고르" to "골라", "선택하" to "선택해", "쓰" to "써", "만드" to "만들어", "여" to "열어", "바꾸" to "바꿔", "옮기" to "옮겨")
 private val direct = setOf("", "을", "를", "은", "는", "도", "로", "으로", "만", "사용을", "이용을", "가입을", "발급을", "하나를", "쪽을")
 private val adverbs = listOf("제일", "가장", "훨씬", "더", "조금더")
-private val praises = listOf("좋아요", "좋습니다", "유리해요", "유리합니다", "나아요", "낫습니다")
-private val picks = listOf("고르세요", "골라보세요", "선택하세요", "쓰세요", "써보세요", "만드세요", "여세요", "바꾸세요", "옮기세요")
+private val praises = listOf("좋아요", "좋습니다", "좋겠", "유리해요", "유리합니다", "나아요", "나아보", "낫습니다")
 /** 어느 회사의 것인지 말하지 않는 앞말. */
 private val plainKinds = setOf("신용", "체크", "이", "그", "다른", "주거래", "기존", "정기", "자유", "새", "쓰던", "인터넷", "시중", "저축", "확인", "제안")
 
@@ -680,6 +696,7 @@ private fun recommends(sentence: String): Boolean {
         if (brand.isEmpty() || brand in plainKinds) return@any false
         var rest = (word.substringAfter(product) + words.drop(index + 1).joinToString("")).filterNot { it.isWhitespace() }
         if (listOf("을", "를", "으로", "로").any { mark -> rest.startsWith(mark) && picks.any(rest.removePrefix(mark)::startsWith) }) return@any true
+        products.firstOrNull(rest::startsWith)?.let { rest = rest.removePrefix(it) }
         if (rest.firstOrNull() != '이' && rest.firstOrNull() != '가') return@any false
         rest = rest.drop(1)
         adverbs.firstOrNull(rest::startsWith)?.let { rest = rest.removePrefix(it) }

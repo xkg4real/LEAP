@@ -67,6 +67,10 @@ class SumTest {
         assertTrue(known.check("86.3%예요.", emptyList()).isNotEmpty())
         assertEquals(mapOf("exact" to "300"), answer("(1 + 2) * 10,000 / 100"))
         assertTrue("쓸 수 없어요" in calculate("2 + 3", null, known).content)
+        // 만 원짜리 기록이 있어도 곱하거나 나누는 만은 수다.
+        known.amount(10_000)
+        assertEquals(mapOf("exact" to "41.19원", "down" to "41원", "up" to "42원"), answer("411,900원 / 10,000"))
+        assertEquals(mapOf("exact" to "27,000원"), answer("17,000원 + 10,000"))
     }
 
     @Test fun anUnknownAmountIsNamed() {

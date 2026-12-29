@@ -52,6 +52,8 @@ class AgentRunner internal constructor(
         /** 마지막으로 부른 `report_today`가 검사를 지났는지. */
         private var reported = false
         private val seen = mutableMapOf<Pair<String, String>, ToolResult>()
+        /** 한도에 가까우면 이제 답하라고 전할 말. */
+        private val hurry get() = (if (daily) HURRY_DAILY else HURRY).takeIf { calls >= MAX_CALLS - 2 || runs >= MAX_RUNS || clock() - started >= HURRY_MILLIS }
 
         suspend fun ask(question: String, before: List<Said>): AgentOutcome {
             val asked = curtain.question(question) ?: return AgentOutcome.Failed("계좌번호나 카드번호처럼 보이는 숫자가 있어 보내지 않았어요")
@@ -74,8 +76,8 @@ class AgentRunner internal constructor(
         private fun learn(card: Card) = card.rows.forEach { (_, value) -> known.shown(value) }
 
         private suspend fun talk(first: String, before: List<Said>): AgentOutcome {
-            val chat = brain.open(instructions(book, daily), box.specs, before, daily)
-            var step = send { chat.say(first, it) }
+            lateinit var chat: AgentChat
+            var step = send { millis -> brain.open(instructions(book, daily), box.specs, before, daily).also { chat = it }.say(first, millis) }
             // 세는 말만 틀린 답. 고쳐 쓰다 실패하면 이 답을 보인다.
             var spare: AgentOutcome? = null
             while (true) step = when (val now = step) {
@@ -84,8 +86,8 @@ class AgentRunner internal constructor(
                     val results = now.calls.map(::run)
                     if (reported) return reviewed()
                     if (fixes > MAX_FIXES) return AgentOutcome.Failed(unsure)
-                    val hurry = (if (daily) HURRY_DAILY else HURRY).takeIf { calls >= MAX_CALLS - 2 || runs >= MAX_RUNS || clock() - started >= HURRY_MILLIS }
-                    send { chat.answer(results, hurry, it) }
+                    val note = hurry
+                    send { chat.answer(results, note, it) }
                 }
                 is AgentStep.Says -> {
                     val text = now.text.plain()
@@ -96,7 +98,8 @@ class AgentRunner internal constructor(
                     if (fixes == MAX_FIXES) return spare ?: AgentOutcome.Failed(unsure)
                     fixes++
                     watch.doing("답을 다시 확인하고 있어요")
-                    send { chat.say(curtain.text(redo(flaws)), it) }
+                    val again = listOfNotNull(curtain.text(redo(flaws)), hurry).joinToString("\n")
+                    send { chat.say(again, it) }
                 }
             }
         }
@@ -117,7 +120,9 @@ class AgentRunner internal constructor(
         }
 
         private fun run(call: ToolCall): ToolResult {
-            if (runs == MAX_RUNS) return ToolResult(call.id, call.name, "도구를 더 쓸 수 없어요. 지금까지 조회한 값으로 답해 주세요", failed = true)
+            // 매일 살펴보기는 이 도구로 끝난다. 이것까지 막으면 끝낼 길이 없다.
+            val report = daily && call.name == REPORT
+            if (runs >= MAX_RUNS && !report) return ToolResult(call.id, call.name, "도구를 더 쓸 수 없어요. 지금까지 조회한 값으로 답해 주세요", failed = true)
             runs++
             val key = call.name to call.arguments
             // 다시 준 기록은 보낸 내역에 두 번 세지 않는다.
@@ -132,7 +137,7 @@ class AgentRunner internal constructor(
             } catch (_: Exception) {
                 return ToolResult(call.id, call.name, "기록을 읽지 못했어요. 다른 도구로 확인하거나 모른다고 답해 주세요", failed = true)
             }
-            if (call.name == REPORT && !result.failed) {
+            if (report && !result.failed) {
                 val flaws = box.today.orEmpty().flatMap { flaws(it.shown()) }.distinctBy { it.text }
                 reported = flaws.none { it.fatal } && (flaws.isEmpty() || fixes > 0)
                 if (!reported) {
@@ -145,7 +150,7 @@ class AgentRunner internal constructor(
 
         /** 화면에 보일 글의 틀린 곳. */
         private fun flaws(text: String): List<Flaw> {
-            if (text.isBlank()) return listOf(Flaw("답이 비어 있어요", true))
+            if (text.none { it.isLetterOrDigit() }) return listOf(Flaw("답이 비어 있어요", true))
             if (text.length > MAX_ANSWER) return listOf(Flaw("답이 너무 길어요. 다섯 줄 안으로 줄여 주세요", true))
             // 카드에 적힌 값은 앱이 쓴 것이라 답에서 말해도 된다.
             box.cards.forEach(::learn)
@@ -180,13 +185,14 @@ class AgentRunner internal constructor(
 private const val PROPOSE = "propose_changes"
 private const val REPORT = "report_today"
 
-private val writes = listOf("기록", "저장", "추가", "등록", "변경", "수정", "삭제")
-private val finished = listOf("했어요", "했습니다", "해뒀", "해두었", "해놨", "해놓았", "해드렸", "을마쳤", "를마쳤", "완료했", "을완료했", "를완료했")
-private val changed = listOf("바꿨어요", "바꿨습니다", "바꿔뒀", "바꿔드렸", "지웠어요", "지웠습니다", "지워드렸", "적어뒀", "적어두었", "적어드렸", "넣어뒀", "넣어드렸", "고쳤어요", "고쳐드렸")
+private val writes = listOf("기록", "저장", "추가", "등록", "변경", "수정", "설정", "삭제", "해지")
+private val finished = listOf("했어요", "했습니다", "됐어요", "됐습니다", "되었어요", "되었습니다", "해뒀", "해두었", "해놨", "해놓았", "해드렸", "을마쳤", "를마쳤", "완료했", "을완료했", "를완료했")
+private val changed = listOf("바꿨어요", "바꿨습니다", "바꿔뒀", "바꿔드렸", "지웠어요", "지웠습니다", "지워드렸", "적어뒀", "적어두었", "적어드렸", "넣어뒀", "넣어드렸", "고쳤어요", "고쳐드렸",
+    "목표를만들었", "일정을만들었", "할일을만들었")
 private val offered = listOf("제안했", "제안해드렸", "아래카드", "카드를만들었", "카드로만들었", "카드로정리했")
 
 private fun String.tight() = filterNot { it.isWhitespace() }
-/** "지출이 적었어요"와 "이체까지 반영했어요"는 기록을 바꿨다는 말이 아니라 넣지 않는다. */
+/** 앱이 할 수 없는 "해지했어요"도 본다. "지출이 적었어요"와 "이체까지 반영했어요"는 기록을 바꿨다는 말이 아니라 넣지 않는다. */
 private fun claimsSaved(text: String) = text.tight().let { said -> changed.any { it in said } || writes.any { write -> finished.any { write + it in said } } }
 private fun claimsOffer(text: String) = text.tight().let { said -> offered.any { it in said } }
 

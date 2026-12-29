@@ -117,7 +117,7 @@ private class Sum(expression: String, assume: String?, private val facts: Facts)
         var left = factor()
         while (true) {
             val mark = take('*', '×', '/', '÷') ?: return left
-            val right = factor()
+            val right = factor(scale = true)
             left = if (mark == '*' || mark == '×') {
                 require(left.currency == null || right.currency == null) { "금액끼리 곱할 수 없어요" }
                 over(left.top, right.bottom, right.top, left.bottom, left.currency ?: right.currency, left.share || right.share)
@@ -137,8 +137,9 @@ private class Sum(expression: String, assume: String?, private val facts: Facts)
         return Value(times(left.top, right.top), times(left.bottom, right.bottom), currency, share)
     }
 
-    private fun factor(): Value {
-        if (take('-') != null) return factor().let { Value(-it.top, it.bottom, it.currency, it.share) }
+    /** [scale]이면 곱하거나 나눌 차례다. 여기에 단위 없이 적은 1만과 1억은 같은 금액의 기록이 있어도 수다. */
+    private fun factor(scale: Boolean = false): Value {
+        if (take('-') != null) return factor(scale).let { Value(-it.top, it.bottom, it.currency, it.share) }
         if (take('(') != null) return sum().also { require(take(')') != null) { "괄호가 닫히지 않았어요" } }
         space()
         val start = at
@@ -148,7 +149,7 @@ private class Sum(expression: String, assume: String?, private val facts: Facts)
         at = term.end
         val value = if (term.negative) -term.value else term.value
         if (term.rate) return Value(value, 100 * Reader.ONE, null, false)
-        val currency = term.currency ?: Currency.KRW.takeIf { term.value > 1_000 * Reader.ONE && (term.value !in plainNumbers || known(term.value, it)) } ?: return Value(value, Reader.ONE, null, false)
+        val currency = term.currency ?: Currency.KRW.takeIf { term.value > 1_000 * Reader.ONE && (term.value !in plainNumbers || !scale && known(term.value, it)) } ?: return Value(value, Reader.ONE, null, false)
         if (!known(term.value, currency)) unknown += text.substring(start, term.end).trim()
         return Value(times(value, currency.unit), Reader.ONE, currency, false)
     }

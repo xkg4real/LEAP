@@ -14,6 +14,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.startCoroutine
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -173,6 +174,17 @@ class AgentRunnerTest {
         assertEquals(listOf(false, true), model.notes.map { it != null })
     }
 
+    /** 고쳐 쓰라고 할 때도 9번째 호출이거나 75초가 지났으면 이제 답하라고 함께 전한다. */
+    @Test fun aLateCorrectionAlsoAsksToFinish() {
+        val finish = "도구를 더 부르지 말고"
+        val many = Model(*Array(7) { calls("list_charges") }, says("18,000원이에요."), says("17,000원이에요."))
+        assertIs<AgentOutcome.Answered>(runner(many).ask())
+        assertTrue(finish in many.told[1])
+        val slow = Model({ now += 40_000; says("18,000원이에요.")(it) }, { now += 40_000; says("18,000원이에요.")(it) }, says("17,000원이에요."))
+        assertIs<AgentOutcome.Answered>(runner(slow).ask())
+        assertEquals(listOf(false, false, true), slow.told.map { finish in it })
+    }
+
     @Test fun timeRunsOut() {
         // 호출 하나는 60초와 남은 시간 가운데 짧은 것까지만 기다린다.
         val model = Model({ now += 74_000; step(1) }, { now += 1_000; step(1) }, { now += 45_000; step(1) }, says("17,000원이에요."))
@@ -182,9 +194,38 @@ class AgentRunnerTest {
         assertEquals(listOf(false, true), model.notes.map { it != null })
     }
 
+    /** 모델이 어떤 차례로 무엇을 하든 한도 안에서 끝나고 지어낸 금액은 나오지 않는다. */
+    @Test fun anyOrderOfStepsEndsWithinTheLimits() {
+        val random = Random(12)
+        val words = listOf("17,000원이에요.", "18,000원이에요.", "정기지출은 8건이에요.", "기록했어요.", "...", "1월 6일에 나가요.")
+        val names = listOf("list_charges", "calculate", "propose_changes", "report_today", "send_money")
+        repeat(3_000) { turn ->
+            now = 0
+            ran.clear()
+            items = ArrayDeque(List(400) { listOf(TodayItem("넷플릭스 확인", words.random(random), null, null)) })
+            val model = Model(*Array(12) {
+                { _: Model ->
+                    now += random.nextLong(0, 40_000)
+                    when (random.nextInt(12)) {
+                        0 -> AgentStep.Stopped("끊겼어요")
+                        1 -> throw IllegalStateException()
+                        in 2..5 -> AgentStep.Says(words.random(random))
+                        else -> AgentStep.Calls(List(listOf(0, 1, 2, 25).random(random)) { ToolCall("t$it", names.random(random), "{\"n\":${random.nextInt(40)}}") })
+                    }
+                }
+            })
+            val outcome = if (turn % 2 == 0) runner(model).ask() else runner(model).review()
+            assertTrue(model.millis.size <= 10 && model.millis.all { it in 1..60_000 }, "$turn")
+            assertTrue(ran.count { turn % 2 == 0 || it != "report_today" } <= 30, "$turn")
+            assertFalse("18,000원" in outcome.toString() || "1월 6일" in outcome.toString(), "$outcome")
+            assertTrue(outcome is AgentOutcome.Failed || (outcome is AgentOutcome.Answered) == (turn % 2 == 0), "$outcome")
+        }
+    }
+
     @Test fun aStoppedConversationKeepsItsReason() {
         assertEquals(AgentOutcome.Failed("오늘 쓸 수 있는 만큼 다 썼어요"), runner(Model({ AgentStep.Stopped("오늘 쓸 수 있는 만큼 다 썼어요") })).ask())
         assertIs<AgentOutcome.Failed>(runner(Model({ throw IllegalStateException("주소와 본문") })).ask().also { assertFalse("주소" in (it as AgentOutcome.Failed).reason) })
+        assertIs<AgentOutcome.Failed>(runner(AgentBrain { _, _, _, _ -> throw IllegalStateException("형식") }).ask())
     }
 
     @Test fun aBrokenOrUnknownToolDoesNotEndTheConversation() {
@@ -244,12 +285,14 @@ class AgentRunnerTest {
     }
 
     @Test fun sayingItWasSavedWithoutACardIsRefused() {
-        for (text in listOf("넷플릭스를 5일로 기록했어요.", "월급을 바꿨어요.", "일정에 적어 두었어요.", "아래 카드에서 확인해 주세요.", "삭제를 완료했어요.")) {
+        for (text in listOf("넷플릭스를 5일로 기록했어요.", "월급을 바꿨어요.", "일정에 적어 두었어요.", "아래 카드에서 확인해 주세요.", "삭제를 완료했어요.",
+            "저장됐어요.", "결제일이 5일로 변경되었습니다.", "전세 자금 목표를 만들었어요.", "상한을 설정했어요.", "넷플릭스를 해지했어요.")) {
             val model = Model(says(text))
             assertIs<AgentOutcome.Failed>(runner(model).ask("넷플릭스 5일로 바꿔줘"), text)
             assertTrue("propose_changes" in model.told[1], text)
         }
-        for (text in listOf("넷플릭스는 5일로 적혀 있어요.", "금액을 알려 주시면 기록할 수 있어요.", "지출이 적었어요.", "아직 기록하지 않았어요."))
+        for (text in listOf("넷플릭스는 5일로 적혀 있어요.", "금액을 알려 주시면 기록할 수 있어요.", "지출이 적었어요.", "아직 기록하지 않았어요.",
+            "계획을 만들었어요.", "해지했다고 적혀 있어요.", "해지하면 다음 달부터 빠져요."))
             assertEquals(1, Model(says(text)).also { assertIs<AgentOutcome.Answered>(runner(it).ask("넷플릭스 5일이야"), text) }.told.size, text)
         // 고쳐 쓰라고 하면 카드를 만들 수 있다.
         val fixed = Model(says("기록했어요."), calls("propose_changes"), says("이렇게 바꿀까요?"))
@@ -282,6 +325,14 @@ class AgentRunnerTest {
         assertEquals(2, model.millis.size)
         items += emptyList<TodayItem>()
         assertEquals(emptyList(), assertIs<AgentOutcome.Reviewed>(runner(Model(calls("report_today"))).review()).items)
+    }
+
+    /** 도구를 다 썼어도 결과를 내는 도구는 받아야 살펴보기가 끝난다. */
+    @Test fun theReportIsTakenAfterThirtyRuns() {
+        items += listOf(listOf(TodayItem("넷플릭스 확인", "17,000원이 나가요.", null, null)))
+        val model = Model({ step(35) }, calls("report_today"))
+        assertEquals(1, assertIs<AgentOutcome.Reviewed>(runner(model).review()).items.size)
+        assertEquals(30, ran.count { it == "list_charges" })
     }
 
     @Test fun aWrongReportIsMadeAgain() {
@@ -321,6 +372,7 @@ class AgentRunnerTest {
 
     @Test fun anEmptyOrEndlessAnswerIsWrittenAgain() {
         assertIs<AgentOutcome.Failed>(runner(Model(says(" \n---\n"))).ask())
+        assertIs<AgentOutcome.Failed>(runner(Model(says("..."))).ask())
         assertIs<AgentOutcome.Failed>(runner(Model(says("가".repeat(5_000)))).ask())
         assertNull(assertIs<AgentOutcome.Answered>(runner(Model(says("안녕하세요")), act = ::act).ask()).reply.readAs)
     }

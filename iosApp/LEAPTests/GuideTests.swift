@@ -155,6 +155,19 @@ struct GuideTests {
         #expect(step.tips[1].press == FirstGuide.askField)
     }
 
+    /// 묻자마자 카드를 치운다. 답이 나올 때까지 남아 있으면 새 말풍선을 가린다.
+    @Test func aQuestionPutsTheCardAwayAtOnce() async {
+        let model = await model()
+        let conversation = Conversation(pause: .milliseconds(200))
+        conversation.refresh(model)
+        #expect(!conversation.hasStarted)
+        let answer = Task { await conversation.ask("이번 달 정기지출 얼마야?", model) }
+        while conversation.asking == nil { await Task.yield() }
+        #expect(conversation.hasStarted && conversation.turns.isEmpty)
+        await answer.value
+        #expect(conversation.hasStarted && conversation.turns.count == 1)
+    }
+
     /// 숨긴 공간은 화면에 없으므로 누르라고 하지 않는다.
     @Test func aHiddenSpaceIsNotNamed() throws {
         let guide = try open(hasRecords: false)

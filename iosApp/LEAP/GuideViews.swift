@@ -75,7 +75,7 @@ struct GuideCard: View {
         // 가로 화면에서는 제목과 단추만 한 줄로 남긴다. 누를 곳은 테두리로 알 수 있다.
         let isShort = height == .compact
         // 카드의 바깥 여백과, LEAP AI에서 카드 위에 붙는 입력란은 화면이 보이는 자리가 아니다.
-        let below: CGFloat = 16 + (step.tab == .assistant ? max(askLine + 32, 56) + 16 : 0)
+        let below: CGFloat = 16 + (step.tab == .assistant ? max(askLine + 39, 58) + 20 : 0)
         HeightCap(limit: room > 0 ? max(room - Self.open - below, 160) : .infinity) {
             Group {
                 if isShort {

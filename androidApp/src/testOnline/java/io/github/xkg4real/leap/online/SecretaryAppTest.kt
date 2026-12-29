@@ -220,7 +220,7 @@ class SecretaryConsentTest : ServedTest() {
         File(consent, "inside").apply { parentFile!!.mkdirs() }.writeText("x")
         switch(SHOPS).assertIsOn().performClick()
         rule.await("비서가 꺼져 있어요")
-        assertTrue(says("고른 것을 저장하지 못해 비서를 껐어요. 다시 켜 주세요."))
+        rule.await("고른 것을 저장하지 못해 비서를 껐어요. 다시 켜 주세요.")
         assertNull(app.secretary)
     }
 

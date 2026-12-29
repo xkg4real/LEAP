@@ -2,10 +2,12 @@ package io.github.xkg4real.leap.assistant.ui
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -83,7 +85,7 @@ internal fun Sent(text: String, modifier: Modifier = Modifier, edit: (() -> Unit
 @Composable
 internal fun EditLast(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Box(modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled, role = Role.Button, onClick = onClick)
+    Box(modifier.clip(RoundedCornerShape(12.dp)).clickable(null, PressRipple(Pressed.TEXT), enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = "질문 수정하기" }.sizeIn(minWidth = 48.dp, minHeight = 32.dp)
         .padding(horizontal = 10.dp, vertical = 5.dp), contentAlignment = Alignment.TopEnd) {
         Text("수정", style = MaterialTheme.typography.labelMedium, color = if (enabled) color else color.copy(alpha = .5f))
@@ -184,10 +186,11 @@ internal fun Pill(text: String, modifier: Modifier = Modifier, open: Boolean = f
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
     var spot by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    Row(modifier.onPlaced { spot = it }.alpha(if (enabled) 1f else .5f).clip(shape)
+    val source = remember { MutableInteractionSource() }
+    Row(modifier.onPlaced { spot = it }.alpha(if (enabled) 1f else .5f).pressScale(source).clip(shape)
         .background(if (plain) colors.surface else colors.primaryContainer)
         .border(1.dp, if (plain) colors.outlineVariant else colors.primary.copy(alpha = .24f), shape)
-        .clickable(enabled, onClickLabel = label, role = Role.Button) {
+        .clickable(source, LocalIndication.current, enabled, label, Role.Button) {
             places?.picked = spot?.takeIf { it.isAttached }?.let { Rect(it.positionInRoot(), it.size.toSize()) }
             onClick()
         }

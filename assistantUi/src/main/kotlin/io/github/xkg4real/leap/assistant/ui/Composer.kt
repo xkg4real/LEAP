@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -81,8 +80,7 @@ internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean,
                     inner()
                 }
             })
-        IconButton(onClick = submit, enabled = ready,
-            modifier = Modifier.semantics { contentDescription = "보내기" }) {
+        PressIcon(submit, Modifier.semantics { contentDescription = "보내기" }, ready) {
             Box(Modifier.size(39.dp).graphicsLayer {
                 scaleX = .9f + .1f * live
                 scaleY = scaleX

@@ -36,6 +36,7 @@ import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.followup.FollowUp
+import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +46,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.time.LocalTime
 
 // 처음 보낼 때는 앱 확인, 세션과 해석까지 세 번 오갈 수 있다.
 private const val SEND_TIMEOUT = 20_000L
@@ -384,7 +384,7 @@ fun AssistantScreen(
             Column(Modifier.fillMaxSize()) {
                 // 첫 화면에서는 머리글의 글자가 아래까지 내려와 있다. 대화보다 위에 두어야 누를 수 있다.
                 Header(Modifier.zIndex(1f).fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp), back = {
-                    IconButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "뒤로" }) {
+                    PressIcon(onBack, Modifier.semantics { contentDescription = "뒤로" }) {
                         BackArrow()
                     }
                 }, title = {
@@ -394,7 +394,7 @@ fun AssistantScreen(
                             heading()
                         })
                         Row(host.caption().roomy(hanging, Modifier.clip(RoundedCornerShape(14.dp))
-                            .clickable(onClickLabel = "대화와 개인정보 안내 보기", role = Role.Button) { guiding = Guided.PRIVACY }).padding(start = 8.dp, end = 4.dp),
+                            .clickable(null, PressRipple(Pressed.TEXT), onClickLabel = "대화와 개인정보 안내 보기", role = Role.Button) { guiding = Guided.PRIVACY }).padding(start = 8.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             LockedText((if (demo) "예시 내역" else "내 기록") + when {
                                 conversation.sentOut -> " · 보낸 문장만 외부에서 해석"
@@ -406,7 +406,7 @@ fun AssistantScreen(
                     }
                 }, clear = if (history.isEmpty() && topic == null && !pending && input.isEmpty() && !blocked) null else {
                     {
-                        TextButton(onClick = { conversation.clear() }, modifier = Modifier.semantics {
+                        PressText({ conversation.clear() }, Modifier.semantics {
                             contentDescription = "대화 지우기"
                         }) { Text("지우기") }
                     }

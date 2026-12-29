@@ -63,6 +63,7 @@ import io.github.xkg4real.leap.outside.OutsideAi
 import io.github.xkg4real.leap.outside.OwnKeyAi
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal val LocalResumeCount = staticCompositionLocalOf { 0 }
@@ -282,7 +283,7 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
     model.error?.let { message ->
         AlertDialog(onDismissRequest = { model.error = null }, title = { Text("기록 확인") },
             text = { Text(message) }, confirmButton = {
-                TextButton(onClick = { model.error = null }) { Text("확인") }
+                PressText({ model.error = null }) { Text("확인") }
             })
     }
     val scope = rememberCoroutineScope()
@@ -790,6 +791,8 @@ private fun Modifier.nudging(selected: Boolean, chosen: () -> Boolean): Modifier
     LaunchedEffect(selected) {
         val now = selected && !before[0] && chosen()
         before[0] = selected
+        // 눌려 줄어든 것이 돌아오는 사이에 커지면 서로 지워진다. 눌림이 끝나 갈 때 커진다.
+        if (now) delay(100)
         size.animateTo(1f, Feel.medium(), initialVelocity = if (now) NUDGE else size.velocity)
     }
     return graphicsLayer {

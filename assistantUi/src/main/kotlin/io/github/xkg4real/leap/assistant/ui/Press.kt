@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.assistant.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.HoverInteraction
@@ -8,10 +9,14 @@ import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.ripple.createRippleModifierNode
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -108,7 +113,7 @@ private abstract class PressNode(protected var source: InteractionSource) :
             return
         }
         val start = withFrameMillis { it }
-        while (withFrameMillis { it } - start < HOLD) Unit
+        while (withFrameMillis { it } - start < HOLD) { }
     }
 
     protected inline fun DrawScope.shrunk(draw: DrawScope.() -> Unit) {
@@ -205,7 +210,24 @@ fun PressIcon(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boole
 
 /** 누르면 줄어드는 글자 단추. */
 @Composable
-fun PressText(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+fun PressText(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
     val source = remember { MutableInteractionSource() }
-    TextButton(onClick, modifier.pressScale(source, Pressed.TEXT), interactionSource = source, content = content)
+    TextButton(onClick, modifier.pressScale(source, Pressed.TEXT), enabled, interactionSource = source, content = content)
+}
+
+/** [PressButton]의 바탕. */
+enum class Look { FILL, SOFT, LINE }
+
+/** 누르면 바탕까지 줄어드는 단추. */
+@Composable
+fun PressButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, look: Look = Look.FILL,
+    padding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val primary = MaterialTheme.colorScheme.primary
+    Button(onClick, modifier.pressScale(source, Pressed.BUTTON), enabled, colors = when (look) {
+        Look.FILL -> ButtonDefaults.buttonColors()
+        Look.SOFT -> ButtonDefaults.filledTonalButtonColors()
+        Look.LINE -> ButtonDefaults.outlinedButtonColors(contentColor = primary)
+    }, border = if (look == Look.LINE) BorderStroke(1.dp, primary.copy(alpha = if (enabled) .5f else .2f)) else null,
+        elevation = if (look == Look.FILL) ButtonDefaults.buttonElevation() else null, contentPadding = padding, interactionSource = source, content = content)
 }

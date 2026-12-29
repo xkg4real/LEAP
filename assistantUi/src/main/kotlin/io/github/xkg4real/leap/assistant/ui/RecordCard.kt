@@ -4,7 +4,6 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -141,25 +140,23 @@ internal fun RecordCard(
                 CardState.WAITING, CardState.SAVING -> if (waiting && moved) {
                     Text("그 사이에 기록이 바뀌었어요.", Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    FilledTonalButton(onClick = again, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("다시 읽기") }
+                    PressButton(again, Modifier.heightIn(min = 48.dp), enabled, Look.SOFT) { Text("다시 읽기") }
                 } else Column {
                     // 저장하는 동안에도 단추를 그 자리에 두어 카드가 줄었다 늘지 않게 한다.
                     val ready = enabled && waiting
-                    Button(onClick = record, enabled = ready, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(cards.confirmLabel) }
+                    PressButton(record, Modifier.fillMaxWidth().heightIn(min = 48.dp), ready) { Text(cards.confirmLabel) }
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = decline, enabled = ready, modifier = Modifier.heightIn(min = 48.dp)) { Text("안 할래요") }
-                        if (edit != null) TextButton(onClick = edit, enabled = ready, modifier = Modifier.heightIn(min = 48.dp)) { Text("화면에서 고치기") }
+                        PressText(decline, Modifier.heightIn(min = 48.dp), ready) { Text("안 할래요") }
+                        if (edit != null) PressText(edit, Modifier.heightIn(min = 48.dp), ready) { Text("화면에서 고치기") }
                     }
                 }
                 CardState.SAVED -> {
                     turn.problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
-                    if (turn.undo != null) OutlinedButton(onClick = undo, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
-                        border = BorderStroke(1.dp, colors.primary.copy(alpha = if (enabled) .5f else .2f))) { Text("되돌리기") }
+                    if (turn.undo != null) PressButton(undo, Modifier.heightIn(min = 48.dp), enabled, Look.LINE) { Text("되돌리기") }
                 }
                 CardState.FAILED -> {
                     Text(turn.problem.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = colors.error)
-                    FilledTonalButton(onClick = again, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("다시 읽기") }
+                    PressButton(again, Modifier.heightIn(min = 48.dp), enabled, Look.SOFT) { Text("다시 읽기") }
                 }
                 else -> Unit
             }

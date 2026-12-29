@@ -18,11 +18,12 @@ RETRY = {429, 500, 502, 503, 504, 529}
 
 
 class VendorError(Exception):
-    """A short reason that is safe to print. `fatal` means that later questions would fail too."""
+    """A short reason that is safe to print. `fatal` means that later questions would fail too, `busy` that the
+    same request may work in a moment and `refused` that it never will."""
 
-    def __init__(self, reason: str, *, fatal: bool = False, billed: bool = False):
+    def __init__(self, reason: str, *, fatal: bool = False, billed: bool = False, busy: bool = False, refused: bool = False):
         super().__init__(reason)
-        self.fatal, self.billed = fatal, billed
+        self.fatal, self.billed, self.busy, self.refused = fatal, billed, busy, refused
 
 
 @dataclass(frozen=True)
@@ -149,13 +150,20 @@ CACHE_WRITE = 1.25  # Both vendors bill input written to the cache at this multi
 
 @dataclass(frozen=True)
 class Agent:
-    """A model for the assistant of the trial app. The phone fills in the instructions, the tools and the messages."""
+    """A model for the assistant. The trial app or the server fills in the instructions, the tools and the messages."""
+    key: str  # The name that LEAP_ZERO_RETENTION approves.
     name: str
     price_in: float  # USD per million tokens
     price_read: float  # Input read from the cache
     price_out: float
     body: dict
     long: dict | None = None  # Multipliers for the whole request when its prompt is over this many tokens.
+
+    def cost(self, fresh: int, read: int, written: int, out: int) -> float:
+        """USD. `fresh` is input that was neither read from the cache nor written to it."""
+        many = self.long if self.long and fresh + read + written > self.long["over"] else {"in": 1, "out": 1}
+        paid_in = fresh * self.price_in + read * self.price_read + written * self.price_in * CACHE_WRITE
+        return (paid_in * many["in"] + out * self.price_out * many["out"]) / 1e6
 
 
 # The messages come last, so each request starts with the very bytes of the one before it.
@@ -178,10 +186,10 @@ _GPT_LONG = {"over": 272_000, "in": 2, "out": 1.5}
 # The default model first, then the careful one. Anthropic's prices are from its pricing page in December 2026.
 # OpenAI's page could not be opened, so its prices are from search results that quote it.
 AGENTS = {
-    "luna": (Agent("GPT-6 Luna", 0.10, 0.01, 0.50, _openai_agent("gpt-6-luna"), _GPT_LONG),
-             Agent("GPT-6.2 Sol", 2, 0.10, 10, _openai_agent("gpt-6.2-sol"), _GPT_LONG)),
-    "haiku": (Agent("Claude Haiku 5.5", 0.10, 0.01, 0.50, _claude_agent("claude-haiku-5-5"), {"over": 100_000, "in": 5, "out": 5}),
-              Agent("Claude Sonnet 5.6", 2, 0.10, 10, _claude_agent("claude-sonnet-5-6"))),
+    "luna": (Agent("luna", "GPT-6 Luna", 0.10, 0.01, 0.50, _openai_agent("gpt-6-luna"), _GPT_LONG),
+             Agent("sol", "GPT-6.2 Sol", 2, 0.10, 10, _openai_agent("gpt-6.2-sol"), _GPT_LONG)),
+    "haiku": (Agent("haiku", "Claude Haiku 5.5", 0.10, 0.01, 0.50, _claude_agent("claude-haiku-5-5"), {"over": 100_000, "in": 5, "out": 5}),
+              Agent("sonnet", "Claude Sonnet 5.6", 2, 0.10, 10, _claude_agent("claude-sonnet-5-6"))),
 }
 
 
@@ -217,11 +225,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None  # A redirect must not carry the key to another host.
 
 
-def https(url: str, headers: dict, body: bytes, timeout: float = 60) -> bytes:
+def https(url: str, headers: dict, body: bytes, timeout: float = 60, limit: int = MAX_BODY) -> bytes:
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
     with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout) as response:
-        data = response.read(MAX_BODY + 1)
-    if len(data) > MAX_BODY:
+        data = response.read(limit + 1)
+    if len(data) > limit:
         raise VendorError("응답이 너무 큼", billed=True)
     return data
 

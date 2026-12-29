@@ -77,6 +77,25 @@ python3 ml/ask/check.py --adopt ml/ask/out   # 만든 것을 앱에 넣고 made.
 - 새 문장을 만들고 이름표를 붙이는 데 공개 모델 [KcBERT](https://huggingface.co/beomi/kcbert-base)(Apache-2.0)와 [KcELECTRA](https://huggingface.co/beomi/KcELECTRA-base)(MIT)를 씁니다. 두 모델의 가중치는 앱에도 저장소에도 넣지 않습니다.
 - 점수는 `s6_measure.py`가 작성자를 한 명씩 빼고 잽니다. 배운 문장으로 잰 점수를 실력으로 적지 마세요.
 
+## 비서의 지침과 도구 목록
+
+[회사 키 서버](../docs/agent-server.md)는 앱의 공용 코드가 내보낸 파일만 읽습니다. 여기서 고치지 마세요.
+
+| 파일 | 내용 | 만드는 곳 |
+| --- | --- | --- |
+| [agent.json](agent.json) | 지침의 틀, 도구 목록, 해지 순서. 판은 이 파일의 해시에서 정해집니다. | 공용 코드의 `AgentFileTest` |
+| [agent_samples.json](agent_samples.json) | 채운 지침의 해시, 거름막을 지난 도구 결과와 화면의 예. 시험과 `--try --agent`가 씁니다. | 같은 시험 |
+| [talk.json](talk.json) | 대화 하나와 두 회사에 보낼 요청. [wire.py](wire.py)와 체험판의 `AgentClient`를 같은 파일로 시험합니다. | `python ml/export.py` |
+
+지침, 도구, 해지 순서를 바꿨으면 이 한 줄로 앞의 두 파일과 앱의 `AGENT_EDITION`을 다시 만듭니다.
+
+```sh
+./gradlew :shared:jvmTest --tests "*AgentFileTest" -Pleap.export
+```
+
+- 도구를 더하거나 빼거나 차례를 바꿨으면 이어서 `python ml/export.py`도 돌립니다. 빠뜨리면 시험이 알려 줍니다.
+- **앱을 내보낸 뒤에 바꾼다면** 먼저 `agent.json`을 `agent.<지금의 판>.json`으로 복사해 둡니다. 서버는 이 파일들도 읽어 옛 앱에 옛 지침과 도구를 줍니다. 그 앱을 쓰는 사람이 없어지면 지웁니다.
+
 ## 외부 모델 비교
 
 [compare.py](compare.py)는 기기가 이해하지 못한 질문을 외부 모델이 얼마나 정확히 해석하는지 비교합니다. 질문 문장만 보내고 주제, 서비스, 기간 코드만 받습니다. 금액 계산과 답변 문장은 다루지 않습니다. 추가로 설치할 패키지는 없으며 Python 3.11 이상이 필요합니다.

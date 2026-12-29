@@ -2,23 +2,12 @@ package io.github.xkg4real.leap.browser
 
 import android.icu.text.IDNA
 import io.github.xkg4real.leap.browse.CancelSite
+import io.github.xkg4real.leap.browse.checkedSites
 import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.outside.SiteRule
 import java.nio.ByteBuffer
 import java.security.MessageDigest
-
-/** 약관과 도움말을 사람이 읽고 비서의 조작을 막지 않는 것을 확인한 곳. 근거는 docs/cancel-survey.md에 있고 2026-12-29에 확인했다. */
-private val checked = mapOf(
-    "microsoft365" to CancelSite("account.microsoft.com", "https://account.microsoft.com/services/microsoft365",
-        "구독의 ‘관리’를 누르고 ‘구독 취소’를 고른다. 구독에 따라 ‘업그레이드 또는 취소’로 보인다. 페이지 아래의 ‘구독을 원하지 않음’을 누른다. ‘되풀이 청구 켜기’가 보이면 이미 해지된 것이다."),
-    "chatgpt" to CancelSite("chatgpt.com", "https://chatgpt.com/",
-        "계정 메뉴에서 설정(Settings)을 열고 결제(Billing) 또는 구독(Subscription)의 관리를 누른다. ‘Cancel plan’ 아래의 ‘Cancel’을 고른다."),
-    "copilot" to CancelSite("github.com", "https://github.com/settings/billing",
-        "Billing & licensing의 Licensing을 연다. GitHub Copilot 구역의 ‘Manage subscription’ 목록에서 ‘Cancel subscription’을 고르고 ‘Cancel Copilot Pro’를 누른다. 요금제에 따라 Pro+나 Max로 보인다."),
-    "laftel" to CancelSite("laftel.net", "https://laftel.net/",
-        "오른쪽 위 메뉴에서 ‘라프텔 멤버십’을 열고 ‘내 멤버십 관리’, ‘멤버십 해지’, ‘멤버십 해지하기’를 차례로 누른다."),
-)
 
 /** 여러 사람이 나눠 쓰는 이름. 이 이름만 같은 것은 같은 사이트가 아니다. */
 private val shared = setOf(
@@ -39,18 +28,18 @@ internal class SiteList(private val allowed: ByteArray, private val banned: Byte
         offer.site?.let { return typed(it) }
         val name = offer.name.lowercase().replace(" ", "")
         val github = listOf("github", "깃허브", "깃헙").any(name::contains) && listOf("copilot", "코파일럿").any(name::contains)
-        return checked[offer.serviceId ?: if (github) "copilot" else return null]
+        return checkedSites[offer.serviceId ?: if (github) "copilot" else return null]
     }
 
     /** 앱이 모르는 구독의 사이트. 로그인하는 주소가 따로 있을 수 있어 목록에 있는 도메인 전체를 비서의 범위로 둔다. */
     private fun typed(host: String): CancelSite? {
         val plain = ascii(host)?.takeIf { rule(it) == SiteRule.ALLOWED } ?: return null
-        return checked.values.find { plain.isUnder(it.domain) } ?: CancelSite(plain.owners().first { allowed.holds(digest(it)) }, "https://$plain/")
+        return checkedSites.values.find { plain.isUnder(it.domain) } ?: CancelSite(plain.owners().first { allowed.holds(digest(it)) }, "https://$plain/")
     }
 
     fun rule(host: String): SiteRule {
         val plain = ascii(host) ?: return SiteRule.UNKNOWN
-        if (checked.values.any { plain.isUnder(it.domain) }) return SiteRule.ALLOWED
+        if (checkedSites.values.any { plain.isUnder(it.domain) }) return SiteRule.ALLOWED
         val names = plain.owners().map(::digest)
         return when {
             names.any(banned::holds) -> SiteRule.BANNED

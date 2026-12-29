@@ -1,5 +1,9 @@
 *
 !backend/*.py
 !backend/requirements.txt
+!ml/agent.json
+!ml/agent.*.json
+!ml/agent.py
 !ml/routing.py
 !ml/vendors.py
+!ml/wire.py

@@ -139,6 +139,11 @@ androidComponents {
     }
 }
 
+// 회사 키 서버와 함께 견주는 파일은 앱에 들어가지 않는다. 적어 두지 않으면 이 파일만 바뀌었을 때 시험을 건너뛰고 통과로 적는다.
+tasks.withType<Test>().configureEach {
+    if ("Preview" in name) inputs.files(rootProject.files("ml/agent.json", "ml/talk.json")).withPropertyName("agentFiles").withPathSensitivity(PathSensitivity.NAME_ONLY)
+}
+
 tasks.withType<KotlinJvmCompile>().configureEach {
     compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
 }

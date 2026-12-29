@@ -87,7 +87,7 @@ class LegibilityUiTest {
     }
 
     @Test @Config(fontScale = 2f) fun monthsUnderTheBarsStayApartWithLargeText() {
-        rule.waitUntil(6_000) { !model.loading }
+        rule.waitUntil(6_000) { rule.runOnIdle { !model.loading } }
         // 예시의 오늘은 12월 20일이라 두 자리 달이 셋 나란히 놓인다.
         val history = (0L..5L).associate { YearMonth.of(2026, 12).minusMonths(it) to 3_000_000L - it * 200_000L }
         rule.runOnIdle {

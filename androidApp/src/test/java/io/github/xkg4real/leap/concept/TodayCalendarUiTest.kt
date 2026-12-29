@@ -55,16 +55,16 @@ class TodayCalendarUiTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     private fun example(scenario: Scenario) {
-        rule.waitUntil(6_000) { !model.loading }
+        rule.waitUntil(6_000) { rule.runOnIdle { !model.loading } }
         rule.runOnIdle { model.reset(scenario) }
         rule.waitForIdle()
     }
 
     private fun live(ledger: Ledger) {
-        rule.waitUntil(6_000) { !model.loading }
+        rule.waitUntil(6_000) { rule.runOnIdle { !model.loading } }
         FollowUpStore.write(context, ledger)
         rule.runOnIdle { model.load() }
-        rule.waitUntil(6_000) { !model.loading }
+        rule.waitUntil(6_000) { rule.runOnIdle { !model.loading } }
         rule.waitForIdle()
     }
 

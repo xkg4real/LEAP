@@ -114,7 +114,7 @@ jobs:
             -derivedDataPath build/ios -resultBundlePath build/ios-test.xcresult > build/ios-test.log 2>&1 || status=$?
           kill $watcher 2> /dev/null || true
           for hang in build/hang-*.txt; do
-            if [ -f "$hang" ]; then echo "멈춘 자리 $hang"; sed -n '/^Physical footprint/p;/^Call graph/,/^Total number/p' "$hang" | head -n 150 | cut -c1-260; fi
+            if [ -f "$hang" ]; then echo "멈춘 자리 $hang"; sed -n '/^Physical footprint/p;/^Call graph/,/^Total number/p' "$hang" | head -n 150 | cut -c1-260 || true; fi
           done
           grep -E '(error|warning): |Invalid frame' build/ios-test.log | sort -u | head -n 80 || true
           # 실패한 시험은 아래 목록에서 잘리지 않게 까닭과 함께 먼저 적는다.

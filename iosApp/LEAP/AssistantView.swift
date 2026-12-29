@@ -315,7 +315,8 @@ struct AssistantView: View {
         return HStack(alignment: .bottom, spacing: 0) {
             TextField("질문", text: $conversation.question, prompt: Text(ChatText.inputHint).foregroundStyle(Palette.muted), axis: .vertical)
                 .typeface(.body)
-                .lineLimit(1...4)
+                // 가로 화면의 큰 글자로 여러 줄이 되면 앞줄이 위 막대에 가린다. 한 줄만 두고 안에서 민다.
+                .lineLimit(1...(sizeClass == .compact && typeSize.isAccessibilitySize ? 1 : 4))
                 .autocorrectionDisabled()
                 .submitLabel(.send)
                 .focused($isAsking)

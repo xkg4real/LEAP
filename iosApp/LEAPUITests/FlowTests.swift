@@ -569,6 +569,18 @@ final class FlowTests: XCTestCase {
         expect("자산에 적었어요.")
     }
 
+    /// 낮은 화면에서 가장 큰 글자로 길게 적어도 입력란이 위 막대 뒤로 올라가지 않는다.
+    func testWritingALongQuestionInLandscapeWithTheLargestText() {
+        launch("-empty", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-screen", "assistant")
+        let field = named("assistant-input")
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        type(String(repeating: "이번 달 구독료를 줄이려면 무엇부터 볼까 ", count: 4), into: field, "질문 입력란")
+        shot("flow-largest-landscape")
+        XCTAssertGreaterThanOrEqual(field.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1)
+        XCTAssertTrue(app.buttons["보내기"].firstMatch.isHittable)
+    }
+
     // MARK: 처음 안내
 
     /// 다섯 탭을 차례로 보고 시작하면 다시 나오지 않는다.

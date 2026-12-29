@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.DetectionAccess
+import io.github.xkg4real.leap.assistant.ui.PressPlate
 import io.github.xkg4real.leap.automation.*
 import io.github.xkg4real.leap.date.LocalDate
 import java.text.NumberFormat
@@ -113,8 +114,8 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                         val hint = rows.firstOrNull {
                             it.similar?.id == plan.id && it.event.day >= state.currentMonth.atDay(1).toEpochDay()
                         }
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).testTag("bank-plan-${plan.id}")
-                            .clickable(role = Role.Button) { c.open(Page.BANK_FORM, "plan:${plan.id}") }) {
+                        Column(Modifier.fillMaxWidth().testTag("bank-plan-${plan.id}")
+                            .clickable(null, PressPlate(), role = Role.Button) { c.open(Page.BANK_FORM, "plan:${plan.id}") }) {
                             LineItem(plan.label, "${day}일 · ${plan.kind.title} · ${plan.status(LocalDate.ofEpochDay(state.today))}", bankWon(plan.amount), icon = plan.kind.icon,
                                 arrow = true, valueColor = if (done) mint else ink)
                             if (!done && hint != null) {

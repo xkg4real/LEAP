@@ -22,6 +22,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
+import io.github.xkg4real.leap.assistant.ui.Pressed
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
@@ -55,7 +56,7 @@ internal fun Spaces(c: Concept) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 group.forEach { space ->
                     Box(Modifier.weight(1f).fillMaxHeight(), propagateMinConstraints = true) {
-                        Panel(top = 18, bottom = 18, onClick = { c.open(Page.SPACE_DETAIL, space.key) }) {
+                        Panel(top = 18, bottom = 18, onClick = { c.open(Page.SPACE_DETAIL, space.key) }, pressed = if (columns > 1) Pressed.ROW else Pressed.CARD) {
                             SpaceCard(c.state, space, layout.pinned == space)
                         }
                     }

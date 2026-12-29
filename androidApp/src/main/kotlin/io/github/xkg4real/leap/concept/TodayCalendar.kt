@@ -29,6 +29,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.xkg4real.leap.assistant.ui.PressIcon
+import io.github.xkg4real.leap.assistant.ui.PressPlate
+import io.github.xkg4real.leap.assistant.ui.PressRipple
+import io.github.xkg4real.leap.assistant.ui.Pressed
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
@@ -91,7 +95,7 @@ private fun Modifier.toPanelEdge(): Modifier {
 @Composable
 private fun MonthTotal(c: Concept, shown: MonthCalendar) {
     val current = shown.month == c.state.currentMonth
-    val link = if (current) Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { c.open(Page.MONEY) } else Modifier
+    val link = if (current) Modifier.clickable(null, PressPlate(), role = Role.Button) { c.open(Page.MONEY) } else Modifier
     Column(Modifier.fillMaxWidth().then(link).padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (current) "이번 달 정기지출" else "${shown.month.monthValue}월 정기지출", color = ink,
@@ -128,7 +132,7 @@ private fun MonthBar(shown: MonthCalendar, away: Boolean, onToday: () -> Unit, o
 
 @Composable
 private fun Arrow(label: String, back: Boolean, onClick: (() -> Unit)?) {
-    IconButton(onClick = onClick ?: {}, enabled = onClick != null, modifier = Modifier.semantics { contentDescription = label }) {
+    PressIcon(onClick = onClick ?: {}, enabled = onClick != null, modifier = Modifier.semantics { contentDescription = label }) {
         Box(Modifier.rotate(if (back) 180f else 0f)) { Symbol("next", 22, if (onClick != null) ink else muted.copy(alpha = .4f)) }
     }
 }
@@ -162,7 +166,7 @@ private fun DayCell(day: CalendarDay, selected: Boolean, modifier: Modifier, onC
     val dots = with(density) { 14.sp.toDp() }
     val shape = RoundedCornerShape(14.dp)
     val fill = ink
-    Column(modifier.clip(shape).selectable(selected, role = Role.Button, onClick = onClick).semantics { contentDescription = day.spoken }
+    Column(modifier.clip(shape).selectable(selected, null, PressRipple(Pressed.ICON), role = Role.Button, onClick = onClick).semantics { contentDescription = day.spoken }
         .heightIn(min = 54.dp).padding(horizontal = if (compact) 1.dp else 2.dp, vertical = 1.dp).then(if (selected) Modifier.border(1.5.dp, blue, shape) else Modifier).padding(vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().height(circle).drawBehind { if (day.isToday) drawCircle(fill) }, contentAlignment = Alignment.Center) {
@@ -252,8 +256,7 @@ private fun PlanRow(c: Concept, plan: BankPlan, day: CalendarDay, today: LocalDa
 private fun NextLine(state: ConceptUiState, next: NextPayment, pick: (LocalDate) -> Unit) {
     val single = next.items.singleOrNull()?.title ?: "${next.items.size}건"
     val reachable = state.currentMonth.monthsUntil(YearMonth.from(next.date)) <= CALENDAR_MONTHS
-    val link = if (reachable) Modifier.clip(RoundedCornerShape(10.dp))
-        .clickable(onClickLabel = "달력에서 보기", role = Role.Button) { pick(next.date) } else Modifier
+    val link = if (reachable) Modifier.clickable(null, PressPlate(), onClickLabel = "달력에서 보기", role = Role.Button) { pick(next.date) } else Modifier
     Row(Modifier.fillMaxWidth().then(link).heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(buildAnnotatedString {
             withStyle(SpanStyle(color = muted, fontWeight = FontWeight(500))) { append("다음 결제  ") }

@@ -6,11 +6,11 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -42,6 +44,12 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import io.github.xkg4real.leap.assistant.ui.Feel
+import io.github.xkg4real.leap.assistant.ui.PressPlate
+import io.github.xkg4real.leap.assistant.ui.PressRipple
+import io.github.xkg4real.leap.assistant.ui.Pressed
+import io.github.xkg4real.leap.assistant.ui.pressScale
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.followup.Stage
@@ -152,7 +160,10 @@ internal fun ConceptTheme(mode: DisplayMode, content: @Composable () -> Unit) {
         DisplayMode.DARK -> dark
     }
     CompositionLocalProvider(LocalGlass provides (mode == DisplayMode.GLASS)) {
-        MaterialTheme(colorScheme = colors, typography = type, content = content)
+        MaterialTheme(colorScheme = colors, typography = type) {
+            // 누르는 모습을 따로 정하지 않은 것도 모두 눌린 만큼 줄어든다.
+            CompositionLocalProvider(LocalIndication provides PressRipple(), content = content)
+        }
     }
 }
 
@@ -249,14 +260,14 @@ internal fun CheckMark(checked: Boolean) {
     }
 }
 
-/** Group related rows on one surface, keeping the whole row as the touch target. */
+/** Group related rows on one surface, keeping the whole row as the touch target. [pressed]는 눌렀을 때의 크기다. */
 @Composable
 internal fun Panel(
-    top: Int = 20, bottom: Int = 12, onClick: (() -> Unit)? = null,
+    top: Int = 20, bottom: Int = 12, onClick: (() -> Unit)? = null, pressed: Float = Pressed.CARD,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
-    val press = if (onClick != null) Modifier.pressScale(source) else Modifier
+    val press = if (onClick != null) Modifier.pressScale(source, pressed) else Modifier
     val tap = if (onClick != null) Modifier.clickable(
         interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick,
     ) else Modifier
@@ -297,22 +308,32 @@ internal fun PanelRow(first: Boolean, last: Boolean, content: @Composable Column
     }
 }
 
-/** 한 화면의 목록을 나누는 탭. 고른 탭만 유리 알약으로 떠오른다. */
+/** 한 화면의 목록을 나누는 탭. 고른 탭 뒤의 알약 하나가 새로 고른 탭으로 미끄러진다. */
 @Composable
 internal fun <T> PillTabs(options: List<Pair<T, String>>, selected: T, select: (T) -> Unit) {
     val shape = RoundedCornerShape(26.dp)
     val track = if (LocalGlass.current) Modifier.glassSurface(shape) else Modifier.background(line, shape)
+    val selection = if (LocalGlass.current) Modifier.glassSelection(CircleShape) else Modifier.background(paper, CircleShape)
+    val index = options.indexOfFirst { it.first == selected }
+    val at = animateFloatAsState(index.toFloat(), Feel.quick(), label = "Pill")
+    // 큰 글자에서 탭이 두 줄로 나뉘거나 한 탭의 글자만 접히면 칸의 크기가 서로 달라 지나갈 길이 없다. 그때는 새 자리에 바로 놓는다.
+    val ends = remember { mutableStateMapOf<Int, Int>() }
     FlowRow(Modifier.fillMaxWidth().selectableGroup().then(track).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for ((value, label) in options) {
-            val chosen = value == selected
-            val fill by animateColorAsState(if (chosen) paper else Color.Transparent, tween(160), label = "Filter")
-            val selection = if (LocalGlass.current && chosen) Modifier.glassSelection(CircleShape)
-                else Modifier.background(fill)
-            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape).then(selection)
-                .selectable(chosen, role = Role.Tab) { select(value) }
-                .padding(horizontal = 6.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-                Text(label, style = MaterialTheme.typography.titleSmall, color = if (chosen) blue else muted)
+        options.forEachIndexed { order, (value, label) ->
+            val chosen = order == index
+            val color by animateColorAsState(if (chosen) blue else muted, tween(160), label = "Filter")
+            // 지나가는 알약이 다른 탭의 글자를 가리지 않게 고른 칸을 뒤에 그린다.
+            Box(Modifier.weight(1f).zIndex(if (chosen) -1f else 0f)
+                .onPlaced { ends[order] = it.positionInParent().y.toInt() + it.size.height }) {
+                if (chosen) Box(Modifier.matchParentSize().graphicsLayer {
+                    translationX = if (ends.values.toSet().size > 1) 0f else (at.value - order) * (size.width + 4.dp.toPx())
+                }.then(selection))
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CircleShape)
+                    .selectable(chosen, role = Role.Tab) { select(value) }
+                    .padding(horizontal = 6.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    Text(label, style = MaterialTheme.typography.titleSmall, color = color)
+                }
             }
         }
     }
@@ -327,23 +348,12 @@ internal fun Mark(name: String, size: Int = 42) {
 }
 
 @Composable
-internal fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .98f else 1f, tween(60), label = "Press")
-    return graphicsLayer { scaleX = scale; scaleY = scale }
-}
-
-@Composable
 internal fun LineItem(
     title: String, subtitle: String? = null, value: String? = null, icon: String? = null,
     accent: Boolean = false, valueColor: Color = if (accent) blue else ink,
     leading: (@Composable () -> Unit)? = null, arrow: Boolean? = null, onClick: (() -> Unit)? = null,
 ) {
-    val source = remember { MutableInteractionSource() }
-    val target = if (onClick != null) Modifier.pressScale(source)
-        .clip(RoundedCornerShape(10.dp))
-        .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick)
-    else Modifier
+    val target = if (onClick != null) Modifier.clickable(null, PressPlate(), role = Role.Button, onClick = onClick) else Modifier
     val stacked = compact || (value != null && title.length + value.length > 24)
     val action = accent && onClick != null && value != null
     // 설명이 길면 누를 말을 이름 옆에 두고 설명은 아래를 넓게 쓴다. 나란히 두면 좁은 칸에서 네댓 줄로 접힌다.
@@ -404,7 +414,7 @@ private fun NextMark() {
 internal fun Primary(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Button(onClick = onClick, enabled = enabled, interactionSource = source, shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).pressScale(source)) {
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).pressScale(source, Pressed.BUTTON)) {
         Text(text, style = type.titleMedium)
     }
 }
@@ -415,7 +425,7 @@ internal fun Secondary(text: String, enabled: Boolean = true, onClick: () -> Uni
     FilledTonalButton(onClick = onClick, enabled = enabled, interactionSource = source,
         colors = ButtonDefaults.filledTonalButtonColors(containerColor = wash, contentColor = ink),
         shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .pressScale(source)) { Text(text, style = type.titleMedium, color = if (enabled) ink else muted) }
+            .pressScale(source, Pressed.BUTTON)) { Text(text, style = type.titleMedium, color = if (enabled) ink else muted) }
 }
 
 @Composable
@@ -427,16 +437,17 @@ internal fun TextAction(
         val button = measurable.measure(constraints.offset(horizontal = ACTION_SIDE.roundToPx() * 2))
         layout(button.width - ACTION_SIDE.roundToPx() * 2, button.height) { button.place(-ACTION_SIDE.roundToPx(), 0) }
     } else Modifier
+    val source = remember { MutableInteractionSource() }
     TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = ACTION_SIDE), modifier = edge.widthIn(min = 48.dp).heightIn(min = 48.dp).semantics {
         if (accessibilityLabel != null) contentDescription = accessibilityLabel
-    }) {
+    }.pressScale(source, Pressed.TEXT), interactionSource = source) {
         Text(text, color = if (danger) MaterialTheme.colorScheme.error else blue, style = type.titleSmall)
     }
 }
 
 @Composable
 internal fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+    Row(Modifier.fillMaxWidth().toggleable(checked, null, PressPlate(), role = Role.Switch, onValueChange = onChange)
         .heightIn(min = 64.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, color = ink, style = type.titleMedium)

@@ -39,6 +39,6 @@ tasks.withType<KotlinJvmCompile>().configureEach {
 
 // 회사 키 서버가 읽는 파일이 앱의 코드와 같은지 견준다. `-Pleap.export`를 붙이면 다시 만든다 (ml/README.md).
 tasks.named<Test>("jvmTest") {
-    inputs.files(rootProject.fileTree("ml") { include("agent*.json") }).withPropertyName("agentFiles").withPathSensitivity(PathSensitivity.NAME_ONLY)
+    inputs.files(rootProject.fileTree("ml") { include("agent*.json", "leaks.json") }).withPropertyName("agentFiles").withPathSensitivity(PathSensitivity.NAME_ONLY)
     systemProperty("leap.export", providers.gradleProperty("leap.export").isPresent)
 }

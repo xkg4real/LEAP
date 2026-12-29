@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.agent
 
 import io.github.xkg4real.leap.assistant.PrivateInput
 import io.github.xkg4real.leap.assistant.mayHoldSecret
+import io.github.xkg4real.leap.assistant.tellsSecret
 import io.github.xkg4real.leap.automation.shopNames
 import io.github.xkg4real.leap.followup.subscriptionServices
 import io.github.xkg4real.leap.json.JsonList
@@ -71,7 +72,7 @@ internal class Curtain(book: AgentBook) {
 
     /** 비밀이나 긴 숫자를 가린 이름. */
     private fun masked(raw: String): String {
-        if (PrivateInput.mayContainSecret(raw)) return "이름을 가린 항목"
+        if (PrivateInput.mayContainSecret(raw) || raw.tellsSecret()) return "이름을 가린 항목"
         return buildString {
             var at = 0
             while (at < raw.length) {

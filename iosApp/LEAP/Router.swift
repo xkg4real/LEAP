@@ -144,12 +144,6 @@ final class Router {
         }
     }
 
-    /// 보고 있는 화면을 닫고 그 자리에 연다.
-    func replace(with screen: Screen) {
-        sheet = nil
-        self[path: tab] = self[path: tab].dropLast() + [screen]
-    }
-
     /// 보고 있는 화면을 닫는다. 시트 안에서 이어 보던 화면이면 시트 안에서 한 단계만 돌아간다.
     func back() {
         if sheet == nil { _ = self[path: tab].popLast() } else { _ = steps.popLast() }

@@ -203,6 +203,7 @@ extension LedgerModel {
 
     /// 지난달까지 적은 금액. 최근 달부터 보여 준다.
     func assetHistory(_ id: String) -> [NamedAmount] {
+        _ = book
         guard let item = ledger.holdings.first(where: { $0.id == id }) else { return [] }
         return (Int64(1)...11).compactMap { count in
             let month = month.minusMonths(count: count)
@@ -275,6 +276,7 @@ extension LedgerModel {
 
     /// 지울지 물을 때 부르는 이름과, 지운 뒤에 알리는 말.
     func removal(ofAsset id: String) -> (name: String, message: String) {
+        _ = book
         let name = ledger.holdings.first { $0.id == id }?.name ?? ""
         return (name, RecordWordsKt.removedAsset(name: name))
     }

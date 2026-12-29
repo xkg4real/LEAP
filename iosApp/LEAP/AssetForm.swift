@@ -14,6 +14,7 @@ struct AssetForm: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(Reminders.self) private var reminders
+    @Environment(\.chatTurn) private var chatTurn
     @State private var draft: AssetDraft
     @State private var trail: StepTrail
     /// 지우고 닫히는 동안 보일, 지우기 전의 모습.
@@ -26,6 +27,7 @@ struct AssetForm: View {
         let items: [StepItem]
         let check: AssetCheck
         let history: [NamedAmount]
+        let removal: (name: String, message: String)?
     }
 
     /// `isHanded`는 대화에서 값이 넘어왔다는 뜻이다.
@@ -36,7 +38,10 @@ struct AssetForm: View {
     }
 
     var body: some View {
-        let shown = kept ?? Shown(items: items(draft), check: model.check(draft), history: original.id.map(model.assetHistory) ?? [])
+        let shown = kept ?? Shown(
+            items: items(draft), check: model.check(draft),
+            history: original.id.map(model.assetHistory) ?? [], removal: original.id.map(model.removal(ofAsset:))
+        )
         let check = shown.check
         // 금액이 그대로여도 저장하면 오늘 확인한 금액으로 적는다.
         StepFlow(
@@ -47,7 +52,7 @@ struct AssetForm: View {
                     done = await model.undoing(LedgerModel.assetUndone) { await model.save(draft) }
                     return done?.problem
                 },
-                saved: { router.say(check.message, undo: done?.undo) }
+                saved: { tell(check.message) }
             ),
             items: { kept?.items ?? items($0) }, answer: answer
         ) { item in
@@ -56,7 +61,7 @@ struct AssetForm: View {
             if model.isExample { Note("예시에만 반영돼요.", Palette.blue).padding(.top, 8) }
         } more: {
             if draft.maturity != nil, draft.reminds, reminders.isOn(model) { ReminderNotice() }
-            if let id = original.id { past(id, shown) }
+            if let id = original.id, let removal = shown.removal { past(id, shown, removal) }
         }
     }
 
@@ -90,13 +95,12 @@ struct AssetForm: View {
 
     /// 지난달까지 적은 금액과 삭제.
     @ViewBuilder
-    private func past(_ id: String, _ shown: Shown) -> some View {
+    private func past(_ id: String, _ shown: Shown, _ removal: (name: String, message: String)) -> some View {
         Note("저장하면 오늘 확인한 금액으로 기록해요. 지난달까지 적은 금액은 그대로 남아요.").padding(.top, 12)
         if !shown.history.isEmpty {
             SectionTitle("지난 기록").padding(.top, 20).padding(.bottom, 6)
             ForEach(shown.history) { Note("\($0.title)  ·  \($0.price)", Palette.ink).padding(.vertical, 4) }
         }
-        let removal = model.removal(ofAsset: id)
         DeleteButton(
             title: "자산 삭제", question: "\(removal.name) 항목을 삭제할까요?",
             message: "지난 기록도 함께 지워져서 월별 금액이 다시 계산돼요. 통장을 해지했다면 삭제하지 말고 금액을 0원으로 저장하세요.",
@@ -108,9 +112,14 @@ struct AssetForm: View {
             },
             done: {
                 router.sheet = nil
-                router.say(removal.message, undo: self.done?.undo)
+                tell(removal.message)
             }
         )
         .padding(.top, 12)
+    }
+
+    /// 대화의 카드에서 연 화면이면 한 일과 되돌리기를 그 카드가 보여 준다.
+    private func tell(_ message: String) {
+        if chatTurn == nil { router.say(message, undo: done?.undo) }
     }
 }

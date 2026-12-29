@@ -85,8 +85,10 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(Reminders.self) private var reminders
+    @Environment(Conversation.self) private var conversation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isInSheet) private var isInSheet
+    @Environment(\.chatTurn) private var chatTurn
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var isReading
     /// 1에서 재면 화면의 점에 맞춰 반올림되어 거칠어진다.
@@ -107,10 +109,14 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
         let items: [StepItem]
         let mark, title: String
         let subtitle: String?
+        /// 저장하고 나면 같은 이름이 이미 있어, 다시 계산하면 저장할 수 없는 것이 된다.
+        let isReady: Bool
     }
 
+    private var now: Shown { Shown(items: items(draft), mark: mark, title: title, subtitle: subtitle, isReady: saving.isReady) }
+
     var body: some View {
-        let shown = leaving ?? Shown(items: items(draft), mark: mark, title: title, subtitle: subtitle)
+        let shown = leaving ?? now
         let trail = trail.begun(shown.items)
         let here = trail.current(shown.items)
         let question = shown.items.first { $0.key == here }
@@ -128,7 +134,7 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottom(question, shown.items, trail) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottom(question, shown, trail) }
         .overlay { TapGuard(step: here).accessibilityHidden(true) }
         .allowsHitTesting(!isBusy)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -247,20 +253,20 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
     // MARK: 아래 단추
 
     @ViewBuilder
-    private func bottom(_ item: StepItem?, _ items: [StepItem], _ trail: StepTrail) -> some View {
+    private func bottom(_ item: StepItem?, _ shown: Shown, _ trail: StepTrail) -> some View {
         if let item {
             if item.action != nil || item.canSkip {
                 StepButtons(
                     color: isQuiet ? Palette.paper : Palette.base,
                     first: item.action.map { label in StepButtons.Press(label: label, isReady: item.isReady) { act(item.key) } },
                     second: item.canSkip ? StepButtons.Press(label: StepText.skip) { skip(item.key) }
-                        : trail.savesEarly(item, items, canSave: saving.isReady) ? StepButtons.Press(label: StepText.saveNow, press: save) : nil
+                        : trail.savesEarly(item, shown.items, canSave: shown.isReady) ? StepButtons.Press(label: StepText.saveNow, press: save) : nil
                 )
             }
         } else {
             StepButtons(
                 color: isQuiet ? Palette.paper : Palette.base,
-                first: StepButtons.Press(label: saving.label, isReady: saving.isReady, press: save), second: nil
+                first: StepButtons.Press(label: saving.label, isReady: shown.isReady, press: save), second: nil
             )
         }
     }
@@ -278,6 +284,7 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
 
     /// 질문의 단추나 자판의 완료를 눌렀다.
     private func act(_ key: String) {
+        guard !isBusy else { return }
         var next = draft
         let takesAlarm = key == StepItem.alarm
         if takesAlarm { next.acceptAlarm() }
@@ -307,11 +314,11 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
 
     private func save() {
         guard !isBusy, saving.isReady else { return }
-        leaving = Shown(items: items(draft), mark: mark, title: title, subtitle: subtitle)
+        leaving = now
         // 자판이 저장하지 못한 까닭을 가리지 않게 한다.
         endTyping()
         Task {
-            problem = await saving.save()
+            problem = await conversation.keeping(chatTurn, model, saving.save)
             guard problem == nil else {
                 leaving = nil
                 return
@@ -372,6 +379,8 @@ private struct OneAnswer<Draft: StepDraft, Answer: View>: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 28)
                 .padding(.bottom, 20)
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
                 .environment(\.scroller, proxy)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }

@@ -115,6 +115,17 @@ struct UndoTests {
         #expect(model.book.expenses.count == 1 && model.book.plans.count == 1)
     }
 
+    /// 파일에 쓰는 동안 누른 되돌리기는 하던 저장을 덮지 않는다.
+    @Test func anUndoDuringASaveIsRefused() async throws {
+        let model = await open()
+        let undo = try #require(await model.undoing(expense) { await model.save(netflix) }.undo)
+        let other = Task { await model.save(salary) }, undone = Task { await undo() }
+        #expect(await other.value == nil)
+        #expect(await undone.value != nil)
+        #expect(model.book.expenses.count == 1 && model.book.plans.count == 1)
+        #expect(await open().ledger == model.ledger)
+    }
+
     @Test func aReloadOrAnExampleStopsTheUndo() async throws {
         let model = await open()
         var done = await model.undoing(expense) { await model.save(netflix) }
@@ -190,7 +201,13 @@ struct UndoTests {
         #expect(await conversation.keeping(turn.id, model) { "저장하지 못했어요." } == "저장하지 못했어요." && card == turn.record)
 
         draft.amount = "13900"
-        #expect(await conversation.keeping(turn.id, model) { await model.save(draft) } == nil)
+        // 입력 화면은 제 안에서도 되돌릴 길을 받아 둔다. 저장은 한 번이므로 둘 다 맞다.
+        var form: Undoable?
+        let problem = await conversation.keeping(turn.id, model) {
+            form = await model.undoing(expense) { await model.save(draft) }
+            return form?.problem
+        }
+        #expect(problem == nil && form?.undo != nil)
         #expect(card?.state == .saved && card?.isEntered == true && card?.canUndo == true)
         #expect(card?.items.first?.rows.contains { $0.value == "13,900원" } == true)
         // 이미 저장한 카드는 다른 저장을 이어받지 않는다.

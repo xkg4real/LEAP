@@ -149,23 +149,34 @@ struct CheckMark: View {
     @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 26
 
     var body: some View {
-        let scale = size / 26
         Group {
             if isOn {
-                Circle().fill(Palette.blue).overlay {
-                    Path { path in
-                        path.move(to: CGPoint(x: 7.6 * scale, y: 13.4 * scale))
-                        path.addLine(to: CGPoint(x: 11.4 * scale, y: 17.2 * scale))
-                        path.addLine(to: CGPoint(x: 18.6 * scale, y: 9.4 * scale))
-                    }
-                    .stroke(Palette.onBlue, style: StrokeStyle(lineWidth: 2.4 * scale, lineCap: .round, lineJoin: .round))
-                }
+                Circle().fill(Palette.blue).overlay { CheckLine(size: size, color: Palette.onBlue) }
             } else {
                 Circle().strokeBorder(Palette.outline, lineWidth: 1.5)
             }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// 체크의 선을 왼쪽 끝부터 `drawn`만큼 그린다.
+struct CheckLine: View {
+    let size: CGFloat
+    let color: Color
+    var drawn = 1.0
+
+    var body: some View {
+        let unit = size / 26
+        Path { path in
+            path.move(to: CGPoint(x: 7.6 * unit, y: 13.4 * unit))
+            path.addLine(to: CGPoint(x: 11.4 * unit, y: 17.2 * unit))
+            path.addLine(to: CGPoint(x: 18.6 * unit, y: 9.4 * unit))
+        }
+        .trim(from: 0, to: drawn)
+        .stroke(color, style: StrokeStyle(lineWidth: 2.4 * unit, lineCap: .round, lineJoin: .round))
+        .frame(width: size, height: size)
     }
 }
 

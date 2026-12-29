@@ -56,7 +56,7 @@ private struct GoalForm: View {
                 label: isNew ? "목표 저장" : "수정 저장", isReady: check.isReady, save: { await finish(model.save(draft)) },
                 saved: {
                     if forPlan, let id = change?.id { router.open(.goal(id)) }
-                    router.say(GoalText.saved(isNew: isNew), undo: change?.undo)
+                    router.say(GoalText.saved(isNew: isNew), isDone: true, undo: change?.undo)
                 }
             ),
             items: { kept?.items ?? model.questions($0, forPlan: forPlan) }, answer: answer

@@ -269,7 +269,7 @@ struct FollowUpForm: View {
     /// 새로 적었으면 보던 화면 위에 그 기록을 연다. 고쳤으면 보던 기록에 남는다.
     private func saved() {
         if original.id == nil, let id = model.newestRecord { router.open(.record(id)) }
-        router.say(FollowUpText.saved(isNew: original.id == nil))
+        router.say(FollowUpText.saved(isNew: original.id == nil), isDone: true)
     }
 }
 
@@ -384,7 +384,8 @@ struct ReviewView: View {
         Task {
             let change = await model.recordResult(id, result)
             problem = change.problem
-            if problem == nil { router.say(result.message, undo: change.undo) }
+            // 또 결제된 것은 잘된 일이 아니므로 기록했어도 체크를 붙이지 않는다.
+            if problem == nil { router.say(result.message, isDone: result == .noCharge || result == .resolved, undo: change.undo) }
         }
     }
 }
@@ -445,7 +446,7 @@ private struct ExclusionChoice: View {
     private func exclude(_ excludes: Bool, _ message: String) {
         Task {
             problem = await model.exclude(expense.id, excludes)
-            if problem == nil { router.say(message) }
+            if problem == nil { router.say(message, isDone: !excludes) }
         }
     }
 }

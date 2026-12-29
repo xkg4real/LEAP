@@ -187,7 +187,7 @@ struct BackupSheet: View {
         switch result {
         case .success:
             router.sheet = nil
-            router.say("백업 파일을 저장했어요")
+            router.say("백업 파일을 저장했어요", isDone: true)
         case .failure:
             work.fail("파일을 저장하지 못했어요. 다른 위치를 골라 주세요.")
         }

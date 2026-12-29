@@ -90,7 +90,7 @@ private struct MainTabs: View {
             default: NavigationStack { SheetContent(sheet: sheet) }
             }
         }
-        .sensoryFeedback(.success, trigger: router.snack?.id) { _, shown in shown != nil }
+        .sensoryFeedback(.success, trigger: router.snack?.id) { _, _ in router.snack?.isDone == true }
         .task(id: router.snack?.id) { await showSnack() }
         .task(id: step?.tab) { await arrive() }
         // 대화를 시작한 LEAP AI에는 카드를 띄우지 않는다. 본 것으로 세지 않으면 `다음`이 카드 없는 탭으로 되돌아가 끝낼 수 없다.

@@ -80,6 +80,8 @@ enum PlanTarget: Hashable, Sendable {
 struct Snack: Identifiable {
     let id = UUID()
     let text: String
+    /// 부탁한 것을 저장하거나 마쳤다. 지웠거나, 못 했거나, 알려만 줄 때는 잘됐다는 체크를 붙이지 않는다.
+    let isDone: Bool
     /// 되돌릴 수 있으면 그 일. 하지 못하면 까닭을 돌려준다.
     let undo: (@MainActor () async -> String?)?
 }
@@ -189,8 +191,8 @@ final class Router {
     }
 
     /// 화면을 옮긴 뒤에 부른다. 옮기면 앞의 말은 사라진다.
-    func say(_ text: String, undo: (@MainActor () async -> String?)? = nil) {
-        snack = Snack(text: text, undo: undo)
+    func say(_ text: String, isDone: Bool = false, undo: (@MainActor () async -> String?)? = nil) {
+        snack = Snack(text: text, isDone: isDone, undo: undo)
     }
 
     func dismiss(_ shown: Snack) {

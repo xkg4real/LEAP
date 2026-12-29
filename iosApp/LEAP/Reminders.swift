@@ -242,7 +242,7 @@ struct ReminderHost: ViewModifier {
                 // 입력 화면을 닫으며 띄운 말과 되돌리기는 화면을 옮겨도 남긴다.
                 let said = router.snack
                 router.follow(model.reminderTarget())
-                if let said, router.snack == nil { router.say(said.text, undo: said.undo) }
+                if let said, router.snack == nil { router.say(said.text, isDone: said.isDone, undo: said.undo) }
             }
         }
     }

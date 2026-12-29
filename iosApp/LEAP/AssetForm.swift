@@ -49,7 +49,7 @@ struct AssetForm: View {
             saving: Saving(
                 label: original.id == nil ? "자산 저장" : "오늘 금액으로 저장", isReady: check.isReady,
                 save: { await change(from: shown) { await model.save(draft) } },
-                saved: { say(check.message) }
+                saved: { say(check.message, isDone: true) }
             ),
             items: { kept?.items ?? items($0) }, answer: answer
         ) { item in
@@ -119,7 +119,7 @@ struct AssetForm: View {
     }
 
     /// 대화의 카드에서 열었으면 그 카드가 결과와 되돌리기를 보여 준다.
-    private func say(_ message: String) {
-        if chatTurn == nil { router.say(message, undo: done?.undo) }
+    private func say(_ message: String, isDone: Bool = false) {
+        if chatTurn == nil { router.say(message, isDone: isDone, undo: done?.undo) }
     }
 }

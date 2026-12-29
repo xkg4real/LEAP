@@ -208,7 +208,7 @@ private struct SpaceForm: View {
                 },
                 saved: {
                     if isNew { router.open(.customSpace(newID)) }
-                    router.say(SpaceText.saved(isNew: isNew))
+                    router.say(SpaceText.saved(isNew: isNew), isDone: true)
                 }
             ),
             items: { model.questions($0) }, answer: answer
@@ -293,7 +293,7 @@ private struct SavePlanForm: View {
                 },
                 saved: {
                     if !draft.isFixed { router.open(.customSpace(draft.space ?? newID)) }
-                    router.say(SpaceText.planSaved)
+                    router.say(SpaceText.planSaved, isDone: true)
                 }
             ),
             isQuiet: false, items: { model.questions($0) }, answer: answer

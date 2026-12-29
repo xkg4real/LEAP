@@ -157,7 +157,7 @@ struct BenefitDetail: View {
                 Note("가상 신청으로 진행해요. 외부로 보내는 정보는 없어요.").padding(.top, 8)
                 Button("모의 신청하기") {
                     model.apply(true)
-                    router.say("모의 신청을 마쳤어요")
+                    router.say("모의 신청을 마쳤어요", isDone: true)
                 }
                 .buttonStyle(.primary)
                 .disabled(model.readyDocuments < ExampleBenefit.documents.count)

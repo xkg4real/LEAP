@@ -116,7 +116,7 @@ private struct TaskCard: View {
                     Task {
                         let failure = await model.completeTask(task.id)
                         problem = failure
-                        if failure == nil { router.say("오늘 점검을 마쳤어요.\(next)") }
+                        if failure == nil { router.say("오늘 점검을 마쳤어요.\(next)", isDone: true) }
                     }
                 }
                 Button("나중에", role: .cancel) {}
@@ -185,7 +185,7 @@ private struct TaskForm: View {
             bar: "점검 설정", trail: $trail, draft: $draft, original: original, mark: KindMark.task.rawValue, title: check.header, subtitle: check.subtitle,
             saving: Saving(
                 label: original.id == nil ? "점검 저장" : "수정 저장", isReady: check.isReady, save: { await model.save(draft) },
-                saved: { router.say(check.message) }
+                saved: { router.say(check.message, isDone: true) }
             ),
             items: { kept?.items ?? items($0) }, answer: answer
         ) { item in

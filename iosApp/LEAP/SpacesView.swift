@@ -88,7 +88,7 @@ struct SpacesView: View {
         guard next != order else { return router.say("공간을 하나 이상 표시해 주세요.") }
         let before = layout
         layout = next.text
-        router.say("공간 배치를 바꿨어요") {
+        router.say("공간 배치를 바꿨어요", isDone: true) {
             layout = before
             return nil
         }

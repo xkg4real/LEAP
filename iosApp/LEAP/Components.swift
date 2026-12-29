@@ -27,43 +27,95 @@ struct Page<Content: View>: View {
     }
 }
 
-/// 방금 한 일을 알리는 말. 탭 막대와 아래에 붙인 단추 위에 잠깐 보인다.
+/// 방금 한 일을 알리는 말. 탭 막대와 아래에 붙인 단추 위에 잠깐 떠 있다.
 struct SnackBar: View {
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.isInSheet) private var isInSheet
+
+    var body: some View {
+        ZStack {
+            // 입력 화면이 떠 있으면 닫힌 뒤에 뒤의 화면이 보여 준다.
+            if let snack = router.snack, router.sheet == nil || isInSheet {
+                SnackPill(snack: snack)
+                    .id(snack.id)
+                    .transition(reduceMotion ? .opacity : .offset(y: 48).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(.spring(response: 0.22, dampingFraction: router.snack == nil ? 0.87 : 0.97), value: router.snack?.id)
+    }
+}
+
+/// 알약 하나. 짙은 바탕이라 유리 카드 위에서도 글자가 또렷하다. 아래로 밀면 치워진다.
+private struct SnackPill: View {
+    let snack: Snack
+
+    @Environment(Router.self) private var router
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var pulled: CGFloat = 0
 
     var body: some View {
         // 아주 큰 글자에서는 단추를 아래로 내려 글이 좁은 자리에서 꺾이지 않게 한다.
         let row = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
-        ZStack {
-            // 입력 화면이 떠 있으면 닫힌 뒤에 뒤의 화면이 보여 준다.
-            if let snack = router.snack, router.sheet == nil || isInSheet {
-                row {
-                    Text(snack.text)
-                        .textStyle(.label, Palette.paper)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let undo = snack.undo {
-                        Button("되돌리기") {
-                            router.dismiss(snack)
-                            Task { if let problem = await undo() { router.say(problem) } }
-                        }
-                        .buttonStyle(TextActionStyle(color: Palette.paper))
-                    }
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        row {
+            HStack(spacing: 10) {
+                if snack.isDone { DoneMark() }
+                Text(snack.text).textStyle(.label, Palette.paper, .regular)
+            }
+            .padding(.vertical, 14)
+            if let undo = snack.undo {
+                Button("되돌리기") {
+                    router.dismiss(snack)
+                    Task { if let problem = await undo() { router.say(problem) } }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, snack.undo == nil ? 12 : 4)
-                .background(Palette.ink, in: .rect(cornerRadius: 14))
+                .buttonStyle(TextActionStyle(color: Palette.paper))
                 .padding(.horizontal, 12)
-                .padding(.bottom, 8)
-                .frame(maxWidth: 600)
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .frame(maxWidth: .infinity)
-        .animation(.easeOut(duration: 0.18), value: router.snack?.id)
+        .padding(.leading, 20)
+        .padding(.trailing, snack.undo == nil ? 20 : 8)
+        .frame(minHeight: 52)
+        .background(Palette.ink, in: .rect(cornerRadius: 26))
+        .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
+        .offset(y: pulled)
+        .gesture(
+            DragGesture()
+                .onChanged { pulled = max($0.translation.height, 0) }
+                .onEnded {
+                    if $0.translation.height > 20 || $0.velocity.height > 600 { router.dismiss(snack) } else {
+                        withAnimation(.spring(response: 0.22, dampingFraction: 0.97)) { pulled = 0 }
+                    }
+                }
+        )
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: 600)
+    }
+}
+
+/// 잘 끝난 일에만 붙는다. 알약이 또렷해지면 초록 원이 튀어나오고, 조금 뒤에 체크가 그려진다.
+private struct DoneMark: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 22
+    @State private var isShown = false
+
+    /// 네 화면 모드의 알약 위에서 모두 3:1을 넘는 초록.
+    private static let green = Color(argb: 0xFF00_917A)
+
+    var body: some View {
+        Circle()
+            .fill(Self.green)
+            .overlay {
+                CheckLine(size: size, color: .white, drawn: isShown ? 1 : 0)
+                    .animation(reduceMotion ? nil : .timingCurve(0.2, 0.7, 0.2, 1, duration: 0.18).delay(0.18), value: isShown)
+            }
+            .frame(width: size, height: size)
+            .scaleEffect(isShown ? 1 : 0)
+            .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.5).delay(0.1), value: isShown)
+            .onAppear { isShown = true }
+            .accessibilityHidden(true)
     }
 }
 

@@ -75,7 +75,7 @@ struct ExpenseForm: View {
             saving: Saving(
                 label: original.id == nil ? "지출 저장" : "수정 저장", isReady: check.isReady,
                 save: { await change(from: shown) { await model.save(draft) } },
-                saved: { say(check.message) }
+                saved: { say(check.message, isDone: true) }
             ),
             canCancel: canCancel, items: { kept?.items ?? items($0) }, answer: answer
         ) { item in
@@ -224,7 +224,7 @@ struct ExpenseForm: View {
     }
 
     /// 대화의 카드에서 열었으면 그 카드가 결과와 되돌리기를 보여 준다.
-    private func say(_ message: String) {
-        if chatTurn == nil { router.say(message, undo: done?.undo) }
+    private func say(_ message: String, isDone: Bool = false) {
+        if chatTurn == nil { router.say(message, isDone: isDone, undo: done?.undo) }
     }
 }

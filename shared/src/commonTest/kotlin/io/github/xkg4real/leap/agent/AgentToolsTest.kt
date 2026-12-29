@@ -335,6 +335,8 @@ class AgentToolsTest {
         val vague = listOf("정신과", "치과").map { desk.run("spending", """{"month":null,"place":"$it"}""") }
         for (result in vague) assertEquals("모름", (parseJson(result.content) as JsonObject).string("total"))
         assertEquals(vague[0].content.replace("정신과", "치과"), vague[1].content)
+        // 이름을 맞혀 넣어도 그곳에 갔는지 알려 주지 않는다.
+        assertEquals("모름", (parseJson(desk.run("spending", """{"month":null,"place":"별빛정신과의원"}""").content) as JsonObject).string("total"))
         assertEquals(1L, desk.ask("spending", """{"month":null,"place":"넷플"}""").long("total_count"))
         assertEquals(2L, Desk(book(on = true)).ask("spending", """{"month":null,"place":"정신과"}""").long("total_count"))
         // 한 건뿐이면 합계가 그 결제의 금액이라 보내지 않지만 휴대폰에는 보여 준다.
@@ -450,7 +452,7 @@ class AgentToolsTest {
         val shared = everyCall.filterNot { "가게" in it.second }.joinToString("\n") { (name, arguments) -> open.run(name, arguments).content }
         for (shown in listOf("달빛식당", "별빛정신과의원", "13,370원", "3,141,590원", "USD 7.77")) assertContains(shared, shown)
         assertFalse("raw-" in shared)
-        assertEquals(mapOf("결제 내역" to 9, "결제 합계" to 2), open.run("spending", """{"month":null,"place":null}""").kinds)
+        assertEquals(mapOf("결제한 곳과 금액" to 9, "결제 합계" to 2), open.run("spending", """{"month":null,"place":null}""").kinds)
     }
 
     @Test

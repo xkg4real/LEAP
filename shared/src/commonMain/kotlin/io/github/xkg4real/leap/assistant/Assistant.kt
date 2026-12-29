@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
@@ -123,6 +124,8 @@ data class Reply(
     val choices: List<String> = emptyList(),
     /** 확인을 기다리는 기록. 비어 있지 않아도 사용자가 누르거나 "응"이라고 답하기 전에는 저장하지 않는다. */
     val cards: List<Card> = emptyList(),
+    /** 구독을 해지할지 묻는 카드. 단추로만 고르고 "응"이라는 말은 받지 않는다. */
+    val cancel: CancelOffer? = null,
 ) {
     val draft: String? get() = inquiry?.original
 }

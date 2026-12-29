@@ -79,7 +79,7 @@ private const val GOALS = "목표"
 private const val TASKS = "할 일"
 private const val RECORDS = "해지 기록"
 private const val SUMS = "결제 합계"
-private const val PAYMENTS = "결제 내역"
+private const val PAYMENTS = "결제한 곳과 금액"
 private const val IDEAS = "앱의 제안"
 
 private const val DATE = "2026-12-29처럼 적은 날짜"
@@ -408,14 +408,15 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val last = month == thisMonth.minusMonths(1)
         if (month != thisMonth && !last) wrong("month는 이번 달($thisMonth)과 지난달(${thisMonth.minusMonths(1)})만 돼요.")
         val asked = input.filled("place")
-        val place = asked?.let { curtain.place(it) ?: it }
+        val hidden = asked?.let(curtain::place)
+        val place = hidden ?: asked
         val report = SpendingReport(book.payments, ledger.expenses.map { it.charge(book.today) }, book.today)
         val whole = if (last) report.previous else report.current
         val head = JsonObject().put("month", month(month)).put("from", day(whole.from.toEpochDay())).put("until", day(whole.to.toEpochDay()))
         if (asked != null) head.put("place", asked)
         // 첫 결제를 저장하기 전은 쓰지 않은 때가 아니라 모르는 때다.
         if (report.since == null || report.since > whole.to) return answer(head.put("total", UNKNOWN).put("total_why", "이 기간에 저장한 결제 알림이 없어요. 결제 자동 감지를 켠 때부터 쌓여요"))
-        val match = (if (place == null) { _ -> true } else paidAt(place)) ?: return answer(head.put("total", UNKNOWN)
+        val match = (if (place == null) { _ -> true } else paidAt(place, known = hidden != null || book.share.shops)) ?: return answer(head.put("total", UNKNOWN)
             .put("total_why", "이 이름과 똑같은 결제처를 찾지 못했어요. 결제한 곳의 이름은 보내지 않아 비슷한 곳이 있는지 알려 주지 못해요. 쓰지 않았다고 답하지 말고 앱에서 확인하라고 안내하세요"))
         val period = whole.where(match)
         val same = report.same.where(match)
@@ -431,7 +432,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         if (report.partial) head.put("records_since", if (book.share.shops) day(report.since.toEpochDay()) else "지난달 도중").put("records_note", "그 전 결제는 빠졌을 수 있어요")
         if (place != null && period.count == 0) head.put("place_note", "이 기간에 그 이름으로 저장한 결제가 없어요")
         head.put("total_note", "알림으로 읽은 결제에서 취소를 뺀 값이에요. 실제 청구액은 명세서로 확인해요")
-        if (!book.share.shops) head.put("hidden_note", "결제한 곳의 이름과 한 건뿐인 금액은 보내지 않아요. 병원·약국과 한 건뿐인 업종은 그 밖에 합쳤어요. 실제 금액은 답 아래 확인한 기록에 있어요")
+        if (!book.share.shops) head.put("hidden_note", "결제한 곳의 이름과 한 건뿐인 금액은 보내지 않아요. 병원·약국, 기부·모임과 한 건뿐인 업종은 그 밖에 합쳤어요. 실제 금액은 답 아래 확인한 기록에 있어요")
         val old = same.takeUnless { last || !report.comparable }
         val lists = listOfNotNull(
             if (place == null) Rows("kinds", kinds(period, old)) else null, if (place == null) Rows("categories", categories(period, old)) else null,
@@ -446,16 +447,19 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         return answer(head, *lists.toTypedArray(), counts = mapOf(SUMS to if (last || before.count == 0) 1 else 2))
     }
 
-    /** 이름이 [name]인 결제처의 결제. 선택 항목을 끈 사람은 이름의 일부로 찾지 않고 null이다. "정신과"처럼 넓은 말로 어디에 갔는지 알아낼 수 있어서다. */
-    private fun paidAt(name: String): ((Payment) -> Boolean)? {
+    /**
+     * 이름이 [name]인 결제처의 결제. 선택 항목을 끈 사람은 등록한 항목과 스스로 말해 [known]이 된 곳만 찾고 나머지는 null이다.
+     * 비서가 이름을 어림해 넣어 어디에 갔는지 알아낼 수 있어서다.
+     */
+    private fun paidAt(name: String, known: Boolean): ((Payment) -> Boolean)? {
         val key = IntentModel.compactQuery(name)
         val own = ledger.expenses.firstOrNull { key == IntentModel.compactQuery(it.name) || key == IntentModel.compactQuery(it.title) }
         val service = if (own != null) own.service.takeIf { it != CUSTOM_SERVICE } else serviceNames.find { it.first == IntentModel.compactQuery(IntentModel.everyday(name)) }?.second
-        if (service != null) return { it.merchantId == service }
+        if (service != null && (known || ledger.expenses.any { it.service == service })) return { it.merchantId == service }
         if (own != null) return { sameShop(own.merchant.ifEmpty { own.name }, it.shop) }
         val exact = { payment: Payment -> payment.shop != null && (sameShop(name, payment.shop) || key == IntentModel.compactQuery(shopBrand(payment.shop))) }
         return when {
-            book.payments.any(exact) -> exact
+            known && book.payments.any(exact) -> exact
             book.share.shops -> { payment -> key.length >= 2 && key in IntentModel.compactQuery(payment.displayMerchant) }
             else -> null
         }
@@ -467,11 +471,11 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         if (part.count + (old?.count ?: 0) == 0) null else Row(null, compared(JsonObject().put("kind", kind.label), part, old))
     }
 
-    /** 업종별 합계. 선택 항목을 끈 사람에게는 건강을 짐작하게 하는 업종과 한 건뿐인 업종을 "그 밖"에 합친다. */
+    /** 업종별 합계. 선택 항목을 끈 사람에게는 건강이나 신념을 짐작하게 하는 업종과 한 건뿐인 업종을 "그 밖"에 합친다. */
     private fun categories(period: SpendPeriod, before: SpendPeriod?): List<Row> {
         fun real(payment: Payment) = categoryOf.getOrPut(payment.displayMerchant) { payeeCategory(payment.displayMerchant) }
         val merged = if (book.share.shops) emptySet() else listOfNotNull(period, before)
-            .flatMap { part -> part.payments().groupBy(::real).filterValues { it.size == 1 }.keys }.toSet() + PayeeCategory.HEALTH
+            .flatMap { part -> part.payments().groupBy(::real).filterValues { it.size == 1 }.keys }.toSet() + PayeeCategory.HEALTH + PayeeCategory.GIVING
         fun shown(payment: Payment) = real(payment).let { if (it in merged) PayeeCategory.OTHER else it }
         return (period.payments() + before?.payments().orEmpty()).map(::shown).distinct()
             .map { category -> Triple(category, period.where { shown(it) == category }, before?.where { shown(it) == category }) }
@@ -602,7 +606,9 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
 
     private fun calculation(input: JsonObject): ToolText {
         val expression = input.string("expression")
-        return calculate(expression, input.filled("assume"), facts).also { if (!it.failed) look("계산", listOf(expression.trim()), null) }
+        return calculate(expression, input.filled("assume"), facts).also {
+            if (!it.failed) look("계산", listOf("${expression.trim()} = ${(parseJson(it.content) as JsonObject).run { stringOrNull("percent") ?: stringOrNull("down") ?: string("exact") }}"), null)
+        }
     }
 
     private fun report(input: JsonObject): ToolText {

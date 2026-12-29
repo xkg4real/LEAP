@@ -185,14 +185,14 @@ class AiConsentScreenTest {
         rule.await("Claude Haiku 5.5 연결됨")
         rule.onNodeWithText("한 문장씩, 가려서 보내요").assertExists()
         rule.onNodeWithText("보내기를 누르지 않으면 나가지 않아요.", substring = true).assertExists()
-        assertNull(app.brain)
+        assertNull(app.secretary)
         assertFalse(File(app.noBackupFilesDir, "ai-consent.v1").exists())
         // 뒤로 가도 동의한 것이 아니다.
         rule.tap("비서 켜기")
         rule.await("기록을 보고 답하는 비서를 켤까요?")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.await("Claude Haiku 5.5 연결됨")
-        assertNull(app.brain)
+        assertNull(app.secretary)
     }
 
     @Test fun theConnectedScreenSaysWhatTheSecretarySendsAndNarrowsAtOnceButAsksBeforeWidening() {
@@ -200,7 +200,7 @@ class AiConsentScreenTest {
         rule.await("기록을 보고 답하는 비서를 켤까요?")
         agree("동의하고 비서 켜기")
         rule.await("비서가 켜져 있어요")
-        assertNotNull(app.brain)
+        assertNotNull(app.secretary)
         // 비서가 켜진 동안에는 보내기를 누른 문장만 나간다고 말하지 않는다.
         for (old in listOf("보내기를 누른 문장 하나만 나가요", "보내기를 누르지 않으면 나가지 않아요", "결제 알림과 저장한 기록은 보내지 않아요")) rule.onNodeWithText(old, substring = true).assertDoesNotExist()
         rule.onNodeWithText("결제한 곳의 이름은 보내지 않아요").assertExists()
@@ -240,7 +240,7 @@ class AiConsentScreenTest {
         rule.tap("비서 동의 거두기")
         rule.waitUntil(6_000) { connection.agreed == null }
         rule.await("한 문장씩, 가려서 보내요")
-        assertNull(app.brain)
+        assertNull(app.secretary)
         assertNotNull(app.router)
     }
 

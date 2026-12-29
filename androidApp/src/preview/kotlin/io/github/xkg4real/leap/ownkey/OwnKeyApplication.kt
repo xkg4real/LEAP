@@ -9,7 +9,8 @@ import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import io.github.xkg4real.leap.agent.AgentBrain
+import io.github.xkg4real.leap.agent.AgentRunner
+import io.github.xkg4real.leap.agent.Secretary
 import io.github.xkg4real.leap.outside.KeyLinks
 import io.github.xkg4real.leap.outside.LoggedRouter
 import io.github.xkg4real.leap.outside.OwnKeyAi
@@ -27,8 +28,7 @@ internal class OwnKeyApplication : Application(), OwnKeyAi {
         OwnKeyConnection({ spec.models }, { fake?.let { VendorClient(spec, https = it) } ?: real }, { fake?.let(::AgentPost) ?: AgentPost() },
             KeptKey(this), KeptConsent(this), SystemClock::elapsedRealtime) { LoggedRouter(it, sent) }
     }
-    /** 비서가 생각하는 곳. 연결과 동의가 모두 있는 동안에만 있고, 화면이 읽으면 바뀔 때 다시 그린다. */
-    val brain: AgentBrain? by derivedStateOf { connection.line?.let { AgentClient(it, sent) } }
+    override val secretary: Secretary? by derivedStateOf { connection.line?.let { AgentRunner(AgentClient(it, sent), it.provider, it.share, SystemClock::elapsedRealtime) } }
     val exam by lazy { Exam(connection, spec.questions, spec.sentences) }
     override val sent by lazy { SentLog(this) }
     override val router get() = connection.router

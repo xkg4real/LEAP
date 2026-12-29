@@ -26,7 +26,7 @@ internal fun instructions(book: AgentBook, daily: Boolean): String = listOfNotNu
     - 비밀번호, 인증번호, 계좌번호를 묻지 마. 전화번호와 웹 주소를 적지 마.
     """.trimIndent(),
     // 이 표시는 거름막이 붙인다. 이름을 달라고 되묻지 않게 한다.
-    "- [가게1]처럼 적힌 말은 이름을 가린 결제처야. 그대로 쓰면 앱이 이름으로 바꿔 보여 줘.".takeUnless { book.share.shops },
+    "- [가게1]처럼 적힌 말은 이름을 가린 결제처야. 그대로 쓰면 앱이 이름으로 바꿔 보여 줘. 한 건뿐이라 보내지 않은 금액은 답 아래 확인한 기록에서 보라고 해.".takeUnless { book.share.shops },
     if (daily) """
     지금 할 일
     사용자가 묻기 전에 오늘 할 일을 찾아. overview, calendar, suggestions, list_goals, list_tasks를 함께 부르고 필요한 것만 더 조회해.

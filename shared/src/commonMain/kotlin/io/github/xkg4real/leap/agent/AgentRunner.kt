@@ -29,6 +29,8 @@ class AgentRunner internal constructor(
     private val clock: () -> Long,
     private val tools: (AgentBook, Handles, Facts, Curtain, Boolean) -> Toolbox,
 ) : Secretary {
+    constructor(brain: AgentBrain, provider: String, share: Share, clock: () -> Long) : this(brain, provider, share, clock, ::AgentTools)
+
     override suspend fun ask(question: String, before: List<Said>, book: AgentBook, watch: AgentWatch): AgentOutcome =
         Errand(book, watch, daily = false).ask(question, before)
 

@@ -195,7 +195,7 @@ class InsightsTest {
         val single = increase.copy(payment = increase.payment.copy(id = "e", merchantId = "power"), count = 1)
         val demo = Assistant(emptyList(), today, charges, demo = true, signals = signals + single)
         val detection = demo.answer("정기결제 감지 내역 보여줘")
-        assertEquals("정기결제 후보 2건", detection.title)
+        assertEquals("정기결제로 보이는 결제 2건", detection.title)
         assertTrue(detection.detail.contains("통신비 · 32,000원 → 35,000원"))
         assertTrue(detection.detail.contains("YouTube Premium · 14,900원 · 알림 3회"))
         assertFalse(detection.detail.contains("전기요금"))

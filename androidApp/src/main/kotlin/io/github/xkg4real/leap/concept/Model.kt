@@ -468,7 +468,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     fun ignore() {
         val item = state.candidate ?: return
         lastCandidate = item
-        update(state.copy(candidate = null), "${item.name} 후보 제외")
+        update(state.copy(candidate = null), "${item.name} 추적 안 함")
     }
 
     fun undoCandidate() {
@@ -476,7 +476,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         val item = lastCandidate ?: return
         lastCandidate = null
         val tracked = state.expenses.filterNot { it.id == item.id }
-        update(state.copy(expenses = tracked, candidate = item), "${item.name} 후보로 복원")
+        update(state.copy(expenses = tracked, candidate = item), "${item.name} 다시 확인")
     }
 
     fun reviewResult(record: FollowUp, outcome: Outcome): FollowUp? {

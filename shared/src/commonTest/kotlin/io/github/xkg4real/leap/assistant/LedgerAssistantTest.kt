@@ -76,7 +76,7 @@ class LedgerAssistantTest {
         for (scenario in listOf(Scenario.FIRST, Scenario.NORMAL)) {
             val example = LedgerAssistant(Examples.ledger(scenario), LocalDate.ofEpochDay(Examples.today), demo = true)
             assertEquals("아직 결제 알림을 읽지 않아요", example.ask("가격 인상된 구독 있어?", null).reply.title)
-            assertTrue("후보" !in example.ask("이번 달 정기지출 얼마야?", null).reply.detail)
+            assertTrue("추적하지 않은" !in example.ask("이번 달 정기지출 얼마야?", null).reply.detail)
         }
     }
 

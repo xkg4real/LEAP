@@ -33,7 +33,7 @@ fun savingsAdvice(signals: List<Signal>, charges: List<SampleCharge>): String {
                     "${if (signal.earlierMillis == null) "등록한 금액" else "이전 알림"}보다 ${signal.payment.currency.format(signal.payment.amount - old)} 높아요." else "이전 청구액과 비교해 보세요."
                 "$name $amount 알림이 왔어요. $comparison 요금제와 할인 종료일을 확인해 보세요."
             }
-            SignalKind.RECURRING -> "$name $amount 정기결제 후보예요. 다음 결제 전에 이용 빈도와 요금제를 비교해 보세요."
+            SignalKind.RECURRING -> "$name $amount 정기결제로 보여요. 다음 결제 전에 이용 빈도와 요금제를 비교해 보세요."
         }
     }
     val largest = charges.filterNot { it.included }.bySize().firstOrNull() ?: return "정기지출을 등록하면 금액이 큰 항목부터 살펴볼 수 있어요."
@@ -46,7 +46,7 @@ private fun SignalKind.label() = when (this) {
     SignalKind.DUPLICATE -> "중복 결제 의심"
     SignalKind.SEPARATE -> "따로 결제 의심"
     SignalKind.INCREASE -> "가격 인상 의심"
-    SignalKind.RECURRING -> "정기결제 후보"
+    SignalKind.RECURRING -> "정기결제로 보이는 결제"
 }
 
 private fun Signal.evidence(): String {

@@ -47,8 +47,8 @@ internal fun detectionAccess(c: Concept, bank: Boolean = false): DetectionAccess
 
 @Composable
 internal fun detectionSummary(c: Concept, count: Int = c.vm.signals.size, linked: Boolean = false): String {
-    val candidates = if (linked) "다른 결제 후보 ${count}건" else "확인할 항목 ${count}건"
-    val previous = if (count == 0) "" else if (linked) " · 이전 후보 중 다른 ${count}건" else " · 이전 후보 ${count}건"
+    val candidates = if (linked) "확인할 다른 결제 ${count}건" else "확인할 항목 ${count}건"
+    val previous = if (count == 0) "" else if (linked) " · 이전에 찾은 다른 결제 ${count}건" else " · 이전에 찾은 결제 ${count}건"
     return when (detectionAccess(c)) {
         DetectionAccess.LOADING -> if (c.vm.detection.stopping) "중지 확인 중" else "감지 기록 확인 중"
         DetectionAccess.FAILED -> if (c.vm.detection.stopFailed) "감지 중지 확인 필요" else "감지 기록 확인 필요"
@@ -227,7 +227,7 @@ private fun DetectionHeader(c: Concept, access: DetectionAccess) {
                 }
             }
             else -> {
-                Title(if (c.vm.hiddenSignals.isEmpty()) "새로 확인할 항목이 없어요" else "숨긴 후보가 ${c.vm.hiddenSignals.size}건 있어요")
+                Title(if (c.vm.hiddenSignals.isEmpty()) "새로 확인할 항목이 없어요" else "숨긴 항목이 ${c.vm.hiddenSignals.size}건 있어요")
                 Gap(10)
                 Note("감지한 알림만 확인해요. 알림이 없어도 실제 결제가 있을 수 있어요.")
                 if (c.state.activeExpenses.isNotEmpty()) {
@@ -280,7 +280,7 @@ private fun SignalCard(c: Concept, signal: Signal) {
         SignalKind.DUPLICATE -> "중복 결제 의심"
         SignalKind.SEPARATE -> "따로 결제 의심"
         SignalKind.INCREASE -> "가격 인상 의심"
-        SignalKind.RECURRING -> "정기결제 후보"
+        SignalKind.RECURRING -> "정기결제로 보여요"
     }
     val tracked = c.state.expenses.find { it.id == signal.contractId }
     val others = c.state.expenses.any { it.service == payment.merchantId }
@@ -424,7 +424,7 @@ internal fun DetectionSettings(c: Concept) {
                 ToggleRow(label, null, source in data.sources) { c.selectPaymentApp(source, it) }
             }
             Rule()
-            ToggleRow("일반 결제처도 기록", "알림에 명시된 가맹점명이나 알려진 상점, 결제 경로를 기기에 저장해요. 매달 비슷한 날짜에 같은 금액이 세 번 결제되면 정기결제 후보로 보여 드려요.",
+            ToggleRow("일반 결제처도 기록", "알림에 명시된 가맹점명이나 알려진 상점, 결제 경로를 기기에 저장해요. 매달 비슷한 날짜에 같은 금액이 세 번 결제되면 정기결제인지 확인을 요청해요.",
                 data.includeShops) { c.recordShops(it) }
             Rule()
             LineItem("은행 입출금 알림", "별도 선택 · ${data.bankApps.size}개", icon = "bank") {

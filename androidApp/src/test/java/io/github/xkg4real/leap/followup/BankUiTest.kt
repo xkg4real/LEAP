@@ -217,7 +217,7 @@ class BankUiTest {
     @Test fun sampleCmaPairCanBeComparedWithLastMonthWithoutChangingTheLiveLedger() {
         openBank()
         tapInFeed(hasText("예시 입출금 보기") and hasClickAction())
-        tapInFeed(hasText("반복 후보 3건만 보기") and hasClickAction())
+        tapInFeed(hasText("반복되는 내역 3건만 보기") and hasClickAction())
         rule.onAllNodes(hasText("일정 등록") and hasClickAction()).onFirst().performClick()
         await(hasTestTag("bankAmount"))
         rule.onNodeWithTag("bankAmount").assertTextContains("300000")

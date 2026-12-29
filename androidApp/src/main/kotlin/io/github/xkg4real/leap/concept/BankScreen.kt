@@ -111,7 +111,7 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                             else -> "알림을 보고 추정했어요. 내 계좌끼리 옮긴 돈은 한쪽만 일정으로 등록하세요."
                         })
                         if (candidates.isNotEmpty()) {
-                            TextAction(if (filtered) "전체 알림 보기" else "반복 후보 ${candidates.size}건만 보기") {
+                            TextAction(if (filtered) "전체 알림 보기" else "반복되는 내역 ${candidates.size}건만 보기") {
                                 onlyRepeats = !filtered
                             }
                         }

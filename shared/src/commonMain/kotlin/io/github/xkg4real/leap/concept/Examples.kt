@@ -15,7 +15,7 @@ enum class Scenario(val label: String, val detail: String, val detected: Boolean
     FIRST("처음 사용", "빈 화면에서 직접 구독을 기록해 봐요."),
     NORMAL("일반 사용", "이번 달 지출과 다음 결제일을 살펴봐요."),
     CHARGED("재결제 발생", "해지 후 결제된 건의 문의 초안을 확인해요."),
-    DISCOVERY("자동 탐지 후보", "새로 찾은 구독을 추적할지 정해요.", detected = true),
+    DISCOVERY("새로 찾은 구독", "알림에서 찾은 구독을 추적할지 정해요.", detected = true),
     DETECTION("결제 감지 체험", "예시 알림으로 정기결제, 인상, 중복, 재청구와 AI 절약 제안을 살펴봐요.", detected = true),
     BANK("입출금 체험", "은행 알림에서 월급, 적금 납입과 CMA 이체 일정을 찾아 등록해 봐요.", detected = true),
     TRIP("가족 여행 자금 계획", "월급에서 남는 돈을 계산하고 여행 목표에 다음 점검을 예약해 봐요."),
@@ -31,7 +31,7 @@ object Examples {
         Expense("power", "전기요금", 30_000, 22, fixed = true, previous = 24_000, autoDebit = Bank.HANA),
         Expense("claude", "Claude", 9_000, 25),
     )
-    /** 자동 탐지 후보 예시에서 찾은 구독. */
+    /** 새로 찾은 구독 예시에서 찾은 구독. */
     val candidate = Expense("spotify", "Spotify Premium", 10_900, 15)
     private val chat = FollowUp("review-chatgpt", "chatgpt", BillingChannel.GOOGLE_PLAY, today - 5, today, true)
     private val netflix = FollowUp("review-netflix", "netflix", BillingChannel.WEB, today - 7, today - 1, true)

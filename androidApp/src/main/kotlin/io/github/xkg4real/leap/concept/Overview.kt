@@ -419,7 +419,7 @@ internal fun Monthly(c: Concept) {
         Gap(18)
         CategoryShare(state)
         Gap(10)
-        Note(if (state.demo) "추적 중인 구독과 고정비만 합산했어요. 확인 전인 후보와 수기 해지 기록은 빠져 있어요."
+        Note(if (state.demo) "추적 중인 구독과 고정비만 합산했어요. 아직 확인하지 않은 항목과 수기 해지 기록은 빠져 있어요."
             else "구독료와 고정비를 합산했어요. 항목을 누르면 금액이나 결제일을 수정할 수 있어요." +
                 if (state.foreign.isEmpty()) "" else " 외화는 이 비율에서 빠져 있어요.")
         AverageNote(state.activeExpenses)
@@ -512,7 +512,7 @@ internal fun Candidate(c: Concept) {
             TextAction("아니에요") {
                 c.vm.ignore()
                 c.back()
-                c.feedback("후보에서 제외했어요", c.vm::undoCandidate)
+                c.feedback("확인할 항목에서 뺐어요", c.vm::undoCandidate)
             }
         }
     }

@@ -289,7 +289,7 @@ class Assistant(
                 else -> "정기지출, 월급과 적금, 자산, 목표를 물어보세요. ‘넷플릭스 17,000원 매달 5일’처럼 말하면 확인한 뒤 기록해요. 해지 방법과 먼저 챙길 일도 알려드려요."
             })
             QuestionIntent.INSIGHTS -> access.takeIf { it == DetectionAccess.NONE }?.settingsPrompt() ?: Reply("감지 내역은 내 기록에서 확인할 수 있어요",
-                "저장한 결제 알림으로 가격 인상이나 정기결제 후보를 찾아요. 실제 내역은 명세서에서 확인해 주세요.")
+                "저장한 결제 알림으로 가격이 오른 결제나 매달 반복되는 결제를 찾아요. 실제 내역은 명세서에서 확인해 주세요.")
             QuestionIntent.UNKNOWN -> Reply("그 질문은 답하기 어려워요",
                 "구독과 고정비, 월급과 저축, 자산, 목표에 대해 답해요. 실제 계좌 잔액과 거래는 은행에서 확인해 주세요.", understood = false)
             QuestionIntent.CANCEL -> if (service == null) {
@@ -419,7 +419,7 @@ class Assistant(
     private fun spending(intent: QuestionIntent, items: List<SampleCharge>, absent: List<SampleCharge>, text: String): Reply {
         if (!demo) return schedule(intent, items, absent, text)
         if (items.isEmpty()) return Reply("추적 중인 지출이 없어요",
-            (if (access == DetectionAccess.NONE) "" else "아직 추적하지 않은 후보와 ") + "금액이 없는 해지 기록은 합계에서 제외해요.",
+            (if (access == DetectionAccess.NONE) "" else "아직 추적하지 않은 항목과 ") + "금액이 없는 해지 기록은 합계에서 제외해요.",
             AssistantLink.Subscriptions)
         val month = "${now.monthValue}월"
         val paid = items.filter { it.day <= now.dayOfMonth }

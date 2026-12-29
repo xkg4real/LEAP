@@ -118,7 +118,7 @@ class DetectionUiTest {
         await(hasText("최근 결제 알림"))
         findInFeed("새봄카페 강남점")
         rule.onNodeWithText("결제 경로 · 네이버페이   /   알림 · KB Pay").assertExists()
-        rule.onNodeWithText("정기결제 후보").assertDoesNotExist()
+        rule.onNodeWithText("정기결제로 보여요").assertDoesNotExist()
     }
 
     private fun shops(vararg texts: String) {
@@ -216,7 +216,7 @@ class DetectionUiTest {
         val latest = ZonedDateTime.now().minusMinutes(1)
         assertTrue(PaymentIntake.accept(context, receipt(latest.minusDays(30), "13,500")))
         assertTrue(PaymentIntake.accept(context, receipt(latest, "13,900")))
-        await(hasText("정기결제 후보"))
+        await(hasText("정기결제로 보여요"))
         rule.onNodeWithText("직전 13,500원보다 400원 많아요.", substring = true).assertExists()
         rule.onNodeWithText("가격 인상 의심").assertDoesNotExist()
     }
@@ -270,7 +270,7 @@ class DetectionUiTest {
         tap("결제 자동 감지")
         tap("예시 알림으로 체험하기")
         await(hasText("확인할 결제가 4건 있어요"))
-        for (label in listOf("해지 후 재청구 의심", "중복 결제 의심", "가격 인상 의심", "정기결제 후보")) {
+        for (label in listOf("해지 후 재청구 의심", "중복 결제 의심", "가격 인상 의심", "정기결제로 보여요")) {
             findInFeed(label)
             rule.onNodeWithText(label).assertIsDisplayed()
         }
@@ -314,7 +314,7 @@ class DetectionUiTest {
         tap("예시 알림으로 체험하기")
         await(hasText("확인할 결제가 4건 있어요"))
         rule.onNodeWithContentDescription("뒤로").performClick()
-        await(hasText("예시 알림 · 다른 결제 후보 3건"))
+        await(hasText("예시 알림 · 확인할 다른 결제 3건"))
         rule.onNodeWithContentDescription("알림").assert(SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "새 알림 있음"))
         tap("대조하기")
@@ -414,7 +414,7 @@ class DetectionUiTest {
         val saved = FollowUpStore.read(context).expenses.single()
         assertEquals("chatgpt" to Currency.USD, saved.id to saved.currency)
         assertEquals(2_000L, saved.amount)
-        rule.onNodeWithText("정기결제 후보").assertDoesNotExist()
+        rule.onNodeWithText("정기결제로 보여요").assertDoesNotExist()
     }
 
     @Test fun anUnlistedShopChargedEveryMonthCanBeRegisteredUnderAnotherName() {
@@ -426,9 +426,9 @@ class DetectionUiTest {
         fun gym(at: ZonedDateTime) = receipt(at, "0").copy(text = "승인 55,000원\n가맹점: 한빛피트니스")
         for (back in listOf(2L, 1L)) assertTrue(PaymentIntake.accept(context, gym(latest.minusMonths(back))))
         rule.waitForIdle()
-        rule.onNodeWithText("정기결제 후보").assertDoesNotExist()
+        rule.onNodeWithText("정기결제로 보여요").assertDoesNotExist()
         assertTrue(PaymentIntake.accept(context, gym(latest)))
-        await(hasText("정기결제 후보"))
+        await(hasText("정기결제로 보여요"))
         rule.onNodeWithText("우연히 반복된 구매일 수도 있으니", substring = true).assertExists()
         tap("정기지출 등록")
         rule.onNodeWithTag("expenseName").assertTextContains("한빛피트니스")
@@ -438,7 +438,7 @@ class DetectionUiTest {
         await(hasText("감지 설정") and hasClickAction())
         val saved = FollowUpStore.read(context).expenses.single()
         assertEquals("헬스장" to "한빛피트니스", saved.title to saved.merchant)
-        rule.waitUntil(6_000) { rule.onAllNodesWithText("정기결제 후보").fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(6_000) { rule.onAllNodesWithText("정기결제로 보여요").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test fun comparisonScreenShowsBothMonthsAndWhatIsMissing() {

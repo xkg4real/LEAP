@@ -123,6 +123,7 @@ internal fun Speech(place: Place, title: String?, detail: String, modifier: Modi
         scaleY = scaleX
     }.onSizeChanged { place.size = it }.semantics(mergeDescendants = true) {
         if (waiting) contentDescription = "답을 준비하고 있어요"
+        if (waiting && note != null) stateDescription = note
         if (waiting || live) liveRegion = LiveRegionMode.Polite
     }.drawWithContent {
         val grown = ready.part(0, ANSWER)

@@ -4,14 +4,20 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.PersistableBundle
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.agent.Checked
 import io.github.xkg4real.leap.assistant.*
 import io.github.xkg4real.leap.followup.InquiryDraft
 
@@ -131,6 +137,30 @@ internal fun Draft(inquiry: InquiryDraft) {
                 context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
                 Toast.makeText(context, "초안을 복사했어요", Toast.LENGTH_SHORT).show()
             }) { Text("초안 복사") }
+        }
+    }
+}
+
+/** 비서가 답을 쓰며 확인한 기록. 앱의 값이라 답이 맞는지 견줘 볼 수 있다. 접혀 있다가 누르면 펴진다. */
+@Composable
+internal fun CheckedRecords(checked: List<Checked>, open: Boolean, toggle: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.widthIn(max = bubbleWidth).then(if (open) Modifier.fillMaxWidth() else Modifier).clip(cardShape).background(colors.surface)
+        .border(1.dp, colors.outlineVariant, cardShape)) {
+        Row(Modifier.clickable(null, PressRipple(), role = Role.Button, onClick = toggle)
+            .semantics { stateDescription = if (open) "펼쳐짐" else "접힘" }.then(if (open) Modifier.fillMaxWidth() else Modifier)
+            .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("확인한 기록 ${checked.size}가지", Modifier.weight(1f, fill = open), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = colors.primary)
+            Fold(open)
+        }
+        if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            checked.forEach { (title, lines) ->
+                Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                    lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
+                }
+            }
         }
     }
 }

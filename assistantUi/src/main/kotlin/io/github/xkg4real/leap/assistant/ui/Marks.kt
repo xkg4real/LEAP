@@ -93,6 +93,20 @@ internal fun Arrow(color: Color = MaterialTheme.colorScheme.primary, size: Dp = 
     }
 }
 
+/** 접힌 것은 아래를, 펼친 것은 위를 가리킨다. */
+@Composable
+internal fun Fold(open: Boolean) {
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(18.dp)) {
+        val d = size.width * .21f * if (open) -1 else 1
+        drawPath(Path().apply {
+            moveTo(center.x - size.width * .21f, center.y - d / 2)
+            lineTo(center.x, center.y + d / 2)
+            lineTo(center.x + size.width * .21f, center.y - d / 2)
+        }, color, style = Stroke(size.width / 9, cap = StrokeCap.Round))
+    }
+}
+
 /** 앱의 다른 화면에서 쓰는 뒤로 가기(ic_back)와 같은 화살표. */
 @Composable
 internal fun BackArrow() {

@@ -1,0 +1,224 @@
+package io.github.xkg4real.leap.agent
+
+import io.github.xkg4real.leap.assistant.Card
+import io.github.xkg4real.leap.assistant.Reply
+import io.github.xkg4real.leap.automation.shopNames
+import io.github.xkg4real.leap.followup.names
+import kotlin.coroutines.cancellation.CancellationException
+
+private const val MAX_CALLS = 10
+private const val MAX_RUNS = 30
+private const val MAX_FIXES = 2
+private const val WHOLE_MILLIS = 120_000L
+private const val CALL_MILLIS = 60_000L
+private const val HURRY_MILLIS = 75_000L
+private const val MAX_BEFORE = 6
+private const val MAX_ANSWER = 4_000
+private const val MAX_ITEMS = 3
+
+private const val HURRY = "이제 도구를 더 부르지 말고 지금까지 조회한 값으로 답해 주세요."
+private const val HURRY_DAILY = "이제 더 조회하지 말고 지금까지 조회한 값으로 report_today를 불러 주세요."
+private const val LATE = "답을 만드는 데 시간이 너무 오래 걸렸어요"
+private const val REVIEW = "오늘 할 일을 살펴봐 주세요."
+
+/** 묻고, 도구를 돌리고, 답을 검사하고, 틀리면 다시 쓰게 하는 반복. [clock]은 거꾸로 가지 않는 밀리초다. */
+class AgentRunner internal constructor(
+    private val brain: AgentBrain,
+    override val provider: String,
+    override val share: Share,
+    private val clock: () -> Long,
+    private val tools: (AgentBook, Handles, Facts, Curtain, Boolean) -> Toolbox,
+) : Secretary {
+    override suspend fun ask(question: String, before: List<Said>, book: AgentBook, watch: AgentWatch): AgentOutcome =
+        Errand(book, watch, daily = false).ask(question, before)
+
+    override suspend fun review(book: AgentBook, watch: AgentWatch): AgentOutcome = Errand(book, watch, daily = true).review()
+
+    /** 질문 하나. 한도와 조회한 값은 질문마다 새로 센다. */
+    private inner class Errand(book: AgentBook, private val watch: AgentWatch, private val daily: Boolean) {
+        // 기록에 적힌 범위가 동의한 범위보다 넓어도 동의한 만큼만 보낸다.
+        private val book = if (book.share == share) book else
+            AgentBook(book.ledger, book.today, book.payments, book.signals, book.rows, book.demo, Share(book.share.shops && share.shops))
+        private val curtain = Curtain(this.book)
+        private val known = Known(this.book.today)
+        private val box = tools(this.book, Handles(this.book.ledger), known, curtain, daily)
+        private val names by lazy { this.book.ledger.names() + this.book.payments.shopNames() }
+        private val started = clock()
+        private val unsure = if (daily) "오늘 할 일을 정리하지 못했어요" else "확인하지 못한 값이 있어 답을 보여 주지 않았어요"
+        private var calls = 0
+        private var runs = 0
+        private var fixes = 0
+        private var offeredBefore = false
+        /** 마지막으로 부른 `report_today`가 검사를 지났는지. */
+        private var reported = false
+        private val seen = mutableMapOf<Pair<String, String>, ToolResult>()
+
+        suspend fun ask(question: String, before: List<Said>): AgentOutcome {
+            val asked = curtain.question(question) ?: return AgentOutcome.Failed("계좌번호나 카드번호처럼 보이는 숫자가 있어 보내지 않았어요")
+            val said = before.takeLast(MAX_BEFORE).mapNotNull(::past)
+            known.said(question)
+            return talk(asked, said)
+        }
+
+        suspend fun review(): AgentOutcome = talk(REVIEW, emptyList())
+
+        /** 앞말도 거름막을 지난다. 앞의 답과 카드는 이미 검사를 지났으므로 거기에 든 값을 다시 쓸 수 있다. */
+        private fun past(said: Said): Said? {
+            val text = (if (said.mine) curtain.question(said.text) else said.text) ?: return null
+            if (said.mine) known.said(said.text) else known.shown(said.text)
+            said.cards.forEach(::learn)
+            offeredBefore = offeredBefore || said.cards.isNotEmpty()
+            return Said(said.mine, curtain.text(text), said.cards.map { card -> Card(card.entry, curtain.text(card.title), card.rows.map { (label, value) -> label to curtain.text(value) }) }, said.state)
+        }
+
+        private fun learn(card: Card) = card.rows.forEach { (_, value) -> known.shown(value) }
+
+        private suspend fun talk(first: String, before: List<Said>): AgentOutcome {
+            val chat = brain.open(instructions(book, daily), box.specs, before, daily)
+            var step = send { chat.say(first, it) }
+            // 세는 말만 틀린 답. 고쳐 쓰다 실패하면 이 답을 보인다.
+            var spare: AgentOutcome? = null
+            while (true) step = when (val now = step) {
+                is AgentStep.Stopped -> return spare ?: AgentOutcome.Failed(now.reason)
+                is AgentStep.Calls -> {
+                    val results = now.calls.map(::run)
+                    if (reported) return reviewed()
+                    if (fixes > MAX_FIXES) return AgentOutcome.Failed(unsure)
+                    val hurry = (if (daily) HURRY_DAILY else HURRY).takeIf { calls >= MAX_CALLS - 2 || runs >= MAX_RUNS || clock() - started >= HURRY_MILLIS }
+                    send { chat.answer(results, hurry, it) }
+                }
+                is AgentStep.Says -> {
+                    val text = now.text.plain()
+                    val flaws = if (daily) listOf(Flaw("답을 쓰지 말고 report_today를 불러 주세요", true)) else flaws(curtain.reveal(text))
+                    val fatal = flaws.any { it.fatal }
+                    if (!fatal) spare = answered(text)
+                    if (spare != null && (flaws.isEmpty() || fixes > 0 && !fatal)) return spare
+                    if (fixes == MAX_FIXES) return spare ?: AgentOutcome.Failed(unsure)
+                    fixes++
+                    watch.doing("답을 다시 확인하고 있어요")
+                    send { chat.say(curtain.text(redo(flaws)), it) }
+                }
+            }
+        }
+
+        /** 한도를 넘기지 않고 모델을 한 번 부른다. */
+        private suspend fun send(call: suspend (Long) -> AgentStep): AgentStep {
+            val left = WHOLE_MILLIS - (clock() - started)
+            if (left <= 0) return AgentStep.Stopped(LATE)
+            if (calls == MAX_CALLS) return AgentStep.Stopped("여러 번 확인했지만 답을 정리하지 못했어요")
+            calls++
+            return try {
+                call(minOf(CALL_MILLIS, left))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                AgentStep.Stopped("연결한 AI에서 답을 받지 못했어요")
+            }
+        }
+
+        private fun run(call: ToolCall): ToolResult {
+            if (runs == MAX_RUNS) return ToolResult(call.id, call.name, "도구를 더 쓸 수 없어요. 지금까지 조회한 값으로 답해 주세요", failed = true)
+            runs++
+            val key = call.name to call.arguments
+            // 다시 준 기록은 보낸 내역에 두 번 세지 않는다.
+            seen[key]?.let { return ToolResult(call.id, call.name, it.content) }
+            // 앞의 것을 바꾸는 도구는 마지막에 부른 결과만 지금과 같다.
+            if (call.name == PROPOSE || call.name == REPORT) seen.keys.removeAll { it.first == call.name }
+            val result = try {
+                if (box.specs.any { it.name == call.name }) watch.doing(box.doing(call.name))
+                box.run(call)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return ToolResult(call.id, call.name, "기록을 읽지 못했어요. 다른 도구로 확인하거나 모른다고 답해 주세요", failed = true)
+            }
+            if (call.name == REPORT && !result.failed) {
+                val flaws = box.today.orEmpty().flatMap { flaws(it.shown()) }.distinctBy { it.text }
+                reported = flaws.none { it.fatal } && (flaws.isEmpty() || fixes > 0)
+                if (!reported) {
+                    fixes++
+                    return ToolResult(call.id, call.name, curtain.text(redo(flaws)), failed = true, kinds = result.kinds)
+                }
+            }
+            return ToolResult(call.id, call.name, curtain.text(result.content), result.failed, result.kinds).also { if (!it.failed) seen[key] = it }
+        }
+
+        /** 화면에 보일 글의 틀린 곳. */
+        private fun flaws(text: String): List<Flaw> {
+            if (text.isBlank()) return listOf(Flaw("답이 비어 있어요", true))
+            if (text.length > MAX_ANSWER) return listOf(Flaw("답이 너무 길어요. 다섯 줄 안으로 줄여 주세요", true))
+            // 카드에 적힌 값은 앱이 쓴 것이라 답에서 말해도 된다.
+            box.cards.forEach(::learn)
+            return known.check(text, names) + listOfNotNull(when {
+                box.cards.isNotEmpty() -> if (claimsSaved(text)) Flaw("아직 저장하지 않았어요. 카드에서 확인하면 저장된다고 써 주세요", false) else null
+                // 카드 없이 저장했다고 하면 거짓이다. 앞에서 보여 준 카드를 말하는 것일 수도 있으면 버리지는 않는다.
+                claimsSaved(text) || claimsOffer(text) -> Flaw("propose_changes를 부르지 않아 저장하거나 제안한 것이 없어요. 바꿀 일이면 propose_changes를 부르고, 전에 적힌 기록이면 ‘적혀 있어요’라고 써 주세요", !offeredBefore)
+                else -> null
+            })
+        }
+
+        private fun redo(flaws: List<Flaw>) = "방금 쓴 것은 사용자에게 보이지 않았어요. 아래를 고쳐 처음부터 다시 써 주세요. 고쳤다는 말은 적지 마세요.\n" +
+            flaws.take(10).joinToString("\n") { "- ${it.text}" }
+
+        private fun answered(text: String): AgentOutcome {
+            val (title, detail) = curtain.reveal(text).titled()
+            // 비서의 답은 결제 알림이 새로 와도 가리지 않는다.
+            return AgentOutcome.Answered(Reply(title, detail, box.link, usesDetection = false, cards = box.cards), checked())
+        }
+
+        private fun reviewed(): AgentOutcome {
+            val items = box.today.orEmpty().take(MAX_ITEMS)
+            return AgentOutcome.Reviewed(items.map { it.copy(title = curtain.reveal(it.title.plain()), reason = curtain.reveal(it.reason.plain())) }, box.cards, checked())
+        }
+
+        private fun TodayItem.shown() = curtain.reveal("${title.plain()}\n${reason.plain()}")
+
+        private fun checked() = box.checked + listOfNotNull(known.assumed.takeIf { it.isNotEmpty() }?.let { Checked("비서가 정한 가정", it) })
+    }
+}
+
+private const val PROPOSE = "propose_changes"
+private const val REPORT = "report_today"
+
+private val writes = listOf("기록", "저장", "추가", "등록", "변경", "수정", "삭제")
+private val finished = listOf("했어요", "했습니다", "해뒀", "해두었", "해놨", "해놓았", "해드렸", "을마쳤", "를마쳤", "완료했", "을완료했", "를완료했")
+private val changed = listOf("바꿨어요", "바꿨습니다", "바꿔뒀", "바꿔드렸", "지웠어요", "지웠습니다", "지워드렸", "적어뒀", "적어두었", "적어드렸", "넣어뒀", "넣어드렸", "고쳤어요", "고쳐드렸")
+private val offered = listOf("제안했", "제안해드렸", "아래카드", "카드를만들었", "카드로만들었", "카드로정리했")
+
+private fun String.tight() = filterNot { it.isWhitespace() }
+/** "지출이 적었어요"와 "이체까지 반영했어요"는 기록을 바꿨다는 말이 아니라 넣지 않는다. */
+private fun claimsSaved(text: String) = text.tight().let { said -> changed.any { it in said } || writes.any { write -> finished.any { write + it in said } } }
+private fun claimsOffer(text: String) = text.tight().let { said -> offered.any { it in said } }
+
+/** 별표, 표, 제목 기호와 보이지 않는 글자를 걷어 낸다. 검사도 이 글을 보므로 "**17,000**원"을 바르게 읽는다. */
+internal fun String.plain(): String = filterNot { it.category == CharCategory.FORMAT }.lines().mapNotNull { raw ->
+    var line = raw.trim()
+    if (line.isNotEmpty() && line.all { it in "|-:=_* " }) return@mapNotNull null
+    if (line.count { it == '|' } > 1) line = line.split('|').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
+    line = line.trimStart('#', '>').trimStart()
+    if (line.startsWith("- ") || line.startsWith("* ") || line.startsWith("•")) line = line.drop(1).trimStart()
+    line.unstarred().replace("__", "").replace("`", "").trim().ifEmpty { null }
+}.joinToString("\n")
+
+/** "3 * 4"처럼 수 사이에 있는 별표는 곱하기다. */
+private fun String.unstarred(): String {
+    val text = this
+    var left = ' '
+    return buildString {
+        for ((at, char) in text.withIndex()) {
+            if (char != '*') append(char)
+            else if (left in '0'..'9' || left in "원%)") {
+                var next = at + 1
+                while (text.getOrNull(next) == ' ') next++
+                if (text.getOrNull(next)?.let { it in '0'..'9' } == true) append('×')
+            }
+            if (char != ' ') left = char
+        }
+    }
+}
+
+/** 첫 문장은 제목으로, 나머지는 본문으로 나눈다. */
+private fun String.titled(): Pair<String, String> {
+    val first = sentences().first()
+    return first.trimEnd('.', ':', ' ') to substringAfter(first).trim()
+}

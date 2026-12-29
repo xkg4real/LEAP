@@ -19,7 +19,6 @@ struct SpacesView: View {
         let order = SpaceOrder(layout)
         Page {
             TitleRow(title: "나의 공간", action: router.isEditingSpaces ? "완료" : "편집") { router.isEditingSpaces.toggle() }
-                .padding(.horizontal, 12)
             if router.isEditingSpaces {
                 editor(order)
             } else {
@@ -107,6 +106,7 @@ struct TitleRow: View {
                 .buttonStyle(.textAction)
                 .fixedSize()
         }
+        .titleLine()
     }
 }
 

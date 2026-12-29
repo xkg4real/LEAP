@@ -14,7 +14,6 @@ struct CustomSpaceDetail: View {
             let goals = model.book.goals.goals.filter { space.goals.contains($0.id) }
             Page {
                 TitleRow(title: space.title, action: "공간 편집") { router.sheet = .customSpace(id) }
-                    .padding(.horizontal, 12)
                 if goals.isEmpty && space.plans.isEmpty && space.saved.isEmpty { start }
                 ForEach(goals) { panel($0) }
                 if !space.checks.isEmpty || space.lastCheck != nil { checks(space) }

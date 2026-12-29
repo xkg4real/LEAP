@@ -8,9 +8,7 @@ struct MoreView: View {
 
     var body: some View {
         Page {
-            PageTitle("내 정보와 설정")
-                .padding(.horizontal, 14)
-                .padding(.vertical, 4)
+            PageTitle("내 정보와 설정").titleLine()
             Panel(top: 8, bottom: 8) {
                 if model.isExample {
                     Button {

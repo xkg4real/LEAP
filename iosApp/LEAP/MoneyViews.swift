@@ -39,7 +39,7 @@ struct SubscriptionsView: View {
         let filter = picked ?? SubscriptionFilter(book, showsRecords: showsRecords)
         let find = Button("해지 방법 찾기") { router.sheet = .cancel(nil) }
         Page {
-            PageTitle("내 구독").padding(.horizontal, 14).padding(.vertical, 4)
+            PageTitle("내 구독").titleLine()
             FilterBar(selection: filter) { picked = $0 }
             switch filter {
             case .using: using(book)
@@ -240,8 +240,7 @@ struct BankView: View {
                     .layoutPriority(1)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
+            .titleLine()
             if book.plans.isEmpty {
                 start(day: book.month.day)
             } else {
@@ -266,7 +265,7 @@ struct BankView: View {
     }
 
     private func start(day: Int) -> some View {
-        Panel(bottom: 18) {
+        Panel(bottom: 20) {
             HStack(spacing: 12) {
                 PageTitle("월급부터 적금까지\n한눈에 관리해요")
                 if typeSize < .xxLarge { CalendarMark(day: day) }
@@ -375,9 +374,10 @@ struct AssetSpace: View {
 
     private func list(held: [AssetRow], closed: [AssetRow]) -> some View {
         Panel(bottom: 8) {
-            SplitRow { SectionTitle("적어 둔 자산") } trailing: {
+            SectionBar { SectionTitle("적어 둔 자산") } action: {
                 Button("추가") { router.sheet = .asset(nil) }.buttonStyle(.textAction).accessibilityLabel("자산 추가")
             }
+            .padding(.bottom, 6)
             ForEach(held) { row($0) }
             if !closed.isEmpty {
                 Note("정리한 항목").padding(.top, 10)

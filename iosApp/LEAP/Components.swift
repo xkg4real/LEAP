@@ -232,7 +232,10 @@ extension View {
     /// 화면 위쪽 가운데의 이름. 시스템 글꼴 대신 앱의 글꼴로 적는다. 예시를 보는 동안에는 오른쪽에 "예시"를 붙인다.
     func barTitle(_ title: String) -> some View { modifier(BarTitle(title: title, actions: nil)) }
 
-    /// 공간 탭의 하위 화면. 이름과 함께 종을, `asks`면 LEAP AI로 가는 단추도 둔다.
+    /// 카드가 놓이는 화면의 제목 줄. 카드가 없는 화면의 제목과 왼쪽 끝이 같다.
+    func titleLine() -> some View { frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, 12).padding(.top, 2) }
+
+    /// 공간과 목표의 하위 화면. 이름과 함께 종을, `asks`면 LEAP AI로 가는 단추도 둔다.
     func spaceBar(_ title: String, asks: Bool = false) -> some View { modifier(BarTitle(title: title, actions: BarActions(asks: asks))) }
 
     /// 탭의 첫 화면에는 화면 이름 대신 앱의 이름을 둔다. 오른쪽에는 종을, `asks`면 LEAP AI로 가는 단추도 둔다.
@@ -643,13 +646,15 @@ extension View {
     func scrollsIntoView(_ isFocused: Bool) -> some View { modifier(FocusScroll(isFocused: isFocused)) }
 
     /// 화면 아래에 붙여 두는 주된 행동.
-    func bottomAction(@ViewBuilder _ action: () -> some View) -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) { BottomBar(action: action) }
+    func bottomAction(on color: Color = Palette.base, @ViewBuilder _ action: () -> some View) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) { BottomBar(color: color, action: action) }
     }
 }
 
 /// 아래에 붙인 단추의 자리. 단추가 없을 때도 있는 화면은 `bottomAction` 대신 이것을 조건 안에 두어 자리까지 비운다.
 struct BottomBar<Action: View>: View {
+    /// 화면의 바탕과 같은 색.
+    var color = Palette.base
     @ViewBuilder let action: Action
 
     var body: some View {
@@ -659,7 +664,7 @@ struct BottomBar<Action: View>: View {
             .padding(.vertical, 8)
             .frame(maxWidth: 600)
             .frame(maxWidth: .infinity)
-            .background { BottomFade() }
+            .background { BottomFade(color: color) }
     }
 }
 
@@ -753,7 +758,7 @@ struct EmptyPanel<Action: View>: View {
                     .textStyle(.section)
                     .accessibilityAddTraits(.isHeader)
                 Text(note).textStyle(.note, Palette.muted)
-                action.padding(.top, 8)
+                action.padding(.top, 6)
             }
         }
     }

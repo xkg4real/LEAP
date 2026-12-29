@@ -57,7 +57,7 @@ struct PerksView: View {
     var body: some View {
         if model.isExample {
             Page {
-                PageTitle("혜택").padding(.horizontal, 14).padding(.vertical, 4)
+                PageTitle("혜택").titleLine()
                 Panel(bottom: 20) {
                     HStack(spacing: 14) {
                         if !typeSize.isAccessibilitySize {
@@ -194,7 +194,7 @@ struct SubscriptionDetail: View {
                     }
                     Note("해지 기록을 남겨도 실제 구독과 예시 결제액은 바뀌지 않아요.").padding(.top, 12)
                 }
-                .bottomAction {
+                .bottomAction(on: Palette.paper) {
                     Button("해지 방법 찾기") { router.sheet = .cancel(CancelService.all.first { $0.id == id }) }
                         .buttonStyle(.primary)
                 }

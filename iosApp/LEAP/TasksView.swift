@@ -16,16 +16,15 @@ struct TasksView: View {
         let tasks = book.tasks.filter { $0.id == first } + book.tasks.filter { $0.id != first }
         let sources = model.sources(of: tasks)
         Page {
-            VStack(alignment: .leading, spacing: 8) {
-                SplitRow { PageTitle("예정된 점검") } trailing: {
-                    Button("점검 추가") { router.sheet = .task(.new) }.buttonStyle(.textAction)
-                }
-                Note(
-                    model.isExample
-                        ? "예시 내역에만 반영돼요. 실제 알림을 보내지 않아요." : "확인한 날짜만 기록해요. 이체나 구독 해지를 실행하지 않아요."
-                )
+            SplitRow { PageTitle("예정된 점검") } trailing: {
+                Button("점검 추가") { router.sheet = .task(.new) }.buttonStyle(.textAction)
             }
-            .padding(.horizontal, 8)
+            .titleLine()
+            Note(
+                model.isExample
+                    ? "예시 내역에만 반영돼요. 실제 알림을 보내지 않아요." : "확인한 날짜만 기록해요. 이체나 구독 해지를 실행하지 않아요."
+            )
+            .padding(.horizontal, 12)
             .padding(.bottom, 4)
             if tasks.isEmpty {
                 EmptyPanel(title: "예정된 점검이 없어요", note: "다음 달 명세서나 저축 목표를 다시 확인할 날을 정해 보세요.") {

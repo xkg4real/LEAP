@@ -137,7 +137,7 @@ struct SpendShare: View {
 
     var body: some View {
         Panel(bottom: 20) {
-            SectionTitle("지출 구성").padding(.bottom, 16)
+            SectionTitle("지출 구성").padding(.bottom, 18)
             if typeSize.isAccessibilitySize {
                 SplitBar(parts: [(month.subscriptions.amount, Palette.chartBlue), (month.fixed.amount, Palette.chartOrange)])
                     .padding(.bottom, 12)
@@ -205,7 +205,7 @@ struct AssetMix: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Panel(bottom: 14) {
+        Panel {
             SectionTitle("자산 구성").padding(.bottom, 14)
             SplitBar(parts: parts.map { ($0.amount, color($0)) }, height: 20, radius: 4, gap: 2, minimum: 0.012)
                 .padding(.bottom, 8)
@@ -241,7 +241,7 @@ struct MonthBars: View {
 
     var body: some View {
         if let selected = months.first(where: { $0.id == picked }) ?? months.last {
-            Panel(bottom: 18) {
+            Panel(bottom: 20) {
                 SectionTitle(title).padding(.bottom, 12)
                 let price = Text(selected.price).textStyle(.amount)
                 let note = Note(selected.note)

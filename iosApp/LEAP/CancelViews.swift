@@ -140,7 +140,7 @@ struct GuideView: View {
             }
         }
         .barTitle("해지 방법")
-        .bottomAction { action.buttonStyle(.primary) }
+        .bottomAction(on: Palette.paper) { action.buttonStyle(.primary) }
         .sheet(isPresented: $isChoosing) {
             NavigationStack {
                 Page(isQuiet: true) {

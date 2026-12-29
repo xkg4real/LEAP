@@ -26,8 +26,7 @@ struct GoalsView: View {
             SplitRow { PageTitle("나의 목표") } trailing: {
                 Button("목표 만들기") { router.sheet = .goal(nil) }.buttonStyle(.textAction).guidedText("목표 만들기")
             }
-            .padding(.horizontal, 8)
-            .padding(.top, 8)
+            .titleLine()
             ExampleNote()
             if first == nil {
                 Panel(top: 8, bottom: 8) {
@@ -258,7 +257,7 @@ struct GoalPicker: View {
                 PageTitle("어떤 목표를 확인할까요?")
                 Note("같은 일정이 여러 목표에 연결될 수 있어요. 각 목표의 확인액은 서로 더하지 않아요.")
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 12)
             .padding(.bottom, 4)
             ForEach(book.goals.filter { book.planGoals.contains($0.id) }) { goal in
                 Button { router.open(.goal(goal.id)) } label: {

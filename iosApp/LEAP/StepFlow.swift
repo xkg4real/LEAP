@@ -98,6 +98,8 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
     @State private var leaving: Shown?
     @State private var problem: String?
     @State private var isLeaving = false
+    /// 질문이 막 바뀌었다. 급하게 두 번 누르면 두 번째는 같은 자리에 막 놓인 답이나 저장 단추를 누르게 되어 받지 않는다.
+    @State private var isSettling = false
     /// 확인 화면에서 고치려고 연 질문.
     @State private var open: OpenStep?
     /// 고치는 창이 떠 있거나 내려가는 중이다. 이때 새 창을 열면 iOS가 버린다.
@@ -135,8 +137,12 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom(question, shown, trail) }
-        .overlay { TapGuard(step: here).accessibilityHidden(true) }
-        .allowsHitTesting(!isBusy)
+        .allowsHitTesting(!isBusy && !isSettling)
+        .onChange(of: here) { isSettling = true }
+        .task(id: here) {
+            guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
+            isSettling = false
+        }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .environment(\.isCompact, width > 0 && width / (hundred / 100) < 295)
         .gesture(EdgeBack(isOn: canGoBack && !isBusy, back: goBack))
@@ -273,9 +279,12 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
 
     // MARK: 넘어가는 일
 
+    /// 아직 그 질문을 묻는 중이다. 화면이 바뀌기 전에 한 번 더 눌린 앞 질문의 단추는 듣지 않는다.
+    private func isAsking(_ key: String) -> Bool { !isBusy && started.current(items(draft)) == key }
+
     /// 답을 적고 다음 질문으로 간다. 답이 맞지 않으면 까닭을 보이고 머문다.
     private func move(_ next: Draft, passing: Set<String> = [], asking: Set<String> = [], from key: String) {
-        guard !isBusy else { return }
+        guard isAsking(key) else { return }
         let moved = started.answering(passing).asking(asking)
         let list = items(next)
         draft = next
@@ -284,7 +293,7 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
 
     /// 질문의 단추나 자판의 완료를 눌렀다.
     private func act(_ key: String) {
-        guard !isBusy else { return }
+        guard isAsking(key) else { return }
         var next = draft
         let takesAlarm = key == StepItem.alarm
         if takesAlarm { next.acceptAlarm() }
@@ -293,7 +302,7 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
     }
 
     private func skip(_ key: String) {
-        guard !isBusy else { return }
+        guard isAsking(key) else { return }
         let from = started
         var next = draft
         next.skip(key)
@@ -669,31 +678,5 @@ private struct EdgeBack: UIGestureRecognizerRepresentable {
         guard edge.state == .ended else { return }
         // 충분히 밀었거나 빠르게 튕겼을 때만 간다.
         if edge.translation(in: edge.view).x > 60 || edge.velocity(in: edge.view).x > 500 { back() }
-    }
-}
-
-/// 화면 위에 덮는 보이지 않는 막. 손가락이 닿을 때 iOS가 어느 뷰인지 묻는 자리에서, 버릴 누름만 제가 받아 없앤다.
-/// 나머지는 자기 자리가 아니라고 답해 아래 화면이 그대로 받는다. 화면 읽기와 화면 시험이 묻는 것은 손가락이 아니므로 막지 않는다.
-private struct TapGuard: UIViewRepresentable {
-    let step: String
-
-    func makeUIView(context: Context) -> Veil {
-        let veil = Veil()
-        veil.isAccessibilityElement = false
-        veil.accessibilityElementsHidden = true
-        return veil
-    }
-
-    func updateUIView(_ veil: Veil, context: Context) {
-        veil.memory.move(to: step, at: ProcessInfo.processInfo.systemUptime)
-    }
-
-    final class Veil: UIView {
-        var memory = TapMemory()
-
-        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-            guard let event, event.type == .touches else { return nil }
-            return memory.drops(at: point, time: event.timestamp) ? self : nil
-        }
     }
 }

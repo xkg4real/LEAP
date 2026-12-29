@@ -252,26 +252,6 @@ struct StepTests {
         #expect(plan == PlanDraft(kind: "SAVINGS", amount: "300000", day: "27"))
     }
 
-    // MARK: 두 번 누름
-
-    @Test func countsAHurriedDoubleTapOnce() {
-        let place = CGPoint(x: 200, y: 700), near = CGPoint(x: 206, y: 708), far = CGPoint(x: 260, y: 700)
-        /// 10초에 `place`를 누르고 10.05초에 손을 떼어 질문이 바뀌었다. 그 뒤의 누름마다 버렸는지를 돌려준다.
-        func dropped(_ taps: (point: CGPoint, time: Double)...) -> [Bool] {
-            var memory = TapMemory()
-            memory.move(to: "kind", at: 0)
-            let first = memory.drops(at: place, time: 10)
-            memory.move(to: "amount", at: 10.05)
-            return [first] + taps.map { memory.drops(at: $0.point, time: $0.time) }
-        }
-        #expect(dropped((near, 10.15)) == [false, true] && dropped((near, 10.45)) == [false, false])
-        #expect(dropped((far, 10.15)) == [false, false])
-        // iOS가 같은 누름을 다시 물어도, 멈추지 않고 한 번 더 눌러도 버린다.
-        #expect(dropped((near, 10.15), (near, 10.15), (near, 10.4), (near, 10.8)) == [false, true, true, true, false])
-        // 질문이 그대로면 빨리 눌러도 모두 받는다. 더하기 단추는 이어서 누른다.
-        #expect(dropped((far, 11), (far, 11.1), (far, 11.2)) == [false, false, false, false])
-    }
-
     // MARK: 금액 칸
 
     @Test func keepsTheCaretAroundTheCommas() {

@@ -29,7 +29,7 @@ final class FlowTests: XCTestCase {
     }
 
     private func expect(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element(text).waitForExistence(timeout: 8), "‘\(text)’이(가) 보이지 않아요", file: file, line: line)
+        if !element(text).waitForExistence(timeout: 8) { stuck("‘\(text)’이(가) 보이지 않아요", file, line) }
     }
 
     /// 입력 화면 뒤에 같은 이름의 단추가 있을 수 있어, 누를 수 있는 것을 고른다.
@@ -54,9 +54,14 @@ final class FlowTests: XCTestCase {
             if let target = matches.allElementsBoundByIndex.first(where: \.isHittable) { return target.tap() }
             app.swipeUp()
         }
-        // 무엇이 가렸는지 작업 기록의 그림으로 확인한다.
+        stuck("‘\(name)’ 단추를 누를 수 없어요", file, line)
+    }
+
+    /// 맥에서만 도는 시험이라, 실패했을 때 무엇이 보였는지 작업 기록에 글과 그림으로 남긴다.
+    private func stuck(_ message: String, _ file: StaticString, _ line: UInt) {
         shot("flow-stuck")
-        XCTFail("‘\(name)’ 단추를 누를 수 없어요", file: file, line: line)
+        let shown = app.staticTexts.allElementsBoundByIndex.prefix(16).map(\.label).joined(separator: " | ")
+        XCTFail("\(message). 보이는 글: \(shown)", file: file, line: line)
     }
 
     private func select(_ tab: String) {
@@ -74,7 +79,7 @@ final class FlowTests: XCTestCase {
     /// 지금 묻는 말. 답한 줄이 아니라 제목이 바뀌었는지 본다.
     private func asks(_ question: String, file: StaticString = #filePath, line: UInt = #line) {
         let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", question)).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 8), "‘\(question)’ 질문이 없어요", file: file, line: line)
+        if !title.waitForExistence(timeout: 8) { stuck("‘\(question)’ 질문이 없어요", file, line) }
     }
 
     /// 적는 질문에 답하고 다음으로 간다. `field`는 안드로이드의 testTag와 같은 이름이다.
@@ -97,8 +102,7 @@ final class FlowTests: XCTestCase {
         let matches = app.buttons.matching(identifier: button)
         XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 8), "‘\(button)’ 단추가 없어요", file: file, line: line)
         guard let last = matches.allElementsBoundByIndex.last(where: \.isHittable) else {
-            shot("flow-stuck")
-            return XCTFail("‘\(button)’ 단추를 누를 수 없어요", file: file, line: line)
+            return stuck("‘\(button)’ 단추를 누를 수 없어요", file, line)
         }
         last.tap()
     }
@@ -180,6 +184,8 @@ final class FlowTests: XCTestCase {
 
         tap(row: "넷플릭스")
         asks("무엇을 고칠까요?")
+        // 아래에 붙은 저장 단추에 가려져 있어도 누를 수 있다고 나온다.
+        app.swipeUp()
         tap("지출 삭제")
         expect("실제 구독이나 자동이체는 유지돼요")
         app.alerts.buttons["삭제"].tap()

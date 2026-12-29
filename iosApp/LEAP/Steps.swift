@@ -77,34 +77,6 @@ struct Saving {
     var saved: @MainActor () -> Void = {}
 }
 
-/// 급하게 두 번 누른 것을 한 번으로 센다. 첫 번째에 질문이 바뀌면, 두 번째는 같은 자리에 막 놓인 답이나 저장 단추를 누르게 된다.
-/// 다른 자리는 막지 않는다. 움직임이 끝나기 전에도 다음 답을 고를 수 있어야 한다.
-struct TapMemory: Sendable {
-    private var time = -Double.infinity
-    private var place = CGPoint.zero
-    private var tapped: String?
-    private var step: String?
-    /// iOS는 한 번의 누름을 여러 번 물어본다. 같은 때면 같은 답을 한다.
-    private var last: (time: Double, drops: Bool)?
-
-    /// 질문이 바뀌었다. 단추는 손을 뗄 때 일하므로 이때가 앞의 누름이 끝난 때다.
-    mutating func move(to next: String, at now: Double) {
-        if step != nil, step != next { time = max(time, now) }
-        step = next
-    }
-
-    /// `point`에 닿은 이 누름을 버릴지.
-    mutating func drops(at point: CGPoint, time now: Double) -> Bool {
-        if let last, last.time == now { return last.drops }
-        let again = tapped != nil && tapped != step && now - time < 0.3 && hypot(point.x - place.x, point.y - place.y) < 48
-        // 멈추지 않고 이어서 누르는 동안은 모두 같은 한 번이다.
-        time = now
-        if !again { (place, tapped) = (point, step) }
-        last = (now, again)
-        return again
-    }
-}
-
 /// 금액 칸에 글자를 넣거나 지운 결과. 칸에는 쉼표를 넣어 보이고, 초안에는 쉼표가 없는 글을 둔다.
 enum AmountTyping {
     /// `shown`의 `range`를 `typed`로 바꾼다. `point`는 이 지역의 자판이 넣는 소수점이다.

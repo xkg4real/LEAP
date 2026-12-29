@@ -119,7 +119,9 @@ class NetworkGuardTest {
         assertFalse(Manifest.permission.ACCESS_NETWORK_STATE in asked || asked.any { "SMS" in it })
         val meta = context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA).metaData
         for (name in listOf("MetricsOptOut", "EnableSafeBrowsing")) assertTrue(name, meta.getBoolean("android.webkit.WebView.$name"))
-        assertEquals(listOf("io.github.xkg4real.leap.automation.PaymentListener"), info.services.orEmpty().map { it.name }.filter { "leap" in it })
+        // 해지 도우미는 접근성 설정에 나타나게 늘 켜 두지만, 시스템만 연결할 수 있고 동의하기 전에는 스스로 꺼진다(PilotTest).
+        val services = info.services.orEmpty().filter { "leap" in it.name }.associate { it.name.removePrefix("io.github.xkg4real.leap.") to it.permission }
+        assertEquals(mapOf("automation.PaymentListener" to Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE, "pilot.PilotService" to Manifest.permission.BIND_ACCESSIBILITY_SERVICE), services)
     }
 
     @Test fun thePolicyNamesEveryReceiverAndHowLongTheKeyStays() {

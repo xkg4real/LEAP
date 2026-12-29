@@ -18,11 +18,11 @@
     <application
         android:name=".ownkey.OwnKeyApplication"
         android:networkSecurityConfig="@xml/network_security">
-        <!-- 동의하기 전에는 휴대폰의 접근성 설정에 나타나지 않게 꺼 둡니다. 동의하면 Pilot이 켭니다.
+        <!-- 동의한 뒤에야 켜면 Android가 접근성 설정의 목록을 새로 읽지 않아, 휴대폰을 껐다 켤 때까지 나타나지 않습니다.
+             늘 나타나게 두고, 동의하지 않은 채 켜면 PilotService가 바로 스스로 끕니다.
              장애가 있는 사람을 돕는 도구가 아니므로 isAccessibilityTool을 선언하지 않습니다. -->
         <service
             android:name=".pilot.PilotService"
-            android:enabled="false"
             android:exported="false"
             android:label="@string/pilot_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

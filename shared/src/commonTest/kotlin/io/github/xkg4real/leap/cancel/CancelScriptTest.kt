@@ -109,6 +109,26 @@ class CancelScriptTest {
         }
     }
 
+    /** 이름은 맨 위에 있고 단추는 내려야 보이는 화면. 내리기 전에 본 이름으로 안다. */
+    @Test fun theNameSeenBeforeScrollingStillCounts() {
+        val top = arrayOf(text("넷플릭스"), text("다음 결제일 1월 5일"), button("결제 일시중지", 3))
+        val bottom = arrayOf(text("아래로 내려야 해지 버튼이 보여요"), button("정기 결제 취소", 4))
+        with(play()) {
+            look(screen(*list))
+            assertEquals(CancelMove.Scroll, hold(screen(*top, more = true), 10_000))
+            assertEquals(CancelMove.Press(4), look(screen(*bottom)))
+            // 다음 화면에는 이름이 없다. 앞 화면에서 본 이름은 쓰지 않는다.
+            look(screen(*survey(true)))
+            assertTrue("이름이 없어" in reason(hold(screen(text("취소할까요?"), button("정기 결제 취소", 7)), 25_000)))
+        }
+        // 내리지 않았는데 이름이 사라졌으면 다른 구독의 화면이다.
+        with(play()) {
+            look(screen(*list)); look(screen(*top))
+            assertTrue("이름이 없어" in reason(hold(screen(*bottom), 25_000)))
+            assertEquals(listOf(1), pressed)
+        }
+    }
+
     @Test fun onlyAnExactlyEqualButtonIsPressed() {
         for (wrong in listOf("정기 결제 취소 안내", "정기 결제 취소하기", "‘정기 결제 취소’", "정기결제 취소", "취소")) with(play()) {
             look(screen(*list))
@@ -167,7 +187,12 @@ class CancelScriptTest {
             // 다른 앱의 화면에 같은 글과 비밀번호 칸이 있어도 보지 않는다.
             val other = screen(*list, ScreenNode(null, password = true), app = "com.example.bank")
             assertEquals(CancelMove.Wait, look(other))
-            assertTrue("다른 앱" in reason(hold(other, 25_000)))
+            assertTrue("열리지 않아" in reason(hold(other, 25_000)), "해지할 앱이 뜨지 않았다")
+            assertEquals(emptyList(), pressed)
+        }
+        with(play()) {
+            look(screen(text("불러오는 중")))
+            assertTrue("다른 앱" in reason(hold(screen(*list, app = "com.example.bank"), 25_000)))
             assertEquals(emptyList(), pressed)
         }
     }

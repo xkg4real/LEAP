@@ -131,6 +131,11 @@ class CancelRun internal constructor(val script: CancelScript, private val names
     private var stepped = now
     private var signing: Long? = null
     private var allowed = false
+    /** 내리기 전에 이 화면에서 구독의 이름을 보았는지. 이름은 맨 위에, 해지하는 단추는 아래에 있는 화면이 많다. */
+    private var above = false
+    private var scrolled = false
+    /** 순서에 적은 앱이 한 번이라도 앞에 나왔는지. */
+    private var opened = false
     private var end: CancelMove? = null
     /** 한 번 누른 단추는 글이 바뀌기 전에는 다시 누르지 않는다. 이름이 같은 다음 단추와 헷갈리지 않게 한다. */
     private val used = mutableSetOf<Pair<Int, String>>()
@@ -162,11 +167,15 @@ class CancelRun internal constructor(val script: CancelScript, private val names
 
     fun next(screen: Screen, now: Long): CancelMove {
         end?.let { return it }
-        return decide(screen, now).also { if (it is CancelMove.Stop || it is CancelMove.Done) end = it }
+        return decide(screen, now).also {
+            if (it is CancelMove.Stop || it is CancelMove.Done) end = it
+            if (it == CancelMove.Scroll) scrolled = true
+        }
     }
 
     private fun decide(screen: Screen, now: Long): CancelMove {
         val here = reads(screen.app, screen.address)
+        if (screen.app in script.apps) opened = true
         val nodes = if (here) screen.nodes else emptyList()
         val locked = nodes.any { it.password }
         val step = script.steps.getOrNull(at)
@@ -188,6 +197,8 @@ class CancelRun internal constructor(val script: CancelScript, private val names
         if (now - begun >= TOTAL_MILLIS) return CancelMove.Stop("3분이 지나 멈췄어요.")
 
         val named = nodes.any { node -> node.said.any { said -> names.any { plain(it) in said } } }
+        // 내리지 않았는데 이름이 사라졌으면 다른 화면이다.
+        if (named) { above = true; scrolled = false } else if (!scrolled || !here) above = false
         if (step == null) script.done.find { text -> nodes.any { plain(text) in it.said && plain(text) !in seen } }?.let { if (named) return CancelMove.Done(it) }
         if (script.steps.take(at).any { it.labels.any(::cancels) } && nodes.any { node -> node.said.any { said -> said !in seen && temptations.any { it in said } } })
             return CancelMove.Stop("할인이나 일시중지를 권하는 화면이 나와 멈췄어요. 받아들이면 해지되지 않아요.")
@@ -199,7 +210,7 @@ class CancelRun internal constructor(val script: CancelScript, private val names
         // 바로 다음이 마지막이고 이름이 같으면, 사용자가 이 단추를 먼저 눌러 이미 마지막 화면일 수 있다.
         val closing = script.steps.last().labels.takeIf { at >= script.steps.lastIndex - 1 }?.find { label -> found.any { plain(label) in it.said } }
         // 목록에서 고르는 곳에서는 엉뚱한 구독이 열릴 수 있어 해지하는 단추마다 이름을 본다.
-        val sure = named || closing == null && !(script.names.isEmpty() && step.labels.any(::cancels))
+        val sure = named || above || closing == null && !(script.names.isEmpty() && step.labels.any(::cancels))
         if (found.size > 1) return CancelMove.Stop("같은 이름이 여러 개라 누르지 않았어요.")
         val picks = nodes.mapNotNull { it.picked }
         val button = found.singleOrNull()?.button
@@ -215,6 +226,8 @@ class CancelRun internal constructor(val script: CancelScript, private val names
         val ahead = step.yours != null || step.labels == script.steps.last().labels
         if (ahead && found.isEmpty() && script.steps.getOrNull(at + 1)?.let { buttons(nodes, it.labels).isNotEmpty() } == true) {
             at++
+            above = false
+            scrolled = false
             return decide(screen, now)
         }
         if (step.yours != null && (found.isEmpty() || false in picks && true !in picks)) {
@@ -222,6 +235,7 @@ class CancelRun internal constructor(val script: CancelScript, private val names
             return CancelMove.Yours(step.yours)
         }
         if (now - stepped >= STEP_MILLIS) return CancelMove.Stop(when {
+            !opened -> "해지 화면이 열리지 않아 멈췄어요."
             screen.app !in script.apps -> "다른 앱이 앞에 있어 멈췄어요."
             !here -> "공식 사이트인지 확인하지 못해 멈췄어요."
             found.isNotEmpty() -> "해지 화면에 ‘${names.first()}’ 이름이 없어 누르지 않았어요."
@@ -246,6 +260,8 @@ class CancelRun internal constructor(val script: CancelScript, private val names
         at++
         stepped = now
         allowed = false
+        above = false
+        scrolled = false
     }
 
     /** 사용자가 화면 위에서 물은 단추를 눌러도 된다고 했다. 그 단추 하나에만 쓴다. */

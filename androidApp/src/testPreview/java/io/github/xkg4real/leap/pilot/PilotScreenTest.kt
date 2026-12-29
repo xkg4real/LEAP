@@ -181,7 +181,7 @@ class PilotBarTest {
         assertEquals(listOf("누르기", "제가"), pressed)
         bar.show(CancelMove.Stop("3분이 지나 멈췄어요."))
         rule.onNodeWithText("3분이 지나 멈췄어요.").assertIsDisplayed()
-        tap("LEAP으로 가기")
+        tap("LEAP 열기")
         tap("닫기")
         assertEquals(listOf("누르기", "제가", "LEAP", "닫기"), pressed)
         bar.close()

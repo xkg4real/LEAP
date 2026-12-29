@@ -178,6 +178,9 @@ class CancelFlow(offer: CancelOffer) {
 
     fun pressMyself() { byHand = true }
 
+    /** 직접 하기로 했거나 도중에 멈췄어도 다시 맡긴다. */
+    fun handOver() { byHand = false }
+
     fun keep() { if (stage == CancelStage.ASKING) stage = CancelStage.KEPT }
 
     /** 카드가 떠 있는 사이 정기지출을 고쳤거나 결제일이 지났으면 지금 값으로 바꾼다. 맡겨 둔 일과 남긴 기록은 바꾸지 않는다. */
@@ -406,6 +409,7 @@ private fun Asking(flow: CancelFlow, offer: CancelOffer, way: CancelWay, hands: 
         PressButton(flow::keep, Modifier.heightIn(min = 48.dp), enabled, Look.LINE) { Text("그대로 두기") }
     }
     if (channel != null && hands != null) PressText(flow::pressMyself, flush, enabled) { Text("화면만 열고 직접 누를게요") }
+    else if (flow.byHand && host.hands(offer) != null) PressText(flow::handOver, flush, enabled) { Text("LEAP에 맡길게요") }
 }
 
 @Composable

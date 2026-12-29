@@ -47,8 +47,10 @@
             </intent-filter>
         </service>
 
+        <!-- 알림으로 연 뒤 앱 아이콘을 누르거나 해지 도우미가 돌아올 때, 화면이 하나 더 겹쳐 대화가 사라지지 않게 합니다. -->
         <activity
             android:name=".MainActivity"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.Leap"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">

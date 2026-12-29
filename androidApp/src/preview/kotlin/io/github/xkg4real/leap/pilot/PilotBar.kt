@@ -129,7 +129,7 @@ internal class PilotBar(
                 }
             }
             if (move is CancelMove.Ask) Choice("제가 할게요", mine, "누르기", yes)
-            if (move is CancelMove.Stop) Choice("닫기", close, "LEAP으로 가기", home)
+            if (move is CancelMove.Stop) Choice("닫기", close, "LEAP 열기", home)
             Gap(8)
         }
     }

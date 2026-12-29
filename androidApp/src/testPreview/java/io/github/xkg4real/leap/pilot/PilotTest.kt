@@ -92,7 +92,6 @@ private const val CHROME = "com.android.chrome"
 class PilotTest {
     private val app = ApplicationProvider.getApplicationContext<OwnKeyApplication>()
     private val pilot get() = app.pilot
-    private val component = ComponentName(app, PilotService::class.java)
     private var ids = 0L
     private lateinit var controller: ServiceController<PilotService>
     private val service get() = controller.get()
@@ -146,11 +145,12 @@ class PilotTest {
     @Before fun setUp() = TestKeys.register()
     @After fun tearDown() = TestKeys.unregister()
 
-    @Test fun theServiceStaysHiddenUntilTheUserAgreesAndGoesAwayWithTheConsent() {
+    /** 동의한 뒤에야 나타나게 하면 Android가 접근성 설정의 목록을 새로 읽지 않아 켤 수 없다. 늘 나타나되 동의하기 전에는 켜자마자 꺼진다. */
+    @Test fun theServiceIsAlwaysListedButTurnsItselfOffWithoutConsent() {
         val packages = app.packageManager
         fun listed() = packages.queryIntentServices(Intent(AccessibilityService.SERVICE_INTERFACE), PackageManager.GET_META_DATA).filter { it.serviceInfo.packageName == app.packageName }
         install(STORE)
-        assertEquals(emptyList<Any>(), listed())
+        assertEquals(1, listed().size)
         assertFalse(pilot.agreed || pilot.ready)
         assertFalse(pilot.start(netflix))
         // 동의하지 않은 채로 시스템이 연결해도 쓰지 않고 끈다.
@@ -171,12 +171,13 @@ class PilotTest {
         app.eraseKey()
         assertTrue(system.off)
         assertFalse(pilot.agreed || pilot.ready)
-        assertEquals(emptyList<Any>(), listed())
-        // 동의한 글이 바뀌면 다시 묻고, 그동안 설정에서도 숨긴다.
+        assertEquals(1, listed().size)
+        switchOn()
+        assertTrue("동의를 거두면 켜도 바로 꺼진다", system.off && !pilot.ready)
+        // 동의한 글이 바뀌면 다시 묻는다.
         pilot.agree()
         app.getSharedPreferences("pilot", 0).edit().putString("agreed", "전에 동의한 글").commit()
         assertFalse(Pilot(app).agreed)
-        assertEquals(emptyList<Any>(), listed())
     }
 
     @Test fun anIdleServiceNeverLooksAtTheScreenAndTurnsItselfOff() {
@@ -256,7 +257,7 @@ class PilotTest {
         front(screen(secret, same, app = "com.kakaobank.channel"))
         idle(20_000)
         assertEquals(0, shadow(secret).reads + shadow(same).reads + same.taps())
-        assertEquals(PilotState.Stopped("다른 앱이 앞에 있어 멈췄어요."), pilot.state)
+        assertEquals(PilotState.Stopped("해지 화면이 열리지 않아 멈췄어요."), pilot.state)
         // 해지할 앱의 화면에 섞여 든 다른 앱의 부분도 읽지 않는다.
         idle(60_000)
         switchOn()
@@ -459,8 +460,8 @@ class PilotTest {
 class PilotManifestTest {
     @Test fun theServiceAsksForLittleAndIsNotCalledAnAccessibilityTool() {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        val service = context.packageManager.getServiceInfo(ComponentName(context, PilotService::class.java), PackageManager.GET_META_DATA or PackageManager.MATCH_DISABLED_COMPONENTS)
-        assertFalse(service.enabled)
+        val service = context.packageManager.getServiceInfo(ComponentName(context, PilotService::class.java), PackageManager.GET_META_DATA)
+        assertTrue("나중에 켜면 접근성 설정의 목록에 나타나지 않는다", service.enabled)
         val settings = java.io.File("src/preview/res/xml/pilot_service.xml").readText()
         for (extra in listOf("isAccessibilityTool", "canPerformGestures", "canTakeScreenshot", "canRequest", "typeAllMask", "flagRetrieveInteractiveWindows", "flagIncludeNotImportantViews"))
             assertFalse(extra, extra in settings)
@@ -468,7 +469,7 @@ class PilotManifestTest {
         assertTrue("android:packageNames=\"${context.packageName}\"" in settings)
         assertTrue(context.packageName.endsWith(".preview"))
         val about = context.getString(io.github.xkg4real.leap.R.string.pilot_about)
-        for (part in listOf("‘해지하기’를 누른 동안에만", "버튼 이름", "비밀번호 칸은 읽지 않아요", "저장하거나 보내지 않아요", "스스로 꺼져요")) assertTrue(part, part in about)
+        for (part in listOf("먼저 동의해야", "‘해지하기’를 누른 동안에만", "버튼 이름", "비밀번호 칸은 읽지 않아요", "저장하거나 보내지 않아요", "스스로 꺼져요")) assertTrue(part, part in about)
     }
 
     /** 누르는 방법과 화면의 글이 새는 길을 소스에서 막는다. */

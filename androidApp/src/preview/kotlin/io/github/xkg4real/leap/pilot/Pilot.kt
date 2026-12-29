@@ -1,6 +1,5 @@
 package io.github.xkg4real.leap.pilot
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,7 +19,6 @@ import io.github.xkg4real.leap.outside.PilotState
 /** 카드에서 고른 해지 하나를 접근성 서비스에 맡긴다. 동의와 권한이 모두 있을 때만 시작한다. */
 internal class Pilot(private val context: Context) : CancelPilot {
     private val kept = context.getSharedPreferences("pilot", Context.MODE_PRIVATE)
-    private val component = ComponentName(context, PilotService::class.java)
 
     /** 지금의 글에 동의했다. 글이 바뀌면 다시 묻는다. */
     var agreed by mutableStateOf(kept.getString(AGREED, null) == PilotTerms.text)
@@ -30,8 +28,6 @@ internal class Pilot(private val context: Context) : CancelPilot {
     override var state by mutableStateOf<PilotState?>(null)
         private set
     override val ready get() = agreed && service != null
-
-    init { if (!agreed) appear(false) }
 
     override fun plan(offer: CancelOffer) = cancelRun(offer, 0)?.takeIf { opening(it.script) != null }?.plan
 
@@ -48,10 +44,9 @@ internal class Pilot(private val context: Context) : CancelPilot {
     override fun stop() { service?.takeIf { state is PilotState.Running }?.stop("멈추기를 눌러 멈췄어요.") }
     override fun clear() { if (state !is PilotState.Running) state = null }
 
-    /** 동의한 글을 남기고, 그때부터 휴대폰의 접근성 설정에 나타나게 한다. */
+    /** 동의한 글을 남긴다. 그때부터 접근성 설정에서 켤 수 있다. */
     fun agree() {
         kept.edit { putString(AGREED, PilotTerms.text).putLong("at", System.currentTimeMillis()) }
-        appear(true)
         agreed = true
     }
 
@@ -59,7 +54,6 @@ internal class Pilot(private val context: Context) : CancelPilot {
         stop()
         service?.off()
         kept.edit { clear() }
-        appear(false)
         agreed = false
     }
 
@@ -75,9 +69,6 @@ internal class Pilot(private val context: Context) : CancelPilot {
     fun report(now: PilotState) { state = now }
 
     @Composable override fun ConsentScreen(done: () -> Unit) = PilotConsentScreen(this, done)
-
-    private fun appear(on: Boolean) = context.packageManager.setComponentEnabledSetting(component,
-        if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP)
 
     /** 이 휴대폰에 있는 앱으로 해지 화면을 여는 길. 다른 앱이 주소를 가로채지 않게 앱을 정해서 연다. */
     private fun opening(script: CancelScript): Pair<String, Intent>? {

@@ -8,7 +8,7 @@
 
 - Linux, JDK 17 이상, Python 3.10 이상, `zip`
 - Android SDK의 `cmdline-tools`, `build-tools`, `platforms`
-- 디스크 여유 10GB, 메모리 여유 5GB
+- 디스크 여유 10GB, 메모리 여유 5GB. 켜 둔 동안 앱을 빌드하면 메모리가 모자라 꺼질 수 있습니다.
 
 `ANDROID_HOME`에 SDK 위치를 지정합니다. 만든 파일은 저장소의 `build/virtual-phone`에 쌓이며, `LEAP_PHONE`으로 위치를 바꿀 수 있습니다.
 
@@ -58,13 +58,13 @@ python3 tools/virtual-phone/phone.py post com.kbcard.cxh.appcard 1 "KB Pay" "KB�
 
 ## 구독 해지 누르기 확인하기
 
-[해지 버튼까지 누르기](../../docs/cancel.md)는 실제 구독이 있어야 볼 수 있으므로, Google Play가 없는 가상 휴대폰에 같은 패키지 이름의 모의 스토어를 설치해 순서만 확인합니다. 화면은 [지어낸 것](store/assets/cancel.html)이고 단추의 이름만 공식 도움말과 맞췄습니다. **실제 휴대폰에 설치하지 마세요.**
+[해지 버튼까지 누르기](../../docs/cancel.md)는 실제 구독이 있어야 볼 수 있으므로, Google Play가 없는 가상 휴대폰에 같은 패키지 이름의 모의 스토어를 설치해 순서만 확인합니다. 글과 순서는 [지어낸 것](store/assets/cancel.html)이고 단추의 이름만 공식 도움말과 맞췄습니다. 실제 스토어처럼 웹이 아닌 앱의 화면으로 그립니다. **실제 휴대폰에 설치하지 마세요.**
 
 ```bash
 "$ANDROID_HOME/platform-tools/adb" -e install --no-incremental -r build/virtual-phone/store.apk
 ```
 
-LEAP에서 동의한 뒤 접근성 설정에서 ‘LEAP 해지 도우미’를 켜고, 결제처가 Google Play인 구독을 해지합니다. 일이 끝나면 권한이 꺼지므로 해지할 때마다 다시 켭니다.
+LEAP에서 동의한 뒤 접근성 설정에서 ‘LEAP 해지 도우미’를 켜고, “구글플레이로 결제한 넷플릭스 해지해 줘”처럼 말합니다. 넷플릭스는 카드의 결제처에 Google Play가 없어 말로 정합니다. 일이 끝나면 권한이 꺼지므로 해지할 때마다 다시 켭니다.
 
 | 구독 | 나오는 화면 | 맞는 결과 |
 |---|---|---|

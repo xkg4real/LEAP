@@ -324,6 +324,14 @@ class CancelCardTest {
         tap("해지하기")
         assertEquals(CancelStage.OPENED, flow.stage)
         assertNotNull(opened.single())
+        // 멈춘 까닭을 없앤 뒤에는 다시 맡길 수 있다.
+        leaveAndReturn()
+        tap("아직이에요")
+        tap("LEAP에 맡길게요")
+        sees("LEAP이 해지 버튼까지 눌러요")
+        tap("해지하기")
+        assertEquals(CancelStage.PRESSING to 1, flow.stage to opened.size)
+        pilot.state = null
         // 맡기고 싶지 않으면 처음부터 화면만 열 수 있다. 시작하지 못했을 때도 화면을 연다.
         show(netflix.copy(channel = BillingChannel.APPLE))
         tap("화면만 열고 직접 누를게요")

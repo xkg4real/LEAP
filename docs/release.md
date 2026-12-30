@@ -8,7 +8,7 @@
 |---|---|---|
 | **LEAP** (`release`) | `io.github.xkg4real.leap` | Google Play. 인터넷 권한 없음 |
 | LEAP 체험판 (`preview`) | `io.github.xkg4real.leap.preview` | APK를 직접 설치하는 시험용. 스토어용 코드에 [실제 AI 연결](real-ai.md)과 인터넷 권한을 더함 |
-| LEAP 1.0 준비 (`online`) | `io.github.xkg4real.leap.online` | 외부 AI를 넣은 다음 버전. CI에서 만들고 검사만 함 |
+| LEAP 1.0 준비 (`online`) | `io.github.xkg4real.leap.online`. 서버 주소를 넣고 만들면 `io.github.xkg4real.leap` | 외부 AI를 넣은 다음 버전. CI에서 만들고 검사만 함. 서버 주소를 넣으면 업로드 키가 있어야 만들어진다. 올리기 전에 `src/online`의 앱 이름을 ‘LEAP’으로 바꾼다 |
 
 - CI는 스토어용 앱을 **서명하지 않고** 만들어 인터넷 권한과 외부 AI 코드가 없는지 확인합니다. 체험판의 권한은 여기에 인터넷 하나만 더한 것과 같아야 합니다. 서명 키는 저장소와 CI에 두지 않습니다.
 - 처리방침에 빈칸 `【 】`이 남아 있으면 서명한 파일을 만들 수 없습니다.

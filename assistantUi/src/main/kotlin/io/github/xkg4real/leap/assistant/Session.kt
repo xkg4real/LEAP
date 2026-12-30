@@ -166,8 +166,11 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
                 val mentioned = when {
                     share.notices -> old
                     original != null -> original.noticed(old)
-                    // 번호표가 없던 버전의 살펴보기는 되돌린 이름과 AI가 추측한 이름을 구별할 수 없다.
-                    turn.question == null && old.veiled.isNotEmpty() -> return@flatMap emptyList()
+                    // 번호표가 없던 살펴보기라도 가게 이름과 카드가 없는 글은 그대로 이을 수 있다.
+                    turn.question == null -> {
+                        if (turn.cards.isNotEmpty() || old.about(reply).veiled.isNotEmpty()) return@flatMap emptyList()
+                        Noticed(old.payments)
+                    }
                     turn.written == null -> old.about(turn.question.orEmpty())
                     old.about("${turn.question}\n$reply").veiled.isNotEmpty() -> old
                     else -> Noticed(old.payments)

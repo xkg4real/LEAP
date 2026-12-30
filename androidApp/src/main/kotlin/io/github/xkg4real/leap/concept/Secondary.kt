@@ -526,8 +526,8 @@ private fun Privacy(c: Concept) {
         Gap(24)
         Section("비서가 찾아본 기록을 ${secretary.company}에 보내요")
         Gap(8)
-        Note("비서에게 물으면 질문과 비서와 나눈 앞의 말, 비서가 찾아본 기록의 이름과 금액, 날짜를 ${if (secretary.relayed) "LEAP 서버를 거쳐" else "바로"} 보내요. ${secretary.share.fromNotices}" +
-            if (app.daily == null) "" else app.unasked + " 살펴본 글은 그날만 암호화해 두고, 다음 날 앱을 열거나 감지 내역을 지우면 지워요.")
+        Note("비서에게 물으면 질문과 앞의 대화, 비서가 찾아본 기록의 이름과 금액, 날짜를 ${if (secretary.relayed) "LEAP 서버를 거쳐" else "바로"} 보내요. $HISTORY_SENT ${secretary.share.fromNotices}" +
+            if (app.daily == null) "" else app.unasked + " 살펴본 글은 암호화해 두고, 다음 날 앱을 열거나 감지 내역을 지우면 지워요.")
         Gap(8)
         if (secretary.relayed) {
             Note("알림 원문과 계좌번호, 카드번호, 비밀번호는 보내지 않아요. LEAP 서버는 질문과 기록, 답을 저장하지 않아요. 횟수와 처리 기록처럼 잠시 두는 것은 처리방침에 적었어요. 동의는 언제든 거둘 수 있어요.")

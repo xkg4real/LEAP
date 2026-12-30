@@ -146,6 +146,14 @@ class AiConsentTest {
         assertTrue(again.line != null && !again.agreed!!.daily && !again.keeps)
     }
 
+    @Test fun bothVendorsDescribeDeviceAnswersAndManualChecks() {
+        for (name in listOf("OpenAI", "Anthropic")) {
+            val terms = ConsentTerms(name)
+            for (part in listOf("앱이 답한 질문", "앱의 답 본문", "“응”", "이번 달에 직접 확인")) assertTrue(part, part in terms.text)
+            assertFalse("일정이 확인됐는지" in terms.change.second)
+        }
+    }
+
     @Test fun theTermsSayWhatTheLawAsksForEachCompany() {
         for ((company, contact, kept) in listOf(Triple("OpenAI", "privacy@openai.com", "30일까지"), Triple("Anthropic", "privacy@anthropic.com", "2년까지"))) {
             val terms = ConsentTerms(company)

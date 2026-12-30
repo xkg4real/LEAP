@@ -37,6 +37,15 @@ class PolicyTest {
         assertEquals(rows.size - tables * 2, blocks.count { it is PolicyBlock.Entry })
     }
 
+    @Test fun disclosuresIncludeDeviceAnsweredQuestionsAndManualScheduleChecks() {
+        for (text in listOf(trial, next, File("../docs/real-ai.md").readText())) {
+            for (part in listOf("비서를 켠 뒤", "앱이 답한 질문", "앱의 답 본문", "입출금 일정을 이번 달에 직접 확인", "“응”"))
+                assertTrue(part, part in text)
+            assertFalse("입출금은 등록한 일정이 확인됐는지" in text)
+        }
+        for (part in listOf("24시간", "메모리", "다음 세션 요청")) assertTrue(part, part in next.substringAfter("## 5.").substringBefore("## 6."))
+    }
+
     @Test fun thePolicyNamesTheLimitsTheAppEnforces() {
         for (text in listOf(policy, next)) assertTrue("90일" in text && "500건" in text && "석 달" in text)
         for (text in listOf(trial, next)) assertTrue("최근 ${SentLog.MAX_COUNT}건, 최대 ${SentLog.MAX_DAYS}일" in text)

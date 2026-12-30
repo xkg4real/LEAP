@@ -108,13 +108,22 @@ class OnlineTest {
         assertEquals(listOf("보내는 정보", "받는 곳", "쓰는 곳과 보관 기간", "보내지 않으려면"), router("OpenAI").terms.map { it.first })
     }
 
+    @Test fun theSummaryAndBothDisclosuresIncludeTheActualRetentionAndChoices() {
+        val terms = GateTerms("OpenAI")
+        assertEquals(3, terms.opening.lines().size)
+        for (part in listOf("앱이 답한 질문", "앱의 답 본문", "“응”", "이번 달에 직접 확인", "다음 날 앱을 열면")) assertTrue(part, part in terms.text)
+        val sentence = GateRouter("OpenAI", scope, {}, { AiGate.Outcome.Limit }, agreement(ApplicationProvider.getApplicationContext())).terms
+        for (text in listOf(terms.text, sentence.joinToString(" ") { it.second }))
+            for (part in listOf("24시간", "메모리", "다음 세션 요청")) assertTrue(part, part in text)
+    }
+
     /** 비서의 동의에 국외 이전과 처리 위탁에서 알릴 것이 빠지지 않고, 처리방침과 같은 말을 한다. */
     @Test fun theTermsOfTheSecretaryMatchThePolicy() {
         for (companies in listOf("OpenAI", "Anthropic", "OpenAI, Anthropic")) {
             val terms = GateTerms(companies)
             val titles = terms.facts.map { it.first }
             for (part in listOf("알림에서 읽은 것은 보내지 않아요", "보내는 것", "그대로 나가는 이름", "보내지 않는 것", "받는 곳", "때와 방법", "목적", "보관 기간", "동의하지 않아도", "횟수", "AI가 답을 만들어요")) assertTrue(part, titles.any { part in it })
-            for (part in listOf("LEAP 서버(서울)가 받아 $companies(미국)", "질문, 비서와 나눈 앞의 말", "알림의 원문, 계좌번호, 카드번호", "비서 동의 거두기", "저장하지 않아요", "무작위 번호", "틀릴 수 있어요", "엄마 용돈", "합계도 보내지 않아요", "만 19세 이상만", "묻지 않아도"))
+            for (part in listOf("LEAP 서버(서울)가 받아 $companies(미국)", "질문과 앞의 대화", "비서를 켠 뒤 나눈 대화에는 앱이 답한 질문", "알림의 원문, 계좌번호, 카드번호", "비서 동의 거두기", "저장하지 않아요", "무작위 번호", "틀릴 수 있어요", "엄마 용돈", "합계도 보내지 않아요", "만 19세 이상만", "묻지 않아도"))
                 assertTrue(part, part in terms.text)
             for (company in companies.split(", ")) assertTrue(company, "($company)" in terms.receiver.first().second)
             for (wrong in listOf(SHOPS, "더한 금액과 건수", "바로 보내", "LEAP 서버를 거치지", "API 키", "→", "—")) assertFalse(wrong, wrong in terms.text)

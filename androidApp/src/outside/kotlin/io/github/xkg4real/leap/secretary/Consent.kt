@@ -1,6 +1,8 @@
 package io.github.xkg4real.leap.secretary
 
 import android.content.Context
+import io.github.xkg4real.leap.concept.CHECK_SENT
+import io.github.xkg4real.leap.concept.HISTORY_SENT
 import io.github.xkg4real.leap.concept.SAVED_IS_MINE
 import io.github.xkg4real.leap.outside.LockedFile
 import org.json.JSONObject
@@ -9,7 +11,7 @@ internal const val SHOPS = "결제한 곳까지 보내기"
 internal const val DAILY = "매일 먼저 살펴보기"
 internal const val LAPSED = "안내하는 글이 바뀌어 비서를 껐어요. 읽고 다시 켜 주세요. 더 맡긴 것이 있으면 다시 골라 주세요."
 /** 선택 항목을 모두 꺼도 알림에서 읽은 것 가운데 나가는 것. */
-internal const val FROM_NOTICES = "결제는 종류와 업종, 달마다 더한 금액과 건수를, 입출금은 등록한 일정이 확인됐는지를 보내요. " +
+internal const val FROM_NOTICES = "결제는 종류와 업종, 달마다 더한 금액과 건수를 보내요. " +
     "‘해지 신청 뒤에 결제된 것 1건’처럼 알림에서 찾은 신호의 종류와 건수도 보내요."
 
 /** 선택 항목의 두 칸에 붙는 말. 켜기 전에도 켠 뒤에도 맞는 말이다. */
@@ -30,16 +32,15 @@ internal abstract class SecretaryTerms {
         "동의하면 $FROM_NOTICES"
     /** 알림에서 읽은 것을 보내는 앱인지. 회사 서버를 거치는 앱은 보내지 않는다 (docs/company-key.md 6번). */
     open val notices get() = true
-    private val read = "알림에서 읽은 것은 위에 적은 대로 보내요."
     /** 보내는 것의 끝에 붙는 말. 연결에 필요한 정보는 앱마다 다르다. */
     protected abstract val along: String
     val sends get() = listOf(
-        "보내는 것" to "질문, 비서와 나눈 앞의 말(여섯 마디, 곧 주고받은 세 번까지), 비서가 찾아본 기록의 이름과 금액, 날짜, 주기를 보내요. 앱이 계산한 합계와 제안도 보내요. " +
-            (if (notices) "$read " else "") + along,
+        "보내는 것" to "질문과 앞의 대화(여섯 마디, 곧 주고받은 세 번까지)를 보내요. $HISTORY_SENT " +
+            "비서가 찾아본 기록의 이름, 금액, 날짜, 주기와 앱이 계산한 합계, 제안도 보내요. $CHECK_SENT $along",
         "그대로 나가는 이름" to "‘엄마 용돈’처럼 직접 적은 이름은 바꾸지 않고 보내요. 넷플릭스처럼 누구나 아는 구독의 이름과 줄여 적은 가게 이름도 그대로 나갈 수 있어요." +
             if (notices) " $SAVED_IS_MINE" else "",
         "보내지 않는 것" to if (notices) "알림의 원문, 계좌번호, 카드번호, 비밀번호와 인증번호는 보내지 않아요. 결제한 곳의 이름, 결제나 입출금 한 건의 금액과 날짜는 아래에서 켤 때만 보내요. 켜지 않으면 질문에 적은 가게 이름도 번호로 바꿔 보내요."
-            else "알림에서 읽은 결제와 입출금은 합계도 보내지 않아요. 알림의 원문, 계좌번호, 카드번호, 비밀번호와 인증번호도 보내지 않아요. 알림에서 읽은 가게 이름을 질문에 적으면 번호로 바꿔 보내요.",
+            else "알림의 원문, 계좌번호, 카드번호, 비밀번호와 인증번호는 보내지 않아요. 알림에서 읽은 가게 이름을 질문에 적으면 번호로 바꿔 보내요.",
     )
     val more = "더 맡길 수 있어요" to "켜지 않아도 비서를 쓸 수 있어요."
     val shops = Extra(SHOPS, "가게마다 얼마 썼는지 물어볼 수 있어요.", "알림에서 읽은 결제와 입출금 한 건마다의 가게 이름, 금액, 날짜",
@@ -50,7 +51,7 @@ internal abstract class SecretaryTerms {
     abstract val receiver: List<Pair<String, String>>
     abstract val rest: List<Pair<String, String>>
     /** [rest]의 끝에 적는다. */
-    protected val made = "AI가 답을 만들어요" to "생성형 AI라서 틀릴 수 있어요. 기록은 직접 확인을 눌러야 바뀌어요. 돈을 보내거나 결제하지는 못해요."
+    protected val made = "AI가 답을 만들어요" to "AI의 답은 틀릴 수 있어요. 제안한 기록은 카드에서 확인을 누르거나 “응”이라고 답하면 바뀌어요. 비서는 송금이나 결제를 못 해요."
 
     val facts get() = listOf(change) + sends + more + receiver + rest
     val extras get() = listOfNotNull(shops.takeIf { notices }, daily)

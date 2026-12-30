@@ -456,7 +456,7 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
     @Test fun theGuideOfTheConversationTellsTheRoute() {
         rule.tapTab("LEAP AI")
         rule.press("내 기록 · LEAP 서버와 OpenAI에 보내요")
-        rule.await("비서에게 물으면 질문, 앞에서 비서와 나눈 말, 비서가 찾은 기록을 LEAP 서버와 OpenAI에 보내요.")
+        rule.await("비서에게 물으면 질문, 비서를 켠 뒤 나눈 앞의 대화, 비서가 찾은 기록을 LEAP 서버와 OpenAI에 보내요.")
         assertTrue(says("LEAP 서버는 질문과 기록, 답을 저장하지 않아요") && says("내 정보의 ‘비서’에서 동의를 거두면 돼요"))
         assertFalse(says("실제 AI 연결"))
     }

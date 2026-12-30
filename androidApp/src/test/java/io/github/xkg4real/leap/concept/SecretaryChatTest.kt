@@ -717,7 +717,7 @@ class SecretaryChatTest {
         assertEquals(helps, fake.asked.map { it.question })
         rule.onNodeWithText("더 보기").performClick()
         rule.waitForIdle()
-        for (words in listOf("비서에게 맡기기", "비서에게 물으면 질문, 앞에서 비서와 나눈 말, 비서가 찾은 기록을 Anthropic에 보내요.")) rule.onNodeWithText(words, substring = true).assertExists()
+        for (words in listOf("비서에게 맡기기", "비서에게 물으면 질문, 비서를 켠 뒤 나눈 앞의 대화, 비서가 찾은 기록을 Anthropic에 보내요.")) rule.onNodeWithText(words, substring = true).assertExists()
         gone("보내기를 누를 때만")
     }
 

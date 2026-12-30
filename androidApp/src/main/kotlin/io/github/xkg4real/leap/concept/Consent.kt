@@ -55,12 +55,14 @@ private fun DetectionState.after(request: String): DetectionState = when {
 internal val Secretary.company get() = provider.substringBefore(" · ")
 /** 알림에서 찾은 것도 저장하면 기록이라 정식 앱에서도 나간다. 비서가 보내는 것을 말하는 곳마다 이 말을 쓴다. */
 internal const val SAVED_IS_MINE = "알림에서 찾은 것이라도 확인해서 정기지출, 입출금 일정이나 할 일로 저장했으면 내 기록이라 이름, 금액, 날짜를 보내요."
+internal const val HISTORY_SENT = "비서를 켠 뒤 나눈 대화에는 앱이 답한 질문도 들어가요. 앱의 답 본문 대신 ‘앱이 답함’만 보내요."
+internal const val CHECK_SENT = "입출금 일정을 이번 달에 직접 확인했는지도 보내요."
 /** 비서가 알림에서 읽은 것 가운데 보내는 것. 비서 동의에서 고른 범위를 따른다. */
 internal val Share.fromNotices get() = when {
     !notices -> "알림에서 읽은 것은 보내지 않아요. 가게마다 쓴 돈은 앱이 계산해 답 아래에 보여 줘요. 다만 "
     shops -> "알림에서 읽은 결제와 입출금을 한 건씩, 가게 이름과 금액, 날짜까지 보내요. "
-    else -> "알림에서 읽은 결제는 종류와 업종, 달마다 더한 금액과 건수를, 입출금은 등록한 일정이 확인됐는지를 보내요. ‘해지 신청 뒤에 결제된 것 1건’처럼 찾은 신호의 종류와 건수도 보내요. "
-} + SAVED_IS_MINE
+    else -> "알림에서 읽은 결제는 종류와 업종, 달마다 더한 금액과 건수를 보내요. ‘해지 신청 뒤에 결제된 것 1건’처럼 찾은 신호의 종류와 건수도 보내요. "
+} + SAVED_IS_MINE + " " + CHECK_SENT
 /** 묻지 않아도 나가는 때. ‘매일 먼저 살펴보기’를 켠 동안에만 말한다. */
 internal val OutsideAi.unasked get() = if (daily == null) "" else " ‘매일 먼저 살펴보기’를 켜 두어서 하루 한 번은 묻지 않아도 보내요."
 

@@ -81,6 +81,7 @@ struct TodayView: View {
             }
             if !book.expenses.isEmpty || !book.records.isEmpty {
                 Button("해지 방법 찾기") { router.sheet = .cancel(nil) }.buttonStyle(.secondary).guided("해지 방법 찾기")
+                    .accessibilityIdentifier("today-find-cancel")
             }
         }
         .padding(.top, 4)

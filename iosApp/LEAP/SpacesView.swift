@@ -318,11 +318,15 @@ struct SpaceDetail: View {
     private func add(_ space: SpaceRow) -> some View {
         if key == "asset" {
             // 적어 둔 자산이 없으면 위의 카드에 "첫 자산 적기"가 있다.
-            if !model.book.assets.isEmpty { Button("자산 추가") { router.sheet = .asset(nil) }.buttonStyle(.primary) }
+            if !model.book.assets.isEmpty {
+                Button("자산 추가") { router.sheet = .asset(nil) }.buttonStyle(.primary)
+                    .accessibilityIdentifier("space-add-asset")
+            }
         } else if let kind = space.planKind {
             Button("\(space.title) 일정 추가") { router.sheet = .plan(nil, kind: kind) }.buttonStyle(.primary)
         } else if !model.isExample {
             Button("정기지출 추가") { router.sheet = .expense(nil) }.buttonStyle(.primary)
+                .accessibilityIdentifier("space-add-expense")
         }
     }
 

@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import time
+from collections import Counter
 from contextlib import asynccontextmanager
 from functools import partial
 from typing import Annotated, Literal
@@ -30,7 +31,10 @@ from .sessions import COMPANIES, TTL, Refused, Session, Sessions
 
 MAX_BODY = 24 * 1024  # A Play Integrity token is several kilobytes. A question is far smaller.
 VENDOR_SECONDS = 4
-CHECKS = 8  # Of the 40 threads that serve requests, how many may wait for Google at once.
+# Of the 40 threads that serve requests, how many may wait for Google at once: for installs that have passed before, for one of those and for
+# all others. Anybody can keep the last ones busy, so those that have passed before do not wait for them.
+KNOWN_CHECKS, ONE_CHECKS, NEW_CHECKS = 8, 2, 4
+FAILURES = 3  # After so many refusals in a day an install that has passed before counts as one that never has. A genuine phone is hardly ever refused.
 log = logging.getLogger("leap.backend")
 
 # The phone blocks these first. A modified client must not turn this server into a way out for them.
@@ -80,7 +84,7 @@ def fit(raw: bytes, shape):
     """The body as the model that [shape] gives for it, or None. A list of everything that is wrong with a body can take hundreds of
     times its memory, and anybody can send one. So what is far from a request ends here, and of the rest nothing is asked but whether it fits."""
     try:
-        data = from_json(raw)
+        data = from_json(raw, cache_strings="none")  # It would keep short texts for the requests after this one.
         return shape(data).model_validate(data) if isinstance(data, dict) and _modest(data) else None
     except ValueError:  # Also what pydantic raises. Its details are made only when they are read.
         return None
@@ -99,7 +103,8 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
     ask = ask or partial(vendors.ask, send=partial(vendors.https, timeout=VENDOR_SECONDS), attempts=1)
     cap = micros(monthly_usd)
     refusals = helper.refusals if helper else Tally()
-    swept = checking = 0
+    swept, asking = 0, set()
+    checking, failed = Counter(), Counter()  # By the pseudonym of an install that has passed before. The first has None for all others.
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -114,6 +119,8 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
         # What was only kept for a day goes with the first request after it, even a health check. Once a minute is enough.
         nonlocal swept
         if swept != int(now() // 60):
+            if date_of(swept * 60) != date_of(now()):
+                failed.clear()
             swept = int(now() // 60)
             await run_in_threadpool(ledger.sweep, now())
             refusals.tell()
@@ -158,24 +165,29 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
 
     @app.post("/v1/session")
     async def session(request: Request) -> Response:
-        nonlocal checking
         body = fit(await body_of(request), lambda _: SessionRequest)
         if body is None:
             return problem(422, "invalid")
-        if checking >= CHECKS:
-            refusals.add(logging.WARNING, "session unavailable reason=busy")
-            return problem(503, "unavailable")
-        checking += 1
-        try:
-            return await run_in_threadpool(admit, body)
-        finally:
-            checking -= 1
-
-    def admit(body: SessionRequest) -> Response:
         install = sessions.pseudonym(body.install)
         since = sessions.since(body.since, install)
+        known = install if since and failed[install] < FAILURES else None
+        if checking[known] >= (ONE_CHECKS if known else NEW_CHECKS) or known and checking.total() - checking[None] >= KNOWN_CHECKS:
+            refusals.add(logging.WARNING, "session unavailable reason=busy")
+            return problem(503, "unavailable")
+        checking[known] += 1
         try:
-            verify(body.integrity, body.install, install if since else None)
+            reply = await run_in_threadpool(admit, body, install, since, known)
+        finally:
+            checking[known] -= 1
+            if not checking[known]:
+                del checking[known]
+        if known and reply.status_code == 403:
+            failed[known] += 1
+        return reply
+
+    def admit(body: SessionRequest, install: str, since: str | None, known: str | None) -> Response:
+        try:
+            verify(body.integrity, body.install, known)
         except Refused as reason:
             # The reason is a fixed word such as "device". It tells a wrong setting from an attack.
             refusals.add(logging.INFO, f"session refused reason={reason}")
@@ -197,7 +209,13 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
             question = body.question.strip() if body else ""
             if not question or _private.search(plain(question)):
                 return problem(422, "invalid")
-            return await run_in_threadpool(codes, question, session, gone(request))
+            if session.install in asking:  # The app asks one at a time. More at once would all be on their way before the first refusal counts.
+                return problem(503, "busy")
+            asking.add(session.install)
+            try:
+                return await run_in_threadpool(codes, question, session, gone(request))
+            finally:
+                asking.discard(session.install)
 
     # In a worker thread, so a slow vendor does not block other requests.
     def codes(question: str, session: Session, gone) -> Response:

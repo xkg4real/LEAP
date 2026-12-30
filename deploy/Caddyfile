@@ -50,6 +50,11 @@
 			header_up -X-Forwarded-For
 			# 본문을 다 받은 뒤에 넘겨, 느린 연결이 서버의 자리를 차지하지 않게 합니다.
 			request_buffers 24KB
+			# 서버는 연결이나 하던 일이 500개가 되면 누구의 요청이든 바로 503으로 돌려보냅니다. 연결 하나에 끝나 가는 일과 새 일이 함께 있을 수 있어,
+			# 두 곳을 합친 수의 두 배가 500보다 적게 엽니다. 넘는 요청은 여기서 온 차례대로 기다립니다.
+			transport http {
+				max_conns_per_host 100
+			}
 		}
 	}
 	# 비서의 한 걸음. 도구 결과와 봉인한 대화가 들어 있어 더 큽니다.
@@ -64,6 +69,9 @@
 		# 여기에는 request_buffers를 넣지 않습니다. 세션을 보기 전에 큰 본문을 모으면 Caddy의 메모리가 찹니다.
 		reverse_proxy server:8790 {
 			header_up -X-Forwarded-For
+			transport http {
+				max_conns_per_host 100
+			}
 		}
 	}
 	handle {

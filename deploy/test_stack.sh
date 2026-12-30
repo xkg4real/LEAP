@@ -55,6 +55,24 @@ done
 is 'server의 사용자' "$(docker compose exec -T server id -u)" 10001
 docker compose logs --no-log-prefix server | grep -q 'Uvicorn running' || fail 'journald에서 server의 기록을 읽지 못함'
 
+# 세션 없는 연결 700개가 요청을 쏟아도 server가 받을 수 있는 만큼만 넘어간다. 넘치면 server는 누구의 요청이든 503으로 돌려보낸다.
+flood=$(docker run --rm --network host --entrypoint python leap-server -c '
+import asyncio, ssl
+trust, seen = ssl._create_unverified_context(), set()
+async def guest(path):
+    read, write = await asyncio.open_connection("localhost", 443, ssl=trust)
+    for _ in range(5):
+        write.write(f"POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\n{{}}".encode())
+        head = (await read.readuntil(b"\r\n\r\n")).lower()
+        await read.readexactly(int(head.split(b"content-length: ")[1].split(b"\r\n")[0]))
+        seen.add(head[9:12].decode())
+    write.close()
+async def main():
+    await asyncio.gather(*map(guest, ("/v1/session", "/v1/agent") * 350))
+asyncio.run(main())
+print(*sorted(seen))')
+is '연결 700개' "$flood" '401 422'
+
 docker compose stop server 2> /dev/null
 is '멈춘 동안' "$(post /v1/agent)" 502
 is '멈춘 동안' "$(post /v1/session)" 502

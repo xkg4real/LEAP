@@ -31,7 +31,9 @@ from .sessions import COMPANIES, Refused, Sessions, digest
 
 NAMES = {"openai": "OpenAI", "anthropic": "Anthropic"}  # As leap.provider writes them, which the user reads and consents to.
 MAX_DAYS = 30  # The longest block that the app's terms tell the user about.
-CONNECTIONS = 500  # Far more than there are threads, and fewer than the files that a container may open.
+# With so many connections, or requests that have not quite ended, uvicorn turns away whoever comes next. One connection can have two of those.
+# deploy/Caddyfile opens less than half as many, so that a crowd waits for its turn there.
+CONNECTIONS = 500
 log = logging.getLogger("leap.backend")
 
 
@@ -113,7 +115,7 @@ def agent_settings(env, approved: set[str], missing: list[str]) -> AgentSettings
         missing.append("LEAP_AGENT_CANCEL: 해지를 받으려면 on, 아니면 비움")
     share = usd(env, "LEAP_AGENT_FRESH_SHARE") if env.get("LEAP_AGENT_FRESH_SHARE") else FRESH
     if not 0 < share <= 1:
-        missing.append("LEAP_AGENT_FRESH_SHARE: 오늘 처음 온 설치들이 쓸 수 있는 하루 비용의 몫 (0보다 크고 1 이하). 비우면 0.5")
+        missing.append("LEAP_AGENT_FRESH_SHARE: 처음 온 지 7일이 안 된 설치들이 쓸 수 있는 하루 비용의 몫 (0보다 크고 1 이하). 비우면 0.5")
     if not names(env, "LEAP_AGENT_MODELS"):
         missing.append("LEAP_AGENT_MODELS: 비서가 쓸 회사를 우선순위대로 (예: haiku,luna)")
 

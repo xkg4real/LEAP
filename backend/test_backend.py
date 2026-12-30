@@ -304,6 +304,33 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(200, self.ask(client, self.token(client)).status_code)
         self.assertEqual(["luna", "haiku"], [name for name, _ in self.vendor.sent])
 
+    def test_one_install_asks_one_question_at_a_time(self):
+        # All of a day's questions at once would reach the company before the first refusal of them counts.
+        gate, sent = threading.Event(), []
+
+        def refuse(model, *_, user):
+            sent.append(user)
+            gate.wait(5)
+            raise vendors.VendorError("거절", billed=True, declined=True)
+        with self.open(refuse) as client, ThreadPoolExecutor(20) as pool:
+            token, other = self.token(client), self.token(client, OTHER)
+            replies = [pool.submit(self.ask, client, token) for _ in range(20)]
+            until = time.monotonic() + 5
+            while sum(one.done() for one in replies) < 19:
+                self.assertLess(time.monotonic(), until)
+                time.sleep(0.01)
+            self.assertEqual({(503, "busy")}, {(one.result().status_code, one.result().json()["code"]) for one in replies if one.done()})
+            replies.append(pool.submit(self.ask, client, other))
+            while len(sent) < 2:
+                self.assertLess(time.monotonic(), until)
+                time.sleep(0.01)
+            gate.set()
+            self.assertEqual(2, len(set(sent)))
+            self.assertEqual({(503, "unavailable"), (503, "busy")}, {(one.result().status_code, one.result().json()["code"]) for one in replies})
+            # Those that were turned away do not count, and the next one goes through.
+            self.assertEqual([503, 503, 429], [self.ask(client, token).status_code for _ in range(3)])
+        self.assertEqual(4, len(sent))
+
     def command(self, *argv, path=None):
         with mock.patch.dict("os.environ", {"LEAP_DATABASE": self.path if path is None else path}, clear=True), mock.patch.object(start.time, "time", lambda: self.time), \
                 contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(io.StringIO()) as errors:
@@ -428,20 +455,90 @@ class BackendTest(unittest.TestCase):
     def test_only_a_few_sessions_wait_for_google_at_once(self):
         gate, waiting = threading.Event(), []
 
-        def slow(*_):
-            waiting.append(1)
-            gate.wait(5)
+        def slow(integrity, install, known):
+            if integrity == "slow":
+                waiting.append(known)
+                gate.wait(5)
+        installs = [f"0f8fad5b-d9cb-469f-a165-{n:012d}" for n in range(8)]
         app = create_app(sessions=Sessions(b"s" * 32), ledger=Ledger(":memory:"), verify=slow, monthly_usd=1, engines=[])
-        with TestClient(app) as client, ThreadPoolExecutor(20) as pool:
-            replies = [pool.submit(client.post, "/v1/session", json=entry()) for _ in range(20)]
-            while len(waiting) < backend_app.CHECKS or sum(one.done() for one in replies) < 20 - backend_app.CHECKS:
-                time.sleep(0.01)
-            # Nobody else waits for them.
+        with TestClient(app) as client, ThreadPoolExecutor(60) as pool:
+            def crowd(size, expected, **more):
+                """[size] requests at once, of which [expected] wait and all others are turned away."""
+                before = len(waiting)
+                replies = [pool.submit(client.post, "/v1/session", json=entry(integrity="slow", **more)) for _ in range(size)]
+                until = time.monotonic() + 5
+                while len(waiting) < before + expected or sum(one.done() for one in replies) < size - expected:
+                    self.assertLess(time.monotonic(), until)
+                    time.sleep(0.01)
+                self.assertEqual({(503, "unavailable")} if expected < size else set(), {(one.result().status_code, one.result().json()["code"]) for one in replies if one.done()})
+                return replies
+            since = {install: client.post("/v1/session", json=entry(install)).json()["since"] for install in installs}
+            replies = crowd(20, 4)
+            # Nobody else waits for them, least of all an install that has passed before.
             self.assertEqual(200, client.get("/health").status_code)
-            self.assertEqual({(503, "unavailable")}, {(one.result().status_code, one.result().json()["code"]) for one in replies if one.done()})
+            for install in installs:
+                self.assertEqual(200, client.post("/v1/session", json=entry(install, since=since[install])).status_code)
+            # One of those cannot take the places of the others either.
+            replies += crowd(5, 2, install=installs[0], since=since[installs[0]])
+            for install in installs[1:7]:
+                replies += crowd(1, 1, install=install, since=since[install])
+            replies += crowd(1, 0, install=installs[7], since=since[installs[7]])
+            self.assertEqual(8, len([known for known in waiting if known]))
             gate.set()
-            self.assertEqual([200] * 8 + [503] * 12, sorted(one.result().status_code for one in replies))
-            self.assertEqual(200, client.post("/v1/session", json=entry()).status_code)
+            self.assertEqual([200] * 12 + [503] * 20, sorted(one.result().status_code for one in replies))
+            for more in ({}, {"install": installs[0], "since": since[installs[0]]}):
+                self.assertEqual(200, client.post("/v1/session", json=entry(integrity="slow", **more)).status_code)
+
+    def test_an_install_that_keeps_failing_loses_its_share_until_tomorrow(self):
+        asked = []
+
+        def told(integrity, install, known):
+            asked.append(known)
+            verify(integrity, install, known)
+        client = TestClient(create_app(sessions=Sessions(b"s" * 32), ledger=Ledger(":memory:"), verify=told, monthly_usd=1, engines=[], now=lambda: self.time))
+        since = client.post("/v1/session", json=entry()).json()["since"]
+        other = client.post("/v1/session", json=entry(OTHER)).json()["since"]
+        known, asked[:] = Sessions(b"s" * 32).pseudonym(INSTALL), []
+        # An outage is not a failure of the phone, and what comes without the text says nothing about this install.
+        for integrity, more, status in (("outage", {"since": since}, 503), ("forged", {}, 403)):
+            for _ in range(5):
+                self.assertEqual(status, client.post("/v1/session", json=entry(integrity=integrity, **more)).status_code)
+        for _ in range(5):
+            self.assertEqual(403, client.post("/v1/session", json=entry(integrity="forged", since=since)).status_code)
+            self.time += 60
+        self.assertEqual([known] * 5 + [None] * 5 + [known] * 3 + [None] * 2, asked)
+        # It is asked about with the new installs now, and keeps its first day. The others notice nothing.
+        reply = client.post("/v1/session", json=entry(since=since))
+        self.assertEqual((200, since), (reply.status_code, reply.json()["since"]))
+        client.post("/v1/session", json=entry(OTHER, since=other))
+        self.assertEqual([None, Sessions(b"s" * 32).pseudonym(OTHER)], asked[-2:])
+        self.time = datetime(2026, 12, 25, tzinfo=KST).timestamp()
+        client.post("/v1/session", json=entry(since=since))
+        self.assertEqual(known, asked[-1])
+
+    def test_collected_installs_with_made_up_tokens_do_not_use_up_the_google_quota(self):
+        came, sessions = [], Sessions(b"s" * 32)
+
+        def google(url, headers, body):
+            came.append(self.time)
+            raise urllib.error.HTTPError(url, 400, "bad", {}, io.BytesIO(b"{}"))
+        client = TestClient(create_app(sessions=sessions, ledger=Ledger(":memory:"), monthly_usd=1, engines=[], now=lambda: self.time,
+                                       verify=PlayIntegrity("a.b", CERT, lambda: "access", send=google, now=lambda: self.time)))
+        installs = [f"0f8fad5b-d9cb-469f-a165-{n:012d}" for n in range(50)]
+        since = {install: sessions.keep(sessions.pseudonym(install), "2026-12-01") for install in installs}
+        with mock.patch.object(integrity, "NEW_A_DAY", 100):  # 6,000 would take this test too long.
+            for _ in range(10):
+                for install in installs:
+                    client.post("/v1/session", json=entry(install, "made-up", since=since[install]))
+                self.time += 3_600
+        self.assertEqual(50 * 3 + 100, len(came))
+        self.assertLess(50 * backend_app.FAILURES + integrity.NEW_A_DAY, 10_000)
+
+    def test_short_texts_are_not_kept_for_the_next_request(self):
+        body = json.dumps({"question": "우울증 약값"}, ensure_ascii=False).encode()
+        first, second = (backend_app.fit(body, lambda _: backend_app.Question).question for _ in range(2))
+        self.assertEqual("우울증 약값", first)
+        self.assertIsNot(first, second)
 
     def test_a_length_that_says_nothing_about_the_body_is_not_believed(self):
         with served(self.open().app) as port, socket.create_connection(("127.0.0.1", port), 5) as guest:

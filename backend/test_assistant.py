@@ -10,6 +10,7 @@ import socket
 import tempfile
 import threading
 import time
+import unicodedata
 import unittest
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
@@ -21,7 +22,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from backend import __main__ as start
-from backend import assistant, test_backend
+from backend import assistant, integrity, test_backend
 from backend.app import MAX_BODY, create_app
 from backend.assistant import Assistant, ceiling
 from backend.leaks import leaks, unfold
@@ -581,8 +582,9 @@ class AssistantTest(unittest.TestCase):
             helper = Assistant(ledger=ledger, secret=b"t" * 32, engines=[(HAIKU, "k")], monthly_usd=20, send=Company(None), **given)
             with mock.patch.object(ledger, "hold", wraps=ledger.hold) as hold:
                 helper.step(assistant.Question(kind="chat", edition=EDITION.key, today="2026-12-29", demo=False, shops=False, say=QUESTION), ONE, NOON)
-                helper.step(assistant.Question(kind="chat", edition=EDITION.key, today="2026-12-29", demo=False, shops=False, say=QUESTION), replace(ONE, since="2026-12-28"), NOON)
-            self.assertEqual([(300_000, 20_000_000, everyone, fresh), (300_000, 20_000_000, everyone, None)], [one.args[3:] for one in hold.call_args_list])
+                helper.step(assistant.Question(kind="chat", edition=EDITION.key, today="2026-12-29", demo=False, shops=False, say=QUESTION), replace(ONE, since="2026-12-23"), NOON)
+                helper.step(assistant.Question(kind="chat", edition=EDITION.key, today="2026-12-29", demo=False, shops=False, say=QUESTION), replace(ONE, since="2026-12-22"), NOON)
+            self.assertEqual([(300_000, 20_000_000, everyone, fresh)] * 2 + [(300_000, 20_000_000, everyone, None)], [one.args[3:] for one in hold.call_args_list])
 
     def test_a_spent_month_is_told_before_a_spent_day(self):
         ledger = Ledger(":memory:")
@@ -770,34 +772,45 @@ class AssistantTest(unittest.TestCase):
         route.post("/v1/route", json={"question": "넷플 얼마"}, headers=self.headers[INSTALL])
         self.assertEqual([("luna", self.number(INSTALL, "openai"))], vendor.users)
 
-    def test_installs_of_today_share_a_part_of_the_day(self):
+    def test_new_installs_share_a_part_of_the_day_for_a_week(self):
         client = self.open(calls(), engines=[HAIKU], usd=9, everyone_usd=0.03, fresh_share=0.5)
-        since = self.enter(client, INSTALL)
-        self.time += 86_400
         installs = [f"0f8fad5b-d9cb-469f-a165-{n:012d}" for n in range(12)]
+        self.time = datetime(2026, 12, 11, 12, tzinfo=KST).timestamp()
+        old = self.enter(client, INSTALL)
+        self.time = datetime(2026, 12, 17, 23, 50, tzinfo=KST).timestamp()
+        since = {install: self.enter(client, install) for install in installs}
+        # A few minutes later it is another day, and still they are new.
+        self.time = datetime(2026, 12, 18, 0, 1, tzinfo=KST).timestamp()
         for install in installs:
-            self.enter(client, install)
+            self.enter(client, install, since=since[install])
         with self.assertLogs("leap.backend", logging.WARNING) as logs:
-            answers = [self.ask(client, install, today="2026-12-30") for install in installs for _ in range(2)]
+            answers = [self.ask(client, install, today="2026-12-18") for install in installs for _ in range(2)]
             self.assertEqual({(200, None), (429, "daily_cost")}, {(answer.status_code, answer.json().get("code")) for answer in answers})
             fresh = self.month()
             self.assertIn(fresh, range(3_000, 15_001))
             self.time += 60
             client.get("/health")
         self.assertRegex(logs.output[0], "agent daily cap of new installs reached n=[0-9]+$")
-        # One that came before today goes on, up to the whole.
-        self.enter(client, INSTALL, since=since)
-        self.assertEqual(200, self.ask(client, today="2026-12-30").status_code)
+        # One that came a week ago goes on, up to the whole.
+        self.enter(client, INSTALL, since=old)
+        self.assertEqual(200, self.ask(client, today="2026-12-18").status_code)
         self.assertGreater(self.month(), fresh)
-        # Tomorrow they are no longer new.
-        since = self.enter(client, installs[0])
-        self.time += 86_400
-        self.enter(client, installs[0], since=since)
-        self.ledger.hold("another", "2026-12-31", 15_000, 10**9, 10**9, 10**9, 15_000)
-        self.ledger.release("another", "2026-12-31", 15_000, 15_000)
-        self.assertEqual(200, self.ask(client, installs[0], today="2026-12-31").status_code)
-        self.enter(client, installs[1])
-        self.refused(self.ask(client, installs[1], today="2026-12-31"), 429, "daily_cost")
+        # They become like that one a week after their first day, but only with the text that tells it.
+        for day, first, status in ((23, since[installs[0]], 429), (24, since[installs[0]], 200), (24, None, 429)):
+            self.time, today = datetime(2026, 12, day, 12, tzinfo=KST).timestamp(), f"2026-12-{day}"
+            self.enter(client, installs[0], **({"since": first} if first else {}))
+            self.ledger.hold("another", today, 15_000, 10**9, 10**9, 10**9, 10**9)
+            self.ledger.release("another", today, 15_000, 15_000)
+            answer = self.ask(client, installs[0], today=today)
+            self.assertEqual((status, None if status == 200 else "daily_cost"), (answer.status_code, answer.json().get("code")))
+
+    def test_what_old_installs_spend_is_not_taken_from_the_new_ones(self):
+        ledger = Ledger(":memory:")
+        for amount, install, fresh in ((80, "old", None), (50, "new", 50)):
+            self.assertEqual("", ledger.hold(install, "2026-12-29", amount, 10**9, 10**9, 200, fresh))
+            ledger.release(install, "2026-12-29", amount, amount)
+        self.assertEqual("fresh", ledger.hold("newer", "2026-12-29", 1, 10**9, 10**9, 200, 50))
+        self.assertEqual("", ledger.hold("old", "2026-12-29", 70, 10**9, 10**9, 200))
 
     def test_three_refusals_end_the_day_of_an_install(self):
         refusal = TALK["companies"]["haiku"]["stops"][0][0]
@@ -886,7 +899,30 @@ class AssistantTest(unittest.TestCase):
             says = self.ask(client, OTHER).json()["says"]
             self.assertTrue(len(says) < len(long) and long.startswith(says))
             self.assertGreater(len(shown(says)), 4_000, line)
-        self.assertEqual(12_000, len(assistant.cut("*" * 60_000)))
+
+    def test_an_answer_is_never_cut_where_the_phone_would_take_it_for_whole(self):
+        def plain(text):
+            """What the phone makes of an answer before it measures it, as plain in AgentRunner.kt. A star between two numbers is left out here."""
+            lines = []
+            for line in "".join(one for one in text if unicodedata.category(one) != "Cf" or ord(one) > 0xffff).split("\n"):
+                line = line.strip()
+                if all(one in "|-:=_* " for one in line):
+                    continue
+                if line.count("|") > 1:
+                    line = " · ".join(part.strip() for part in line.split("|") if part.strip())
+                line = line.lstrip("#>").lstrip()
+                line = line[1:].lstrip() if line.startswith(("- ", "* ", "•")) else line
+                lines.append(line.replace("*", "").replace("__", "").replace("`", "").strip())
+            return "\n".join(filter(None, lines))
+        row = lambda *cells: "| " + " | ".join(cell.ljust(28) for cell in cells) + " |\n"
+        table = "".join(row("2026-%02d-%02d" % (n // 28 % 12 + 1, n % 28 + 1), f"구독 {n}", "17,000원") for n in range(150)) + "합계는 2,550,000원이에요."
+        self.assertGreater(len(table), 12_000)
+        texts = [table, "*" * 60_000, "가\u202e" * 3_000 + "끝", "\u061c" * 5_000 + "가" * 100, "\ufff9" * 9_000 + "가" * 5_000, "가" + " " * 20_000 + "끝", "\U000e0020" * 5_000]
+        for text in texts + [table * n for n in (2, 3)]:
+            says = assistant.cut(text)
+            self.assertTrue(says == text or len(plain(says)) > 4_000 and text.startswith(says), text[:40])
+        client = self.open(lambda name: reply(name, says=table), usd=9, daily_usd=9)
+        self.assertEqual(table, self.ask(client).json()["says"])
 
     def test_words_after_an_answer_come_twice_at_most(self):
         client = self.open(None, None, None, None, calls())
@@ -1112,6 +1148,68 @@ class StartTest(unittest.TestCase):
             self.assertIsNone(ready, name)
             self.assertIn(name, " ".join(missing))
             self.assertNotIn("b2" * 32, " ".join(missing))
+
+    @contextlib.contextmanager
+    def started(self, **env):
+        """A client of the app that main() hands to uvicorn. Google and the companies are played at the last place before the network, and
+        [self.asked] tells what they heard: the host, how long the server would wait and the headers."""
+        self.asked = []
+
+        class Web:
+            @staticmethod
+            def open(request, timeout):
+                self.asked.append((request.host, timeout, dict(request.header_items())))
+                if request.host == "playintegrity.googleapis.com":
+                    token = json.loads(request.data)["integrity_token"]
+                    if token != "genuine":
+                        raise http(400)
+                    verdict = test_backend.IntegrityTest().payload()
+                    verdict["requestDetails"]["timestampMillis"] = str(int(time.time() * 1000))
+                    return io.BytesIO(json.dumps({"tokenPayloadExternal": verdict}).encode())
+                said = GOOD if b"json_schema" in request.data else ANSWER
+                return io.BytesIO(json.dumps(reply("haiku", says=said), ensure_ascii=False).encode())
+        with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as patches:
+            for one in (mock.patch.dict("os.environ", {**self.env, "LEAP_MODELS": "haiku", "LEAP_AGENT_MODELS": "haiku", "LEAP_DATABASE": str(Path(folder, "limits.db")), **env}, clear=True),
+                        mock.patch.object(start, "GoogleAccess", lambda: lambda: "access"), mock.patch.object(logging.getLogger("uvicorn.error"), "filters", []),
+                        mock.patch.object(vendors.urllib.request, "build_opener", lambda *_: Web)):
+                patches.enter_context(one)
+            run = patches.enter_context(mock.patch("uvicorn.run"))
+            self.assertEqual(0, start.main([]))
+            yield TestClient(run.call_args.args[0])
+
+    def test_every_setting_reaches_the_server_that_starts(self):
+        sessions = Sessions(self.env["LEAP_SESSION_SECRET"].encode())
+        today = datetime.now(KST).strftime("%Y-%m-%d")
+        with self.started() as client:
+            # Google is asked, and its no is a no.
+            self.assertEqual(403, client.post("/v1/session", json=entry(integrity="made-up")).status_code)
+            given = client.post("/v1/session", json=entry()).json()
+            self.assertEqual([("playintegrity.googleapis.com", 3, "Bearer access")] * 2, [(host, wait, headers["Authorization"]) for host, wait, headers in self.asked])
+            self.assertLess(2 * integrity.TIMEOUT, 9)  # The sign-in and the question to Google, before the phone gives up in AiGate.kt.
+            # The secrets are those of the settings.
+            install = sessions.open(given["token"], time.time()).install
+            foreign = Sessions(b"x" * 32).issue(install, BOTH, today, time.time())
+            for token, status in ((given["token"], 200), (sessions.issue(install, BOTH, today, time.time()), 200), (foreign, 401)):
+                self.assertEqual(status, client.post("/v1/route", json={"question": "넷플 얼마"}, headers={"Authorization": f"Bearer {token}"}).status_code)
+            answer = client.post("/v1/agent", json={"kind": "chat", "edition": EDITION.key, "today": today, "demo": False, "shops": False, "say": QUESTION}, headers={"Authorization": "Bearer " + given["token"]})
+            self.assertEqual("chat", Seal(self.env["LEAP_STATE_SECRET"].encode()).open(answer.json()["state"], install)["kind"])
+            self.assertEqual({self.env["ANTHROPIC_API_KEY"]}, {headers["X-api-key"] for host, _, headers in self.asked if host == "api.anthropic.com"})
+            # What uvicorn turns away is counted with the other refusals.
+            with self.assertLogs("leap.backend") as logs:
+                logging.getLogger("uvicorn.error").handle(logging.makeLogRecord({"levelno": logging.WARNING, "msg": "Exceeded concurrency limit."}))
+                client.app.state.refusals.tell()
+            self.assertIn("WARNING:leap.backend:Exceeded concurrency limit. n=1", logs.output)
+        plenty = {"new": 200, "old": 200, "cancel": 422, "route": 200}
+        for env, changed in (({}, {}), ({"LEAP_AGENT_CANCEL": "on"}, {"cancel": 200}), ({"LEAP_AGENT_FRESH_SHARE": "0.001"}, {"new": 429}), ({"LEAP_AGENT_DAILY_USD": "0.001"}, {"new": 429, "old": 429}),
+                             ({"LEAP_AGENT_MONTHLY_USD": "0.001", "LEAP_AGENT_DAILY_USD": "9"}, {"new": 503, "old": 503}), ({"LEAP_MONTHLY_USD": "0.0001"}, {"route": 503})):
+            with self.started(**env) as client:
+                def ask(path, body, since="2026-01-01"):
+                    return client.post(path, json=body, headers={"Authorization": "Bearer " + sessions.issue("a", BOTH, since, time.time())}).status_code
+                first = {"edition": EDITION.key, "today": today}
+                chat = {"kind": "chat", **first, "demo": False, "shops": False, "say": QUESTION}
+                self.assertEqual({**plenty, **changed}, {
+                    "new": ask("/v1/agent", chat, today), "old": ask("/v1/agent", chat), "route": ask("/v1/route", {"question": "넷플 얼마"}),
+                    "cancel": ask("/v1/agent", {"kind": "cancel", **first, "service": "라프텔", "site": "laftel.net", "checked": True})}, env)
 
     def test_without_any_of_them_only_the_route_opens(self):
         ready, missing = start.settings(test_backend.StartTest.env)

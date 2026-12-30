@@ -25,7 +25,7 @@ class Ledger:
         # `micros` is spent. `held` is set aside for the calls that are on their way.
         self._db.execute("CREATE TABLE IF NOT EXISTS spend (month TEXT PRIMARY KEY, micros INTEGER NOT NULL DEFAULT 0, held INTEGER NOT NULL DEFAULT 0)")
         # The assistant counts apart from /v1/route: questions, the daily look and cost of one install, and the last step of a talk. `refused` is
-        # for both, and `fresh` tells that the install came for the first time on this day.
+        # for both, and `fresh` tells that the install was new on this day.
         self._db.execute("CREATE TABLE IF NOT EXISTS days (day TEXT, install TEXT, asked INTEGER NOT NULL DEFAULT 0, looked INTEGER NOT NULL DEFAULT 0, refused INTEGER NOT NULL DEFAULT 0, "
                          "micros INTEGER NOT NULL DEFAULT 0, held INTEGER NOT NULL DEFAULT 0, fresh INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, install))")
         self._db.execute("CREATE TABLE IF NOT EXISTS talks (talk TEXT PRIMARY KEY, step INTEGER NOT NULL, until REAL NOT NULL)")
@@ -131,8 +131,8 @@ class Ledger:
         return row[0] if row else 0
 
     def hold(self, install: str, day: str, amount: int, daily: int, monthly: int, everyone: int | None = None, fresh: int | None = None) -> str:
-        """Like reserve, for one install's day, everyone's month and, with [everyone], everyone's day together. [fresh] is given for an install
-        that came for the first time today: the most that all of those may cost in this day. Returns the limit that is in the way, or ""."""
+        """Like reserve, for one install's day, everyone's month and, with [everyone], everyone's day together. [fresh] is given for a new
+        install: the most that all of those may cost in this day. Returns the limit that is in the way, or ""."""
         def work(db):
             # The rows of a day are the installs of that day, so their sums need no counters of their own.
             way = _way(db, amount, [limit for limit in (

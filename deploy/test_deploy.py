@@ -20,6 +20,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 DEPLOY = Path(__file__).resolve().parent
 ROOT = DEPLOY.parent
@@ -49,6 +50,8 @@ class Upstream(http.server.BaseHTTPRequestHandler):
     """뒤의 서버. 본문의 첫 낱말대로 늦게 답하거나 답하다 끊는다."""
     protocol_version = "HTTP/1.1"
     seen = []
+    # 지금 답을 기다리는 주소와, 그들이 기다리는 문.
+    waiting, gate = [], threading.Event()
 
     def do_POST(self):
         self.seen.append((self.path, self.headers.get("X-Forwarded-For")))
@@ -56,6 +59,9 @@ class Upstream(http.server.BaseHTTPRequestHandler):
             word = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("latin1")
             if word == "late":
                 time.sleep(20)
+            if word == "wait":
+                self.waiting.append(self.path)
+                self.gate.wait(20)
             size = 20_000_000 if word == "large" else 2
             self.send_response(200)
             self.send_header("Content-Length", str(size))
@@ -83,6 +89,8 @@ class CaddyTest(unittest.TestCase):
         self.folder = Path(folder.name)
         self.port, self.behind = free_port(), free_port()
         Upstream.seen.clear()
+        Upstream.waiting.clear()
+        Upstream.gate.clear()
         config = (DEPLOY / "Caddyfile").read_text()
         self.assertEqual(config.count("server:8790"), 2)
         (self.folder / "Caddyfile").write_text(config.replace("server:8790", f"127.0.0.1:{self.behind}"))
@@ -111,7 +119,8 @@ class CaddyTest(unittest.TestCase):
         return self.log.read_text()
 
     def upstream(self):
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", self.behind), Upstream)
+        with mock.patch.object(http.server.ThreadingHTTPServer, "request_queue_size", 512):
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", self.behind), Upstream)
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
@@ -171,6 +180,26 @@ class CaddyTest(unittest.TestCase):
         for path, most in (("/v1/session", 24_000), ("/v1/route", 24_000), ("/v1/agent", 262_144)):
             self.assertEqual(self.status(self.send(path, b"a" * most)), 200)
             self.assertEqual(self.status(self.send(path, b"a" * (most + 1))), 413)
+
+    def test_a_crowd_waits_here_and_not_at_the_server(self):
+        """서버는 연결이나 하던 일이 CONNECTIONS개가 되면 누구의 요청이든 돌려보낸다. 그만큼 가기 전에 여기서 기다리게 하고, 한쪽이 붐벼도 다른 쪽은 지나간다."""
+        self.upstream()
+        crowd = [self.send(path, b"wait") for path in ("/v1/session", "/v1/agent") for _ in range(130)]
+        until = time.monotonic() + 10
+        while len(Upstream.waiting) < 200 and time.monotonic() < until:
+            time.sleep(0.05)
+        time.sleep(0.5)
+        count = {path: Upstream.waiting.count(path) for path in ("/v1/session", "/v1/agent")}
+        self.assertEqual(count, {"/v1/session": 100, "/v1/agent": 100})
+        # 연결 하나에 끝나 가는 일과 새 일이 함께 있을 수 있다.
+        self.assertLess(2 * sum(count.values()), int(re.search(r"(?m)^CONNECTIONS = (\d+)", (ROOT / "backend/__main__.py").read_text())[1]))
+        Upstream.gate.set()
+        self.assertEqual({self.status(link) for link in crowd}, {200})
+        # 붐빈 뒤에는 바로 지나간다.
+        start = time.monotonic()
+        for path in ("/v1/session", "/v1/agent"):
+            self.assertEqual(self.status(self.send(path, b"{}")), 200)
+        self.assertLess(time.monotonic() - start, 2)
 
     def test_slow_links_are_cut_and_slow_answers_are_not(self):
         self.upstream()

@@ -9,6 +9,7 @@ import re
 import secrets
 import threading
 import time
+import unicodedata
 from collections import Counter
 from contextlib import contextmanager
 from datetime import date
@@ -43,7 +44,8 @@ A_MINUTE = 120
 CALLS_A_MINUTE = 30  # Of those, how many may reach a vendor. All of LEAP shares what a vendor takes in a minute.
 SEARCH = 3  # Seconds that the search for secrets may take for one phone in a minute. Some texts take far longer than others.
 MAX_TEXT = 300_000  # Characters in one request once they are unfolded. "ﷺ" alone becomes eighteen.
-FRESH = 0.5  # The part of everyone's day that installs may use which came for the first time today.
+FRESH = 0.5  # The part of everyone's day that new installs may use.
+FRESH_DAYS = 7  # How long an install is new. With one day, those made just before midnight would have the whole of the next day.
 # A web page can hide instructions. Haiku followed them in 0 of 30 tries and Luna in 6 (docs/cancel.md), so OpenAI reads pages
 # with its careful model.
 PAGES = {"haiku": 0, "luna": 1}
@@ -132,16 +134,19 @@ def _texts(value):
             yield from _texts(part)
 
 
-# What the phone cannot take away again before it measures an answer: it drops spaces and marks like "- " and "**", and "[가게12]" becomes a name.
-_kept = re.compile("\\[가게 ?[0-9]{1,6}\\]|[^\\s|:=_*#>•`\u00ad\u200b-\u200f\u2060-\u206f\ufeff-]")
+# What the phone cannot take away again before it measures an answer (plain in AgentRunner.kt): it drops spaces, characters that nobody sees and
+# marks like "- " and "**", and "[가게12]" becomes a name.
+_unseen = "".join(one for one in map(chr, range(0x10000)) if unicodedata.category(one) == "Cf")
+_kept = re.compile(f"\\[가게 ?[0-9]{{1,6}}\\]|[^\\s|:=_*#>•`{_unseen}-]")
 
 
 def cut(text: str) -> str:
-    """An answer that is too long, just long enough for the phone to see that. Cut any shorter, it would be shown as if it were whole."""
+    """An answer that is too long, just long enough for the phone to see that. One that the phone could take for short stays whole, because
+    cut it would be shown as if nothing were missing."""
     if len(text) <= MAX_ANSWER:
         return text
     last = next((found for n, found in enumerate(_kept.finditer(text)) if n == MAX_ANSWER), None)
-    return text[:last.end()] if last else text[:3 * MAX_ANSWER]
+    return text[:last.end()] if last else text
 
 
 def ceiling(model: vendors.Agent, tokens: int) -> int:
@@ -331,7 +336,8 @@ class Assistant:
         # No tokenizer makes more tokens than bytes. The vendor has already counted everything up to its last answer.
         most = len(request) if talk["tokens"] is None else min(len(request), talk["tokens"] + len(wire.dumps(added).encode()))
         held = actual = ceiling(model, most)
-        limit = self._ledger.hold(install, day, held, self._day, self._month, self._everyone, self._fresh if session.since >= day else None)
+        fresh = (date.fromisoformat(day) - date.fromisoformat(session.since)).days < FRESH_DAYS
+        limit = self._ledger.hold(install, day, held, self._day, self._month, self._everyone, self._fresh if fresh else None)
         if limit == "busy":
             raise Refusal(503, "busy")
         if limit:

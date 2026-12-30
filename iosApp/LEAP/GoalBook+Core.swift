@@ -34,7 +34,7 @@ extension GoalRow {
             .filter { $0.key.monthsUntil(other: month) >= 0 }
             .sorted { $0.key.monthsUntil(other: $1.key) < 0 }
         self.init(
-            id: goal.id, title: goal.title, kind: kind.label, isCap: kind.cap,
+            id: goal.id, title: goal.title, kind: kind.label, mark: kind.icon, isCap: kind.cap,
             progress: min(max(Double(progress.value) / Double(goal.target), 0), 1),
             summary: "\(kind.format(value: progress.value)) / \(kind.format(value: goal.target))  ·  \(status)", isOver: isOver,
             caption: "\(kind.label) · " + (kind.cap ? "\(month.monthValue)월 등록 기준" : "\(goal.deadline.yearAndMonth)까지"),
@@ -51,7 +51,7 @@ extension GoalRow {
 
 extension GoalPlan {
     fileprivate init(_ plan: BankPlan, note: String, month: YearMonth) {
-        self.init(id: plan.id, title: plan.label, note: note, isChecked: plan.confirmed(month: month))
+        self.init(id: plan.id, title: plan.label, note: note, mark: plan.kind.icon, isChecked: plan.confirmed(month: month))
     }
 }
 
@@ -68,9 +68,9 @@ extension TaskRow {
 }
 
 extension TaskSource {
-    fileprivate init?(_ idea: Idea) {
+    fileprivate init?(_ idea: Idea, in ledger: Ledger) {
         guard let place = Destination(idea) else { return nil }
-        self.init(title: idea.title, reason: idea.reason, action: idea.action, mark: idea.icon, place: place)
+        self.init(title: idea.title, reason: idea.reason, action: idea.action, mark: KindIconsKt.icon(ledger, idea: idea), place: place)
     }
 }
 
@@ -80,7 +80,7 @@ extension YearMonth {
 }
 
 extension LedgerModel {
-    static let goalKinds = GoalKind.entries.map { Choice(id: $0.name, title: $0.label) }
+    static let goalTiles = GoalKind.entries.map { StepChoice(value: $0.name, title: $0.label, mark: $0.icon) }
 
     // MARK: 목표
 
@@ -105,18 +105,55 @@ extension LedgerModel {
         )
     }
 
+    /// 목표 하나를 적으며 차례로 물을 것. `forPlan`이면 미리 고른 일정이 무엇인지도 알려 준다.
+    func questions(_ draft: GoalDraft, forPlan: Bool) -> [StepItem] {
+        _ = book
+        return input(draft).questions(plans: ledger.bankPlans, picked: draft.plans, fromPlan: forPlan).map { StepItem($0) }
+    }
+
     func check(_ draft: GoalDraft) -> GoalCheck {
+        _ = book
         let kind = kind(draft)
-        let input = input(draft)
+        let old = ledger.goals.first { $0.id == draft.id }
         let month = month
         return GoalCheck(
-            kind: kind.label, isCap: kind.cap, titleProblem: input.titleProblem, amountProblem: input.amountProblem,
-            monthsProblem: input.monthsProblem, until: input.until,
+            mark: kind.icon, header: old?.title ?? "\(kind.label) 목표", subtitle: old?.kind.label, isCap: kind.cap,
             plans: ledger.bankPlans.filter { kind.accepts(plan: $0) }.map {
                 GoalPlan($0, note: "\($0.kind.title) · 매월 \(Won($0.amount).text)", month: month)
             },
-            isReady: input.ready
+            isReady: input(draft).ready
         )
+    }
+
+    /// 종류를 바꾼다. 원과 개는 바꿔 쓸 수 없어 금액을 비우고, 일정은 새 종류가 받아들이는 것만 남긴다.
+    func choose(_ name: String, for draft: inout GoalDraft) {
+        let before = kind(draft)
+        draft.kind = name
+        let after = kind(draft)
+        if !GoalQuestions.shared.keepsAmount(from: before, to: after) { draft.amount = "" }
+        draft.plans = GoalQuestions.shared.keep(kind: after, picked: draft.plans, plans: ledger.bankPlans)
+    }
+
+    /// 목표 금액의 단위. 구독 수를 세는 상한만 "개"다.
+    func unit(_ draft: GoalDraft) -> String { GoalQuestions.shared.unit(kind: kind(draft)) }
+
+    /// 금액에 바로 더하는 단추. 개수에는 없다.
+    func amountAdds(_ draft: GoalDraft, change: @escaping @MainActor (String) -> Void) -> [QuickAdd] {
+        GoalQuestions.shared.chips(kind: kind(draft)).map { chip in
+            QuickAdd(label: chip.label, spoken: chip.spoken) { change(Currency.krw.added(text: draft.amount, size: chip.size)) }
+        }
+    }
+
+    /// 남은 기간을 몇 달씩 늘리는 단추.
+    func monthAdds(_ draft: GoalDraft, change: @escaping @MainActor (String) -> Void) -> [QuickAdd] {
+        GoalQuestions.shared.monthChips.map { chip in
+            QuickAdd(label: chip.label, spoken: chip.spoken) { change(GoalQuestions.shared.monthsAdded(text: draft.months, size: chip.size)) }
+        }
+    }
+
+    /// 이름 칸을 채우는 단추.
+    func nameAdds(_ draft: GoalDraft, change: @escaping @MainActor (String) -> Void) -> [QuickAdd] {
+        GoalQuestions.shared.names(kind: kind(draft)).map { name in QuickAdd(label: name, spoken: "\(name) 이름 쓰기") { change(name) } }
     }
 
     func save(_ draft: GoalDraft) async -> GoalChange {
@@ -129,17 +166,10 @@ extension LedgerModel {
         await changeGoals("목표 삭제", id: id) { $0.withoutGoal(id: id) }
     }
 
+    /// 그 뒤에 정기지출 같은 다른 기록을 고쳤어도 목표는 되돌린다.
     private func changeGoals(_ event: String, id: String, _ change: (Ledger) throws -> Ledger) async -> GoalChange {
-        let before = ledger
-        if let problem = await save(event, change) { return GoalChange(problem: problem) }
-        let (after, scenario, month) = (ledger, scenario, month)
-        return GoalChange(id: id) { [weak self] in
-            // 그 뒤에 다른 기록을 고쳤거나 예시를 오갔으면 그 내용을 덮지 않는다.
-            guard let self, self.scenario == scenario, self.month == month, let old = ledger.undoingGoals(before: before, after: after) else {
-                return "그사이 기록이 바뀌어 되돌리지 않았어요."
-            }
-            return await save("목표 변경 되돌리기") { _ in old }
-        }
+        let done = await undoing("목표 변경 되돌리기", past: { $0.undoingGoals(before: $1.before, after: $1.after) }) { await save(event, change) }
+        return done.problem == nil ? GoalChange(id: id, undo: done.undo) : GoalChange(problem: done.problem)
     }
 
     // MARK: 점검 일정
@@ -177,7 +207,7 @@ extension LedgerModel {
     func sources(of tasks: [TaskRow]) -> [String: TaskSource] {
         let keys = Set(tasks.compactMap(\.ideaKey))
         guard !keys.isEmpty else { return [:] }
-        let found = ideasForTasks.filter { keys.contains($0.key) }.compactMap { idea in TaskSource(idea).map { (idea.key, $0) } }
+        let found = ideasForTasks.filter { keys.contains($0.key) }.compactMap { idea in TaskSource(idea, in: ledger).map { (idea.key, $0) } }
         return Dictionary(found) { first, _ in first }
     }
 
@@ -192,21 +222,32 @@ extension LedgerModel {
         TaskInput(title: draft.title, due: draft.due, monthly: draft.isMonthly, existing: ledger.tasks.first { $0.id == draft.id }, today: today)
     }
 
+    /// 자금 계획을 함께 보관할 수 있으면 그 공간의 이름.
+    private func space(for draft: TaskDraft) -> String? {
+        guard draft.id == nil, let goal = draft.goalID, LedgerPlanningKt.planSnapshot(ledger, today: today) != nil else { return nil }
+        return LedgerPlanningKt.targetSpaceTitle(ledger, goalId: goal)
+    }
+
+    /// 점검 하나를 적으며 차례로 물을 것. `reminders`는 전체 알림을 켰는지다.
+    func questions(_ draft: TaskDraft, reminders: Bool) -> [StepItem] {
+        _ = book
+        return input(draft).questions(alarms: !isExample, remind: draft.reminds, reminders: reminders, space: space(for: draft)).map { StepItem($0) }
+    }
+
     func check(_ draft: TaskDraft) -> TaskCheck {
-        let input = input(draft)
-        let canKeepPlan = draft.id == nil && LedgerPlanningKt.planSnapshot(ledger, today: today) != nil
+        _ = book
+        let keepsPlan = draft.keepsPlan && space(for: draft) != nil
         return TaskCheck(
-            titleProblem: input.titleProblem, dateProblem: input.dateProblem, frequency: input.frequency,
-            goal: ledger.goals.first { $0.id == draft.goalID }?.title,
-            space: canKeepPlan ? draft.goalID.map { LedgerPlanningKt.targetSpaceTitle(ledger, goalId: $0) } : nil,
-            day: DateTextKt.shortDate(day: draft.due, today: today), isReady: input.ready
+            header: ledger.tasks.first { $0.id == draft.id }?.title ?? "점검 등록",
+            subtitle: ledger.goals.first { $0.id == draft.goalID }.map { "연결한 목표 · \($0.title)" }, keepsPlan: keepsPlan,
+            message: TaskQuestions.shared.saved(due: draft.due, today: today, withPlan: keepsPlan), isReady: input(draft).ready
         )
     }
 
     func save(_ draft: TaskDraft) async -> String? {
         let task = input(draft).task(id: UUID().uuidString.lowercased(), remind: draft.reminds, goalId: draft.goalID, ideaKey: draft.ideaKey)
         guard let task else { return Self.incomplete }
-        return await store(task, keepsPlan: draft.keepsPlan && check(draft).space != nil)
+        return await store(task, keepsPlan: check(draft).keepsPlan)
     }
 
     /// 오늘 검토했다고 적는다. 납입 확인과 목표의 금액은 바꾸지 않는다.
@@ -225,4 +266,25 @@ extension LedgerModel {
     func deleteTask(_ id: String) async -> String? {
         await save("점검 취소") { $0.withoutTask(id: id) }
     }
+}
+
+/// 목표와 점검, 공간의 입력란이 받는 글자 수.
+enum EntryLimit {
+    static let name = Int(EntryLimits.shared.NAME)
+    static let task = Int(EntryLimits.shared.TASK)
+    static let amount = Int(EntryLimits.shared.AMOUNT)
+    static let months = Int(EntryLimits.shared.MONTHS)
+}
+
+/// 목표 입력 화면이 질문 밖에서 쓰는 말.
+enum GoalText {
+    static let fromPlan = GoalQuestions.shared.FROM_PLAN
+    static let removed = GoalQuestions.shared.REMOVED
+    static func saved(isNew: Bool) -> String { GoalQuestions.shared.saved(fresh: isNew) }
+}
+
+/// 점검 입력 화면이 질문 밖에서 쓰는 말.
+enum TaskText {
+    static let note = TaskQuestions.shared.NOTE
+    static func removed(isFinished: Bool) -> String { TaskQuestions.shared.removed(done: isFinished) }
 }

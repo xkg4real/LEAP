@@ -82,14 +82,14 @@ internal fun Home(c: Concept) {
     val today = LocalDate.ofEpochDay(state.today)
     val board = TodayBoard(state, today, linked.keys.filterNotNull().toSet(), state.demo)
     val first = !state.demo && state.expenses.isEmpty() && state.records.isEmpty()
-    val calendar = state.hasCalendar(today)
+    val calendar = board.calendar
     Gap(6)
     if (calendar) {
         CalendarPanel(c)
         Gap(12)
     }
     UrgentRecords(c, board, linked, mark = !calendar)
-    if (!calendar && !first && !board.urgent) {
+    if (!calendar && board.guide != null) {
         Panel { Guide(c, board) }
         Gap(12)
     }
@@ -107,20 +107,18 @@ internal fun Home(c: Concept) {
         CandidatePanel(c)
         Gap(12)
     }
-    // 오늘 나갈 돈은 달력 카드가 이미 말한다.
-    val later = if (calendar) board.upcoming.filterNot { it.day == state.dayOfMonth } else board.upcoming
-    if (later.isNotEmpty()) {
-        Schedule(c, if (state.demo) "앞으로 나갈 돈" else "남은 결제 일정", later)
+    if (board.later.isNotEmpty()) {
+        Schedule(c, if (state.demo) "앞으로 나갈 돈" else "남은 결제 일정", board.later)
         Gap(12)
-    } else if (state.thisMonth.isEmpty() && state.notThisMonth.isNotEmpty()) {
+    } else if (board.absent.isNotEmpty()) {
         Panel {
             Section("이번 달에 나갈 정기지출이 없어요")
             Gap(8)
-            state.notThisMonth.take(3).forEach { OtherRow(c, it) }
+            board.absent.take(3).forEach { OtherRow(c, it) }
         }
         Gap(12)
     }
-    if (calendar || board.urgent) board.nextReview?.let {
+    board.reviewLater?.let {
         Panel {
             Section("다음 명세서 확인")
             Gap(4)
@@ -128,7 +126,7 @@ internal fun Home(c: Concept) {
         }
         Gap(12)
     }
-    if (calendar && board.headline == Headline.REVIEWED) {
+    if (calendar && board.guide != null) {
         Panel { Guide(c, board) }
         Gap(12)
     }
@@ -191,30 +189,35 @@ private fun UrgentRecords(c: Concept, board: TodayBoard, linked: Map<String?, Si
 /** 달력에 보여 줄 일정이 없을 때의 안내. */
 @Composable
 private fun Guide(c: Concept, board: TodayBoard) {
-    val review = board.nextReview
-    if (review != null) {
-        Title("다음 결제 확인일은\n${date(review.dueDay, c.state.today)}이에요")
-        Gap(8)
-        ReviewRow(c, review)
-    } else if (board.headline == Headline.NONE_THIS_MONTH) {
-        Title("이번 달에 나갈\n정기지출이 없어요")
-        Gap(10)
-        Note("합계에서 뺀 항목은 정기지출 추가에서 다시 넣을 수 있어요.")
-    } else if (!c.state.demo) {
-        Title("해지 기록 확인을 마쳤어요")
-        Gap(12)
-        LineItem("확인한 기록 보기", icon = "history") { c.showSubscriptions(records = true) }
-    } else {
-        Title("어떤 구독을\n해지하고 싶나요?")
-        Gap(10)
-        Note("결제처별 해지 방법을 보고, 다음 결제일에 다시 청구됐는지 확인해 보세요.")
-        Gap(18)
-        QuickServices(c)
-        Gap(12)
-        Rule()
-        Gap(20)
-        Note("이 화면은 가상의 날짜와 금액을 사용해요. 금융 계정이나 결제 알림에 접근하지 않아요.")
-        Gap(8)
+    when (board.guide) {
+        TodayGuide.REVIEW -> board.nextReview?.let { review ->
+            Title("다음 결제 확인일은\n${date(review.dueDay, c.state.today)}이에요")
+            Gap(8)
+            ReviewRow(c, review)
+        }
+        TodayGuide.NONE_THIS_MONTH -> {
+            Title("이번 달에 나갈\n정기지출이 없어요")
+            Gap(10)
+            Note("합계에서 뺀 항목은 정기지출 추가에서 다시 넣을 수 있어요.")
+        }
+        TodayGuide.REVIEWED -> {
+            Title("해지 기록 확인을 마쳤어요")
+            Gap(12)
+            LineItem("확인한 기록 보기", icon = "history") { c.showSubscriptions(records = true) }
+        }
+        TodayGuide.EXPLORE -> {
+            Title("어떤 구독을\n해지하고 싶나요?")
+            Gap(10)
+            Note("결제처별 해지 방법을 보고, 다음 결제일에 다시 청구됐는지 확인해 보세요.")
+            Gap(18)
+            QuickServices(c)
+            Gap(12)
+            Rule()
+            Gap(20)
+            Note("이 화면은 가상의 날짜와 금액을 사용해요. 금융 계정이나 결제 알림에 접근하지 않아요.")
+            Gap(8)
+        }
+        null -> Unit
     }
 }
 
@@ -319,7 +322,7 @@ private fun SpendSummary(c: Concept) {
         }
         if (!state.demo) {
             Gap(12)
-            Note("직접 등록한 일정이에요. 실제 결제 여부는 명세서에서 확인해 주세요.")
+            Note(SCHEDULE_NOTE)
         }
     }
 }
@@ -665,7 +668,7 @@ internal fun ActivityFeed(c: Concept) {
             Panel {
                 Section("오늘의 정기지출")
                 Gap(6)
-                Note("직접 등록한 일정이에요. 실제 결제 여부는 명세서에서 확인해 주세요.")
+                Note(SCHEDULE_NOTE)
                 Gap(8)
                 today.forEach { ExpenseRow(c, it) }
             }

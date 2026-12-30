@@ -7,6 +7,8 @@ import Testing
 struct AssistantTests {
     private let total = "이번 달 정기지출 얼마야?"
     private let said = "티빙 9,500원 매달 3일"
+    /// 넷플릭스에 이어서 권하는 말.
+    private let follow = "해지하면 얼마나 아껴?"
 
     private func open() async -> LedgerModel {
         let model = LedgerModel(file: LedgerFile(folder: .temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)))
@@ -16,13 +18,13 @@ struct AssistantTests {
         return model
     }
 
-    private func start(_ model: LedgerModel) -> Conversation {
-        let conversation = Conversation()
+    private func start(_ model: LedgerModel, pause: Duration = .zero) -> Conversation {
+        let conversation = Conversation(pause: pause)
         conversation.refresh(model)
         return conversation
     }
 
-    @Test(arguments: ["국민은행 110-234-567890 얼마 있어?", "name@example.com 구독 찾아줘", "비밀번호 알려줘"])
+    @Test(arguments: ["국민은행 110-234-567890 얼마 있어?", "name@example.com 구독 찾아줘", "비밀번호 알려줘", "비번은 1234야"])
     func neverKeepsASecret(_ secret: String) async {
         let model = await open()
         let conversation = start(model)
@@ -35,7 +37,7 @@ struct AssistantTests {
         conversation.question = "언제야?"
         #expect(conversation.problem == nil)
         await conversation.ask(conversation.question, model)
-        #expect(conversation.turns.last?.relatedTitle.hasPrefix("넷플릭스") == false)
+        #expect(conversation.turns.count == 2 && !conversation.related.contains(follow))
     }
 
     @Test func refusesALongQuestionWithoutErasingIt() async {
@@ -63,20 +65,73 @@ struct AssistantTests {
     @Test func anEditedQuestionKeepsItsOwnSubject() async {
         let model = await open()
         let conversation = start(model)
-        for question in ["넷플릭스 구독료 얼마야?", "언제야?", "월급 언제 들어와?"] { await conversation.ask(question, model) }
-        #expect(conversation.turns[1].relatedTitle == "넷플릭스 이어서 묻기")
+        for question in ["넷플릭스 구독료 얼마야?", "언제야?"] { await conversation.ask(question, model) }
+        #expect(conversation.related.contains(follow))
+        await conversation.ask("월급 언제 들어와?", model)
+        #expect(!conversation.related.contains(follow))
         conversation.edit(conversation.turns[1])
         #expect(conversation.question == "언제야?")
         await conversation.ask(conversation.question, model)
         #expect(conversation.turns.count == 4 && conversation.turns[3].title == conversation.turns[1].title)
-        #expect(conversation.turns[3].relatedTitle == "넷플릭스 이어서 묻기")
+        #expect(conversation.related.contains(follow))
         // 지우고 새로 적으면 고치는 것이 아니다.
         await conversation.ask("월급 언제 들어와?", model)
         conversation.edit(conversation.turns[1])
         conversation.question = ""
         conversation.question = "언제야?"
         await conversation.ask(conversation.question, model)
-        #expect(conversation.turns.last?.relatedTitle != "넷플릭스 이어서 묻기")
+        #expect(!conversation.related.contains(follow))
+    }
+
+    // MARK: 답을 기다리는 동안
+
+    /// 답이 나오기 전에는 하나 더 보낼 수 없다. 답은 점 세 개가 있던 자리에 들어간다.
+    @Test func waitsForOneAnswerAtATime() async throws {
+        let model = await open()
+        let conversation = start(model, pause: .milliseconds(200))
+        let answer = Task { await conversation.ask(total, model) }
+        while conversation.asking == nil { await Task.yield() }
+        let asking = try #require(conversation.asking)
+        #expect(conversation.lines == [.init(id: asking.id, question: total)])
+        #expect(conversation.hasStarted && conversation.canClear && conversation.turns.isEmpty)
+        conversation.question = "언제야?"
+        #expect(!conversation.canSend)
+        await conversation.ask(conversation.question, model)
+        #expect(conversation.question == "언제야?")
+        await answer.value
+        #expect(conversation.turns.map(\.id) == [asking.id] && conversation.lines.map(\.id) == [asking.id])
+        #expect(!conversation.isWaiting && conversation.canSend)
+    }
+
+    @Test func clearingDropsTheAnswerOnItsWay() async {
+        let model = await open()
+        let conversation = start(model, pause: .milliseconds(200))
+        let answer = Task { await conversation.ask(total, model) }
+        while conversation.asking == nil { await Task.yield() }
+        let old = conversation.asking?.id
+        conversation.clear()
+        #expect(!conversation.hasStarted && !conversation.canClear)
+        // 바로 다시 물어도 늦게 온 답이 새 말풍선을 채우지 않는다.
+        await conversation.ask("넷플릭스 구독료 얼마야?", model)
+        await answer.value
+        #expect(conversation.turns.map(\.question) == ["넷플릭스 구독료 얼마야?"] && conversation.turns.first?.id != old)
+    }
+
+    /// 답을 기다리는 동안에는 앞의 카드를 누를 수 없고, 그 사이에 바뀐 기록까지 보고 저장할지 정한다.
+    @Test func aCardStaysPutWhileAnAnswerIsOnItsWay() async throws {
+        let model = await open()
+        let conversation = start(model, pause: .milliseconds(500))
+        await conversation.ask(said, model)
+        let card = try #require(conversation.turns.last?.id)
+        let answer = Task { await conversation.ask("응", model) }
+        while conversation.asking == nil { await Task.yield() }
+        await conversation.record(card, model)
+        conversation.decline(card)
+        #expect(conversation.turns.last?.record?.state == .waiting)
+        #expect(await model.save(ExpenseDraft(service: "spotify", amount: "10900", day: "12")) == nil)
+        await answer.value
+        #expect(conversation.turns.map(\.question) == [said, "응"] && conversation.turns.last?.title == "다시 말해 주세요")
+        #expect(!model.book.expenses.contains { $0.title == "티빙" })
     }
 
     // MARK: 말로 기록하기
@@ -87,17 +142,37 @@ struct AssistantTests {
         let before = model.ledger
         await conversation.ask(said, model)
         let turn = try #require(conversation.turns.last)
-        #expect(turn.record?.state == .waiting && turn.record?.confirmTitle == "기록하기" && turn.related.isEmpty)
+        #expect(turn.record?.state == .waiting && turn.record?.confirmTitle == "기록하기" && conversation.related.isEmpty)
+        #expect(turn.record?.status == "저장 전이에요" && !turn.body.isEmpty)
         #expect(turn.record?.items.first?.rows.contains { $0.value.contains("9,500원") } == true)
         #expect(model.ledger == before)
         await conversation.record(turn.id, model)
         #expect(conversation.turns.last?.record?.state == .saved && conversation.turns.last?.record?.canUndo == true)
+        // "누르기 전에는 저장하지 않아요"는 저장한 카드와 어긋난다.
+        #expect(conversation.turns.last?.record?.status == "기록했어요" && conversation.turns.last?.body.isEmpty == true)
+        #expect(conversation.related.isEmpty)
         #expect(model.book.expenses.contains { $0.title == "티빙" } && model.events.first == "대화로 기록")
         // 두 번 눌러도 한 번만 저장한다.
         await conversation.record(turn.id, model)
         #expect(model.book.expenses.count { $0.title == "티빙" } == 1 && conversation.turns.count == 1)
         await conversation.undo(turn.id, model)
-        #expect(conversation.turns.last?.record?.state == .undone && model.ledger == before)
+        #expect(conversation.turns.first?.record?.state == .undone && model.ledger == before)
+    }
+
+    /// 단추로 되돌려도 답이 새로 나온다. 말로 되돌린 것과 물은 말만 다르다.
+    @Test func undoingAnswersTheSameEitherWay() async {
+        let model = await open()
+        let conversation = start(model)
+        for spoken in [nil, "되돌려줘"] {
+            await conversation.ask(said, model)
+            await conversation.record(conversation.turns[0].id, model)
+            if let spoken { await conversation.ask(spoken, model) } else { await conversation.undo(conversation.turns[0].id, model) }
+            #expect(conversation.turns.count == 2 && conversation.turns[0].record?.status == "되돌렸어요")
+            #expect(conversation.turns[0].record?.canUndo == false)
+            #expect(conversation.turns[1].question == spoken && conversation.turns[1].title == "티빙 기록을 뺐어요." && conversation.turns[1].body.isEmpty)
+            #expect(conversation.lastSent == conversation.turns[spoken == nil ? 0 : 1].id)
+            conversation.clear()
+        }
     }
 
     @Test func answersInWordsWorkLikeTheButtons() async {
@@ -106,18 +181,18 @@ struct AssistantTests {
         await conversation.ask(said, model)
         await conversation.ask("응", model)
         #expect(conversation.turns.map(\.title).last == "기록했어요" && conversation.turns.first?.record?.state == .saved)
-        #expect(conversation.turns.last?.related == ["되돌려줘", "지금 뭐부터 챙겨야 해?"])
+        #expect(conversation.related == ["되돌려줘", "지금 뭐부터 챙겨야 해?"])
         #expect(model.book.expenses.contains { $0.title == "티빙" })
         await conversation.ask("되돌려줘", model)
-        #expect(conversation.turns.map(\.title).last == "되돌렸어요" && conversation.turns.first?.record?.state == .undone)
-        // 무엇을 되돌렸는지도 말한다.
-        #expect(conversation.turns.last?.detail == "티빙 기록을 뺐어요.")
+        // 되돌렸다는 말은 카드가 하고, 답은 무엇을 되돌렸는지만 말한다.
+        #expect(conversation.turns.map(\.title).last == "티빙 기록을 뺐어요." && conversation.turns.last?.detail.isEmpty == true)
+        #expect(conversation.turns.first?.record?.state == .undone)
         #expect(!model.book.expenses.contains { $0.title == "티빙" })
         // 단추로 되돌린 뒤에는 "되돌려줘"를 권하지 않는다.
         await conversation.ask(said, model)
         await conversation.ask("응", model)
         await conversation.undo(conversation.turns[conversation.turns.count - 2].id, model)
-        #expect(conversation.turns.last?.related == [])
+        #expect(conversation.related == ["이번 달 정기지출 얼마야?", "오늘 확인할 구독은?", "구독료는 얼마야?"])
         #expect(!model.book.expenses.contains { $0.title == "티빙" })
         conversation.clear()
         // 고친 카드와 거절한 카드로는 저장할 수 없다.
@@ -127,6 +202,7 @@ struct AssistantTests {
         #expect(conversation.turns.last?.record?.items.first?.rows.contains { $0.value.contains("10,500원") } == true)
         await conversation.ask("아니", model)
         #expect(conversation.turns.compactMap(\.record).map(\.state) == [.replaced, .declined])
+        #expect(conversation.turns.compactMap(\.record).map(\.status) == ["아래에서 고친 내용을 확인해 주세요", "기록하지 않았어요"])
         for turn in conversation.turns { await conversation.record(turn.id, model) }
         #expect(!model.book.expenses.contains { $0.title == "티빙" })
     }
@@ -170,8 +246,10 @@ struct AssistantTests {
         await conversation.record(turn.id, model)
         #expect(await model.save(ExpenseDraft(service: "spotify", amount: "10900", day: "12")) == nil)
         await conversation.undo(turn.id, model)
-        let record = conversation.turns.last?.record
-        #expect(record?.state == .saved && record?.canUndo == false && record?.problem?.contains("되돌리지 못했어요") == true)
+        let record = conversation.turns.first?.record, answer = conversation.turns.last
+        let reason = "그 뒤에 기록이 또 바뀌어 되돌리지 못했어요. 해당 화면에서 고쳐 주세요."
+        #expect(record?.state == .saved && record?.canUndo == false && record?.problem == reason)
+        #expect(answer?.question == nil && answer?.title == "되돌리지 못했어요" && answer?.detail == reason)
         #expect(Set(model.book.expenses.map(\.title)).isSuperset(of: ["티빙", "Spotify Premium"]))
     }
 
@@ -194,6 +272,73 @@ struct AssistantTests {
         }
         #expect(asset.kind == "DEPOSIT" && asset.amount == "5000000" && asset.id == nil && model.check(asset).isReady)
         #expect(await form("통신비 지워줘") == nil && conversation.turns.last?.record?.confirmTitle == "지우기")
+    }
+
+    /// 카드에서 연 화면에서 저장하면 말한 값이 아니라 저장한 값이 카드에 남고, 그 자리에서 되돌린다.
+    @Test(arguments: ["티빙 9,500원 매달 3일", "넷플릭스 18,900원으로 바꿔줘", "월급 300만원 25일", "예금 500만원 있어", "넷플릭스 해지 신청했어"])
+    func theCardShowsWhatItsScreenSaved(_ text: String) async throws {
+        let model = await open()
+        let conversation = start(model)
+        let before = model.ledger
+        await conversation.ask(text, model)
+        let turn = try #require(conversation.turns.last)
+        let form = try #require(turn.record?.form)
+        let saved = switch form {
+        case .expense: "13,900원"
+        case .plan: "3,100,000원"
+        case .asset: "6,000,000원"
+        case .followUp: "서비스 직접 결제"
+        }
+        let problem = await conversation.keeping(turn.id, model) {
+            switch form {
+            case .expense(var draft):
+                draft.amount = "13900"
+                return await model.save(draft)
+            case .plan(var draft):
+                draft.amount = "3100000"
+                return await model.save(draft)
+            case .asset(var draft):
+                draft.amount = "6000000"
+                return await model.save(draft)
+            case .followUp(let draft):
+                return await model.save(FollowUpDraft(service: draft.service, channel: "WEB", requested: draft.requested, due: model.today + 20))
+            }
+        }
+        #expect(problem == nil && model.ledger != before && conversation.turns.count == 1)
+        let record = try #require(conversation.turns.last?.record)
+        #expect(record.state == .saved && record.status == "화면에서 기록했어요" && record.canUndo)
+        #expect(record.items.count == 1 && record.items[0].rows.contains { $0.value == saved })
+        #expect(conversation.related.isEmpty)
+        await conversation.undo(turn.id, model)
+        #expect(conversation.turns.first?.record?.state == .undone && model.ledger == before)
+    }
+
+    @Test func theCardSaysWhenItsScreenDeletedTheRecord() async throws {
+        let model = await open()
+        let conversation = start(model)
+        let before = model.ledger
+        await conversation.ask("넷플릭스 18,900원으로 바꿔줘", model)
+        let id = try #require(conversation.turns.last?.id)
+        let expense = try #require(model.book.expenses.first { $0.title == "넷플릭스" }?.id)
+        #expect(await conversation.keeping(id, model) { await model.deleteExpense(expense) } == nil)
+        #expect(conversation.turns.last?.record?.status == "화면에서 지웠어요")
+        // 화면에서 저장한 카드도 말로 되돌린다.
+        await conversation.ask("되돌려줘", model)
+        #expect(conversation.turns.last?.title == "넷플릭스 기록을 다시 넣었어요." && model.ledger == before)
+    }
+
+    /// 앞의 카드를 저장해도 지금 묻던 주제는 그대로 잇는다.
+    @Test func anOlderCardLeavesTheSubjectAlone() async throws {
+        let model = await open()
+        let conversation = start(model)
+        await conversation.ask(said, model)
+        await conversation.ask("넷플릭스 구독료 얼마야?", model)
+        guard case .expense(let draft) = conversation.turns.first?.record?.form else {
+            Issue.record("정기지출 입력 화면을 열 수 있어야 한다")
+            return
+        }
+        #expect(await conversation.keeping(conversation.turns[0].id, model) { await model.save(draft) } == nil)
+        #expect(conversation.turns.first?.record?.state == .saved && conversation.related.contains(follow))
     }
 
     // MARK: 남기고 비우기
@@ -237,16 +382,14 @@ struct AssistantTests {
         await talk()
         #expect(await model.eraseEverything(settings: UserDefaults(suiteName: UUID().uuidString)!))
         #expect(isEmpty())
-        #expect(conversation.welcome?.asks.map(\.question) == ["넷플릭스 해지 방법 알려줘", "해지했는데 또 결제됐어"])
+        #expect(conversation.welcome?.asks == ["넷플릭스 해지 방법 알려줘", "해지했는데 또 결제됐어"])
     }
 
     @Test func startsWithExamplesAndQuestions() async {
         let model = await open()
         let conversation = start(model)
-        #expect(conversation.welcome?.headline == "묻거나, 말로 기록하세요")
-        #expect(conversation.welcome?.examples.first == "넷플릭스 17,000원 매달 5일")
-        #expect((conversation.welcome?.asks.count ?? 0) > Conversation.shownAsks)
-        #expect(conversation.welcome?.asks.contains(.init(mark: .wallet, question: total)) == true)
+        #expect(conversation.welcome?.examples == ["넷플릭스 17,000원 매달 5일", "월급 300만원 25일", "예금 500만원 있어"])
+        #expect(conversation.welcome?.asks.contains(total) == true)
     }
 
     @Test func showsEveryAmountOfThePlan() async throws {
@@ -289,7 +432,7 @@ struct AssistantTests {
     @Test func opensTheGuideOfTheChannelThatWasSaid() async {
         let model = await open()
         let conversation = start(model)
-        await conversation.ask("챗GPT 해지하고 싶어", model)
+        await conversation.ask("챗GPT 해지 방법 알려줘", model)
         #expect(conversation.turns.last?.choices.contains("App Store에서 결제했어") == true)
         await conversation.ask("App Store에서 결제했어", model)
         #expect(conversation.turns.last?.action == .guide("chatgpt", route: "APPLE"))
@@ -321,7 +464,7 @@ struct AssistantTests {
         let id = try #require(model.book.records.first?.id)
         #expect(await model.review(id, .charged) == nil)
         let conversation = start(model)
-        #expect(conversation.welcome?.asks.first == Conversation.Ask(mark: .message, question: "재결제 문의 문구 써줘"))
+        #expect(conversation.welcome?.asks.first == "재결제 문의 문구 써줘")
         await conversation.ask("재결제 문의 문구 써줘", model)
         let turn = try #require(conversation.turns.last)
         let draft = try #require(turn.draft)
@@ -330,7 +473,7 @@ struct AssistantTests {
     }
 
     @Test func checksItsOwnArithmetic() async {
-        let conversation = Conversation()
+        let conversation = Conversation(pause: .zero)
         #expect(conversation.isHealthy == nil)
         await conversation.inspect()
         #expect(conversation.isHealthy == true)

@@ -27,27 +27,20 @@ struct CancelSheet: View {
 }
 
 private struct ServicePicker: View {
-    @State private var query = ""
-
     var body: some View {
-        let services = LedgerModel.cancelServices(matching: query)
         Page(isQuiet: true) {
-            if query.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    PageTitle("어떤 구독을 해지하나요?")
-                    Note("서비스와 결제처에 맞는 해지 방법을 알려드려요.")
-                }
+            VStack(alignment: .leading, spacing: 8) {
+                PageTitle("어떤 구독을 해지하나요?")
+                Note("서비스와 결제처에 맞는 해지 방법을 알려드려요.")
             }
-            if services.isEmpty { Note("일치하는 항목이 없어요.") }
             VStack(spacing: 0) {
-                ForEach(services) { service in
+                ForEach(CancelService.all) { service in
                     NavigationLink { RoutePicker(service: service) } label: { LineItem(title: service.name, mark: service.mark) }
                         .buttonStyle(.press)
                 }
             }
         }
         .barTitle("해지 안내")
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "서비스 이름 검색")
     }
 }
 
@@ -142,12 +135,12 @@ struct GuideView: View {
             if let link = route.link { RouteLink(title: route.linkTitle, link: link).id(route.id) }
             if canRecord, route.canRecord {
                 Note(model.isExample ? "해지는 결제처에서 직접 신청해요. 여기서는 예시 날짜로 기록만 남길 수 있어요."
-                    : "결제처에서 해지 신청을 마친 뒤 날짜를 기록하세요. 이 앱은 해지나 환불을 대신 신청하지 않아요.")
+                    : "결제처에서 해지 신청을 마친 뒤 날짜를 기록하세요. 환불은 결제처에 직접 문의해야 해요.")
                     .padding(.top, 4)
             }
         }
         .barTitle("해지 방법")
-        .bottomAction { action.buttonStyle(.primary) }
+        .bottomAction(on: Palette.paper) { action.buttonStyle(.primary) }
         .sheet(isPresented: $isChoosing) {
             NavigationStack {
                 Page(isQuiet: true) {
@@ -192,7 +185,7 @@ private struct RouteLink: View {
             Button(title) { openURL(link) { hasFailed = !$0 } }
                 .buttonStyle(.secondary)
                 .accessibilityAddTraits(.isLink)
-            FieldNote(
+            AnswerNote(
                 problem: hasFailed ? "이 기기에서 링크를 열 수 없어요. 위 안내를 참고해 주세요." : nil,
                 hint: "실제 결제처 사이트에서 열려요 · \(link.host() ?? "")"
             )
@@ -217,53 +210,59 @@ struct FollowUpSheet: View {
 struct FollowUpForm: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(Reminders.self) private var reminders
     @State private var draft: FollowUpDraft
+    @State private var trail: StepTrail
     private let original: FollowUpDraft
     private let canCancel: Bool
 
     init(_ draft: FollowUpDraft, canCancel: Bool = true) {
         _draft = State(initialValue: draft)
+        let isNew = draft.id == nil
+        // 대화에서 말한 기록은 결제 예정일까지 차 있다.
+        _trail = State(initialValue: StepTrail(isSaved: !isNew, isHanded: isNew && draft.due != nil))
         original = draft
         self.canCancel = canCancel
     }
 
     var body: some View {
-        let check = model.check(draft)
         let isNew = original.id == nil
         let service = CancelService.all.first { $0.id == original.service }
-        FormPage(
-            bar: isNew ? "해지 신청 기록" : "일정 수정",
-            title: service?.name ?? "", note: service?.routes.first { $0.id == original.channel }?.name ?? "",
-            action: isNew ? "기록 저장" : "수정 저장",
-            isReady: check.isReady, isChanged: draft != original, canCancel: canCancel,
-            save: { await model.save(draft) }, saved: saved
-        ) {
-            VStack(alignment: .leading, spacing: 0) {
-                Note("\(model.isExample ? "체험 기준일" : "오늘") · \(LocalDay.text(model.today))").padding(.bottom, 4)
-                DateRow(
-                    title: "해지 신청일",
-                    day: Binding { draft.requested } set: { draft.requested = $0 ?? draft.requested },
-                    start: model.today
-                )
-                Rule()
-                DateRow(title: "다음 결제 예정일", day: $draft.due, start: model.today)
-            }
-            FieldNote(problem: check.problem, hint: "해지 전에 예정돼 있던 다음 결제일을 선택해 주세요. 지난 날짜도 선택할 수 있어요.")
-            Rule().padding(.top, 12)
-            ReminderSwitch(
-                title: "결제일 알림",
-                note: model.isExample ? "체험용 설정으로 실제 알림은 울리지 않아요."
-                    : "확인일 오전 9시 무렵에 한 번 알려드려요. 기기 상태에 따라 늦어질 수 있어요.",
-                isOn: $draft.reminds
-            )
+        let name = service?.name ?? "", channel = service?.routes.first { $0.id == original.channel }?.name ?? ""
+        StepFlow(
+            bar: isNew ? "해지 신청 기록" : "일정 수정", trail: $trail, draft: $draft, original: original,
+            mark: service?.mark ?? "", title: name, subtitle: channel, about: "\(name) · \(channel)",
+            saving: Saving(
+                label: isNew ? "기록 저장" : "수정 저장", isReady: model.isReady(draft),
+                save: { await model.save(draft) }, saved: saved
+            ),
+            canCancel: canCancel, items: { model.questions($0, reminders: reminders.isOn(model)) }, answer: answer
+        ) { item in
+            if let row = item.row { ReminderSwitch(title: row.title, note: row.note, showsNotice: false, isOn: $draft.reminds) }
+        } top: {
+        } more: {
+            if draft.reminds, reminders.isOn(model) { ReminderNotice() }
+        }
+    }
+
+    @ViewBuilder
+    private func answer(_ item: StepItem, _ reply: Reply<FollowUpDraft>) -> some View {
+        switch item.key {
+        case "requested":
+            MonthGrid(selected: reply.draft.requested, today: model.today, id: "requestedDate") { day in reply.pick { $0.requested = day } }
+            AnswerNote(problem: item.problem, hint: item.hint).padding(.top, 10)
+        case "due":
+            MonthGrid(selected: reply.draft.due, today: model.today, id: "dueDate") { day in reply.pick { $0.due = day } }
+            AnswerNote(problem: item.problem, hint: item.hint).padding(.top, 10)
+        default:
+            if let hint = item.hint { Note(hint) }
         }
     }
 
     /// 새로 적었으면 보던 화면 위에 그 기록을 연다. 고쳤으면 보던 기록에 남는다.
     private func saved() {
-        guard original.id == nil else { return router.say("확인 일정을 수정했어요.") }
-        if let id = model.newestRecord { router.open(.record(id)) }
-        router.say("해지 신청을 기록했어요.")
+        if original.id == nil, let id = model.newestRecord { router.open(.record(id)) }
+        router.say(FollowUpText.saved(isNew: original.id == nil), isDone: true)
     }
 }
 
@@ -276,9 +275,13 @@ struct ReviewView: View {
     @Environment(Reminders.self) private var reminders
     @Environment(\.isInSheet) private var isInSheet
     @State private var problem: String?
+    /// 지우고 닫히는 동안 보일, 지우기 전의 모습.
+    @State private var kept: RecordRow?
+    /// 결과를 적고 있다.
+    @State private var isReviewing = false
 
     var body: some View {
-        if let record = model.book.records.first(where: { $0.id == id }) {
+        if let record = kept ?? model.book.records.first(where: { $0.id == id }) {
             Page(isQuiet: true) {
                 ServiceHeading(service: record.service, caption: record.channel.name)
                 status(record)
@@ -292,6 +295,8 @@ struct ReviewView: View {
                 details(record)
             }
             .disabled(model.isSaving)
+            // 결과를 적으면 같은 자리에 다른 결과의 단추가 놓인다.
+            .ignoresHurriedTaps(after: record.stage)
             .barTitle("결제 확인")
             .problemAlert($problem)
         } else {
@@ -336,10 +341,10 @@ struct ReviewView: View {
             Rule().padding(.bottom, 12)
             ValueRow(title: "해지 신청일", value: record.requested)
             ValueRow(title: "결제 예정일", value: record.due)
-            if let checked = model.checkedTime(id) {
-                ValueRow(title: "직접 확인한 때", value: checked)
+            if let checked = record.checked {
+                ValueRow(title: "직접 확인한 때", value: model.checkedTime(id) ?? checked)
             } else {
-                ValueRow(title: "결제일 알림", value: reminder)
+                ValueRow(title: "결제일 알림", value: reminder(record))
                 Button("날짜 및 알림 수정") {
                     if isInSheet { router.steps.append(.followUp(id)) } else { router.sheet = .followUp(id) }
                 }
@@ -349,16 +354,21 @@ struct ReviewView: View {
             Button {
                 if isInSheet { router.steps.append(.guide(record.service, record.channel)) } else { router.open(.guide(record.service, record.channel)) }
             } label: {
-                LineItem(title: "해지 방법 보기", mark: Icon.help.rawValue)
+                LineItem(title: "해지 방법 보기", mark: KindMark.guide.rawValue)
             }
             .buttonStyle(.press)
             DeleteButton(
                 title: "기록 삭제", question: "기록을 삭제할까요?",
                 message: "\(record.service.name)의 이 기록만 지워요. 실제 구독에는 영향이 없어요.",
-                delete: { await model.deleteRecord(id) },
+                delete: {
+                    kept = record
+                    let problem = await model.deleteRecord(id)
+                    if problem != nil { kept = nil }
+                    return problem
+                },
                 done: {
                     router.close(.record(id))
-                    router.say("기록을 삭제했어요.")
+                    router.say(FollowUpText.removed)
                 }
             )
         }
@@ -366,8 +376,8 @@ struct ReviewView: View {
     }
 
     /// 켜 두었어도 울리지 않을 까닭이 있으면 그것을 먼저 말한다.
-    private var reminder: String {
-        if model.followUpDraft(id)?.reminds != true { return "꺼짐" }
+    private func reminder(_ record: RecordRow) -> String {
+        if !record.reminds { return "꺼짐" }
         if !reminders.isOn(model) { return "전체 알림 꺼짐" }
         if model.isExample { return "켜짐 · 체험용" }
         if reminders.access != .allowed { return "휴대폰 알림 꺼짐" }
@@ -375,10 +385,14 @@ struct ReviewView: View {
     }
 
     private func review(_ result: ReviewResult) {
+        guard !isReviewing else { return }
+        isReviewing = true
         Task {
             let change = await model.recordResult(id, result)
             problem = change.problem
-            if problem == nil { router.say(result.message, undo: change.undo) }
+            // 또 결제된 것은 잘된 일이 아니므로 기록했어도 체크를 붙이지 않는다.
+            if problem == nil { router.say(result.message, isDone: result == .noCharge || result == .resolved, undo: change.undo) }
+            isReviewing = false
         }
     }
 }
@@ -439,7 +453,7 @@ private struct ExclusionChoice: View {
     private func exclude(_ excludes: Bool, _ message: String) {
         Task {
             problem = await model.exclude(expense.id, excludes)
-            if problem == nil { router.say(message) }
+            if problem == nil { router.say(message, isDone: !excludes) }
         }
     }
 }

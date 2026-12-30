@@ -241,7 +241,7 @@ class SecretaryConsentTest : ServedTest() {
         openSecretary()
         rule.await("내 돈을 챙기는 비서를 켤까요?")
         assertFalse(says("전과 달라지는 점") || says("전에는 알림에서"))
-        for (told in listOf("알림에서 읽은 것은 보내지 않아요", "합계도 보내지 않아요", SAVED, "오늘 처음 왔는지", "30일 동안 둬요", "되돌릴 수 없게 바꾼 설치 번호", "대화의 무작위 번호")) assertTrue(told, says(told))
+        for (told in listOf("알림에서 읽은 것은 보내지 않아요", "합계도 보내지 않아요", SAVED, "처음 온 지 7일이 안 됐는지", "30일 동안 둬요", "되돌릴 수 없게 바꾼 설치 번호", "대화의 무작위 번호")) assertTrue(told, says(told))
         assertFalse(says("금액만 보내요") || says("숫자만 두었다가") || says("시각만 두었다가") || says("이 휴대폰에서만 써요"))
         // 기록을 먼저 받는 LEAP의 문의처도 이 화면에서 바로 볼 수 있다. 고르던 것은 다녀와도 남는다.
         switch(DAILY).performClick()

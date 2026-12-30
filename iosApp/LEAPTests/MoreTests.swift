@@ -20,7 +20,6 @@ struct MoreTests {
     @Test func onlyExamplesThatNeedNoDetectionAreOffered() async {
         #expect(LedgerModel.examples.map(\.id) == ["FIRST", "NORMAL", "CHARGED", "TRIP"])
         #expect(LedgerModel.examples.map(\.title) == ["처음 사용", "일반 사용", "재결제 발생", "가족 여행 자금 계획"])
-        #expect(LedgerModel.examples.contains { $0.id == LedgerModel.firstExample })
         // 결제 알림을 읽는 예시는 이름을 알아도 열리지 않는다.
         #expect(await !open("DETECTION").isExample)
     }

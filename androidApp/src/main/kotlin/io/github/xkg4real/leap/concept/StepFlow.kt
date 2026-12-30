@@ -46,6 +46,14 @@ import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.ui.Pressed
 import io.github.xkg4real.leap.assistant.ui.pressScale
 import io.github.xkg4real.leap.assistant.ui.still
+import io.github.xkg4real.leap.entry.STEP_CHANGE
+import io.github.xkg4real.leap.entry.STEP_CLEAR
+import io.github.xkg4real.leap.entry.STEP_NEEDED
+import io.github.xkg4real.leap.entry.STEP_NOTHING
+import io.github.xkg4real.leap.entry.STEP_SAVE_NOW
+import io.github.xkg4real.leap.entry.STEP_SKIP
+import io.github.xkg4real.leap.entry.reviewTitle
+import io.github.xkg4real.leap.entry.stepProgress
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -164,8 +172,7 @@ private fun Ask(
     val action = question.action
     val skip = question.skip
     // 남은 질문이 모두 건너뛸 수 있는 것이면 여기서 바로 저장해도 된다.
-    val rest = list.drop(list.indexOf(question) + 1).filter { it.asked }
-    val shortcut = saving.ready() && action != null && skip == null && rest.isNotEmpty() && rest.all { it.skip != null || (steps.passed(it) && !it.missing) }
+    val shortcut = steps.shortcut(question, list, saving.ready())
     if (action == null && skip == null) return
     FixedAction {
         val go = { if (!c.vm.saving && question.ready()) { question.onAction(); asking.done() } }
@@ -173,7 +180,7 @@ private fun Ask(
         Box(Modifier.ignoreSecondTap(tap, question.key)) {
             Buttons(
                 first = action, firstReady = !c.vm.saving && question.ready(), onFirst = go,
-                second = if (skip != null) "건너뛰기" else if (shortcut) "바로 저장" else null,
+                second = if (skip != null) STEP_SKIP else if (shortcut) STEP_SAVE_NOW else null,
                 secondReady = !c.vm.saving, onSecond = if (skip != null) pass else saving.save,
             )
         }
@@ -278,8 +285,8 @@ private fun OneAnswer(c: Concept, steps: Steps, open: OpenAnswer, question: Ques
                 Gap(20)
             }
             if (question.action != null) Buttons(
-                first = "바꾸기", firstReady = question.ready(), onFirst = { asking.done() },
-                second = if (question.skip != null && question.answer != null) "지우기" else null, secondReady = true,
+                first = STEP_CHANGE, firstReady = question.ready(), onFirst = { asking.done() },
+                second = if (question.skip != null && question.answer != null) STEP_CLEAR else null, secondReady = true,
                 onSecond = { question.skip?.invoke(); close() },
             )
         }
@@ -310,7 +317,7 @@ internal fun LandOn(heading: FocusRequester, field: FocusRequester?) {
 /** 이름은 왼쪽, 답은 오른쪽. 묻는 동안의 줄과 확인 화면이 같은 모양을 쓴다. [end]에는 그림이나 화살표를 둔다. */
 @Composable
 private fun AnswerLine(question: Question, modifier: Modifier, end: @Composable () -> Unit) {
-    val answer = question.answer ?: if (question.skip != null) "없음" else "적어 주세요"
+    val answer = question.answer ?: if (question.skip != null) STEP_NOTHING else STEP_NEEDED
     val tone = if (question.answer != null) ink else if (question.skip != null) muted else danger
     val style = MaterialTheme.typography.titleMedium.phrased()
     Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -345,7 +352,7 @@ internal fun Progress(at: Int, count: Int, still: Boolean) {
     val part by animateFloatAsState((at + 1f) / (count + 1), if (still) tween(0) else tween(260, easing = LinearOutSlowInEasing), label = "Step")
     val fill = blue
     Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(line)
-        .semantics { contentDescription = if (at < count) "질문 ${count}개 중 ${at + 1}번째" else "마지막 확인" }) {
+        .semantics { contentDescription = stepProgress(at, count) }) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             transformOrigin = TransformOrigin(0f, .5f)
             scaleX = part
@@ -373,9 +380,4 @@ internal fun Modifier.popIn(lively: Boolean, order: Int = 0, from: Int = -18): M
     }
 }
 
-/** 확인 화면의 제목. 새로 적은 것, 넘어온 값으로 고칠 것, 고치려고 연 것이 다르다. */
-internal fun reviewTitle(new: Boolean, steps: Steps) = when {
-    new -> "이대로 저장할까요?"
-    steps.handed -> "이렇게 고칠까요?"
-    else -> "무엇을 고칠까요?"
-}
+internal fun reviewTitle(new: Boolean, steps: Steps) = reviewTitle(new, steps.handed)

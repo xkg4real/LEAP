@@ -14,8 +14,10 @@ struct SpaceRow: Identifiable, Equatable, Sendable {
     /// 공용 코어의 `Space.key`.
     let id: String
     let title: String
-    let icon: Icon
+    let mark: String
     let amount: String
+    /// 아래 줄에 작게 적을 나머지 통화. "USD 20.00". 하나로 이으면 좁은 카드에서 통화와 금액이 따로 떨어진다.
+    let foreign: [String]
     let hint: String
     /// 공간을 열었을 때 금액 아래에 적는 설명.
     let basis: String
@@ -25,6 +27,12 @@ struct SpaceRow: Identifiable, Equatable, Sendable {
     let plans: [SpacePlanRow]
     /// 이 공간에서 새로 만드는 일정의 종류. 정기지출에는 없다.
     let planKind: String?
+
+    /// 카드에 적을 설명. 반쪽 너비 카드의 한 줄은 열다섯 자 남짓이다. 더 길면 가운뎃점이 줄 끝에 남지 않게 그 자리에서 줄을 바꾼다.
+    func caption(isPinned: Bool) -> String {
+        let text = isPinned ? "고정 · \(hint)" : hint
+        return text.count > 15 ? text.replacing(" · ", with: "\n") : text
+    }
 }
 
 /// 공간 안의 입출금 일정. 금액에는 부호를 붙이지 않는다.
@@ -101,7 +109,7 @@ struct SpaceOrder: Equatable, Sendable {
 }
 
 /// 공간 설정에서 고르고 있는 값.
-struct SpaceDraft: Equatable, Sendable {
+struct SpaceDraft: Hashable, Sendable {
     /// 고치는 공간의 식별자. 새로 만들 때는 `nil`이다.
     var id: String?
     var title = ""
@@ -109,13 +117,24 @@ struct SpaceDraft: Equatable, Sendable {
     var plans: Set<String> = []
 }
 
+extension SpaceDraft: StepDraft {
+    mutating func skip(_ key: String) {
+        switch key {
+        case "goals": goals = []
+        case "plans": plans = []
+        default: break
+        }
+    }
+}
+
 struct SpaceCheck: Equatable, Sendable {
-    let problem: String?
+    /// 확인 화면 카드의 첫 줄.
+    let header: String
     let isReady: Bool
 }
 
 /// 이번 달 자금 계획을 어디에 저장할지 고르고 있는 값.
-struct SavePlanDraft: Equatable, Sendable {
+struct SavePlanDraft: Hashable, Sendable {
     /// 함께 연결할 목표.
     let goal: String?
     /// 공간에서 열었으면 다른 공간을 고를 수 없다.
@@ -125,11 +144,16 @@ struct SavePlanDraft: Equatable, Sendable {
     var title = ""
 }
 
+extension SavePlanDraft: StepDraft {
+    /// 건너뛸 수 있는 질문이 없다.
+    mutating func skip(_ key: String) {}
+}
+
 struct SavePlanCheck: Equatable, Sendable {
     /// "2026.12.20"
     let date: String
-    /// 새 공간의 이름에서 고칠 점.
-    let problem: String?
+    /// 저장할 공간의 이름. 새로 만들면 "새 공간"이다.
+    let header: String
     let isReady: Bool
     /// 오늘 저장한 계산이 이미 있어 바꾼다.
     let replaces: Bool

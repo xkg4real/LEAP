@@ -25,7 +25,7 @@ extension RecordBook {
         let billed = Dictionary(uniqueKeysWithValues: schedule.billed.map { ($0.id, $0.day) })
         let unbilled = Set(schedule.absent.map { $0.id })
         expenses = ledger.expenses.map { item in
-            let day = billed[item.id].map { $0 == date.dayOfMonth ? "오늘" : "\($0)일" }
+            let day = billed[item.id].map { "\($0)일" }
             let group: ExpenseRow.Group = if day != nil {
                 item.fixed ? .fixed : .subscription
             } else if unbilled.contains(item.id) {
@@ -35,15 +35,14 @@ extension RecordBook {
             }
             let note = switch group {
             case .notThisMonth: item.absence(today: today)
-            case .excluded: item.exclusion ?? ""
-            // 몇 달에 한 번 내거나 이번 달까지만 내는 항목이면 그 사실을 함께 보여 준다. 자동이체 은행은 예시에만 적혀 있다.
+            case .excluded: ""
+            // 자동이체 은행은 예시에만 적혀 있다.
             case .subscription, .fixed:
-                item.autoDebit.map { "\($0.label) 자동이체" }
-                    ?? [item.fixed ? "고정비" : "구독료", item.every > 1 ? ExpenseKt.cycleName(every: item.every) : nil, item.exclusion]
-                    .compactMap(\.self).joined(separator: " · ")
+                [item.autoDebit.map { "\($0.label) 자동이체" } ?? (item.fixed ? "고정비" : "구독료"), item.label]
+                    .filter { !$0.isEmpty }.joined(separator: " · ")
             }
             return ExpenseRow(
-                id: item.id, title: item.title, price: item.included ? nil : item.price,
+                id: item.id, title: item.title, name: item.name, price: item.included ? nil : item.price,
                 note: note, group: group, day: day, isPast: schedule.billed.contains { $0.id == item.id && isPast($0) },
                 mark: item.mark,
                 isFixed: item.fixed
@@ -95,6 +94,7 @@ extension RecordBook {
         spaces = SpaceBook(ledger, today: today)
         board = TodayBook(ledger, today: today, isExample: isExample)
         hasReminder = TodayBoardKt.hasReminder(ledger, today: date, demo: isExample)
+        fillsToday = TodayBoardKt.fillsToday(ledger, today: date)
     }
 
     private static func foreign(_ expenses: [Shared.Expense]) -> String? {
@@ -131,16 +131,20 @@ extension BankPlanRow {
         self.init(
             id: plan.id, title: plan.label, price: Won(plan.amount).text,
             note: "\(plan.on(month: month))일 · \(plan.kind.title) · \(plan.status(today: date))",
-            isChecked: plan.confirmed(month: month), mark: plan.kind.mark
+            isChecked: plan.confirmed(month: month), mark: plan.kind.icon
         )
     }
 }
 
 extension AssetRow {
     init(_ item: Holding, today: Int64) {
+        // 만기까지 적은 설명은 한 줄에 들어가지 않는다. 날짜 가운데에서 꺾이지 않게 줄을 바꾼다.
+        var parts = item.summary(today: today).components(separatedBy: " · ")
+        let checked = parts.count > 2 ? parts.removeLast() : nil
         self.init(
             id: item.id, name: item.name, price: Currency.krw.format(amount: item.kind.debt ? -item.amount : item.amount),
-            note: item.summary(today: today), mark: item.kind.mark, isClosed: item.amount == 0
+            note: [parts.joined(separator: " · "), checked].compactMap(\.self).joined(separator: "\n"),
+            mark: item.kind.icon, isClosed: item.amount == 0
         )
     }
 }
@@ -152,28 +156,6 @@ extension Won {
 
     /// 달라진 금액. 늘었으면 +, 줄었으면 −를 붙인다.
     static func signed(_ amount: Int64) -> String { HoldingKt.signedWon(amount: amount) }
-}
-
-extension BankKind {
-    var mark: String {
-        switch self {
-        case .salary, .deposit: "salary"
-        case .savings: "savings"
-        default: "bank"
-        }
-    }
-}
-
-extension AssetKind {
-    var mark: String {
-        switch self {
-        case .deposit, .savings: "savings"
-        case .invest: "goal"
-        case .loan: "receipt"
-        case .other: "folder"
-        default: "bank"
-        }
-    }
 }
 
 extension AssetTotal {
@@ -209,13 +191,6 @@ extension AssetTotal {
     }
 }
 
-extension Shared.Expense {
-    /// 합계에서 빠지는 달. 빼지 않았으면 `nil`이다.
-    var exclusion: String? {
-        excludedFrom.map { "\($0.year)년 \($0.monthValue)월부터 합계에서 빼요." }
-    }
-}
-
 extension RecordRow {
     init(_ record: FollowUp, expenses: [Shared.Expense], today: Int64) {
         let service = CancelService(record.service)
@@ -231,6 +206,7 @@ extension RecordRow {
             requested: DateTextKt.fullDate(day: record.requestedDay),
             due: DateTextKt.fullDate(day: record.dueDay),
             checked: record.checkedDay.map { DateTextKt.fullDate(day: $0.int64Value) },
+            reminds: record.remind,
             inquiry: record.outcome == .charged ? record.inquiry { DateTextKt.fullDate(day: $0.int64Value) } : nil,
             expenses: expenses.filter { !$0.fixed && $0.service == record.serviceId }.map {
                 Expense(id: $0.id, title: $0.title, note: $0.included ? $0.cycle : "\($0.cycle) · \($0.price)", exclusion: $0.excludedFrom.map { "\($0.year)년 \($0.monthValue)월부터 합계와 알림에서 제외돼요." })
@@ -257,8 +233,13 @@ extension LocalDay {
 }
 
 extension Mark {
-    /// 결제처 앞에 놓는 그림의 이름.
+    /// 결제처 앞에 놓는 그림. 이름이 에셋의 이름과 같다.
     static let pictures = Set(PayeeCategoryKt.payeeMarks)
+    /// 앱이 정한 종류의 이름과 에셋.
+    static let kinds = KindIconsKt.kindPictures
+
+    /// 모르는 이름에는 안드로이드처럼 영수증 그림을 쓴다.
+    static func asset(_ name: String) -> String { kinds[name] ?? (pictures.contains(name) ? name : "pay-other") }
 }
 
 extension CancelService {

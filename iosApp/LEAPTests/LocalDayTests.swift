@@ -19,4 +19,11 @@ struct LocalDayTests {
             #expect(LocalDay.day(of: LocalDay.date(of: day, in: zone), in: zone) == day)
         }
     }
+
+    /// 2026년 12월 31일을 골랐으면 매월 31일로 적는다.
+    @Test func pickedDayBecomesTheMonthlyDay() {
+        var draft = ExpenseDraft(service: "netflix")
+        draft.fill(on: 20_818)
+        #expect(draft.day == "31" && draft.next == nil)
+    }
 }

@@ -10,12 +10,25 @@ extension LedgerModel {
         let plan = reminderPlan(at: now)
         return ReminderBook(
             last: hasRung(at: now) ? today : today - 1, due: Self.sealed(plan.dueKeys),
-            days: plan.upcoming.map { ReminderBook.Day(day: $0.day, keys: Self.sealed($0.keys)) }, lasts: plan.lasting
+            days: plan.upcoming.map { ReminderBook.Day(slot: .schedule($0.day), keys: Self.sealed($0.keys)) }, lasts: plan.lasting
         )
     }
 
-    /// 알림을 눌렀을 때 갈 곳. 알림이 뜬 뒤에 기록이 바뀌었을 수 있어 지금 기록으로 정한다.
-    func reminderTarget(at now: Date = .now) -> ReminderTarget {
+    /// 내일부터 60일 동안의 아침 알림. 울릴 때 앱의 코드를 돌릴 수 없어 미리 센다. `reminders`는 결제일 알림을 켰는지다.
+    /// 앱을 여는 사이에 화면이 멈추지 않게 화면 밖에서 센다.
+    func mornings(reminders: Bool) async -> [ReminderBook.Day] {
+        // 만든 뒤에 바뀌지 않는 Kotlin 객체라 다른 스레드로 넘겨도 된다.
+        nonisolated(unsafe) let (ledger, day) = (ledger, LocalDate.companion.ofEpochDay(epochDay: today))
+        return await Task.detached {
+            MorningsKt.mornings(ledger, today: day, reminders: reminders, days: 60).map {
+                ReminderBook.Day(slot: .morning($0.day, count: Int($0.count)))
+            }
+        }.value
+    }
+
+    /// 누른 알림이 가리키는 곳. 결제일 알림은 뜬 뒤에 기록이 바뀌었을 수 있어 지금 기록으로 정한다.
+    func reminderTarget(_ slot: ReminderSlot, at now: Date = .now) -> ReminderTarget {
+        if case .morning = slot { return .today }
         let plan = reminderPlan(at: now)
         if plan.opensList { return .list }
         return plan.record.map { .record($0) } ?? .records
@@ -27,8 +40,9 @@ extension LedgerModel {
     }
 
     private func reminderPlan(at now: Date) -> ReminderPlan {
-        // 아이폰은 앱마다 64건까지만 맡아 준다. 넘쳤을 때 먼 날이 남지 않게 가까운 날부터 직접 자른다.
-        return ReminderPlan(book: ledger, today: LocalDate.companion.ofEpochDay(epochDay: today), late: hasRung(at: now), limit: 60)
+        ReminderPlan(
+            book: ledger, today: LocalDate.companion.ofEpochDay(epochDay: today), late: hasRung(at: now), limit: Int32(ReminderBook.limit)
+        )
     }
 
     /// 열쇠에는 서비스 이름과 날짜가 들어 있다. 기록 파일 밖에 남는 값이므로 알아볼 수 없게 바꾼다.
@@ -39,9 +53,8 @@ extension LedgerModel {
 
 /// 아이폰의 알림 센터. 앱이 꺼져 있어도 울리도록 날마다 하나씩 미리 맡긴다.
 ///
-/// 맡긴 내용은 잠금으로 보호되는 기록 파일 밖에 남고 잠금 화면에도 보인다. 날짜 말고는 아무것도 넣지 않는다.
+/// 맡긴 내용은 잠금으로 보호되는 기록 파일 밖에 남고 잠금 화면에도 보인다. 날짜와, 아침 살펴보기의 몇 가지인지 말고는 아무것도 넣지 않는다.
 struct SystemReminderCenter: ReminderCenter {
-    private static let prefix = "reminder-"
     private var center: UNUserNotificationCenter { .current() }
 
     func access() async -> Reminders.Access {
@@ -58,47 +71,63 @@ struct SystemReminderCenter: ReminderCenter {
 
     func ask() async { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
 
-    func pending() async -> Set<Int64> { Set(await center.pendingNotificationRequests().compactMap { Self.day($0.identifier) }) }
-    func shown() async -> Set<Int64> { Set(await center.deliveredNotifications().compactMap { Self.day($0.request.identifier) }) }
+    func pending() async -> Set<ReminderSlot> { Set(await center.pendingNotificationRequests().compactMap { Self.slot($0.identifier) }) }
+    func shown() async -> Set<ReminderSlot> { Set(await center.deliveredNotifications().compactMap { Self.slot($0.request.identifier) }) }
 
-    func cancel(_ days: Set<Int64>) async { center.removePendingNotificationRequests(withIdentifiers: days.map(Self.name)) }
-    func clear(_ days: Set<Int64>) async { center.removeDeliveredNotifications(withIdentifiers: days.map(Self.name)) }
+    func cancel(_ slots: Set<ReminderSlot>) async { center.removePendingNotificationRequests(withIdentifiers: slots.map(Self.name)) }
+    func clear(_ slots: Set<ReminderSlot>) async { center.removeDeliveredNotifications(withIdentifiers: slots.map(Self.name)) }
 
-    func add(_ day: Int64, now: Bool) async -> Bool {
+    func add(_ slot: ReminderSlot, now: Bool) async -> Bool {
         do {
-            try await center.add(Self.request(day, now: now))
+            try await center.add(Self.request(slot, now: now))
             return true
         } catch {
             return false
         }
     }
 
-    static func request(_ day: Int64, now: Bool) -> UNNotificationRequest {
+    static func request(_ slot: ReminderSlot, now: Bool) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        content.title = ReminderEventsKt.REMINDER_TITLE
-        content.body = ReminderEventsKt.REMINDER_TEXT
+        (content.title, content.body) = switch slot {
+        case .schedule: (ReminderEventsKt.REMINDER_TITLE, ReminderEventsKt.REMINDER_TEXT)
+        case .morning(_, let count): (MorningsKt.morningTitle(count: Int32(count)), MorningsKt.MORNING_TEXT)
+        }
         content.sound = .default
-        let date = LocalDate.companion.ofEpochDay(epochDay: day)
+        let date = LocalDate.companion.ofEpochDay(epochDay: slot.day)
         // 해를 불기로 세는 기기에서도 같은 날이 되게 서기로 적는다.
         let nine = DateComponents(
             calendar: Calendar(identifier: .gregorian), year: Int(date.year), month: Int(date.monthValue), day: Int(date.dayOfMonth),
             hour: Int(ReminderEventsKt.REMINDER_HOUR), minute: 0
         )
         let trigger = now ? nil : UNCalendarNotificationTrigger(dateMatching: nine, repeats: false)
-        return UNNotificationRequest(identifier: name(day), content: content, trigger: trigger)
+        return UNNotificationRequest(identifier: name(slot), content: content, trigger: trigger)
     }
 
-    private static func name(_ day: Int64) -> String { "\(prefix)\(day)" }
-    private static func day(_ name: String) -> Int64? { name.hasPrefix(prefix) ? Int64(name.dropFirst(prefix.count)) : nil }
+    private static func name(_ slot: ReminderSlot) -> String {
+        switch slot {
+        case .schedule(let day): "reminder-\(day)"
+        case .morning(let day, let count): "morning-\(day)-\(count)"
+        }
+    }
+
+    /// 알림의 이름에서 되찾은 값. LEAP이 지은 이름이 아니면 `nil`이다.
+    static func slot(_ name: String) -> ReminderSlot? {
+        let parts = name.split(separator: "-"), numbers = parts.dropFirst().compactMap { Int64($0) }
+        switch (parts.first, numbers.count) {
+        case ("reminder", 1): return .schedule(numbers[0])
+        case ("morning", 2): return .morning(numbers[0], count: Int(numbers[1]))
+        default: return nil
+        }
+    }
 }
 
-/// 알림을 눌렀는지. 화면을 열 수 있을 때까지 들고 있는다.
+/// 누른 알림. 화면을 열 수 있을 때까지 들고 있는다.
 @MainActor
 @Observable
 final class ReminderTap: NSObject, UNUserNotificationCenterDelegate {
     static let shared = ReminderTap()
 
-    var isWaiting = false
+    var slot: ReminderSlot?
 
     /// 앱이 시작하기 전에 불러야 한다. 늦으면 알림을 눌러 앱을 켰을 때 눌렀다는 것을 알 수 없다.
     func listen() { UNUserNotificationCenter.current().delegate = self }
@@ -116,7 +145,8 @@ final class ReminderTap: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        Task { @MainActor in ReminderTap.shared.isWaiting = true }
+        let slot = SystemReminderCenter.slot(response.notification.request.identifier)
+        Task { @MainActor in ReminderTap.shared.slot = slot }
         completionHandler()
     }
 }

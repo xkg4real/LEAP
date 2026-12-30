@@ -72,9 +72,9 @@ final class Theme {
 
 /// 모드 하나의 색. 안드로이드의 `concept/Design.kt`에서 옮겼으므로 한쪽을 바꾸면 다른 쪽도 바꾼다.
 struct Tones: Sendable {
-    let ink, muted, blue, onBlue, sky, onSky, mint, amber, danger: Color
+    let ink, muted, blue, onBlue, sky, onSky, mint, mintWash, amber, danger: Color
     let paper, wash, line, outline, base: Color
-    let chartBlue, chartMint, chartOrange: Color
+    let chartBlue, chartMint, chartOrange, lastMonth: Color
     let assets: [Color]
 
     init(_ mode: DisplayMode) {
@@ -88,6 +88,7 @@ struct Tones: Sendable {
         sky = tone(0xD6E9FF, 0xE7F0FF, 0xCEDFF8, 0x212F49)
         onSky = tone(0x124C9E, 0x124C9E, 0x103A85, 0xABCFFF)
         mint = tone(0x006B59, 0x00765F, 0x004D41, 0x54D9B4)
+        mintWash = tone(0xDAF6EE, 0xDAF6EE, 0xB0D7CD, 0x183D36)
         amber = tone(0xA45C00, 0xA45C00, 0x6A3800, 0xFFBC62)
         danger = tone(0xAE2F44, 0xC13346, 0x75162A, 0xFF7886)
         paper = tone(0xFFFFFF, 0xFFFFFF, 0xC3CAD3, 0x1C1D21)
@@ -95,13 +96,15 @@ struct Tones: Sendable {
         line = tone(0xD4E1EE, 0xE7EAF0, 0xA0ABBA, 0x33363C)
         outline = tone(0x818C99, 0x818C99, 0x536173, 0x8C929D)
         base = tone(0xF4F8FC, 0xFFFFFF, 0xA1ABB7, 0x101114)
-        chartBlue = tone(0x4287F8, 0x4287F8, 0x245EC0, 0x4287F8)
-        chartMint = tone(0x34C5A2, 0x34C5A2, 0x007C67, 0x34C5A2)
-        chartOrange = tone(0xF1A039, 0xF1A039, 0xAC5905, 0xF1A039)
+        chartBlue = tone(0x267EE0, 0x267EE0, 0x0F55C0, 0x4B95F0)
+        chartMint = tone(0x00917A, 0x00917A, 0x00664F, 0x00A888)
+        chartOrange = tone(0xE65C1E, 0xE65C1E, 0xA03C06, 0xF16B2D)
+        lastMonth = tone(0x838B96, 0x838B96, 0x656D79, 0x6A707B)
+        // 예금, 적금, CMA, 투자, 현금, 기타의 차례다. 옆 목록의 그림과 같은 계열이고 안드로이드의 `concept/Assets.kt`와 같다.
         assets = [
-            tone(0x257DE0, 0x257DE0, 0x1B64BE, 0x338CED), tone(0xF47230, 0xF47230, 0xB0440A, 0xE76624),
-            tone(0x00B894, 0x00B894, 0x007D65, 0x00A888), tone(0xF2A600, 0xF2A600, 0x8A5A00, 0xD28E05),
-            tone(0xEE7FAC, 0xEE7FAC, 0xB32C6A, 0xE24D8B), muted,
+            tone(0x267EE0, 0x267EE0, 0x2A66C4, 0x4B95F0), tone(0xC07C00, 0xC07C00, 0x694800, 0xF6B41C),
+            tone(0xE8509A, 0xE8509A, 0x74083C, 0xF08FB5), tone(0xB03606, 0xB03606, 0xB5501D, 0xD65012),
+            tone(0x0A866A, 0x0A866A, 0x007D65, 0x009A7B), tone(0x4A5568, 0x4A5568, 0x4B5768, 0x5E6B80),
         ]
     }
 
@@ -128,6 +131,7 @@ enum Palette {
     static var sky: Color { tones.sky }
     static var onSky: Color { tones.onSky }
     static var mint: Color { tones.mint }
+    static var mintWash: Color { tones.mintWash }
     static var amber: Color { tones.amber }
     static var danger: Color { tones.danger }
     static var paper: Color { tones.paper }
@@ -138,13 +142,10 @@ enum Palette {
     static var chartBlue: Color { tones.chartBlue }
     static var chartMint: Color { tones.chartMint }
     static var chartOrange: Color { tones.chartOrange }
+    /// 견주려고 옆에 두는, 고르지 않은 달. 카드 위에서 겨우 3:1을 넘겨 고른 달보다 앞에 나서지 않게 한다.
+    static var lastMonth: Color { tones.lastMonth }
     /// 자산 종류의 색. 금액 순서가 바뀌어도 같은 종류는 같은 색이다.
     static var assets: [Color] { tones.assets }
-
-    /// 한 화면에서만 쓰는 색. 모드마다의 값을 차례로 적는다.
-    static func tone(glass: UInt32, light: UInt32, gray: UInt32, dark: UInt32) -> Color {
-        Tones.color(Theme.shared.mode, glass, light, gray, dark)
-    }
 }
 
 extension Color {

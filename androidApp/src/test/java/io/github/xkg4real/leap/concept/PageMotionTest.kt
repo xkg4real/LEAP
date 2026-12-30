@@ -505,7 +505,7 @@ class StillPageTest {
     /** 고른 날과 넘긴 달이 바로 끝 모습이다. */
     @Test fun theCalendarDoesNotMove() {
         val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
-        rule.waitUntil(6_000) { !model.loading }
+        rule.waitUntil(6_000) { rule.runOnIdle { !model.loading } }
         rule.runOnUiThread { model.reset(Scenario.DISCOVERY) }
         rule.tapTab("오늘")
         rule.mainClock.autoAdvance = false

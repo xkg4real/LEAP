@@ -30,7 +30,7 @@ struct LicenseList: View {
 
     var body: some View {
         Page(isQuiet: true) {
-            PageTitle("오픈소스 라이선스")
+            PageTitle("LEAP에 쓰인 오픈소스예요")
             Note("LEAP에 포함한 서체, 아이콘과 라이브러리예요. 앱에 나오는 서비스 이름과 상표는 각 회사의 것이고, LEAP과 제휴했다는 뜻이 아니에요.")
             VStack(spacing: 0) {
                 ForEach(License.allCases) { license in

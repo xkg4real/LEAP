@@ -48,7 +48,6 @@ import io.github.xkg4real.leap.assistant.ui.PressRipple
 import io.github.xkg4real.leap.assistant.ui.Pressed
 import io.github.xkg4real.leap.assistant.ui.still
 import io.github.xkg4real.leap.automation.BankPlan
-import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import kotlin.math.abs
@@ -90,7 +89,7 @@ internal fun CalendarPanel(c: Concept) {
         DayPlans(c, shown.days[picked.dayOfMonth - 1], ::pick)
         if (registered && !state.demo) {
             Gap(10)
-            Note("직접 등록한 일정이에요. 실제 결제 여부는 명세서에서 확인해 주세요.")
+            Note(SCHEDULE_NOTE)
         }
     }
 }
@@ -129,11 +128,11 @@ private fun Modifier.flipping(back: (() -> Unit)?, next: (() -> Unit)?): Modifie
 /** 이번 달 합계를 누르면 정기지출 화면이 열린다. 그 화면은 이번 달만 보여 주므로 다른 달의 합계는 누를 수 없다. */
 @Composable
 private fun MonthTotal(c: Concept, shown: MonthCalendar) {
-    val current = shown.month == c.state.currentMonth
+    val current = shown.isCurrent
     val link = if (current) Modifier.clickable(null, PressPlate(), role = Role.Button) { c.open(Page.MONEY) } else Modifier
     Column(Modifier.fillMaxWidth().then(link).padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (current) "이번 달 정기지출" else "${shown.month.monthValue}월 정기지출", color = ink,
+            Text(shown.heading, color = ink,
                 style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).arriving(shown.month, sideways = true))
             if (current) Symbol("next", 17, muted)
         }
@@ -142,24 +141,17 @@ private fun MonthTotal(c: Concept, shown: MonthCalendar) {
         HeroAmount(shown.total, c.state.book)
         ForeignTotal(shown.foreign, c.state.book)
         Gap(4)
-        val (before, after) = if (c.state.demo) "결제" to "예정" else "지난 일정" to "오늘부터"
         // 큰 글자에서는 말이 중간에서 끊기지 않도록 줄을 나눈다.
-        Note(when {
-            shown.payments == 0 -> "예정된 결제가 없어요"
-            current -> "$before ${won(shown.passed)}${if (compact) "\n" else " · "}$after ${won(shown.left)}"
-            else -> "결제 ${shown.payments}건 예정"
-        })
+        Note(shown.summary.joinToString(if (compact) "\n" else " · "))
     }
 }
 
 @Composable
 private fun MonthBar(shown: MonthCalendar, away: Boolean, onToday: () -> Unit, onBack: (() -> Unit)?, onNext: (() -> Unit)?) {
-    val month = shown.month
-    val name = "${month.monthValue}월"
     // 오른쪽 화살표를 토요일 줄에 맞춘다.
     Row(Modifier.toPanelEdge().padding(start = panelSide), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (month.year == shown.today.year) name else "${month.year}년 $name", color = ink, style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f).arriving(month, sideways = true).semantics { heading(); liveRegion = LiveRegionMode.Polite })
+        Text(shown.name, color = ink, style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f).arriving(shown.month, sideways = true).semantics { heading(); liveRegion = LiveRegionMode.Polite })
         if (away) TextAction("오늘", accessibilityLabel = "오늘로 돌아가기", onClick = onToday)
         Arrow("이전 달 보기", back = true, onBack)
         Arrow("다음 달 보기", back = false, onNext)
@@ -277,16 +269,13 @@ private fun DayPlans(c: Concept, day: CalendarDay, pick: (LocalDate) -> Unit) {
 @Composable
 private fun DayRows(c: Concept, day: CalendarDay, today: LocalDate, pick: (LocalDate) -> Unit) {
     val state = c.state
-    if (day.payments.size > 1) Note("합계 ${day.payments.sums().text()}")
+    day.sumNote?.let { Note(it) }
     if (day.count > 0) Gap(4)
-    day.payments.forEach { item ->
-        val kind = item.autoDebit?.takeIf { state.demo }?.let { "${it.label} 자동이체" } ?: if (item.fixed) "고정비" else "구독료"
-        ExpenseRow(c, item, "$kind · " + if (day.date > today) "예정" else item.status(today, state.demo))
-    }
-    day.income.forEach { PlanRow(c, it, day, today) }
-    day.transfers.forEach { PlanRow(c, it, day, today) }
+    day.payments.forEach { ExpenseRow(c, it, day.note(it)) }
+    day.income.forEach { PlanRow(c, it, day) }
+    day.transfers.forEach { PlanRow(c, it, day) }
     day.maturing.forEach { item ->
-        LineItem(item.name, "${item.kind.label} 만기", bankWon(item.amount), item.kind.icon) { c.open(Page.ASSET_FORM, item.id) }
+        LineItem(item.name, day.note(item), bankWon(item.amount), item.kind.icon) { c.open(Page.ASSET_FORM, item.id) }
     }
     if (day.isToday && day.payments.isEmpty()) state.nextPayment(today)?.let { next ->
         Gap(4)
@@ -295,23 +284,19 @@ private fun DayRows(c: Concept, day: CalendarDay, today: LocalDate, pick: (Local
 }
 
 @Composable
-private fun PlanRow(c: Concept, plan: BankPlan, day: CalendarDay, today: LocalDate) {
-    // 확인 여부는 이번 달 거래만 기록한다.
-    val status = if (YearMonth.from(day.date) == c.state.currentMonth) plan.status(today) else "예정"
-    LineItem(plan.label, listOf(plan.kind.title, status).filter { it != plan.label }.joinToString(" · "),
-        (if (plan in day.income) "+" else "") + bankWon(plan.amount), plan.kind.icon) { c.open(Page.BANK_FORM, "plan:${plan.id}") }
+private fun PlanRow(c: Concept, plan: BankPlan, day: CalendarDay) {
+    LineItem(plan.label, day.note(plan), day.price(plan), plan.kind.icon) { c.open(Page.BANK_FORM, "plan:${plan.id}") }
 }
 
 /** 오늘 나갈 돈이 없을 때 적는 다음 결제. 누르면 달력이 그날로 간다. */
 @Composable
 private fun NextLine(state: ConceptUiState, next: NextPayment, pick: (LocalDate) -> Unit) {
-    val single = next.items.singleOrNull()?.title ?: "${next.items.size}건"
-    val reachable = state.currentMonth.monthsUntil(YearMonth.from(next.date)) <= CALENDAR_MONTHS
+    val reachable = next.reachable(LocalDate.ofEpochDay(state.today))
     val link = if (reachable) Modifier.clickable(null, PressPlate(), onClickLabel = "달력에서 보기", role = Role.Button) { pick(next.date) } else Modifier
     Row(Modifier.fillMaxWidth().then(link).heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(buildAnnotatedString {
             withStyle(SpanStyle(color = muted, fontWeight = FontWeight(500))) { append("다음 결제  ") }
-            append("${date(next.date.toEpochDay(), state.today)} $single ${next.items.sums().text()}")
+            append(next.text(LocalDate.ofEpochDay(state.today)))
         }, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.titleSmall)
         if (reachable) Symbol("next", 17, muted)
     }

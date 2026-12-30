@@ -19,29 +19,33 @@ struct TodayTests {
 
     // MARK: 오늘 화면
 
-    @Test func startsWithTheGuideAndThenShowsWhatIsNext() async throws {
+    @Test func startsWithTheGuideAndThenShowsTheCalendar() async throws {
         let model = await open()
         #expect(model.book.board == TodayBook())
 
         let day = model.book.month.day
         #expect(await model.save(ExpenseDraft(service: "netflix", amount: "17000", day: "\(day)")) == nil)
         let board = model.book.board
-        let next = try #require(board.next)
-        #expect(board.headline == .next && board.later.isEmpty && !board.isUrgent)
-        #expect(next.note == "\(model.book.month.number)월 \(day)일 · 예정" && next.price == "17,000원")
-        #expect(next.target == .sheet(.expense("netflix")) && board.payments == [next])
+        #expect(board.headline == .next && board.guide == nil && board.later.isEmpty && board.due.isEmpty && board.charged.isEmpty)
+        let shown = try #require(board.calendar?.day(model.today)?.lines.first)
+        #expect(shown.id == "pay:netflix" && shown.note == "구독료 · 예정" && shown.price == "17,000원")
+        #expect(shown.target == .sheet(.expense("netflix")))
+        // 알림 목록에는 날짜를 적는다.
+        let payment = try #require(board.payments.first)
+        #expect(board.payments.count == 1 && payment.note == "\(model.book.month.number)월 \(day)일 · 예정")
+        #expect(payment.price == shown.price && payment.target == shown.target)
     }
 
     @Test func putsTheRecordToCheckFirst() async throws {
         let model = await open()
         #expect(await model.save(netflix(model, due: 5)) == nil)
-        #expect(model.book.board.headline == .review && !model.book.board.isUrgent)
+        #expect(model.book.board.headline == .review && model.book.board.guide == .review && model.book.board.calendar == nil)
         #expect(model.book.board.nextReview?.service.id == "netflix" && model.book.board.reviewLater == nil)
         #expect(!model.book.board.nextReviewDay.isEmpty)
 
         #expect(await model.save(FollowUpDraft(service: "spotify", channel: "WEB", requested: model.today - 3, due: model.today)) == nil)
         let board = model.book.board
-        #expect(board.headline == .due && board.isUrgent && board.due.map(\.service.id) == ["spotify"])
+        #expect(board.headline == .due && board.guide == nil && board.due.map(\.service.id) == ["spotify"])
         #expect(board.reviewLater?.service.id == "netflix")
         #expect(model.newestRecord == board.due.first?.id)
     }
@@ -51,7 +55,7 @@ struct TodayTests {
         // 매년 내는 항목의 다음 결제는 열한 달쯤 뒤다.
         #expect(await model.save(ExpenseDraft(service: "custom", name: "도메인", amount: "33000", cycle: 12, next: model.today - 400)) == nil)
         let board = model.book.board
-        #expect(board.headline == .noneThisMonth && board.next == nil)
+        #expect(board.headline == .noneThisMonth && board.guide == nil && board.calendar != nil)
         #expect(board.absent.map(\.title) == ["도메인"] && board.absent.first?.note.hasPrefix("매년 · 다음 결제") == true)
     }
 
@@ -59,16 +63,14 @@ struct TodayTests {
         let model = await open()
         model.startExample("NORMAL")
         let board = model.book.board
-        #expect(board.headline == .next && board.later == ["claude"] && board.reviewLater?.service.id == "chatgpt")
-        #expect(board.next == TodayBook.Line(
-            id: "power", title: "전기요금", note: "12월 22일 · 하나은행 자동이체", price: "30,000원", mark: "pay-utility", target: .screen(.bill("power"))
-        ))
+        #expect(board.headline == .next && board.later == ["power", "claude"] && board.reviewLater?.service.id == "chatgpt")
+        #expect(board.calendar?.day(model.today)?.next?.text == "12월 22일 전기요금 30,000원")
         #expect(board.ideas.map(\.title) == ["전기요금 변동"] && board.ideas.first?.target == .screen(.bill("power")))
 
         model.startExample("CHARGED")
         #expect(model.book.board.headline == .charged && model.book.board.later == ["power", "claude"])
         model.startExample("FIRST")
-        #expect(model.book.board.headline == .explore)
+        #expect(model.book.board.headline == .explore && model.book.board.guide == .explore)
         model.startExample("TRIP")
         #expect(model.book.board.ideas.contains { $0.target == .screen(.openPlan) })
     }
@@ -86,13 +88,29 @@ struct TodayTests {
 
         let hidden = await model.pauseIdea(idea.id)
         #expect(hidden.problem == nil && model.book.board.ideas.isEmpty && model.book.board.hasPausedIdeas)
-        #expect(await hidden.undo() == nil)
+        let undo = try #require(hidden.undo)
+        #expect(await undo() == nil)
         #expect(model.book.board.ideas == [idea] && !model.book.board.hasPausedIdeas)
 
         #expect(await model.pauseIdea(idea.id).problem == nil)
         #expect(await open().book.board.hasPausedIdeas)
         #expect(await model.pauseIdea(nil).problem == nil)
         #expect(model.book.board.ideas == [idea])
+    }
+
+    /// 공용 코어가 만기와 목표의 제안에 적은 그림은 하나뿐이라, 목록에서 본 그림을 다시 찾아 쓴다.
+    @Test func everyLineShowsTheKindItNames() async throws {
+        let model = await open()
+        #expect(await model.save(PlanDraft(kind: "TRANSFER", label: "생활비 이체", amount: "300000", day: "\(model.book.month.day)")) == nil)
+        #expect(await model.save(AssetDraft(kind: "DEPOSIT", name: "여행 예금", amount: "2400000", hasMaturity: true, maturity: model.today)) == nil)
+        #expect(await model.save(GoalDraft(kind: "EXPENSE_CAP", title: "지출 줄이기", amount: "10000")).problem == nil)
+        #expect(await model.save(ExpenseDraft(service: "netflix", amount: "17000", day: "1")) == nil)
+        let board = model.book.board
+        #expect(board.plans.map(\.mark) == ["transfer"] && board.maturing.map(\.mark) == ["deposit"])
+        #expect(board.ideas.first { $0.title == "지출 줄이기" }?.mark == "cap")
+        let end = try #require(board.ideas.first { $0.title == "여행 예금 만기" })
+        #expect(await model.save(try #require(model.taskDraft(end.start))) == nil)
+        #expect(end.mark == "deposit" && model.sources(of: model.book.goals.tasks)[end.id]?.mark == "deposit")
     }
 
     /// 접었을 때 보이는 세 건이 모두 같은 종류이면 다른 할 일을 놓친다.
@@ -113,7 +131,8 @@ struct TodayTests {
         #expect(await model.save(PlanDraft(kind: "SALARY", amount: "3000000", day: "\(model.book.month.day)")) == nil)
         let hidden = await model.pauseIdea(try #require(model.book.board.ideas.first?.id))
         #expect(await model.save(netflix(model)) == nil)
-        #expect(await hidden.undo() != nil)
+        let undo = try #require(hidden.undo)
+        #expect(await undo() != nil)
         #expect(model.book.records.count == 1 && model.book.board.hasPausedIdeas)
     }
 
@@ -129,11 +148,13 @@ struct TodayTests {
         let checked = try #require(model.checkedTime(id))
         #expect(model.book.board.headline == .charged && checked.hasPrefix("\(LocalDay.text(model.today)) "))
         let resolved = await model.recordResult(id, .resolved)
-        #expect(model.book.board.headline == .reviewed)
+        #expect(model.book.board.headline == .reviewed && model.book.board.guide == .reviewed)
 
-        #expect(await resolved.undo() == nil)
+        var undo = try #require(resolved.undo)
+        #expect(await undo() == nil)
         #expect(model.book.records.first?.stage == .charged && model.checkedTime(id) == checked)
-        #expect(await charged.undo() == nil)
+        undo = try #require(charged.undo)
+        #expect(await undo() == nil)
         #expect(model.book.records.first?.stage == .due && model.checkedTime(id) == nil)
         // 확인할 날이 아니면 까닭만 알리고 기록은 그대로 둔다.
         #expect(await model.recordResult(id, .resolved).problem != nil)
@@ -175,10 +196,17 @@ struct TodayTests {
         let salary = await blank()
         #expect(await salary.save(PlanDraft(kind: "SALARY", label: "월급", amount: "3000000", day: "25")) == nil)
         #expect(salary.book.fillsToday && salary.book.board.headline == .start)
-        // 만기가 먼 자산은 오늘 화면에 나오지 않는다.
-        let asset = await blank()
-        #expect(await asset.save(AssetDraft(kind: "DEPOSIT", name: "예금", amount: "1000000", hasMaturity: true, maturity: asset.today + 90)) == nil)
-        #expect(!asset.book.fillsToday)
+        // 만기가 달력에 보이는 자산만 센다.
+        func deposit(_ ahead: Int64?) async -> Bool {
+            let model = await blank()
+            let maturity = ahead.map { model.today + $0 }
+            let draft = AssetDraft(kind: "DEPOSIT", name: "예금", amount: "1000000", hasMaturity: maturity != nil, maturity: maturity)
+            #expect(await model.save(draft) == nil)
+            return model.book.fillsToday
+        }
+        #expect(await deposit(90))
+        #expect(await !deposit(730))
+        #expect(await !deposit(nil))
     }
 
     /// 확인일이 된 해지 기록은 알림을 끄고 적었어도 오늘 화면과 알림 화면에 똑같이 나온다. 종의 점만 알림을 켠 기록을 센다.

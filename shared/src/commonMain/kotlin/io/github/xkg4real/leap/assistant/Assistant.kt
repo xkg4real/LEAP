@@ -314,7 +314,7 @@ class Assistant(
                 "지원하는 서비스 이름이나 고정비 항목을 확인해 주세요. 전체 금액은 ‘이번 달 정기지출 합계’로 물어보세요.", understood = false)
             if (own.names.isNotEmpty() && intent == QuestionIntent.CANCEL) return Reply("결제처에서 해지 방법을 확인해 주세요",
                 "직접 추가한 항목은 따로 안내가 없어요. 가입한 곳의 고객센터나 매장, 앱에서 신청해 주세요. 남은 기간과 위약금도 함께 물어보세요.", AssistantLink.Subscriptions,
-                choices = own.names.singleOrNull()?.let { cancelChoice(it) }.orEmpty())
+                choices = listOfNotNull(own.names.singleOrNull()?.let { cancelChoice(it) }))
             if (own.names.isNotEmpty() && !detection && intent in listOf(QuestionIntent.INQUIRY, QuestionIntent.REVIEW)) {
                 return Reply("직접 추가한 항목은 해지 기록이 없어요",
                     (if (access == DetectionAccess.NONE) "등록한 금액과 날짜만 알려드려요." else "등록한 금액과 날짜, 저장한 결제 알림만 알려드려요.") +

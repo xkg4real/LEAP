@@ -19,7 +19,10 @@ struct RootView: View {
             .onChange(of: scenePhase) { _, phase in
                 // 알림을 허용할지 묻는 창이 떠도 활성 상태를 벗어난다. 그때는 적던 화면을 가리지 않는다.
                 cover.isShown = phase == .background || phase == .inactive && !reminders.isAsking
-                if phase == .active { reload() }
+                if phase == .active {
+                    reload()
+                    conversation.comeBack()
+                }
             }
             // 대화 화면이 닫혀 있어도 지난 기록으로 나눈 말을 남기지 않는다.
             .onChange(of: model.run) { conversation.refresh(model) }
@@ -28,9 +31,9 @@ struct RootView: View {
                 if isReady { guide.decide(hasRecords: !model.counts.isEmpty) }
             }
             // 자정이 지나거나 시간대가 바뀌면 오늘 할 일도 바뀐다.
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in reload() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in reloadIfVisible() }
             // 휴대폰이 잠긴 채로 앱이 켜졌다면 잠금이 풀린 뒤에 읽는다.
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in reload() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in reloadIfVisible() }
     }
 
     @ViewBuilder
@@ -60,6 +63,11 @@ struct RootView: View {
     private func reload() {
         Task { await model.reload() }
     }
+
+    /// 앱이 배경에 있으면 읽지 않는다. 읽으면 오늘 할 일을 본 것으로 쳐서 오늘 아침에 울릴 알림이 지워진다. 앱을 열 때 다시 읽는다.
+    private func reloadIfVisible() {
+        if scenePhase != .background { reload() }
+    }
 }
 
 private struct MainTabs: View {
@@ -86,25 +94,33 @@ private struct MainTabs: View {
         }
         .sheet(item: $router.sheet) { sheet in
             switch sheet {
-            case .expense(nil), .paste: NavigationStack(path: $router.steps) { SheetContent(sheet: sheet) }
+            case .expense(nil, _), .paste, .spoken: NavigationStack(path: $router.steps) { SheetContent(sheet: sheet) }
             default: NavigationStack { SheetContent(sheet: sheet) }
             }
         }
-        .sensoryFeedback(.success, trigger: router.snack?.id) { _, shown in shown != nil }
+        .sensoryFeedback(.success, trigger: router.snack?.id) { _, _ in router.snack?.isDone == true }
         .task(id: router.snack?.id) { await showSnack() }
         .task(id: step?.tab) { await arrive() }
         // 대화를 시작한 LEAP AI에는 카드를 띄우지 않는다. 본 것으로 세지 않으면 `다음`이 카드 없는 탭으로 되돌아가 끝낼 수 없다.
         .onChange(of: guide.isWaiting(for: .assistant) && !model.isExample && !conversation.turns.isEmpty, initial: true) { _, isTalking in
             if isTalking { guide.visit(.assistant) }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
+        // 안내 카드가 글자판과 같은 빠르기로 드나들어야 그 위의 입력란이 내려갔다 올라오지 않는다.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(Self.keyboard) { isTyping = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(Self.keyboard) { isTyping = false }
+        }
     }
 
-    /// 지금 보여 줄 안내. 탭의 첫 화면에서만 보여 주고, 예시나 고른 목표를 보거나 글을 적거나 공간의 순서를 바꾸거나 대화를 시작한 뒤에는 감춘다.
+    /// 시스템 글자판이 오르내리는 빠르기.
+    private static let keyboard = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
+
+    /// 지금 보여 줄 안내. 탭의 첫 화면에서만 보여 주고, 예시를 보거나 글을 적거나 공간의 순서를 바꾸거나 대화를 시작한 뒤에는 감춘다.
     private var step: GuideCardStep? {
-        guard !model.isExample, !isTyping, !router.isShowingGoal, router[path: router.tab].isEmpty,
-              router.tab != .assistant || conversation.turns.isEmpty,
+        guard !model.isExample, !isTyping, router[path: router.tab].isEmpty,
+              router.tab != .assistant || !conversation.hasStarted,
               router.tab != .spaces || !router.isEditingSpaces else { return nil }
         // 숨긴 공간은 화면에 없으므로 누르라고 하지 않는다.
         let hidden = router.tab == .spaces ? SpaceOrder(spaces).items.filter { !$0.isShown }.map(\.title) : []
@@ -133,7 +149,11 @@ private struct MainTabs: View {
     /// 방금 한 일을 소리로도 알리고 잠시 뒤에 지운다. 되돌릴 수 있거나 화면을 읽는 중이면 더 오래 둔다.
     private func showSnack() async {
         guard let snack = router.snack else { return }
-        AccessibilityNotification.Announcement(snack.text).post()
+        // 시트가 닫히면 VoiceOver가 뒤의 화면으로 초점을 옮기며 앞의 말을 끊는다. 옮긴 뒤에 끊기지 않게 알린다.
+        if isReading { guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return } }
+        var words = AttributedString(snack.text)
+        words.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(words).post()
         let seconds = isReading ? 20 : snack.undo == nil ? 4 : 10
         guard (try? await Task.sleep(for: .seconds(seconds))) != nil else { return }
         router.dismiss(snack)
@@ -170,6 +190,7 @@ private struct ScreenContent: View {
         case .bank: BankView()
         case .record(let id): ReviewView(id: id)
         case .guide(let service, let route): GuideView(service: service, route: route)
+        case .goals(let id): GoalsView(first: id)
         case .goal(let id): GoalReview(id: id)
         case .goalPicker: GoalPicker()
         case .tasks(let id): TasksView(first: id)
@@ -198,7 +219,7 @@ private struct SheetContent: View {
 
     var body: some View {
         switch sheet {
-        case .expense(let id): ExpenseSheet(id: id)
+        case .expense(let id, let day): ExpenseSheet(id: id, day: day)
         case .paste: PasteSheet()
         case .plan(let id, let kind): PlanSheet(id: id, kind: kind)
         case .asset(let id): AssetSheet(id: id)
@@ -208,7 +229,7 @@ private struct SheetContent: View {
         case .task(let start): TaskSheet(start: start)
         case .customSpace(let id): SpaceSheet(id: id)
         case .savePlan(let target): SavePlanSheet(target: target)
-        case .spoken(let draft): SpokenSheet(draft: draft)
+        case .spoken(let draft, let turn): SpokenSheet(draft: draft).environment(\.chatTurn, turn)
         case .backup: BackupSheet()
         case .restore: RestoreSheet()
         }
@@ -221,9 +242,9 @@ private struct SpokenSheet: View {
 
     var body: some View {
         switch draft {
-        case .expense(let draft): ExpenseForm(draft)
-        case .plan(let draft): PlanForm(draft)
-        case .asset(let draft): AssetForm(draft)
+        case .expense(let draft): ExpenseForm(draft, isHanded: true).expenseSteps()
+        case .plan(let draft): PlanForm(draft, isHanded: true)
+        case .asset(let draft): AssetForm(draft, isHanded: true)
         case .followUp(let draft): FollowUpForm(draft)
         }
     }

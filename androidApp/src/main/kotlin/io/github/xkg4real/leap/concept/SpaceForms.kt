@@ -7,30 +7,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.entry.EntryLimits
+import io.github.xkg4real.leap.entry.FormQuestion
 import io.github.xkg4real.leap.entry.SpaceInput
+import io.github.xkg4real.leap.entry.SpaceQuestions
+import io.github.xkg4real.leap.entry.acceptsName
 import java.util.UUID
 
-private fun nameQuestion(ask: String, title: MutableState<String>, input: () -> SpaceInput) =
-    Question("title", ask, "공간 이름", title.value.trim().ifEmpty { null },
-        ready = { input().ready }, action = "다음", typing = true, holds = listOf(title)) { asking ->
-        NameField(title.value, { if (it.length <= 24 && it.none { ch -> ch.isISOControl() }) title.value = it }, "공간 이름", "spaceTitle", asking,
-            "가족 여행", input().problem, "24자 이내로 입력하세요. 실명과 계좌번호는 빼 주세요.")
-    }
+private fun FormQuestion.toName(title: MutableState<String>, ready: () -> Boolean) = toStep(ready, holds = listOf(title)) { asking ->
+    NameField(title.value, { if (acceptsName(it, EntryLimits.NAME)) title.value = it }, name, "spaceTitle", asking, placeholder, problem, hint)
+}
 
 /** 여럿을 고르는 질문. [items]의 값은 기록의 식별자다. */
-private fun linkQuestion(key: String, ask: String, name: String, items: List<Choice<String>>, chosen: MutableState<Set<String>>): Question {
-    val linked = items.filter { it.value in chosen.value }
-    return Question(key, ask, name, linked.firstOrNull()?.let { it.label + if (linked.size > 1) " 외 ${linked.size - 1}개" else "" },
-        skip = { chosen.value = emptySet() }, action = "다음", holds = listOf(chosen)) { asking ->
+private fun FormQuestion.toLinks(items: List<Choice<String>>, chosen: MutableState<Set<String>>) =
+    toStep(skip = { chosen.value = emptySet() }, holds = listOf(chosen)) { asking ->
         Column(Modifier.fillMaxWidth().stepSurface(cardShape).padding(horizontal = 20.dp, vertical = 6.dp)) {
             for (item in items) PickLine(item.label, item.note.orEmpty(), item.icon.orEmpty(), item.value in chosen.value, asking.enabled) {
                 chosen.value = if (it) chosen.value + item.value else chosen.value - item.value
             }
         }
         Gap(12)
-        Hint("같은 항목을 여러 공간에 표시할 수 있어요. 연결을 바꿔도 원래 금액과 기록은 유지돼요.")
+        Hint(hint.orEmpty())
     }
-}
 
 @Composable
 internal fun SpaceForm(c: Concept) {
@@ -40,18 +38,19 @@ internal fun SpaceForm(c: Concept) {
     val draft = c.route.draft.space ?: SpaceDraft(old).also { c.route.draft.space = it }
     fun input() = SpaceInput(draft.title.value, old?.id, c.state)
 
-    fun questions() = buildList {
-        add(nameQuestion("공간에 이름을 붙여 주세요", draft.title, ::input))
-        if (s.goals.isNotEmpty()) add(linkQuestion("goals", "어떤 목표를 모아 볼까요?", "목표", s.goals.map { Choice(it.id, it.title, it.kind.icon, it.kind.label) }, draft.goals))
-        if (s.bankPlans.isNotEmpty()) add(linkQuestion("plans", "어떤 일정을 모아 볼까요?", "입출금 일정",
-            s.bankPlans.map { Choice(it.id, it.label, it.kind.icon, "${it.kind.title} · 매월 ${it.day}일 · ${bankWon(it.amount)}") }, draft.plans))
+    fun questions() = input().questions(draft.goals.value, draft.plans.value).map { q ->
+        when (q.key) {
+            "goals" -> q.toLinks(s.goals.map { Choice(it.id, it.title, it.kind.icon, it.kind.label) }, draft.goals)
+            "plans" -> q.toLinks(s.bankPlans.map { Choice(it.id, it.label, it.kind.icon, "${it.kind.title} · 매월 ${it.day}일 · ${bankWon(it.amount)}") }, draft.plans)
+            else -> q.toName(draft.title) { input().ready }
+        }
     }
 
     StepFlow(c, draft.steps, ::questions, Saving(if (old == null) "공간 만들기" else "공간 수정 저장", { input().ready }) {
         val value = input().space(UUID.randomUUID().toString(), old, draft.goals.value, draft.plans.value)
         if (value != null) c.vm.saveSpace(value) {
             if (old == null) c.replace(Page.CUSTOM_SPACE, value.id) else c.back()
-            c.done(if (old == null) "공간을 만들었어요." else "공간을 수정했어요.")
+            c.done(SpaceQuestions.saved(fresh = old == null))
         }
     }, if (old == null) "이대로 만들까요?" else reviewTitle(false, draft.steps), "space", old?.title ?: "새로운 공간") {
         if (s.goals.isEmpty() && s.bankPlans.isEmpty()) {
@@ -83,12 +82,10 @@ internal fun SavePlan(c: Concept) {
     fun input() = SpaceInput(draft.title.value, null, c.state)
     fun new() = draft.space.value.isEmpty()
 
-    fun questions() = buildList {
-        if (fixed == null && s.spaces.isNotEmpty()) add(Question("space", "어느 공간에 저장할까요?", "저장할 공간", existing?.title ?: "새 공간",
-            "space", holds = listOf(draft.space)) { asking ->
+    fun questions() = input().planQuestions(s.spaces.find { it.id == draft.space.value }, fixed != null).map { q ->
+        if (q.key == "space") q.toStep(holds = listOf(draft.space)) { asking ->
             ChoiceTiles(s.spaces.map { Choice(it.id, it.title, "space") } + Choice("", "새 공간에 저장", "space"), draft.space.value, asking) { draft.space.value = it }
-        })
-        if (new()) add(nameQuestion("새 공간에 이름을 붙여 주세요", draft.title, ::input))
+        } else q.toName(draft.title) { input().ready }
     }
 
     StepFlow(c, draft.steps, ::questions, Saving(if (replace) "오늘 계산 교체" else "이 공간에 계획 저장", { !new() || input().ready }) {
@@ -97,7 +94,7 @@ internal fun SavePlan(c: Concept) {
             val linked = if (goal == null) space else space.copy(goalIds = space.goalIds + goal.id)
             c.vm.saveSpace(linked.withSnapshot(snapshot)) {
                 if (fixed == null) c.replace(Page.CUSTOM_SPACE, space.id) else c.back()
-                c.done("자금 계획을 저장했어요.")
+                c.done(SpaceQuestions.PLAN_SAVED)
             }
         }
     }, "이번 달 전체 자금 계획", "space", existing?.title ?: "새 공간", "저장할 공간",

@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.assistant
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.cancel.chosen
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.Examples
 import io.github.xkg4real.leap.concept.Expense
@@ -53,7 +54,7 @@ class LedgerAssistantTest {
     fun everySuggestedQuestionHasAnAnswer() {
         for (ledger in listOf(empty, full, full.copy(records = emptyList()), empty.copy(holdings = full.holdings), empty.copy(bankPlans = full.bankPlans))) {
             val assistant = LedgerAssistant(ledger, today)
-            val questions = assistant.welcome.asks.map { it.question }
+            val questions = assistant.welcome.asks
             assertTrue(questions.size >= 2 && questions.distinct() == questions)
             for (question in questions) {
                 val answer = assistant.ask(question, null)
@@ -181,6 +182,25 @@ class LedgerAssistantTest {
         assertNull(assistant.recorded("응", "저장하지 못했어요").topic)
     }
 
+    /** 이어서 물을 말은 답한 때가 아니라 지금 주제로 고른다. */
+    @Test
+    fun followUpsChangeWhenTheSubjectIsForgotten() {
+        val assistant = LedgerAssistant(full, today)
+        val answer = assistant.ask("넷플릭스 구독료 얼마야?", null)
+        assertEquals(answer.related, assistant.related("넷플릭스 구독료 얼마야?", answer.reply, answer.topic))
+        assertTrue("해지하면 얼마나 아껴?" in answer.related)
+        assertTrue("해지하면 얼마나 아껴?" !in assistant.related("넷플릭스 구독료 얼마야?", answer.reply, null))
+        // 말로 저장한 답 뒤에는 되돌리기를 권하고, 되돌려 주제를 잊으면 권하지 않는다.
+        val saved = assistant.recorded("응", null)
+        assertEquals("되돌려줘", assistant.related("응", saved.reply, saved.topic).first())
+        assertTrue("되돌려줘" !in assistant.related("응", saved.reply, null))
+        // 단추로 되돌린 답에는 물은 말이 없다.
+        val cards = assistant.ask("티빙 9,500원 매달 3일", null).reply.cards
+        val back = assistant.undone("", cards, null)
+        assertEquals(Reply("티빙 기록을 뺐어요.", "") to null, back.reply to back.topic)
+        assertEquals(listOf("이번 달 정기지출 얼마야?", "오늘 확인할 구독은?", "구독료는 얼마야?"), assistant.related("", back.reply, null))
+    }
+
     /** 비서가 만든 카드에 한 "응"도 기기가 처리한다. 다른 말은 앞에 아무 말도 없었을 때처럼 읽는다. */
     @Test
     fun aProposalIsAcceptedOrDeclinedInWords() {
@@ -216,9 +236,12 @@ class LedgerAssistantTest {
         assertEquals("시험예금 만기는 다시 비어 있어요.", undone("시험예금 만기 내년 3월 5일로 바꿔줘"))
         // 말로 되돌려도 단추를 눌렀을 때와 같은 답이다.
         val cards = assistant.ask("시험구독 12,000원으로 바꿔줘", null).reply.cards
-        assertEquals(undoneReply(cards, null), assistant.undone("되돌려줘", cards, null).reply)
+        assertEquals(takenBackReply(cards, null), assistant.undone("되돌려줘", cards, null).reply)
+        assertEquals(Reply("시험구독은 다시 9,900원이에요.", ""), takenBackReply(cards, null))
+        assertEquals(Reply("기록하기 전 내용으로 돌아갔어요.", ""), takenBackReply(emptyList(), null))
         // 되돌리지 못했거나 카드로 알 수 없으면 값을 말하지 않는다.
         assertEquals(undoneReply(UNDO_TOO_LATE), undoneReply(cards, UNDO_TOO_LATE))
+        assertEquals(Reply("되돌리지 못했어요", UNDO_TOO_LATE), takenBackReply(cards, UNDO_TOO_LATE))
         assertEquals(undoneReply(null), undoneReply(listOf(Card(cards.single().entry, "시험구독", listOf("금액" to "12,000원"))), null))
         assertEquals(undoneReply(null), undoneReply(emptyList(), null))
     }
@@ -237,12 +260,42 @@ class LedgerAssistantTest {
     @Test
     fun theGuideKeepsTheChannelThatWasSaid() {
         val assistant = LedgerAssistant(empty, today)
-        val asked = assistant.ask("챗GPT 해지하고 싶어", null)
+        val asked = assistant.ask("챗GPT 해지 방법 알려줘", null)
         assertEquals(null, asked.channel)
         val answer = assistant.ask("App Store에서 결제했어", asked.topic)
         assertEquals(Triple(AnswerScreen.GUIDE, "chatgpt", BillingChannel.APPLE), Triple(answer.screen, answer.target, answer.channel))
         assertTrue(answer.reply.detail.startsWith("Apple App Store 결제 기준이에요."))
         assertTrue(assistant.ask("서비스에서 직접 결제했어", asked.topic).reply.detail.startsWith("서비스 직접 결제 기준이에요."))
+    }
+
+    /** 해지해 달라는 말에는 순서를 여는 답이 아니라 해지할지 묻는 카드가 나온다. */
+    @Test
+    fun wantingToCancelBringsTheCard() {
+        val assistant = LedgerAssistant(full, today)
+        val asked = assistant.ask("넷플릭스 해지해 줘", null)
+        val offer = assertNotNull(asked.reply.cancel)
+        assertEquals(listOf("넷플릭스", "netflix", null, now + 2), listOf(offer.name, offer.chargeId, offer.channel, offer.due))
+        assertTrue(asked.screen == null && asked.act == null && !asked.fromLedger)
+        // 카드 다음에 결제처를 말하면 그 결제처를 담은 카드가 새로 나온다.
+        assertEquals(BillingChannel.APPLE, assistant.ask("애플", asked.topic).reply.cancel?.channel)
+        // 이미 신청했다고 적은 구독은 다시 묻지 않고 그 기록을 연다.
+        val waiting = full.copy(records = listOf(FollowUp("w", "netflix", BillingChannel.WEB, now - 1, now + 2, false))).ask("넷플릭스 해지해 줘")
+        assertEquals(listOf(null, AnswerScreen.RECORD, "w"), listOf(waiting.reply.cancel, waiting.screen, waiting.target))
+    }
+
+    /** 카드가 떠 있는 사이에 고친 금액과 날짜를 따르고, 카드에서 고른 것은 그대로 둔다. */
+    @Test
+    fun theCancelCardFollowsTheChargeItWasMadeFrom() {
+        val offer = assertNotNull(full.ask("넷플릭스 해지해 줘").reply.cancel).chosen(BillingChannel.WEB, "example.com")
+        assertEquals(offer, LedgerAssistant(full, today).renewed(offer))
+        val moved = full.copy(expenses = listOf(Expense("netflix", "넷플릭스", 13_500, 30)))
+        val now = LedgerAssistant(moved, today).renewed(offer)
+        assertEquals(listOf("금액" to "월 13,500원", "다음 결제일" to "2026년 12월 30일", "1년에 줄어드는 금액" to "162,000원"), now.rows)
+        assertEquals(LocalDate.of(2026, 12, 30).toEpochDay(), now.due)
+        assertEquals(BillingChannel.WEB to "example.com", now.channel to now.site)
+        // 날이 지나면 다음 결제일도 옮겨 간다. 그 정기지출을 지웠으면 앞의 값으로 마칠 수 있다.
+        assertEquals(LocalDate.of(2027, 1, 28).toEpochDay(), LedgerAssistant(full, today.plusDays(3)).renewed(offer).due)
+        assertEquals(offer, LedgerAssistant(empty, today).renewed(offer))
     }
 
     /** 한쪽만 적어 둔 사람이 다른 쪽을 물어도 답한다. 결제 알림을 읽는 앱도 같다. */

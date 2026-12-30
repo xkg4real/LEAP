@@ -132,10 +132,19 @@ internal class GoalDraft(goal: Goal?, spoken: Entry.Goal?, preselected: Set<Stri
     val kind = mutableStateOf(goal?.kind ?: GoalKind.COMBINED)
     val title = mutableStateOf(goal?.title ?: spoken?.title.orEmpty())
     val amount = mutableStateOf((goal?.target ?: spoken?.target)?.toString().orEmpty())
-    val months = mutableStateOf(GoalInput.shownMonths(goal?.deadline ?: spoken?.deadline, month))
+    private val deadline = goal?.deadline ?: spoken?.deadline
+    private var shown = GoalInput.shownMonths(deadline, month)
+    val months = mutableStateOf(shown)
     val plans = mutableStateOf(goal?.planIds ?: preselected ?: spoken?.planIds.orEmpty())
     val deleting = mutableStateOf(false)
     val steps = Steps(goal != null, spoken != null, if (preselected != null) setOf("kind", "plans") else emptySet())
+
+    /** 화면을 연 채 달이 바뀌면 남은 달도 함께 준다. 그대로 두면 고치지 않은 기한이 한 달 밀린다. */
+    fun follow(month: YearMonth) {
+        val now = GoalInput.shownMonths(deadline, month)
+        if (months.value == shown) months.value = now
+        shown = now
+    }
 }
 
 /** [ready]는 목표나 제안에서 이름과 날짜가 정해져 온 점검이다. */

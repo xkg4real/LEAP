@@ -16,7 +16,7 @@ struct NoticesView: View {
                     SectionTitle("확인할 점검 일정")
                     ForEach(tasks) { task in
                         Button { router.open(.tasks(task.id)) } label: {
-                            LineItem(title: task.title, note: task.when, mark: Icon.calendar.rawValue)
+                            LineItem(title: task.title, note: task.when, mark: KindMark.task.rawValue)
                         }
                         .buttonStyle(.press)
                     }
@@ -30,7 +30,7 @@ struct NoticesView: View {
     @ViewBuilder
     private func records(_ board: TodayBook) -> some View {
         group("오늘의 입출금 일정", board.plans)
-        group("오늘의 정기지출", board.payments, note: "직접 등록한 일정이에요. 실제 결제 여부는 명세서에서 확인해 주세요.")
+        group("오늘의 정기지출", board.payments, note: TodayBook.scheduleNote)
         group("곧 결제되는 항목", board.renewals, note: "계속 쓰지 않을 구독은 결제일 전에 결제처에서 해지하세요.")
         group("곧 만기되는 자산", board.maturing, note: "직접 적은 만기일이에요. 받을 금액과 자동 연장 여부는 금융사에서 확인하세요.")
         VStack(alignment: .leading, spacing: 0) {
@@ -42,7 +42,7 @@ struct NoticesView: View {
         Rule()
         VStack(alignment: .leading, spacing: 0) {
             Note(status)
-            Button { router.open(.reminders) } label: { LineItem(title: "알림 설정", mark: Icon.bell.rawValue) }
+            Button { router.open(.reminders) } label: { LineItem(title: "알림 설정", mark: KindMark.bell.rawValue) }
                 .buttonStyle(.press)
         }
         .padding(.top, 8)

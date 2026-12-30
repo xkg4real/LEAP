@@ -77,6 +77,9 @@ class MonthCalendarTest {
         assertEquals(Triple(2, 29, 5), shape(2028, 2))
         assertEquals(listOf("rent", "quarter"), calendar(book, 2028, 2).on(29).payments.map { it.id })
         assertEquals(Triple(4, 31, 5), shape(1970, 1))
+        for (ahead in 0..CALENDAR_MONTHS) MonthCalendar(book, now.plusMonths(ahead), today).run {
+            assertEquals(weeks.first().indexOfFirst { it != null }, lead, "$month")
+        }
     }
 
     @Test
@@ -141,6 +144,39 @@ class MonthCalendarTest {
     }
 
     @Test
+    fun theTotalSaysWhichMonthItIsAndHowMuchIsLeft() {
+        fun said(shown: MonthCalendar) = Triple(shown.name, shown.heading, shown.summary)
+        assertEquals(Triple("12월", "이번 달 정기지출", listOf("지난 일정 42,000원", "오늘부터 523,400원")), said(calendar(book)))
+        assertEquals(listOf("결제 55,500원", "예정 509,900원"), calendar(book, demo = true).summary)
+        // 다른 달은 지난 것과 남은 것을 나누지 않고 건수만 말한다. 연도는 해가 다를 때만 적는다.
+        assertEquals(Triple("2027년 1월", "1월 정기지출", listOf("결제 5건 예정")), said(calendar(book, 2027, 1)))
+        assertEquals("11월", calendar(book, month = 11).name)
+        val none = Ledger(emptyList(), emptyList())
+        for (month in listOf(11, 12)) assertEquals(listOf("예정된 결제가 없어요"), calendar(none, month = month).summary)
+    }
+
+    @Test
+    fun rowsOfAPickedDaySayTheKindAndTheStatus() {
+        val salary = plan("월급", BankKind.SALARY, 14, 3_000_000).copy(checkedMonth = now.toString())
+        val power = Expense("power", "전기요금", 30_000, 22, fixed = true, autoDebit = Bank.HANA)
+        val full = book.copy(expenses = book.expenses + power, bankPlans = listOf(salary, plan("여행 적금", BankKind.SAVINGS, 14, 500_000),
+            plan("비상금", BankKind.CMA, 15), plan("환급", BankKind.DEPOSIT, 16)), holdings = listOf(asset("정기예금", date(2026, 12, 15))))
+        fun payments(shown: MonthCalendar, vararg days: Int) = days.map { day -> shown.on(day).run { note(payments.first()) } }
+        fun plans(shown: MonthCalendar) = (14..16).flatMap { day -> shown.on(day).run { (income + transfers).map { note(it) to price(it) } } }
+        val mine = calendar(full)
+        assertEquals(listOf("고정비 · 일정 지남", "구독료 · 예정", "고정비 · 예정"), payments(mine, 3, 15, 22))
+        assertEquals(listOf("고정비 · 결제", "구독료 · 결제", "하나은행 자동이체 · 예정"), payments(calendar(full, demo = true), 3, 15, 22))
+        // 이름이 종류와 같으면 되풀이하지 않고, 들어올 돈에만 +를 붙인다.
+        assertEquals(listOf("확인 완료" to "+3,000,000원", "적금 · 미확인" to "500,000원", "CMA · 오늘" to "100,000원", "기타 입금 · 예정" to "+100,000원"), plans(mine))
+        // 이번 달에 지났거나 확인한 날짜도 다음 달에는 아직 오지 않았다.
+        val next = calendar(full, 2027, 1)
+        assertEquals(listOf("고정비 · 예정", "구독료 · 예정"), payments(next, 3, 15))
+        assertEquals(listOf("예정", "적금 · 예정", "CMA · 예정", "기타 입금 · 예정"), plans(next).map { it.first })
+        assertEquals("예금 만기", mine.on(15).run { note(maturing.single()) })
+        assertEquals(listOf(null, "합계 13,500원 + USD 20.00"), listOf(3, 15).map { mine.on(it).sumNote })
+    }
+
+    @Test
     fun anotherMonthOpensOnItsFirstPayment() {
         assertEquals(15, calendar(book).opening.date.dayOfMonth)
         assertEquals(3, calendar(book, 2027, 1).opening.date.dayOfMonth)
@@ -157,6 +193,10 @@ class MonthCalendarTest {
         assertEquals("2026-12-31" to listOf("rent"), next(LocalDate.of(2026, 12, 21)))
         assertEquals("2027-02-28" to listOf("rent", "quarter"), next(LocalDate.of(2027, 2, 16)))
         assertNull(Ledger(emptyList(), listOf(Expense("bundle", "포함", 0, 1))).nextPayment(today))
+        // 같은 날 여러 건이면 이름 대신 건수를 적고, 달력을 넘겨 볼 수 없는 날은 글로만 알린다.
+        assertEquals(listOf("12월 15일 2건 13,500원 + USD 20.00", "12월 31일 월세 500,000원", "2027년 2월 28일 2건 530,000원"),
+            listOf(today, LocalDate.of(2026, 12, 21), LocalDate.of(2027, 2, 16)).map { book.nextPayment(it)?.text(today) })
+        assertEquals(listOf(true, false), listOf(LocalDate.of(2027, 12, 31), LocalDate.of(2028, 1, 1)).map { NextPayment(it, book.expenses).reachable(today) })
     }
 
     @Test

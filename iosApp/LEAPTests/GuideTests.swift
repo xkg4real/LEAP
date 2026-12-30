@@ -147,12 +147,25 @@ struct GuideTests {
             #expect(step.spoken.hasPrefix(step.title) && step.spoken.hasSuffix("탭 5개 가운데 1개를 봤어요."))
             #expect(step.tips.allSatisfy { step.spoken.contains($0.press + $0.result) } && step.note.map(step.spoken.contains) != false)
         }
-        // 대화의 첫 화면에 있는 예문과 입력란을 가리킨다.
-        let conversation = Conversation()
+        // 대화의 첫 화면에서 처음 할 말의 맨 앞에 놓이는 예문과 입력란을 가리킨다.
+        let conversation = Conversation(pause: .zero)
         conversation.refresh(await model())
         let step = try #require(guide.step(on: .assistant))
-        #expect(conversation.welcome?.examples.contains(step.tips[0].press) == true)
+        #expect(conversation.welcome?.guidedOpener == step.tips[0].press)
         #expect(step.tips[1].press == FirstGuide.askField)
+    }
+
+    /// 묻자마자 카드를 치운다. 답이 나올 때까지 남아 있으면 새 말풍선을 가린다.
+    @Test func aQuestionPutsTheCardAwayAtOnce() async {
+        let model = await model()
+        let conversation = Conversation(pause: .milliseconds(200))
+        conversation.refresh(model)
+        #expect(!conversation.hasStarted)
+        let answer = Task { await conversation.ask("이번 달 정기지출 얼마야?", model) }
+        while conversation.asking == nil { await Task.yield() }
+        #expect(conversation.hasStarted && conversation.turns.isEmpty)
+        await answer.value
+        #expect(conversation.hasStarted && conversation.turns.count == 1)
     }
 
     /// 숨긴 공간은 화면에 없으므로 누르라고 하지 않는다.
@@ -161,18 +174,6 @@ struct GuideTests {
         let hidden = SpaceOrder(SpaceOrder("").toggling("asset").text).items.filter { !$0.isShown }.map(\.title)
         #expect(hidden == ["자산"])
         #expect(guide.step(on: .spaces, without: hidden)?.tips.map(\.press) == ["정기지출"])
-    }
-
-    /// 고른 목표를 보러 갔을 때는 그 목표를 가리지 않는다. 탭을 다시 고르면 안내가 이어진다.
-    @Test func aChosenGoalIsNotCovered() {
-        let router = Router()
-        router.showGoal("goal")
-        #expect(router.tab == .goals && router.isShowingGoal)
-        router.tab = .goals
-        #expect(!router.isShowingGoal)
-        router.showGoal("goal")
-        router.select(.today)
-        #expect(!router.isShowingGoal)
     }
 
     // MARK: 사용법
@@ -188,7 +189,7 @@ struct GuideTests {
             .open(.sheet(.goal(nil))), .open(.screen(.data)),
         ])
         // 아이폰은 결제 알림을 읽지 않으므로 그 줄이 없어야 한다.
-        #expect(rows.allSatisfy { !$0.title.contains("자동으로") && !$0.path.isEmpty })
+        #expect(rows.allSatisfy { !$0.title.contains("자동으로") && !$0.path.isEmpty && Mark.kinds[$0.mark] != nil })
     }
 
     @Test func theManualGoesToTabsAndScreens() {

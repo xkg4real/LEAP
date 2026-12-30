@@ -67,13 +67,10 @@ struct RecordBook: Equatable, Sendable {
     var board = TodayBook()
     /// 알림을 켜 둔 기록 가운데 오늘 볼 것이 있다.
     var hasReminder = false
+    /// 적은 내용이 오늘 화면의 첫 단추보다 먼저 나오는지. 정기지출이 없어도 달력과 목표, 점검, 제안이 위에 와서 단추를 아래로 민다.
+    var fillsToday = false
 
     var isEmpty: Bool { expenses.isEmpty && plans.isEmpty && assets.isEmpty && records.isEmpty }
-
-    /// 적은 내용이 오늘 화면의 첫 단추보다 먼저 나오는지. 정기지출이 없어도 제안과 점검, 목표, 입출금이 위에 와서 단추를 아래로 민다.
-    var fillsToday: Bool {
-        board.headline != .start || !board.ideas.isEmpty || board.hasPausedIdeas || !goals.tasks.isEmpty || !goals.goals.isEmpty || !plans.isEmpty
-    }
 }
 
 /// 그림으로 견줄 금액과 화면에 적을 글.
@@ -90,26 +87,17 @@ struct NamedAmount: Identifiable, Equatable, Sendable {
 }
 
 struct ExpenseRow: Identifiable, Equatable, Sendable {
-    enum Group: CaseIterable, Sendable {
-        case subscription, fixed, notThisMonth, excluded
-
-        var title: String {
-            switch self {
-            case .subscription: "구독"
-            case .fixed: "고정비"
-            case .notThisMonth: "이번 달에 나가지 않는 항목"
-            case .excluded: "합계에서 제외한 항목"
-            }
-        }
-    }
+    enum Group: Sendable { case subscription, fixed, notThisMonth, excluded }
 
     let id: String
+    /// 계정 이름까지 붙인 제목. "넷플릭스 · 가족"
     let title: String
+    let name: String
     /// 다른 요금에 포함된 구독은 금액이 없다.
     let price: String?
     var note: String
     let group: Group
-    /// 이번 달에 나가는 날. "오늘" 또는 "28일".
+    /// 이번 달에 나가는 날. "28일"
     let day: String?
     /// 예정일이 지났다. 예시에서는 오늘 것도 결제가 끝난 것으로 본다.
     let isPast: Bool
@@ -142,7 +130,7 @@ struct BillTrend: Equatable, Sendable {
     let change: String
 }
 
-/// 입출금 화면의 일정 카드.
+/// 입출금 화면의 일정 한 줄.
 struct BankPlanRow: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
@@ -160,6 +148,7 @@ struct AssetRow: Identifiable, Equatable, Sendable {
     let name: String
     /// 대출은 -를 붙인다.
     let price: String
+    /// 만기까지 적었으면 마지막으로 확인한 날부터 다음 줄에 적는다.
     let note: String
     let mark: String
     /// 금액을 0원으로 적어 정리한 항목.
@@ -228,6 +217,8 @@ struct RecordRow: Identifiable, Equatable, Sendable {
     let requested: String
     let due: String
     let checked: String?
+    /// 결제일 알림을 켜 두었는지.
+    let reminds: Bool
     /// 추가 결제를 확인한 기록에만 있다.
     let inquiry: String?
     /// 같은 서비스로 등록한 정기지출. 어느 계정을 해지했는지는 사용자만 안다.

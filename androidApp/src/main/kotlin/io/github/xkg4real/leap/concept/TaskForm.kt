@@ -5,7 +5,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import io.github.xkg4real.leap.entry.EntryLimits
 import io.github.xkg4real.leap.entry.TaskInput
+import io.github.xkg4real.leap.entry.TaskQuestions
+import io.github.xkg4real.leap.entry.acceptsName
 import java.util.UUID
 
 @Composable
@@ -32,40 +35,38 @@ internal fun TaskForm(c: Concept) {
     if (existing?.done == true) return Completed(c, draft, existing, goal)
 
     val askPermission = rememberNotificationRequest(c)
-    val canSavePlan = existing == null && goalId != null && s.planSnapshot() != null
+    val space = if (existing == null && goalId != null && s.planSnapshot() != null) s.targetSpaceTitle(goalId) else null
+    val canSavePlan = space != null
     fun input() = TaskInput(draft.title.value, draft.due.value, draft.monthly.value, existing, s.today)
+    fun facts() = input().questions(!s.demo, draft.remind.value, s.reminders, space)
+    fun remind(on: Boolean) {
+        draft.remind.value = on
+        if (on && s.reminders) askPermission()
+    }
 
-    fun questions() = buildList {
-        val typed = input()
-        add(Question("title", "무엇을 점검할까요?", "이름", draft.title.value.trim().ifEmpty { null },
-            ready = { draft.title.value.isNotBlank() && input().titleProblem == null }, action = "다음", typing = true, holds = listOf(draft.title)) { asking ->
-            NameField(draft.title.value, { if (it.length <= 32 && !it.any { ch -> ch.isISOControl() }) draft.title.value = it }, "점검 이름", "taskTitle", asking,
-                "카드 명세서 확인", typed.titleProblem, "실명이나 계좌번호를 빼고 32자 이내로 입력하세요.")
-        })
-        add(Question("due", "언제 확인할까요?", "다음 점검일", date(draft.due.value, s.today), ready = { input().dateProblem == null },
-            action = "다음", holds = listOf(draft.due)) { asking ->
-            MonthGrid(draft.due.value, s.today, "taskDate", asking) {
-                draft.due.value = it
-                asking.done()
+    fun questions() = facts().map { q ->
+        val ready = readyNow(q.key, ::facts)
+        when (q.key) {
+            "title" -> q.toStep(ready, holds = listOf(draft.title)) { asking ->
+                NameField(draft.title.value, { if (acceptsName(it, EntryLimits.TASK)) draft.title.value = it }, "점검 이름", "taskTitle", asking,
+                    q.placeholder, q.problem, q.hint)
             }
-            Gap(10)
-            Under(typed.dateProblem, null, "정한 날에 ‘오늘’에서 확인해요. 결제나 이체는 실행하지 않아요.")
-        })
-        add(Question("monthly", "매월 반복할까요?", "반복", if (draft.monthly.value) "매월" else "한 번만", listed = false) { asking ->
-            ChoiceTiles(listOf(Choice(false, "한 번만"), Choice(true, "매월 반복")), draft.monthly.value, asking) { draft.monthly.value = it }
-        })
-        if (!s.demo) add(alarmQuestion("점검일에 알려드릴까요?", "점검일 오전 9시 무렵에 알려드려요.", c, draft.remind, askPermission))
-        add(switchRow("repeat") { SwitchLine("매월 반복", typed.frequency, draft.monthly.value) { draft.monthly.value = it } })
-        if (!s.demo) add(switchRow("alarm") {
-            SwitchLine("점검 알림", if (draft.remind.value && !s.reminders) "내 정보에서 결제 알림을 켜세요."
-                else "점검일 오전 9시 무렵에 알려드려요.", draft.remind.value) {
-                draft.remind.value = it
-                if (it && s.reminders) askPermission()
+            "due" -> q.toStep(ready, holds = listOf(draft.due)) { asking ->
+                MonthGrid(draft.due.value, s.today, "taskDate", asking) {
+                    draft.due.value = it
+                    asking.done()
+                }
+                Gap(10)
+                Under(q.problem, null, q.hint)
             }
-        })
-        if (canSavePlan) add(switchRow("plan") {
-            SwitchLine("자금 계획도 공간에 보관", "보관할 공간 · ${s.targetSpaceTitle(goalId)}", draft.savePlan.value) { draft.savePlan.value = it }
-        })
+            "monthly" -> q.toStep { asking ->
+                ChoiceTiles(listOf(Choice(false, "한 번만"), Choice(true, "매월 반복")), draft.monthly.value, asking) { draft.monthly.value = it }
+            }
+            "askAlarm" -> q.toStep(skip = { remind(false) }, onAction = { remind(true) }) { Hint(q.hint.orEmpty()) }
+            "repeat" -> q.toSwitch(draft.monthly.value) { draft.monthly.value = it }
+            "alarm" -> q.toSwitch(draft.remind.value, ::remind)
+            else -> q.toSwitch(draft.savePlan.value) { draft.savePlan.value = it }
+        }
     }
 
     StepFlow(c, draft.steps, ::questions, Saving(if (existing == null) "점검 저장" else "수정 저장", { input().ready }) {
@@ -73,12 +74,12 @@ internal fun TaskForm(c: Concept) {
         val storePlan = canSavePlan && draft.savePlan.value
         if (task != null) c.vm.saveTask(task, savePlan = storePlan) {
             c.back()
-            c.done(if (storePlan) "점검 일정을 저장하고 계획을 보관했어요." else "${date(task.dueDay, c.state.today)} 점검을 저장했어요.")
+            c.done(TaskQuestions.saved(task.dueDay, c.state.today, storePlan))
         }
     }, reviewTitle(existing == null, draft.steps), "task", existing?.title ?: "점검 등록", goal?.let { "연결한 목표 · ${it.title}" },
         top = {
             Gap(8)
-            Hint("정한 날에 ‘오늘’에서 확인해요. 결제나 이체는 실행하지 않아요.")
+            Hint(TaskQuestions.NOTE)
             if (s.demo) Hint("예시 내역에만 저장해요. 실제 알림을 보내지 않아요.", color = blue)
         },
     ) {
@@ -116,7 +117,7 @@ private fun Removal(c: Concept, draft: TaskDraft, task: CheckTask) {
             deleting = false
             c.vm.deleteTask(task.id) {
                 c.back()
-                c.feedback(if (completed) "점검 기록을 삭제했어요." else "점검을 취소했어요.")
+                c.feedback(TaskQuestions.removed(completed))
             }
         } },
         dismissButton = { TextAction("유지") { deleting = false } },

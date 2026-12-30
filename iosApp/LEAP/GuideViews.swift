@@ -66,7 +66,6 @@ struct GuideCard: View {
     @Environment(FirstGuide.self) private var guide
     @Environment(\.verticalSizeClass) private var height
     @AccessibilityFocusState private var isTitleFocused: Bool
-    @ScaledMetric(relativeTo: .body) private var askLine: CGFloat = 20
 
     /// 카드 위로 늘 보이게 둘 화면의 높이. 테두리를 두른 단추가 가려지면 안내가 뜻을 잃는다.
     private static let open: CGFloat = 200
@@ -74,9 +73,10 @@ struct GuideCard: View {
     var body: some View {
         // 가로 화면에서는 제목과 단추만 한 줄로 남긴다. 누를 곳은 테두리로 알 수 있다.
         let isShort = height == .compact
-        // 카드의 바깥 여백과, LEAP AI에서 카드 위에 붙는 입력란은 화면이 보이는 자리가 아니다.
-        let below: CGFloat = 16 + (step.tab == .assistant ? max(askLine + 32, 56) + 16 : 0)
-        HeightCap(limit: room > 0 ? max(room - Self.open - below, 160) : .infinity) {
+        // LEAP AI에서는 카드가 가리키는 예시와 입력란이 카드 위에 붙어 있어, 큰 글자에서는 더 남긴다.
+        let kept = step.tab == .assistant ? max(Self.open, guide.chatHeight) : Self.open
+        // 카드의 바깥 여백까지 뺀다.
+        HeightCap(limit: room > 0 ? max(room - kept - 16, 160) : .infinity) {
             Group {
                 if isShort {
                     HStack(spacing: 8) {
@@ -124,8 +124,9 @@ struct GuideCard: View {
             title
             ForEach(step.tips, id: \.press) { tip in
                 // 한 문장으로 이어 읽히게 글 하나로 만든다. 누르는 곳으로 보이지 않게 이름도 파란색으로 쓰지 않는다.
-                Text("\(Text(verbatim: tip.press).font(.custom(Pretendard.bold.face, size: 14, relativeTo: .subheadline)))\(Text(verbatim: tip.result))")
-                    .textStyle(.note, Palette.ink)
+                Text("\(Text(verbatim: tip.press.unbroken).font(.custom(Pretendard.bold.face, size: 15, relativeTo: .subheadline)))\(Text(verbatim: tip.result.unbroken))")
+                    .textStyle(.label, Palette.ink, .regular)
+                    .accessibilityLabel(tip.press + tip.result)
             }
             if let note = step.note { Note(note) }
         }
@@ -221,7 +222,7 @@ struct ManualView: View {
                 Panel {
                     SectionTitle(section.title).padding(.bottom, 6)
                     ForEach(section.rows) { row in
-                        Button { router.open(row.target) } label: { LineItem(title: row.title, note: row.path, mark: row.icon.rawValue) }
+                        Button { router.open(row.target) } label: { LineItem(title: row.title, note: row.path, mark: row.mark) }
                             .buttonStyle(.press)
                     }
                 }

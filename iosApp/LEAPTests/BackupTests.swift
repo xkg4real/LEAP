@@ -69,6 +69,35 @@ struct BackupTests {
         #expect(BackupFile.Problem.newer.text == "이 버전에서 읽을 수 없는 백업이에요. LEAP을 업데이트한 뒤 다시 시도해 주세요.")
     }
 
+    // MARK: 비밀번호 정하기
+
+    @Test func asksForThePasswordTwiceWithoutPassingItOn() {
+        var draft = BackupDraft(password: "1234567")
+        #expect(draft.questions.map(\.key) == ["password", "again"] && !draft.questions[0].isReady && draft.questions[0].answer == nil)
+        draft.password = password
+        #expect(draft.questions[0].isReady && draft.questions[0].answer == "정했어요")
+        var trail = StepTrail().begun(draft.questions).passing("password", draft.questions)
+        #expect(trail.current(draft.questions) == "again")
+
+        // 앞부분이 맞는 동안에는 틀렸다고 하지 않는다.
+        draft.again = "우리집"
+        #expect(draft.questions[1].problem == nil && draft.questions[1].isMissing && !draft.isSame)
+        draft.again = "우리 집"
+        #expect(draft.questions[1].problem == "앞에 적은 비밀번호와 달라요." && !draft.isSame)
+        draft.again = password
+        #expect(draft.isSame && draft.questions.allSatisfy(\.isReady) && !"\(draft.questions)".contains(password))
+        trail = trail.passing("again", draft.questions)
+        #expect(trail.current(draft.questions).isEmpty)
+
+        // 비밀번호를 고치면 한 번 더 적기 전에는 잠글 수 없다. 확인 화면에서 그 질문을 다시 열 수 있다.
+        draft.password = "내년 여름 휴가 2027"
+        #expect(!draft.isSame && draft.questions.first(where: \.isMissing)?.key == "again")
+        trail = trail.going(to: "again")
+        #expect(trail.current(draft.questions) == "again")
+        draft.again = draft.password
+        #expect(trail.passing("again", draft.questions).current(draft.questions).isEmpty)
+    }
+
     // MARK: 되살리기와 지우기
 
     @Test func showsWhatIsInsideBeforeReplacing() async throws {

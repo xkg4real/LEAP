@@ -48,8 +48,6 @@ enum ExampleBenefit {
 extension LedgerModel {
     /// 결제 알림을 읽어야 볼 수 있는 예시는 그 기능을 만든 뒤에 넣는다.
     static let examples = Scenario.entries.filter { !$0.detected }.map { ExampleRow(id: $0.name, title: $0.label, note: $0.detail) }
-    /// 처음 둘러볼 때 골라 두는 예시.
-    static let firstExample = Scenario.normal.name
     /// 예시의 오늘. 어느 날 열어도 같은 내용이 보인다.
     static let exampleDay = Examples.shared.today
 

@@ -183,7 +183,11 @@ LEAP/
 | `collect/SenderMatch.kt` | 알림 제목과 지정한 보낸 곳이 같은지 비교, 목록 나누기 | "포함"이 아니라 "같음"으로 비교합니다. 전화번호 꼴이면 숫자만, `+82`는 `0`으로 바꿔 비교합니다 |
 | `collect/CollectRecord.kt` | 기록 파일의 한 줄 (JSON Lines)을 만듦. 형식 2 | 형식을 바꾸면 `SCHEMA`를 올립니다. 줄바꿈으로 읽힐 수 있는 글자를 모두 이스케이프합니다 |
 | `followup/Ledger.kt`, `LedgerFormat.kt`, `LedgerEdits.kt` | 직접 적은 기록 전체, 저장 형식, 고치는 규칙. 안드로이드와 아이폰이 같이 씀 | 저장한 파일을 계속 읽을 수 있어야 합니다. 필드를 더하면 형식 번호를 올리고 `LedgerFormatTest`에 이전 형식의 예시를 남깁니다 |
+| `followup/Mornings.kt` | 아침 살펴보기가 셀 할 일과 알림의 글. 아이폰이 앞날을 미리 세는 `mornings`도 있음 | 안드로이드는 9시에 세고 아이폰은 미리 세지만 결과가 같아야 합니다. 규칙을 바꾸면 `Reminders.look`도 함께 고치고 `MorningTest`로 견줍니다 |
 | `entry/` | 입력 화면의 검사와 문구 | 적은 글자는 고치지 않고 문제만 알려 줍니다. 화면마다 따로 검사하지 않습니다 |
+| `entry/FormQuestion.kt`, `entry/*Inputs.kt` | 하나씩 묻는 입력의 질문과 차례, 확인 화면의 줄. 안드로이드와 아이폰이 같이 씀 | 질문을 더하거나 빼면 두 앱의 답하는 칸도 함께 고칩니다. 말만 바꾸면 화면은 고칠 것이 없습니다 |
+| `concept/SavedCards.kt`, `assistant/ChatText.kt` | 대화 카드에 남기는 저장한 값과 대화 화면의 문구 | 화면에 같은 글을 다시 적지 않습니다 |
+| `cancel/CancelCard.kt` | 해지 카드의 단계, 띠와 단추와 안내에 적는 말, 펴 둘 순서와 보여 줄 문구 | 단계를 옮기는 일은 두 앱의 `CancelFlow`(`assistantUi`의 `CancelCard.kt`, `iosApp`의 `CancelCard+Core.swift`)가 하므로 함께 고칩니다. 띠의 말은 버튼을 대신 누르는 단계까지 여기에 있고, 대신 누르기에 관한 카드 속 단추와 안내만 `assistantUi`에 둡니다 |
 | `assistant/LedgerAssistant.kt` | 결제 알림을 읽지 않는 앱의 답변 창구 | 아이폰에 기능을 더하면 `DetectionAccess.NONE`과 `AnswerScreen`을 함께 고칩니다 |
 
 ### androidApp
@@ -206,7 +210,7 @@ LEAP/
 | `gradle/libs.versions.toml` | 모든 버전을 한곳에서 관리. 고른 이유는 `README.md`의 표 |
 | `shared/build.gradle.kts` | 대상 `jvm`, `android`, `iosArm64`, `iosSimulatorArm64`. 아이폰용 프레임워크 이름은 `Shared` |
 | `androidApp/build.gradle.kts` | 앱 식별자 (가칭), Compose, `shared` 의존. 환경 변수 `LEAP_DEBUG_KEYSTORE`가 있으면 그 키로 디버그 빌드를 서명 |
-| `.github/workflows/ci.yml` | 공용 코어 시험, 시험용 서명 키 준비 (저장소 비밀 값 `LEAP_DEBUG_KEYSTORE_BASE64`), 디버그 APK 빌드, 보관하는 APK 전부의 인터넷 권한 검사, APK 14일 보관 |
+| `.github/workflows/ci.yml` | 공용 코어 시험, 시험용 서명 키 준비 (저장소 비밀 값 `LEAP_DEBUG_KEYSTORE_BASE64`), 디버그 APK 빌드, 보관하는 APK 전부의 인터넷 권한 검사, 아이폰 소스의 통신 코드 검사, APK 14일 보관 |
 
 ## 5. 코드 규칙
 
@@ -217,7 +221,7 @@ LEAP/
 3. 소스에 보이지 않는 특수 문자를 직접 넣지 않습니다. `Char(0x2028)`, `c.code == 0x2028`처럼 코드 값으로 씁니다.
 4. 실제 알림 원문과 개인을 알아볼 수 있는 값 (이름, 카드 번호 일부, 계좌, 전화번호, 실제 결제 내역)은 저장소에 넣지 않습니다. 시험 본문은 형식만 흉내 낸 합성 예시로 씁니다. 카드사와 앱의 이름, 패키지 이름은 공개된 정보이므로 규칙과 시험에 쓸 수 있습니다.
 5. 사용자가 고르지 않은 앱의 알림은 내용을 꺼내지 않습니다.
-6. 앱에 인터넷 권한을 넣지 않습니다. 서버에서 내려받는 단계가 오면 이 검사를 다른 통제로 바꾸고, 그 결정을 문서에 남깁니다.
+6. 앱에 인터넷 권한을 넣지 않습니다. iOS에는 그런 권한이 없어, 아이폰은 `iosApp/test_offline.py`가 소스에서 통신 코드를 찾으면 자동 빌드가 실패합니다. 서버에서 내려받는 단계가 오면 이 검사를 다른 통제로 바꾸고, 그 결정을 문서에 남깁니다.
 7. 기록 파일의 형식은 `CollectRecord` 한곳에서만 만듭니다. 읽는 쪽은 앱의 `CollectStore`와 7절 3번의 대조 도구 둘입니다. 형식을 바꾸면 `SCHEMA` 값을 올리고 읽는 쪽을 함께 고칩니다. 저장소가 데이터베이스로 바뀐 뒤에는 이 파일을 수집 시험과 내보내기에만 씁니다.
 8. 되돌릴 수 없는 동작은 사용자가 확인한 뒤에만 합니다. 지금은 "기록 지우기"가 해당합니다.
 9. 저장소에 올리지 않는 것: 알림 원문과 기록 파일 (`*.jsonl`), 학습 데이터, 모델 파일, 서명 키, `.env`.

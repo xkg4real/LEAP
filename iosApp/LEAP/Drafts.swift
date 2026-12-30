@@ -2,7 +2,8 @@
 struct ExpenseDraft: Hashable, Sendable {
     /// 고치는 항목의 식별자. 새로 추가할 때는 `nil`이다.
     var id: String?
-    var service: String
+    /// 아직 고르지 않았으면 비어 있다.
+    var service = ""
     var name = ""
     var label = ""
     var isFixed = false
@@ -11,6 +12,8 @@ struct ExpenseDraft: Hashable, Sendable {
     var day = ""
     /// 몇 달에 한 번 내는지. 0은 다른 요금에 포함된 구독이다.
     var cycle = 1
+    /// '따로 내지 않음'을 고르기 전의 주기. 고정비로 바꾸면 이 주기로 돌아간다.
+    var cycleBefore: Int?
     var isTrial = false
     var next: Int64?
     /// 체험을 켠 동안 고른 첫 결제일. 체험을 끄면 `next`가 그대로 남는다.
@@ -27,6 +30,16 @@ struct ExpenseDraft: Hashable, Sendable {
     var isPasted = false
     /// 글의 날짜로 채운 결제일이 있을 때만 있다. 저장하지 않는다.
     var kept: KeptDates?
+
+    /// 따로 낼 때의 주기(개월).
+    var every: Int { cycle > 0 ? cycle : cycleBefore ?? 1 }
+}
+
+extension ExpenseDraft: StepDraft {
+    /// 체험과 알림은 모두 꺼져 있을 때만 건너뛸 수 있어 비울 것이 없다.
+    mutating func skip(_ key: String) {
+        if key == "label" { label = "" }
+    }
 }
 
 /// 붙여 넣은 글로 채운 결제일이 주기를 바꿀 때 어떻게 달라지는지. 뜻과 규칙은 공용 코어의 `MovedDates`에 있다.
@@ -46,8 +59,6 @@ struct KeptDates: Hashable, Sendable {
 enum ExpenseStep: Hashable, Sendable {
     case form(ExpenseDraft)
     case paste
-    /// 어떤 항목인지 고른다. 결제에서 읽은 값이 있으면 고른 항목에 채운다.
-    case pick(PaidCharge?)
     /// 해지를 신청한 기록. 보고 돌아와도 붙여 넣은 글이 남아 있게 시트 안에서 연다.
     case record(String)
     /// 그 기록에서 이어 보는 해지 방법과 일정 수정.
@@ -104,54 +115,64 @@ struct PastedCharge: Equatable, Sendable {
     let next: ExpenseStep
 }
 
-/// 새로 추가할 항목이나, 합계에서 빼 둔 일정.
-struct ExpensePick: Identifiable, Equatable, Sendable {
-    let title: String
-    let note: String?
-    let mark: String
-    /// 고르면 열 입력 화면의 처음 값.
-    let draft: ExpenseDraft
-    var id: ExpenseDraft { draft }
+/// 무엇을 내는지 고른 것.
+enum ServicePick: Hashable, Sendable {
+    /// 목록에 있는 서비스.
+    case listed(String)
+    /// 월세나 관리비. 이름과 구분까지 고른 셈이다.
+    case housing(String)
+    /// 직접 입력. 찾던 이름이 있으면 그 이름으로 적기 시작한다.
+    case custom(String)
+}
+
+/// 무엇을 내는지 고르는 자리에 보일 것.
+struct ServiceChoices: Sendable {
+    struct Section: Identifiable, Sendable {
+        let title: String
+        /// 합계에서 뺀 일정. 새로 적지 않고 그 일정을 되살리거나 지우게 한다.
+        let excluded: [Excluded]
+        let tiles: [StepChoice<ServicePick>]
+        var id: String { title }
+    }
+
+    struct Excluded: Identifiable, Sendable {
+        let id: String
+        let title: String
+        let mark: String
+    }
+
+    /// 앞뒤 띄어쓰기를 뺀 찾는 이름.
+    let typed: String
+    let isMissing: Bool
+    /// 직접 적는 줄의 이름.
+    let custom: String
+    let sections: [Section]
 }
 
 struct ExpenseCheck: Equatable, Sendable {
-    /// 알림 스위치의 이름과 설명.
-    struct Reminder: Equatable, Sendable {
-        let title: String
-        let note: String
-    }
-
-    let title: String
+    /// 확인 화면 카드의 첫 줄. 고치는 지출이면 구독인지 고정비인지를 덧붙인다.
+    let mark: String
+    let header: String
+    let subtitle: String?
     /// 구분 이름까지 붙인 이름.
     let fullTitle: String
-    let mark: String
-    let isCustom: Bool
-    let isFixed: Bool
-    let isIncluded: Bool
+    /// 고정비인지. 고정비에는 '따로 내지 않음'이 없다.
+    let isBill: Bool
+    /// 이름만 보면 고정비 같은지. 미리 골라 두기만 한다.
+    let seemsBill: Bool
+    /// 지금 고른 주기. 0은 다른 요금에 포함된 구독이다.
+    let cycle: Int
     let isOnTrial: Bool
-    /// 매달 같은 날이 아니라 날짜를 골라야 한다.
-    let needsDate: Bool
     /// 날짜 칸에 보여 줄 날. 체험 중이면 첫 결제일이다.
     let date: Int64?
-    /// 같은 서비스를 이미 등록했다. 다른 계정이면 구분할 이름이 필요하다.
-    let needsLabel: Bool
+    /// 금액 뒤에 붙이는 글자. 통화의 이름은 한 칸 띄운다.
     let unit: String
     let usesDecimals: Bool
-    let nameProblem: String?
-    let labelProblem: String?
-    let amountProblem: String?
-    let dayProblem: String?
     let summary: String?
     let isMonthEnd: Bool
-    /// 따로 내지 않거나 이미 제외한 일정은 알릴 것이 없다.
-    let reminder: Reminder?
+    /// 저장한 뒤에 알리는 말.
+    let message: String
     let isReady: Bool
-}
-
-struct Cycle: Identifiable, Hashable, Sendable {
-    /// 몇 달에 한 번인지.
-    let id: Int
-    let title: String
 }
 
 struct PlanDraft: Hashable, Sendable {
@@ -164,15 +185,27 @@ struct PlanDraft: Hashable, Sendable {
     var reminds = false
 }
 
+extension PlanDraft: StepDraft {
+    mutating func skip(_ key: String) {
+        switch key {
+        case "label": label = ""
+        case StepItem.alarm: reminds = false
+        default: break
+        }
+    }
+
+    mutating func acceptAlarm() { reminds = true }
+}
+
 struct PlanCheck: Equatable, Sendable {
-    let title: String
-    let labelProblem: String?
-    let amountProblem: String?
-    let dayProblem: String?
-    let summary: String?
+    /// 확인 화면 카드의 첫 줄.
+    let mark: String
+    let header: String
     let isMonthEnd: Bool
     /// 이번 달이 기간 안에 있는 목표에 연결했다.
     let isLinked: Bool
+    /// 저장한 뒤에 알리는 말.
+    let message: String
     let isReady: Bool
 }
 
@@ -186,32 +219,29 @@ struct AssetDraft: Hashable, Sendable {
     var reminds = false
 }
 
+extension AssetDraft: StepDraft {
+    /// 만기일을 고르거나 비운다. `hasMaturity`는 늘 날짜가 있는지와 같다.
+    mutating func mature(on day: Int64?) {
+        (maturity, hasMaturity) = (day, day != nil)
+        if day == nil { reminds = false }
+    }
+
+    mutating func skip(_ key: String) {
+        switch key {
+        case "name": name = ""
+        case "maturity": mature(on: nil)
+        default: break
+        }
+    }
+}
+
 struct AssetCheck: Equatable, Sendable {
-    let title: String
-    let amountTitle: String
-    let canMature: Bool
-    /// 만기일을 적으면 좋은 까닭.
-    let maturityNote: String
-    let nameProblem: String?
-    let amountProblem: String?
-    /// "1억 2,000만 원"처럼 자릿수를 확인하기 쉽게 읽은 금액과, 적어 둔 금액에서 달라진 만큼.
-    let reading: String?
-    /// 읽어 줄 금액이 없을 때의 안내.
-    let hint: String
-    let isReady: Bool
-}
-
-struct FollowUpDraft: Hashable, Sendable {
-    var id: String?
-    let service: String
-    let channel: String
-    var requested: Int64
-    var due: Int64?
-    var reminds = false
-}
-
-struct FollowUpCheck: Equatable, Sendable {
-    let problem: String?
+    /// 확인 화면 카드의 첫 줄. 고치는 자산이면 언제 얼마로 확인했는지를 덧붙인다.
+    let mark: String
+    let header: String
+    let subtitle: String?
+    /// 저장한 뒤에 알리는 말.
+    let message: String
     let isReady: Bool
 }
 

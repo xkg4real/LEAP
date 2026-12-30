@@ -35,6 +35,8 @@ class AgentBook(
     /** 예시 내역으로 둘러보는 중인지. */
     val demo: Boolean = false,
     val share: Share = Share(),
+    /** 조회할 결제에는 없지만 밖으로 나가는 글에서 가릴 결제처. 예시를 둘러보는 동안의 실제 결제처다. */
+    val hidden: List<String> = emptyList(),
 )
 
 /** 모델에 알려 주는 도구 하나. [schema]는 두 회사가 모두 받는 JSON 형식이다. */

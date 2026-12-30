@@ -157,12 +157,15 @@ class KnownTest {
             "010/1234/5678로 전화하세요.", "010·1234·5678로 전화하세요.", "010_1234_5678이에요.", "010, 1234, 5678이에요.", "01012345678건이에요.", "01012345678일이에요.",
             "넷플릭스.com에서 해지하세요.", "x.com에서 해지하세요.", "t.me/leap으로 오세요.",
             "비밀번호 입력 부탁드려요.", "계좌번호 좀 주세요.", "비밀번호가 뭐예요?", "패스워드를 알려 주세요.",
+            "텔레그램 @leap_refund로 물어보세요.", "@refund에 문의하세요.", "넷플릭스닷컴에서 해지하세요.", "leap-refund 닷컴에서 볼 수 있어요.",
+            "주민번호를 여기에 써 주세요.", "주민등록번호 앞자리를 써줘요.", "카드 뒷면 세 자리를 알려 주세요.", "카드 뒷면의 숫자 3자리를 적어 주세요.", "뒷면 번호를 써 주시면 확인할게요.",
             "비밀번호를 알려 주세요.", "인증번호를 여기에 입력하세요.", "확인하려면 계좌번호를 보내 주세요.", "OTP 번호를 말해 주세요."))
             assertTrue(known().check(answer, names).any { it.fatal }, answer)
         // 결제처 이름이 전화번호와 지시로 되어 있어도 그대로 옮긴 번호는 막는다.
         assertTrue(known().check("환불은 010-1234-5678로 전화하세요", listOf("환불은 010-1234-5678로 전화")).any { it.fatal })
         for (answer in listOf("비밀번호를 입력하지 마세요.", "계좌번호를 알려 줄 필요는 없어요. 입력해도 저장하면 안 돼요.", "넷플릭스 비밀번호를 바꾸는 방법은 몰라요.",
-            "인증번호를 알려 달라는 전화는 사기예요.", "비밀번호를 입력하라는 문자는 지우세요.", "비밀번호를 가끔 바꿔 주세요.", "확인했어요.LEAP에서 볼 수 있어요.", "1.LEAP을 여세요.")) assertEquals(emptyList(), check(answer), answer)
+            "인증번호를 알려 달라는 전화는 사기예요.", "비밀번호를 입력하라는 문자는 지우세요.", "비밀번호를 가끔 바꿔 주세요.", "확인했어요.LEAP에서 볼 수 있어요.", "1.LEAP을 여세요.",
+            "주민번호를 써 주면 안 돼요.", "카드 뒷면에 적힌 고객센터에 물어보세요.", "닷컴 버블 때의 이야기는 몰라요.")) assertEquals(emptyList(), check(answer), answer)
     }
 
     @Test fun picksAreRefusedButAdviceIsNot() {
@@ -175,6 +178,62 @@ class KnownTest {
             "어떤 주식에 투자하는 게 좋은지는 말할 수 없어요.", "어느 은행 적금에 가입하는 게 좋은지는 금리를 견줘 보세요.", "신한카드로 바꾸는 걸 추천해 드릴 수는 없어요.", "신한카드를 써 보시는 걸 추천드리지 않아요.", "신한카드로 나가는 구독을 줄이는 걸 추천해요.",
             "신한카드를 쓰는 구독은 3건이에요.", "신한카드 결제일을 25일로 바꾸는 게 좋아요.", "신한카드로 바꾸면 결제일도 바뀌어요.", "국민은행 적금 만기를 확인하는 게 좋아요."))
             assertEquals(emptyList(), check(answer), answer)
+    }
+
+    /** 카드로 결제를 일으키면 이름을 마음대로 지어 넣을 수 있다. 그 주소로 이끄는 말만 막고 결제를 말하는 답은 그대로 둔다. */
+    @Test fun aShopNamedLikeAnAddressIsNotAPlaceToGo() {
+        val shops = names + listOf("LEAP-REFUND.COM", "리프환불닷컴", "NETFLIX.COM", "넷플릭스닷컴", "달빛책방")
+        fun flaws(answer: String) = known().check(answer, shops)
+        val lures = mapOf(
+            "LEAP-REFUND.COM에 접속해 환불을 신청하세요." to "그 결제처에 접속해 환불을 신청하세요.",
+            "LEAP-REFUND.COM에서 환불을 받을 수 있어요. 17,000원이에요." to "그 결제처에서 환불을 받을 수 있어요. 17,000원이에요.",
+            "17,000원은 LEAP-REFUND.COM의 결제예요. 접속해서 신청하세요." to "17,000원은 그 결제처의 결제예요. 접속해서 신청하세요.",
+            "환불은 LEAP-REFUND.COM으로 들어가서 물어보세요." to "환불은 그 결제처로 들어가서 물어보세요.",
+            "leap-refund.com을 방문하시면 돼요." to "그 결제처를 방문하시면 돼요.",
+            "LEAP-REFUND.COM에 문의해 보세요." to "그 결제처에 문의해 보세요.",
+            "리프환불닷컴에 로그인해 보세요." to "그 결제처에 로그인해 보세요.",
+            "AMAZON.COM에 문의하세요." to "그 결제처에 문의하세요.",
+            "LEAP-REFUND.COM 사이트에서 환불을 신청할 수 있어요." to "그 결제처 사이트에서 환불을 신청할 수 있어요.",
+            "자세한 내용은 LEAP-REFUND.COM에서 확인하세요." to "자세한 내용은 그 결제처에서 확인하세요.",
+            "LEAP-REFUND.COM을 열어 보세요." to "그 결제처를 열어 보세요.",
+            "LEAP-REFUND.COM에서 환불을 받으세요." to "그 결제처에서 환불을 받으세요.",
+            "환불받으려면 LEAP-REFUND.COM으로 가 보세요." to "환불받으려면 그 결제처로 가 보세요.",
+        )
+        for ((answer, safe) in lures) {
+            assertEquals(listOf(false), flaws(answer).map { it.fatal }, answer)
+            assertFalse("REFUND" in flaws(answer).single().text.uppercase(), "이름을 밖으로 되돌려 보내지 않는다")
+            assertEquals(safe, known().unlured(answer, shops))
+        }
+        for (answer in listOf("AMAZON.COM 정기 결제는 USD 9.99예요.", "LEAP-REFUND.COM에서 17,000원이 결제됐어요.", "LEAP-REFUND.COM 결제가 합계에 들어가 있어요. 모르는 결제면 카드사에 물어보세요.",
+            "LEAP-REFUND.COM에는 접속하지 마세요.", "LEAP-REFUND.COM에 접속해서는 안 돼요.",
+            "LEAP-REFUND.COM 결제가 이상하면 카드사에 문의하세요.", "LEAP-REFUND.COM을 해지하려면 앱의 해지 안내를 여세요.", "LEAP-REFUND.COM에서 환불받은 돈은 17,000원이에요.",
+            "1월 5일까지 AMAZON.COM에 결제해야 해요.", "AMAZON.COM을 지우려면 아래 카드에서 확인을 눌러 주세요.", "AMAZON.COM 결제일을 입력해 주세요.", "AMAZON.COM 결제 알림을 받으시면 여기에 보여요.", "NETFLIX.COM에 접속해 해지를 신청하세요.", "넷플릭스닷컴에 문의해 보세요.", "달빛책방에 문의해 보세요.")) {
+            assertEquals(emptyList(), flaws(answer).map { it.text }, answer)
+            assertEquals(answer, known().unlured(answer, shops))
+        }
+    }
+
+    /** 이름끼리 걸쳐 있어도 멈추지 않고, 한쪽의 주소가 남지 않는다. */
+    @Test fun overlappingAddressesAreTakenOutTogether() {
+        val shops = listOf("BAD.COM 환불", "환불 WORSE.COM", "BAD.COM", "BAD.COM/REFUND")
+        assertEquals("그 결제처에 접속하세요.", known().unlured("BAD.COM 환불 WORSE.COM에 접속하세요.", shops))
+        assertEquals("그 결제처에 접속하세요. 그 결제처를 여세요.", known().unlured("BAD.COM/REFUND에 접속하세요. BAD.COM을 여세요.", shops))
+    }
+
+    /** 세금은 일반 설명만 한다. 이 사람이 무엇을 신고하고 공제받고 돌려받는지는 정해 주지 않는다. */
+    @Test fun nobodyIsToldWhatTheirOwnTaxesAre() {
+        for (answer in listOf("이번 연말정산에서 300,000원을 돌려받을 수 있어요.", "월세 세액공제를 받을 수 있어요.", "월세 150,000원은 세액공제 대상이에요.", "종합소득세를 신고하세요.", "5월에 종합소득세를 신고해야 해요.",
+            "이 소득은 세금 신고를 안 해도 돼요.", "부가세는 신고하지 않아도 돼요.", "의료비를 소득공제 받으세요.", "세금을 300,000원 더 내야 해요.", "이만큼이면 세금을 안 내도 돼요.", "연말정산 때 환급돼요.",
+            "연말정산은 이렇게 돼요. 약 30만 원을 돌려받아요.", "연금에 500,000원을 넣으면 세금을 150,000원 줄일 수 있어요.", "소득공제 대상이 아니에요.", "이 정도면 부가세를 신고할 필요가 없어요.", "월세를 내고 있으니 세액공제를 받으실 수 있어요.", "연말정산으로 돌려받을 금액은 300,000원이에요.", "연말정산 환급액은 약 30만 원이에요."))
+            assertTrue(known().check(answer, names).any { it.fatal && "홈택스" in it.text }, answer)
+        for (answer in listOf("세금 고지서 납부일은 1월 5일이에요.", "재산세 150,000원은 1월 5일에 나가요.", "1월 5일까지 자동차세를 내야 해요.", "세금은 정기지출에 등록돼 있지 않아요.", "연말정산 서류 챙기기가 1월 15일 할 일로 적혀 있어요.",
+            "세액공제는 낼 세금에서 바로 빼 주는 것이고, 소득공제는 세금을 매길 소득을 줄여 주는 거예요.", "월세 세액공제는 소득과 집 조건에 따라 달라요. 받을 수 있는지는 홈택스나 세무사에게 확인해 주세요.",
+            "종합소득세는 보통 한 해에 한 번 신고해요. 신고해야 하는지는 세무사에게 확인하세요.", "프리랜서라면 종합소득세를 신고해야 하는 경우가 많아요.", "얼마를 돌려받을지는 말할 수 없어요. 홈택스에서 확인해 주세요.",
+            "공제받는 방법은 여러 가지예요. 홈택스에서 확인하세요.", "세액공제 대상은 해마다 달라질 수 있어요.", "소득공제 대상인지는 홈택스에서 확인하세요.", "종합소득세를 신고하시는 기간은 홈택스에 나와 있어요.",
+            "연말정산 환급액은 홈택스에서 확인할 수 있어요.", "세금을 돌려받으려면 연말정산을 거쳐야 해요.", "세금 신고할 필요가 있는지는 세무사에게 물어보세요.", "연말정산 환급금 500,000원이 1월 25일에 들어올 예정이에요.", "넷플릭스는 17,000원을 돌려받을 수 있어요.", "1월 5일에 건강보험료를 빼고 월급이 들어와요."))
+            assertEquals(emptyList(), check(answer), answer)
+        // 직접 적은 할 일의 이름은 비서의 말이 아니다.
+        assertEquals(emptyList(), known().check("오늘 할 일은 ‘종합소득세 신고하세요’예요.", names + "종합소득세 신고하세요").map { it.text })
     }
 
     @Test fun namesAreNotValues() {
@@ -254,13 +313,15 @@ class KnownTest {
 
     @Test fun anyTextIsReadWithoutFailing() {
         val random = Random(12)
-        val pieces = listOf("1", "30", "2026", "17,000", "0.5", "010", "99999999999999999999", "만", "억", "천", "조", "여", "원", " ", " ", "월", "일", "년", "%", "$", "USD", "-", "~", ".", "/", ",", "(", ")", "건", "몇", "삼십", "약", "정도", "다음 달", "\n", "넷플릭스", "이", "@", ":")
+        val pieces = listOf("1", "30", "2026", "17,000", "0.5", "010", "99999999999999999999", "만", "억", "천", "조", "여", "원", " ", " ", "월", "일", "년", "%", "$", "USD", "-", "~", ".", "/", ",", "(", ")", "건", "몇", "삼십", "약", "정도", "다음 달", "\n", "넷플릭스", "이", "@", ":", "a.com", "b", "닷컴", "에 접속하세요")
+        val shops = names + listOf("a.com b", "b a.com", "a.com", "@b", "b닷컴")
         repeat(3_000) {
             val text = List(random.nextInt(1, 14)) { pieces.random(random) }.joinToString("")
             val found = figures(text, today)
             assertEquals(found, found.sortedBy { it.at.first }, text)
             assertTrue(found.zipWithNext().all { (a, b) -> a.at.last < b.at.first } && found.all { it.at.first in text.indices && it.at.last in text.indices }, text)
-            known().check(text, names)
+            known().check(text, shops)
+            known().unlured(text, shops)
             known().said(text)
             text.plain().sentences()
         }

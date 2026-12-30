@@ -41,7 +41,7 @@ internal class Curtain(book: AgentBook) {
         val recorded = own.mapTo(mutableSetOf(), ::key)
         val read = ((book.payments + book.signals.map { it.payment }).shopNames() +
             book.signals.mapNotNull { signal -> subscriptionServices.find { it.id == signal.merchantId }?.name } +
-            book.ledger.expenses.flatMap { it.aliases + it.merchant }).distinctBy(::key).filter { it.isNotBlank() && key(it) !in recorded }
+            book.ledger.expenses.flatMap { it.aliases + it.merchant } + book.hidden).distinctBy(::key).filter { it.isNotBlank() && key(it) !in recorded }
         shops = if (book.share.shops) emptyList() else read
         val hidden = shops.withIndex().filter { key(it.value) !in everyday }
         // "별빛정신과의원"을 "별빛정신과"로 줄여 불러도 알아본다. "GOOGLE CLOUD"의 앞부분은 해지 안내의 "Google Play"와 겹쳐서 뺀다.

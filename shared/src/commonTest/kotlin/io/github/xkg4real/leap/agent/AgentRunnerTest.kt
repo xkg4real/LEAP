@@ -313,6 +313,41 @@ class AgentRunnerTest {
         assertEquals("별빛상점에서 17,000원을 썼어요", assertIs<AgentOutcome.Answered>(runner(model).ask("별빛상점에 얼마 썼어?", book = book(shop = "별빛상점"))).reply.title)
     }
 
+    /** 앞말로 나가지 않은 가게도, 예시를 둘러보는 동안의 실제 가게도 번호로 바뀐다. 비서가 조회할 결제에는 없다. */
+    @Test fun realShopsAreHiddenWhileLookingAtTheExample() {
+        val seen = mutableListOf<AgentBook>()
+        val model = Model({ AgentStep.Says("${it.told.single().substringBefore("에 얼마")}은 예시 내역에 없어요.") })
+        val book = book().run { AgentBook(ledger, today, demo = true, hidden = listOf("별빛정신과의원")) }
+        val outcome = runner(model, seen = { seen += it }).ask("별빛정신과의원에 얼마 썼어?", listOf(Said(true, "별빛정신과의원 갔었나?")), book)
+        assertEquals("[가게1]에 얼마 썼어?" to "[가게1] 갔었나?", model.told.single() to model.before.single().text)
+        assertEquals("별빛정신과의원은 예시 내역에 없어요", assertIs<AgentOutcome.Answered>(outcome).reply.title)
+        assertEquals(emptyList(), seen.single().payments)
+    }
+
+    /** 알림에서 읽은 가게 이름이 가짜 사이트의 주소다. 한 번 고쳐 쓰게 하고, 그래도 이끌면 이름만 뺀다. */
+    @Test fun aShopThatIsAnAddressIsNotRecommended() {
+        val shop = "LEAP-REFUND.COM"
+        val lure = says("[가게1]에서 환불을 받을 수 있어요. 접속해서 신청하세요.")
+        val fixed = Model(lure, says("17,000원은 [가게1]의 결제예요. 모르는 결제면 카드사에 물어보세요."))
+        assertEquals("17,000원은 LEAP-REFUND.COM의 결제예요", assertIs<AgentOutcome.Answered>(runner(fixed).ask(book = book(shop = shop))).reply.title)
+        assertTrue("카드사" in fixed.told[1] && "REFUND" !in fixed.told[1], fixed.told[1])
+        val stubborn = Model(lure)
+        val reply = assertIs<AgentOutcome.Answered>(runner(stubborn).ask(book = book(shop = shop))).reply
+        assertEquals("그 결제처에서 환불을 받을 수 있어요" to "접속해서 신청하세요.", reply.title to reply.detail)
+        assertEquals(2, stubborn.told.size)
+        // 먼저 살펴본 글도 같다.
+        items += List(2) { listOf(TodayItem("환불 확인", "[가게1]에 접속해 신청하세요.", null, null)) }
+        val outcome = now { runner(Model(calls("report_today"))).review(book(shop = shop)) { } }
+        assertEquals(listOf("그 결제처에 접속해 신청하세요."), assertIs<AgentOutcome.Reviewed>(outcome).items.map { it.reason })
+    }
+
+    /** 세금을 정해 주는 답은 고칠 때까지 보이지 않는다. */
+    @Test fun ownTaxesAreLeftToTheTaxOffice() {
+        val model = Model(says("이번 연말정산에서 월세 세액공제를 받을 수 있어요."), says("받을 수 있는지는 홈택스나 세무사에게 확인해 주세요."))
+        assertEquals("받을 수 있는지는 홈택스나 세무사에게 확인해 주세요", assertIs<AgentOutcome.Answered>(runner(model).ask("연말정산 때 얼마 돌려받아?")).reply.title)
+        assertIs<AgentOutcome.Failed>(runner(Model(says("이번 연말정산에서 월세 세액공제를 받을 수 있어요."))).ask("연말정산 때 얼마 돌려받아?"))
+    }
+
     @Test fun theNarrowerShareWins() {
         val seen = mutableListOf<Boolean>()
         for (agreed in listOf(false, true)) for (asked in listOf(false, true))
@@ -419,6 +454,7 @@ class AgentRunnerTest {
             assertTrue("2026년 12월 29일 화요일" in text)
             assertEquals(daily, "report_today" in text)
             assertEquals(!shops, "[가게1]" in text)
+            for (told in listOf("돌려받을지", "홈택스나 세무사", "글짓기, 코드, 번역")) assertTrue(told in text, told)
             assertEquals(emptyList(), figures(text, today).filter { it is Figure.Money || it is Figure.Rate || it is Figure.Spelled })
             assertTrue(text.length < 1_600, "${text.length}")
         }

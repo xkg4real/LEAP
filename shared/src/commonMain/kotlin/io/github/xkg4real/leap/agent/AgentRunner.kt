@@ -40,11 +40,11 @@ class AgentRunner internal constructor(
     private inner class Errand(book: AgentBook, private val watch: AgentWatch, private val daily: Boolean) {
         // 기록에 적힌 범위가 동의한 범위보다 넓어도 동의한 만큼만 보낸다.
         private val book = if (book.share == share) book else
-            AgentBook(book.ledger, book.today, book.payments, book.signals, book.rows, book.demo, Share(book.share.shops && share.shops))
+            AgentBook(book.ledger, book.today, book.payments, book.signals, book.rows, book.demo, Share(book.share.shops && share.shops), book.hidden)
         private val curtain = Curtain(this.book)
         private val known = Known(this.book.today)
         private val box = tools(this.book, Handles(this.book.ledger), known, curtain, daily)
-        private val names by lazy { this.book.ledger.names() + this.book.payments.shopNames() }
+        private val names by lazy { this.book.ledger.names() + this.book.payments.shopNames() + this.book.hidden }
         private val started = clock()
         private val unsure = if (daily) "오늘 할 일을 정리하지 못했어요" else "확인하지 못한 값이 있어 답을 보여 주지 않았어요"
         private var calls = 0
@@ -169,14 +169,19 @@ class AgentRunner internal constructor(
             flaws.take(10).joinToString("\n") { "- ${it.text}" }
 
         private fun answered(text: String): AgentOutcome {
-            val (title, detail) = curtain.reveal(text).titled()
+            val (title, detail) = known.unlured(curtain.reveal(text), names).titled()
             // 비서의 답은 결제 알림이 새로 와도 가리지 않는다.
             return AgentOutcome.Answered(Reply(title, detail, box.link, usesDetection = false, cards = box.cards, cancel = box.cancel), checked())
         }
 
         private fun reviewed(): AgentOutcome {
             val items = box.today.orEmpty().take(MAX_ITEMS)
-            return AgentOutcome.Reviewed(items.map { it.copy(title = curtain.reveal(it.title.plain()), reason = curtain.reveal(it.reason.plain())) }, box.cards, checked())
+            return AgentOutcome.Reviewed(items.map { item ->
+                // 제목과 까닭을 이어 읽어야 이끄는 말이 보인다.
+                val lines = known.unlured(item.shown(), names).lines()
+                val title = item.title.plain().lines().size
+                item.copy(title = lines.take(title).joinToString("\n"), reason = lines.drop(title).joinToString("\n"))
+            }, box.cards, checked())
         }
 
         private fun TodayItem.shown() = curtain.reveal("${title.plain()}\n${reason.plain()}")

@@ -110,6 +110,15 @@ class CurtainTest {
         assertEquals("전기요금 가맹점 미확인", curtain(signals = signals).text("전기요금 가맹점 미확인"))
     }
 
+    /** 예시를 둘러보는 동안의 실제 결제처. 조회할 결제가 아니어도 이름은 가리고, 보내기로 했으면 그대로 둔다. */
+    @Test
+    fun namesThatAreNotInTheBookAreHiddenToo() {
+        fun curtain(on: Boolean) = Curtain(AgentBook(Ledger(emptyList(), listOf(gym("넷플릭스"))), today, listOf(paid("달빛식당")), demo = true, share = Share(on), hidden = listOf("별빛정신과의원", "달빛식당", "넷플릭스")))
+        assertEquals("[가게2]에서 얼마 썼어? [가게1]은? 넷플릭스는?", curtain(false).question("별빛정신과의원에서 얼마 썼어? 달빛식당은? 넷플릭스는?"))
+        assertEquals("별빛정신과의원", curtain(false).place("[가게2]"))
+        assertEquals("별빛정신과의원에서 얼마 썼어?", curtain(true).question("별빛정신과의원에서 얼마 썼어?"))
+    }
+
     @Test
     fun shortAndOrdinaryWordsDoNotBreakSentences() {
         val curtain = curtain("공차", "구독", "오늘", "CU", "365", "정기결제대행", "마트")

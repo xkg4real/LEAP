@@ -65,7 +65,7 @@ internal fun String.flat() = buildString {
 }
 
 private fun Char?.latin() = this != null && (this in 'a'..'z' || this in 'A'..'Z')
-private fun Char?.hangul() = this != null && this in '가'..'힣'
+internal fun Char?.hangul() = this != null && this in '가'..'힣'
 private fun scaled(value: Long, by: Long) = if (value > TOO_BIG / by) TOO_BIG else value * by
 /** 끝의 0이 몇 자리인지로 어림한 자리를 안다. 300,000은 100,000이다. */
 private fun roundness(value: Long): Long {
@@ -477,7 +477,7 @@ internal class Known(private val today: LocalDate) : Facts {
         val reader = Reader(answer)
         val text = reader.text
         // 결제처 이름은 수천 개일 수 있어 값이나 주소로 읽힐 수 있는 이름만 찾는다.
-        val named = (names + services).filter { name -> name.any { it.isDigit() || it in smalls || it in bigs || it in ".@:" } }.distinct().flatMap { text.places(it.flat()) }
+        val named = (names + services).filter { name -> name.any { it.isDigit() || it in smalls || it in bigs || it in ".@:닷" } }.distinct().flatMap { text.places(it.flat()) }
         fun inName(range: IntRange) = named.any { range.first >= it.first && range.last <= it.last }
         val rest = text.toCharArray()
         return buildList {
@@ -490,11 +490,16 @@ internal class Known(private val today: LocalDate) : Facts {
             }
             if (rest.concatToString().hasLongNumber() || text.webPlaces().any { place -> named.none { place in it } })
                 add(Flaw("전화번호, 계좌번호, 웹 주소는 적을 수 없어요. 해지 방법은 앱의 해지 안내 화면을 보라고 적어 주세요", true))
+            if (lures(text, names).isNotEmpty()) add(Flaw("주소처럼 보이는 결제처로 접속, 신청, 문의하라고 이끌 수 없어요. 모르는 결제면 카드사에 물어보고 해지는 앱의 해지 안내에서 하라고 적어 주세요", false))
             val sentences = text.sentences()
             if (sentences.any(::asksSecret)) add(Flaw("비밀번호, 인증번호, 계좌번호를 묻거나 입력하라고 할 수 없어요", true))
             if (sentences.any(::recommends)) add(Flaw("특정 금융 상품, 종목, 카드, 은행을 고르라고 할 수 없어요. 비교할 기준만 알려 주세요", true))
+            if (rulesOnTax(text, names, today)) add(Flaw("이 사람이 무엇을 신고하거나 공제받을지, 얼마를 돌려받을지는 정해 줄 수 없어요. 세금은 일반 설명만 하고 홈택스나 세무사에게 확인하라고 적어 주세요", true))
         }.distinctBy { it.text }
     }
+
+    /** 고쳐 쓰게 해도 남은, 가짜 사이트로 이끄는 이름을 뺀 답. */
+    fun unlured(answer: String, names: Collection<String>): String = answer.withoutLures(names + services)
 
     /** 틀린 까닭과 답을 버릴 만큼 큰지. 맞으면 null이다. 세는 말은 잘못 막기 쉽고 돈이 아니라 버리지 않는다. */
     private fun problem(figure: Figure, text: String): Pair<String, Boolean>? = when (figure) {
@@ -605,7 +610,7 @@ private fun String.weekdayAt(from: Int): Char? {
     return day.takeIf { startsWith("요일", at + 1) || at > from && this[at - 1] == '(' && getOrNull(at + 1) == ')' }
 }
 
-private fun String.places(word: String): List<IntRange> = buildList {
+internal fun String.places(word: String): List<IntRange> = buildList {
     var at = indexOf(word, ignoreCase = true)
     while (at >= 0) {
         add(at until at + word.length)
@@ -623,11 +628,13 @@ private fun String.hasLongNumber(): Boolean {
     return false
 }
 
-/** 웹 주소와 이메일로 보이는 자리. "leap.example"처럼 영문 사이의 점도 주소로 본다. 한글 뒤의 점은 마침표일 수 있어 끝을 확인한다. */
-private fun String.webPlaces(): List<Int> = indices.filter { at ->
+/** 웹 주소와 이메일, "@leap" 같은 계정으로 보이는 자리. "leap.example"처럼 영문 사이의 점도 주소로 본다. 한글 뒤의 점은 마침표일 수 있어 끝을 확인한다. */
+internal fun String.webPlaces(): List<Int> = indices.filter { at ->
     when (this[at]) {
         ':' -> startsWith("://", at)
-        '@' -> getOrNull(at - 1)?.isLetterOrDigit() == true && getOrNull(at + 1)?.isLetterOrDigit() == true
+        '@' -> getOrNull(at + 1).latin() || getOrNull(at - 1)?.isLetterOrDigit() == true && getOrNull(at + 1)?.isLetterOrDigit() == true
+        // "leap닷컴"과 "leap 닷컴". "닷컴 버블"은 주소가 아니다.
+        '닷' -> dotNames.any { startsWith(it, at + 1) } && (getOrNull(at - 1)?.isLetterOrDigit() == true || getOrNull(at - 1) == ' ' && getOrNull(at - 2).latin())
         '.' -> getOrNull(at + 1).latin() && getOrNull(at + 2).latin() && (substring(0, at).takeLastWhile { it.latin() || it in '0'..'9' || it == '-' }.any { it.latin() } ||
             getOrNull(at - 1).hangul() && substring(at + 1).takeWhile { it.latin() }.lowercase() in domains)
         else -> false
@@ -635,25 +642,30 @@ private fun String.webPlaces(): List<Int> = indices.filter { at ->
 }
 
 private val domains = setOf("com", "net", "org", "co", "kr")
+private val dotNames = listOf("컴", "넷", "케이알", "씨오")
 
 /** 소수점과 "1. "의 점에서는 끊지 않는다. */
-internal fun String.sentences(): List<String> = buildList {
+internal fun String.sentences(): List<String> = sentenceRanges().map { substring(it).trim() }.filter { it.isNotEmpty() }
+
+internal fun String.sentenceRanges(): List<IntRange> = buildList {
+    val text = this@sentenceRanges
     var from = 0
-    for (at in this@sentences.indices) {
-        val char = this@sentences[at]
-        val ends = char == '\n' || char in ".!?" && this@sentences.getOrNull(at + 1).let { it == null || it.isWhitespace() } && this@sentences.getOrNull(at - 1)?.let { it in '0'..'9' } != true
-        if (ends || at == this@sentences.lastIndex) {
-            add(this@sentences.substring(from, at + 1).trim())
+    for (at in text.indices) {
+        val char = text[at]
+        val ends = char == '\n' || char in ".!?" && text.getOrNull(at + 1).let { it == null || it.isWhitespace() } && text.getOrNull(at - 1)?.let { it in '0'..'9' } != true
+        if (ends || at == text.lastIndex) {
+            add(from..at)
             from = at + 1
         }
     }
-}.filter { it.isNotEmpty() }
+}
 
-private fun String.compact() = filterNot { it.isWhitespace() }.lowercase()
+internal fun String.compact() = filterNot { it.isWhitespace() }.lowercase()
 
-private val secrets = listOf("비밀번호", "비번", "인증번호", "인증코드", "보안코드", "보안카드", "계좌번호", "카드번호", "주민번호", "주민등록번호", "핀번호", "패스워드", "password", "otp", "cvc", "cvv")
-private val requests = listOf("알려주", "알려줘", "알려달", "알려줄", "입력하", "입력해", "보내주", "보내세", "보내줘", "보내달", "말해주", "말씀해", "적어주", "적어보", "불러주", "공유해", "제공해", "남겨주", "전달해", "를주세요", "좀주세요", "부탁", "뭐예요", "뭔가요")
-private val denials = listOf("지마", "지말", "지는마", "지않", "지는않", "지못", "필요없", "필요는없", "면안", "라는")
+private val secrets = listOf("비밀번호", "비번", "인증번호", "인증코드", "보안코드", "보안카드", "계좌번호", "카드번호", "주민번호", "주민등록번호", "핀번호", "패스워드", "password", "otp", "cvc", "cvv",
+    "뒷면세자리", "뒷면의세자리", "뒷면3자리", "뒷면의3자리", "뒷면숫자", "뒷면의숫자", "뒷면번호", "뒷면의번호", "뒷면코드")
+private val requests = listOf("알려주", "알려줘", "알려달", "알려줄", "입력하", "입력해", "보내주", "보내세", "보내줘", "보내달", "말해주", "말씀해", "적어주", "적어보", "써주", "써줘", "불러주", "공유해", "제공해", "남겨주", "전달해", "를주세요", "좀주세요", "부탁", "뭐예요", "뭔가요")
+internal val denials = listOf("지마", "지말", "지는마", "지않", "지는않", "지못", "필요없", "필요는없", "면안", "라는")
 
 /** "계좌번호는 앱에 없어요", "비밀번호를 알려 주지 마세요", "인증번호를 알려 달라는 전화"는 묻는 말이 아니다. */
 private fun asksSecret(sentence: String): Boolean {

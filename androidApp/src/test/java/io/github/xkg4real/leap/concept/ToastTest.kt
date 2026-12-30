@@ -285,9 +285,11 @@ class ToastTest {
         rule.mainClock.autoAdvance = false
         rule.runOnUiThread { rule.activity.setContent { ConceptTheme(DisplayMode.GLASS) { Box(Modifier.testTag("mark")) { CheckMark(checked) } } } }
         fun white() = rule.onNodeWithTag("mark").captureToImage().asAndroidBitmap().let { shot: Bitmap ->
-            // 원 밖의 모서리는 빼고 가운데만 센다.
+            // 원 밖의 모서리는 빼고 가운데만 센다. 원의 색보다 흰색에 가까운 점이 선이다.
+            fun red(x: Int, y: Int) = shot.getPixel(x, y) shr 16 and 255
+            val middle = (red(shot.width / 2, 8) + 255) / 2
             var count = 0
-            for (x in 12 until shot.width - 12) for (y in 12 until shot.height - 12) if ((shot.getPixel(x, y) shr 16 and 255) > 200) count++
+            for (x in 12 until shot.width - 12) for (y in 12 until shot.height - 12) if (red(x, y) > middle) count++
             count
         }
         frame()

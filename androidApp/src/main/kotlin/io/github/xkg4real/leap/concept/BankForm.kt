@@ -101,6 +101,7 @@ internal fun BankForm(c: Concept) {
                 event != null -> "알림에서 찾은 금액과 날짜예요. 매월 반복되는지 확인하고 수정하세요."
                 else -> "매월 예정 금액을 기록해요. 실제 이체는 은행 앱에서 진행하세요."
             })
+            if (event != null) SavedIsSent(c)
             if (match != null && existing != null) Match(c, match.event, existing)
             if (c.state.demo) Hint("예시에만 반영돼요. 실제 알림을 보내지 않아요.", color = blue)
         },

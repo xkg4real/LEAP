@@ -222,7 +222,7 @@ private fun Key(
         }
     }
     Gap(10)
-    Hint("AI를 쓸 때 내는 비밀번호 같은 글자예요. ${if (model.company == "OpenAI") "ChatGPT" else "Claude"} 구독과는 별도이고, 충전한 돈에서 쓴 만큼 빠져요.")
+    Hint("AI를 쓸 때 내는 비밀번호 같은 글자예요. ${if (model.company == "OpenAI") "ChatGPT" else "Claude"} 구독과는 별도이고, 충전한 돈에서 쓴 만큼 빠져요.${surcharge(model.company)}")
     Gap(20)
     Panel(bottom = 16) {
         val write: (String) -> Unit = {

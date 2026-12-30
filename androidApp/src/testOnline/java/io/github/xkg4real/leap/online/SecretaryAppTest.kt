@@ -36,6 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.LocalDate
 
 /** LEAP 서버를 이 컴퓨터의 서버로 바꿔 끼운 정식 앱. 나머지는 모두 실제 코드다. */
 internal class ServedApplication : OnlineApplication() {
@@ -46,6 +47,8 @@ internal class ServedApplication : OnlineApplication() {
 }
 
 private const val INPUT = "assistant-input"
+/** 알림에서 찾은 것도 저장하면 나간다. 비서가 보내는 것을 말하는 화면마다 이 말이 있어야 한다. */
+private const val SAVED = "알림에서 찾은 것이라도 확인해서 정기지출, 입출금 일정이나 할 일로 저장했으면 내 기록이라 이름, 금액, 날짜를 보내요."
 private const val QUESTION = "구독을 정리하고 싶은데 뭐부터 하면 좋을까?"
 private val files = listOf("ai-consent.v1", "daily.v1", "daily.day", "sent.v1", "follow-ups.v1")
 
@@ -160,10 +163,16 @@ class SecretaryConsentTest : ServedTest() {
         assertEquals(false to false, app.desk!!.agreed!!.run { shops to daily })
         rule.onNodeWithText("LEAP 서버를 거쳐 OpenAI에 보내요").assertExists()
         rule.onNodeWithText("알림에서 읽은 결제는 보내지 않아요").assertExists()
+        assertTrue(says(SAVED))
+        // 서버에는 횟수와 처리 기록이 남으므로, 저장하지 않는 것이 무엇인지 말한다.
+        assertTrue(says("LEAP 서버는 질문과 기록, 답을 저장하지 않아요."))
+        assertFalse(says("전하기만"))
         rule.onNodeWithText(SHOPS).assertDoesNotExist()
         assertEquals(Share(shops = false, notices = false), app.secretary!!.share)
         back()
         rule.await("비서가 찾아본 기록을 LEAP 서버와 OpenAI에 보내요")
+        assertTrue(says(SAVED) && says("LEAP 서버는 질문과 기록, 답을 저장하지 않아요. 횟수와 처리 기록처럼 잠시 두는 것은 처리방침에 적었어요."))
+        assertFalse(says("전하기만") || says("묻지 않아도 보내요"))
         // 키를 쓰는 앱의 말이나 바로 보낸다는 말이 섞이지 않는다.
         for (wrong in listOf("바로 보내", "API 키", "실제 AI 연결", "직접 보낸 문장만", "이 기기에서만 사용해요")) assertFalse(wrong, says(wrong))
         rule.press("비서")
@@ -180,6 +189,8 @@ class SecretaryConsentTest : ServedTest() {
     }
 
     @Test fun lessIsSentAtOnceAndMoreOnlyAfterAskingAgain() {
+        // 살펴보기는 켜자마자 시작한다. 오늘은 이미 살펴봤다고 두지 않으면, 끄기 전에 하나가 나갈 때가 있다.
+        File(app.noBackupFilesDir, "daily.day").writeText("${LocalDate.now().toEpochDay()}")
         openSecretary()
         agree()
         rule.await("비서가 켜져 있어요")
@@ -212,13 +223,16 @@ class SecretaryConsentTest : ServedTest() {
         rule.runOnIdle { nav.push(Page.CONSENT, "", null) }
         rule.await("휴대폰 밖으로 보내지 않아요")
         assertTrue(says("비서를 켜도 알림에서 읽은 것은 외부 AI에 보내지 않아요."))
-        assertFalse(says("AI 키") || says("동의한 만큼"))
+        assertTrue(says("다만 비서를 켜면, $SAVED"))
+        assertFalse(says("AI 키") || says("동의한 만큼") || says("묻지 않아도 보내요"))
         rule.runOnIdle { nav.pop() }
         openSecretary()
+        switch(DAILY).performClick()
         agree()
         rule.await("비서가 켜져 있어요")
         rule.runOnIdle { nav.push(Page.CONSENT, "", null) }
         rule.await("비서를 켜도 알림에서 읽은 것은 외부 AI에 보내지 않아요.")
+        assertTrue(says("다만 $SAVED ‘매일 먼저 살펴보기’를 켜 두어서 하루 한 번은 묻지 않아도 보내요."))
         assertFalse(says("달마다 더한 금액") || says("OpenAI에도 보내요"))
     }
 
@@ -227,8 +241,8 @@ class SecretaryConsentTest : ServedTest() {
         openSecretary()
         rule.await("내 돈을 챙기는 비서를 켤까요?")
         assertFalse(says("전과 달라지는 점") || says("전에는 알림에서"))
-        for (told in listOf("알림에서 읽은 것은 보내지 않아요", "합계도 보내지 않아요", "되돌릴 수 없게 바꾼 설치 번호", "대화의 무작위 번호")) assertTrue(told, says(told))
-        assertFalse(says("금액만 보내요") || says("숫자만 두었다가"))
+        for (told in listOf("알림에서 읽은 것은 보내지 않아요", "합계도 보내지 않아요", SAVED, "오늘 처음 왔는지", "30일 동안 둬요", "되돌릴 수 없게 바꾼 설치 번호", "대화의 무작위 번호")) assertTrue(told, says(told))
+        assertFalse(says("금액만 보내요") || says("숫자만 두었다가") || says("시각만 두었다가") || says("이 휴대폰에서만 써요"))
         // 기록을 먼저 받는 LEAP의 문의처도 이 화면에서 바로 볼 수 있다. 고르던 것은 다녀와도 남는다.
         switch(DAILY).performClick()
         switch(terms.adult.first).performClick()
@@ -443,7 +457,7 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
         rule.tapTab("LEAP AI")
         rule.press("내 기록 · LEAP 서버와 OpenAI에 보내요")
         rule.await("비서에게 물으면 질문, 앞에서 비서와 나눈 말, 비서가 찾은 기록을 LEAP 서버와 OpenAI에 보내요.")
-        assertTrue(says("LEAP 서버는 저장하지 않아요") && says("내 정보의 ‘비서’에서 동의를 거두면 돼요"))
+        assertTrue(says("LEAP 서버는 질문과 기록, 답을 저장하지 않아요") && says("내 정보의 ‘비서’에서 동의를 거두면 돼요"))
         assertFalse(says("실제 AI 연결"))
     }
 }

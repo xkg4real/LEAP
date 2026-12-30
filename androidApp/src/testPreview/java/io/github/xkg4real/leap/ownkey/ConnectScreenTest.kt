@@ -143,6 +143,19 @@ class ConnectScreenTest {
         assertFalse(secure())
     }
 
+    /** 비서를 켜지 않고 문장만 보내도 요금이 더 든다. 키를 넣기 전에 말한다. */
+    @Test fun theHigherPriceOfAnthropicIsToldBeforeTheKeyIsEntered() {
+        val told = "Anthropic은 미국에서만 처리하게 해서 요금이 10% 더 들어요."
+        rule.openConnect()
+        rule.toKey("Claude Haiku 5.5")
+        rule.onNodeWithText(told, substring = true).assertExists()
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        rule.waitForIdle()
+        tap("GPT-6 Luna")
+        await("OpenAI API 키를 넣어 주세요")
+        rule.onNodeWithText(told, substring = true).assertDoesNotExist()
+    }
+
     @Test fun theUserConnectsAKeyAndSendsOneSentenceFromTheExampleConversation() {
         rule.connect(KEYS.getValue("luna").repeat(2))
         await("GPT-6 Luna 연결됨")

@@ -82,6 +82,35 @@ class PolicyTest {
         for (text in listOf(policy, next)) assertFalse("###" in text)
     }
 
+    /** 비서의 나이 조건과 요금, 살펴본 글을 지우는 방법은 이용자가 읽는 모든 글에 같게 있어야 한다. */
+    @Test fun theTrialTellsTheAgeThePriceAndEveryWayToEraseTheDailyLook() {
+        val guide = File("../docs/real-ai.md").readText()
+        val children = policy.substringAfter("## 12.").substringBefore("## 13.")
+        for (text in listOf(children, trial, guide, next.substringAfter("## 12.").substringBefore("## 13."))) assertTrue("만 19세 이상만 켤 수 있습니다" in text.replace("**", ""))
+        // 켜는 순서대로 따라 하면 켜져야 한다. 나이를 고르기 전에는 단추가 눌리지 않는다.
+        val steps = guide.substringAfter("## 비서 켜기").lines().filter { Regex("[0-9]\\. .*").matches(it) }.take(4)
+        assertTrue(steps.toString(), "**만 19세 이상이에요**" in steps[2] && "**동의하고 비서 켜기**를 누릅니다" in steps[3])
+        for (text in listOf(trial, guide)) assertTrue("Anthropic은 미국에서만 처리하게 해서" in text && "요금이 10% 더" in text)
+        assertTrue("감지 내역 삭제" in trial.lines().single { it.startsWith("| 매일 먼저 살펴본 결과") })
+        assertTrue("감지 내역 삭제" in next.lines().single { it.startsWith("| 비서 동의와 오늘 비서가 살펴본 글") })
+        assertFalse("제한해야 할 기능이 없습니다" in File("../docs/privacy-release.md").readText())
+    }
+
+    /** 알림에서 찾은 것도 저장하면 나간다. 보내지 않는다고만 적은 글이 하나라도 남으면 거짓이 된다. */
+    @Test fun whatIsSavedFromANotificationIsToldWhereverTheSecretaryIsExplained() {
+        val guide = File("../docs/real-ai.md").readText()
+        for (text in listOf(trial, next, guide)) {
+            for (part in listOf("알림에서 찾은 것이라도", "확인해서 정기지출, 입출금 일정이나 할 일로 저장했으면", "(여섯 마디, 곧 주고받은 세 번까지)", "번호로 바꿔 보내지만, 넷플릭스처럼 누구나 아는 구독의 이름과 줄여 적은 이름은 그대로 나갈 수 있습니다"))
+                assertTrue(part, part in text)
+        }
+        val received = next.substringAfter("## 5.").substringBefore("## 6.")
+        assertTrue("**매일 먼저 살펴보기**를 켰으면 묻지 않아도 보냅니다" in received && "질문과 기록, 답을 저장하지 않습니다" in received)
+        val asked = File("../docs/expert-questions.md").readText()
+        assertTrue("③ 알림에서 찾은 결제나 입금을 이용자가 확인해" in asked)
+        for (text in listOf(policy, next, guide, asked, File("../docs/agent-server.md").readText(), File("../docs/agent.md").readText()))
+            for (old in listOf("여섯 번까지", "여섯 마디까지)", "전하기만", "정기지출로 등록한 이름")) assertFalse(old, old in text)
+    }
+
     // 초안 표시만 지우고 빈칸을 남긴 채 공개하는 실수를 막는다.
     @Test fun aPolicyWithBlanksIsMarkedAsADraft() = listOf(policy, next).forEach { policy ->
         val draft = policyBlocks(policy).any { it is PolicyBlock.Notice && "초안" in it.text }

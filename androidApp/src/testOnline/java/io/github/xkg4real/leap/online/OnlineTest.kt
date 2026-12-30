@@ -127,8 +127,13 @@ class OnlineTest {
         // 알림에서 나온 것과 서버에 두는 것은 두 글이 같은 낱말로 빠짐없이 적는다. 도구가 보내는 것은 AgentToolsTest가 지킨다.
         val given = GateTerms("OpenAI").text
         val received = policy.substringAfter("## 5.").substringBefore("## 6.")
-        for (part in listOf("알림에서 읽은 결제와 입출금", "합계도 보내지 않", "만 19세 이상", "되돌릴 수 없게 바꾼", "대화의 무작위 번호", "이용자 번호", "규정에 어긋나 거절된 횟수", "처음 쓴 날")) assertTrue(part, part in given && part in received)
-        for (old in listOf("금액만 보내요", "숫자만 두었다가", "전에는 알림에서")) assertFalse(old, old in given)
+        for (part in listOf("알림에서 읽은 결제와 입출금", "합계도 보내지 않", "만 19세 이상", "되돌릴 수 없게 바꾼", "대화의 무작위 번호", "이용자 번호", "규정에 어긋나 거절된 횟수", "처음 쓴 날",
+            "오늘 처음 ", "걸린 시간, 오류의 종류", "30일", "여섯 마디, 곧 주고받은 세 번까지", "번호로 바꿔 보내", "넷플릭스처럼 누구나 아는 구독의 이름과 줄여 적은",
+            "알림에서 찾은 것이라도", "확인해서 정기지출, 입출금 일정이나 할 일로 저장했으면", "기록이라 이름, 금액, 날짜를 보")) assertTrue(part, part in given && part in received)
+        for (old in listOf("금액만 보내요", "숫자만 두었다가", "시각만 두었다가", "전에는 알림에서", "여섯 번까지", "이 휴대폰에서만 써요")) assertFalse(old, old in given)
+        // 보내지 않는다는 말 바로 뒤에 저장한 것은 보낸다고 적는다. 아래에만 있으면 맨 위만 읽은 사람이 모른다.
+        assertTrue(GateTerms("OpenAI").change.second.endsWith("저장했으면 내 기록이라 이름, 금액, 날짜를 보내요."))
+        for (told in listOf("알림에서 읽은 결제와 입출금은 보내지 않지만, 확인해서 기록으로 저장한 것은 보냅니다.", "질문과 기록, 답을 저장하지 않습니다.")) assertTrue(told, told in policy.substringBefore("## 1."))
     }
 
     /** AI 회사에 함께 가는 번호, 막히는 때와 그동안 서버에 남는 것, 휴대폰이 돌려보내는 날을 두 동의에서 모두 말한다. */
@@ -137,7 +142,7 @@ class OnlineTest {
         val sentence = GateRouter("OpenAI, Anthropic", scope, {}, { AiGate.Outcome.Limit }, agreement(ApplicationProvider.getApplicationContext())).terms
         for (terms in listOf(secretary.facts, sentence)) {
             val text = terms.joinToString("\n") { it.second }
-            for (part in listOf("이용자 번호", "되돌릴 수 없게 바꾼", "규정에 어긋나는", "30일까지", "처음 쓴 날")) assertTrue(part, part in text)
+            for (part in listOf("이용자 번호", "되돌릴 수 없게 바꾼", "규정에 어긋나는", "30일까지", "처음 쓴 날", "규정에 어긋나 거절된 횟수", "걸린 시간, 오류의 종류는 30일 동안 둬요")) assertTrue(part, part in text)
         }
         val received = secretary.receiver.toMap()
         assertTrue("OpenAI, Anthropic" in received.getValue("함께 가는 이용자 번호"))

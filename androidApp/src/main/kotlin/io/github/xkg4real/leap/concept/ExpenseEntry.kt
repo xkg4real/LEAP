@@ -91,6 +91,7 @@ internal fun ExpenseEntry(c: Concept) {
                 suggested -> "알림에서 찾은 금액이에요. 매월 나가는 돈이 맞는지 금액과 날짜를 확인해 주세요."
                 else -> "계획을 세우기 위한 기록이에요. 실제 결제나 자동이체는 일어나지 않아요."
             })
+            if (suggested) SavedIsSent(c)
             if (suggested && linked != null) TextAction(if (separate) "등록한 ${linked.title} 금액을 수정할게요" else "다른 계정의 결제예요") {
                 if (!c.vm.saving) {
                     draft = ExpenseDraft(linked.service, linked.takeIf { separate }, payment, c.state.today).also { it.separate.value = !separate }

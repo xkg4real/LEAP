@@ -184,7 +184,7 @@ internal fun ConsentSwitches(terms: SecretaryTerms, given: AiConsent, busy: Bool
 @Composable
 internal fun SendingPanel(shops: Boolean, to: Pair<String, String>, notices: Boolean = true) = Panel(bottom = 20) {
     Section("비서는 이런 것을 보내요")
-    Fact("check", mint, "질문과 비서가 찾아본 기록이 나가요" to "기록의 이름과 금액, 날짜를 보내요. 비서와 나눈 앞의 말도 함께 보내요. 기록 전체를 한꺼번에 보내지는 않아요.")
+    Fact("check", mint, "질문과 비서가 찾아본 기록이 나가요" to "기록의 이름과 금액, 날짜를 보내요. 비서와 나눈 앞의 말도 함께 보내요. 기록 전체를 한꺼번에 보내지는 않아요. $SAVED_IS_MINE")
     if (!notices) Fact("shield", mint, "알림에서 읽은 결제는 보내지 않아요" to "합계도 보내지 않아요. 가게마다 쓴 돈을 물으면 앱이 계산해 답 아래에 보여 줘요.")
     else if (shops) Fact("check", mint, "결제한 곳의 이름도 나가요" to "알림에서 읽은 결제와 입출금을 한 건씩, 금액과 날짜까지 보내요.")
     else Fact("shield", mint, "결제한 곳의 이름은 보내지 않아요" to "알림에서 읽은 결제는 종류, 업종, 달마다 더한 금액과 건수를 보내요. 입출금은 등록한 일정이 확인됐는지를, 찾은 신호는 종류와 건수를 보내요.")

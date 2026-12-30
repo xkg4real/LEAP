@@ -1,6 +1,8 @@
 package io.github.xkg4real.leap.online
 
 import androidx.lifecycle.ViewModelProvider
+import io.github.xkg4real.leap.automation.BankEvent
+import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.DetectionState
 import io.github.xkg4real.leap.automation.DetectionStore
 import io.github.xkg4real.leap.automation.Payment
@@ -8,6 +10,7 @@ import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.Navigation
 import io.github.xkg4real.leap.concept.Page
+import io.github.xkg4real.leap.concept.RECEIPT_ROUTE
 import io.github.xkg4real.leap.concept.Scenario
 import io.github.xkg4real.leap.concept.press
 import io.github.xkg4real.leap.concept.tapTab
@@ -77,6 +80,35 @@ class HiddenShopsTest : HiddenShops() {
         ask("그럼 다른 데는 어떨까?")
         rule.await("그대로예요")
         assertFalse(backend.asked.last(), "정신과" in backend.asked.last())
+    }
+}
+
+/** 알림에서 찾은 것을 저장하면 내 기록이 되어 나간다. */
+class SavedFromNoticesTest : HiddenShops() {
+    private val told = "비서가 켜져 있어, 저장하면 이름, 금액, 날짜를 LEAP 서버와 OpenAI에도 보내요."
+
+    override fun prepare() {
+        super.prepare()
+        val day = LocalDate.now().toEpochDay()
+        DetectionStore.update(app) { it.copy(bankEvents = listOf(BankEvent("b1", "com.kbstar.kbbank", BankKind.SALARY, 3_000_000, day, 1, true))) }
+    }
+    private fun opens(page: Page, id: String, seen: String): Boolean {
+        rule.runOnIdle { nav.push(page, id, null) }
+        rule.await(seen)
+        return says(told).also { rule.runOnIdle { nav.pop() }; rule.waitForIdle() }
+    }
+
+    @Test fun savingWhatWasFoundTellsThatItWillLeave() {
+        until { app.secretary != null && vm.bankRows.isNotEmpty() }
+        assertTrue(opens(Page.EXPENSE, RECEIPT_ROUTE + "p1", "알림에서 찾은 금액이에요."))
+        assertTrue(opens(Page.BANK_FORM, "event:b1", "알림에서 찾은 금액과 날짜예요."))
+        // 직접 적은 기록을 고치는 화면에서는 말하지 않는다.
+        assertFalse(opens(Page.EXPENSE, gym.id, "계획을 세우기 위한 기록이에요."))
+        openSecretary()
+        rule.press("비서 동의 거두기")
+        until { app.secretary == null }
+        assertFalse(opens(Page.EXPENSE, RECEIPT_ROUTE + "p1", "알림에서 찾은 금액이에요."))
+        assertFalse(opens(Page.BANK_FORM, "event:b1", "알림에서 찾은 금액과 날짜예요."))
     }
 }
 

@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -557,15 +558,20 @@ class SecretaryChatTest {
 
     // ---- 하루에 물을 수 있는 횟수 ----
 
+    /** 비서가 켜져 있을 때의 첫 말. 기록을 찾아 주는 도구가 아니라 일을 맡는 비서로 묻는다. */
+    private val serving = SemanticsMatcher("맡을 일을 묻는 첫 말") { node ->
+        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { Regex("(맡아|챙겨|정리해) 드릴까요\\?").containsMatchIn(it.text) }
+    }
+
     /** 한도가 없는 앱에는 아무것도 보이지 않는다. 다섯 번부터 화면 읽기에도 알리고, 다 쓰면 소용없는 단추를 뺀다. */
     @Test fun theNumberLeftIsQuietUntilItIsFew() {
         val spoken = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
         show()
         gone("더 물을 수")
-        rule.onNodeWithText("기록을 찾아보고 답해 드릴게요").assertExists()
+        rule.onNode(serving).assertExists()
         rule.runOnUiThread { fake.left = 0 }
         rule.waitForIdle()
-        gone("찾아보고 답해 드릴게요")
+        rule.onNode(serving).assertDoesNotExist()
         rule.runOnUiThread { fake.left = 6 }
         rule.waitForIdle()
         rule.onNode(hasText("오늘 6번 더 물을 수 있어요") and !spoken).assertExists()
@@ -624,7 +630,7 @@ class SecretaryChatTest {
     /** 비서가 할 수 있는 일의 예는 고쳐 쓰게 입력란에 넣는다. 기기가 먼저 받아 적는 말을 권하지 않는다. */
     @Test fun theFirstScreenSuggestsWhatTheSecretaryCanDo() {
         show()
-        rule.onNodeWithText("기록을 찾아보고 답해 드릴게요", substring = true).assertIsDisplayed()
+        rule.onNode(serving).assertIsDisplayed()
         rule.onNodeWithText("비서가 찾은 기록은 Anthropic에 보내고", substring = true).assertIsDisplayed()
         val helps = listOf("이번 달 여유 있게 쓰려면 뭘 줄이면 좋을까?", "5월까지 200만 원을 모으려면 뭘 바꾸면 좋을까?")
         for (help in helps) {

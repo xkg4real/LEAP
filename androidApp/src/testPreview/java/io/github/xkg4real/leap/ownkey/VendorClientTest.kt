@@ -2,7 +2,6 @@ package io.github.xkg4real.leap.ownkey
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import io.github.xkg4real.leap.assistant.ExamMark
 import io.github.xkg4real.leap.assistant.RecordCode
 import io.github.xkg4real.leap.assistant.RouteResult
 import io.github.xkg4real.leap.assistant.routedQuestion
@@ -169,59 +168,5 @@ class VendorClientTest {
         assertTrue("짧아요" in keyProblem(luna, "sk-123")!!)
         assertTrue("관리자용" in keyProblem(haiku, "sk-ant-admin01-1234567890123456")!!)
         assertEquals("", cleanKey(" \n"))
-    }
-
-    @Test fun gradingComparesWhatTheAppWouldShow() {
-        fun grade(text: String, route: RouteResult.Found?) = Graded(spec.questions.first { it.text == text }, route, 1).verdict
-        val known = spec.questions.first { routedQuestion(it.expected) != null }
-        val other = spec.questions.first { routedQuestion(it.expected).let { q -> q != null && q != routedQuestion(known.expected) } }
-        val refused = spec.questions.first { it.expected.intent == "UNSUPPORTED" }
-        assertEquals(Verdict.RIGHT, grade(known.text, known.expected))
-        assertEquals(Verdict.WRONG, grade(known.text, other.expected))
-        assertEquals(Verdict.SILENT, grade(known.text, refused.expected))
-        assertEquals(Verdict.SILENT, grade(known.text, null))
-        assertEquals(Verdict.RIGHT, grade(refused.text, refused.expected))
-        assertEquals(Verdict.WRONG, grade(refused.text, known.expected))
-        assertEquals(Verdict.SILENT, grade(refused.text, null))
-        assertEquals(197, spec.questions.size)
-    }
-
-    @Test fun recordGradingSendsMaskedSentencesAndComparesTheCards() = runBlocking {
-        val vendor = Vendor { """{"records": []}""" }
-        val connection = connection(vendor)
-        val exam = Exam(connection, spec.questions, spec.sentences)
-        connection.connect(spec.models[0], KEYS.getValue("luna"))
-        exam.gradeRecords(200)
-        val done = exam.records.getValue(spec.models[0])
-        assertEquals(120, spec.sentences.size)
-        assertEquals(spec.sentences, done.map { it.sentence })
-        assertEquals(done.mapNotNull { it.masked }, vendor.sent.drop(1).map { it.question })
-        assertTrue(done.all { item -> item.masked!!.replace(Regex("\\[[^]]*]"), "").none { it.isDigit() } })
-        // 아무것도 적지 않는 답은 기록이 아닌 문장에서만 맞다.
-        for (item in done) assertEquals(if (item.sentence.want.isEmpty()) ExamMark.RIGHT else ExamMark.MISSED, item.ai!!.mark)
-        assertEquals(0, exam.remainingRecords(spec.models[0]))
-        // 형식이 다른 답도 틀린 카드가 되지 않는다.
-        vendor.text = { "월세 48만원" }
-        connection.connect(spec.models[1], KEYS.getValue("haiku"))
-        exam.gradeRecords(20)
-        assertTrue(exam.records.getValue(spec.models[1]).none { it.ai!!.mark == ExamMark.WRONG })
-    }
-
-    @Test fun gradingContinuesFromWhereItStopped() = runBlocking {
-        val vendor = Vendor { question -> spec.questions.find { it.text == question }?.expected?.let {
-            """{"intent": "${it.intent}", "service": "${it.service}", "period": "${it.period}"}""" } ?: NETFLIX }
-        val connection = connection(vendor)
-        val exam = Exam(connection, spec.questions, spec.sentences)
-        connection.connect(spec.models[0], KEYS.getValue("luna"))
-        exam.grade(3)
-        vendor.status = 500
-        assertTrue(runCatching { exam.grade(20) }.isFailure)
-        vendor.status = 200
-        exam.grade(300)
-        val done = exam.scores.getValue(spec.models[0])
-        assertEquals(spec.questions.map { it.text }, done.map { it.question.text })
-        assertTrue(done.all { it.verdict == Verdict.RIGHT })
-        assertEquals(0, exam.remaining(spec.models[0]))
-        assertEquals(1 + 197 + 1, connection.requests)
     }
 }

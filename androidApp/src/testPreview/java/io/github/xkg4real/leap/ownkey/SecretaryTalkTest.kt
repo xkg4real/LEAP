@@ -64,12 +64,12 @@ class SecretaryTalkTest {
 
     @Test fun aQuestionBecomesAProposalThatIsSavedAndTakenBack() {
         rule.tapTab("LEAP AI")
-        rule.tap("기록을 보고 답하는 비서 켜기")
+        rule.tap("내 비서 켜기")
         rule.toKey("Claude Haiku 5.5")
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(company.key)
         rule.tap("연결하기")
         rule.tap("동의하고 비서 켜기")
-        rule.tap("내 기록으로 대화하기")
+        rule.tap("내 비서 사용하기")
         rule.await("내 기록 · Anthropic에 보내요")
         rule.onNodeWithText("비서 켜기", substring = true).assertDoesNotExist()
 

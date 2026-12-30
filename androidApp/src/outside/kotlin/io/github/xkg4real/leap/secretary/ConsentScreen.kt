@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.secretary
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,19 +10,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.concept.*
+import io.github.xkg4real.leap.assistant.ui.PressPlate
 
 internal const val NOT_AGREED = "동의한 내용을 저장하지 못해 비서를 켜지 못했어요. 다시 눌러 주세요."
 internal const val NOT_CHANGED = "고른 것을 저장하지 못해 비서를 껐어요. 다시 켜 주세요."
@@ -29,19 +37,23 @@ internal const val NOT_CHANGED = "고른 것을 저장하지 못해 비서를 �
 /**
  * 비서를 켜기 전에 무엇이 어디로 가는지 알리고 직접 동의를 받는다. 뒤로 가면 아무것도 바뀌지 않는다.
  * [again]은 이미 켠 사람이 다시 연 것이다. 그만두어도 전에 한 동의는 남는다. [back]이 참이면 뒤로 가기가 [refuse]와 같다.
- * [policy]는 처리방침을 연다. LEAP이 기록을 받는 앱에만 있고, 문의처도 거기에 있다.
+ * [lapsed]는 전에 한 동의가 글이 바뀌어 없는 것이 됐다는 뜻이다. [policy]는 처리방침을 연다. LEAP이 기록을 받는 앱에만 있고, 문의처도 거기에 있다.
  */
 @Composable
-internal fun ConsentPage(terms: SecretaryTerms, chosen: AiConsent, again: Boolean, busy: Boolean, problem: String?, back: Boolean,
+internal fun ConsentPage(terms: SecretaryTerms, chosen: AiConsent, again: Boolean, busy: Boolean, problem: String?, back: Boolean, lapsed: Boolean,
     policy: (() -> Unit)? = null, change: (AiConsent) -> Unit, agree: () -> Unit, refuse: () -> Unit) {
     val heading = remember { FocusRequester() }
     BackHandler(back && !busy, refuse)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Gap(16)
-        Heading(if (again) "비서에게 맡길 것을 바꿀까요?" else "기록을 보고 답하는 비서를 켤까요?", MaterialTheme.typography.headlineMedium, heading)
+        Heading(if (again) "비서에게 맡길 것을 바꿀까요?" else "내 돈을 챙기는 비서를 켤까요?", MaterialTheme.typography.headlineMedium, heading)
         LandOn(heading, null)
         Gap(10)
         Hint(terms.opening)
+        if (lapsed) {
+            Gap(10)
+            Alert(LAPSED)
+        }
     }
     Gap(18)
     Panel(bottom = 20) { terms.change.let { (title, text) -> Section(title); Gap(8); Hint(text, color = ink) } }
@@ -58,9 +70,9 @@ internal fun ConsentPage(terms: SecretaryTerms, chosen: AiConsent, again: Boolea
         Gap(4)
         Hint(terms.more.second)
         Gap(4)
-        SwitchLine(terms.shops.first, terms.shops.second, chosen.shops) { if (!busy) change(chosen.copy(shops = it)) }
+        ExtraLine(terms.shops, chosen.shops) { if (!busy) change(chosen.copy(shops = it)) }
         Rule()
-        SwitchLine(terms.daily.first, terms.daily.second, chosen.daily) { if (!busy) change(chosen.copy(daily = it)) }
+        ExtraLine(terms.daily, chosen.daily) { if (!busy) change(chosen.copy(daily = it)) }
     }
     Gap(12)
     Panel(top = 4, bottom = 20) { for (fact in terms.receiver) Fact("check", mint, fact) }
@@ -92,14 +104,49 @@ internal fun PageTop() {
     Spacer(Modifier.fillMaxWidth().height(8.dp).bringIntoViewRequester(top))
 }
 
+/**
+ * 더 맡기는 일 하나. 얻는 것을 먼저 말하고, 켜면 나가는 것과 알아 둘 점은 상자에 나눠 담는다.
+ * 고르는 사람이 회색 글 한 덩어리에서 무엇이 나가는지 찾게 하지 않는다. 어디를 눌러도 켜고 끈다.
+ */
+@Composable
+private fun ExtraLine(extra: Extra, checked: Boolean, onChange: (Boolean) -> Unit) = Column(
+    Modifier.fillMaxWidth().toggleable(checked, null, PressPlate(), role = Role.Switch, onValueChange = onChange).padding(vertical = 14.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(extra.title, color = ink, style = MaterialTheme.typography.titleMedium.phrased())
+            Gap(2)
+            Hint(extra.gain, color = ink)
+        }
+        Gap(12)
+        Switch(checked, onCheckedChange = null)
+    }
+    Gap(12)
+    Column(Modifier.fillMaxWidth().background(wash, RoundedCornerShape(16.dp)).padding(14.dp)) {
+        Point("external", blue, WHEN_ON, extra.sends, MaterialTheme.typography.titleSmall)
+        Gap(12)
+        Point("bell", amber, KNOW, extra.caution, MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun Point(icon: String, tone: Color, label: String, text: String, style: TextStyle) = Row(Modifier.fillMaxWidth()) {
+    Symbol(icon, 20, tone)
+    Gap(10)
+    Column(Modifier.weight(1f)) {
+        Hint(label)
+        Gap(2)
+        Text(text, color = ink, style = style.phrased())
+    }
+}
+
 /** 비서를 켠 뒤에 선택 항목을 바꾸는 두 줄. 보내는 것을 줄이는 일은 바로 하고([change]), 늘리는 일은 동의 화면에서 다시 묻는다([ask]). */
 @Composable
-internal fun ConsentSwitches(given: AiConsent, daily: String, busy: Boolean, ask: (AiConsent) -> Unit, change: (AiConsent) -> Unit) {
-    SwitchLine(SHOPS, if (given.shops) "가게 이름과 결제 한 건의 금액, 날짜까지 보내요." else "알림에서 읽은 결제는 합계로, 찾은 신호는 건수로 보내요.", given.shops) {
+internal fun ConsentSwitches(terms: SecretaryTerms, given: AiConsent, busy: Boolean, ask: (AiConsent) -> Unit, change: (AiConsent) -> Unit) {
+    ExtraLine(terms.shops, given.shops) {
         if (!busy) if (it) ask(given.copy(shops = true)) else change(given.copy(shops = false))
     }
     Rule()
-    SwitchLine(DAILY, if (given.daily) daily else "물을 때만 보내요.", given.daily) {
+    ExtraLine(terms.daily, given.daily) {
         if (!busy) if (it) ask(given.copy(daily = true)) else change(given.copy(daily = false))
     }
 }

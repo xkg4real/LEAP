@@ -29,8 +29,8 @@ android {
         applicationId = "io.github.xkg4real.leap"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 26
-        versionName = "0.12.0"
+        versionCode = 27
+        versionName = "0.12.1"
     }
 
     signingConfigs {
@@ -90,8 +90,6 @@ android {
         }
     }
 
-    // 말로 기록하기의 채점기. 공용 코어의 시험과 같은 파일이고 체험판에만 들어간다.
-    sourceSets.getByName("preview") { kotlin.srcDir("../shared/src/exam/kotlin") }
     // 비서의 동의, 매일 살펴보기, 보낸 내역. 밖으로 보내는 두 앱만 함께 쓰고 스토어용과 디버그 앱에는 들어가지 않는다.
     for (type in listOf("preview", "online")) sourceSets.getByName(type) { kotlin.srcDir("src/outside/kotlin") }
 

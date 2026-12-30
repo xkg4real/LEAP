@@ -87,6 +87,9 @@ internal class OwnKeyConnection(
     /** 비서에 한 동의. 연결이 끊겨 있으면 다음에 같은 회사를 연결할 때까지 기다린다. */
     var agreed by mutableStateOf<AiConsent?>(null)
         private set
+    /** 전에 한 동의가 글이 바뀌어 없는 것이 됐다. 다시 동의하거나 거둘 때까지 알린다. */
+    var lapsed by mutableStateOf(false)
+        private set
     /** 동의를 묻는 중이면 지금까지 고른 것. */
     var asking by mutableStateOf<AiConsent?>(null)
     /** 연결과 동의가 모두 있을 때만 있고, 하나라도 달라지면 새 길로 바뀐다. */
@@ -127,7 +130,7 @@ internal class OwnKeyConnection(
         }
         // 못 읽은 동의는 없는 동의다. 글이나 회사가 바뀌어 없는 것이 된 동의는 지운다. 두면 글이 되돌아갔을 때 묻지 않고 되살아난다.
         agreed = onDisk { consent.read() }.getOrNull()?.takeIf { it.company == (model?.company ?: it.company) }
-        if (agreed == null) onDisk(consent::clear)
+        if (agreed == null) lapsed = onDisk(consent::lapse).getOrDefault(false)
         renew()
         // 동의가 없어졌으면 그 동의로 살펴본 글도 두지 않는다.
         if (agreed?.daily != true) onDisk(review::clear)
@@ -167,6 +170,7 @@ internal class OwnKeyConnection(
             // 결제한 곳까지 보내기를 끈 뒤에는 켰을 때 살펴본 글도 앞말로 보내지 않는다.
             if (!given.daily || agreed?.shops == true && !given.shops) onDisk(review::clear)
             agreed = given
+            lapsed = false
             asking = null
             renew()
         } else withdraw()
@@ -177,6 +181,7 @@ internal class OwnKeyConnection(
     suspend fun withdraw() {
         revoke()
         agreed = null
+        lapsed = false
         // 나누면 그 사이에 화면을 떠났을 때 오늘 살펴본 글이나 기대는 동의가 남는다.
         onDisk { clear(consent::clear, review::clear, onWithdraw) }
     }
@@ -214,6 +219,7 @@ internal class OwnKeyConnection(
         forget()
         keeps = false
         agreed = null
+        lapsed = false
         clear(consent::clear, review::clear, onWithdraw, kept::clear)
     }
 

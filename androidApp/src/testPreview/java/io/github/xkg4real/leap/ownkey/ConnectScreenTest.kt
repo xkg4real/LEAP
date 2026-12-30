@@ -14,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.assistant.Assistant
+import io.github.xkg4real.leap.concept.bottomTab
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.followup.TestKeys
 import io.github.xkg4real.leap.outside.SentLog
@@ -59,6 +60,20 @@ internal fun ComposeTestRule.enterKey(key: String, model: String = "GPT-6 Luna")
 internal fun ComposeTestRule.connect(key: String, model: String = "GPT-6 Luna") {
     enterKey(key, model)
     tap("동의하지 않기")
+}
+/** 체험 시나리오에서 결제 감지 예시를 골라 대화를 연다. */
+internal fun ComposeTestRule.openExample() {
+    // 연결 화면과 감지 결과 화면에는 아래 메뉴가 없다.
+    fun toTab(label: String) {
+        if (onAllNodes(bottomTab(label)).fetchSemanticsNodes().isEmpty()) { onNodeWithContentDescription("뒤로").performClick(); waitForIdle() }
+        tapTab(label)
+    }
+    toTab("내 정보")
+    tap("체험 시나리오")
+    tap("결제 감지 체험")
+    tap("선택한 상황 체험하기")
+    tap("둘러보기")
+    toTab("LEAP AI")
 }
 internal fun ComposeTestRule.ask(question: String) {
     onNodeWithTag("assistant-input").performTextInput(question)
@@ -116,10 +131,12 @@ class ConnectScreenTest {
         await(EXAMPLE)
         await(EXAMPLE_MASKED)
         assertEquals(EXAMPLE_MASKED, Assistant(emptyList(), 0, emptyList(), demo = false).mask(EXAMPLE)?.text)
-        assertTrue(secure())
+        // 화면 캡처는 키를 넣는 자리에서만 막는다.
+        assertFalse(secure())
         // 다 읽고 AI를 고르기 전에는 키를 받지 않는다.
         rule.onNodeWithTag("vendor-key").assertDoesNotExist()
         rule.toKey()
+        assertTrue(secure())
         rule.onNodeWithText("연결하기").assertIsNotEnabled()
         assertTrue(vendor.sent.isEmpty())
         leave()
@@ -134,7 +151,7 @@ class ConnectScreenTest {
         await("“지난달 넷플릭스 얼마였지?”")
         await("약 \$0.0001")
         assertFalse(secure())
-        tap("예시 내역으로 연습하기")
+        rule.openExample()
         await("외부 AI에 보낸 문장만 이 휴대폰에")
         rule.onNodeWithText("예시 내역 · 외부 AI는 보내기를 누를 때만").assertExists()
         rule.offer("넷플에 저번에 얼마나 뜯긴 거려나")
@@ -157,7 +174,7 @@ class ConnectScreenTest {
     @Test fun aSpokenRecordIsMaskedSentAndFilledInOnThePhone() {
         vendor.text = { if ("왓챠" in it) WATCHA else NETFLIX }
         rule.connect(KEYS.getValue("luna"))
-        tap("예시 내역으로 연습하기")
+        rule.openExample()
         rule.offer("왓챠를 요새 본다고 매달 3일에 9900원")
         await("왓챠를 요새 본다고 매달 [날짜1]에 [금액1]")
         await("새로 말한 이름은 가려지지 않으니")
@@ -179,7 +196,7 @@ class ConnectScreenTest {
         val kept = "외부 AI에 보낸 문장만 이 휴대폰에 ${SentLog.MAX_DAYS}일까지 적어 둬요."
         rule.onNodeWithText(kept, substring = true).assertDoesNotExist()
         rule.connect(KEYS.getValue("luna"))
-        tap("예시 내역으로 연습하기")
+        rule.openExample()
         // 대화는 남기지 않지만 보낸 문장은 남는다. 두 가지를 한자리에서 말한다.
         await(kept)
         rule.ask("왓챠 9900원 매달 3일")
@@ -310,20 +327,9 @@ class ConnectScreenTest {
         assertNull(app.router)
     }
 
-    @Test fun scoresAreShownPerModelAndDisconnectingStopsSending() {
-        vendor.text = { question -> spec.questions.find { it.text == question }?.expected?.let {
-            """{"intent": "${it.intent}", "service": "${it.service}", "period": "${it.period}"}""" } ?: NETFLIX }
+    @Test fun disconnectingStopsSendingAndAnotherCompanyStartsOver() {
         rule.connect(KEYS.getValue("luna"))
-        tap("시험 문제로 채점하기")
-        tap("20문장 채점하기")
-        await("틀린 금액으로 만든 카드 0장")
-        await("같은 문장을 AI 없이 휴대폰만으로 읽으면")
-        await("다음 20문장 채점하기")
-        tap("20문제 채점하기")
-        await("맞음 20 · 답하지 않음 0 · 틀림 0")
-        await("다음 20문제 채점하기")
-        await("41번 보냈고")
-        rule.onNodeWithContentDescription("뒤로").performClick()
+        for (gone in listOf("채점", "예시 내역으로")) rule.onNodeWithText(gone, substring = true).assertDoesNotExist()
         tap("연결 끊기")
         await("보내기를 누른 말만 실제 AI에게 맡겨요")
         assertNull(app.router)
@@ -332,11 +338,9 @@ class ConnectScreenTest {
         tap("연결하기")
         tap("동의하지 않기")
         await("Claude Haiku 5.5 연결됨")
-        tap("시험 문제로 채점하기")
-        await("맞음 20 · 답하지 않음 0 · 틀림 0")
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        await("맞음 20 · 답하지 않음 0 · 틀림 0")
+        await("Claude Haiku 5.5 연결됨")
         assertNotNull(app.router)
     }
 
@@ -348,7 +352,7 @@ class ConnectScreenTest {
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
         tap("연결하기")
         tap("동의하지 않기")
-        tap("내 기록으로 대화하기")
+        tap("LEAP AI로 가기")
         await("내 기록 · 외부 AI는 보내기를 누를 때만")
         tap("내 기록 · 외부 AI는 보내기를 누를 때만")
         await("받은 회사는 그 회사의 정책대로 보관해요")

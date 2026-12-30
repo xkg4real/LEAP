@@ -18,7 +18,7 @@ internal class ConsentTerms(company: String) : SecretaryTerms() {
     override val receiver = listOf(
         "받는 곳" to "$company, 미국 회사예요. 개인정보 문의처는 ${contacts[company]}이에요.",
         "보내는 때와 방법" to "비서에게 물을 때마다 인터넷으로 바로 보내요. LEAP 서버를 거치지 않아요.",
-        "쓰는 목적" to "질문에 답하고 기록 정리를 제안하는 데 써요.",
+        "쓰는 목적" to "질문에 답하고, 계획과 기록 정리를 제안하고, 구독 해지를 돕는 데 써요.",
         "보관 기간" to keeping(company),
     )
     override val rest = listOf(

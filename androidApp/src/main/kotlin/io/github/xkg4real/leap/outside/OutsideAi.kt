@@ -17,6 +17,8 @@ internal interface OutsideAi {
     val sent: SentLog
     /** 기록을 보내는 데 동의한 동안에만 있다. 화면이 읽으면 바뀔 때 다시 그린다. */
     val secretary: Secretary? get() = null
+    /** 전에 동의했지만 동의 화면의 글이 바뀌어 비서가 꺼져 있다. 다시 동의하거나 거둘 때까지 참이다. */
+    val lapsed: Boolean get() = false
     /** 하루 한 번 먼저 살펴보기. 동의의 선택 항목을 켠 동안에만 있다. */
     val daily: DailyReview? get() = null
     /** 키 없이 동의만으로 비서를 켜고 거두는 화면. LEAP 서버를 거치는 앱에만 있고, 서버 주소를 넣고 빌드하지 않으면 없다. */

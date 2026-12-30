@@ -8,7 +8,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.followup.TestKeys
+import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.followup.FollowUpStore
+import io.github.xkg4real.leap.followup.Ledger
+import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.secretary.DAILY
+import io.github.xkg4real.leap.secretary.LAPSED
 import io.github.xkg4real.leap.secretary.SHOPS
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
@@ -19,6 +24,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -100,6 +106,11 @@ class AiConsentTest {
         val now = AiConsent("OpenAI")
         consent.write(now.copy(text = now.text.replace("30일", "10일")))
         assertNull(consent.read())
+        // 키를 보관한 사람은 연결된 채로 비서만 꺼진다. 앱을 다시 켜도 까닭을 알리고, 글이 되돌아가도 되살아나지 않는다.
+        repeat(2) { connection(Vendor()).also { it.restore() }.let { assertTrue(it.lapsed && it.agreed == null) } }
+        io.github.xkg4real.leap.secretary.KeptConsent(context) { now.text.replace("30일", "10일") }.let { assertNull(it.read()) }
+        connection(Vendor()).also { it.restore(); it.withdraw() }.let { assertFalse(it.lapsed) }
+        connection(Vendor()).also { it.restore() }.let { assertFalse("거둔 사람에게는 알리지 않는다", it.lapsed) }
         connected().let { assertTrue(it.line == null && it.asking?.text == now.text) }
         consent.write(now)
         file.writeText("읽을 수 없는 파일")
@@ -279,5 +290,60 @@ class AiConsentScreenTest {
         shadowOf(Looper.getMainLooper()).idleFor(OwnKeyConnection.KEEP_MILLIS + 1, TimeUnit.MILLISECONDS)
         assertNull(app.router)
         next.destroy()
+    }
+
+    /** 예시를 보던 중에 비서를 쓰러 가면 예시를 그대로 묻는다. 말없이 내 기록으로 바꾸면 실제 기록이 나간다. */
+    @Test fun usingTheSecretaryDuringAnExampleStaysInTheExample() {
+        rule.enterKey(KEYS.getValue("haiku"), "Claude Haiku 5.5")
+        rule.await("동의하고 비서 켜기")
+        agree("동의하고 비서 켜기")
+        rule.openExample()
+        rule.await("예시 내역 · Anthropic에 보내요")
+        rule.onNodeWithContentDescription("뒤로").performClick()
+        rule.waitForIdle()
+        rule.openConnect()
+        rule.tap("내 비서 사용하기")
+        rule.await("예시 내역 · Anthropic에 보내요")
+        rule.onNodeWithText("내 기록 · Anthropic에 보내요").assertDoesNotExist()
+    }
+}
+
+/** 0.12.0에서 키를 보관하고 비서를 켠 사람이 글이 바뀐 앱을 덮어 설치했다. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = OwnKeyApplication::class, qualifiers = "ko-rKR-w390dp-h844dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LapsedConsentTest {
+    private val app get() = ApplicationProvider.getApplicationContext<OwnKeyApplication>()
+    @get:Rule(order = 0) val before = object : ExternalResource() {
+        override fun before() {
+            TestKeys.register()
+            app.fake = https(Vendor())
+            KeptKey(app).write(KeptKey.Saved("haiku", KEYS.getValue("haiku")))
+            KeptConsent(app).write(AiConsent("Anthropic", daily = true).copy(text = "예전 글"))
+            // 기록이 없으면 처음 안내가 먼저 나온다.
+            FollowUpStore.write(app, Ledger(emptyList(), listOf(Expense("netflix", "넷플릭스", 13_500, 12))))
+        }
+        override fun after() {
+            for (name in files + "follow-ups.v1") File(app.noBackupFilesDir, name).delete()
+            TestKeys.unregister()
+        }
+    }
+    @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
+
+    @Test fun theAppSaysWhyTheSecretaryIsOffUntilItIsAgreedToAgain() {
+        rule.tapTab("LEAP AI")
+        rule.tap("안내가 바뀌었어요. 비서 다시 켜기")
+        rule.await("Claude Haiku 5.5 연결됨")
+        assertNull(app.secretary)
+        rule.await(LAPSED)
+        rule.tap("비서 켜기")
+        rule.await("내 돈을 챙기는 비서를 켤까요?")
+        rule.onNodeWithText(LAPSED).assertExists()
+        rule.onNode(hasText(DAILY) and isToggleable()).assertIsOff()
+        rule.tap("동의하고 비서 켜기")
+        rule.await("비서가 켜져 있어요")
+        rule.onNodeWithText(LAPSED).assertDoesNotExist()
+        assertNotNull(app.secretary)
+        assertFalse(app.lapsed)
     }
 }

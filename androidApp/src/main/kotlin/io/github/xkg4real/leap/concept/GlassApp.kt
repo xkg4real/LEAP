@@ -257,12 +257,6 @@ internal class Concept(
         if (scenario == Scenario.DETECTION) nav.push(Page.INSIGHTS, "", null)
     }
     fun resumeLive() { nav.restart(); vm.load() }
-    /** 내 기록으로 대화를 연다. 예시를 둘러보던 중이면 예시를 닫는다. */
-    fun askLive() {
-        if (!state.demo) return open(Page.ASSISTANT)
-        resumeLive()
-        nav.select(Page.ASSISTANT)
-    }
     fun restore(backup: Backup) = vm.restore(backup) { nav.restart() }
     /** 부탁한 것을 저장하거나 마쳤다. 초록 체크가 함께 나온다. */
     fun done(message: String, undo: (() -> Unit)? = null) = notify(Told(message, undo, done = true))
@@ -681,6 +675,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
         AssistantScreen(
             onConnect = turnOn?.let { page -> { c.open(page) } },
             connectLabel = if (turnOn == Page.SECRETARY) "비서 켜기" else null,
+            lapsed = outside?.lapsed == true,
             secretary = outside?.secretary,
             book = c.vm::book,
             daily = daily?.today,
@@ -780,9 +775,9 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
                     Page.REVIEW -> ReviewScreen(c)
                     // 입력란의 키가 화면 상태에 섞여 저장되지 않게 한다.
                     Page.AI_CONNECT -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-                        (LocalContext.current.applicationContext as? OwnKeyAi)?.ConnectScreen(KeyLinks(c::askLive, { c.open(Page.SENT) }) { c.showing })
+                        (LocalContext.current.applicationContext as? OwnKeyAi)?.ConnectScreen(KeyLinks({ c.open(Page.ASSISTANT) }, { c.open(Page.SENT) }) { c.showing })
                     }
-                    Page.SECRETARY -> outsideAi?.setup?.Screen(SetupLinks(c::askLive, { c.open(Page.SENT) }, { c.open(Page.POLICY) }, c::back) { c.showing })
+                    Page.SECRETARY -> outsideAi?.setup?.Screen(SetupLinks({ c.open(Page.ASSISTANT) }, { c.open(Page.SENT) }, { c.open(Page.POLICY) }, c::back) { c.showing })
                     else -> SecondaryScreen(c)
                 }
             }

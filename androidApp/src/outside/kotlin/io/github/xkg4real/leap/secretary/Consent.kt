@@ -6,6 +6,7 @@ import org.json.JSONObject
 
 internal const val SHOPS = "결제한 곳까지 보내기"
 internal const val DAILY = "매일 먼저 살펴보기"
+internal const val LAPSED = "안내하는 글이 바뀌어 비서를 껐어요. 읽고 다시 켜 주세요. 더 맡긴 것이 있으면 다시 골라 주세요."
 /** 선택 항목을 모두 꺼도 알림에서 읽은 것 가운데 나가는 것. */
 internal const val FROM_NOTICES = "결제는 종류와 업종, 달마다 더한 금액과 건수를, 입출금은 등록한 일정이 확인됐는지를 보내요. " +
     "‘해지 신청 뒤에 결제된 것 1건’처럼 알림에서 찾은 신호의 종류와 건수도 보내요."
@@ -37,7 +38,7 @@ internal abstract class SecretaryTerms {
     )
     val more = "더 맡길 수 있어요" to "켜지 않아도 비서를 쓸 수 있어요."
     val shops = Extra(SHOPS, "가게마다 얼마 썼는지 물어볼 수 있어요.", "알림에서 읽은 결제와 입출금 한 건마다의 가게 이름, 금액, 날짜",
-        "병원처럼 건강이나 생활을 짐작하게 하는 이름도 나가요.")
+        "병원처럼 건강이나 생활을 짐작하게 하는 이름도 나가요. 감지 설정의 ‘일반 결제처도 기록’을 켠 뒤에 읽은 가게만 답할 수 있어요.")
     /** 매일 살펴보기를 켰을 때 알아 둘 것. 요금과 키는 앱마다 다르다. */
     protected abstract val dailyCaution: String
     val daily get() = Extra(DAILY, "묻지 않아도 오늘 할 일을 골라 줘요.", "하루 한 번, 앱을 처음 열 때 내 기록", dailyCaution)
@@ -67,9 +68,22 @@ internal class KeptConsent(context: Context, private val now: (company: String) 
 
     /** 동의하지 않았거나 그 뒤로 글이 바뀌었으면 null이다. */
     @Synchronized
-    fun read(): AiConsent? = file.read()?.let { JSONObject(it.decodeToString(throwOnInvalidSequence = true)) }?.let {
+    fun read(): AiConsent? = kept()?.takeIf { it.text == now(it.company) }
+
+    /**
+     * 살아 있지 않은 동의를 치운다. 글이 바뀌어 없는 것이 된 동의였으면 참이고, 다시 동의하거나 거둘 때까지 그렇게 답한다.
+     * 글은 비워 둔다. 두면 글이 되돌아갔을 때 묻지 않고 되살아난다.
+     */
+    @Synchronized
+    fun lapse(): Boolean {
+        val old = runCatching(::kept).getOrNull()?.takeIf { it.text != now(it.company) }
+        if (old == null) clear() else write(AiConsent(old.company, ""))
+        return old != null
+    }
+
+    private fun kept(): AiConsent? = file.read()?.let { JSONObject(it.decodeToString(throwOnInvalidSequence = true)) }?.let {
         AiConsent(it.getString("company"), it.getString("text"), it.getLong("at"), it.getBoolean("shops"), it.getBoolean("daily"), it.getBoolean("careful"))
-    }?.takeIf { it.text == now(it.company) }
+    }
 
     @Synchronized
     fun write(consent: AiConsent) {

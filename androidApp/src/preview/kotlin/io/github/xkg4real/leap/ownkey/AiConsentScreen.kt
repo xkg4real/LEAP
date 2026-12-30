@@ -5,8 +5,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import io.github.xkg4real.leap.concept.*
 import io.github.xkg4real.leap.secretary.AiConsent
+import io.github.xkg4real.leap.secretary.Alert
 import io.github.xkg4real.leap.secretary.ConsentPage
 import io.github.xkg4real.leap.secretary.ConsentSwitches
+import io.github.xkg4real.leap.secretary.LAPSED
 import io.github.xkg4real.leap.secretary.NOT_AGREED
 import io.github.xkg4real.leap.secretary.NOT_CHANGED
 
@@ -16,7 +18,7 @@ private const val NOT_DAILY = "비서는 켰어요. 키를 보관하지 못해 �
 internal fun AiConsentScreen(
     connection: OwnKeyConnection, model: VendorModel, chosen: AiConsent, busy: Boolean, problem: String?, showing: () -> Boolean,
     run: (suspend () -> String?) -> Unit,
-) = ConsentPage(remember(model) { ConsentTerms(model.company) }, chosen, again = connection.agreed != null, busy, problem, back = showing(), change = { connection.asking = it }, agree = {
+) = ConsentPage(remember(model) { ConsentTerms(model.company) }, chosen, again = connection.agreed != null, busy, problem, back = showing(), lapsed = connection.lapsed, change = { connection.asking = it }, agree = {
     run {
         when {
             !connection.agree(chosen.copy(at = System.currentTimeMillis())) -> NOT_AGREED
@@ -33,6 +35,10 @@ internal fun SecretaryPanel(connection: OwnKeyConnection, model: VendorModel, bu
     if (given == null) {
         Section("내 돈을 챙기는 비서")
         Gap(8)
+        if (connection.lapsed) {
+            Alert(LAPSED)
+            Gap(8)
+        }
         Hint("지금은 꺼져 있어요. 켜면 묻는 말에 계산해서 답하고, 계획을 세우고, 기록 정리와 구독 해지를 도와요. 무엇을 보내는지 먼저 보여 드려요.")
         Gap(12)
         Secondary("비서 켜기", enabled = !busy) { connection.asking = AiConsent(model.company) }

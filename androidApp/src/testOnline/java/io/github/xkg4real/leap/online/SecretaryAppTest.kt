@@ -18,6 +18,7 @@ import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.TestKeys
 import io.github.xkg4real.leap.secretary.AiConsent
 import io.github.xkg4real.leap.secretary.DAILY
+import io.github.xkg4real.leap.secretary.LAPSED
 import io.github.xkg4real.leap.secretary.KeptConsent
 import io.github.xkg4real.leap.secretary.SHOPS
 import org.json.JSONArray
@@ -431,8 +432,9 @@ class ChangedConsentTest : ServedTest(daily = true) {
         assertNull(app.daily)
         assertFalse(File(app.noBackupFilesDir, "daily.v1").exists())
         rule.tapTab("LEAP AI")
-        rule.press("내 비서 켜기")
+        rule.press("안내가 바뀌었어요. 비서 다시 켜기")
         rule.await("내 돈을 챙기는 비서를 켤까요?")
+        assertTrue(says(LAPSED))
         assertTrue(backend.sent.isEmpty())
     }
 }

@@ -53,6 +53,7 @@ internal class OwnKeyApplication : Application(), OwnKeyAi, CancelPilotHost, Can
     var errand: Errand = { brain, page, desk, offer, site -> CancelErrand(brain, page, desk, offer, site, LocalDate.ofEpochDay(java.time.LocalDate.now().toEpochDay())) { SystemClock.elapsedRealtime() - desk.held }.run() }
     val browser: LeapBrowser by lazy { LeapBrowser(this, connection, sent, scope) { errand } }
     override val secretary: Secretary? by derivedStateOf { connection.line?.let { AgentRunner(AgentClient(it, sent), it.provider, it.share, SystemClock::elapsedRealtime) } }
+    override val lapsed get() = connection.lapsed
     override val daily: DailyReview? by derivedStateOf { review.takeIf { connection.agreed?.daily == true } }
     override val sent by lazy { SentLog(this) }
     override val router get() = connection.router

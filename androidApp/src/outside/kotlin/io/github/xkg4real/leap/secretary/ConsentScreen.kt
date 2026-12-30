@@ -37,10 +37,10 @@ internal const val NOT_CHANGED = "고른 것을 저장하지 못해 비서를 �
 /**
  * 비서를 켜기 전에 무엇이 어디로 가는지 알리고 직접 동의를 받는다. 뒤로 가면 아무것도 바뀌지 않는다.
  * [again]은 이미 켠 사람이 다시 연 것이다. 그만두어도 전에 한 동의는 남는다. [back]이 참이면 뒤로 가기가 [refuse]와 같다.
- * [policy]는 처리방침을 연다. LEAP이 기록을 받는 앱에만 있고, 문의처도 거기에 있다.
+ * [lapsed]는 전에 한 동의가 글이 바뀌어 없는 것이 됐다는 뜻이다. [policy]는 처리방침을 연다. LEAP이 기록을 받는 앱에만 있고, 문의처도 거기에 있다.
  */
 @Composable
-internal fun ConsentPage(terms: SecretaryTerms, chosen: AiConsent, again: Boolean, busy: Boolean, problem: String?, back: Boolean,
+internal fun ConsentPage(terms: SecretaryTerms, chosen: AiConsent, again: Boolean, busy: Boolean, problem: String?, back: Boolean, lapsed: Boolean,
     policy: (() -> Unit)? = null, change: (AiConsent) -> Unit, agree: () -> Unit, refuse: () -> Unit) {
     val heading = remember { FocusRequester() }
     BackHandler(back && !busy, refuse)
@@ -50,6 +50,10 @@ internal fun ConsentPage(terms: SecretaryTerms, chosen: AiConsent, again: Boolea
         LandOn(heading, null)
         Gap(10)
         Hint(terms.opening)
+        if (lapsed) {
+            Gap(10)
+            Alert(LAPSED)
+        }
     }
     Gap(18)
     Panel(bottom = 20) { terms.change.let { (title, text) -> Section(title); Gap(8); Hint(text, color = ink) } }

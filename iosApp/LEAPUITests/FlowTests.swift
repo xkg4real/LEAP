@@ -301,24 +301,34 @@ final class FlowTests: XCTestCase {
         XCTAssertGreaterThan(places.allElementsBoundByIndex.first(where: \.isHittable)?.frame.minY ?? 0, 150)
     }
 
-    /// 잠깐 두는 실험. 부분을 하나씩 빼고, 적었다 지운 뒤 `더 보기`가 짚이는지 적는다.
+    /// 잠깐 두는 실험. 부분을 여럿 빼고, 적었다 지운 뒤 `더 보기`의 자리를 짚으면 무엇이 나오는지 적는다.
     func testProbe() {
         continueAfterFailure = true
-        for cut in 0...25 {
-            launch("-sample", "-screen", "assistant", "-cut", "\(cut)")
+        let row = (12...16).map(String.init), rest = (1...11).filter { $0 != 4 && $0 != 8 }.map(String.init)
+        for cut in ["0", "4,8", "10", "26", row.joined(separator: ","), (rest + ["17", "18", "19"]).joined(separator: ","),
+                    (20...25).map(String.init).joined(separator: ","), (1...26).map(String.init).joined(separator: ",")] {
+            launch("-sample", "-screen", "assistant", "-cut", cut)
             let more = app.buttons["더 보기"].firstMatch
-            guard more.waitForExistence(timeout: 20) else { print("시간: 실험 \(cut) 단추가 없음"); continue }
+            guard more.waitForExistence(timeout: 30) else { print("시간: 실험 \(cut) 단추가 없음"); shot("flow-none"); continue }
             Thread.sleep(forTimeInterval: 1.5)
-            var found = [more.isHittable]
-            for _ in 0..<2 {
-                app.textFields["assistant-input"].firstMatch.tap()
-                app.typeText("a")
-                Thread.sleep(forTimeInterval: 0.7)
-                app.buttons["대화 지우기"].firstMatch.tap()
-                Thread.sleep(forTimeInterval: 0.7)
-                found.append(more.isHittable)
+            func note(_ when: String) {
+                let spot = more.frame, isHittable = more.isHittable
+                try? "\(spot.midX) \(spot.midY)".write(toFile: "/tmp/leap-point.txt", atomically: true, encoding: .utf8)
+                Thread.sleep(forTimeInterval: 1.2)
+                print("시간: 실험 [\(cut)] \(when) \(isHittable ? "O" : "x") \(Int(spot.midX)),\(Int(spot.midY))")
+                guard cut == "0" || cut.count > 40 else { return }
+                let hit = (try? String(contentsOfFile: "/tmp/leap-hit.txt", encoding: .utf8)) ?? "적힌 것이 없음"
+                for (order, line) in hit.split(separator: "\n").enumerated() { print("시간: 짚음 [\(cut.prefix(6))] \(when) \(order < 10 ? "0" : "")\(order) \(line)") }
             }
-            print("시간: 실험 \(cut < 10 ? "0" : "")\(cut) \(found.map { $0 ? "O" : "x" }.joined(separator: " ")) 자리 \(more.frame)")
+            note("1 처음")
+            let field = named("assistant-input")
+            field.tap()
+            app.typeText("a")
+            Thread.sleep(forTimeInterval: 0.7)
+            app.buttons["대화 지우기"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 0.7)
+            note("2 지운 뒤")
+            shot("flow-probe-\(cut.count)")
         }
     }
 

@@ -179,6 +179,7 @@ struct AssistantView: View {
             cheers = 0
         }
         .task { await conversation.inspect() }
+        .task { await Cut.watch() }
         .onChange(of: model.book) { conversation.refresh(model) }
         .onChange(of: model.today) { conversation.refresh(model) }
         .onChange(of: conversation.problem) { _, problem in announce(problem) }
@@ -317,7 +318,7 @@ struct AssistantView: View {
     private var field: some View {
         @Bindable var conversation = conversation
         return HStack(alignment: .bottom, spacing: 0) {
-            TextField("질문", text: $conversation.question, prompt: Text(ChatText.inputHint).foregroundStyle(Palette.muted), axis: .vertical)
+            TextField("질문", text: $conversation.question, prompt: Text(ChatText.inputHint).foregroundStyle(Palette.muted), axis: Cut.has(26) ? .horizontal : .vertical)
                 .typeface(.body)
                 // 가로 화면의 큰 글자로 여러 줄이 되면 앞줄이 위 막대에 가린다. 한 줄만 두고 안에서 민다.
                 .lineLimit(1...(sizeClass == .compact && typeSize.isAccessibilitySize ? 1 : 4))

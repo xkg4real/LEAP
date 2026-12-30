@@ -68,6 +68,7 @@ internal class KeptReview(context: Context) {
                 .put("suggestion", suggestion?.id).put("name", suggestion?.title).put("screen", item.link?.toString()?.takeIf { suggestion == null })
         }))
         .put("checked", JSONArray(look.found.checked.map { JSONObject().put("title", it.title).put("lines", JSONArray(it.lines)) }))
+        .put("restored", look.found.restored?.let(::JSONArray))
         .put("payments", look.noticed?.payments).put("veiled", look.noticed?.veiled?.let(::JSONArray))
 
     private fun decode(bytes: ByteArray): Look {
@@ -82,7 +83,8 @@ internal class KeptReview(context: Context) {
         }
         // 이 칸이 없던 앱에서 쓴 글은 그때 무엇을 보았는지 모른다.
         val noticed = if (json.has("veiled")) Noticed(json.getInt("payments"), json.getJSONArray("veiled").let { names -> List(names.length(), names::getString) }.toSet()) else null
-        return Look(json.getLong("day"), json.getString("provider"), AgentOutcome.Reviewed(items, emptyList(), checked), turn, noticed)
+        val restored = json.optJSONArray("restored")?.let { names -> List(names.length(), names::getString) }
+        return Look(json.getLong("day"), json.getString("provider"), AgentOutcome.Reviewed(items, emptyList(), checked, restored), turn, noticed)
     }
 
     private companion object {

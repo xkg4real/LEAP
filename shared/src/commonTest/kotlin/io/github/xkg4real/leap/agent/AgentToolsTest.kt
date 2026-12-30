@@ -282,6 +282,17 @@ class AgentToolsTest {
         assertEquals(listOf("라프텔" to "명세서 확인 필요", "Spotify Premium" to "확인 예정"), tasks.list("cancellations").objects().map { it.string("service") to it.string("stage") })
     }
 
+    @Test fun whenDetectionCannotBeConfirmedThePreviewDoesNotClaimThereAreNoPayments() {
+        for (shops in listOf(false, true)) {
+            val desk = Desk(AgentBook(ledger, today, share = Share(shops), kept = payments))
+            val result = desk.ask("spending", """{"month":null,"place":null}""")
+            assertEquals("모름", result.string("total"))
+            assertContains(result.string("total_why"), "감지 중지")
+            assertFalse("결제 알림이 없어요" in result.string("total_why"))
+            assertFalse(result.has("payments") || result.has("places") || result.has("total_count"))
+        }
+    }
+
     @Test
     fun spendingMatchesTheCompareScreen() {
         val report = SpendingReport(payments, expenses.map { it.charge(today) }, today)

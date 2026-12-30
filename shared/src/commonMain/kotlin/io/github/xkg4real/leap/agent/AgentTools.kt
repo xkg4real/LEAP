@@ -158,7 +158,10 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
     private var cardName = ""
     private var opened: AssistantLink? = null
     private var guide: AssistantLink? = null
-    override var today: List<TodayItem>? = null
+    override val today: List<TodayItem>? get() = maskedToday?.map {
+        it.copy(title = curtain.reveal(it.title), reason = curtain.reveal(it.reason))
+    }
+    override var maskedToday: List<TodayItem>? = null
         private set
     override var cancel: CancelOffer? = null
         private set
@@ -207,6 +210,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
 
     override val specs = tools.map { it.spec }
     override val cards: List<Card> get() = proposals.cards
+    override val maskedCards: List<Card> get() = proposals.maskedCards
     override val link: AssistantLink? get() = guide ?: opened
     override val checked: List<Checked> get() = seen.map { (title, lines) ->
         Checked(title, if (lines.size <= SHOWN_LINES) lines.toList() else lines.take(SHOWN_LINES) + "외 ${lines.size - SHOWN_LINES}건")
@@ -435,6 +439,9 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             look(SUMS, onScreen(report, whole, place), AssistantLink.Compare)
             // 저장한 결제가 있는지도 알 수 없게, 찾았든 못 찾았든 같은 답을 돌려준다.
             return answer(head.put("total", UNKNOWN).put("total_why", "알림에서 읽은 결제는 보내지 않아요. 앱이 계산해 답 아래 확인한 기록에 보였으니, 금액과 건수를 말하지 말고 거기서 보라고 하세요"))
+        }
+        if (book.payments.isEmpty() && book.kept.isNotEmpty()) {
+            return answer(head.put("total", UNKNOWN).put("total_why", "감지 중지를 확인하지 못해 지금은 합계를 알 수 없어요. 감지 설정에서 다시 확인하라고 안내하세요"))
         }
         // 첫 결제를 저장하기 전은 쓰지 않은 때가 아니라 모르는 때다.
         if (report.since == null || report.since > whole.to) return answer(head.put("total", UNKNOWN).put("total_why", "이 기간에 저장한 결제 알림이 없어요. 결제 자동 감지를 켠 때부터 쌓여요"))
@@ -690,7 +697,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
     private fun report(input: JsonObject): ToolText {
         val items = input.list("items").objects()
         if (items.size > MAX_TODAY) wrong("items는 ${MAX_TODAY}개까지예요. 중요한 것만 남기세요.")
-        today = items.map { item ->
+        maskedToday = items.map { item ->
             val title = item.string("title").trim().ifEmpty { wrong("title이 비었어요.") }
             val open = item.string("open")
             if (open !in screens) wrong("open은 ${screens.keys.joinToString()} 가운데 하나예요.")
@@ -698,7 +705,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
                 find(HandleKind.IDEA, handle).let { key -> ideas.find { it.key == key } } ?: wrong("${handle}은 없는 제안이에요. suggestions를 먼저 부르세요.")
             }
             if (open == FROM_IDEA && idea == null) wrong("open이 suggestion이면 idea에 제안의 번호를 적으세요.")
-            TodayItem(curtain.reveal(title), curtain.reveal(item.string("reason").trim()),
+            TodayItem(title, item.string("reason").trim(),
                 if (open == FROM_IDEA && idea != null) AssistantLink.Suggestion(idea.key, idea.title) else screens[open], idea?.key)
         }
         return ToolText("적었어요.")

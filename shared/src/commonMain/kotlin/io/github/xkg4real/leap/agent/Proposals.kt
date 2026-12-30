@@ -17,6 +17,9 @@ internal class Proposals(private val book: AgentBook, private val handles: Handl
     var cards: List<Card> = emptyList()
         private set
 
+    var maskedCards: List<Card> = emptyList()
+        private set
+
     private val ledger = book.ledger.run { Ledger(records, expenses, bankPlans, goals, tasks, spaces, ideaPauses, holdings) }
     /** 비서가 보는 기록. 할 일의 제목에 든 결제처는 번호로 적혀 있다. */
     private val outside by lazy { ledger.copy(tasks = ledger.tasks.map { it.copy(title = curtain.name(it.title).take(MAX_TITLE)) }) }
@@ -31,8 +34,11 @@ internal class Proposals(private val book: AgentBook, private val handles: Handl
         val told = if (book.share.notices) draft else drafted(arguments, outside, curtain::marked)
         if (draft.problems.isNotEmpty()) return refused(told.problems.ifEmpty { draft.problems })
         cards = draft.cards
-        val lines = told.cards.takeIf { told.problems.isEmpty() }.orEmpty()
-            .mapIndexed { index, card -> curtain.result("${index + 1}. ${card.title}: ${card.rows.joinToString(", ") { (label, value) -> "$label $value" }}") }
+        val safe = told.cards.takeIf { told.problems.isEmpty() }.orEmpty()
+        maskedCards = if (book.share.notices) emptyList() else safe.map { card ->
+            card.covered { curtain.result(it).unmarked() }
+        }
+        val lines = safe.mapIndexed { index, card -> curtain.result("${index + 1}. ${card.title}: ${card.rows.joinToString(", ") { (label, value) -> "$label $value" }}") }
         return ToolText((listOf("확인 카드 ${cards.size}장을 만들었어요. 아직 저장하지 않았고, 사용자가 카드에서 확인해야 저장돼요. 저장했다고 말하지 마세요.") + lines).joinToString("\n").unmarked(),
             kinds = mapOf("제안" to cards.size))
     }

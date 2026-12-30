@@ -1,6 +1,18 @@
 package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.agent.AgentBook
+import io.github.xkg4real.leap.agent.AgentBrain
+import io.github.xkg4real.leap.agent.AgentChat
+import io.github.xkg4real.leap.agent.AgentOutcome
+import io.github.xkg4real.leap.agent.AgentRunner
+import io.github.xkg4real.leap.agent.AgentStep
+import io.github.xkg4real.leap.agent.ToolCall
+import io.github.xkg4real.leap.agent.ToolResult
+import io.github.xkg4real.leap.agent.TodayItem
+import io.github.xkg4real.leap.agent.original
+import io.github.xkg4real.leap.concept.CheckTask
+import kotlinx.coroutines.runBlocking
+import kotlin.random.Random
 import io.github.xkg4real.leap.agent.AgentWatch
 import io.github.xkg4real.leap.agent.Said
 import io.github.xkg4real.leap.agent.Secretary
@@ -108,6 +120,17 @@ class SessionTest {
         assertEquals(listOf("그럼 이번 달은?", "앱이 답함"), session.told(null, seen(), sums).map { it.text })
     }
 
+    @Test fun forgettingAnUnmentionedShopKeepsTheConversationButNotDifferencesOfTotals() {
+        val had = seen(listOf(clinic, books))
+        val session = AssistantSession().apply {
+            serve(Helper())
+            add(Turn("이번 달 정기지출 얼마야?", Reply("명세서를 확인해 보세요", ""), had, null, written = Written("시험", emptyList())))
+        }
+        val now = seen(listOf(clinic))
+        assertTrue(session.told(null, now, sums).isEmpty())
+        assertEquals(listOf("이번 달 정기지출 얼마야?", "명세서를 확인해 보세요"), session.told(null, now, nothing).map { it.text })
+    }
+
     /** 직접 적은 기록이 바뀐 것은 앞말을 끊지 않는다. 감지한 구독을 카드로 등록하면 신호가 사라지고 결제의 이름이 등록한 이름으로 바뀐다. */
     @Test fun savingARecordKeepsTheConversation() {
         val netflix = Payment("n", "netflix", 17_000, today.toEpochDay(), 3)
@@ -121,5 +144,112 @@ class SessionTest {
         val branch = Payment("b", SHOP, 9_000, today.toEpochDay(), 4, shop = "한빛피트니스 강남점")
         val gym = Expense("custom:g", "운동", 9_000, 5, service = CUSTOM_SERVICE, aliases = setOf("한빛피트니스 강남점"))
         assertEquals(2, session(seen(listOf(branch))).told(null, seen(listOf(branch.copy(shop = "운동")), listOf(gym)), nothing).size)
+    }
+
+    /** 번호와 실제 화면을 함께 검사한다. 앞말을 통째로 빼거나 매번 같은 번호를 써도 실패해야 한다. */
+    @Test fun priorNamesStayMaskedWhileRecordsChange() = runBlocking {
+        val rng = Random(137)
+        val session = AssistantSession()
+        var prior = emptyList<Said>()
+        var current = ""
+        var answer = ""
+        var lookUp = false
+        val brain = AgentBrain { _, _, before, _ ->
+            prior = before
+            object : AgentChat {
+                override suspend fun say(text: String, millis: Long): AgentStep {
+                    current = text
+                    return if (lookUp) AgentStep.Calls(listOf(ToolCall("t", "list_tasks", "{}"))) else AgentStep.Says(answer)
+                }
+                override suspend fun answer(results: List<ToolResult>, note: String?, millis: Long): AgentStep {
+                    val result = results.single().content
+                    assertFalse(result, "별빛" in result || "달빛" in result)
+                    return AgentStep.Says(Regex("""\[가게[0-9]+]""").find(result)!!.value + " 확인하기")
+                }
+            }
+        }
+        val runner = AgentRunner(brain, "시험", nothing) { 0L }
+        session.serve(runner)
+        var continued = 0
+        var restored = 0
+        repeat(3000) { i ->
+            val chosen = if (rng.nextBoolean()) clinic else books
+            val shop = requireNotNull(chosen.shop)
+            val payments = if (rng.nextBoolean()) listOf(clinic, books).shuffled(rng) else listOf(chosen)
+            val expenses = if (rng.nextBoolean()) listOf(counsel) else emptyList()
+            lookUp = rng.nextInt(4) == 0
+            val tasks = if (lookUp) listOf(CheckTask("t", "$shop 예약", today.toEpochDay())) else emptyList()
+            val book = AgentBook(Ledger(emptyList(), expenses, tasks = tasks), today, payments, share = nothing)
+            val at = Seen(listOf(tasks, expenses), payments, noticed = book.noticed())
+            val question = if (lookUp) "먼저 할 일은?" else "$shop 결제는?"
+            answer = "[가게1] 확인하기"
+            val outcome = runner.ask(question, session.told(null, at, nothing, book), book) {} as AgentOutcome.Answered
+            val wire = prior.map { it.text } + current
+            assertTrue("차례 $i $wire", wire.none { "별빛" in it || "달빛" in it })
+            assertTrue(prior.all { it.original == null })
+            if (prior.isNotEmpty()) continued++
+            if (outcome.reply.title == "$shop 확인하기") restored++
+            session.add(Turn(question, outcome.reply, at, null, written = Written("시험", emptyList()), original = outcome.original))
+        }
+        assertTrue(continued > 2500)
+        assertEquals(3000, restored)
+    }
+
+    @Test fun aDailyAnswerAndADeviceQuestionKeepTheirFirstSpelling() = runBlocking {
+        val old = seen(listOf(clinic))
+        val book = AgentBook(Ledger(emptyList(), emptyList()), today, listOf(clinic), share = nothing)
+        val title = "별빛정신과의원 확인"
+        val daily = AgentOutcome.Reviewed(listOf(TodayItem(title, "예약", null, null)), emptyList(), emptyList(), listOf("별빛정신과의원"))
+        val session = AssistantSession()
+        var sent = emptyList<String>()
+        val runner = AgentRunner(AgentBrain { _, _, before, _ ->
+            sent = before.map { it.text }
+            object : AgentChat {
+                override suspend fun say(text: String, millis: Long) = AgentStep.Says("확인해 보세요")
+                override suspend fun answer(results: List<ToolResult>, note: String?, millis: Long) = error("조회 없음")
+            }
+        }, "시험", nothing) { 0L }
+        session.serve(runner)
+        session.add(Turn(null, Reply(title, "예약"), old, null, written = Written("시험", emptyList()), original = daily.original("$title\n예약")))
+        session.add(Turn("달빛책방 얼마야?", Reply("이 답은 기기에만 있어요", ""), old, null))
+        runner.ask("다른 일은?", session.told(null, old, nothing, book), book) {}
+        assertEquals(listOf("[가게1] 확인\n예약", "달빛책방 얼마야?", "앱이 답함"), sent)
+        val both = listOf(clinic, books)
+        val next = AgentBook(book.ledger, today, both, share = nothing)
+        runner.ask("달빛책방 확인", session.told(null, seen(both), nothing, next), next) {}
+        assertEquals(listOf("[가게2] 확인\n예약", "달빛책방 얼마야?", "앱이 답함"), sent)
+    }
+
+    @Test fun aLegacyDailyAnswerWithNoMapAndASecretQuestionAreNotRepeated() = runBlocking {
+        val old = seen(listOf(clinic))
+        val book = AgentBook(Ledger(emptyList(), emptyList()), today, listOf(clinic), share = nothing)
+        val session = AssistantSession()
+        var sent = emptyList<Said>()
+        val runner = AgentRunner(AgentBrain { _, _, before, _ ->
+            sent = before
+            object : AgentChat {
+                override suspend fun say(text: String, millis: Long) = AgentStep.Says("확인해 보세요")
+                override suspend fun answer(results: List<ToolResult>, note: String?, millis: Long) = error("조회 없음")
+            }
+        }, "시험", nothing) { 0L }
+        session.serve(runner)
+        session.add(Turn(null, Reply("별빛정신과의원 확인", "예약"), old, null, written = Written("시험", emptyList())))
+        session.add(Turn("계좌 123-456-789-012", Reply("확인", ""), old, null))
+        runner.ask("뭐부터 할까?", session.told(null, old, nothing, book), book) {}
+        assertTrue(sent.none { "정신과" in it.text || "123" in it.text })
+
+        val title = "별빛정신과의원 확인"
+        val daily = AgentOutcome.Reviewed(emptyList(), emptyList(), emptyList(), listOf("별빛정신과의원"))
+        val turn = Turn(null, Reply(title, ""), old, null, written = Written("시험", emptyList()), original = daily.original(title))
+        turn.entered = Card(Entry.Finish("t"), "$title 1234", listOf("금액" to "52,000원"))
+        turn.state = CardState.SAVED
+        session.add(turn)
+        repeat(2) {
+            runner.ask("저장했어?", session.told(null, old, nothing, book), book) {}
+            val reply = sent.last()
+            assertEquals("저장함", reply.state)
+            assertEquals("[가게1] 확인 ····", reply.cards.single().title)
+            assertEquals("52,000원", reply.cards.single().rows.single().second)
+        }
     }
 }

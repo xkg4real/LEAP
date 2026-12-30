@@ -37,12 +37,16 @@ internal interface Toolbox {
     fun doing(name: String): String
     val checked: List<Checked>
     val cards: List<Card>
+    /** 제안 도구가 비서에게 보여 준 카드만 앞말에 남긴다. */
+    val maskedCards: List<Card> get() = emptyList()
     /** 답 아래에 띄울, 해지할지 묻는 카드. */
     val cancel: CancelOffer? get() = null
     /** 답에 붙일 화면. 마지막으로 확인한 기록이나 해지 안내다. */
     val link: AssistantLink?
     /** `report_today`를 불렀을 때만 있다. */
     val today: List<TodayItem>?
+    /** 번호를 아직 이름으로 바꾸지 않은 모델의 글. 글꾸밈을 먼저 걷어 내고 이름을 한 번만 되돌린다. */
+    val maskedToday: List<TodayItem>? get() = today
 }
 
 internal enum class HandleKind(val letter: Char) { CHARGE('c'), PLAN('p'), ASSET('a'), GOAL('g'), TASK('t'), RECORD('r'), IDEA('i') }

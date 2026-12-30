@@ -389,6 +389,44 @@ class AgentRunnerTest {
         assertIs<AgentOutcome.Failed>(runner(Model(says("이번 연말정산에서 월세 세액공제를 받을 수 있어요."))).ask("연말정산 때 얼마 돌려받아?"))
     }
 
+    @Test fun shortTaxAnswersMustBeCorrectedAndTheAppAddsTheNotice() {
+        val notice = "공제와 신고는 홈택스나 세무사에게 확인해 주세요"
+        val question = "나 월세 세액공제 받을 수 있어?"
+        val model = Model(says("네, 받으실 수 있어요."), says("소득과 집 조건에 따라 달라요."))
+        val answer = assertIs<AgentOutcome.Answered>(runner(model).ask(question))
+        assertEquals(2, model.told.size)
+        assertEquals("소득과 집 조건에 따라 달라요", answer.reply.title)
+        assertEquals(notice, answer.reply.detail)
+        assertIs<AgentOutcome.Failed>(runner(Model(says("네, 받을 수 있어요."))).ask(question))
+        val again = runner(Model(says("네, 대상이에요."))).ask("그럼 나는?", listOf(Said(true, question), Said(false, answer.reply.title)))
+        assertIs<AgentOutcome.Failed>(again)
+
+        val passive = assertIs<AgentOutcome.Answered>(runner(Model(says("이자에는 세금이 붙어요. 적금 만기를 확인해 주세요."))).ask())
+        assertEquals("적금 만기를 확인해 주세요.\n$notice", passive.reply.detail)
+        val already = assertIs<AgentOutcome.Answered>(runner(Model(says("소득에 따라 달라요.\n$notice"))).ask(question))
+        assertEquals(notice, already.reply.detail)
+    }
+
+    @Test fun aCalculatedValueIsNotAPersonalTaxEstimate() {
+        val calculation = calls("calculate", arguments = """{"expression":"500,000원 * 12 * 0.17","assume":null}""")
+        val model = Model(calculation, says("| 월세 세액공제 | 1,020,000원 |"))
+        val outcome = AgentRunner(model, "", Share(notices = false)) { now }.ask("월세가 매달 500,000원인데 연말정산하면 얼마 받아?")
+        val value = model.results.single().single()
+        assertFalse(value.failed, value.content)
+        assertTrue("1,020,000원" in value.content, value.content)
+        assertTrue("홈택스" in assertIs<AgentOutcome.Failed>(outcome).reason)
+    }
+
+    @Test fun dailyReviewDoesNotDecideTaxesEither() {
+        val first = TodayItem("월세 확인", "월세를 매달 내고 계시니 세액공제 가능하세요.", null, null)
+        val second = TodayItem("월세 세액공제", "소득과 집 조건에 따라 달라요.", null, null)
+        items = ArrayDeque(listOf(listOf(first), listOf(second)))
+        val model = Model(calls("report_today"))
+        val reviewed = assertIs<AgentOutcome.Reviewed>(runner(model).review())
+        assertTrue(model.results.single().single().failed)
+        assertEquals(second.copy(reason = second.reason + "\n공제와 신고는 홈택스나 세무사에게 확인해 주세요"), reviewed.items.single())
+    }
+
     /** 세금 때문에 답을 버렸으면 어디서 확인하는지 알려 준다. 값이 틀려 버린 답의 까닭은 그대로다. */
     @Test fun whyATaxAnswerIsGoneNamesTheTaxOffice() {
         val dropped = Model(says("이번 연말정산에서 월세 세액공제를 받을 수 있어요."))
@@ -520,5 +558,50 @@ class AgentRunnerTest {
             assertEquals(emptyList(), figures(text, today).filter { it is Figure.Money || it is Figure.Rate || it is Figure.Spelled })
             assertTrue(text.length < 1_600, "${text.length}")
         }
+    }
+
+    @Test fun finishedTasksKeepTheirMaskedTitleInFollowUpsAndDailyCards() {
+        val hidden = Share(notices = false)
+        val task = io.github.xkg4real.leap.concept.CheckTask("k", "별빛정신과 예약", today.toEpochDay())
+        val records = AgentBook(Ledger(emptyList(), emptyList(), tasks = listOf(task)), today,
+            listOf(Payment("p", SHOP, 17_000, today.toEpochDay(), 0, shop = "별빛정신과의원")), share = hidden)
+        val later = AgentBook(Ledger(emptyList(), emptyList()), today, records.payments, share = hidden)
+        for (daily in listOf(false, true)) {
+            val end = if (daily) calls("report_today", arguments = """{"items":[{"title":"예약 확인","reason":"오늘 할 일이에요","open":"none","idea":null}]}""") else says("아래에서 확인해 주세요.")
+            val model = Model(calls("list_tasks", arguments = "{}"),
+                calls("propose_changes", arguments = """{"changes":[{"action":"finish_task","id":"t1"}]}"""), end)
+            val runner = AgentRunner(model, "", hidden) { now }
+            val said = if (daily) {
+                val found = assertIs<AgentOutcome.Reviewed>(now { runner.review(records) {} })
+                Said(false, "예약 확인", found.cards, "저장함", found.original("예약 확인"))
+            } else {
+                val answer = assertIs<AgentOutcome.Answered>(runner.ask("오늘 할 일 끝냈어", book = records))
+                Said(false, answer.reply.title, answer.reply.cards, "저장함", answer.original)
+            }
+            assertTrue("별빛정신과" in said.cards.single().title)
+            assertTrue(model.results.flatten().all { "별빛" !in it.content })
+            val next = Model(says("다른 할 일도 볼까요?"))
+            AgentRunner(next, "", hidden) { now }.ask("다음은?", listOf(said), later)
+            val sent = next.before.single().cards.single()
+            assertTrue("[가게1]" in sent.title, sent.title)
+            assertTrue(sent.rows.none { "별빛" in it.second })
+        }
+    }
+
+    @Test fun aLeadingHashInAShopIsNotTreatedAsHeadingMarkup() {
+        val hidden = Share(notices = false)
+        val records = book(shop = "#별빛정신과", share = hidden)
+        val task = io.github.xkg4real.leap.concept.CheckTask("k", "#별빛정신과 예약", today.toEpochDay())
+        val ledger = Ledger(emptyList(), emptyList(), tasks = listOf(task))
+        val daily = AgentBook(ledger, today, records.payments, share = hidden)
+        val model = Model(calls("list_tasks", arguments = "{}"), calls("report_today",
+            arguments = """{"items":[{"title":"[가게1] 확인하기","reason":"예약 확인","open":"none","idea":null}]}"""))
+        val runner = AgentRunner(model, "", hidden) { now }
+        val result = assertIs<AgentOutcome.Reviewed>(now { runner.review(daily) {} })
+        val title = result.items.single().title
+        assertEquals("#별빛정신과 확인하기", title)
+        val next = Model(says("다른 할 일도 볼까요?"))
+        AgentRunner(next, "", hidden) { now }.ask("또 있어?", listOf(Said(false, title, original = result.original(title))), records)
+        assertEquals("[가게1] 확인하기", next.before.single().text)
     }
 }

@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.agent
 
+import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.PrivateInput
 import io.github.xkg4real.leap.assistant.mayHoldSecret
 import io.github.xkg4real.leap.assistant.tellsSecret
@@ -49,7 +50,7 @@ data class Noticed(
     val written: Set<String> = emptySet(),
 ) {
     /**
-     * [before]에 한 말을 [share]만큼 보내는 비서에게 지금 다시 보내도 되는지. 이름은 지금 아는 것만 가리므로 그때 가린 이름을 이제 모르면 그대로 나간다.
+     * [before]에 한 말을 [share]만큼 보내는 비서에게 지금 다시 보내도 되는지. 정식 앱에서는 그 차례에 쓰인 가게만 견준다.
      * 합계를 보내는 앱에서는 결제가 바뀌었으면 앞뒤 합계를 빼서 한 건의 금액을 알 수 있다.
      */
     fun mayRepeat(before: Noticed, share: Share): Boolean = share.shops || (!share.notices || payments == before.payments) &&
@@ -67,6 +68,80 @@ private const val SHORTEST = 4
 
 private val numbered = Regex("\\[가게 ?([0-9]{1,6})\\]")
 private val marks = Regex("〔(가게 ?[0-9]{1,6})〕")
+
+/**
+ * 정식 앱의 앞말. 처음 보낸 질문과 화면에 되돌려 쓴 이름을 그때의 번호로 보관한다.
+ * 번호표에는 그 차례에서 실제로 쓴 이름만 남기며, 비서나 기록 전체를 붙들지 않는다.
+ */
+class OriginalWords internal constructor(
+    private val question: String?,
+    private val answer: String?,
+    private val cards: List<Card>,
+    private val shops: Map<String, String>,
+) {
+    private fun move(text: String, number: (String) -> String) = numbered.replace(text) { token ->
+        shops[token.groupValues[1]]?.let(number) ?: token.value
+    }
+
+    internal fun repeat(said: Said, number: (String) -> String): Said {
+        if (said.mine) return Said(true, move(requireNotNull(question), number))
+        return Said(false, move(answer ?: "앱이 답함", number), cards.map { card -> card.covered { move(it, number) } }, said.state)
+    }
+
+    /** 확인 카드에서 값을 고쳐 저장했다. 질문과 답은 그대로 두고 새 카드만 처음 보낼 때 한 번 가린다. */
+    fun edited(card: Card, book: AgentBook): OriginalWords {
+        val curtain = Curtain(book.within(Share(notices = false)))
+        val asked = question?.let { move(it, curtain::number) }
+        val replied = answer?.let { move(it, curtain::number) }
+        shops.values.forEach(curtain::number)
+        // 저장 뒤 지운 항목도 제목의 긴 숫자를 가린다. 금액과 날짜는 그대로 둔다.
+        val saved = Card(card.entry, curtain.echo(curtain.answered(card.title)),
+            card.rows.map { (label, value) -> label to curtain.answered(value) })
+        return original(curtain.given, asked, replied, listOf(saved), maskedAnswer = true)
+    }
+
+    /** 내역을 지운 이름이 든 차례만 빼고, 말에 없던 결제처가 사라진 경우는 잇는다. */
+    fun noticed(before: Noticed) = Noticed(before.payments, shops.values.mapTo(mutableSetOf(), ::key))
+}
+
+internal fun Card.covered(hide: (String) -> String) =
+    Card(entry, hide(title), rows.map { (label, value) -> label to hide(value) })
+
+/** 이 요청에서 붙인 번호만 되살린다. 이후에 알게 된 가게나 새로 바뀐 할 일은 참조하지 않는다. */
+internal fun original(shops: List<String>, asked: String?, answer: String?, cards: List<Card>, maskedAnswer: Boolean = false): OriginalWords {
+    // 짧은 이름도 조사와 상관없이 되돌린다. 번호 옆에 다른 글자가 붙어도 원래는 번호였다.
+    val given = shops.withIndex().filter { it.value.isNotEmpty() }.sortedByDescending { it.value.length }
+    fun hide(text: String): String = buildString {
+        var i = 0
+        while (i < text.length) {
+            val match = given.firstOrNull { text.startsWith(it.value, i) }
+            if (match == null) append(text[i++])
+            else {
+                append("[가게${match.index + 1}]")
+                i += match.value.length
+            }
+        }
+    }
+    val hidden = if (maskedAnswer) answer else answer?.let(::hide)
+    val used = mutableMapOf<String, String>()
+    fun keep(text: String) {
+        for (token in numbered.findAll(text)) shops.getOrNull(token.groupValues[1].toInt() - 1)?.let { used[token.groupValues[1]] = it }
+    }
+    asked?.let(::keep)
+    hidden?.let(::keep)
+    cards.forEach { card -> keep(card.title); card.rows.forEach { keep(it.second) } }
+    return OriginalWords(asked, hidden, cards, used)
+}
+
+/** 먼저 살펴본 글은 질문이 없다. 기기에 잠가 둔 글을 다시 열어도 그때 되돌린 이름만 가린다. */
+fun AgentOutcome.Reviewed.original(text: String): OriginalWords? =
+    restored?.let { original(it, null, text, if (cards.isEmpty()) emptyList() else maskedCards) }
+
+/** 비서가 켜진 상태에서 기기가 먼저 답한 질문도 처음 내보낼 때의 글을 보관한다. */
+fun AgentBook.localQuestions(): (String) -> OriginalWords? {
+    val curtain = Curtain(within(Share(notices = false)))
+    return { question -> curtain.question(question)?.let { original(curtain.given, it, null, emptyList()) } }
+}
 
 /**
  * 밖으로 나가는 모든 글이 지나는 곳. 계좌번호로 보이는 말과 보내기로 하지 않은 결제처의 이름을 거른다.
@@ -151,6 +226,8 @@ internal class Curtain(private val book: AgentBook) {
         return cover(raw, names) { it.shop == null || it.shop in known }
     }
 
+    fun repeat(said: Said): Said? = said.original?.repeat(said, ::number)
+
     /** JSON이면 값만 바꾸고 형식은 그대로 둔다. */
     private fun covered(raw: String, names: Map<Char, List<Name>>): String {
         if (!raw.startsWith("{") || runCatching { parseJson(raw) as JsonObject }.isFailure) return cover(raw, names)
@@ -181,9 +258,16 @@ internal class Curtain(private val book: AgentBook) {
     /** 이름으로 되돌리는 대신 앱이 준 번호라고만 표시한다. 지어낸 번호는 그대로 둔다. [unmarked]로 되돌린다. */
     fun marked(raw: String): String = numbered.replace(raw) { found -> place(found.value)?.let { "〔${found.value.drop(1).dropLast(1)}〕" } ?: found.value }
 
-    private fun number(shop: String): String {
-        if (shop !in shops) shops += shop
-        return "[가게${shops.indexOf(shop) + 1}]"
+    /** 오늘치 글에서 쓰지 않은 번호를 빼고, 카드에서 쓰는 번호를 같은 표에 맞춘다. */
+    fun renumber(text: String, kept: MutableList<String>) = numbered.replace(text) { token ->
+        place(token.value)?.let { number(it, kept) } ?: token.value
+    }
+
+    fun number(shop: String): String = number(shop, shops)
+
+    private fun number(shop: String, list: MutableList<String>): String {
+        if (shop !in list) list += shop
+        return "[가게${list.indexOf(shop) + 1}]"
     }
 
     private fun cover(text: String, names: Map<Char, List<Name>> = this.names, sought: (Name) -> Boolean = { true }): String = buildString {

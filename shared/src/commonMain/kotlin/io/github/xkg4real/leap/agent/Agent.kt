@@ -25,6 +25,8 @@ data class Said(
     val cards: List<Card> = emptyList(),
     /** "저장 전", "저장함", "그만둠"처럼 카드가 지금 어디까지 왔는지. */
     val state: String? = null,
+    /** 번호를 붙인 당시의 글. 화면과 대화 안에서만 쓰며 전송 직전에 없앤다. */
+    val original: OriginalWords? = null,
 )
 
 /** 비서가 볼 수 있는 기록. 물은 순간의 사본이고 비서는 이것을 바꿀 수 없다. */
@@ -108,9 +110,17 @@ data class TodayItem(val title: String, val reason: String, val link: AssistantL
 
 sealed interface AgentOutcome {
     /** 검사를 지난 답. 확인을 기다리는 제안은 [Reply.cards]에 있다. */
-    data class Answered(val reply: Reply, val checked: List<Checked>) : AgentOutcome
+    data class Answered(
+        val reply: Reply, val checked: List<Checked>, val original: OriginalWords? = null,
+    ) : AgentOutcome
     /** 먼저 살펴본 결과. [items]는 세 개까지이고 할 일이 없으면 비어 있다. */
-    data class Reviewed(val items: List<TodayItem>, val cards: List<Card>, val checked: List<Checked>) : AgentOutcome
+    data class Reviewed(
+        val items: List<TodayItem>, val cards: List<Card>, val checked: List<Checked>,
+        /** 매일 살펴본 글에서 번호를 이름으로 바꾼 곳만 남긴다. */
+        val restored: List<String>? = null,
+        /** 카드가 있는 동안만 쓴다. 화면용 카드와 마찬가지로 파일에 쓰지 않는다. */
+        val maskedCards: List<Card> = emptyList(),
+    ) : AgentOutcome
     /** 답을 쓰지 못했다. 화면은 기기의 답으로 바꾸고 [reason]을 한 줄로 보여 준다. */
     data class Failed(
         val reason: String,
@@ -120,6 +130,7 @@ sealed interface AgentOutcome {
         val again: Boolean = true,
         /** 비밀로 보이는 것이 있어 받는 쪽이 돌려보냈다. 이 말과 그때 함께 보낸 앞말은 다음 질문에 다시 보내지 않는다. */
         val secret: Boolean = false,
+        val original: OriginalWords? = null,
     ) : AgentOutcome
 }
 

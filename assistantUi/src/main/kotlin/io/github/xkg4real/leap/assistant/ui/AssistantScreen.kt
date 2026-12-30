@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.github.xkg4real.leap.agent.AgentBook
 import io.github.xkg4real.leap.agent.AgentOutcome
+import io.github.xkg4real.leap.agent.original
 import io.github.xkg4real.leap.agent.Noticed
 import io.github.xkg4real.leap.agent.Secretary
 import io.github.xkg4real.leap.agent.Share
@@ -305,7 +306,6 @@ fun AssistantScreen(
                 }
                 val now = current
                 val local = phone
-                val before = conversation.told(over, now, helper.share)
                 val (device, settled) = withContext(Dispatchers.Default) {
                     val long = question.length > IntentModel.MAX_LENGTH
                     val found = if (long) TOO_LONG else local.respond(question, previous)
@@ -315,6 +315,7 @@ fun AssistantScreen(
                 }
                 if (settled) return@start reply(question, previous, typed = true, device, at = now)
                 if (records == null) return@start reply(question, previous, typed = true, device, failed = UNREAD, over, now)
+                val before = conversation.told(over, now, helper.share, records)
                 mine.doing = "질문을 읽고 있어요"
                 // 다 쓴 날에는 비서가 보내지 않고 까닭만 알려 준다.
                 if (helper.spent == null) conversation.consulted = true
@@ -330,7 +331,7 @@ fun AssistantScreen(
                     val proposed = outcome.reply.cards.isNotEmpty()
                     if (proposed) history.forEach { if (it.cards.isNotEmpty() && it.state == CardState.WAITING) it.state = CardState.REPLACED }
                     conversation.topic = if (proposed) Topic.Proposed else outcome.reply.cancel?.let(Topic::Ending)
-                    conversation.add(Turn(question, outcome.reply, now, previous, typed = true, written = Written(helper.provider, outcome.checked)), over)
+                    conversation.add(Turn(question, outcome.reply, now, previous, typed = true, written = Written(helper.provider, outcome.checked), original = outcome.original), over)
                 } else reply(question, previous, typed = true, device, failed = outcome as? AgentOutcome.Failed ?: AgentOutcome.Failed("답을 만들다가 문제가 생겼어요"), over, now)
             }
         }
@@ -421,8 +422,10 @@ fun AssistantScreen(
             conversation.consulted = true
             conversation.topic = Topic.Proposed.takeIf { found.cards.isNotEmpty() }
             // 살펴본 뒤에 결제가 왔을 수 있다. 글에 든 합계는 살펴볼 때의 것이다.
-            conversation.add(Turn(null, Reply(found.headline, found.items.joinToString("\n\n") { "${it.title}\n${it.reason}" }, cards = found.cards), dailyNoticed?.let { seen.copy(noticed = it) } ?: seen, null,
-                written = Written(dailyBy, found.checked, found.items.mapNotNull { it.link }.distinct())).apply { withheld = dailyNoticed == null && secretary?.share?.shops != true })
+            val reply = Reply(found.headline, found.items.joinToString("\n\n") { "${it.title}\n${it.reason}" }, cards = found.cards)
+            conversation.add(Turn(null, reply, dailyNoticed?.let { seen.copy(noticed = it) } ?: seen, null,
+                written = Written(dailyBy, found.checked, found.items.mapNotNull { it.link }.distinct()),
+                original = found.original("${reply.title}\n${reply.detail}".trim())).apply { withheld = dailyNoticed == null && secretary?.share?.shops != true })
         }
         fun edit(turn: Turn) {
             if (busy) return

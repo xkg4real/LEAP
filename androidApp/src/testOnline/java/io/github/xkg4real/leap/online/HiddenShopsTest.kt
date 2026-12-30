@@ -21,6 +21,7 @@ import io.github.xkg4real.leap.concept.press
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
+import io.github.xkg4real.leap.secretary.KeptReview
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -52,6 +53,35 @@ abstract class HiddenShops(daily: Boolean = false) : ServedTest(agreed = true, d
 }
 
 class HiddenShopsTest : HiddenShops() {
+    @Test fun removingATaskDoesNotRevealTheNameInThePreviousAnswer() {
+        backend.calls(Triple("t", "list_tasks", "{}")).says("[가게1] 결제가 멈췄는지 먼저 확인해 보세요").says("다른 지출도 살펴보세요")
+        rule.runOnIdle { vm.record(listOf(Entry.Task(null, "$CLINIC 결제가 멈췄는지 확인", vm.state.today + 1, false))) { } }
+        until { vm.state.tasks.any { CLINIC in it.title } }
+        rule.tapTab("LEAP AI")
+        ask("뭐부터 하면 마음이 편할까?")
+        rule.await("$CLINIC 결제가 멈췄는지 먼저 확인해 보세요")
+        rule.runOnIdle { vm.record(listOf(Entry.Remove(Shelf.TASK, vm.state.tasks.single { CLINIC in it.title }.id))) { } }
+        until { vm.state.tasks.none { CLINIC in it.title } }
+        ask("그럼 뭐부터 줄이면 좋을까?")
+        rule.await("다른 지출도 살펴보세요")
+        assertEquals("[가게1] 결제가 멈췄는지 먼저 확인해 보세요", backend.bodies.last().getJSONArray("before").getJSONObject(1).getString("text"))
+        for (body in backend.asked) assertFalse(body, "정신과" in body)
+    }
+
+    @Test fun aLaterPaymentCannotChangeAnAlreadySentQuestion() {
+        backend.says("명세서를 확인해 보세요").says("구독부터 살펴보세요")
+        rule.tapTab("LEAP AI")
+        val question = "달빛책방에서 얼마나 쓴 거지?"
+        ask(question)
+        rule.await("명세서를 확인해 보세요")
+        assertEquals(question, backend.bodies.single().getString("say"))
+        DetectionStore.update(app) { it.copy(payments = it.payments + Payment("p3", SHOP, 12_000, LocalDate.now().toEpochDay(), 3, shop = "달빛책방")) }
+        until { vm.detection.data.payments.size == 3 }
+        ask("그럼 뭐부터 줄이면 좋을까?")
+        rule.await("구독부터 살펴보세요")
+        assertEquals(question, backend.bodies.last().getJSONArray("before").getJSONObject(0).getString("text"))
+    }
+
     @Test fun erasingTheDetectionsAlsoStopsTheWordsAboutThem() {
         backend.says("[가게1]에 가장 많이 갔어요").says("구독부터 살펴보세요")
         rule.tapTab("LEAP AI")
@@ -232,6 +262,8 @@ class ErasedLookTest : HiddenShops(daily = true) {
     @Test fun erasingTheDetectionsErasesTheWordsOfToday() {
         rule.await("$CLINIC 확인하기")
         until { kept.exists() }
+        assertFalse(CLINIC in kept.readBytes().decodeToString())
+        assertEquals(listOf(CLINIC), KeptReview(app).read(LocalDate.now().toEpochDay())?.found?.restored)
         rule.runOnIdle { nav.push(Page.DETECTION_SETTINGS, "", null) }
         rule.press("감지 내역 삭제")
         assertTrue(says("비서가 오늘 먼저 살펴본 글도 함께 지워요."))

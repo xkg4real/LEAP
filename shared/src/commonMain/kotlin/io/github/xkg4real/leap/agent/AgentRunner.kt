@@ -65,22 +65,36 @@ class AgentRunner internal constructor(
 
         suspend fun ask(question: String, before: List<Said>): AgentOutcome {
             // 번호는 대화에 나온 차례로 매긴다.
-            before.forEach { if (it.mine) curtain.question(it.text) }
+            before.forEach { if (it.mine && it.original == null) curtain.question(it.text) }
             val asked = curtain.question(question) ?: return AgentOutcome.Failed("계좌번호나 카드번호처럼 보이는 숫자가 있어 보내지 않았어요")
             val said = before.takeLast(MAX_BEFORE).mapNotNull(::past)
             known.said(question)
-            return talk(asked, said)
+            val outcome = talk(asked, said)
+            if (book.share.notices) return outcome
+            return when (outcome) {
+                is AgentOutcome.Answered -> outcome
+                is AgentOutcome.Failed -> outcome.copy(original = original(curtain.given, asked, null, emptyList()))
+                is AgentOutcome.Reviewed -> outcome
+            }
         }
 
-        suspend fun review(): AgentOutcome = talk(REVIEW, emptyList())
+        suspend fun review(): AgentOutcome {
+            val result = talk(REVIEW, emptyList())
+            if (book.share.notices || result !is AgentOutcome.Reviewed) return result
+            val words = result.items.flatMap { listOf(it.title, it.reason) }
+            val restored = curtain.given.filter { shop -> words.any { shop in it } }.toMutableList()
+            val masked = box.maskedCards.map { card -> card.covered { curtain.renumber(it, restored) } }
+            return result.copy(restored = restored, maskedCards = masked)
+        }
 
         /** 앞말도 거름막을 지난다. 앞의 답과 카드는 이미 검사를 지났으므로 거기에 든 값을 다시 쓸 수 있다. */
         private fun past(said: Said): Said? {
-            val text = (if (said.mine) curtain.question(said.text) else curtain.answered(said.text)) ?: return null
+            val original = if (!book.share.notices) curtain.repeat(said) else null
+            val text = original?.text ?: (if (said.mine) curtain.question(said.text) else curtain.answered(said.text)) ?: return null
             if (said.mine) known.said(said.text) else known.shown(said.text)
             said.cards.forEach(::learn)
             offeredBefore = offeredBefore || said.cards.isNotEmpty()
-            return Said(said.mine, text, said.cards.map { card -> Card(card.entry, curtain.answered(card.title), card.rows.map { (label, value) -> label to curtain.answered(value) }) }, said.state)
+            return original ?: Said(said.mine, text, said.cards.map { card -> Card(card.entry, curtain.answered(card.title), card.rows.map { (label, value) -> label to curtain.answered(value) }) }, said.state)
         }
 
         private fun learn(card: Card) = card.rows.forEach { (_, value) -> known.shown(value) }
@@ -103,8 +117,8 @@ class AgentRunner internal constructor(
                     val text = now.text.plain()
                     val flaws = if (daily) listOf(Flaw("답을 쓰지 말고 report_today를 불러 주세요", true)) else flaws(curtain.reveal(text))
                     val fatal = flaws.any { it.fatal }
-                    taxed = flaws.any { it.fatal && it.tax }
-                    if (!fatal) spare = answered(text)
+                    taxed = flaws.onlyTaxFailure()
+                    if (!fatal) spare = answered(first, text)
                     if (spare != null && (flaws.isEmpty() || fixes > 0 && !fatal)) return spare
                     if (fixes == MAX_FIXES) return spare ?: AgentOutcome.Failed(unsure)
                     fixes++
@@ -149,8 +163,8 @@ class AgentRunner internal constructor(
                 return ToolResult(call.id, call.name, "기록을 읽지 못했어요. 다른 도구로 확인하거나 모른다고 답해 주세요", failed = true)
             }
             if (report && !result.failed) {
-                val flaws = box.today.orEmpty().flatMap { flaws(it.shown()) }.distinctBy { it.text }
-                taxed = flaws.any { it.fatal && it.tax }
+                val flaws = box.maskedToday.orEmpty().flatMap { flaws(it.shown()) }.distinctBy { it.text }
+                taxed = flaws.onlyTaxFailure()
                 reported = flaws.none { it.fatal } && (flaws.isEmpty() || fixes > 0)
                 if (!reported) {
                     fixes++
@@ -178,17 +192,32 @@ class AgentRunner internal constructor(
         private fun redo(flaws: List<Flaw>) = "방금 쓴 것은 사용자에게 보이지 않았어요. 아래를 고쳐 처음부터 다시 써 주세요. 고쳤다는 말은 적지 마세요.\n" +
             flaws.take(10).joinToString("\n") { "- ${it.text}" }
 
-        private fun answered(text: String): AgentOutcome {
-            val (title, detail) = known.unlured(curtain.reveal(text), names).titled()
-            // 비서의 답은 결제 알림이 새로 와도 가리지 않는다.
-            return AgentOutcome.Answered(Reply(title, detail, box.link, usesDetection = false, cards = box.cards, cancel = box.cancel), checked())
+        /** 값 자체도 틀렸다면 검증 실패가 먼저다. */
+        private fun List<Flaw>.onlyTaxFailure() = any { it.fatal && it.tax } && none { it.fatal && !it.tax }
+
+        /** 모델이 확인 안내를 빼더라도 세금 이야기에는 앱이 한 줄을 붙인다. */
+        private fun withNotice(text: String) = if (known.involvesTax(text) && text.substringAfterLast('\n').trimEnd('.', ' ') != TAX_OFFICE)
+            "$text\n$TAX_OFFICE" else text
+
+        private fun answered(asked: String, text: String): AgentOutcome {
+            val revealed = curtain.reveal(text)
+            val clean = known.unlured(revealed, names)
+            val shown = withNotice(clean)
+            val (title, detail) = shown.titled()
+            // 이름을 풀기 전 답을 쓴다. 앱이 이끄는 말을 지웠다면 지운 뒤의 글만 남긴다.
+            val words = if (book.share.notices) null else {
+                val masked = if (clean == revealed) text + shown.removePrefix(clean) else null
+                val (heading, body) = masked?.titled() ?: (title to detail)
+                original(curtain.given, asked, "$heading\n$body".trim(), box.maskedCards, maskedAnswer = masked != null)
+            }
+            return AgentOutcome.Answered(Reply(title, detail, box.link, usesDetection = false, cards = box.cards, cancel = box.cancel), checked(), words)
         }
 
         private fun reviewed(): AgentOutcome {
-            val items = box.today.orEmpty().take(MAX_ITEMS)
+            val items = box.maskedToday.orEmpty().take(MAX_ITEMS)
             return AgentOutcome.Reviewed(items.map { item ->
                 // 제목과 까닭을 이어 읽어야 이끄는 말이 보인다.
-                val lines = known.unlured(item.shown(), names).lines()
+                val lines = withNotice(known.unlured(item.shown(), names)).lines()
                 val title = item.title.plain().lines().size
                 item.copy(title = lines.take(title).joinToString("\n"), reason = lines.drop(title).joinToString("\n"))
             }, box.cards, checked())

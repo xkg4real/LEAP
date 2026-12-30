@@ -6,9 +6,12 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.xkg4real.leap.assistant.ui.CancelFlow
+import io.github.xkg4real.leap.agent.AgentBook
+import io.github.xkg4real.leap.agent.localQuestions
 import io.github.xkg4real.leap.agent.AgentOutcome
 import io.github.xkg4real.leap.agent.Checked
 import io.github.xkg4real.leap.agent.Noticed
+import io.github.xkg4real.leap.agent.OriginalWords
 import io.github.xkg4real.leap.agent.Said
 import io.github.xkg4real.leap.agent.Secretary
 import io.github.xkg4real.leap.agent.Share
@@ -62,6 +65,7 @@ internal class Turn(
     val failed: AgentOutcome.Failed? = null,
     /** 기기가 답했지만 비서에게 맡겨 볼 만한 말이다. */
     val mayEntrust: Boolean = false,
+    var original: OriginalWords? = failed?.original,
 ) {
     /** 몇 번째 비서와 나눈 말인지. 비서를 들고 있으면 연결을 끊은 뒤에도 키가 대화와 함께 남는다. */
     var term = 0
@@ -74,6 +78,7 @@ internal class Turn(
     var undo by mutableStateOf<(((Boolean) -> Unit) -> Unit)?>(null)
     /** 카드의 단추 대신 입력 화면에서 저장했으면 그때 저장한 내용. */
     var entered by mutableStateOf<Card?>(null)
+    var sentEntry: Card? = null
     /** 해지할지 묻는 카드의 상태. 다른 화면이나 다른 앱에 다녀와도 남는다. */
     val cancel = reply.cancel?.let(::CancelFlow)
     val cards get() = entered?.let(::listOf) ?: reply.cards
@@ -150,16 +155,38 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
         stop()
     }
 
-    /**
-     * 지금 비서와 [before] 앞까지 나눈 말. 기기의 답에는 결제한 곳과 금액이 있을 수 있어 본문을 넣지 않는다.
-     * [now]의 내역으로는 그때 가린 이름을 가리지 못하거나 한 건의 금액이 드러나는 말도 뺀다.
-     */
-    internal fun told(before: Turn?, now: Seen, share: Share): List<Said> = history.takeWhile { it !== before }
-        .filter { secretary != null && it.term == term && !it.withheld && now.noticed.mayRepeat(it.seen.noticed, share) }.flatMap { turn ->
-        val asked = turn.question?.let { Said(mine = true, it) }
-        val answer = if (turn.written != null) Said(mine = false, "${turn.reply.title}\n${turn.reply.detail}".trim(), turn.cards, turn.state.told.takeIf { turn.cards.isNotEmpty() })
-            else asked?.let { Said(mine = false, "앱이 답함") }
-        listOfNotNull(asked, answer)
+    /** 기기의 답은 본문을 빼고, 합계를 보내는 체험판은 앞뒤를 빼서 한 건이 드러날 수 있는 차례도 뺀다. */
+    internal fun told(before: Turn?, now: Seen, share: Share, book: AgentBook? = null): List<Said> {
+        val local by lazy { book?.localQuestions() }
+        return history.takeWhile { it !== before }
+            .filter { secretary != null && it.term == term && !it.withheld }.flatMap { turn ->
+                val reply = "${turn.reply.title}\n${turn.reply.detail}".trim()
+                val old = turn.seen.noticed
+                val original = turn.original
+                val mentioned = when {
+                    share.notices -> old
+                    original != null -> original.noticed(old)
+                    // 번호표가 없던 버전의 살펴보기는 되돌린 이름과 AI가 추측한 이름을 구별할 수 없다.
+                    turn.question == null && old.veiled.isNotEmpty() -> return@flatMap emptyList()
+                    turn.written == null -> old.about(turn.question.orEmpty())
+                    old.about("${turn.question}\n$reply").veiled.isNotEmpty() -> old
+                    else -> Noticed(old.payments)
+                }
+                if (!now.noticed.mayRepeat(mentioned, share)) return@flatMap emptyList()
+                if (!share.notices && book != null) {
+                    val edited = turn.entered
+                    if (original == null && turn.question != null && turn.written == null) {
+                        turn.original = local?.invoke(turn.question)
+                    } else if (original != null && edited != null && edited !== turn.sentEntry) {
+                        turn.original = original.edited(edited, book)
+                        turn.sentEntry = edited
+                    }
+                }
+                val asked = turn.question?.let { Said(mine = true, it, original = turn.original) }
+                val answer = if (turn.written != null) Said(mine = false, reply, turn.cards, turn.state.told.takeIf { turn.cards.isNotEmpty() }, turn.original)
+                    else asked?.let { Said(mine = false, "앱이 답함") }
+                listOfNotNull(asked, answer)
+            }
     }
 
     internal fun start(question: String, over: Turn?, answer: suspend (Errand) -> Unit) {

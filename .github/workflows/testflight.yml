@@ -1,0 +1,157 @@
+name: TestFlight
+
+# 아이폰에 설치해 볼 앱을 TestFlight에 올립니다. 직접 누를 때만 돕니다. 준비와 누르는 순서는 docs/iphone-install.md에 있습니다.
+# archive는 비밀값 없이 묶고 확인만, sign은 서명까지만, upload는 올리기까지 합니다.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 어디까지 할지 (archive 빌드와 점검, sign 서명까지, upload 올리기)
+        type: choice
+        options: [archive, sign, upload]
+        default: archive
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    name: TestFlight (${{ inputs.mode }})
+    runs-on: xcode-27
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      MODE: ${{ inputs.mode }}
+      # 실기기용 빌드가 성공한 적 있는 판으로 고정합니다.
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      # 빌드에 돈과 시간을 쓰기 전에 멈춥니다. 값은 적지 않고 이름만 적습니다.
+      - name: 조건과 비밀값 확인
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          stop() { echo "::error::$1"; exit 1; }
+          [ -d "$DEVELOPER_DIR" ] || stop "이 맥에 Xcode 27.1이 없습니다. 작업 파일의 DEVELOPER_DIR을 고치세요."
+          if [ "$MODE" = archive ]; then echo "비밀값 없이 빌드와 점검만 합니다."; exit 0; fi
+          [ "$GITHUB_REF" = refs/heads/main ] || stop "서명과 올리기는 main에서만 합니다. Run workflow에서 main을 고르세요."
+          [ "$PRIVATE" = true ] || stop "저장소가 공개 상태입니다. 작업 기록을 남이 볼 수 있어 서명하지 않습니다."
+          missing=""
+          for name in ASC_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          [ -z "$missing" ] || stop "비밀값이 없습니다:$missing. Settings → Secrets and variables → Actions에 넣으세요."
+          case "$ASC_KEY_P8" in
+            *"BEGIN PRIVATE KEY"*"END PRIVATE KEY"*) ;;
+            *) stop "ASC_KEY_P8이 온전하지 않습니다. 내려받은 .p8 파일의 글을 첫 줄부터 끝 줄까지 그대로 넣으세요." ;;
+          esac
+          echo "비밀값 네 개가 있습니다."
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: actions/cache@v5
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      # Gradle과 받아 온 라이브러리는 여기서만 돕니다. 키는 주지 않고, 열쇠가 아닌 팀 번호만 넘깁니다.
+      - name: 서명 없이 아카이브
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          status=0
+          xcodebuild archive -project iosApp/LEAP.xcodeproj -scheme LEAP -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/LEAP.xcarchive" -derivedDataPath "$RUNNER_TEMP/dd" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/archive.log" 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            grep -E 'error: |FAILED|^e: ' "$RUNNER_TEMP/archive.log" | sort -u | head -n 40 || true
+            tail -n 40 "$RUNNER_TEMP/archive.log"
+            echo "::error::아카이브에 실패했습니다."
+            exit "$status"
+          fi
+
+      - name: 올려도 되는 모양인지 확인
+        run: python3 iosApp/check_archive.py "$RUNNER_TEMP/LEAP.xcarchive"
+
+      - name: 서명하고 올리기
+        if: ${{ inputs.mode != 'archive' }}
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          # 앞 단계에서 켜진 Gradle이 키를 읽을 틈을 주지 않습니다.
+          ./gradlew --stop > /dev/null 2>&1 || true
+          key="$RUNNER_TEMP/AuthKey.p8" options="$RUNNER_TEMP/ExportOptions.plist"
+          log="$RUNNER_TEMP/export.log" out="$RUNNER_TEMP/export"
+          trap 'rm -rf "$key" "$options" "$log" "$out"' EXIT
+          printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$key"
+          unset ASC_KEY_P8
+          python3 - "$options" <<'PY'
+          import os, plistlib, sys
+          with open(sys.argv[1], "wb") as file:
+              plistlib.dump({
+                  "method": "app-store-connect",
+                  "destination": "upload" if os.environ["MODE"] == "upload" else "export",
+                  "signingStyle": "automatic",
+                  "teamID": os.environ["APPLE_TEAM_ID"],
+                  "manageAppVersionAndBuildNumber": False,
+                  "testFlightInternalTestingOnly": True,
+                  "uploadSymbols": True,
+              }, file)
+          PY
+          status=0
+          # Homebrew의 rsync보다 macOS의 것이 먼저 잡히게 합니다.
+          PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/LEAP.xcarchive" \
+            -exportOptionsPlist "$options" -exportPath "$out" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" > "$log" 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            # 전체 기록에는 인증서 이름(실명)이 들어갈 수 있어, 오류 줄만 이름과 메일을 가리고 적습니다.
+            grep -iE 'error|denied|not found|no suitable' "$log" \
+              | sed -E 's/(Distribution|Development): [^(]*\(/\1: (이름 가림) (/g; s/([Tt]eam,? )["“][^"”]*["”]/\1(이름 가림)/g; s/[^ "]+@[^ "]+/(메일 가림)/g' \
+              | sort -u | head -n 30 || true
+            if grep -qiE 'cloud signing permission|no profiles for' "$log"; then
+              echo "::error::애플이 서명을 허락하지 않았습니다. 키가 Team Keys의 Admin인지, 동의하지 않은 약관이 있는지 보세요."
+            elif grep -qi 'no suitable application records' "$log"; then
+              echo "::error::App Store Connect에 이 식별자의 앱이 없습니다. 앱을 먼저 만드세요."
+            else
+              echo "::error::서명하거나 올리지 못했습니다. 위의 오류 줄을 보세요."
+            fi
+            exit "$status"
+          fi
+          if [ "$MODE" = upload ]; then
+            echo "올렸습니다. 애플이 처리를 마치면 메일이 옵니다."
+          else
+            test -n "$(find "$out" -name '*.ipa')"
+            echo "서명까지 됩니다. 올리지 않았고, 파일은 지웁니다."
+          fi

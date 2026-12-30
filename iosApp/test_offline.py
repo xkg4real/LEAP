@@ -1,3 +1,4 @@
+import plistlib
 import re
 import unittest
 from collections import Counter
@@ -41,7 +42,10 @@ class OfflineTest(unittest.TestCase):
         self.assertEqual(OWNERS, {owner for source in SOURCES.values() for owner in LINES.findall(source)})
         self.assertEqual(FILES, Counter(name for name, source in SOURCES.items() for _ in READS.findall(source)))
         # Xcode는 이 폴더에 넣은 Objective-C나 C도 앱에 넣는다.
-        self.assertEqual({".swift", ".md"}, {path.suffix for path in APP if "Assets.xcassets" not in path.parts})
+        self.assertEqual({".swift", ".md", ".xcprivacy"}, {path.suffix for path in APP if "Assets.xcassets" not in path.parts})
+        # Apple에 내는 선언도 같은 약속을 한다.
+        declared = plistlib.loads((ROOT / "iosApp/LEAP/PrivacyInfo.xcprivacy").read_bytes())
+        self.assertEqual((False, [], []), tuple(declared[f"NSPrivacy{name}"] for name in ("Tracking", "TrackingDomains", "CollectedDataTypes")))
 
     def test_nothing_from_outside_comes_with_the_app(self):
         project = (ROOT / "iosApp/LEAP.xcodeproj/project.pbxproj").read_text(encoding="utf-8")

@@ -110,7 +110,7 @@ internal class PilotBar(
             is CancelMove.Stop -> move.reason
             else -> null
         }
-        val shape = RoundedCornerShape(24.dp)
+        val shape = RoundedCornerShape(28.dp)
         // 아래에 다른 앱이 비치면 글이 읽히지 않아 유리 대신 카드의 바탕을 채운다.
         Column(Modifier.fillMaxWidth().padding(10.dp).shadow(7.dp, shape).background(paper, shape).border(1.dp, line, shape)
             .heightIn(max = (LocalConfiguration.current.screenHeightDp * .8f).dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {

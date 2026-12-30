@@ -79,7 +79,9 @@ class VendorClientTest {
             val key = KEYS.getValue(model.id)
             val answer = client(vendor).ask(model, key, "넷플 \"저번\"에\n얼마")
             assertEquals(RouteResult.Found("SUBSCRIPTIONS", "netflix", "last_month"), answer.value)
-            assertEquals(1_200 * 0.10e-6 + 20 * 0.50e-6, answer.cost, 1e-9)
+            // 단가는 파일에 적힌 것이다. Anthropic은 미국에서만 처리하게 해서 1.1배다.
+            val (input, output) = listOf("price_in", "price_out").map(templates.getJSONObject(index)::getDouble)
+            assertEquals((1_200 * input + 20 * output) / 1e6, answer.cost, 1e-9)
             val request = vendor.sent.single()
             assertEquals(templates.getJSONObject(index).getString("url"), request.url.toString())
             assertEquals("넷플 \"저번\"에\n얼마", request.question)

@@ -59,8 +59,8 @@ internal val bubbleWidth: Dp @Composable get() =
 internal val words = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)
 private val speech @Composable get() = MaterialTheme.typography.bodyLarge.copy(lineBreak = words)
 
-private val sentShape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)
-private val answerShape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
+private val sentShape = RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp)
+private val answerShape = RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp)
 
 /** 보낸 말. 길게 누르거나 화면 읽기 동작으로 고친다. */
 @Composable
@@ -185,7 +185,7 @@ internal fun Caption(text: String, modifier: Modifier = Modifier, failed: Boolea
 internal fun Pill(text: String, modifier: Modifier = Modifier, open: Boolean = false, plain: Boolean = open,
     label: String? = null, lead: String? = null, enabled: Boolean = true, places: Places? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(24.dp)
     var spot by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val source = remember { MutableInteractionSource() }
     Row(modifier.onPlaced { spot = it }.alpha(if (enabled) 1f else .5f).pressScale(source).clip(shape)

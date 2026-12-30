@@ -100,7 +100,7 @@ internal fun ExpenseEntry(c: Concept) {
             // 제외한 일정은 이것을 켜야 저장된다. 이유를 단추보다 먼저 보게 한다.
             if (excluded != null) {
                 Gap(16)
-                Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 6.dp)) {
+                Column(Modifier.fillMaxWidth().stepSurface(cardShape).padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 6.dp)) {
                     SwitchLine("일정 다시 포함", "${excluded.year}년 ${excluded.monthValue}월부터 제외돼요. 켜고 저장하면 합계와 알림에 다시 반영돼요.", resume) {
                         draft.resumeFrom.value = if (it) excluded else null
                     }
@@ -251,7 +251,7 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
         trial == null -> "결제일에 알려드릴까요?"
         else -> "더 챙길 게 있나요?"
     }, "", null, action = "다음".takeIf { d.trial.value || d.remind.value }, skip = {}.takeUnless { d.trial.value || d.remind.value }, listed = false) {
-        Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().stepSurface(cardShape).padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 6.dp)) {
             trial?.invoke()
             if (trial != null && alarm != null) Rule()
             alarm?.invoke()
@@ -274,7 +274,7 @@ private fun Outlook(input: ExpenseInput) {
 /** 금액 아래의 통화. 누르면 그 자리에서 펼쳐진다. */
 @Composable
 private fun Currencies(d: ExpenseDraft, asking: Asking) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(20.dp)
     if (!d.choosingCurrency.value) {
         Row(Modifier.heightIn(min = 48.dp).clickable(asking.enabled, "통화 바꾸기", Role.Button) { d.choosingCurrency.value = true }.padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {

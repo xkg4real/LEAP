@@ -513,7 +513,7 @@ private fun SiteField(flow: CancelFlow, offer: CancelOffer, caution: String?, en
                 label = { Text("결제한 사이트 주소 (선택)") }, placeholder = { Text("example.com") }, isError = flow.misread,
                 supportingText = { Text(if (flow.misread) "사이트 주소로 읽을 수 없어요. example.com처럼 적어 주세요." else "적으면 그 사이트를 바로 열어 드려요.") },
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { enter() }), shape = RoundedCornerShape(14.dp),
+                keyboardActions = KeyboardActions(onDone = { enter() }), shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant))
             if (flow.typed.isNotBlank()) PressButton(enter, Modifier.heightIn(min = 48.dp), enabled, Look.SOFT) { Text("이 사이트로 할게요") }
         }

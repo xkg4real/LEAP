@@ -2,12 +2,11 @@ package io.github.xkg4real.leap.concept
 
 import android.content.Context
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -108,9 +107,9 @@ internal fun GuideCard(step: GuideStep, progress: GuideProgress, room: Dp, modif
     val count = "탭 ${total}개 가운데 ${progress.count(step.tab)}개를 봤어요"
     // 가로 화면에서는 제목과 단추만 한 줄로 남긴다. 누를 곳은 테두리로 보이고, 화면 읽기에는 설명을 그대로 들려준다.
     val short = room < 480.dp
-    val shape = RoundedCornerShape(24.dp)
+    val shape = cardShape
     val surface = if (LocalGlass.current) Modifier.background(paper, shape).glassSurface(shape, dock = true)
-        else Modifier.shadow(7.dp, shape).background(paper).border(1.dp, line, shape)
+        else Modifier.shadow(7.dp, shape).background(paper)
     Column(modifier.fillMaxWidth().padding(horizontal = if (compact) 6.dp else 14.dp).padding(top = 8.dp)
         // 설명하는 화면이 항상 보이게 자리를 남긴다.
         .heightIn(max = maxOf(room - 270.dp, 150.dp)).then(surface).testTag("first-guide")
@@ -126,7 +125,7 @@ internal fun GuideCard(step: GuideStep, progress: GuideProgress, room: Dp, modif
         }
         val buttons = @Composable {
             if (!last) TextAction("건너뛰기", onClick = skip)
-            PressButton(advance, Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
+            PressButton(advance, Modifier.heightIn(min = 48.dp), shape = CircleShape) {
                 Text(if (last) "시작하기" else "다음", style = MaterialTheme.typography.titleSmall)
             }
         }

@@ -134,7 +134,7 @@ private fun ExtraLine(extra: Extra, checked: Boolean, onChange: (Boolean) -> Uni
         Switch(checked, onCheckedChange = null)
     }
     Gap(12)
-    Column(Modifier.fillMaxWidth().background(wash, RoundedCornerShape(16.dp)).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().background(wash, RoundedCornerShape(20.dp)).padding(14.dp)) {
         Point("external", blue, WHEN_ON, extra.sends, MaterialTheme.typography.titleSmall)
         Gap(12)
         Point("bell", amber, KNOW, extra.caution, MaterialTheme.typography.labelMedium)

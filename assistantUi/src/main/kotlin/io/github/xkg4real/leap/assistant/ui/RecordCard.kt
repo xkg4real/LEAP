@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.*
 
-internal val cardShape = RoundedCornerShape(20.dp)
+internal val cardShape = RoundedCornerShape(24.dp)
 
 /** 상태 띠의 색이 바뀌는 동안 취소선도 함께 그어진다. */
 private const val STRIKE = 260

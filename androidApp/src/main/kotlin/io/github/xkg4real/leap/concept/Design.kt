@@ -43,8 +43,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.github.xkg4real.leap.R
@@ -57,30 +57,33 @@ import io.github.xkg4real.leap.assistant.ui.still
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.text
 import io.github.xkg4real.leap.date.shortDate
+import io.github.xkg4real.leap.assistant.ui.jelly
+import io.github.xkg4real.leap.assistant.ui.jellyColors
 import io.github.xkg4real.leap.followup.Stage
 import java.text.NumberFormat
 import java.util.Locale
 import kotlinx.coroutines.flow.first
 
+// 밝은 화면의 색은 흰 카드와 옅은 바탕에서 글자의 명암비 4.5:1을 지키는 가장 산뜻한 값이다.
 private val light = lightColorScheme(
-    primary = Color(0xFF1761D3), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE7F0FF), onPrimaryContainer = Color(0xFF124C9E),
-    secondary = Color(0xFF00765F), secondaryContainer = Color(0xFFDAF6EE),
+    primary = Color(0xFF1E63EA), onPrimary = Color.White,
+    primaryContainer = Color(0xFFEAF2FF), onPrimaryContainer = Color(0xFF1449B4),
+    secondary = Color(0xFF007A60), secondaryContainer = Color(0xFFD5F7EB),
     surface = Color.White, onSurface = Color(0xFF191F28),
-    onSurfaceVariant = Color(0xFF5F6978), surfaceVariant = Color(0xFFEFF2F6),
-    outline = Color(0xFF818C99), outlineVariant = Color(0xFFE7EAF0),
-    surfaceContainerLow = Color.White, surfaceContainerHigh = Color.White,
-    surfaceContainerHighest = Color(0xFFEFF2F6), // 꺼진 스위치의 바탕. 정하지 않으면 기본 보라색이 섞인다.
-    background = Color.White, onBackground = Color(0xFF191F28),
-    error = Color(0xFFC13346), tertiary = Color(0xFFA45C00),
+    onSurfaceVariant = Color(0xFF5F6978), surfaceVariant = Color(0xFFEDF1F6),
+    outline = Color(0xFF818C99), outlineVariant = Color(0xFFE8ECF2),
+    surfaceContainerLow = Color(0xFFF5F7FB), surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFE6EBF2), // 꺼진 스위치의 바탕. 정하지 않으면 기본 보라색이 섞인다.
+    background = Color(0xFFF5F7FB), onBackground = Color(0xFF191F28),
+    error = Color(0xFFCF2F45), tertiary = Color(0xFFAB5B00),
 )
 private val glass = light.copy(
-    primary = Color(0xFF1055BF), primaryContainer = Color(0xFFD6E9FF),
-    secondary = Color(0xFF006B59), error = Color(0xFFAE2F44),
-    onSurface = Color(0xFF12243B), onSurfaceVariant = Color(0xFF465872),
+    primary = Color(0xFF1C5FE2), primaryContainer = Color(0xFFE2EEFF),
+    secondary = Color(0xFF00755C), error = Color(0xFFC62B41),
+    onSurface = Color(0xFF17212F), onSurfaceVariant = Color(0xFF515D6F),
     background = glassBase, surfaceContainerLow = glassBase,
-    surfaceVariant = Color(0xFFE4EDF6), outlineVariant = Color(0xFFD4E1EE),
-    surfaceContainerHighest = Color(0xFFE4EDF6),
+    surfaceVariant = Color(0xFFEAF0F7), outlineVariant = Color(0xFFDFE7F0),
+    surfaceContainerHighest = Color(0xFFE2EAF3),
 )
 private val gray = lightColorScheme(
     primary = Color(0xFF103A85), onPrimary = Color(0xFFF2F6FF),
@@ -176,9 +179,9 @@ internal fun ConceptTheme(mode: DisplayMode, content: @Composable () -> Unit) {
 @Composable
 private fun chart(onLight: Long, onGray: Long, onDark: Long) =
     Color(if (paper == gray.surface) onGray else if (paper == dark.surface) onDark else onLight)
-internal val chartBlue: Color @Composable get() = chart(0xFF267EE0, 0xFF0F55C0, 0xFF4B95F0)
-internal val chartMint: Color @Composable get() = chart(0xFF00917A, 0xFF00664F, 0xFF00A888)
-internal val chartOrange: Color @Composable get() = chart(0xFFE65C1E, 0xFFA03C06, 0xFFF16B2D)
+internal val chartBlue: Color @Composable get() = chart(0xFF2F7DF6, 0xFF0F55C0, 0xFF4B95F0)
+internal val chartMint: Color @Composable get() = chart(0xFF00997F, 0xFF00664F, 0xFF00A888)
+internal val chartOrange: Color @Composable get() = chart(0xFFEC5B18, 0xFFA03C06, 0xFFF16B2D)
 /** 비교하려고 옆에 두는 지난달과 고르지 않은 달. 카드 위에서 겨우 3:1을 넘겨 지금 달보다 앞에 나서지 않게 한다. */
 internal val lastMonth: Color @Composable get() = chart(0xFF838B96, 0xFF656D79, 0xFF6A707B)
 
@@ -302,14 +305,12 @@ internal fun Panel(
 }
 
 @Composable
-private fun Modifier.cardSurface(): Modifier {
-    val shape = RoundedCornerShape(24.dp)
-    return when {
-        LocalGlass.current -> glassSurface(shape)
-        paper == backdrop -> clip(shape).background(paper).border(1.dp, line, shape)
-        else -> clip(shape).background(paper)
-    }
-}
+private fun Modifier.cardSurface(): Modifier =
+    if (LocalGlass.current) glassSurface(cardShape) else clip(cardShape).background(paper)
+
+/** 카드의 둥근 모서리. 긴 목록을 한 장으로 잇는 [PanelRow]도 같은 값을 쓴다. */
+private val CARD_CORNER = 28.dp
+internal val cardShape = RoundedCornerShape(CARD_CORNER)
 
 /**
  * 긴 목록을 카드 한 장으로 보이게 하는 한 줄. 500줄까지 있어 한꺼번에 그리지 않으므로, 줄마다 위아래로 더 큰 카드를 깔고 그 줄만큼만 남긴다.
@@ -318,11 +319,11 @@ private fun Modifier.cardSurface(): Modifier {
 @Composable
 internal fun PanelRow(first: Boolean, last: Boolean, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxWidth().drawWithContent {
-        val edge = 24.dp.toPx()
+        val edge = CARD_CORNER.toPx()
         clipRect(-edge, if (first) -edge else 0f, size.width + edge, size.height + if (last) edge else 0f) { this@drawWithContent.drawContent() }
     }) {
         Box(Modifier.matchParentSize().layout { measurable, constraints ->
-            val hidden = 48.dp.roundToPx()
+            val hidden = (CARD_CORNER * 2).roundToPx()
             val above = if (first) 0 else hidden
             val height = constraints.maxHeight + above + if (last) 0 else hidden
             val card = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
@@ -427,10 +428,9 @@ internal fun LineItem(
 /** 이 줄을 누르면 하게 될 일. 줄 전체가 눌리므로 단추로 따로 읽히지 않게 글자로만 둔다. */
 @Composable
 private fun ActionPill(text: String, tone: Color) {
-    val shape = RoundedCornerShape(12.dp)
-    val tile = if (LocalGlass.current && tone == blue) Modifier.glassSelection(shape)
-        else Modifier.background(if (tone == blue) sky else tone.copy(alpha = .12f), shape)
-    Text(text, tile.padding(horizontal = 13.dp, vertical = 8.dp), color = tone, style = type.titleSmall)
+    val tile = if (LocalGlass.current && tone == blue) Modifier.glassSelection(CircleShape)
+        else Modifier.background(if (tone == blue) sky else tone.copy(alpha = .12f), CircleShape)
+    Text(text, tile.padding(horizontal = 15.dp, vertical = 8.dp), color = tone, style = type.titleSmall)
 }
 
 @Composable
@@ -439,11 +439,12 @@ private fun NextMark() {
     Symbol("next", 17, muted)
 }
 
+/** 화면에서 가장 큰 단추. 알약 모양이고 위에서 빛을 받은 젤리처럼 보인다. */
 @Composable
 internal fun Primary(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    Button(onClick = onClick, enabled = enabled, interactionSource = source, shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.guided(text, 18.dp).fillMaxWidth().heightIn(min = 56.dp).pressScale(source, Pressed.BUTTON)) {
+    Button(onClick = onClick, enabled = enabled, interactionSource = source, shape = CircleShape, colors = jellyColors(),
+        modifier = Modifier.guided(text, BUTTON / 2).fillMaxWidth().heightIn(min = BUTTON).pressScale(source, Pressed.BUTTON).jelly(CircleShape, blue, enabled, lift = true)) {
         Text(text, style = type.titleMedium)
     }
 }
@@ -451,27 +452,45 @@ internal fun Primary(text: String, enabled: Boolean = true, onClick: () -> Unit)
 @Composable
 internal fun Secondary(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
+    // 유리 화면에서는 카드보다 조금 더 맑은 유리다. 다른 화면에서는 바탕에서도 카드에서도 보이는 회색이다.
+    val glass = LocalGlass.current
     FilledTonalButton(onClick = onClick, enabled = enabled, interactionSource = source,
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = wash, contentColor = ink),
-        shape = RoundedCornerShape(18.dp), modifier = Modifier.guided(text, 18.dp).fillMaxWidth().heightIn(min = 56.dp)
-            .pressScale(source, Pressed.BUTTON)) { Text(text, style = type.titleMedium, color = if (enabled) ink else muted) }
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = ink,
+            disabledContainerColor = if (glass) Color.Transparent else Color.Unspecified),
+        shape = CircleShape, modifier = Modifier.guided(text, BUTTON / 2).fillMaxWidth().heightIn(min = BUTTON)
+            .pressScale(source, Pressed.BUTTON).then(if (glass) Modifier.glassButton(CircleShape) else Modifier)) { Text(text, style = type.titleMedium, color = if (enabled) ink else muted) }
 }
 
+private val BUTTON = 56.dp
+
+/** 작은 단추. [flush]이면 카드의 글자와 왼쪽 끝이 나란한 옅은 색 알약이고, 아니면 대화 상자와 안내에 놓는 글자뿐인 단추다. 누를 수 있는 높이는 늘 48dp다. */
 @Composable
 internal fun TextAction(
     text: String, danger: Boolean = false, accessibilityLabel: String? = null, flush: Boolean = false, onClick: () -> Unit,
 ) {
-    // 글자가 카드의 다른 글자와 나란하도록 단추의 옆 여백만 바깥으로 넘긴다. 누를 수 있는 넓이는 그대로다.
-    val edge = if (flush) Modifier.layout { measurable, constraints ->
-        val button = measurable.measure(constraints.offset(horizontal = ACTION_SIDE.roundToPx() * 2))
-        layout(button.width - ACTION_SIDE.roundToPx() * 2, button.height) { button.place(-ACTION_SIDE.roundToPx(), 0) }
-    } else Modifier
     val source = remember { MutableInteractionSource() }
-    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = ACTION_SIDE), modifier = edge.guided(text, 18.dp, across = 0.dp, along = (-4).dp).widthIn(min = 48.dp).heightIn(min = 48.dp).semantics {
-        if (accessibilityLabel != null) contentDescription = accessibilityLabel
-    }.pressScale(source, Pressed.TEXT), interactionSource = source) {
-        Text(text, color = if (danger) MaterialTheme.colorScheme.error else blue, style = type.titleSmall)
+    val tone = if (danger) MaterialTheme.colorScheme.error else blue
+    val named = Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp).semantics { if (accessibilityLabel != null) contentDescription = accessibilityLabel }
+    if (!flush) {
+        TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp), interactionSource = source,
+            modifier = Modifier.guided(text, 24.dp, across = 0.dp, along = (-4).dp).then(named).pressScale(source, Pressed.TEXT)) {
+            Text(text, color = tone, style = type.titleSmall)
+        }
+        return
     }
+    SoftAction(onClick, Modifier.guided(text, 20.dp, across = 3.dp, along = (-3).dp).then(named), if (LocalGlass.current && !danger) Modifier.glassSelection(CircleShape)
+        else Modifier.background(if (danger) tone.copy(alpha = .07f) else sky, CircleShape), source) {
+        Text(text, color = tone, style = type.titleSmall, textAlign = TextAlign.Center)
+    }
+}
+
+/** 낮은 알약 모양 단추. 보이는 [tile]보다 넓게 눌린다. */
+@Composable
+internal fun SoftAction(
+    onClick: () -> Unit, modifier: Modifier, tile: Modifier, source: MutableInteractionSource = remember { MutableInteractionSource() }, content: @Composable RowScope.() -> Unit,
+) = Box(modifier.heightIn(min = 48.dp).clickable(source, null, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    Row(Modifier.pressScale(source, Pressed.TEXT).then(tile).clip(CircleShape).indication(source, ripple()).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
 @Composable
@@ -487,7 +506,6 @@ internal fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onCha
     }
 }
 
-private val ACTION_SIDE = 12.dp
 
 /** 원화 합계 바로 아래에 둔다. 환율을 조회하지 않으므로 더하지 않았다는 사실을 함께 알린다. */
 @Composable

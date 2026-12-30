@@ -50,7 +50,7 @@ class LegibilityUiTest {
 
     @Test fun everyChartColourStandsOutFromItsCard() {
         // 화이트 글래스의 카드는 뒤가 비쳐서 가장 어두운 자리가 이 색이다. 화면을 그려 읽은 값이다.
-        val glassCard = Color(0xFFEBF2F9)
+        val glassCard = Color(0xFFF7F9FC)
         val weak = mutableListOf<String>()
         rule.runOnUiThread {
             rule.activity.setContent {

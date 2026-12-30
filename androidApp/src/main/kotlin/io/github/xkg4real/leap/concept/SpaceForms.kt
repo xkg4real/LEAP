@@ -3,7 +3,6 @@ package io.github.xkg4real.leap.concept
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Modifier
@@ -23,7 +22,7 @@ private fun linkQuestion(key: String, ask: String, name: String, items: List<Cho
     val linked = items.filter { it.value in chosen.value }
     return Question(key, ask, name, linked.firstOrNull()?.let { it.label + if (linked.size > 1) " 외 ${linked.size - 1}개" else "" },
         skip = { chosen.value = emptySet() }, action = "다음", holds = listOf(chosen)) { asking ->
-        Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = 20.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().stepSurface(cardShape).padding(horizontal = 20.dp, vertical = 6.dp)) {
             for (item in items) PickLine(item.label, item.note.orEmpty(), item.icon.orEmpty(), item.value in chosen.value, asking.enabled) {
                 chosen.value = if (it) chosen.value + item.value else chosen.value - item.value
             }

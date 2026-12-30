@@ -380,11 +380,13 @@ class AgentClientTest {
 
     /** 두 회사가 입력을 세는 방법은 달라도 새로 읽은 1,000, 캐시에 쓴 2,000, 캐시에서 읽은 4,000, 답 300은 같은 값이다. */
     @Test fun thePriceCountsTheCacheTheWayEachCompanyDoes() = each { company ->
+        // Anthropic은 미국에서만 처리하게 해서 모든 단가가 1.1배다.
+        val region = if (company == Company.ANTHROPIC) 1.1 else 1.0
         val connection = connected(company, Scripted(company.says("답"), company.says("답").replace("\"usage\"", "\"unused\"")))
         val before = connection.cost
         val chat = connection.chat()
         chat.say("질문", 60_000)
-        assertEquals((1_000 * 0.10 + 2_000 * 0.125 + 4_000 * 0.01 + 300 * 0.50) / 1e6, connection.cost - before, 1e-12)
+        assertEquals((1_000 * 0.10 + 2_000 * 0.125 + 4_000 * 0.01 + 300 * 0.50) * region / 1e6, connection.cost - before, 1e-12)
         assertEquals(0, connection.unpriced)
         chat.say("질문", 60_000)
         assertEquals("사용량을 알려 주지 않으면 0원으로 두지 않고 모른다고 센다", 1, connection.unpriced)
@@ -392,14 +394,14 @@ class AgentClientTest {
         val careful = connected(company, Scripted(company.says("답"))) { it.copy(careful = true) }
         val start = careful.cost
         careful.chat().say("질문", 60_000)
-        assertEquals((1_000 * 2.0 + 2_000 * 2.5 + 4_000 * 0.10 + 300 * 10.0) / 1e6, careful.cost - start, 1e-12)
+        assertEquals((1_000 * 2.0 + 2_000 * 2.5 + 4_000 * 0.10 + 300 * 10.0) * region / 1e6, careful.cost - start, 1e-12)
         assertTrue(careful.line!!.provider.endsWith(company.model.agents[1].name))
 
         // 아주 긴 요청은 통째로 비싼 값을 받는다.
         val (over, input, output) = if (company == Company.ANTHROPIC) Triple(100_000, 5.0, 5.0) else Triple(272_000, 2.0, 1.5)
         val agent = company.model.agents[0]
-        assertEquals(over * 0.10 / 1e6, agent.cost(Used(over, 0, 0, 0)), 1e-12)
-        assertEquals(((over - 9) * 0.10 * input + 10 * 0.01 * input + 100 * 0.50 * output) / 1e6, agent.cost(Used(over - 9, 10, 0, 100)), 1e-12)
-        if (company == Company.ANTHROPIC) assertEquals(2.0, company.model.agents[1].cost(Used(1_000_000, 0, 0, 0)), 1e-9)
+        assertEquals(over * 0.10 * region / 1e6, agent.cost(Used(over, 0, 0, 0)), 1e-12)
+        assertEquals(((over - 9) * 0.10 * input + 10 * 0.01 * input + 100 * 0.50 * output) * region / 1e6, agent.cost(Used(over - 9, 10, 0, 100)), 1e-12)
+        if (company == Company.ANTHROPIC) assertEquals(2.2, company.model.agents[1].cost(Used(1_000_000, 0, 0, 0)), 1e-9)
     }
 }

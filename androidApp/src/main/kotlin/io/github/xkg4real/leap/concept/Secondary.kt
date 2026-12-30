@@ -154,7 +154,7 @@ private fun BillDetails(c: Concept) {
     Note(monthChange(item.amount, item.previous), color = changeColor(item.amount - item.previous))
     item.autoDebit?.let { bank ->
         Gap(18)
-        Row(Modifier.fillMaxWidth().background(wash, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp)) {
+        Row(Modifier.fillMaxWidth().background(wash, RoundedCornerShape(24.dp)).padding(horizontal = 14.dp)) {
             LineItem(bank.label, "자동이체 · 예시 출금 계좌", icon = "bank")
         }
     }

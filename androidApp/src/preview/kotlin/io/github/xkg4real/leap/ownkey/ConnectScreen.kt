@@ -109,7 +109,7 @@ internal fun Connect(connection: OwnKeyConnection, models: List<VendorModel>, li
 private fun Promise(company: String) = Panel(bottom = 20) {
     Section("한 문장씩, 가려서 보내요")
     Gap(14)
-    Column(Modifier.fillMaxWidth().background(wash, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) {}) {
+    Column(Modifier.fillMaxWidth().background(wash, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) {}) {
         Note("내가 한 말")
         Text(EXAMPLE, color = ink, style = MaterialTheme.typography.titleMedium)
         Gap(10)
@@ -271,7 +271,7 @@ private fun KeyField(value: String, model: VendorModel, enabled: Boolean, mistak
     placeholder = { Text("${model.prefix}로 시작하는 키") },
     // 키는 길고 뜻이 없는 글자라 손으로 적는 사람이 거의 없다.
     trailingIcon = if (value.isEmpty()) ({ Box(Modifier.padding(end = 4.dp)) { TextAction("붙여넣기", accessibilityLabel = "복사한 키 붙여넣기") { paste() } } }) else null,
-    textStyle = MaterialTheme.typography.titleMedium, shape = RoundedCornerShape(16.dp),
+    textStyle = MaterialTheme.typography.titleMedium, shape = RoundedCornerShape(20.dp),
     colors = TextFieldDefaults.colors(
         focusedContainerColor = wash, unfocusedContainerColor = wash, disabledContainerColor = wash, errorContainerColor = wash,
         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent, errorIndicatorColor = Color.Transparent,

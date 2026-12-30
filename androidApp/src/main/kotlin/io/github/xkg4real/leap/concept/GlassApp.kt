@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -808,7 +809,7 @@ private fun AppBar(c: Concept) {
                     letterSpacing = (-.55).sp, maxLines = 1)
             }
             if (!c.state.demo && page !in setOf(Page.MORE, Page.SPACE_DETAIL, Page.SPACES, Page.GOALS)) {
-                PressText(onClick = { c.open(Page.ASSISTANT) }) {
+                SoftAction({ c.open(Page.ASSISTANT) }, Modifier, if (LocalGlass.current) Modifier.glassButton(CircleShape) else Modifier.background(sky, CircleShape)) {
                     Symbol("chat", 19, blue)
                     Gap(5)
                     Text(if (compact) "AI" else "AI에게 묻기", style = MaterialTheme.typography.bodySmall,
@@ -860,7 +861,7 @@ private fun TabBar(nav: Navigation, activeTab: Page, modifier: Modifier = Modifi
     val end = move.animateFloat({ tween(if (targetState > initialState) 200 else 300, easing = settle) }, label = "End") { weights.take(it + 1).sum() }
     val glass = LocalGlass.current
     val bar = if (glass) Modifier.glassSurface(CircleShape, dock = true)
-        else Modifier.shadow(7.dp, CircleShape).background(paper).border(1.dp, line, CircleShape)
+        else Modifier.shadow(9.dp, CircleShape, spotColor = Color(0x40203A5C), ambientColor = Color(0x30203A5C)).background(paper)
     val selection = if (glass) Modifier.glassSelection(CircleShape) else Modifier.background(sky, CircleShape)
     Box(modifier.fillMaxWidth().padding(horizontal = if (narrow) 6.dp else 14.dp)
         .padding(top = 6.dp, bottom = 8.dp).then(bar).padding(5.dp)) {

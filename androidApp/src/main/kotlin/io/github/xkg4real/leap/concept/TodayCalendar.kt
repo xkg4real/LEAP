@@ -201,7 +201,7 @@ private fun DayCell(day: CalendarDay, selected: Boolean, modifier: Modifier, onC
     val circle = with(density) { maxOf(32.dp, 16.sp.toDp() * 1.45f) }
     val dots = with(density) { 14.sp.toDp() }
     val shape = RoundedCornerShape(14.dp)
-    val fill = ink
+    val fill = blue
     val pick = rememberPick(selected)
     val edge = blue
     Column(modifier.clip(shape).selectable(selected, null, PressRipple(Pressed.ICON), role = Role.Button, onClick = onClick).semantics { contentDescription = day.spoken }

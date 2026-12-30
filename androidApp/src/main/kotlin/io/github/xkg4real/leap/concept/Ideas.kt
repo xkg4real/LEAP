@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.concept
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -74,7 +75,7 @@ internal fun IdeaPanel(c: Concept) {
             }
             Unfold(manage) {
                 val task = c.state.scheduledFor(idea)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextAction("오늘은 숨기기", accessibilityLabel = "${idea.title} 오늘은 숨기기", flush = true) {
                         c.vm.pauseIdea(idea.key) { c.feedback("내일 다시 제안할게요.") }
                     }

@@ -504,7 +504,7 @@ internal fun Candidate(c: Concept) {
         Gap(12)
     }
     Gap(12)
-    Column(Modifier.fillMaxWidth().background(sky, RoundedCornerShape(20.dp)).padding(18.dp)) {
+    Column(Modifier.fillMaxWidth().background(sky, RoundedCornerShape(24.dp)).padding(18.dp)) {
         Note("추적하면 이번 달 정기지출은", color = ink)
         Gap(6)
         FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp)) {

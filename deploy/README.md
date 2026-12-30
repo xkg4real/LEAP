@@ -176,7 +176,7 @@ echo '*/5 * * * * root /opt/leap/deploy/watch.sh' | sudo tee /etc/cron.d/leap
 |---|---|---|
 | 둘 다 켜져 있나 | `sudo docker compose ps` | Up이 아니거나 unhealthy |
 | 몇 번 다시 켜졌나 | `sudo docker inspect -f '{{.Name}} {{.RestartCount}}' leap-server-1 leap-web-1` | 어제보다 늘었음 |
-| 회사를 부르지 못한 수 | `sudo docker compose logs --since 24h server \| grep -cE '(agent\|route) failed'` | 전체 답의 5%를 넘음 |
+| 회사를 부르지 못한 수 | `sudo journalctl CONTAINER_TAG=leap-server --since -24h \| grep -cE '(agent\|route) failed'` | 전체 답의 5%를 넘음 |
 | 거절 | 같은 로그의 `session refused` | 어제의 세 배 |
 | 비용 | 두 회사의 콘솔과 `sudo cat /var/lib/leap/spend.json`(100만이 1달러) | 콘솔이 서버보다 20% 넘게 많음. 키가 밖에서 쓰이는지 의심합니다 |
 | 디스크 | `df -h /` | 80%를 넘음 |

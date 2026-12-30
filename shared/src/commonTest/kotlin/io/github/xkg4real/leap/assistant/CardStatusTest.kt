@@ -14,9 +14,9 @@ class CardStatusTest {
             listOf("저장 전이에요", "저장하고 있어요", "기록했어요", "되돌렸어요", "기록하지 않았어요", "아래에서 고친 내용을 확인해 주세요", "기록하지 못했어요"),
             CardState.entries.map { listOf(charge).statusLabel(it, entered = false) },
         )
-        // 여러 건을 저장해도 띠에는 수를 적지 않는다. 지우기만 있을 때만 지웠다고 말한다.
+        // 여러 건을 저장해도 띠에는 수를 적지 않는다. 적기와 지우기가 섞였으면 둘 다 말한다.
         fun saved(vararg cards: Card) = cards.toList().statusLabel(CardState.SAVED, entered = false)
-        assertEquals(listOf("기록했어요", "지웠어요", "기록했어요"), listOf(saved(charge, charge), saved(removal, removal), saved(charge, removal)))
+        assertEquals(listOf("기록했어요", "지웠어요", "기록하고 삭제했어요"), listOf(saved(charge, charge), saved(removal, removal), saved(charge, removal)))
     }
 
     /** 화면에서 저장한 뒤에 되돌리면 단추로 저장한 것과 같은 말이다. */

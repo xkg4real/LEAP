@@ -9,7 +9,6 @@ import io.github.xkg4real.leap.automation.shopNames
 import io.github.xkg4real.leap.concept.BankRow
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.LedgerView
-import io.github.xkg4real.leap.followup.subscriptionServices
 
 /** 동의 화면에서 고른 범위. 기본값이 가장 좁다. */
 data class Share(
@@ -53,7 +52,8 @@ internal fun AgentBook.within(share: Share): AgentBook {
     val notices = this.share.notices && share.notices
     val narrow = Share(this.share.shops && share.shops && notices, notices)
     if (notices || demo) return if (this.share == narrow) this else AgentBook(ledger, today, payments, signals, rows, demo, narrow, hidden, kept)
-    val read = (payments + signals.map { it.payment }).shopNames() + signals.mapNotNull { signal -> subscriptionServices.find { it.id == signal.merchantId }?.name }
+    // 앱이 아는 구독의 이름은 넣지 않는다. 신호가 있을 때만 가리면 가린 것이 신호가 있다는 뜻이 된다.
+    val read = (payments + signals.map { it.payment }).shopNames()
     return AgentBook(ledger, today, demo = false, share = narrow, hidden = (hidden + read).distinct(), kept = kept.ifEmpty { payments })
 }
 

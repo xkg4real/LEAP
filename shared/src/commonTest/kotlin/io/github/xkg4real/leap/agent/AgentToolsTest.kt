@@ -46,6 +46,7 @@ import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.subscriptionServices
+import io.github.xkg4real.leap.json.JsonList
 import io.github.xkg4real.leap.json.JsonObject
 import io.github.xkg4real.leap.json.parseJson
 import kotlin.test.Test
@@ -334,6 +335,96 @@ class AgentToolsTest {
         // 예시의 결제는 지어낸 것이라 전처럼 답한다.
         val sample = AgentBook(ledger, today, payments, demo = true).within(Share(notices = false))
         assertEquals(won(report.current.won), Desk(sample).ask("spending", """{"month":null,"place":null}""").string("total"))
+    }
+
+    /** 모든 도구에 [name]을 넣어 차례로 부른 것. */
+    private fun callsWith(name: String): List<Pair<String, String>> {
+        fun change(action: String, vararg fields: Pair<String, Any?>) = JsonObject().put("action", action).also { item -> fields.forEach { (field, value) -> item.put(field, value) } }
+        fun propose(vararg changes: JsonObject) = "propose_changes" to JsonObject().put("changes", JsonList(changes.toList())).toString()
+        fun one(field: String, value: String = name) = JsonObject().put(field, value)
+        return listOf(
+            "overview" to "{}", "list_charges" to one("query").put("month", null).put("kind", "all").toString(), "calendar" to """{"from":"2026-12-01","to":"2027-01-31"}""", "list_plans" to "{}", "list_assets" to "{}",
+            "list_goals" to "{}", "list_tasks" to "{}", "spending" to one("place").put("month", null).toString(), "spending" to one("place").put("month", "2026-11").toString(), "spending" to """{"month":null,"place":null}""",
+            "spending" to one("month").toString(), "suggestions" to "{}", "cancel_guide" to one("service").toString(), "cancel_guide" to one("service", "$name 구독").toString(), "cancel_guide" to """{"service":"쿠팡 와우"}""",
+            "offer_cancel" to one("subscription").toString(), "offer_cancel" to """{"subscription":"c1"}""", "offer_cancel" to one("subscription", "$name 프리미엄").toString(), "offer_cancel" to """{"subscription":"암보험"}""",
+            "what_if" to """{"remove":["c1"],"more_saving":"100,000","more_spending":null,"goal":"g1","target":null,"deadline":null}""", "what_if" to JsonObject().put("remove", JsonList(listOf(name))).toString(),
+            "calculate" to one("expression").put("assume", null).toString(),
+            propose(change("add_charge", "name" to name, "label" to "회사", "kind" to "subscription", "amount" to "17000", "day" to 5), change("add_task", "name" to "$name 환불 확인", "date" to "2027-01-05"),
+                change("change_task", "id" to "t1", "name" to "$name 비교"), change("add_plan", "key" to "new1", "name" to "$name 적금", "kind" to "savings", "amount" to "17000", "day" to 3),
+                change("add_goal", "name" to "$name 여행", "kind" to "saving_goal", "amount" to "17000", "month" to "2027-06", "plan_ids" to JsonList(listOf("new1")))),
+            propose(change("add_charge", "name" to name, "kind" to "subscription")), propose(change("record_cancel", "name" to name, "channel" to "web", "date" to "2027-01-05")),
+            propose(change("add_goal", "name" to "$name 자금", "kind" to "saving_goal", "amount" to "17000", "month" to "2027-06", "plan_ids" to JsonList(listOf("p2")))),
+            "report_today" to JsonObject().put("items", JsonList(listOf(JsonObject().put("title", "$name 확인").put("reason", "${name}에서 확인해요").put("open", "charges").put("idea", null)))).toString(),
+            name to "{}")
+    }
+
+    /** 비서가 어떤 이름을 넣어 불러도, 그 가게에서 결제한 적이 있는지가 도구의 답에 드러나지 않는다. */
+    @Test
+    fun theAnswerIsTheSameWhereverItWasPaid() {
+        val names = listOf("스타벅스", "별빛정신과", "별빛정신과의원", "달빛식당", "노션", "넷플릭스", "NETFLIX", "쿠팡", "KT", "SK텔레콤", "Google Play", "Apple", "서비스", "계정", "저장", "1004마트", "365", "세금계산서 카페", "LEAP-REFUND.COM")
+        for (name in names) for (demo in listOf(false, true)) {
+            fun answers(shops: List<String>): List<String> {
+                val real = shops.flatMap { shop -> listOf(paid(shop, LocalDate.of(2026, 11, 3), 4_510), paid(shop, today, 5_130)) }
+                val found = real.map { Signal(SignalKind.DUPLICATE, it) } + Signal(SignalKind.INCREASE, paid(null, today, 17_000, "netflix"))
+                // 예시를 둘러보는 동안에는 실제 결제처의 이름만 넘긴다.
+                val book = if (demo) AgentBook(ledger, today, payments, demo = true, share = Share(notices = false), hidden = shops) else AgentBook(ledger, today, real, if (shops.isEmpty()) emptyList() else found, share = Share(notices = false))
+                val desk = Desk(book.within(Share(notices = false)), daily = true)
+                val talk = Desk(book.within(Share(notices = false)))
+                assertEquals((desk.tools.specs + talk.tools.specs).map { it.name }.toSet(), callsWith(name).dropLast(1).map { it.first }.toSet())
+                return callsWith(name).flatMap { (tool, input) -> listOf(desk, talk).map { "$tool $input: ${it.run(tool, input).content}" } }
+            }
+            val never = answers(emptyList())
+            for (shops in listOf(listOf(name), listOf("$name 강남점"), listOf("한강서점", name, "${name}코리아"))) assertEquals(never, answers(shops), "$name $shops $demo")
+            assertFalse("[가게" in never.first { it.startsWith("spending") })
+        }
+    }
+
+    /** 이용자가 말해 번호로 바뀐 가게는 어느 도구에 넣어도 이름으로 돌아오지 않는다. 휴대폰의 카드에는 이름이 있다. */
+    @Test
+    fun aNumberStaysANumberInEveryAnswer() {
+        val clinic = "별빛정신과의원"
+        val left = ledger.copy(tasks = ledger.tasks + CheckTask("raw-t9", "$clinic 결제 확인", now + 4))
+        val book = AgentBook(left, today, payments, signals, rows, share = Share(notices = false)).within(Share(notices = false))
+        for (daily in listOf(false, true)) {
+            val curtain = Curtain(book)
+            assertEquals("[가게1]에서 얼마 썼어?", curtain.question("별빛정신과에서 얼마 썼어?"))
+            val tools = AgentTools(book, Handles(book.ledger), Notes(), curtain, daily)
+            val sent = callsWith("[가게1]").map { (tool, input) -> tool to tools.run(ToolCall("1", tool, input)).content }
+            for ((tool, content) in sent) assertFalse("별빛" in content || "정신과" in content || "〔" in content, "$tool $content")
+            for (tool in listOf("spending", "cancel_guide", "list_tasks", "calendar", "propose_changes")) assertTrue(sent.any { it.first == tool && "[가게1]" in it.second }, tool)
+            assertContains(sent.first { it.first == "propose_changes" }.second, "[가게1] · 회사: 구분 구독, 금액 17,000원")
+            assertContains(sent.first { it.first == "propose_changes" }.second, "모으는 일정 [가게1] 적금")
+            assertEquals("$clinic · 회사", tools.cards.first().title)
+            if (daily) assertEquals("$clinic 확인", tools.today!!.single().title)
+        }
+    }
+
+    /** 화면에만 보이는 계산은 체험판과 같은 규칙으로 가게를 찾는다. */
+    @Test
+    fun thePhoneFindsShopsLikeTheTrialDoes() {
+        val linked = ledger.copy(expenses = ledger.expenses + charge("custom", "가족 식사", 30_000, 7).copy(id = "raw-meal", merchant = "달빛식당"))
+        fun shown(place: String?, month: String? = null, payments: List<Payment> = this.payments, ledger: Ledger = linked) =
+            Desk(AgentBook(ledger, today, payments).within(Share(notices = false))).also { it.ask("spending", JsonObject().put("month", month).put("place", place).toString()) }.tools.checked.single().also { assertEquals("결제 합계", it.title) }.lines
+        // 지점 이름을 뺀 상호, 내가 지은 이름, 서비스의 다른 이름, 이름의 일부.
+        assertEquals(listOf("이디야 · 12월 1~29일 · 10,370원 · 2건"), shown("이디야"))
+        assertEquals(listOf("가족 식사 · 12월 1~29일 · 83,570원 · 2건"), shown("가족 식사"))
+        assertEquals(listOf("Netflix · 12월 1~29일 · 17,030원 · 1건"), shown("Netflix"))
+        assertEquals(listOf("넷플 · 11월 1~30일 · 17,010원 · 1건"), shown("넷플", "2026-11"))
+        assertEquals(listOf("정신과 · 12월 1~29일 · 104,730원 · 2건"), shown("정신과"))
+        assertEquals(listOf("없는 곳 · 12월 1~29일 · 저장한 결제 없음"), shown("없는 곳"))
+        // 가게를 말하지 않았으면 많이 쓴 곳도 보여 준다. 두 달을 함께 물어도 줄이 접히지 않는다.
+        val report = SpendingReport(payments, linked.expenses.map { it.charge(today) }, today)
+        val top = listOf("12월 1~29일 · ${report.current.sums.text()} · 9건", "별빛정신과의원 · 12월 1~29일 · 104,730원 · 2건", "달빛식당 · 12월 1~29일 · 83,570원 · 2건", "넷플릭스 · 12월 1~29일 · 17,030원 · 1건")
+        assertEquals(top, shown(null))
+        val both = Desk(AgentBook(linked, today, payments).within(Share(notices = false)))
+        for (month in listOf("null", "\"2026-11\"")) both.ask("spending", """{"month":$month,"place":null}""")
+        assertEquals(8, both.tools.checked.single().lines.size)
+        assertEquals(top, both.tools.checked.single().lines.take(4))
+        // 아직 저장한 결제가 없는 것과 쓰지 않은 것은 다르다.
+        val none = "저장한 결제 알림이 없어요. 결제 자동 감지를 켠 때부터 쌓여요"
+        assertEquals(listOf("12월 1~29일 · $none"), shown(null, payments = emptyList()))
+        assertEquals(listOf("달빛식당 · 12월 1~29일 · $none"), shown("달빛식당", payments = emptyList()))
+        assertEquals(listOf("11월 1~30일 · $none"), shown(null, "2026-11", payments.filter { it.day >= at(2026, 12, 1) }))
     }
 
     private val hidden = "한 건의 금액을 알 수 있어 보내지 않음"

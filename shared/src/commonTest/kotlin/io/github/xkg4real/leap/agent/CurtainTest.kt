@@ -119,6 +119,35 @@ class CurtainTest {
         assertEquals("별빛정신과의원에서 얼마 썼어?", curtain(true).question("별빛정신과의원에서 얼마 썼어?"))
     }
 
+    /** 알림에서 읽은 것을 보내지 않는 앱. */
+    private fun silent(vararg shops: String, signals: List<Signal> = emptyList(), tasks: List<String> = emptyList()) =
+        Curtain(AgentBook(Ledger(emptyList(), emptyList(), tasks = tasks.map { CheckTask("t-$it", it, today.toEpochDay()) }), today, shops.map { paid(it) }, signals).within(Share(notices = false)))
+
+    /** 저장한 차례로 번호를 매기면 몇 곳에서 썼는지 드러난다. */
+    @Test
+    fun numbersFollowTheConversationWhenNothingReadIsSent() {
+        val curtain = silent("달빛식당", "한강서점", "별빛정신과의원", "스타벅스 강남점")
+        assertNull(curtain.place("[가게1]"))
+        assertEquals("[가게1]에 얼마 썼어?", curtain.question("별빛정신과에 얼마 썼어?"))
+        assertEquals("[가게2] 말고 [가게1]", curtain.question("달빛식당 말고 별빛정신과의원"))
+        assertEquals(listOf("별빛정신과의원", "달빛식당", null), listOf("[가게1]", "[가게2]", "[가게3]").map(curtain::place))
+        assertEquals("별빛정신과의원과 [가게3]", curtain.reveal("[가게1]과 [가게3]"))
+        // 할 일의 제목에 있는 가게도 처음 물었을 때 번호를 받는다.
+        val task = "한강서점 1030호 예약"
+        val titled = silent("달빛식당", "한강서점", tasks = listOf(task))
+        assertEquals("[가게1]", titled.question("달빛식당"))
+        assertEquals("[가게2] ····호 예약", titled.name(task))
+    }
+
+    /** 신호가 있을 때만 구독의 이름을 가리면, 가린 것이 신호가 있다는 뜻이 된다. */
+    @Test
+    fun knownServicesLookTheSameWithOrWithoutASignal() {
+        val signals = listOf(Signal(SignalKind.DUPLICATE, paid(null, "netflix")), Signal(SignalKind.INCREASE, paid(null, "tving")))
+        for (text in listOf("넷플릭스 얼마야?", "Netflix 해지 방법", "티빙이랑 TVING", "쿠팡 와우 해지"))
+            for (curtain in listOf(silent(), silent(signals = signals), silent("NETFLIX", "티빙", "넷플릭스코리아", signals = signals))) assertEquals(text, curtain.question(text))
+        assertEquals("[가게1] 얼마야?", silent("넷플릭스코리아").question("넷플릭스코리아 얼마야?"))
+    }
+
     @Test
     fun shortAndOrdinaryWordsDoNotBreakSentences() {
         val curtain = curtain("공차", "구독", "오늘", "CU", "365", "정기결제대행", "마트")

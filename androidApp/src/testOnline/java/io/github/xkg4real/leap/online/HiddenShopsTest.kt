@@ -7,6 +7,7 @@ import io.github.xkg4real.leap.automation.DetectionState
 import io.github.xkg4real.leap.automation.DetectionStore
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
+import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.Navigation
 import io.github.xkg4real.leap.concept.Page
@@ -14,6 +15,8 @@ import io.github.xkg4real.leap.concept.RECEIPT_ROUTE
 import io.github.xkg4real.leap.concept.Scenario
 import io.github.xkg4real.leap.concept.press
 import io.github.xkg4real.leap.concept.tapTab
+import io.github.xkg4real.leap.followup.FollowUpStore
+import io.github.xkg4real.leap.followup.Ledger
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -56,6 +59,26 @@ class HiddenShopsTest : HiddenShops() {
         rule.await("구독부터 살펴보세요")
         assertFalse(backend.bodies.last().has("before"))
         for (body in backend.asked) assertFalse(body, "정신과" in body)
+    }
+
+    /** 가게에서 쓴 돈은 앱이 계산해 화면에만 보인다. 이어서 묻는 말과 보낸 내역에도 없다. */
+    @Test fun whatWasSpentIsShownButNeverSent() {
+        val spent = { place: String -> Triple("s", "spending", """{"month":null,"place":$place}""") }
+        backend.calls(spent("\"[가게1]\""), spent("null")).says("아래에서 확인해 주세요").says("그대로예요")
+        rule.tapTab("LEAP AI")
+        ask("${CLINIC}에서 쓴 돈이 궁금해")
+        rule.await("아래에서 확인해 주세요")
+        rule.press("확인한 기록 1가지")
+        // 거의 같은 때 온 두 알림은 한 결제다.
+        rule.await("41,000원 · 1건")
+        assertTrue(says("$CLINIC · "))
+        ask("그게 많은 편일까?")
+        rule.await("그대로예요")
+        assertEquals(3, backend.asked.size)
+        for (body in backend.asked) assertFalse(body, "41,000" in body || "1건" in body || "정신과" in body)
+        rule.runOnIdle { nav.push(Page.SENT, "", null) }
+        rule.waitForIdle()
+        assertFalse(says("41,000원") || says(CLINIC) || says("결제 합계"))
     }
 
     /** 예시의 결제에는 없는 이름이라도 실제로 다닌 곳이면 가린다. */
@@ -131,7 +154,9 @@ class UnreadableShopsTest : HiddenShops() {
 class ErasedLookTest : HiddenShops(daily = true) {
     override fun prepare() {
         super.prepare()
-        backend.calls(Triple("r", "report_today", """{"items":[{"title":"[가게1] 확인하기","reason":"이번 달에 두 번 갔어요","open":"charges","idea":null}]}"""), left = 20)
+        // 번호는 처음 나올 때 매긴다. 살펴보기에서는 할 일의 제목에 줄여 적은 가게가 1번이다.
+        FollowUpStore.write(app, Ledger(emptyList(), listOf(netflix, gym), tasks = listOf(CheckTask("t", "별빛정신과 예약", LocalDate.now().plusDays(40).toEpochDay()))))
+        backend.calls(Triple("l", "list_tasks", "{}"), Triple("r", "report_today", """{"items":[{"title":"[가게1] 확인하기","reason":"이번 달에 두 번 갔어요","open":"charges","idea":null}]}"""), left = 20)
     }
     private val kept = File(app.noBackupFilesDir, "daily.v1")
 

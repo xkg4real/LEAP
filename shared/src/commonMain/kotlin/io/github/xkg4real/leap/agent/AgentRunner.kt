@@ -43,7 +43,9 @@ class AgentRunner internal constructor(
         private val curtain = Curtain(this.book)
         private val known = Known(this.book.today)
         private val box = tools(this.book, Handles(this.book.ledger), known, curtain, daily)
-        private val names by lazy { this.book.ledger.names() + this.book.payments.shopNames() + this.book.hidden }
+        private val recorded by lazy { this.book.ledger.names() + this.book.payments.shopNames() }
+        /** 답을 검사할 때 이름으로 볼 말. 알림에서 읽은 것을 보내지 않는 앱에서는 번호를 준 결제처만 넣는다. 비서가 어림해 적은 이름이 맞을 때만 지나가면 그곳에서 결제했는지 드러난다. */
+        private val names: List<String> get() = recorded + (if (this.book.share.notices) this.book.hidden else curtain.given)
         private val started = clock()
         private val unsure = if (daily) "오늘 할 일을 정리하지 못했어요" else "확인하지 못한 값이 있어 답을 보여 주지 않았어요"
         private var calls = 0
@@ -57,6 +59,8 @@ class AgentRunner internal constructor(
         private val hurry get() = (if (daily) HURRY_DAILY else HURRY).takeIf { calls >= MAX_CALLS - 2 || runs >= MAX_RUNS || clock() - started >= HURRY_MILLIS }
 
         suspend fun ask(question: String, before: List<Said>): AgentOutcome {
+            // 번호는 대화에 나온 차례로 매긴다.
+            before.forEach { if (it.mine) curtain.question(it.text) }
             val asked = curtain.question(question) ?: return AgentOutcome.Failed("계좌번호나 카드번호처럼 보이는 숫자가 있어 보내지 않았어요")
             val said = before.takeLast(MAX_BEFORE).mapNotNull(::past)
             known.said(question)
@@ -67,11 +71,11 @@ class AgentRunner internal constructor(
 
         /** 앞말도 거름막을 지난다. 앞의 답과 카드는 이미 검사를 지났으므로 거기에 든 값을 다시 쓸 수 있다. */
         private fun past(said: Said): Said? {
-            val text = (if (said.mine) curtain.question(said.text) else said.text) ?: return null
+            val text = (if (said.mine) curtain.question(said.text) else curtain.answered(said.text)) ?: return null
             if (said.mine) known.said(said.text) else known.shown(said.text)
             said.cards.forEach(::learn)
             offeredBefore = offeredBefore || said.cards.isNotEmpty()
-            return Said(said.mine, curtain.text(text), said.cards.map { card -> Card(card.entry, curtain.text(card.title), card.rows.map { (label, value) -> label to curtain.text(value) }) }, said.state)
+            return Said(said.mine, text, said.cards.map { card -> Card(card.entry, curtain.answered(card.title), card.rows.map { (label, value) -> label to curtain.answered(value) }) }, said.state)
         }
 
         private fun learn(card: Card) = card.rows.forEach { (_, value) -> known.shown(value) }
@@ -99,7 +103,7 @@ class AgentRunner internal constructor(
                     if (fixes == MAX_FIXES) return spare ?: AgentOutcome.Failed(unsure)
                     fixes++
                     watch.doing("답을 다시 확인하고 있어요")
-                    val again = listOfNotNull(curtain.text(redo(flaws)), hurry).joinToString("\n")
+                    val again = listOfNotNull(curtain.result(redo(flaws)), hurry).joinToString("\n")
                     send { chat.say(again, it) }
                 }
             }
@@ -143,10 +147,10 @@ class AgentRunner internal constructor(
                 reported = flaws.none { it.fatal } && (flaws.isEmpty() || fixes > 0)
                 if (!reported) {
                     fixes++
-                    return ToolResult(call.id, call.name, curtain.text(redo(flaws)), failed = true, kinds = result.kinds)
+                    return ToolResult(call.id, call.name, curtain.result(redo(flaws)), failed = true, kinds = result.kinds)
                 }
             }
-            return ToolResult(call.id, call.name, curtain.text(result.content), result.failed, result.kinds).also { if (!it.failed) seen[key] = it }
+            return ToolResult(call.id, call.name, curtain.result(result.content), result.failed, result.kinds).also { if (!it.failed) seen[key] = it }
         }
 
         /** 화면에 보일 글의 틀린 곳. */

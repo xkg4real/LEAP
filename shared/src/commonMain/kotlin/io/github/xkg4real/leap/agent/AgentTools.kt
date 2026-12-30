@@ -66,6 +66,8 @@ import kotlin.math.abs
 private const val MAX_LENGTH = 12_000
 /** 답 아래에 펼쳐 볼 확인한 기록의 줄. */
 private const val SHOWN_LINES = 8
+/** 가게를 말하지 않았을 때 보여 줄 많이 쓴 곳. 이번 달과 지난달을 함께 물어도 [SHOWN_LINES]에 든다. */
+private const val TOP_PLACES = 3
 private const val MAX_DAYS = 62L
 private const val MAX_TODAY = 3
 private const val UNKNOWN = "모름"
@@ -223,7 +225,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         } catch (_: Exception) {
             ToolText("이 도구를 실행하지 못했어요. 다른 도구로 확인하거나 모른다고 답하세요.", failed = true)
         }
-        return ToolResult(call.id, call.name, curtain.text(result.content), result.failed, if (result.failed) emptyMap() else result.kinds)
+        return ToolResult(call.id, call.name, curtain.result(result.content), result.failed, if (result.failed) emptyMap() else result.kinds)
     }
 
     // ---- 조회 ----
@@ -430,15 +432,13 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val head = JsonObject().put("month", month(month)).put("from", day(whole.from.toEpochDay())).put("until", day(whole.to.toEpochDay()))
         if (asked != null) head.put("place", asked)
         if (silent) {
+            look(SUMS, onScreen(report, whole, place), AssistantLink.Compare)
             // 저장한 결제가 있는지도 알 수 없게, 찾았든 못 찾았든 같은 답을 돌려준다.
-            val key = IntentModel.compactQuery(place.orEmpty())
-            val part = whole.where { place == null || IntentModel.compactQuery(it.displayMerchant) == key }
-            look(SUMS, listOf("${listOfNotNull(place, part.label).joinToString(" · ")} · ${if (part.count == 0) "저장한 결제 없음" else "${part.sums.text()} · ${part.count}건"}"), AssistantLink.Compare)
             return answer(head.put("total", UNKNOWN).put("total_why", "알림에서 읽은 결제는 보내지 않아요. 앱이 계산해 답 아래 확인한 기록에 보였으니, 금액과 건수를 말하지 말고 거기서 보라고 하세요"))
         }
         // 첫 결제를 저장하기 전은 쓰지 않은 때가 아니라 모르는 때다.
         if (report.since == null || report.since > whole.to) return answer(head.put("total", UNKNOWN).put("total_why", "이 기간에 저장한 결제 알림이 없어요. 결제 자동 감지를 켠 때부터 쌓여요"))
-        val match = (if (place == null) { _ -> true } else paidAt(place, known = hidden != null || book.share.shops)) ?: return answer(head.put("total", UNKNOWN)
+        val match = (if (place == null) { _ -> true } else paidAt(place, book.payments, known = hidden != null || book.share.shops, all = book.share.shops)) ?: return answer(head.put("total", UNKNOWN)
             .put("total_why", "이 이름과 똑같은 결제처를 찾지 못했어요. 결제한 곳의 이름은 보내지 않아 비슷한 곳이 있는지 알려 주지 못해요. 쓰지 않았다고 답하지 말고 앱에서 확인하라고 안내하세요"))
         val period = whole.where(match)
         val same = report.same.where(match)
@@ -472,11 +472,21 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         return answer(head, *lists.toTypedArray(), counts = mapOf(SUMS to if (last || before.count == 0) 1 else 2))
     }
 
+    /** 보내지 않는 결제로 [whole] 동안 쓴 돈을 계산해 화면에만 보일 줄. 비서에게 돌려줄 글에는 넣지 않는다. */
+    private fun onScreen(report: SpendingReport, whole: SpendPeriod, place: String?): List<String> {
+        fun line(name: String?, what: String) = listOfNotNull(name, whole.label, what).joinToString(" · ")
+        // 첫 결제를 저장하기 전은 쓰지 않은 때가 아니라 모르는 때다.
+        if (report.since == null || report.since > whole.to) return listOf(line(place, "저장한 결제 알림이 없어요. 결제 자동 감지를 켠 때부터 쌓여요"))
+        val part = place?.let { paidAt(it, book.kept, known = true, all = true) }?.let(whole::where) ?: whole
+        return listOf(line(place, if (part.count == 0) "저장한 결제 없음" else "${part.sums.text()} · ${part.count}건")) +
+            if (place != null) emptyList() else whole.places().take(TOP_PLACES).map { line(it.name, "${it.currency.format(it.amount)} · ${it.count}건") }
+    }
+
     /**
-     * 이름이 [name]인 결제처의 결제. 선택 항목을 끈 사람은 등록한 항목과 스스로 말해 [known]이 된 곳만 찾고 나머지는 null이다.
-     * 비서가 이름을 어림해 넣어 어디에 갔는지 알아낼 수 있어서다.
+     * 이름이 [name]인 결제처의 결제를 [payments]에서 찾는다. 선택 항목을 끈 사람은 등록한 항목과 스스로 말해 [known]이 된 곳만 찾고 나머지는 null이다.
+     * 비서가 이름을 어림해 넣어 어디에 갔는지 알아낼 수 있어서다. [all]이면 이름의 일부로도 찾는다.
      */
-    private fun paidAt(name: String, known: Boolean): ((Payment) -> Boolean)? {
+    private fun paidAt(name: String, payments: List<Payment>, known: Boolean, all: Boolean): ((Payment) -> Boolean)? {
         val key = IntentModel.compactQuery(name)
         val own = ledger.expenses.firstOrNull { key == IntentModel.compactQuery(it.name) || key == IntentModel.compactQuery(it.title) }
         val service = if (own != null) own.service.takeIf { it != CUSTOM_SERVICE } else serviceNames.find { it.first == IntentModel.compactQuery(IntentModel.everyday(name)) }?.second
@@ -484,8 +494,8 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         if (own != null) return { sameShop(own.merchant.ifEmpty { own.name }, it.shop) }
         val exact = { payment: Payment -> payment.shop != null && (sameShop(name, payment.shop) || key == IntentModel.compactQuery(shopBrand(payment.shop))) }
         return when {
-            known && book.payments.any(exact) -> exact
-            book.share.shops -> { payment -> key.length >= 2 && key in IntentModel.compactQuery(payment.displayMerchant) }
+            known && payments.any(exact) -> exact
+            all -> { payment -> key.length >= 2 && key in IntentModel.compactQuery(payment.displayMerchant) }
             else -> null
         }
     }
@@ -572,15 +582,16 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val asked = input.string("service").ifBlank { wrong("service에 서비스 이름을 적으세요.") }
         val hidden = curtain.place(asked)
         val name = hidden ?: asked
+        val shown = if (hidden == null) name else curtain.text(hidden)
         val own = ledger.expenses.filter { it.isCalled(asked) }
         val service = subscriptionServices.find { it.id == (serviceOf(name) ?: own.firstOrNull { item -> !item.custom }?.service) }
-        val stores = listOf(BillingChannel.GOOGLE_PLAY, BillingChannel.APPLE).map { storeRoute(it, name) }
+        val stores = listOf(BillingChannel.GOOGLE_PLAY, BillingChannel.APPLE).map { storeRoute(it, shown) }
         val routes = service?.routes ?: stores
         // 가린 이름으로 물었는데 서비스마다 다른 순서를 보내면 어디인지 드러난다.
         val told = if (hidden == null) routes else stores
         guide = if (service != null) AssistantLink.Guide(service.id) else AssistantLink.Services
         look("해지 방법", listOf((service?.name ?: name) + " · " + routes.filter { it.channel != BillingChannel.UNKNOWN }.joinToString(", ") { it.channel.label }), null)
-        val head = JsonObject().put("service", hidden ?: service?.name ?: name)
+        val head = JsonObject().put("service", if (hidden == null) service?.name ?: name else shown)
         if (service == null) head.put("guide_note", "이 서비스의 공식 안내는 앱에 없어요. 스토어 결제가 아니면 가입한 곳의 계정 화면에서 해지해요")
         else if (hidden != null) head.put("guide_note", "스토어 결제가 아니면 가입한 곳의 계정 화면에서 해지해요. 자세한 순서는 답 아래 단추로 볼 수 있어요")
         return answer(head.put("steps", JsonList(told.map { it.shown() })).put("cautions", JsonList(listOf(
@@ -600,9 +611,9 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val reply = cancelAsk(ledger, book.today, name, charge?.id)
         // 카드는 하나뿐이다. 앞의 것이 사라졌다고 알리지 않으면 비서가 없는 카드를 고르라고 답한다.
         val gone = cancel?.takeIf { it != reply.cancel }?.let { "앞의 $cardName 해지 카드는 거뒀어요. 지금 답 아래" +
-            (reply.cancel?.let { now -> "의 해지 카드는 ${if (shop != null) asked else curtain.name(now.name)}뿐이에요" } ?: "에는 해지 카드가 없어요") }
+            (reply.cancel?.let { now -> "의 해지 카드는 ${if (shop != null) asked else curtain.echo(now.name)}뿐이에요" } ?: "에는 해지 카드가 없어요") }
         cancel = reply.cancel
-        cardName = reply.cancel?.let { if (shop != null) asked else curtain.name(it.name) }.orEmpty()
+        cardName = reply.cancel?.let { if (shop != null) asked else curtain.echo(it.name) }.orEmpty()
         // 이미 신청했거나 끝난 상품, 보험 같은 약정이면 카드 대신 그 까닭을 돌려준다.
         val offer = reply.cancel ?: return answer(JsonObject().put("card", "띄우지 않았어요").put("why", if (shop != null) "까닭에 결제한 곳의 이름이 드러나 보내지 않아요. 앱의 해지 안내에서 확인하라고 답하세요" else read("${reply.title}\n${reply.detail}")).put("removed", gone))
         look("해지 카드", listOf(offer.name), null)
@@ -702,7 +713,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             lists.forEachIndexed { at, list -> head.put(list.name, JsonList(list.items.take(kept[at]).map { it.data })) }
             val dropped = lists.indices.filter { kept[it] < lists[it].items.size }.joinToString { "${lists[it].name} ${lists[it].items.size - kept[it]}건" }
             if (dropped.isNotEmpty()) head.put("left_out", "길어서 뺀 항목: $dropped. 합계에는 들어 있어요")
-            val content = curtain.text(head.toString())
+            val content = curtain.result(head.toString())
             val at = kept.indexOfLast { it > 0 }
             if (content.length <= MAX_LENGTH || at < 0) {
                 read(dropped)

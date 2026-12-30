@@ -21,48 +21,61 @@ private val particles = words("은 는 이 가 을 를 의 도 만 에 로 와 �
     "엔 나 이나 라도 이라도 라고 이라고 라는 이라는 말고 처럼 예요 이에요 였어 이었어")
 
 private val numbered = Regex("\\[가게 ?([0-9]{1,6})\\]")
+private val marks = Regex("〔(가게 ?[0-9]{1,6})〕")
 
-/** 밖으로 나가는 모든 글이 지나는 곳. 계좌번호로 보이는 말과 보내기로 하지 않은 결제처의 이름을 거른다. */
-internal class Curtain(book: AgentBook) {
-    /** 글에서 찾을 이름. [key]는 띄어쓰기를 뺀 소문자다. [shown]이 null이면 찾아도 그대로 둔다. [whole]은 앞뒤가 끊긴 낱말일 때만 이름으로 본다. */
-    private class Name(val key: String, val shown: String?, val whole: Boolean)
+/**
+ * 밖으로 나가는 모든 글이 지나는 곳. 계좌번호로 보이는 말과 보내기로 하지 않은 결제처의 이름을 거른다.
+ * 알림에서 읽은 것을 보내지 않는 앱에서는 이용자의 말과 할 일의 제목에서만 결제처를 찾는다. 비서가 어림해 적은 이름까지 번호로 바꾸면 그곳에서 결제했는지 드러난다.
+ */
+internal class Curtain(private val book: AgentBook) {
+    /** 글에서 찾을 이름. [key]는 띄어쓰기를 뺀 소문자다. [shop]이 있으면 그 번호로, 없으면 [shown]으로 바꾸고, 둘 다 null이면 그대로 둔다. [whole]은 앞뒤가 끊긴 낱말일 때만 이름으로 본다. */
+    private class Name(val key: String, val whole: Boolean, val shop: String? = null, val shown: () -> String? = { null })
 
-    /** 번호로 바꿀 결제처. 차례가 번호다. */
-    private val shops: List<String>
+    private val silent = !book.share.notices
+    /** 번호로 바꿀 결제처. 차례가 번호다. 알림에서 읽은 것을 보내지 않는 앱에서는 몇 곳에서 썼는지 드러나지 않게, 글에 처음 나올 때 넣는다. */
+    private val shops: MutableList<String>
+    val given: List<String> get() = shops
     /** 첫 글자로 나눠 둔 이름. 긴 이름을 먼저 본다. */
-    private var names: Map<Char, List<Name>> = emptyMap()
+    private val names: Map<Char, List<Name>>
+    /** 그 가운데 기록의 이름. 알림에서 무엇을 읽었든 같다. */
+    private val recorded: Map<Char, List<Name>>
 
     init {
         val own = book.ledger.run {
             expenses.flatMap { listOf(it.name, it.label) } + bankPlans.map { it.label } + goals.map { it.title } + holdings.map { it.name } +
                 records.map { it.service.name }
         }.distinctBy(::key).filter { it.isNotBlank() }
-        // 기록에 적은 이름은 알림에서 가져온 것이라도 보낸다.
-        val recorded = own.mapTo(mutableSetOf(), ::key)
+        val services = subscriptionServices.map { it.aliases + it.name }
+        // 기록에 적은 이름은 알림에서 가져온 것이라도 보낸다. 앱이 아는 구독의 이름은 결제했든 아니든 그대로 보낸다.
+        val open = (own + if (silent) services.flatten() else emptyList()).mapTo(mutableSetOf(), ::key)
         val read = ((book.payments + book.signals.map { it.payment }).shopNames() +
             book.signals.mapNotNull { signal -> subscriptionServices.find { it.id == signal.merchantId }?.name } +
-            book.ledger.expenses.flatMap { it.aliases + it.merchant } + book.hidden).distinctBy(::key).filter { it.isNotBlank() && key(it) !in recorded }
-        shops = if (book.share.shops) emptyList() else read
-        val hidden = shops.withIndex().filter { key(it.value) !in everyday }
+            book.ledger.expenses.flatMap { it.aliases + it.merchant } + book.hidden).distinctBy(::key).filter { it.isNotBlank() && key(it) !in open }
+        shops = (if (silent || book.share.shops) emptyList() else read).toMutableList()
+        val hidden = if (book.share.shops) emptyList() else read.filter { key(it) !in everyday }
         // "별빛정신과의원"을 "별빛정신과"로 줄여 불러도 알아본다. "GOOGLE CLOUD"의 앞부분은 해지 안내의 "Google Play"와 겹쳐서 뺀다.
-        val shortened = hidden.flatMap { (at, shop) -> key(shop).let { key -> (4 until key.length).map { Name(key.take(it), "[가게${at + 1}]", whole = true) } } }
+        val shortened = hidden.flatMap { shop -> key(shop).let { key -> (4 until key.length).map { Name(key.take(it), whole = true, shop) } } }
             .filter { it.key[0].isLetter() && it.key !in everyday && it.key != "google" && it.key != "apple" }
         // "쿠팡"에서 쓴 돈이 있어도 "쿠팡 와우"는 누구나 아는 구독의 이름이다. 가린 구독은 "Netflix"처럼 다른 표기도 같은 번호로 바꾼다.
-        val services = (subscriptionServices.map { it.aliases + it.name } + cancelPlaces.map { it.aliases + it.name }).flatMap { names ->
-            val at = hidden.find { shop -> names.any { key(it) == key(shop.value) } }?.index
-            names.map { found(it, at?.let { "[가게${at + 1}]" }) }
+        val known = (services + cancelPlaces.map { it.aliases + it.name }).flatMap { names ->
+            val shop = hidden.find { shop -> names.any { key(it) == key(shop) } }
+            names.map { found(it, shop) }
         }
-        val all = own.map { found(it, masked(it).takeIf { shown -> shown != it }) } + hidden.map { (at, shop) -> found(shop, "[가게${at + 1}]") } +
-            read.filter { masked(it) != it }.map { found(it, masked(it)) } + services + shortened
-        names = byLetter(all)
+        val mine = own.map { masking(it) }
+        val all = mine + hidden.map { found(it, it) } + read.filter { masked(it) != it }.map { masking(it) } + known + shortened
+        val plain = byLetter(all)
+        recorded = byLetter(mine)
         // 할 일의 제목은 앱과 비서도 결제처의 이름을 넣어 짓는다. 통째로 지나가면 그 이름이 드러나므로 가릴 숫자가 있는 제목만 찾는다.
-        names = byLetter(book.ledger.tasks.map { it.title }.filter { masked(it) != it }.map { found(it, name(it)) } + all)
+        names = byLetter(book.ledger.tasks.map { it.title }.filter { masked(it) != it }.map { title -> found(title) { masked(cover(title, plain)) } } + all)
     }
 
     private fun byLetter(all: List<Name>) = all.distinctBy { it.key }.sortedByDescending { it.key.length }.groupBy { it.key.first() }
 
     private fun key(name: String) = name.lowercase().filterNot { it.isWhitespace() }
-    private fun found(name: String, shown: String?) = key(name).let { key -> Name(key, shown, whole = key.length < 3 || key.none { it.isLetter() }) }
+    private fun found(name: String, shop: String? = null, shown: () -> String? = { null }) =
+        key(name).let { key -> Name(key, whole = key.length < 3 || key.none { it.isLetter() }, shop, shown) }
+    /** 숫자를 가릴 것이 없으면 적힌 그대로 둔다. */
+    private fun masking(name: String) = masked(name).takeIf { it != name }.let { shown -> found(name) { shown } }
 
     /** 보내면 안 되는 말이 들어 있으면 null. 끈 결제처의 이름은 "[가게1]"로 바꾼다. */
     fun question(raw: String): String? = if (mayHoldSecret(raw) || raw.holdsLongNumber()) null else cover(raw)
@@ -83,9 +96,26 @@ internal class Curtain(book: AgentBook) {
         }
     }
 
-    /** 이름이 섞인 글. 도구의 결과와 앞말이 모두 지난다. JSON이면 값만 바꾸고 형식은 그대로 둔다. */
-    fun text(raw: String): String {
-        if (!raw.startsWith("{") || runCatching { parseJson(raw) as JsonObject }.isFailure) return cover(raw)
+    /** 이름이 섞인 글. */
+    fun text(raw: String): String = covered(raw, names)
+
+    /** 도구의 답과 고쳐 쓰라는 말. 알림에서 읽은 것을 보내지 않는 앱에서는 비서가 적은 이름을 적은 그대로 돌려준다. */
+    fun result(raw: String): String = covered(raw, if (silent) recorded else names)
+
+    /** 비서가 적었거나 기록에 있는 이름 하나를 도구의 답에 적을 때. */
+    fun echo(raw: String): String = masked(result(raw))
+
+    /** 비서가 앞에서 한 답. 이름을 되돌려 둔 글이라, 이용자가 말했거나 할 일의 제목에 있는 가게만 번호로 바꾼다. 나머지는 비서가 스스로 적은 이름이다. */
+    fun answered(raw: String): String {
+        if (!silent) return text(raw)
+        book.ledger.tasks.forEach { cover(it.title) }
+        val known = shops.toSet()
+        return cover(raw, names) { it.shop == null || it.shop in known }
+    }
+
+    /** JSON이면 값만 바꾸고 형식은 그대로 둔다. */
+    private fun covered(raw: String, names: Map<Char, List<Name>>): String {
+        if (!raw.startsWith("{") || runCatching { parseJson(raw) as JsonObject }.isFailure) return cover(raw, names)
         return buildString {
             var at = 0
             while (at < raw.length) {
@@ -97,7 +127,7 @@ internal class Curtain(book: AgentBook) {
                 while (raw[end] != '"') end += if (raw[end] == '\\') 2 else 1
                 val quoted = raw.substring(at, ++end)
                 // 항목의 이름은 앱이 지은 말이다.
-                append(if (raw.getOrNull(end) == ':') quoted else JsonList(listOf(cover(parseJson(quoted) as String))).toString().drop(1).dropLast(1))
+                append(if (raw.getOrNull(end) == ':') quoted else JsonList(listOf(cover(parseJson(quoted) as String, names))).toString().drop(1).dropLast(1))
                 at = end
             }
         }
@@ -110,14 +140,22 @@ internal class Curtain(book: AgentBook) {
     /** 화면에 보일 답에서 "[가게1]"을 이름으로 되돌린다. */
     fun reveal(raw: String): String = numbered.replace(raw) { place(it.value) ?: it.value }
 
-    private fun cover(text: String): String = buildString {
+    /** 이름으로 되돌리는 대신 앱이 준 번호라고만 표시한다. 지어낸 번호는 그대로 둔다. [unmarked]로 되돌린다. */
+    fun marked(raw: String): String = numbered.replace(raw) { found -> place(found.value)?.let { "〔${found.value.drop(1).dropLast(1)}〕" } ?: found.value }
+
+    private fun number(shop: String): String {
+        if (shop !in shops) shops += shop
+        return "[가게${shops.indexOf(shop) + 1}]"
+    }
+
+    private fun cover(text: String, names: Map<Char, List<Name>> = this.names, sought: (Name) -> Boolean = { true }): String = buildString {
         var at = 0
         while (at < text.length) {
-            val found = names[text[at].lowercaseChar()]?.firstNotNullOfOrNull { name -> text.endOf(name, at)?.let { name to it } }
+            val found = names[text[at].lowercaseChar()]?.firstNotNullOfOrNull { name -> if (sought(name)) text.endOf(name, at)?.let { name to it } else null }
             if (found == null) append(text[at++])
             else {
                 val (name, end) = found
-                append(name.shown ?: text.substring(at, end))
+                append(name.shop?.let(::number) ?: name.shown() ?: text.substring(at, end))
                 at = end
             }
         }
@@ -143,6 +181,8 @@ internal class Curtain(book: AgentBook) {
         return at.takeIf { rest.isEmpty() || rest in particles || this[at - 1].latin && !this[at - 1].isDigit() || rest[0].latin }
     }
 }
+
+internal fun String.unmarked() = marks.replace(this, "[$1]")
 
 private val Char.latin get() = code < 128
 /** 영문과 숫자는 앞뒤로 이어지면 다른 낱말이다. */

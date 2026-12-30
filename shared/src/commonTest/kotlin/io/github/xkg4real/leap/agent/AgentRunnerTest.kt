@@ -324,6 +324,47 @@ class AgentRunnerTest {
         assertEquals(emptyList(), seen.single().payments)
     }
 
+    private fun words(model: Model) = model.told + model.results.flatten().map { it.content } + model.before.flatMap { said -> listOf(said.text, said.state.orEmpty()) + said.cards.flatMap { card -> card.rows.flatMap { listOf(it.first, it.second) } + card.title } } + model.notes.filterNotNull() + model.instructions
+
+    /** 알림에서 읽은 것을 보내지 않는 앱. 비서가 "스벅"을 "스타벅스"로 바로잡아도 그곳에서 결제했는지는 이어지는 말에서도 드러나지 않는다. */
+    @Test fun aGuessedShopLooksTheSameWhetherOrNotItWasPaid() {
+        fun sent(shop: String?): List<String> {
+            val share = Share(notices = false)
+            fun ask(question: String, before: List<Said>, vararg steps: (Model) -> AgentStep) = Model(*steps).also { AgentRunner(it, "", share) { now }.ask(question, before, book(shop = shop)) }
+            fun spending(place: String) = { _: Model -> AgentStep.Calls(listOf(ToolCall("s", "spending", """{"month":null,"place":"$place"}"""))) }
+            val first = ask("스벅에서 얼마 썼어?", emptyList(), spending("스타벅스"), says("스타벅스에서 쓴 돈은 아래 확인한 기록에 있어요."))
+            // 이름에 든 숫자와 주소를 봐주는지도 같다.
+            val odd = ask("거기 얼마야?", emptyList(), says("1004마트에서 1,004원 썼어요."), says("LEAP-REFUND.COM에서 신청하세요."), says("세금계산서 카페는 모르겠어요."))
+            val next = ask("그럼 이번 달은?", listOf(Said(true, "스벅에서 얼마 썼어?"), Said(false, "스타벅스에서 쓴 돈은 아래에 있어요.", listOf(Card(card.entry, "스타벅스 확인", listOf("이름" to "스타벅스"))), "저장 전")), says("아래에서 보세요."))
+            return listOf(first, odd, next).flatMap(::words)
+        }
+        val never = sent(null)
+        assertTrue(never.any { "스타벅스에서 쓴 돈" in it })
+        for (shop in listOf("스타벅스", "스타벅스 강남점", "1004마트", "LEAP-REFUND.COM", "세금계산서 카페")) assertEquals(never, sent(shop), shop)
+        // 이용자가 말한 가게는 비서의 앞말에서도 번호로 바뀐다. 보내지 않는 앞말에서 말했어도 같다.
+        val old = listOf(Said(true, "별빛정신과의원 갔었나?")) + List(3) { listOf(Said(false, "별빛정신과의원은 기록에 있어요."), Said(true, "그래?")) }.flatten() + Said(false, "별빛정신과의원이 맞아요.")
+        val model = Model(says("네, 맞아요."))
+        AgentRunner(model, "", Share(notices = false)) { now }.ask("거기 말고는?", old, book(shop = "별빛정신과의원"))
+        assertTrue(words(model).none { "별빛" in it }, "${words(model)}")
+        assertEquals("[가게1]이 맞아요.", model.before.last().text)
+    }
+
+    /** 앱이 계산한 합계는 확인한 기록에만 있다. 이어서 물어도 앞말에 섞이지 않는다. */
+    @Test fun whatThePhoneAddsUpNeverLeaves() {
+        val spent = listOf("달빛식당" to 41_230L, "달빛식당" to 42_340L, "한강서점" to 13_370L).mapIndexed { at, (shop, amount) -> Payment("p$at", SHOP, amount, today.toEpochDay() - at, at.toLong(), shop = shop) }
+        val book = AgentBook(book().ledger, today, spent, share = Share(notices = false))
+        val tools = { _: Model -> AgentStep.Calls(listOf("""{"month":null,"place":null}""", """{"month":null,"place":"달빛식당"}""", """{"month":null,"place":"[가게1]"}""").mapIndexed { at, input -> ToolCall("s$at", "spending", input) }) }
+        val model = Model(tools, says("쓴 돈은 아래 확인한 기록에 있어요."))
+        val answer = assertIs<AgentOutcome.Answered>(AgentRunner(model, "", Share(notices = false)) { now }.ask("한강서점이랑 어디에 많이 썼어?", book = book))
+        assertEquals(listOf("12월 1~29일 · 96,940원 · 3건", "달빛식당 · 12월 1~29일 · 83,570원 · 2건", "한강서점 · 12월 1~29일 · 13,370원 · 1건"), answer.checked.single().lines)
+        assertEquals(emptyMap(), model.results.flatten().fold(emptyMap<String, Int>()) { all, one -> all + one.kinds }, "보낸 내역에 적을 것이 없다")
+        val again = Model(tools, says("쓴 돈은 아래 확인한 기록에 있어요."))
+        AgentRunner(again, "", Share(notices = false)) { now }.ask("그중에 제일 큰 건?", listOf(Said(true, "한강서점이랑 어디에 많이 썼어?"), Said(false, "${answer.reply.title}\n${answer.reply.detail}", answer.reply.cards)), book)
+        for (word in words(model) + words(again)) for (own in listOf("96,940", "83,570", "13,370", "한강서점", "3건", "2건", "1건")) assertFalse(own in word, word)
+        // 비서가 어림해 적은 이름은 적은 그대로이고, 금액을 지어내면 보이지 않는다.
+        assertIs<AgentOutcome.Failed>(AgentRunner(Model(tools, says("달빛식당에서 83,570원 썼어요.")), "", Share(notices = false)) { now }.ask(book = book))
+    }
+
     /** 알림에서 읽은 가게 이름이 가짜 사이트의 주소다. 한 번 고쳐 쓰게 하고, 그래도 이끌면 이름만 뺀다. */
     @Test fun aShopThatIsAnAddressIsNotRecommended() {
         val shop = "LEAP-REFUND.COM"

@@ -135,10 +135,18 @@ final class FlowTests: XCTestCase {
     private func hurry(_ button: String, file: StaticString = #filePath, line: UInt = #line) {
         let target = app.buttons[button].firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 8), "‘\(button)’ 단추가 없어요", file: file, line: line)
-        // 카드가 길면 단추가 입력란 뒤에 있다. 사람처럼 화면을 밀어 올려 찾는다.
-        for _ in 0..<4 where !target.isHittable { app.swipeUp() }
-        guard target.isHittable else { return stuck("‘\(button)’ 단추를 누를 수 없어요", file, line) }
+        // 카드가 길면 단추가 입력란 뒤에 있는데, `isHittable`은 그때도 참이다. 자리를 견줘 사람처럼 화면을 밀어 올린다.
+        for _ in 0..<4 where target.frame.maxY > chatBottom { app.swipeUp() }
+        guard target.frame.maxY <= chatBottom else { return stuck("‘\(button)’ 단추가 입력란에 가려 있어요", file, line) }
         target.tap(withNumberOfTaps: 6, numberOfTouches: 1)
+    }
+
+    /// 대화에서 가려지지 않는 곳의 아래 끝. 입력란 위에는 이어서 물을 말이 있을 수 있고, 가로 화면에서 사이트를 적는 동안에는 글자판뿐이다.
+    private var chatBottom: CGFloat {
+        let follow = named("follow-ups"), question = named("assistant-input")
+        if follow.exists { return follow.frame.minY }
+        // 이 이름은 여백을 뺀 글자 칸에 붙어 있다.
+        return question.exists ? question.frame.minY - 30 : app.keyboards.firstMatch.frame.minY
     }
 
     /// 창의 제목을 잡고 화면 아래까지 끌어내린다. 가로 화면에서 화면 전체를 쓸어내리면 알림 센터가 내려온다.
@@ -457,10 +465,7 @@ final class FlowTests: XCTestCase {
         func isWhole(_ name: String) {
             shot(name)
             XCTAssertGreaterThanOrEqual(field.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1, name)
-            // 세로 화면에서는 글자판 위에 대화 입력란이 남아 있고, 그 위에 이어서 물을 말이 있을 수 있다. 이름은 여백을 뺀 글자 칸에 붙어 있다.
-            let follow = named("follow-ups")
-            let cover = follow.exists ? follow.frame.minY : question.exists ? question.frame.minY - 30 : app.keyboards.firstMatch.frame.minY
-            XCTAssertLessThanOrEqual(field.frame.maxY + 10, cover + 1, name)
+            XCTAssertLessThanOrEqual(field.frame.maxY + 10, chatBottom + 1, name)
         }
         // 비운 채로 완료를 누르면 글자판만 내려간다.
         field.tap()

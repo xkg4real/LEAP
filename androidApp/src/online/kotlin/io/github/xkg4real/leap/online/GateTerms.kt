@@ -11,7 +11,7 @@ internal const val CHECK_RETENTION = "정상 앱 확인용으로 바꾼 설치 �
 internal class GateTerms(companies: String) : SecretaryTerms() {
     // 연락처가 정해지면 LEAP의 이메일 주소를 여기에 바로 적는다 (docs/agent-server.md).
     private val receivers = listOf("아래 ‘개인정보 처리방침 보기’의 13번(LEAP)") + companies.split(", ").mapNotNull { name -> contacts[name]?.let { "$it($name)" } }
-    override val opening = "비서가 지출과 계획을 살펴봐요.\n질문과 앞의 대화, 필요한 기록을 LEAP 서버를 거쳐 ${companies}에 보내요.\n비서를 끄면 새로 보내지 않아요."
+    override val opening = "비서가 지출과 계획을 살펴봐요.\n질문과 앞의 대화, 필요한 기록을 LEAP 서버를 거쳐\n${companies}에 보내요. 비서를 끄면 전송이 멈춰요."
     /** 회사 서버를 지나가면 마이데이터 허가가 필요할 수 있어, 금융위의 답을 받을 때까지 보내지 않는다 (docs/company-key.md 6번). */
     override val notices get() = false
     override val change = "알림에서 읽은 것은 보내지 않아요" to "알림에서 읽은 결제와 입출금은 합계도 보내지 않아요. 가게별 합계는 앱이 계산해 보여 줘요. 다만 $SAVED_IS_MINE"

@@ -5,12 +5,15 @@ import io
 import json
 import logging
 import random
+import re
+import socket
 import tempfile
 import threading
 import time
 import unittest
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from unittest import mock
@@ -21,11 +24,11 @@ from backend import __main__ as start
 from backend import assistant, test_backend
 from backend.app import MAX_BODY, create_app
 from backend.assistant import Assistant, ceiling
-from backend.leaks import leaks
-from backend.limits import KST, Ledger, micros
+from backend.leaks import leaks, unfold
+from backend.limits import KST, REFUSALS, Ledger, micros
 from backend.seal import Seal
-from backend.sessions import Sessions
-from backend.test_backend import GOOD, INSTALL, OTHER, Vendor, verify
+from backend.sessions import Session, Sessions
+from backend.test_backend import BOTH, GOOD, INSTALL, OTHER, Vendor, entry, raw, served, verify
 from ml import agent, vendors, wire
 
 LUNA, HAIKU = vendors.MODELS["luna"], vendors.MODELS["haiku"]
@@ -37,6 +40,8 @@ EDITION = agent.editions()[SAMPLES["edition"]]
 LIMITS = ("daily_limit", "daily_done", "daily_cost", "monthly_limit")
 QUESTION = "이번 달 얼마 나가?"
 ANSWER = "이번 달은 106,900원이에요."
+IDS = {"openai": "0" * 32, "anthropic": "1" * 32}
+ONE = Session("a", tuple(BOTH), "2026-12-29", IDS)
 
 
 def reply(company, *calls, says=None):
@@ -92,16 +97,23 @@ class AssistantTest(unittest.TestCase):
         self.path = str(Path(self.folder.name) / "limits.db")
         self.time = NOON
 
-    def open(self, *replies, engines=(HAIKU, LUNA), usd=1.0, daily_usd=0.3, everyone_usd=None, questions=20, secret=b"t" * 32, wait=None, clock=None):
+    def open(self, *replies, engines=(HAIKU, LUNA), usd=1.0, daily_usd=0.3, everyone_usd=None, fresh_share=1, questions=20, cancel=True, secret=b"t" * 32, wait=None, clock=None):
         self.company, self.ledger = Company(*replies, wait=wait), Ledger(self.path)
         helper = Assistant(ledger=self.ledger, secret=secret, engines=[(model, f"key-of-{model.key}") for model in engines], monthly_usd=usd,
-                           daily_usd=daily_usd, everyone_usd=everyone_usd or usd, questions=questions, send=self.company, **({"clock": clock} if clock else {}))
+                           daily_usd=daily_usd, everyone_usd=everyone_usd or usd, fresh_share=fresh_share, questions=questions, cancel=cancel, send=self.company, **({"clock": clock} if clock else {}))
         app = create_app(sessions=Sessions(b"s" * 32), ledger=self.ledger, verify=verify, monthly_usd=1, engines=[(LUNA, "k")], ask=Vendor(GOOD),
                          now=lambda: self.time, helper=helper)
         client = TestClient(app)
-        self.headers = {install: {"Authorization": "Bearer " + client.post("/v1/session", json={"install": install, "integrity": "genuine"}).json()["token"]}
-                        for install in (INSTALL, OTHER)}
+        self.headers = {}
+        for install in (INSTALL, OTHER):
+            self.enter(client, install)
         return client
+
+    def enter(self, client, install, **more):
+        """A new session, which this install uses from now on."""
+        answer = client.post("/v1/session", json=entry(install, **more)).json()
+        self.headers[install] = {"Authorization": "Bearer " + answer["token"]}
+        return answer["since"]
 
     def post(self, client, body, install=INSTALL):
         return client.post("/v1/agent", json=body, headers=self.headers[install])
@@ -129,8 +141,14 @@ class AssistantTest(unittest.TestCase):
     def month(self):
         return self.ledger.spent("2026-12 agent")
 
+    def session(self, install):
+        return Sessions(b"s" * 32).open(self.headers[install]["Authorization"].removeprefix("Bearer "), self.time)
+
     def pseudonym(self, install):
-        return self.headers[install]["Authorization"].split(".")[1]
+        return self.session(install).install
+
+    def number(self, install, company):
+        return self.session(install).ids[company]
 
     def results(self, *ids, content="합계 17,000원"):
         return [{"id": one, "content": content} for one in ids]
@@ -148,11 +166,13 @@ class AssistantTest(unittest.TestCase):
                 self.assertEqual({"state", "left", "resets_in", *expected}, body.keys())
                 self.assertEqual(expected, {key: body[key] for key in expected})
             field = "messages" if name == "haiku" else "input"
+            user = vendors.MODELS[name].user(self.number(INSTALL, vendors.MODELS[name].company))
             for sent, size in zip(self.company.bodies, company["sizes"], strict=True):
-                self.assertEqual({**company["request"], field: company["request"][field][:size],
+                # The number of the user is the one thing that the trial app does not send. Its key belongs to the user.
+                self.assertEqual({**user, **company["request"], field: company["request"][field][:size],
                                   "tools": wire.WIRES[name].tools(EDITION.tools("chat")),
                                   "system" if name == "haiku" else "instructions": EDITION.instructions("chat", date(2026, 12, 29))}, sent)
-                self.assertEqual(list(company["request"]), list(sent))
+                self.assertEqual([*user, *company["request"]], list(sent))
             self.assertEqual(vendors.MODELS[name].headers(f"key-of-{name}").items(), self.company.sent[0][1].items() & vendors.MODELS[name].headers(f"key-of-{name}").items())
 
     def test_the_kind_and_three_values_decide_the_instructions_and_the_tools(self):
@@ -339,8 +359,10 @@ class AssistantTest(unittest.TestCase):
             client = self.open(calls(), daily_usd=3, usd=9)
             answer = self.ask(client) if kind == "chat" else self.cancel(client)
             for _ in range(steps - 1):
+                self.time += 2
                 answer = self.post(client, {"state": answer.json()["state"], "results": self.results("a1")})
                 self.assertEqual(200, answer.status_code, kind)
+            self.time += 2
             self.refused(self.post(client, {"state": answer.json()["state"], "results": self.results("a1")}), 429, "steps")
             self.assertEqual(steps, len(self.company.sent))
 
@@ -376,10 +398,14 @@ class AssistantTest(unittest.TestCase):
 
     def test_a_request_that_the_vendor_will_never_take_uses_up_the_question_and_the_state(self):
         # Otherwise one phone could send refused words forever, free of charge and with LEAP's key.
-        client = self.open(http(400))
-        codes = [self.ask(client).json()["code"] for _ in range(25)]
-        self.assertEqual(["unavailable"] * 20 + ["daily_limit"] * 5, codes)
-        self.assertEqual((40, 0), (len(self.company.sent), self.month()))
+        for code in (400, 403):
+            client, codes = self.open(http(code)), []
+            for _ in range(25):
+                self.time += 10
+                codes.append(self.ask(client).json()["code"])
+            self.assertEqual(["unavailable"] * 20 + ["daily_limit"] * 5, codes)
+            self.assertEqual((40, 0), (len(self.company.sent), self.month()))
+            self.ledger._db.execute("DELETE FROM days")
         client = self.open(calls(), http(400))
         go = {"state": self.ask(client, OTHER).json()["state"], "results": self.results("a1")}
         self.refused(self.post(client, go, OTHER), 503, "unavailable")
@@ -406,6 +432,7 @@ class AssistantTest(unittest.TestCase):
         for name, company in TALK["companies"].items():
             for answer, why in company["stops"]:
                 client = self.open(answer, engines=[vendors.MODELS[name]])
+                self.ledger._db.execute("DELETE FROM days")
                 got = self.ask(client, OTHER)
                 if why == "strange":
                     self.refused(got, 503, "unavailable")
@@ -471,7 +498,8 @@ class AssistantTest(unittest.TestCase):
             self.assertEqual([1, 1, 1], rows())
             # A session lasts fifteen minutes, so the next day begins right after it.
             self.time = datetime(2026, 12, 29, 23, 59, 30, tzinfo=KST).timestamp()
-            self.headers = {install: {"Authorization": "Bearer " + client.post("/v1/session", json={"install": install, "integrity": "genuine"}).json()["token"]} for install in (INSTALL, OTHER)}
+            for install in (INSTALL, OTHER):
+                self.enter(client, install)
             self.assertEqual([1, 1, 0], rows(), "a talk goes when it can no longer go on")
             self.time += 31
             come(client)
@@ -484,9 +512,9 @@ class AssistantTest(unittest.TestCase):
         with ThreadPoolExecutor(16) as pool:
             one = list(pool.map(lambda _: ledger.hold("a", "2026-12-29", 100, 500, 10_000), range(40)))
             everyone = list(pool.map(lambda n: Ledger(self.path).hold(f"b{n}", "2026-12-29", 100, 500, 1_000), range(40)))
-        self.assertEqual((5, 35), (one.count(""), one.count("day")))
-        self.assertEqual((5, 35), (everyone.count(""), everyone.count("month")))
-        self.assertEqual(1_000, ledger.spent("2026-12 agent"))
+        self.assertEqual((5, 35), (one.count(""), one.count("busy")))
+        self.assertEqual((5, 35), (everyone.count(""), everyone.count("busy")))
+        self.assertEqual((0, 1_000), (ledger.spent("2026-12 agent"), ledger.held("2026-12 agent")))
         self.assertEqual("", ledger.hold("a", "2026-12-30", 100, 500, 10_000))
         self.assertEqual("", ledger.hold("c", "2027-01-01", 100, 500, 1_000))
 
@@ -495,17 +523,19 @@ class AssistantTest(unittest.TestCase):
         gate = threading.Event()
         client = self.open(wait=gate, engines=[HAIKU])
         size = len(wire.dumps(wire.body(vendors.AGENTS["haiku"][0], EDITION.instructions("chat", date(2026, 12, 29)), wire.WIRES["haiku"].tools(EDITION.tools("chat")),
-                                        wire.opening(wire.WIRES["haiku"], [], QUESTION))).encode())
+                                        wire.opening(wire.WIRES["haiku"], [], QUESTION), HAIKU.user("0" * 32))).encode())
         most = ceiling(vendors.AGENTS["haiku"][0], size)
         client = self.open(wait=gate, engines=[HAIKU], daily_usd=most * 3.5 / 1e6)
         with ThreadPoolExecutor(8) as pool:
             waiting = [pool.submit(self.ask, client) for _ in range(8)]
             self.wait_for(lambda: sum(one.done() for one in waiting) == 5)
-            self.assertEqual(most * 3, self.month())
+            self.assertEqual((0, most * 3), (self.month(), self.ledger.held("2026-12 agent")))
             gate.set()
             answers = [one.result() for one in waiting]
-        self.assertEqual([200] * 3 + [429] * 5, sorted(answer.status_code for answer in answers))
-        self.assertEqual({"daily_cost"}, {answer.json()["code"] for answer in answers if answer.status_code == 429})
+        self.assertEqual([200] * 3 + [503] * 5, sorted(answer.status_code for answer in answers))
+        # Most of what is set aside comes back, so the day is not over. The phone may ask again in a moment.
+        self.assertEqual({"busy"}, {answer.json()["code"] for answer in answers if answer.status_code == 503})
+        self.assertEqual(0, self.ledger.held("2026-12 agent"))
         # The real cost has replaced what was set aside, and refused questions were not counted.
         self.assertEqual(3 * micros(vendors.AGENTS["haiku"][0].cost(1000, 4000, 2000, 300)), self.month())
         self.assertEqual(16, self.ask(client).json()["left"])
@@ -514,19 +544,20 @@ class AssistantTest(unittest.TestCase):
         client = self.open(calls(), usd=0.02, engines=[HAIKU])
         state = self.ask(client).json()["state"]
         self.ledger.hold(OTHER, "2026-12-29", 15_000, 10**9, 10**9)
+        self.refused(self.ask(client), 503, "busy")
+        self.ledger.release(OTHER, "2026-12-29", 15_000, 15_000)
         self.refused(self.ask(client), 503, "monthly_limit")
         go = {"state": state, "results": self.results("a1")}
         self.refused(self.post(client, go), 503, "monthly_limit")
         self.assertEqual(200, client.post("/v1/route", json={"question": "넷플 얼마"}, headers=self.headers[INSTALL]).status_code)
-        self.ledger.release(OTHER, "2026-12-29", 15_000, 0)
+        self.ledger.release(OTHER, "2026-12-29", 0, -15_000)
         self.assertEqual(200, self.post(client, go).status_code)
 
     def test_the_day_of_everyone_stops_new_installs_from_ending_the_month(self):
         installs = [f"0f8fad5b-d9cb-469f-a165-{n:012d}" for n in range(12)]
         client = self.open(calls(), engines=[HAIKU], usd=1.0, everyone_usd=0.015)
         for install in installs:
-            token = client.post("/v1/session", json={"install": install, "integrity": "genuine"}).json()["token"]
-            self.headers[install] = {"Authorization": "Bearer " + token}
+            self.enter(client, install)
         go = {"state": self.ask(client).json()["state"], "results": self.results("a1")}
         answers = [self.ask(client, install) for install in installs for _ in range(2)]
         self.assertEqual({(200, None), (429, "daily_cost")}, {(answer.status_code, answer.json().get("code")) for answer in answers})
@@ -535,27 +566,32 @@ class AssistantTest(unittest.TestCase):
         self.assertEqual(0, self.ledger.asked(self.pseudonym(installs[-1]), "2026-12-29"))
         rest = 15_000 - self.month()
         self.ledger.hold("another", "2026-12-29", rest, 10**9, 10**9)
+        self.refused(self.post(client, go), 503, "busy")
+        self.ledger.release("another", "2026-12-29", rest, rest)
         self.refused(self.post(client, go), 429, "daily_cost")
         self.refused(self.ask(client, kind="daily"), 429, "daily_cost")
-        self.ledger.release("another", "2026-12-29", 15_000, 0)  # As if the calls on their way had cost far less than was set aside.
+        self.ledger.release("another", "2026-12-29", 0, -15_000)
         self.assertEqual(200, self.post(client, go).status_code)
         self.time = datetime(2026, 12, 30, 0, 0, 1, tzinfo=KST).timestamp()
         self.assertEqual(200, self.ask(self.open(calls(), engines=[HAIKU], usd=1.0, everyone_usd=0.015)).status_code)
 
     def test_the_day_of_everyone_is_a_tenth_of_the_month_unless_it_is_set(self):
-        for given, everyone in (({}, 2_000_000), ({"everyone_usd": 5}, 5_000_000)):
+        for given, everyone, fresh in (({}, 2_000_000, 1_000_000), ({"everyone_usd": 5}, 5_000_000, 2_500_000), ({"fresh_share": 1}, 2_000_000, 2_000_000)):
             ledger = Ledger(":memory:")
             helper = Assistant(ledger=ledger, secret=b"t" * 32, engines=[(HAIKU, "k")], monthly_usd=20, send=Company(None), **given)
             with mock.patch.object(ledger, "hold", wraps=ledger.hold) as hold:
-                helper.step(assistant.Question(kind="chat", edition=EDITION.key, today="2026-12-29", demo=False, shops=False, say=QUESTION), "a", NOON)
-            self.assertEqual((300_000, 20_000_000, everyone), hold.call_args.args[3:])
+                helper.step(assistant.Question(kind="chat", edition=EDITION.key, today="2026-12-29", demo=False, shops=False, say=QUESTION), ONE, NOON)
+                helper.step(assistant.Question(kind="chat", edition=EDITION.key, today="2026-12-29", demo=False, shops=False, say=QUESTION), replace(ONE, since="2026-12-28"), NOON)
+            self.assertEqual([(300_000, 20_000_000, everyone, fresh), (300_000, 20_000_000, everyone, None)], [one.args[3:] for one in hold.call_args_list])
 
     def test_a_spent_month_is_told_before_a_spent_day(self):
         ledger = Ledger(":memory:")
         self.assertEqual("", ledger.hold("a", "2026-12-29", 100, 500, 100, 100))
+        self.assertEqual("busy", ledger.hold("b", "2026-12-29", 1, 500, 100, 100))
+        ledger.release("a", "2026-12-29", 100, 100)
         self.assertEqual("month", ledger.hold("b", "2026-12-29", 1, 500, 100, 100))
         self.assertEqual("everyone", ledger.hold("b", "2026-12-29", 1, 500, 1_000, 100))
-        ledger.release("a", "2026-12-29", 100, 40)
+        ledger.release("a", "2026-12-29", 0, -60)
         self.assertEqual("", ledger.hold("b", "2026-12-29", 60, 500, 1_000, 100))
         self.assertEqual("", ledger.hold("b", "2026-12-30", 100, 500, 1_000, 100))
 
@@ -601,6 +637,7 @@ class AssistantTest(unittest.TestCase):
         self.assertEqual(ceiling(model, 7_300 + len(added.encode())), hold.call_args.args[2])
         self.assertLess(7_300 + len(added.encode()), len(json.dumps(self.company.bodies[1], ensure_ascii=False).encode()))
 
+    @mock.patch.object(assistant, "CROWDED", 24)
     @mock.patch.object(assistant, "EACH", 40)
     def test_a_crowd_of_slow_talks_leaves_the_route_free(self):
         gate = threading.Event()
@@ -629,7 +666,290 @@ class AssistantTest(unittest.TestCase):
         # A place is free again, and those that found none were not counted.
         self.assertEqual(19 - assistant.EACH, self.ask(client).json()["left"])
 
+    def test_slow_bodies_of_one_phone_take_no_places_from_the_others(self):
+        client = self.open()
+        body = json.dumps({"kind": "chat", "edition": EDITION.key, "today": "2026-12-29", "demo": False, "shops": False, "say": QUESTION}).encode()
+        with served(client.app) as port, contextlib.ExitStack() as guests:
+            def send(install, request):
+                phone = guests.enter_context(socket.create_connection(("127.0.0.1", port), 5))
+                phone.sendall(request)
+                return phone
+            slow = [send(INSTALL, raw("/v1/agent", body, self.headers[INSTALL])[:-1]) for _ in range(assistant.EACH)]
+            time.sleep(0.3)
+            # The fifth is not even read.
+            self.assertIn(b" 503 ", send(INSTALL, raw("/v1/agent", body, self.headers[INSTALL])[:-1]).recv(100))
+            self.assertIn(b" 200 ", send(OTHER, raw("/v1/agent", body, self.headers[OTHER])).recv(100))
+            for phone in slow:
+                phone.sendall(body[-1:])
+                self.assertIn(b" 200 ", phone.recv(100))
+            # Whoever hangs up before the end leaves nothing behind.
+            for _ in range(assistant.EACH + 1):
+                send(INSTALL, raw("/v1/agent", body, self.headers[INSTALL])[:-1]).close()
+                time.sleep(0.1)
+            self.assertIn(b" 200 ", send(INSTALL, raw("/v1/agent", body, self.headers[INSTALL])).recv(100))
+
+    def test_when_places_run_out_each_phone_gets_one(self):
+        gate = threading.Event()
+        client = self.open(wait=gate, usd=9, daily_usd=9)
+        installs = [f"0f8fad5b-d9cb-469f-a165-{n:012d}" for n in range(13)]
+        for install in installs:
+            self.enter(client, install)
+        with ThreadPoolExecutor(60) as pool:
+            taken = 0
+            for n, install in enumerate(installs[:-1]):
+                # Four for each of the first four phones, two for the fifth, and then one for each.
+                free = 4 if n < 4 else 2 if n == 4 else 1 if n < 11 else 0
+                waiting = [pool.submit(self.ask, client, install) for _ in range(4)]
+                taken += free
+                self.wait_for(lambda: (len(self.company.sent), sum(one.done() for one in waiting)) == (taken, 4 - free))
+                self.assertEqual({"busy"} if free < 4 else set(), {one.result().json()["code"] for one in waiting if one.done()})
+            self.assertEqual(assistant.AT_ONCE, taken)
+            gate.set()
+        self.assertEqual(200, self.ask(client, installs[-1]).status_code)
+
+    def test_one_phone_does_not_use_up_what_a_vendor_takes_in_a_minute(self):
+        client = self.open(calls(), usd=9, daily_usd=9)
+        answer = self.ask(client).json()
+        go = lambda: {"state": answer["state"], "results": self.results("a1")}
+        for _ in range(8):
+            answer = self.post(client, go()).json()
+        self.company.replies = [http(529)]
+        for _ in range(10):  # Two companies each time.
+            self.refused(self.ask(client), 503, "busy")
+        self.assertEqual(29, len(self.company.sent))
+        self.company.replies = [calls()]
+        answer = self.post(client, go()).json()
+        self.refused(self.post(client, go()), 503, "busy")
+        self.refused(self.ask(client), 503, "busy")
+        self.assertEqual(30, len(self.company.sent))
+        # Another phone goes on. A minute later this one does too, with the same state and all of its questions.
+        self.assertEqual(200, self.ask(client, OTHER).status_code)
+        self.time += 60
+        self.assertEqual(19, self.post(client, go()).json()["left"])
+
+    # ---- Companies, new installs and users that a company refuses ----
+
+    def test_only_companies_that_the_user_consented_to_are_asked(self):
+        client = self.open(http(500), engines=(HAIKU, LUNA))
+        self.enter(client, INSTALL, companies=["openai"])
+        self.refused(self.ask(client), 503, "busy")
+        self.assertEqual(["luna"], [name for name, _, _ in self.company.sent])
+        # A cancellation starts with the cheapest, but not with one that was not agreed to.
+        self.cancel(client)
+        self.assertEqual("gpt-6.2-sol", self.company.bodies[-1]["model"])
+        client = self.open(calls(), engines=[LUNA])
+        self.enter(client, INSTALL, companies=["anthropic"])
+        self.refused(self.ask(client), 409, "edition")
+        self.assertEqual(([], 0), (self.company.sent, self.ledger.asked(self.pseudonym(INSTALL), "2026-12-29")))
+
+    def test_a_talk_ends_when_its_company_is_no_longer_agreed_to(self):
+        client = self.open(calls(), engines=(HAIKU, LUNA))
+        go = {"state": self.ask(client).json()["state"], "results": self.results("a1")}
+        self.enter(client, INSTALL, companies=["openai"])
+        self.refused(self.post(client, go), 409, "state")
+        self.assertEqual(1, len(self.company.sent))
+        self.enter(client, INSTALL, companies=["openai", "anthropic"])
+        self.assertEqual(200, self.post(client, go).status_code)
+
+    def test_every_request_carries_the_number_that_its_company_knows_the_user_by(self):
+        client = self.open(http(500), calls(), engines=(HAIKU, LUNA))
+        state = self.ask(client).json()["state"]
+        self.post(client, {"state": state, "results": self.results("a1")})
+        self.ask(client, OTHER)
+        first, second, third, other = self.company.bodies
+        self.assertEqual({"user_id": self.number(INSTALL, "anthropic")}, first["metadata"])
+        self.assertEqual({self.number(INSTALL, "openai")}, {body["safety_identifier"] for body in (second, third)})
+        self.assertEqual({"user_id": self.number(OTHER, "anthropic")}, other["metadata"])
+        numbers = {self.number(install, company) for install in (INSTALL, OTHER) for company in BOTH}
+        self.assertEqual(4, len(numbers))
+        for body in self.company.bodies:
+            self.assertNotIn(self.pseudonym(INSTALL), json.dumps(body))
+        # The questions of one sentence have the same number, so a block reaches both.
+        vendor = Vendor(GOOD)
+        route = TestClient(create_app(sessions=Sessions(b"s" * 32), ledger=self.ledger, verify=verify, monthly_usd=1, engines=[(LUNA, "k")], ask=vendor, now=lambda: self.time))
+        route.post("/v1/route", json={"question": "넷플 얼마"}, headers=self.headers[INSTALL])
+        self.assertEqual([("luna", self.number(INSTALL, "openai"))], vendor.users)
+
+    def test_installs_of_today_share_a_part_of_the_day(self):
+        client = self.open(calls(), engines=[HAIKU], usd=9, everyone_usd=0.03, fresh_share=0.5)
+        since = self.enter(client, INSTALL)
+        self.time += 86_400
+        installs = [f"0f8fad5b-d9cb-469f-a165-{n:012d}" for n in range(12)]
+        for install in installs:
+            self.enter(client, install)
+        with self.assertLogs("leap.backend", logging.WARNING) as logs:
+            answers = [self.ask(client, install, today="2026-12-30") for install in installs for _ in range(2)]
+            self.assertEqual({(200, None), (429, "daily_cost")}, {(answer.status_code, answer.json().get("code")) for answer in answers})
+            fresh = self.month()
+            self.assertIn(fresh, range(3_000, 15_001))
+            self.time += 60
+            client.get("/health")
+        self.assertRegex(logs.output[0], "agent daily cap of new installs reached n=[0-9]+$")
+        # One that came before today goes on, up to the whole.
+        self.enter(client, INSTALL, since=since)
+        self.assertEqual(200, self.ask(client, today="2026-12-30").status_code)
+        self.assertGreater(self.month(), fresh)
+        # Tomorrow they are no longer new.
+        since = self.enter(client, installs[0])
+        self.time += 86_400
+        self.enter(client, installs[0], since=since)
+        self.ledger.hold("another", "2026-12-31", 15_000, 10**9, 10**9, 10**9, 15_000)
+        self.ledger.release("another", "2026-12-31", 15_000, 15_000)
+        self.assertEqual(200, self.ask(client, installs[0], today="2026-12-31").status_code)
+        self.enter(client, installs[1])
+        self.refused(self.ask(client, installs[1], today="2026-12-31"), 429, "daily_cost")
+
+    def test_three_refusals_end_the_day_of_an_install(self):
+        refusal = TALK["companies"]["haiku"]["stops"][0][0]
+        # The same in an answer and in an error whose code says so. A company that will not answer is not a company that failed.
+        for refuse in (lambda: refusal, lambda: http(400, b'{"error": {"code": "invalid_prompt", "message": "x"}}'), lambda: http(400, b'{"error": {"code": "content_policy_violation"}}')):
+            client = self.open(calls(), refuse(), refuse(), refuse(), engines=(HAIKU, LUNA))
+            go = {"state": self.ask(client).json()["state"], "results": self.results("a1")}
+            for left in (18, 17, 0):
+                self.assertEqual({"stopped": "refused", "left": left, "resets_in": 43_200}, self.ask(client).json())
+            self.assertEqual(["haiku"] * 4, [name for name, _, _ in self.company.sent])
+            for reply in (self.ask(client), self.ask(client, kind="daily"), self.post(client, go), client.post("/v1/route", json={"question": "넷플 얼마"}, headers=self.headers[INSTALL])):
+                self.refused(reply, 429, "daily_limit")
+            self.assertEqual(4, len(self.company.sent))
+            self.company.replies = [None]
+            self.assertEqual(200, self.ask(client, OTHER).status_code)
+            self.time += 43_200
+            self.enter(client, INSTALL)
+            self.assertEqual(19, self.ask(client, today="2026-12-30").json()["left"])
+            self.time = NOON
+            self.ledger._db.execute("DELETE FROM days")
+
+    def test_refusals_of_the_route_and_of_the_assistant_add_up(self):
+        client = self.open(TALK["companies"]["haiku"]["stops"][0][0])
+        for _ in range(REFUSALS - 1):
+            self.ledger.decline(self.pseudonym(INSTALL), "2026-12-29")
+        self.assertEqual(0, self.ask(client).json()["left"])
+        self.refused(self.ask(client), 429, "daily_limit")
+
+    def test_what_a_company_does_not_say_is_about_the_words_goes_on_but_counts(self):
+        for code in (400, 403):
+            client = self.open(http(code), calls())
+            self.assertEqual(200, self.ask(client).status_code)
+            self.assertEqual(["haiku", "luna"], [name for name, _, _ in self.company.sent])
+            self.assertEqual(0, self.ledger._db.execute("SELECT SUM(refused) FROM days").fetchone()[0])
+            client = self.open(calls(), http(code))
+            go = {"state": self.ask(client).json()["state"], "results": self.results("a1")}
+            self.refused(self.post(client, go), 503, "unavailable")
+            self.refused(self.post(client, go), 409, "state")
+
+    def test_a_blocked_user_gets_neither_an_answer_nor_a_step(self):
+        for company in BOTH:
+            client = self.open(calls())
+            go = {"state": self.ask(client).json()["state"], "results": self.results("a1")}
+            self.ledger.block(self.number(INSTALL, company), "2026-12-30")
+            for reply in (self.ask(client), self.ask(client, kind="daily"), self.post(client, go), client.post("/v1/route", json={"question": "넷플 얼마"}, headers=self.headers[INSTALL])):
+                self.refused(reply, 429, "daily_limit")
+            self.assertEqual(200, self.ask(client, OTHER).status_code)
+            self.ledger.unblock(self.number(INSTALL, company))
+            self.assertEqual(200, self.post(client, go).status_code)
+
+    def test_the_next_company_does_not_hear_what_a_phone_said_that_has_hung_up(self):
+        for hung_up in (True, False):
+            gate = threading.Event()
+            client = self.open(http(503), None, wait=gate)
+            body = json.dumps({"kind": "chat", "edition": EDITION.key, "today": "2026-12-29", "demo": False, "shops": False, "say": QUESTION}).encode()
+            with served(client.app) as port, socket.create_connection(("127.0.0.1", port), 5) as phone:
+                phone.sendall(raw("/v1/agent", body, self.headers[INSTALL]))
+                self.wait_for(lambda: self.company.sent)
+                if hung_up:
+                    phone.close()
+                    time.sleep(0.3)
+                gate.set()
+                if not hung_up:
+                    self.assertIn(b"200 OK", phone.recv(100))
+            self.assertEqual(["haiku"] if hung_up else ["haiku", "luna"], [name for name, _, _ in self.company.sent])
+            # Nothing was answered or paid for the one that left.
+            self.assertEqual(0 if hung_up else 1, self.ledger.asked(self.pseudonym(INSTALL), "2026-12-29"))
+
+    # ---- Answers ----
+
+    def test_an_answer_that_is_too_long_is_cut_where_the_phone_still_sees_that(self):
+        client = self.open(lambda name: reply(name, says="가" * 60_000), usd=9, daily_usd=9)
+        first = self.ask(client).json()
+        self.assertEqual("가" * 4_001, first["says"])
+        # The model still knows its whole answer, because a vendor takes no talk that was edited.
+        self.company.replies = [None]
+        self.assertEqual(ANSWER, self.post(client, {"state": first["state"], "say": "줄여 주세요"}).json()["says"])
+        self.assertIn("가" * 60_000, json.dumps(self.company.bodies[-1], ensure_ascii=False))
+        for text in ("가" * 4_000, "**굵게**\n" * 500):
+            self.assertEqual(text, assistant.cut(text))
+        # The phone drops spaces, marks and hyphens at the start of a line and puts names back, which must not make the rest look whole.
+        shown = lambda text: re.sub(r"\[가게 ?[0-9]+\]", "CU", re.sub(r"[-*#>`|_\s]", "", text))
+        for line in ("- **[가게12]** 17,000원 결제\n", "가 ", "| 넷플릭스 | 17,000원 |\n", "`a`"):
+            long = line * 5_000
+            client = self.open(lambda name: reply(name, says=long), usd=9, daily_usd=9)
+            says = self.ask(client, OTHER).json()["says"]
+            self.assertTrue(len(says) < len(long) and long.startswith(says))
+            self.assertGreater(len(shown(says)), 4_000, line)
+        self.assertEqual(12_000, len(assistant.cut("*" * 60_000)))
+
+    def test_words_after_an_answer_come_twice_at_most(self):
+        client = self.open(None, None, None, None, calls())
+        for kind in ("chat", "cancel"):
+            answer = self.ask(client).json() if kind == "chat" else self.cancel(client).json()
+            say = "고쳐 주세요" if kind == "chat" else EDITION.again
+            for _ in range(2):
+                answer = self.post(client, {"state": answer["state"], "say": say}).json()
+                self.assertEqual(ANSWER, answer["says"])
+            sent = len(self.company.sent)
+            self.refused(self.post(client, {"state": answer["state"], "say": say}), 429, "steps")
+            self.assertEqual(sent, len(self.company.sent))
+            self.company.replies = [None]
+
+    def test_a_cancellation_is_only_taken_where_it_is_switched_on(self):
+        client = self.open(calls(("a1", "look")))
+        go = {"state": self.cancel(client).json()["state"], "results": self.results("a1")}
+        client = self.open(calls(), cancel=False)
+        self.refused(self.cancel(client), 422, "invalid")
+        self.refused(self.post(client, go), 409, "state")
+        self.assertEqual([], self.company.sent)
+        self.assertEqual(200, self.ask(client).status_code)
+        self.assertFalse(Assistant(ledger=self.ledger, secret=b"t" * 32, engines=[], monthly_usd=1)._cancel)
+
     # ---- What must not pass ----
+
+    def test_a_request_that_goes_nowhere_is_not_searched(self):
+        client = self.open(calls())
+        state = self.ask(client).json()["state"]
+        with mock.patch.object(assistant, "leaks", side_effect=AssertionError):
+            private = {"results": self.results("a1", content="4111-1111-1111-1111")}
+            self.refused(self.post(client, {"state": "x", **private}), 409, "state")
+            self.refused(self.post(client, {"state": state, **private}, OTHER), 409, "state")
+            self.refused(self.post(client, {"state": state, "results": self.results("a2", content="4111-1111-1111-1111")}), 422, "invalid")
+            self.refused(self.ask(client, edition="00000000", say="me@example.com"), 409, "edition")
+            self.refused(self.ask(client, today="2026-12-20", say="me@example.com"), 422, "date")
+
+    def test_the_search_takes_no_more_than_a_few_seconds_a_minute_from_one_phone(self):
+        client = self.open(calls(), usd=9, daily_usd=9)
+        clock = [0.0]
+
+        def slow(text, **_):
+            clock[0] += 1
+            return False
+        with mock.patch.object(assistant, "leaks", slow), mock.patch.object(assistant.time, "thread_time", lambda: clock[0]):
+            answers = [self.ask(client).json().get("code") for _ in range(6)]
+            self.assertEqual([None] * 4 + ["busy"] * 2, answers)
+            self.assertEqual(16, self.ledger._db.execute("SELECT 20 - asked FROM days").fetchone()[0])
+            self.assertEqual(200, self.ask(client, OTHER).status_code)
+            self.time += 60
+            self.assertEqual(200, self.ask(client).status_code)
+
+    def test_text_that_unfolds_without_end_is_not_searched(self):
+        # One of these characters is eighteen once it is written out. A request has room for eighty thousand.
+        before = [{"mine": False, "text": "\ufdfa" * 4_000}] * 6
+        client = self.open()
+        self.assertEqual(200, self.ask(client, before=before[:4]).status_code)
+        started = time.thread_time()
+        self.refused(self.ask(client, before=before), 413, "too_long")
+        self.assertLess(time.thread_time() - started, 2)
+        self.assertEqual(1, len(self.company.sent))
+        # Marks that are three letters wide are ordinary.
+        self.assertEqual(200, self.ask(client, say="…㈜½" * 1_000).status_code)
 
     def test_secrets_are_refused_wherever_they_are_and_before_anything_counts(self):
         client = self.open(calls())
@@ -650,20 +970,40 @@ class AssistantTest(unittest.TestCase):
         for text in LEAKS["named"] + LEAKS["numbers"] + [
                 json.dumps({"memo": "4111-1111 1111-1111"}), json.dumps({"memo": '비밀번호: "hunter22"'}, ensure_ascii=False), json.dumps({"memo": '비밀번호: "hunter22"'}), json.dumps({"memo": "비밀번호 1234"}),
                 r'{"m":"\u0034111 1111 1111 1111"}', r'{"m":"me\u0040example.com"}']:
-            self.assertTrue(leaks(text), text)
+            self.assertTrue(leaks(unfold(text)), text)
 
     def test_what_the_phone_really_sends_is_not_mistaken_for_a_secret(self):
         client = self.open(calls(), daily_usd=9, usd=9)
         self.assertGreater(len(SAMPLES["sent"]), 20)
-        for text in SAMPLES["sent"] + list(SAMPLES["results"].values()) + [request for _, _, request in SAMPLES["services"]]:
-            self.assertFalse(leaks(text), text)
+        for text in SAMPLES["sent"] + list(SAMPLES["results"].values()) + [request for _, _, request in SAMPLES["services"]] + LEAKS["plain"]:
+            for said in (False, True):
+                self.assertFalse(leaks(unfold(text), said=said), text)
         state = self.ask(client).json()["state"]
         for text in SAMPLES["sent"][:8]:
             answer = self.post(client, {"state": state, "results": self.results("a1", content=text)})
             self.assertEqual(200, answer.status_code, text)
             state = answer.json()["state"]
-        for text in LEAKS["plain"]:
-            self.assertFalse(leaks(text), text)
+
+    def test_registration_and_mobile_numbers_are_found_wherever_they_are(self):
+        client = self.open(calls())
+        state = self.ask(client).json()["state"]
+        for text in ("900101-1234567", "900101 1234567", "９００１０１－１２３４５６７", "900101 – 4234567", "010-1234-5678", "01012345678", "010 1234 5678", "010.123.4567", "+82 10-1234-5678", "+82 (0)10 1234 5678", "연락처010-1234-5678로"):
+            self.refused(self.ask(client, say=text), 422, "private")
+            self.refused(self.post(client, {"state": state, "results": self.results("a1", content=json.dumps({"memo": text}))}), 422, "private")
+        for text in ("02-3456-7890", "1588-1234", "080-123-4567", "0101", "010", "8801234567890", "주문번호 20261229-1234567", "901301-1234567", "900101-9234567", "10-1234-5678원", "1,010,1234,5678"):
+            self.assertFalse(leaks(unfold(text)), text)
+
+    def test_accounts_and_oddly_spaced_cards_are_found_in_what_people_say(self):
+        client = self.open(calls())
+        numbers = ("신한 110-234-567890", "3333-01-1234567", "123456-01-123456", "1002-123-456789", "301-1234-5678-91", "123-456789-01-234", "１１０－２３４－５６７８９０", "9001011234567",
+                   "4111\n1111\n1111\n1111", "4111\t1111\t1111\t1111", "4111/1111/1111/1111", "4111_1111_1111_1111", "4111·1111·1111·1111", "4111, 1111, 1111, 1111", "3782/822463/10005")
+        for text in numbers:
+            for body in ({"say": text}, {"before": [{"mine": True, "text": text}]}, {"before": [{"mine": False, "text": "", "cards": [{"title": text, "rows": []}]}]}):
+                self.refused(self.ask(client, **body), 422, "private")
+            # A tool result is full of numbers of its own.
+            self.assertFalse(leaks(unfold(text)), text)
+        for text in ("02-3456-7890", "080-123-4567", "2026-12-29", "2026-12-29-1234", "2026-12-29 ~ 2027-01-05", "17,000원, 9,900원", "4500, 3200, 1100, 9000", "2023, 2024, 2025, 2026", "2023-2024-2025", "3000/2000/1000/4000", "1-2-3-4"):
+            self.assertFalse(leaks(unfold(text), said=True), text)
 
     def test_nothing_that_was_said_reaches_a_log_or_the_disk(self):
         private = ("비밀스러운질문", "비밀스러운결과", "비밀스러운답", "secret.example.com", "비밀구독")
@@ -738,6 +1078,7 @@ class AssistantTest(unittest.TestCase):
         client = self.open(press, engines=[HAIKU])
         answer = self.cancel(client)
         for n in range(40):
+            self.time += 2
             page = " ".join(chance.choices(words, k=300))[:10_000]
             answer = self.post(client, {"state": answer.json()["state"], "results": self.results("a1", content=page)})
             self.assertEqual(200, answer.status_code, f"{n} {answer.text[:80]}")
@@ -755,27 +1096,32 @@ class SealTest(unittest.TestCase):
 
 
 class StartTest(unittest.TestCase):
-    env = {**test_backend.StartTest.env, "LEAP_AGENT_MODELS": "haiku,luna", "LEAP_AGENT_MONTHLY_USD": "20", "LEAP_STATE_SECRET": "y" * 32, "LEAP_ZERO_RETENTION": "luna,haiku,sol"}
+    env = {**test_backend.StartTest.env, "LEAP_AGENT_MODELS": "haiku,luna", "LEAP_AGENT_MONTHLY_USD": "20", "LEAP_STATE_SECRET": "b2" * 32, "LEAP_ZERO_RETENTION": "luna,haiku"}
 
     def test_the_assistant_opens_only_with_all_of_its_conditions(self):
         ready, missing = start.settings(self.env)
         self.assertEqual([], missing)
         self.assertEqual((["haiku", "luna"], 20, None), ([model.key for model, _ in ready.agent.engines], ready.agent.monthly_usd, ready.agent.everyone_usd))
+        self.assertEqual((False, 0.5), (ready.agent.cancel, ready.agent.fresh_share))
+        self.assertEqual(1, start.settings({**self.env, "LEAP_AGENT_FRESH_SHARE": "1"})[0].agent.fresh_share)
         self.assertEqual(3, start.settings({**self.env, "LEAP_AGENT_DAILY_USD": "3"})[0].agent.everyone_usd)
         for name, value in (("LEAP_AGENT_MODELS", ""), ("LEAP_AGENT_MODELS", "gemini"), ("LEAP_AGENT_MONTHLY_USD", ""), ("LEAP_AGENT_MONTHLY_USD", "nan"), ("LEAP_AGENT_DAILY_USD", "0"), ("LEAP_AGENT_DAILY_USD", "2달러"), ("LEAP_STATE_SECRET", ""),
-                            ("LEAP_STATE_SECRET", self.env["LEAP_SESSION_SECRET"]), ("LEAP_ZERO_RETENTION", "luna,haiku"), ("ANTHROPIC_API_KEY", "")):
+                            ("LEAP_STATE_SECRET", self.env["LEAP_SESSION_SECRET"]), ("LEAP_STATE_SECRET", "비밀 값" * 20), ("LEAP_ZERO_RETENTION", "luna"), ("ANTHROPIC_API_KEY", ""),
+                            ("LEAP_AGENT_CANCEL", "yes"), ("LEAP_AGENT_FRESH_SHARE", "0"), ("LEAP_AGENT_FRESH_SHARE", "1.1"), ("LEAP_AGENT_FRESH_SHARE", "절반")):
             ready, missing = start.settings({**self.env, name: value})
             self.assertIsNone(ready, name)
             self.assertIn(name, " ".join(missing))
-            self.assertNotIn("y" * 32, " ".join(missing))
+            self.assertNotIn("b2" * 32, " ".join(missing))
 
     def test_without_any_of_them_only_the_route_opens(self):
         ready, missing = start.settings(test_backend.StartTest.env)
         self.assertEqual(([], None), (missing, ready.agent))
 
     def test_the_careful_model_needs_an_approval_only_where_pages_go_to_it(self):
-        _, missing = start.settings({**self.env, "LEAP_AGENT_MODELS": "haiku", "LEAP_ZERO_RETENTION": "luna,haiku"})
-        self.assertEqual([], missing)
+        for models, cancel, approved, needed in (("haiku", "on", "luna,haiku", []), ("luna", "", "luna,haiku", []), ("luna", "off", "luna,haiku", []), ("haiku,luna", "on", "luna,haiku", ["sol"])):
+            ready, missing = start.settings({**self.env, "LEAP_AGENT_MODELS": models, "LEAP_AGENT_CANCEL": cancel, "LEAP_ZERO_RETENTION": approved})
+            self.assertEqual(needed, [line.split()[-2] for line in missing], models)
+            self.assertTrue(missing or ready.agent.cancel == (cancel == "on"))
 
     def run_trial(self, *lines, send):
         answers = iter(lines)
@@ -803,14 +1149,14 @@ class StartTest(unittest.TestCase):
 
     def test_the_fixed_server_answers_every_kind(self):
         ledger = Ledger(":memory:")
-        helper = Assistant(ledger=ledger, secret=b"t" * 32, engines=[(LUNA, "")], monthly_usd=1, everyone_usd=1, send=start.mock_send)
+        helper = Assistant(ledger=ledger, secret=b"t" * 32, engines=[(LUNA, "")], monthly_usd=1, everyone_usd=1, cancel=True, send=start.mock_send)
         body = {"edition": EDITION.key, "today": "2026-12-29"}
         chat = {**body, "demo": False, "shops": False, "say": QUESTION}
         for first, tool, end in ((assistant.Question(kind="chat", **chat), "overview", None), (assistant.Question(kind="daily", **chat), "overview", "report_today"),
                                  (assistant.Cancel(kind="cancel", service="라프텔", site="laftel.net", checked=True, **body), "look", "finish")):
-            status, answer = helper.step(first, "a", NOON)
+            status, answer = helper.step(first, ONE, NOON)
             self.assertEqual((200, tool), (status, answer["calls"][0]["name"]))
-            status, answer = helper.step(assistant.Next(state=answer["state"], results=[assistant.Result(id=answer["calls"][0]["id"], content="x")]), "a", NOON)
+            status, answer = helper.step(assistant.Next(state=answer["state"], results=[assistant.Result(id=answer["calls"][0]["id"], content="x")]), ONE, NOON)
             self.assertEqual((200, end), (status, answer["calls"][0]["name"] if end else None))
 
 

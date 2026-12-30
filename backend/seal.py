@@ -14,7 +14,7 @@ class Seal:
         if len(secret) < 32:
             raise ValueError("봉인 비밀 값은 32바이트 이상이어야 합니다.")
         # Another label for another shape of the state, so that an old one is refused and not misread.
-        self._key = AESGCM(hmac.digest(secret, b"leap-agent-state-1", "sha256"))
+        self._key = AESGCM(hmac.digest(secret, b"leap-agent-state-2", "sha256"))
 
     def close(self, state: dict, install: str) -> str:
         # Korean records shrink to about a third, which keeps a long talk under the request limit.

@@ -3,12 +3,16 @@
 check_verdict reads a decoded Play Integrity payload. integrity.py has Google decode the token first.
 """
 import base64
-import binascii
 import hashlib
 import hmac
+import re
+from dataclasses import dataclass
+
+from ml import vendors
 
 TTL = 15 * 60
 MAX_AGE = 2 * 60
+COMPANIES = tuple(sorted({model.company for model in vendors.MODELS.values()} - {""}))  # Those that a phone can consent to.
 
 
 class Refused(Exception):
@@ -42,6 +46,9 @@ def check_verdict(payload: dict, *, install: str, package: str, certificate: str
             "app": app["appRecognitionVerdict"] == "PLAY_RECOGNIZED",
             "certificate": digest(certificate) in [digest(value) for value in app["certificateSha256Digest"]],
             "device": "MEETS_DEVICE_INTEGRITY" in payload["deviceIntegrity"].get("deviceRecognitionVerdict", []),
+            # Google sends these two only when they are switched on, and cannot tell for every phone. Only a clear no is a no.
+            "license": (payload.get("accountDetails") or {}).get("appLicensingVerdict") != "UNLICENSED",
+            "activity": (payload["deviceIntegrity"].get("recentDeviceActivity") or {}).get("deviceActivityLevel") != "LEVEL_4",
         }
     except (KeyError, TypeError, ValueError, AttributeError):
         raise Refused("format") from None
@@ -50,26 +57,56 @@ def check_verdict(payload: dict, *, install: str, package: str, certificate: str
         raise Refused(",".join(failed))
 
 
+@dataclass(frozen=True)
+class Session:
+    """What a token says. [install] is a pseudonym that cannot be turned back into the install ID."""
+    install: str
+    companies: tuple[str, ...]
+    """The companies that the user consented to. Nobody else is asked."""
+    since: str
+    """The day of the first session, "2026-12-29"."""
+    ids: dict[str, str]
+    """The number that each company gets for this install. Two companies cannot put theirs together."""
+
+
 class Sessions:
     def __init__(self, secret: bytes):
         if len(secret) < 32:
             raise ValueError("세션 비밀 값은 32바이트 이상이어야 합니다.")
         self._secret = secret
 
-    def _sign(self, text: str) -> str:
-        return base64.urlsafe_b64encode(hmac.digest(self._secret, text.encode(), "sha256")).decode().rstrip("=")
+    def _mac(self, text: str) -> bytes:
+        return hmac.digest(self._secret, text.encode(), "sha256")
 
-    def issue(self, install: str, now: float) -> str:
-        # The counters only ever see this pseudonym. It cannot be turned back into the install ID.
-        body = f"{int(now) + TTL}.{self._sign('install:' + install)}"
+    def _sign(self, text: str) -> str:
+        return base64.urlsafe_b64encode(self._mac(text)).decode().rstrip("=")
+
+    def _signed(self, signature: str, text: str) -> bool:
+        return hmac.compare_digest(signature.encode(), self._sign(text).encode())
+
+    def pseudonym(self, install: str) -> str:
+        """The counters only ever see this."""
+        return self._sign("install:" + install)
+
+    def since(self, given: str | None, pseudonym: str) -> str | None:
+        """The day in a text that this server signed for this install, or None. The phone keeps it, the server does not."""
+        day, _, signature = (given or "").partition(".")
+        return day if re.fullmatch(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}", day) and self._signed(signature, f"since:{pseudonym}.{day}") else None
+
+    def keep(self, pseudonym: str, day: str) -> str:
+        """The text that the phone brings back with its next session."""
+        return f"{day}.{self._sign(f'since:{pseudonym}.{day}')}"
+
+    def issue(self, pseudonym: str, companies, since: str, now: float) -> str:
+        body = f"{int(now) + TTL}.{pseudonym}.{'-'.join(sorted(companies))}.{since}"
         return f"{body}.{self._sign('session:' + body)}"
 
-    def install(self, token: str, now: float) -> str | None:
-        """The pseudonym of a valid session, or None."""
-        try:
-            expires, install, signature = token.split(".")
-            if not hmac.compare_digest(signature.encode(), self._sign(f"session:{expires}.{install}").encode()):
-                return None
-            return install if now < int(expires) else None
-        except (ValueError, binascii.Error):
+    def open(self, token: str, now: float) -> Session | None:
+        """The session of a valid token, or None."""
+        body, _, signature = token.rpartition(".")
+        if not self._signed(signature, "session:" + body):
             return None
+        expires, install, companies, since = body.split(".")
+        if now >= int(expires):
+            return None
+        return Session(install, tuple(companies.split("-")), since, {one: self._mac(f"user:{one}:{install}").hex()[:32] for one in COMPANIES})

@@ -47,20 +47,18 @@ internal fun Attached(modifier: Modifier = Modifier, content: @Composable Column
         .border(1.dp, colors.outlineVariant, cardShape).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
-private class Status(val mark: Mark, val text: String, val band: Color, val tint: Color, val color: Color)
+private class Status(val mark: Mark, val band: Color, val tint: Color, val color: Color)
 
 @Composable
-private fun status(turn: Turn): Status {
+private fun status(state: CardState): Status {
     val colors = MaterialTheme.colorScheme
-    fun quiet(mark: Mark, text: String) = Status(mark, text, colors.surfaceVariant, colors.onSurfaceVariant, colors.onSurface)
-    return when (turn.state) {
-        CardState.WAITING -> Status(Mark.WAIT, "저장 전이에요", colors.primaryContainer, colors.onPrimaryContainer, colors.onPrimaryContainer)
-        CardState.SAVING -> Status(Mark.WAIT, "저장하고 있어요", colors.primaryContainer, colors.onPrimaryContainer, colors.onPrimaryContainer)
-        CardState.SAVED -> Status(Mark.DONE, (if (turn.entered != null) "화면에서 " else "") + turn.cards.savedLabel, colors.secondaryContainer, colors.secondary, colors.secondary)
-        CardState.UNDONE -> quiet(Mark.UNDONE, "되돌렸어요")
-        CardState.DECLINED -> quiet(Mark.NONE, "기록하지 않았어요")
-        CardState.REPLACED -> quiet(Mark.NONE, "아래에서 고친 내용을 확인해 주세요")
-        CardState.FAILED -> Status(Mark.FAILED, "기록하지 못했어요", colors.error.copy(alpha = .12f).compositeOver(colors.surface), colors.error, colors.error)
+    fun quiet(mark: Mark) = Status(mark, colors.surfaceVariant, colors.onSurfaceVariant, colors.onSurface)
+    return when (state) {
+        CardState.WAITING, CardState.SAVING -> Status(Mark.WAIT, colors.primaryContainer, colors.onPrimaryContainer, colors.onPrimaryContainer)
+        CardState.SAVED -> Status(Mark.DONE, colors.secondaryContainer, colors.secondary, colors.secondary)
+        CardState.UNDONE -> quiet(Mark.UNDONE)
+        CardState.DECLINED, CardState.REPLACED -> quiet(Mark.NONE)
+        CardState.FAILED -> Status(Mark.FAILED, colors.error.copy(alpha = .12f).compositeOver(colors.surface), colors.error, colors.error)
     }
 }
 
@@ -98,7 +96,7 @@ internal fun RecordCard(
     turn: Turn, moves: Moves, moved: Boolean, enabled: Boolean, record: () -> Unit, undo: () -> Unit, decline: () -> Unit, again: (() -> Unit)?, edit: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
-    val status = status(turn)
+    val status = status(turn.state)
     val undone = turn.state == CardState.UNDONE
     val waiting = turn.state == CardState.WAITING
     val faded = undone || turn.state == CardState.DECLINED || turn.state == CardState.REPLACED
@@ -122,14 +120,14 @@ internal fun RecordCard(
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatusMark(status.mark, status.tint, status.band)
             // 되돌린 결과는 새 말풍선이 읽어 준다.
-            Text(status.text, Modifier.semantics { if (!undone) liveRegion = LiveRegionMode.Polite },
+            Text(cards.statusLabel(turn.state, turn.entered != null), Modifier.semantics { if (!undone) liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = status.color)
         }
         // 글자만 있는 단추는 제 아래쪽 빈칸이 있어 덜 띄운다.
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (waiting && !moved || turn.state == CardState.SAVING) 8.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             cards.forEachIndexed { index, card ->
                 if (index > 0) HorizontalDivider(color = colors.outlineVariant)
-                Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { if (undone) stateDescription = "되돌린 내용" }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { if (undone) stateDescription = UNDONE_LABEL }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Struck(card.title, MaterialTheme.typography.titleMedium, strong, undone, struck)
                     for ((label, value) in card.rows) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Struck(label, MaterialTheme.typography.bodyMedium, dim, undone, struck, Modifier.padding(end = 12.dp))
@@ -141,7 +139,7 @@ internal fun RecordCard(
             turn.written?.let { Text("AI가 만든 답 · ${it.by.company}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant) }
             when (turn.state) {
                 CardState.WAITING, CardState.SAVING -> if (waiting && moved) {
-                    Text("그 사이에 기록이 바뀌었어요.", Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    Text(CARD_MOVED, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     if (again != null) PressButton(again, Modifier.heightIn(min = 48.dp), enabled, Look.SOFT) { Text(retry) }
                 } else Column {

@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.entry.FollowUpInput
+import io.github.xkg4real.leap.entry.FollowUpQuestions
 import io.github.xkg4real.leap.followup.*
 import java.time.Instant
 import java.time.ZoneId
@@ -183,39 +184,34 @@ internal fun FormScreen(c: Concept) {
     val today = c.state.today
     val draft = c.route.draft.stop ?: StopDraft(existing, c.route.draft.due, today).also { c.route.draft.stop = it }
     val requestPermission = rememberNotificationRequest(c)
-    val alarmNote = if (c.state.demo) "체험용 설정으로 실제 알림은 울리지 않아요."
-        else "확인일 오전 9시 무렵에 한 번 알려드려요. 기기 상태에 따라 늦어질 수 있어요."
     fun input() = FollowUpInput(service.id, channel, draft.requested.value, draft.due.value, today)
 
-    fun questions() = buildList {
-        val problem = input().problem
-        val late = draft.requested.value > today
-        add(Question("requested", "언제 해지를 신청했나요?", "해지 신청일", reviewDay(draft.requested.value),
-            ready = { draft.requested.value <= today }, action = "다음", holds = listOf(draft.requested)) { asking ->
-            MonthGrid(draft.requested.value, today, "requestedDate", asking) {
-                draft.requested.value = it
-                asking.done()
+    fun remind(on: Boolean) {
+        draft.remind.value = on
+        if (on && c.state.reminders) requestPermission()
+    }
+
+    fun questions() = input().questions(c.state.demo, draft.remind.value, c.state.reminders).map { q ->
+        when (q.key) {
+            "requested" -> q.toStep({ input().requestedReady }, holds = listOf(draft.requested)) { asking ->
+                MonthGrid(draft.requested.value, today, "requestedDate", asking) {
+                    draft.requested.value = it
+                    asking.done()
+                }
+                Gap(10)
+                Under(q.problem, null, q.hint)
             }
-            Gap(10)
-            Under(problem.takeIf { late }, null, if (c.state.demo) "체험 기준일 · ${reviewDay(today)}" else "오늘 · ${reviewDay(today)}")
-        })
-        add(Question("due", "다음 결제 예정일이 언제인가요?", "다음 결제 예정일", draft.due.value?.let(::reviewDay),
-            ready = { input().ready || (draft.due.value != null && draft.requested.value > today) }, holds = listOf(draft.due)) { asking ->
-            MonthGrid(draft.due.value, today, "dueDate", asking) {
-                draft.due.value = it
-                asking.done()
+            "due" -> q.toStep({ input().dueReady }, holds = listOf(draft.due)) { asking ->
+                MonthGrid(draft.due.value, today, "dueDate", asking) {
+                    draft.due.value = it
+                    asking.done()
+                }
+                Gap(10)
+                Under(q.problem, null, q.hint)
             }
-            Gap(10)
-            Under(problem.takeUnless { late }, null, "해지 전에 예정돼 있던 다음 결제일을 선택해 주세요. 지난 날짜도 선택할 수 있어요.")
-        })
-        add(alarmQuestion("결제일에 알려드릴까요?", alarmNote, c, draft.remind, requestPermission))
-        add(switchRow("alarm") {
-            SwitchLine("결제일 알림", if (draft.remind.value && !c.state.reminders) "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요."
-                else alarmNote, draft.remind.value) {
-                draft.remind.value = it
-                if (it && c.state.reminders) requestPermission()
-            }
-        })
+            "askAlarm" -> q.toStep(skip = { remind(false) }, onAction = { remind(true) }) { Hint(q.hint.orEmpty()) }
+            else -> q.toStep(skip = {}, row = { q.row?.let { SwitchLine(it.title, it.note, draft.remind.value, ::remind) } })
+        }
     }
 
     StepFlow(c, draft.steps, ::questions, Saving(if (editing) "수정 저장" else "기록 저장", { input().ready }) {
@@ -223,7 +219,7 @@ internal fun FormScreen(c: Concept) {
         if (record != null && !c.vm.save(record) { undo ->
             c.saved(draft.id)
             c.route.draft.chat?.invoke(record.card(), undo)
-            c.done(if (editing) "확인 일정을 수정했어요." else "해지 신청을 기록했어요.")
+            c.done(FollowUpQuestions.saved(fresh = !editing))
         }) c.feedback("같은 서비스와 결제처에 같은 날짜로 남긴 해지 기록이 있어요.")
     }, reviewTitle(!editing, draft.steps), service.mark, service.name, channel.label, about = "${service.name} · ${channel.label}") {
         if (draft.remind.value && c.state.reminders) NotificationAccess(c)
@@ -277,44 +273,48 @@ internal fun ReviewScreen(c: Concept) {
     val lateApproval = if (stage == Stage.NO_CHARGE) {
         c.vm.signals.firstOrNull { it.reviewId == record.id }?.payment
     } else null
-    when (stage) {
-        Stage.DUE, Stage.UPCOMING -> {
-            val due = stage == Stage.DUE
-            Section(if (due) "추가로 결제된 내역이 있나요?" else "결제 예정일에 다시 확인해 주세요")
-            Gap(10)
-            Note("${reviewDay(record.dueDay)} 전후 명세서에서 결제처와 이용 기간을 확인해 주세요.")
-            Gap(20)
-            if (due) {
-                Primary("결제 내역이 없어요") { update(Outcome.NO_CHARGE) }
+    // 결과를 적으면 같은 자리에 다른 결과의 단추가 놓인다. 급하게 두 번 눌러 반대로 적히지 않게 한다.
+    val tap = remember(record.id) { LastTap() }
+    Column(Modifier.fillMaxWidth().ignoreSecondTap(tap, "$stage ${lateApproval != null}")) {
+        when (stage) {
+            Stage.DUE, Stage.UPCOMING -> {
+                val due = stage == Stage.DUE
+                Section(if (due) "추가로 결제된 내역이 있나요?" else "결제 예정일에 다시 확인해 주세요")
                 Gap(10)
+                Note("${reviewDay(record.dueDay)} 전후 명세서에서 결제처와 이용 기간을 확인해 주세요.")
+                Gap(20)
+                if (due) {
+                    Primary("결제 내역이 없어요") { update(Outcome.NO_CHARGE) }
+                    Gap(10)
+                }
+                Secondary("결제 내역이 있어요") { update(Outcome.CHARGED) }
             }
-            Secondary("결제 내역이 있어요") { update(Outcome.CHARGED) }
-        }
-        Stage.CHARGED -> {
-            Inquiry(c, record)
-            Gap(10)
-            Secondary("문의가 해결됐어요") { update(Outcome.RESOLVED) }
-        }
-        Stage.NO_CHARGE, Stage.RESOLVED -> {
-            if (lateApproval != null) {
-                Section("확인 후 승인 알림이 왔어요")
+            Stage.CHARGED -> {
+                Inquiry(c, record)
                 Gap(10)
-                Note("${reviewTime(lateApproval.atMillis)} · ${lateApproval.price}")
-                Note("기존 기록은 그대로예요. 명세서에서 결제처와 이용 기간을 다시 확인해 주세요.")
+                Secondary("문의가 해결됐어요") { update(Outcome.RESOLVED) }
+            }
+            Stage.NO_CHARGE, Stage.RESOLVED -> {
+                if (lateApproval != null) {
+                    Section("확인 후 승인 알림이 왔어요")
+                    Gap(10)
+                    Note("${reviewTime(lateApproval.atMillis)} · ${lateApproval.price}")
+                    Note("기존 기록은 그대로예요. 명세서에서 결제처와 이용 기간을 다시 확인해 주세요.")
+                    Gap(18)
+                    Primary("다시 확인해도 청구가 없어요") { update(Outcome.NO_CHARGE) }
+                } else {
+                    Section(if (stage == Stage.NO_CHARGE) "명세서 확인을 마쳤어요" else "문의를 마쳤어요")
+                    Gap(10)
+                    Note("나중에 결제 내역을 발견하면 이 기록에서 다시 확인할 수 있어요.")
+                }
                 Gap(18)
-                Primary("다시 확인해도 청구가 없어요") { update(Outcome.NO_CHARGE) }
-            } else {
-                Section(if (stage == Stage.NO_CHARGE) "명세서 확인을 마쳤어요" else "문의를 마쳤어요")
-                Gap(10)
-                Note("나중에 결제 내역을 발견하면 이 기록에서 다시 확인할 수 있어요.")
+                Secondary("추가 결제가 있었어요") { update(Outcome.CHARGED) }
             }
-            Gap(18)
-            Secondary("추가 결제가 있었어요") { update(Outcome.CHARGED) }
         }
-    }
-    if (stage == Stage.NO_CHARGE && lateApproval == null) RecurringChoice(c, record)
-    if (record.outcome != Outcome.WAITING) {
-        TextAction("확인 전으로 되돌리기", flush = true) { update(Outcome.WAITING) }
+        if (stage == Stage.NO_CHARGE && lateApproval == null) RecurringChoice(c, record)
+        if (record.outcome != Outcome.WAITING) {
+            TextAction("확인 전으로 되돌리기", flush = true) { update(Outcome.WAITING) }
+        }
     }
     Gap(24)
     Rule()
@@ -352,7 +352,7 @@ internal fun ReviewScreen(c: Concept) {
                     deleting = false
                     c.vm.delete(record.id) {
                         c.back()
-                        c.feedback("기록을 삭제했어요.")
+                        c.feedback(FollowUpQuestions.REMOVED)
                     }
                 }
             },

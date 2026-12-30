@@ -242,7 +242,7 @@ struct ReminderHost: ViewModifier {
                 // 입력 화면을 닫으며 띄운 말과 되돌리기는 화면을 옮겨도 남긴다.
                 let said = router.snack
                 router.follow(model.reminderTarget())
-                if let said, router.snack == nil { router.say(said.text, undo: said.undo) }
+                if let said, router.snack == nil { router.say(said.text, isDone: said.isDone, undo: said.undo) }
             }
         }
     }
@@ -254,6 +254,8 @@ struct ReminderSwitch: View {
     let note: String
     /// 전체 스위치가 꺼져 있을 때 대신 보여 줄 말.
     var offNote = "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요."
+    /// 권한이 없다는 안내를 화면의 다른 곳에 따로 두면 끈다.
+    var showsNotice = true
     @Binding var isOn: Bool
 
     @Environment(LedgerModel.self) private var model
@@ -263,14 +265,14 @@ struct ReminderSwitch: View {
         let works = reminders.isOn(model)
         VStack(alignment: .leading, spacing: 0) {
             SwitchRow(title: title, note: isOn && !works ? offNote : note, isOn: $isOn)
-            if isOn, works { ReminderNotice() }
+            if isOn, works, showsNotice { ReminderNotice() }
         }
         .onChange(of: isOn) { if isOn, reminders.isOn(model) { reminders.ask(model) } }
     }
 }
 
 /// 알림을 켰지만 울리지 않을 때의 까닭과 할 일. 문제가 없으면 보이지 않는다.
-private struct ReminderNotice: View {
+struct ReminderNotice: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Reminders.self) private var reminders
     /// 설정 앱을 열지 못했다.
@@ -279,7 +281,7 @@ private struct ReminderNotice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let problem {
-                Note(problem)
+                Note(problem).padding(.top, 12)
                 action.buttonStyle(.textAction)
             }
         }
@@ -322,7 +324,7 @@ struct ReminderSettings: View {
     var body: some View {
         let isOn = reminders.isOn(model)
         Page(isQuiet: true) {
-            PageTitle("결제 알림")
+            PageTitle("결제일에 알려드릴까요?")
             VStack(alignment: .leading, spacing: 0) {
                 SwitchRow(
                     title: "결제일 알림",
@@ -334,7 +336,7 @@ struct ReminderSettings: View {
             }
             Rule().padding(.vertical, 8)
             if isOn {
-                Button { router.open(.notices) } label: { LineItem(title: "알림 목록 보기", mark: Icon.bell.rawValue) }
+                Button { router.open(.notices) } label: { LineItem(title: "알림 목록 보기", mark: KindMark.bell.rawValue) }
                     .buttonStyle(.press)
             } else {
                 Note("결제일 알림을 꺼도 해지 기록은 그대로 남아요.")

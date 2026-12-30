@@ -19,6 +19,8 @@ final class LedgerModel {
     private(set) var phase = Phase.loading
     private(set) var book = RecordBook()
     private(set) var today = LocalDay.today
+    /// 넘겨 본 달의 달력. 기록이 바뀌면 버린다.
+    @ObservationIgnored var months: [Int: CalendarMonth] = [:]
     private(set) var isSaving = false
     /// 둘러보는 예시의 이름(`Scenario`). 없으면 내 기록이다.
     private(set) var scenario: String?
@@ -35,6 +37,14 @@ final class LedgerModel {
     var documents: Set<String> = []
     var hasApplied = false
 
+    /// 마지막으로 기록을 바꾼 일. 번호는 바꿀 때마다 하나씩 커진다. 되돌리기가 제 일의 앞뒤를 아는 데 쓴다.
+    struct Change {
+        let number: Int
+        let before: Ledger
+        let after: Ledger
+    }
+
+    @ObservationIgnored private(set) var lastChange: Change?
     @ObservationIgnored private(set) var ledger = LedgerModel.empty
     @ObservationIgnored private var saved: Data?
     @ObservationIgnored private let file: LedgerFile
@@ -80,8 +90,7 @@ final class LedgerModel {
         }
         // 예시에서 바꾼 내용은 저장하지 않는다.
         guard !isExample else {
-            if next != ledger { record(event) }
-            ledger = next
+            if next != ledger { apply(next, event) }
             refresh()
             return nil
         }
@@ -97,11 +106,17 @@ final class LedgerModel {
         } catch {
             return "변경 사항을 저장하지 못했어요. 기기 잠금과 저장 공간을 확인해 주세요."
         }
-        ledger = next
         saved = data
-        record(event)
+        apply(next, event)
         refresh()
         return nil
+    }
+
+    /// 기록을 바꾸고 활동 기록에 남긴다. `save`에서만 부른다.
+    private func apply(_ next: Ledger, _ event: String) {
+        lastChange = Change(number: (lastChange?.number ?? 0) + 1, before: ledger, after: next)
+        ledger = next
+        record(event)
     }
 
     /// 직접 적은 기록을 통째로 바꾼다. 백업을 되살리거나 모두 지울 때만 쓰고, 읽지 못한 파일도 덮는다.
@@ -163,6 +178,7 @@ final class LedgerModel {
         // 날짜가 그대로면 건드리지 않는다. 값을 넣기만 해도 열린 입력 화면이 다시 그려진다.
         let day = isExample ? Self.exampleDay : LocalDay.today
         if today != day { today = day }
+        months = [:]
         book = RecordBook(ledger, today: today, isExample: isExample)
         if !isExample { revision += 1 }
     }

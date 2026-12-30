@@ -1,14 +1,17 @@
 import SwiftUI
 
-/// 아이콘. 안드로이드와 같은 Lucide 그림이다.
+/// 화면을 조작하는 선 아이콘. 안드로이드와 같은 Lucide 그림이다. 항목의 종류는 `KindMark`로 나타낸다.
 enum Icon: String, CaseIterable {
-    case bank, bell, calendar, chat, check, done, fixed, folder, gift, goal, help, history, home
-    case lock, more, next, receipt, salary, savings, send, shield, subs
+    case bell, chat, done, down, goal, home, lock, more, next, send, subs
 
     var name: String { "icon-\(rawValue)" }
+}
 
-    /// 공용 코어가 적은 이름으로 찾는다. 월급만 그림의 이름과 다르다.
-    init?(core name: String) { self.init(rawValue: name == "income" ? "salary" : name) }
+/// 화면이 직접 고르는 종류 그림의 이름. 공용 코어의 `kindPictures`와 같은지는 시험이 확인한다.
+enum KindMark: String, CaseIterable {
+    case savings, bank, income, receipt, subs, goal, calendar, deposit, cma, invest, cash, loan, asset
+    case transfer, incoming, outgoing, fixed, together, cap, task, check, history, detect, search
+    case chat, bell, lock, gift, space, storage, sample, guide, paste
 }
 
 /// 옆의 글을 되풀이하는 아이콘이므로 화면 읽기에서는 건너뛴다.
@@ -32,46 +35,26 @@ struct Symbol: View {
     }
 }
 
-/// 항목 앞의 색 타일. 결제처는 그림을, 나머지는 아이콘을 보여 준다.
+/// 항목 앞의 그림. 결제처와 앱이 정한 종류의 그림이 모두 여기를 지난다. 색은 화면 모드가 바뀌어도 그대로다.
 /// 허락받지 않은 회사의 로고는 넣지 않는다. 근거는 `docs/brand-services.md`에 있다.
 struct Mark: View {
-    /// 공용 코어의 `payeeMark`가 고른 그림이나 아이콘의 이름. 그림의 이름은 에셋의 이름과 같다.
+    /// 종류의 이름이나, 공용 코어의 `payeeMark`가 고른 결제처의 이름.
     let name: String
     var size: CGFloat = 42
 
-    private var isLogo: Bool { name.hasPrefix("brand-") }
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.36)
-        Group {
-            if Self.pictures.contains(name) {
-                Image(name)
-                    .resizable()
-                    .clipShape(shape)
-                    // 흰 바탕의 로고는 밝은 카드에서도 타일이 보이게 테두리를 두른다.
-                    .overlay { if isLogo { shape.strokeBorder(Palette.line, lineWidth: 1) } }
-            } else {
-                shape
-                    .fill(tone.opacity(0.13))
-                    .overlay {
-                        Image((Icon(core: name) ?? .receipt).name)
-                            .resizable()
-                            .frame(width: size * 0.55, height: size * 0.55)
-                            .foregroundStyle(tone)
-                    }
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-
-    private var tone: Color {
-        switch Icon(core: name) {
-        case .check, .done, .salary, .shield: Palette.mint
-        case .bell, .folder, .savings: Palette.amber
-        case .gift: Palette.danger
-        default: Palette.blue
-        }
+        // 흰 바탕의 로고는 밝은 카드에서도 타일이 보이게 테두리를 두른다. 대비 높이기를 켜면 카드에 묻히는 색이 있어 모두 두른다.
+        let edge = contrast == .increased ? Palette.outline : name.hasPrefix("brand-") ? Palette.line : .clear
+        Image(Self.asset(name))
+            .resizable()
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(edge) }
+            .frame(width: size, height: size)
+            .accessibilityIgnoresInvertColors()
+            .accessibilityHidden(true)
     }
 }
 
@@ -119,21 +102,23 @@ struct CalendarMark: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             ZStack(alignment: .top) {
-                RoundedRectangle(cornerRadius: 13).fill(Color(argb: 0xFFA7_C5FB)).offset(y: 4)
+                RoundedRectangle(cornerRadius: 13).fill(Color(argb: 0xFFCF_E2FF)).offset(y: 4)
                 RoundedRectangle(cornerRadius: 13).fill(Color(argb: 0xFFE9_F1FF))
-                UnevenRoundedRectangle(topLeadingRadius: 13, topTrailingRadius: 13).fill(Color(argb: 0xFF38_83F6)).frame(height: 17)
+                UnevenRoundedRectangle(topLeadingRadius: 13, topTrailingRadius: 13).fill(Color(argb: 0xFF26_7EE0)).frame(height: 17)
                 Text("\(day)")
                     .font(.custom(Pretendard.bold.face, fixedSize: 26))
-                    .foregroundStyle(Color(argb: 0xFF19_3B74))
+                    .foregroundStyle(Color(argb: 0xFF17_335C))
                     .padding(.top, 19)
-                HStack(spacing: 15) {
-                    ForEach(0..<2, id: \.self) { _ in Capsule().fill(Color(argb: 0xFF9B_BDF2)).frame(width: 6, height: 13) }
+                HStack(spacing: 14.7) {
+                    ForEach(0..<2, id: \.self) { _ in Capsule().fill(Color(argb: 0xFF0F_55C0)).frame(width: 6, height: 13) }
                 }
                 .offset(y: -4)
             }
             .frame(width: 56, height: 54)
             .rotationEffect(.degrees(9))
-            .frame(width: 78, height: 70)
+            .padding(.leading, 8)
+            .padding(.top, 6)
+            .frame(width: 78, height: 70, alignment: .topLeading)
             clock
         }
         .accessibilityHidden(true)
@@ -141,7 +126,7 @@ struct CalendarMark: View {
 
     private var clock: some View {
         Circle()
-            .fill(Color(argb: 0xFF0C_A480))
+            .fill(Color(argb: 0xFF00_755B))
             .frame(width: 29, height: 29)
             .overlay {
                 Path { path in

@@ -29,11 +29,9 @@ data class LedgerAnswer(
     /** 해지 방법을 물을 때 이미 말한 결제처. 있으면 다시 고르지 않고 그 순서를 연다. */
     val channel: BillingChannel?,
 ) {
-    val relatedTitle get() = topic.relatedTitle
     val fromLedger get() = reply.fromLedger
-    /** 확인 카드의 단추와, 저장한 뒤 그 자리에 적는 말. */
+    /** 확인 카드의 단추에 적는 말. */
     val confirmLabel get() = reply.cards.confirmLabel
-    val savedLabel get() = reply.cards.savedLabel
     /** 읽은 값을 채워 입력 화면에서 고칠 수 있는 기록. */
     val editable get() = reply.cards.singleOrNull()?.entry?.takeIf { it.editable }
 }
@@ -62,9 +60,12 @@ class LedgerAssistant(private val ledger: Ledger, today: LocalDate, private val 
         answered(question, recordedReply(problem), if (problem == null) Topic.Recorded else null)
     fun undone(question: String, problem: String?) = answered(question, undoneReply(problem), null)
     /** [cards]는 되돌린 카드다. 지금 기록이 어떤지까지 말한다. */
-    fun undone(question: String, cards: List<Card>, problem: String?) = answered(question, undoneReply(cards, problem), null)
+    fun undone(question: String, cards: List<Card>, problem: String?) = answered(question, takenBackReply(cards, problem), null)
     /** 확인을 기다리는 사이에 기록이 바뀌었다. 말하던 주제는 그대로 둔다. */
     fun expired(question: String, topic: Topic?) = answered(question, expiredReply, topic)
+
+    /** 이어서 물을 만한 질문. [topic]은 답한 때가 아니라 지금의 주제다. 되돌리거나 거절해 주제가 없어지면 달라진다. */
+    fun related(question: String, reply: Reply, topic: Topic?): List<String> = engine.related(question, reply, topic)
 
     private fun answered(question: String, reply: Reply, topic: Topic?, act: Act? = null): LedgerAnswer {
         val (screen, target) = when (val link = reply.link) {

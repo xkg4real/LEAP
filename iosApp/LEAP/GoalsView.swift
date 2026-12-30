@@ -1,57 +1,56 @@
 import SwiftUI
 
-/// 목표 탭. 점검 일정과 이번 달에 확인할 일을 먼저 보여 주고 목표를 하나씩 카드에 담는다.
+/// 목표를 하나씩 카드에 담은 화면. 목표 탭에서는 점검 일정과 이번 달에 확인할 일을 먼저 보여 준다.
 struct GoalsView: View {
+    /// 다른 화면에서 누른 목표. 보던 화면 위에 쌓아 맨 위에 펼치고, 이 목표를 보러 왔으므로 확인할 일은 감춘다.
+    private let first: String?
+
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 진행 내역을 펼친 목표.
-    @State private var opened: Set<String> = []
+    @State private var opened: Set<String>
+
+    init(first: String? = nil) {
+        self.first = first
+        _opened = State(initialValue: Set([first].compactMap(\.self)))
+    }
 
     var body: some View {
+        if first == nil { page.brandBar() } else { page.spaceBar("목표") }
+    }
+
+    private var page: some View {
         let book = model.book
-        ScrollViewReader { proxy in
-            Page {
-                SplitRow { PageTitle("나의 목표") } trailing: {
-                    Button("목표 만들기") { router.sheet = .goal(nil) }.buttonStyle(.textAction).guidedText("목표 만들기")
-                }
-                .padding(.horizontal, 8)
-                .padding(.top, 8)
-                ExampleNote()
-                Panel(top: 6, bottom: 6) {
+        let goals = book.goals.goals.filter { $0.id == first } + book.goals.goals.filter { $0.id != first }
+        return Page {
+            SplitRow { PageTitle("나의 목표") } trailing: {
+                Button("목표 만들기") { router.sheet = .goal(nil) }.buttonStyle(.textAction).guidedText("목표 만들기")
+            }
+            .titleLine()
+            ExampleNote()
+            if first == nil {
+                Panel(top: 8, bottom: 8) {
                     let count = book.goals.tasks.count
                     Button { router.open(.tasks(nil)) } label: {
                         LineItem(
                             title: "점검 일정", note: count == 0 ? "다시 확인할 날짜를 정해요." : "예정 \(count)건", value: "관리",
-                            mark: Icon.calendar.rawValue, ending: .pill(Palette.blue)
+                            mark: KindMark.task.rawValue, ending: .pill(Palette.blue)
                         )
                     }
                     .buttonStyle(.press)
                     .guidedRow("점검 일정")
                 }
                 MonthlyChecks(records: book.records.filter { $0.stage == .due || $0.stage == .charged }, plans: book.goals.openPlans)
-                if book.goals.goals.isEmpty {
-                    EmptyPanel(
-                        title: "어떤 목표를 세워 볼까요?",
-                        note: "매월 나가는 돈에 상한을 정하거나, 여러 적금과 CMA를 하나로 묶어 모은 금액을 확인해요."
-                    ) {
-                        Button("첫 목표 설정") { router.sheet = .goal(nil) }.buttonStyle(.secondary)
-                    }
-                }
-                ForEach(book.goals.goals) { goal in
-                    GoalCard(goal: goal, isOpen: $opened[has: goal.id])
-                        .id(goal.id)
+            }
+            if goals.isEmpty {
+                EmptyPanel(
+                    title: "어떤 목표를 세워 볼까요?",
+                    note: "매월 나가는 돈에 상한을 정하거나, 여러 적금과 CMA를 하나로 묶어 모은 금액을 확인해요."
+                ) {
+                    Button("첫 목표 설정") { router.sheet = .goal(nil) }.buttonStyle(.primary)
                 }
             }
-            .brandBar()
-            .task(id: router.focusedGoal) {
-                guard let id = router.focusedGoal else { return }
-                opened.insert(id)
-                // 펼친 카드가 놓인 뒤에 그 자리로 옮긴다.
-                guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .top) }
-                router.focusedGoal = nil
-            }
+            ForEach(goals) { GoalCard(goal: $0, isOpen: $opened[has: $0.id]) }
         }
     }
 }
@@ -88,7 +87,7 @@ private struct MonthlyChecks: View {
                 }
                 ForEach(plans.prefix(Self.limit)) { plan in
                     Button { router.sheet = .plan(plan.id) } label: {
-                        LineItem(title: plan.title, note: plan.note, value: "확인", mark: Icon.bank.rawValue, ending: .pill(Palette.blue))
+                        LineItem(title: plan.title, note: plan.note, value: "확인", mark: plan.mark, ending: .pill(Palette.blue))
                     }
                     .buttonStyle(.press)
                 }
@@ -109,22 +108,29 @@ private struct GoalCard: View {
 
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Panel {
-            SplitRow { SectionTitle(goal.title) } trailing: {
-                Button("수정") { router.sheet = .goal(goal.id) }
-                    .buttonStyle(.textAction)
-                    .accessibilityLabel("\(goal.title) 목표 수정")
+            HStack(spacing: 12) {
+                if !typeSize.isAccessibilitySize { Mark(name: goal.mark) }
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionBar { SectionTitle(goal.title) } action: {
+                        Button { router.sheet = .goal(goal.id) } label: { Text("수정").frame(minWidth: 44, alignment: .trailing) }
+                            .buttonStyle(.textAction)
+                            .accessibilityLabel("\(goal.title) 목표 수정")
+                    }
+                    Note(goal.caption)
+                }
             }
-            Note(goal.caption).padding(.bottom, 12)
+            .padding(.bottom, 14)
             GoalBar(goal: goal).padding(.bottom, 10)
             Note(goal.status)
             if isReview, !goal.isCap {
                 Note("이번 달 확인액 \(goal.confirmed)이 반영돼 있어요. 점검을 예약해도 금액은 그대로예요.").padding(.top, 8)
             }
             if let kind = goal.missingPlan {
-                row("연결된 일정이 없어요", "일정을 추가한 뒤 목표 수정에서 연결하세요.", mark: .savings) {
+                row("연결된 일정이 없어요", "일정을 추가한 뒤 목표 수정에서 연결하세요.", mark: KindMark.savings.rawValue) {
                     router.sheet = .plan(nil, kind: kind)
                 }
             }
@@ -151,11 +157,11 @@ private struct GoalCard: View {
     @ViewBuilder
     private var actions: some View {
         if let task = model.book.goals.tasks.first(where: { $0.goalID == goal.id }) {
-            row("다음 점검", task.day, value: "일정 보기", mark: .calendar, ending: .pill(Palette.blue)) {
+            row("다음 점검", task.day, value: "일정 보기", mark: KindMark.task.rawValue, ending: .pill(Palette.blue)) {
                 router.openGoalCheck(goal.id, model.book)
             }
         } else {
-            row("다음 점검 예약", "확인할 날짜를 직접 정해요.", mark: .calendar) { router.openGoalCheck(goal.id, model.book) }
+            row("다음 점검 예약", "확인할 날짜를 직접 정해요.", mark: KindMark.task.rawValue) { router.openGoalCheck(goal.id, model.book) }
         }
         if !goal.isCap, model.book.spaces.plan != nil {
             Button("전체 자금 계획 보관") { router.sheet = .savePlan(.goal(goal.id)) }.buttonStyle(.textAction)
@@ -172,19 +178,19 @@ private struct GoalCard: View {
     private var savings: some View {
         Note("연결한 일정에서 직접 확인한 금액만 더해요. 다른 목표와 같은 일정을 공유할 수 있어요.").padding(.top, 12)
         ForEach(goal.plans) { plan in
-            row(plan.title, plan.note, value: plan.isChecked ? "확인 완료" : "미확인", mark: plan.isChecked ? .check : .calendar) {
+            row(plan.title, plan.note, value: plan.isChecked ? "확인 완료" : "미확인", mark: plan.mark) {
                 router.sheet = .plan(plan.id)
             }
         }
         if goal.months.isEmpty { Note("아직 확인한 납입 내역이 없어요.") }
-        ForEach(goal.months) { ValueRow(title: $0.title, value: $0.price) }
+        ForEach(goal.months) { Note("\($0.title)  ·  \($0.price)", Palette.ink).padding(.vertical, 5) }
     }
 
     private func row(
-        _ title: String, _ note: String, value: String? = nil, mark: Icon? = nil, ending: LineItem.Ending = .arrow,
+        _ title: String, _ note: String, value: String? = nil, mark: String? = nil, ending: LineItem.Ending = .arrow,
         open: @escaping @MainActor () -> Void
     ) -> some View {
-        Button(action: open) { LineItem(title: title, note: note, value: value, mark: mark?.rawValue, ending: ending) }
+        Button(action: open) { LineItem(title: title, note: note, value: value, mark: mark, ending: ending) }
             .buttonStyle(.press)
     }
 }
@@ -251,12 +257,12 @@ struct GoalPicker: View {
                 PageTitle("어떤 목표를 확인할까요?")
                 Note("같은 일정이 여러 목표에 연결될 수 있어요. 각 목표의 확인액은 서로 더하지 않아요.")
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 12)
             .padding(.bottom, 4)
             ForEach(book.goals.filter { book.planGoals.contains($0.id) }) { goal in
                 Button { router.open(.goal(goal.id)) } label: {
                     Panel {
-                        LineItem(title: goal.title, note: goal.kind, mark: Icon.goal.rawValue)
+                        LineItem(title: goal.title, note: goal.kind, mark: goal.mark)
                         GoalBar(goal: goal)
                     }
                 }
@@ -267,125 +273,5 @@ struct GoalPicker: View {
                 .padding(.horizontal, 8)
         }
         .barTitle("검토할 목표")
-    }
-}
-
-// MARK: 만들기와 고치기
-
-struct GoalSheet: View {
-    let id: String?
-    /// 자금 계획에서 왔다. 적금과 CMA를 미리 고르고, 저장한 뒤에 검토 화면을 연다.
-    let forPlan: Bool
-
-    @Environment(LedgerModel.self) private var model
-    @Environment(Router.self) private var router
-
-    var body: some View {
-        if let draft = model.goalDraft(id, forPlan: forPlan) {
-            GoalForm(draft, forPlan: forPlan)
-        } else {
-            Page(isQuiet: true) {
-                PageTitle("목표가 변경됐어요")
-                Button("돌아가기") { router.sheet = nil }.buttonStyle(.secondary)
-            }
-            .barTitle("목표 설정")
-        }
-    }
-}
-
-private struct GoalForm: View {
-    @Environment(LedgerModel.self) private var model
-    @Environment(Router.self) private var router
-    @State private var draft: GoalDraft
-    /// 저장하거나 지운 결과. 화면을 닫은 뒤에 되돌리기를 권할 때 쓴다.
-    @State private var change: GoalChange?
-    private let original: GoalDraft
-    private let forPlan: Bool
-
-    init(_ draft: GoalDraft, forPlan: Bool) {
-        _draft = State(initialValue: draft)
-        original = draft
-        self.forPlan = forPlan
-    }
-
-    var body: some View {
-        let check = model.check(draft)
-        let isNew = original.id == nil
-        FormPage(
-            bar: "목표 설정", title: isNew ? "목표 만들기" : "목표 수정",
-            note: forPlan ? "자금 계획의 적금과 CMA 일정을 미리 선택했어요. 생활비를 빼기 전 금액은 목표로 잡지 않아요." : "",
-            action: isNew ? "목표 저장" : "수정 저장",
-            isReady: check.isReady, isChanged: draft != original, save: { await finish(model.save(draft)) },
-            saved: {
-                if forPlan, let id = change?.id { router.open(.goal(id)) }
-                router.say(isNew ? "목표를 만들었어요." : "목표를 수정했어요.", undo: change?.undo)
-            }
-        ) {
-            if isNew { kinds } else { Note(check.kind) }
-            EntryField(
-                title: "목표 이름", prompt: check.isCap ? "예: 이번 달 지출 관리" : "예: 여행 자금", text: $draft.title, problem: check.titleProblem,
-                hint: "24자 이내로 입력하세요. 실명과 계좌번호는 빼 주세요."
-            )
-            EntryField(
-                title: check.isCap ? "매월 상한" : "목표 금액", unit: draft.countsSubscriptions ? "개" : "원", keyboard: .numberPad,
-                text: $draft.amount, problem: check.amountProblem
-            )
-            if check.isCap {
-                Note("매달 등록된 \(draft.countsSubscriptions ? "구독 수" : "구독료와 고정비 합계")를 기준으로 비교해요.")
-            } else {
-                period(check)
-                plans(check.plans)
-            }
-            if model.isExample { Note("예시 내역에만 반영돼요.", Palette.blue) }
-            if let id = original.id {
-                DeleteButton(
-                    title: "목표 삭제", question: "목표를 삭제할까요?",
-                    message: "이 목표와 월별 진행 내역만 지워져요. 연결한 일정은 유지돼요.",
-                    delete: { await finish(model.deleteGoal(id)) },
-                    done: {
-                        router.sheet = nil
-                        router.close(.goal(id))
-                        router.say("목표를 삭제했어요.", undo: change?.undo)
-                    }
-                )
-            }
-        }
-    }
-
-    private func finish(_ result: GoalChange) -> String? {
-        change = result
-        return result.problem
-    }
-
-    private var kinds: some View {
-        VStack(spacing: 0) {
-            ForEach(LedgerModel.goalKinds) { kind in
-                RadioRow(title: kind.title, isSelected: draft.kind == kind.id) { draft.choose(kind.id) }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("목표의 종류")
-    }
-
-    private func period(_ check: GoalCheck) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            EntryField(title: "이번 달 포함 남은 기간", unit: "개월", keyboard: .numberPad, text: $draft.months, problem: check.monthsProblem)
-            if let until = check.until { Note(until, Palette.blue) }
-        }
-    }
-
-    /// 목표에 넣을 입출금 일정. 사용자가 확인한 달의 금액만 목표에 더한다.
-    private func plans(_ choices: [GoalPlan]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionTitle("연결할 일정")
-            Note("직접 확인한 일정만 매월 한 번 반영해요. 같은 이체는 한쪽만 연결하세요. 지난달까지의 확인액은 유지돼요.")
-            if choices.isEmpty { Note("목표 저장 후 입출금에서 일정을 만들고 목표 수정에서 연결하세요.", Palette.blue) }
-            VStack(spacing: 0) {
-                ForEach(choices) { plan in
-                    SwitchRow(title: plan.title, note: plan.note, isOn: $draft.plans[has: plan.id])
-                }
-            }
-        }
-        .padding(.top, 8)
     }
 }

@@ -50,6 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
+import io.github.xkg4real.leap.assistant.EDIT_LABEL
+import io.github.xkg4real.leap.assistant.SENT_LABEL
+import io.github.xkg4real.leap.assistant.TYPING_LABEL
 
 /** 말풍선과 그 아래에 붙는 카드의 가장 넓은 폭. */
 internal val bubbleWidth: Dp @Composable get() =
@@ -75,8 +78,8 @@ internal fun Sent(text: String, modifier: Modifier = Modifier, edit: (() -> Unit
         })
     }
     Text(text, modifier.widthIn(max = bubbleWidth).then(press).semantics {
-        stateDescription = "보낸 말"
-        if (edit != null) customActions = listOf(CustomAccessibilityAction("질문 수정하기") { edit(); true })
+        stateDescription = SENT_LABEL
+        if (edit != null) customActions = listOf(CustomAccessibilityAction(EDIT_LABEL) { edit(); true })
     }.background(colors.primary, sentShape).padding(horizontal = 16.dp, vertical = 11.dp),
         style = speech, color = colors.onPrimary)
 }
@@ -86,7 +89,7 @@ internal fun Sent(text: String, modifier: Modifier = Modifier, edit: (() -> Unit
 internal fun EditLast(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Box(modifier.clip(RoundedCornerShape(12.dp)).clickable(null, PressRipple(Pressed.TEXT), enabled, role = Role.Button, onClick = onClick)
-        .semantics { contentDescription = "질문 수정하기" }.sizeIn(minWidth = 48.dp, minHeight = 32.dp)
+        .semantics { contentDescription = EDIT_LABEL }.sizeIn(minWidth = 48.dp, minHeight = 32.dp)
         .padding(horizontal = 10.dp, vertical = 5.dp), contentAlignment = Alignment.TopEnd) {
         Text("수정", style = MaterialTheme.typography.labelMedium, color = if (enabled) color else color.copy(alpha = .5f))
     }
@@ -122,7 +125,7 @@ internal fun Speech(place: Place, title: String?, detail: String, modifier: Modi
         scaleX = lerp(.5f, 1f, shown)
         scaleY = scaleX
     }.onSizeChanged { place.size = it }.semantics(mergeDescendants = true) {
-        if (waiting) contentDescription = "답을 준비하고 있어요"
+        if (waiting) contentDescription = TYPING_LABEL
         if (waiting && note != null) stateDescription = note
         if (waiting || live) liveRegion = LiveRegionMode.Polite
     }.drawWithContent {

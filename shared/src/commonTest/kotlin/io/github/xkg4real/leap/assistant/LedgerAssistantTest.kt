@@ -53,7 +53,7 @@ class LedgerAssistantTest {
     fun everySuggestedQuestionHasAnAnswer() {
         for (ledger in listOf(empty, full, full.copy(records = emptyList()), empty.copy(holdings = full.holdings), empty.copy(bankPlans = full.bankPlans))) {
             val assistant = LedgerAssistant(ledger, today)
-            val questions = assistant.welcome.asks.map { it.question }
+            val questions = assistant.welcome.asks
             assertTrue(questions.size >= 2 && questions.distinct() == questions)
             for (question in questions) {
                 val answer = assistant.ask(question, null)
@@ -181,6 +181,25 @@ class LedgerAssistantTest {
         assertNull(assistant.recorded("응", "저장하지 못했어요").topic)
     }
 
+    /** 이어서 물을 말은 답한 때가 아니라 지금 주제로 고른다. */
+    @Test
+    fun followUpsChangeWhenTheSubjectIsForgotten() {
+        val assistant = LedgerAssistant(full, today)
+        val answer = assistant.ask("넷플릭스 구독료 얼마야?", null)
+        assertEquals(answer.related, assistant.related("넷플릭스 구독료 얼마야?", answer.reply, answer.topic))
+        assertTrue("해지하면 얼마나 아껴?" in answer.related)
+        assertTrue("해지하면 얼마나 아껴?" !in assistant.related("넷플릭스 구독료 얼마야?", answer.reply, null))
+        // 말로 저장한 답 뒤에는 되돌리기를 권하고, 되돌려 주제를 잊으면 권하지 않는다.
+        val saved = assistant.recorded("응", null)
+        assertEquals("되돌려줘", assistant.related("응", saved.reply, saved.topic).first())
+        assertTrue("되돌려줘" !in assistant.related("응", saved.reply, null))
+        // 단추로 되돌린 답에는 물은 말이 없다.
+        val cards = assistant.ask("티빙 9,500원 매달 3일", null).reply.cards
+        val back = assistant.undone("", cards, null)
+        assertEquals(Reply("티빙 기록을 뺐어요.", "") to null, back.reply to back.topic)
+        assertEquals(listOf("이번 달 정기지출 얼마야?", "오늘 확인할 구독은?", "구독료는 얼마야?"), assistant.related("", back.reply, null))
+    }
+
     /** 비서가 만든 카드에 한 "응"도 기기가 처리한다. 다른 말은 앞에 아무 말도 없었을 때처럼 읽는다. */
     @Test
     fun aProposalIsAcceptedOrDeclinedInWords() {
@@ -216,9 +235,12 @@ class LedgerAssistantTest {
         assertEquals("시험예금 만기는 다시 비어 있어요.", undone("시험예금 만기 내년 3월 5일로 바꿔줘"))
         // 말로 되돌려도 단추를 눌렀을 때와 같은 답이다.
         val cards = assistant.ask("시험구독 12,000원으로 바꿔줘", null).reply.cards
-        assertEquals(undoneReply(cards, null), assistant.undone("되돌려줘", cards, null).reply)
+        assertEquals(takenBackReply(cards, null), assistant.undone("되돌려줘", cards, null).reply)
+        assertEquals(Reply("시험구독은 다시 9,900원이에요.", ""), takenBackReply(cards, null))
+        assertEquals(Reply("기록하기 전 내용으로 돌아갔어요.", ""), takenBackReply(emptyList(), null))
         // 되돌리지 못했거나 카드로 알 수 없으면 값을 말하지 않는다.
         assertEquals(undoneReply(UNDO_TOO_LATE), undoneReply(cards, UNDO_TOO_LATE))
+        assertEquals(Reply("되돌리지 못했어요", UNDO_TOO_LATE), takenBackReply(cards, UNDO_TOO_LATE))
         assertEquals(undoneReply(null), undoneReply(listOf(Card(cards.single().entry, "시험구독", listOf("금액" to "12,000원"))), null))
         assertEquals(undoneReply(null), undoneReply(emptyList(), null))
     }

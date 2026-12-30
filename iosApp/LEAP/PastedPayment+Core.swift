@@ -29,12 +29,11 @@ extension LedgerModel {
         ))
     }
 
-    /// 이 결제를 새로 적을 화면. 결제 대행의 이름만 읽었으면 어떤 서비스인지 고르는 것부터 한다.
+    /// 이 결제를 새로 적을 화면. 결제 대행의 이름만 읽었으면 서비스를 비워 어떤 서비스인지부터 묻는다.
     /// 목록에 없는 가게는 이름 칸에만 넣는다. 따로 남기면 이름을 바꿔 저장해도 원래 가게 이름이 기록에 숨어 있게 된다.
     private func next(for payment: Payment, named name: String, _ charge: PaidCharge) -> ExpenseStep {
-        if name.isEmpty { return .pick(charge) }
-        let isListed = payment.merchantId != PaymentKt.SHOP
-        var draft = isListed ? ExpenseDraft(service: payment.merchantId) : Self.customExpense(named: name)
+        var draft = ExpenseDraft()
+        if !name.isEmpty { draft.choose(payment.merchantId == PaymentKt.SHOP ? .custom(name) : .listed(payment.merchantId)) }
         draft.fill(charge)
         return .form(draft)
     }
@@ -67,6 +66,7 @@ extension ExpenseDraft {
     /// 결제 주기를 바꾼다. 날짜를 고르던 항목을 매월로 바꾸면 고른 날짜의 일을 이어서 쓴다.
     /// 글에서 읽은 결제일이 어떻게 달라지는지는 공용 코어의 `MovedDates`가 정한다.
     mutating func pay(every cycle: Int) {
+        if cycle > 0 { cycleBefore = nil } else if self.cycle > 0 { cycleBefore = self.cycle }
         self.cycle = cycle
         if cycle > 0, let paid = kept?.core.pay(picked: Int32(cycle), now: KeptDates.Dates(day: day, next: next).core) {
             kept = KeptDates(paid.moved)

@@ -16,9 +16,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
-/** 확인 카드가 지금 어디까지 왔는지. [told]는 비서에게 알려 주는 말이다. */
-internal enum class CardState(val told: String) {
-    WAITING("저장 전"), SAVING("저장 전"), SAVED("저장함"), UNDONE("저장했다가 되돌림"), DECLINED("그만둠"), REPLACED("다른 제안으로 바뀜"), FAILED("저장하지 못함"),
+/** 확인 카드가 어디까지 왔는지 비서에게 알려 주는 말. */
+internal val CardState.told get() = when (this) {
+    CardState.WAITING, CardState.SAVING -> "저장 전"
+    CardState.SAVED -> "저장함"
+    CardState.UNDONE -> "저장했다가 되돌림"
+    CardState.DECLINED -> "그만둠"
+    CardState.REPLACED -> "다른 제안으로 바뀜"
+    CardState.FAILED -> "저장하지 못함"
 }
 
 /** 답을 만들 때의 기록. 지금 기록과 다르면 화면에서 알려 준다. [stops]는 해지 카드가 남기는 해지 기록과 할 일이다. */

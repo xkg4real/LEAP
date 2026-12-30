@@ -8,9 +8,10 @@ struct ScenariosView: View {
     @State private var isAsking = false
 
     var body: some View {
-        let chosen = picked ?? model.scenario ?? LedgerModel.firstExample
+        // 내 기록을 쓰는 중에는 본 적 없는 예시를 고른 것처럼 두지 않는다.
+        let chosen = picked ?? model.scenario
         Page(isQuiet: true) {
-            PageTitle("체험 시나리오")
+            PageTitle("어떤 예시로 둘러볼까요?")
             if model.isExample {
                 Button("내 기록으로 돌아가기") {
                     Task {
@@ -26,15 +27,15 @@ struct ScenariosView: View {
                     RadioRow(title: example.title, note: example.note, isSelected: example.id == chosen) { picked = example.id }
                 }
             }
-            Button(chosen == model.scenario ? "처음부터 다시 체험하기" : "선택한 상황 체험하기") { isAsking = true }
+            Button(model.isExample && chosen == model.scenario ? "처음부터 다시 체험하기" : "선택한 상황 체험하기") { isAsking = true }
                 .buttonStyle(.primary)
-                .disabled(model.isSaving)
+                .disabled(chosen == nil || model.isSaving)
                 .padding(.top, 8)
         }
         .barTitle("체험 시나리오")
-        .alert("다시 시작할까요?", isPresented: $isAsking) {
-            Button("다시 시작") {
-                model.startExample(chosen)
+        .alert(model.isExample ? "다시 시작할까요?" : "예시로 둘러볼까요?", isPresented: $isAsking) {
+            Button(model.isExample ? "다시 시작" : "둘러보기") {
+                if let chosen { model.startExample(chosen) }
                 router.reset()
             }
             Button("취소", role: .cancel) {}
@@ -56,11 +57,11 @@ struct PerksView: View {
     var body: some View {
         if model.isExample {
             Page {
-                PageTitle("혜택").padding(.horizontal, 14).padding(.vertical, 4)
+                PageTitle("혜택").titleLine()
                 Panel(bottom: 20) {
                     HStack(spacing: 14) {
                         if !typeSize.isAccessibilitySize {
-                            Mark(name: (model.hasApplied ? Icon.check : .gift).rawValue, size: 52)
+                            Mark(name: (model.hasApplied ? KindMark.check : .gift).rawValue, size: 52)
                         }
                         VStack(alignment: .leading, spacing: 0) {
                             Note(status, model.hasApplied ? Palette.mint : Palette.blue)
@@ -103,7 +104,7 @@ struct PerksInfo: View {
     var body: some View {
         Page(isQuiet: true) {
             Panel(bottom: 20) {
-                Mark(name: Icon.gift.rawValue, size: 50)
+                Mark(name: KindMark.gift.rawValue, size: 50)
                 SectionTitle("혜택 안내를 준비하고 있어요").padding(.top, 14)
                 Note("아직 실제 지원 자격을 조회할 수 없어요. 예시 모드에서 서류 준비와 신청 과정을 살펴보세요.").padding(.top, 8)
                 Button("체험 시나리오 보기") { router.open(.scenarios) }
@@ -126,7 +127,7 @@ struct BenefitDetail: View {
             PageTitle(ExampleBenefit.title)
             if hasApplied {
                 VStack(alignment: .leading, spacing: 0) {
-                    LineItem(title: "모의 신청 완료", note: "\(model.todayText) 신청 · 결과 대기 중", mark: Icon.check.rawValue, ending: .none)
+                    LineItem(title: "모의 신청 완료", note: "\(model.todayText) 신청 · 결과 대기 중", mark: KindMark.check.rawValue, ending: .none)
                     Note("체험이 끝났어요. 실제로 제출한 서류나 신청 내역은 없어요.")
                 }
             } else {
@@ -140,7 +141,7 @@ struct BenefitDetail: View {
             VStack(spacing: 0) {
                 ForEach(ExampleBenefit.documents, id: \.self) { name in
                     if hasApplied {
-                        LineItem(title: name, mark: Icon.check.rawValue, ending: .none)
+                        LineItem(title: name, mark: KindMark.check.rawValue, ending: .none)
                     } else {
                         TickRow(title: name, isOn: Binding { model.documents.contains(name) } set: { model.setDocument(name, $0) })
                     }
@@ -157,7 +158,7 @@ struct BenefitDetail: View {
                 Note("가상 신청으로 진행해요. 외부로 보내는 정보는 없어요.").padding(.top, 8)
                 Button("모의 신청하기") {
                     model.apply(true)
-                    router.say("모의 신청을 마쳤어요")
+                    router.say("모의 신청을 마쳤어요", isDone: true)
                 }
                 .buttonStyle(.primary)
                 .disabled(model.readyDocuments < ExampleBenefit.documents.count)
@@ -193,7 +194,7 @@ struct SubscriptionDetail: View {
                     }
                     Note("해지 기록을 남겨도 실제 구독과 예시 결제액은 바뀌지 않아요.").padding(.top, 12)
                 }
-                .bottomAction {
+                .bottomAction(on: Palette.paper) {
                     Button("해지 방법 찾기") { router.sheet = .cancel(CancelService.all.first { $0.id == id }) }
                         .buttonStyle(.primary)
                 }
@@ -228,7 +229,7 @@ struct BillDetail: View {
                     Note(bill.changeNote, bill.change > 0 ? Palette.danger : bill.change < 0 ? Palette.mint : Palette.muted)
                 }
                 if let bank = bill.bank {
-                    LineItem(title: bank, note: "자동이체 · 예시 출금 계좌", mark: Icon.bank.rawValue, ending: .none)
+                    LineItem(title: bank, note: "자동이체 · 예시 출금 계좌", mark: KindMark.bank.rawValue, ending: .none)
                         .padding(.horizontal, 14)
                         .background(Palette.wash, in: .rect(cornerRadius: 20))
                         .padding(.top, 6)
@@ -251,8 +252,8 @@ struct BillDetail: View {
         .barTitle("고정비 상세")
     }
 
-    private func row(_ month: ExampleBill.Month, _ icon: Icon) -> some View {
-        LineItem(title: month.date, note: month.isPaid ? "납부 완료" : "납부 예정", value: month.amount.text, mark: icon.rawValue, ending: .none)
+    private func row(_ month: ExampleBill.Month, _ mark: KindMark) -> some View {
+        LineItem(title: month.date, note: month.isPaid ? "납부 완료" : "납부 예정", value: month.amount.text, mark: mark.rawValue, ending: .none)
     }
 }
 

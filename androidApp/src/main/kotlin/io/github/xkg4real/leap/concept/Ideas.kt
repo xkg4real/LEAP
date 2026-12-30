@@ -38,13 +38,6 @@ internal fun ConceptUiState.chores(journal: DetectionState, includePaused: Boole
     }
 }
 
-/** 공용 코어는 만기에 모두 저금통을, 목표에 모두 과녁을 쓴다. 목록에서 본 그림과 같도록 그 자산과 목표의 그림을 찾는다. */
-internal fun ConceptUiState.icon(idea: Idea) = when (idea.page) {
-    IdeaPage.ASSET_FORM -> holdings.find { it.id == idea.id }?.kind?.icon
-    IdeaPage.GOAL_REVIEW -> goals.find { it.id == idea.id }?.kind?.icon
-    else -> null
-} ?: idea.icon
-
 /** 다 읽어서 합계를 말해도 되는 결제 내역. 읽지 못한 결제 내역으로는 지출이 늘었다고 말하지 않는다. */
 internal val ConceptModel.readable get() = if (!state.demo && (detection.failed || detection.stopping || detection.loading)) emptyList() else payments
 

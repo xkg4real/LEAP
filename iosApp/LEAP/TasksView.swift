@@ -16,19 +16,20 @@ struct TasksView: View {
         let tasks = book.tasks.filter { $0.id == first } + book.tasks.filter { $0.id != first }
         let sources = model.sources(of: tasks)
         Page {
-            VStack(alignment: .leading, spacing: 8) {
-                SplitRow { PageTitle("예정된 점검") } trailing: {
-                    Button("점검 추가") { router.sheet = .task(.new) }.buttonStyle(.textAction)
-                }
-                Note(
-                    model.isExample
-                        ? "예시 내역에만 반영돼요. 실제 알림을 보내지 않아요." : "확인한 날짜만 기록해요. 이체나 구독 해지를 실행하지 않아요."
-                )
+            SplitRow { PageTitle("예정된 점검") } trailing: {
+                Button("점검 추가") { router.sheet = .task(.new) }.buttonStyle(.textAction)
             }
-            .padding(.horizontal, 8)
+            .titleLine()
+            Note(
+                model.isExample
+                    ? "예시 내역에만 반영돼요. 실제 알림을 보내지 않아요." : "확인한 날짜만 기록해요. 이체나 구독 해지를 실행하지 않아요."
+            )
+            .padding(.horizontal, 12)
             .padding(.bottom, 4)
             if tasks.isEmpty {
-                EmptyPanel(title: "예정된 점검이 없어요", note: "다음 달 명세서나 저축 목표를 다시 확인할 날을 정해 보세요.") {}
+                EmptyPanel(title: "예정된 점검이 없어요", note: "다음 달 명세서나 저축 목표를 다시 확인할 날을 정해 보세요.") {
+                    Button(book.checked.isEmpty ? "첫 점검 예약" : "다음 점검 예약") { router.sheet = .task(.new) }.buttonStyle(.primary)
+                }
             }
             ForEach(tasks) { task in
                 TaskCard(task: task, goal: book.goals.first { $0.id == task.goalID }, source: task.ideaKey.flatMap { sources[$0] })
@@ -38,15 +39,12 @@ struct TasksView: View {
         .barTitle("점검 일정")
     }
 
-    @ViewBuilder
     private func history(_ checked: [CheckedTask]) -> some View {
-        SectionTitle("지난 점검")
-            .padding(.horizontal, 8)
-            .padding(.top, 8)
-        Panel(top: 8) {
+        Panel {
+            SectionTitle("지난 점검").padding(.bottom, 4)
             ForEach(showsAll ? checked : Array(checked.prefix(Self.limit))) { item in
                 Button { router.sheet = .task(.edit(item.taskID)) } label: {
-                    LineItem(title: item.title, note: "\(item.day) · 검토 완료", mark: Icon.check.rawValue)
+                    LineItem(title: item.title, note: "\(item.day) · 검토 완료", mark: KindMark.check.rawValue)
                 }
                 .buttonStyle(.press)
             }
@@ -73,16 +71,17 @@ private struct TaskCard: View {
 
     var body: some View {
         Panel(bottom: 16) {
-            SplitRow { SectionTitle(task.title) } trailing: {
+            SectionBar { SectionTitle(task.title) } action: {
                 // 글자가 짧아 누를 자리를 넓힌다.
                 Button { router.sheet = .task(.edit(task.id)) } label: { Text("수정").frame(minWidth: 44, alignment: .trailing) }
                     .buttonStyle(.textAction)
                     .accessibilityLabel("\(task.title) 점검 수정")
             }
+            .padding(.bottom, 4)
             Note(task.when, Palette.blue)
             Note(reminder)
             if let goal {
-                Button { router.showGoal(goal.id) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: Icon.goal.rawValue) }
+                Button { router.open(.goals(goal.id)) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: goal.mark) }
                     .buttonStyle(.press)
             }
             if let source {
@@ -111,13 +110,13 @@ private struct TaskCard: View {
         return Button("검토 완료") { isAsking = true }
             .buttonStyle(.secondary)
             .disabled(model.isSaving)
-            .padding(.top, 8)
+            .padding(.top, 14)
             .alert(question, isPresented: $isAsking) {
                 Button("검토 기록") {
                     Task {
                         let failure = await model.completeTask(task.id)
                         problem = failure
-                        if failure == nil { router.say("오늘 점검을 마쳤어요.\(next)") }
+                        if failure == nil { router.say("오늘 점검을 마쳤어요.\(next)", isDone: true) }
                     }
                 }
                 Button("나중에", role: .cancel) {}
@@ -139,7 +138,7 @@ struct TaskSheet: View {
         if case .edit(let id) = start, let task = model.finishedTask(id) {
             FinishedTaskPage(id: id, task: task)
         } else if let draft = model.taskDraft(start) {
-            TaskForm(draft)
+            TaskForm(draft, isHanded: isHanded)
         } else {
             Page(isQuiet: true) {
                 PageTitle("점검 일정이나 목표가 변경됐어요")
@@ -148,54 +147,93 @@ struct TaskSheet: View {
             .barTitle("점검 설정")
         }
     }
+
+    /// 목표나 제안에서 시작하면 이름과 날짜가 이미 차 있다.
+    private var isHanded: Bool {
+        switch start {
+        case .goal, .idea: true
+        case .new, .edit: false
+        }
+    }
 }
 
 private struct TaskForm: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(Reminders.self) private var reminders
     @State private var draft: TaskDraft
+    @State private var trail: StepTrail
+    /// 지우고 닫히는 동안 보일, 지우기 전의 모습.
+    @State private var kept: Shown?
     private let original: TaskDraft
 
-    init(_ draft: TaskDraft) {
+    private struct Shown {
+        let items: [StepItem]
+        let check: TaskCheck
+    }
+
+    init(_ draft: TaskDraft, isHanded: Bool) {
         _draft = State(initialValue: draft)
+        _trail = State(initialValue: StepTrail(isSaved: draft.id != nil, isHanded: isHanded))
         original = draft
     }
 
     var body: some View {
-        let check = model.check(draft)
-        let isNew = original.id == nil
-        let keepsPlan = draft.keepsPlan && check.space != nil
-        FormPage(
-            bar: "점검 설정", title: isNew ? "점검 추가" : "점검 수정",
-            note: "정한 날에 ‘오늘’에서 확인해요. 결제나 이체는 실행하지 않아요.",
-            action: isNew ? "점검 저장" : "수정 저장",
-            isReady: check.isReady, isChanged: draft != original, save: { await model.save(draft) },
-            saved: { router.say(keepsPlan ? "점검 일정을 저장하고 계획을 보관했어요." : "\(check.day) 점검을 저장했어요.") }
-        ) {
-            if let goal = check.goal { Note("연결한 목표 · \(goal)", Palette.blue) }
-            EntryField(
-                title: "점검 이름", prompt: "예: 카드 명세서 확인", text: $draft.title, problem: check.titleProblem,
-                hint: "실명이나 계좌번호를 빼고 32자 이내로 입력하세요."
-            )
-            VStack(alignment: .leading, spacing: 0) {
-                DateRow(title: "다음 점검일", day: Binding { draft.due } set: { draft.due = $0 ?? draft.due }, start: model.today)
-                FieldNote(problem: check.dateProblem)
-            }
-            SwitchRow(title: "매월 반복", note: check.frequency, isOn: $draft.isMonthly)
-            if model.isExample {
-                Note("예시 내역에만 저장해요. 실제 알림을 보내지 않아요.", Palette.blue)
-            } else {
-                ReminderSwitch(
-                    title: "점검 알림", note: "점검일 오전 9시 무렵에 알려드려요.", offNote: "내 정보에서 결제 알림을 켜세요.", isOn: $draft.reminds
-                )
-            }
-            if let space = check.space {
-                VStack(alignment: .leading, spacing: 0) {
-                    SwitchRow(title: "자금 계획도 공간에 보관", note: "보관할 공간 · \(space)", isOn: $draft.keepsPlan)
-                    if keepsPlan { Note("월급·정기지출·적금·CMA 합계와 기준일만 기기에 저장해요. 같은 날 보관한 계산은 교체돼요.") }
+        let shown = kept ?? Shown(items: items(draft), check: model.check(draft))
+        let check = shown.check
+        StepFlow(
+            bar: "점검 설정", trail: $trail, draft: $draft, original: original, mark: KindMark.task.rawValue, title: check.header, subtitle: check.subtitle,
+            saving: Saving(
+                label: original.id == nil ? "점검 저장" : "수정 저장", isReady: check.isReady, save: { await model.save(draft) },
+                saved: { router.say(check.message, isDone: true) }
+            ),
+            items: { kept?.items ?? items($0) }, answer: answer
+        ) { item in
+            if let row = item.row { toggle(item.key, row) }
+        } top: {
+            Note(TaskText.note).padding(.top, 8)
+            if model.isExample { Note("예시 내역에만 저장해요. 실제 알림을 보내지 않아요.", Palette.blue) }
+        } more: {
+            if check.keepsPlan { Note("월급·정기지출·적금·CMA 합계와 기준일만 기기에 저장해요. 같은 날 보관한 계산은 교체돼요.").padding(.top, 12) }
+            if draft.reminds, reminders.isOn(model) { ReminderNotice() }
+            if let id = original.id {
+                TaskRemoval(isFinished: false) {
+                    kept = shown
+                    let problem = await model.deleteTask(id)
+                    if problem != nil { kept = nil }
+                    return problem
                 }
+                .padding(.top, 12)
             }
-            if let id = original.id { TaskRemoval(id: id, isFinished: false) }
+        }
+    }
+
+    private func items(_ draft: TaskDraft) -> [StepItem] { model.questions(draft, reminders: reminders.isOn(model)) }
+
+    @ViewBuilder
+    private func toggle(_ key: String, _ row: StepItem.Switch) -> some View {
+        switch key {
+        case "repeat": SwitchRow(title: row.title, note: row.note, isOn: $draft.isMonthly)
+        // 전체 알림이 꺼져 있을 때의 말도 줄에 이미 담겨 온다.
+        case "alarm": ReminderSwitch(title: row.title, note: row.note, offNote: row.note, showsNotice: false, isOn: $draft.reminds)
+        default: SwitchRow(title: row.title, note: row.note, isOn: $draft.keepsPlan)
+        }
+    }
+
+    @ViewBuilder
+    private func answer(_ item: StepItem, _ reply: Reply<TaskDraft>) -> some View {
+        switch item.key {
+        case "title":
+            NameField(item, title: "점검 이름", text: reply.$draft.title, id: "taskTitle", limit: EntryLimit.task)
+        case "due":
+            MonthGrid(selected: reply.draft.due, today: model.today, id: "taskDate") { day in reply.pick { $0.due = day } }
+            AnswerNote(problem: item.problem, hint: item.hint).padding(.top, 10)
+        case "monthly":
+            ChoiceTiles(
+                title: item.name, [StepChoice(value: false, title: "한 번만"), StepChoice(value: true, title: "매월 반복")], selected: reply.draft.isMonthly
+            ) { isMonthly in reply.pick { $0.isMonthly = isMonthly } }
+        default:
+            if let hint = item.hint { Note(hint) }
         }
     }
 }
@@ -215,13 +253,13 @@ private struct FinishedTaskPage: View {
                 Note("검토 완료 · 납입액과 목표 달성률은 바뀌지 않았어요.")
             }
             VStack(spacing: 0) {
-                ForEach(task.days, id: \.self) { LineItem(title: $0, note: "검토 완료", mark: Icon.check.rawValue, ending: .none) }
+                ForEach(task.days, id: \.self) { LineItem(title: $0, note: "검토 완료", mark: KindMark.check.rawValue, ending: .none) }
                 if let goal = model.book.goals.goals.first(where: { $0.id == task.goalID }) {
-                    Button { router.showGoal(goal.id) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: Icon.goal.rawValue) }
+                    Button { router.open(.goals(goal.id)) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: goal.mark) }
                         .buttonStyle(.press)
                 }
             }
-            TaskRemoval(id: id, isFinished: true)
+            TaskRemoval(isFinished: true) { await model.deleteTask(id) }
         }
         .barTitle("점검 설정")
         .toolbar {
@@ -232,8 +270,8 @@ private struct FinishedTaskPage: View {
 
 /// 점검을 취소하거나 지난 기록을 지운다. 먼저 한 번 묻는다.
 private struct TaskRemoval: View {
-    let id: String
     let isFinished: Bool
+    let delete: @MainActor () async -> String?
 
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
@@ -255,10 +293,10 @@ private struct TaskRemoval: View {
 
     private func remove() {
         Task {
-            problem = await model.deleteTask(id)
+            problem = await delete()
             guard problem == nil else { return }
             router.sheet = nil
-            router.say(isFinished ? "점검 기록을 삭제했어요." : "점검을 취소했어요.")
+            router.say(TaskText.removed(isFinished: isFinished))
         }
     }
 }

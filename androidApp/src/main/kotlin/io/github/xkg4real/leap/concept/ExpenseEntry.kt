@@ -14,22 +14,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
-import io.github.xkg4real.leap.assistant.Card
-import io.github.xkg4real.leap.assistant.Entry
-import io.github.xkg4real.leap.assistant.Shelf
 import io.github.xkg4real.leap.assistant.ui.pressScale
 import io.github.xkg4real.leap.automation.Currency
-import io.github.xkg4real.leap.automation.PayeeCategory
-import io.github.xkg4real.leap.automation.payeeCategory
-import io.github.xkg4real.leap.date.LocalDate
-import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.entry.ExpenseInput
+import io.github.xkg4real.leap.entry.FormQuestion
+import io.github.xkg4real.leap.entry.HOUSING
+import io.github.xkg4real.leap.entry.chips
+import io.github.xkg4real.leap.entry.removedExpense
+import io.github.xkg4real.leap.entry.savedExpense
 import java.util.UUID
 
 /** 따로 내지 않는 구독. 주기를 고르는 자리에서 함께 고른다. */
 private const val INCLUDED = 0
-/** 구독이라고 부르지 않는 지출. */
-private val BILLS = setOf(PayeeCategory.TELECOM, PayeeCategory.UTILITY, PayeeCategory.INSURANCE, PayeeCategory.FINANCE)
 
 @Composable
 internal fun ExpenseEntry(c: Concept) {
@@ -60,27 +56,15 @@ internal fun ExpenseEntry(c: Concept) {
     val excluded = form.excluded
     val resume = form.resume
 
-    val alarm = @Composable {
-        SwitchLine(if (input.dated) "결제 전 알림" else "매월 결제일 알림", if (draft.remind.value && !c.state.reminders)
-            "전체 알림이 꺼져 있어요. 내 정보에서 결제 알림을 켜세요." else input.reminderNote, draft.remind.value) {
-            draft.remind.value = it
-            if (it && c.state.reminders) requestPermission()
-        }
-    }
-
     val sort = if (input.bill) "고정비" else "구독"
     val named = existing != null || suggested
-    StepFlow(c, draft.steps, { form.list(alarm) }, Saving(if (existing == null) "지출 저장" else "수정 저장", {
+    StepFlow(c, draft.steps, { form.list(requestPermission) }, Saving(if (existing == null) "지출 저장" else "수정 저장", {
         form.input().ready && form.counted
     }) {
         val typed = form.input()
         val expense = typed.expense(UUID.randomUUID().toString(), draft.remind.value, if (resume) null else excluded, draft.merchant, draft.aliases.value)
         if (expense != null) c.vm.saveExpense(expense) { undo ->
-            c.finish("${typed.fullTitle} " + when {
-                resume -> "일정을 다시 포함했어요."
-                existing == null -> "지출을 저장했어요."
-                else -> "지출을 수정했어요."
-            }, undo, expense.card(existing), c::savedExpense)
+            c.finish(savedExpense(typed.fullTitle, existing == null, resume), undo, expense.card(existing), c::savedExpense)
         }
     }, reviewTitle(existing == null, draft.steps), form.mark(input), if (named) input.title.ifEmpty { "직접 입력" } else "$sort 등록", sort.takeIf { named },
         top = {
@@ -109,7 +93,7 @@ internal fun ExpenseEntry(c: Concept) {
         },
     ) {
         Outlook(input)
-        if (draft.remind.value && form.alarmed(input) && c.state.reminders) NotificationAccess(c)
+        if (draft.remind.value && form.alarms && !input.bundled && c.state.reminders) NotificationAccess(c)
         Payees(c, draft, input.fullTitle)
         if (existing != null && !suggested) Removal(c, draft, existing)
     }
@@ -127,31 +111,37 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
     val counted get() = excluded == null || excluded > c.state.currentMonth || resume
     /** 알림에서 찾은 결제는 이름을 바꿔도 저장한 뒤와 같은 그림이 나오게 가맹점 이름도 본다. */
     fun mark(input: ExpenseInput) = if (input.custom) expenseMark(input.title, d.merchant) else input.mark
-    fun alarmed(input: ExpenseInput) = !c.state.demo && !input.bundled && counted
+    /** 알림을 줄 수 있는 때인지. */
+    val alarms get() = !c.state.demo && counted
 
-    fun list(alarmRow: @Composable () -> Unit) = buildList {
+    private fun facts(input: ExpenseInput = input()) = input.questions(existing == null && !suggested, alarms, d.remind.value, c.state.reminders)
+
+    fun list(requestPermission: () -> Unit): List<Question> {
         val input = input()
-        val alarm = alarmRow.takeIf { alarmed(input) }
-        if (existing == null && !suggested) add(service(input))
-        if (input.custom) {
-            add(name(input))
-            add(sort(input))
+        val facts = facts(input)
+        fun row(q: FormQuestion) = if (q.key == "trial") q.toSwitch(d.trial.value) { d.trial.value = it } else q.toSwitch(d.remind.value) {
+            d.remind.value = it
+            if (it && c.state.reminders) requestPermission()
         }
-        if (!input.bundled) add(amount(input))
-        add(cycle(input))
-        if (input.dated) add(date(input)) else if (!input.bundled) add(day())
-        if (!input.custom) add(label(input))
-        val trial: (@Composable () -> Unit)? = if (input.bill || input.bundled) null else ({
-            SwitchLine("무료 체험 중", "체험이 끝날 때까지 합계에 넣지 않고, 결제되기 전에 알려드려요.", d.trial.value) { d.trial.value = it }
-        })
-        if (trial != null || alarm != null) add(extras(trial, alarm))
-        if (trial != null) add(switchRow("trial", trial))
-        if (alarm != null) add(switchRow("alarm", alarm))
+        return facts.map { q ->
+            when (q.key) {
+                "service" -> service(q)
+                "name" -> name(q)
+                "sort" -> sort(q, input)
+                "amount" -> amount(q, input)
+                "cycle" -> cycle(q, input)
+                "date" -> date(q, input)
+                "day" -> day(q)
+                "label" -> label(q)
+                "extras" -> extras(q, facts.filter { it.row != null }.map(::row))
+                else -> row(q)
+            }
+        }
     }
 
-    private fun service(input: ExpenseInput) = Question("service", "무엇을 내고 있나요?", "항목",
-        if (input.custom) d.name.value.takeIf { d.fixed.value && it in HOUSING } ?: "직접 입력" else input.title.ifEmpty { null }, mark(input),
-        ready = { d.service.value.isNotEmpty() }, holds = listOf(d.service, d.label, d.name, d.fixed)) { asking ->
+    private fun ready(q: FormQuestion) = readyNow(q.key) { facts() }
+
+    private fun service(q: FormQuestion) = q.toStep(ready(q), holds = listOf(d.service, d.label, d.name, d.fixed)) { asking ->
         ServicePicker(c, d, asking) { picked, typed, housing ->
             d.service.value = picked
             d.label.value = ""
@@ -171,90 +161,66 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
         }
     }
 
-    private fun name(input: ExpenseInput) = Question("name", "이름이 무엇인가요?", "이름", input.title.ifEmpty { null },
-        ready = { input().run { title.isNotEmpty() && nameProblem == null } }, action = "다음", typing = true, holds = listOf(d.name)) { asking ->
-        NameField(d.name.value, { d.name.value = it.take(40) }, "이름", "expenseName", asking, "동네 헬스장", input.nameProblem,
-            "명세서에서 알아볼 수 있는 이름으로 적어 주세요.")
+    private fun name(q: FormQuestion) = q.toStep(ready(q), holds = listOf(d.name)) { asking ->
+        NameField(d.name.value, { d.name.value = it.take(40) }, q.name, "expenseName", asking, q.placeholder, q.problem, q.hint)
     }
 
-    /** 이름이 월세나 보험료처럼 읽히면 고정비를 먼저 골라 둔다. 합계와 해지 안내가 이 답에 따라 달라진다. */
-    private fun sort(input: ExpenseInput) = Question("sort", "구독인가요, 고정비인가요?", "구분", if (d.fixed.value) "고정비" else "구독",
-        holds = listOf(d.fixed)) { asking ->
+    private fun sort(q: FormQuestion, input: ExpenseInput) = q.toStep(holds = listOf(d.fixed)) { asking ->
         ChoiceTiles(listOf(Choice(false, "구독", "subs", "필요 없으면 해지하는 것"), Choice(true, "고정비", "fixed", "월세나 보험료처럼 꼭 내는 것")),
-            d.fixed.value, asking, guess = true.takeIf { payeeCategory(input.title) in BILLS }) { d.fixed.value = it }
+            d.fixed.value, asking, guess = true.takeIf { input.seemsBill }) { d.fixed.value = it }
     }
 
-    private fun amount(input: ExpenseInput): Question {
+    private fun amount(q: FormQuestion, input: ExpenseInput) = q.toStep(ready(q), holds = listOf(d.amount, d.currency)) { asking ->
         val currency = d.currency.value
-        val value = currency.parse(d.amount.value)?.takeIf { input.amountProblem == null }
-        return Question("amount", "얼마를 내나요?", if (d.every.value == 1) "금액" else "한 번에 내는 금액", value?.let(currency::format),
-            ready = { input().run { bundled || (d.amount.value.isNotEmpty() && amountProblem == null) } },
-            action = "다음", typing = true, holds = listOf(d.amount, d.currency)) { asking ->
-            AmountField(d.amount.value, { d.amount.value = it }, "금액", if (currency == Currency.KRW) "원" else " ${currency.name}", "expenseAmount", asking,
-                input.amountProblem, if (currency == Currency.KRW) "한 번 결제할 때 나가는 금액을 적어 주세요." else "환율을 조회하지 않아요. 원화 합계와 나란히 표시해요.",
-                if (currency == Currency.KRW) reading(value) else null, decimal = currency.digits > 0)
-            Gap(16)
-            Chips(currency.chips(d.amount, if (d.fixed.value && d.name.value in HOUSING) 10 else 1), asking)
-            Gap(8)
-            Currencies(d, asking)
-            // 글자만 있는 단추라 왼쪽 여백을 빼고 다른 줄과 맞춘다.
-            if (!input.bill && !asking.editing) Box(Modifier.offset(x = (-12).dp)) {
-                TextAction("따로 내지 않아요") {
-                    d.included.value = true
-                    d.steps.answered("cycle")
-                    asking.done()
-                }
+        AmountField(d.amount.value, { d.amount.value = it }, "금액", if (currency == Currency.KRW) "원" else " ${currency.name}", "expenseAmount", asking,
+            q.problem, q.hint, q.reading, decimal = currency.digits > 0)
+        Gap(16)
+        Chips(currency.chips(d.fixed.value && d.name.value in HOUSING).adding(d.amount, currency), asking)
+        Gap(8)
+        Currencies(d, asking)
+        // 글자만 있는 단추라 왼쪽 여백을 빼고 다른 줄과 맞춘다.
+        if (!input.bill && !asking.editing) Box(Modifier.offset(x = (-12).dp)) {
+            TextAction("따로 내지 않아요") {
+                d.included.value = true
+                d.steps.answered("cycle")
+                asking.done()
             }
         }
     }
 
-    private fun cycle(input: ExpenseInput) = Question("cycle", "얼마나 자주 내나요?", "결제 주기",
-        if (input.bundled) "따로 내지 않음" else cycleName(d.every.value), holds = listOf(d.every, d.included, d.day, d.next, d.moved)) { asking ->
+    private fun cycle(q: FormQuestion, input: ExpenseInput) = q.toStep(holds = listOf(d.every, d.included, d.day, d.next, d.moved)) { asking ->
         val options = CYCLES.map { Choice(it, cycleName(it)) } + if (input.bill) emptyList() else listOf(Choice(INCLUDED, "따로 내지 않음", note = "다른 요금에 포함"))
         ChoiceTiles(options, if (input.bundled) INCLUDED else d.every.value, asking) { picked ->
             d.included.value = picked == INCLUDED
             if (picked != INCLUDED) d.pay(picked)
         }
         Gap(14)
-        Hint("결제되는 달에만 합계에 넣어요.")
+        Hint(q.hint.orEmpty())
     }
 
-    private fun day() = Question("day", "매월 며칠에 나가나요?", "결제일", d.day.value.toIntOrNull()?.takeIf { it in 1..31 }?.let { "${it}일" },
-        ready = { input().day != null }, holds = listOf(d.day)) { asking ->
+    private fun day(q: FormQuestion) = q.toStep(ready(q), holds = listOf(d.day)) { asking ->
         DayGrid(d.day.value.toIntOrNull(), "expenseDay", asking) { d.day.value = "$it" }
     }
 
-    private fun date(input: ExpenseInput) = Question("date", if (input.onTrial) "처음 결제되는 날이 언제인가요?" else "결제일이 언제인가요?",
-        if (input.onTrial) "첫 결제일" else "결제일", input.date?.let(::fullDate),
-        ready = { input().run { day != null && dateProblem == null } }, holds = listOf(d.next, d.trialDate)) { asking ->
+    private fun date(q: FormQuestion, input: ExpenseInput) = q.toStep(ready(q), holds = listOf(d.next, d.trialDate)) { asking ->
         MonthGrid(input.date, c.state.today, "expenseDate", asking) {
             (if (input.onTrial) d.trialDate else d.next).value = it
             asking.done()
         }
         Gap(10)
-        Under(input.dateProblem, null, if (input.onTrial) "가입 확인 메일이나 결제처의 구독 관리에서 볼 수 있어요." else "지난 결제일이나 다음 결제일을 고르세요.")
+        Under(q.problem, q.reading, q.hint)
     }
 
-    private fun label(input: ExpenseInput): Question {
-        // 이름 없는 계정이 이미 있으면 이번에는 이름이 있어야 구별된다.
-        val needed = c.state.expenses.any { it.id != existing?.id && it.service == d.service.value && it.label.isEmpty() }
-        return Question("label", "어느 계정의 결제인가요?", "계정 이름", d.label.value.trim().ifEmpty { null },
-            ready = { input().labelProblem == null }, skip = { d.label.value = "" }.takeUnless { needed },
-            action = "다음", typing = true, holds = listOf(d.label), asked = input.sameService) { asking ->
-            NameField(d.label.value, { d.label.value = it.take(40) }, "계정 이름", "expenseLabel", asking, "부모님 계정", input.labelProblem.takeIf { d.label.value.isNotEmpty() },
-                input.labelProblem ?: "같은 서비스를 여러 계정으로 쓸 때 구별하는 이름이에요.")
-        }
+    private fun label(q: FormQuestion) = q.toStep(ready(q), { d.label.value = "" }.takeIf { q.skips }, holds = listOf(d.label)) { asking ->
+        NameField(d.label.value, { d.label.value = it.take(40) }, q.name, "expenseLabel", asking, q.placeholder, q.problem, q.hint)
     }
 
-    private fun extras(trial: (@Composable () -> Unit)?, alarm: (@Composable () -> Unit)?) = Question("extras", when {
-        alarm == null -> "무료 체험 중인가요?"
-        trial == null -> "결제일에 알려드릴까요?"
-        else -> "더 챙길 게 있나요?"
-    }, "", null, action = "다음".takeIf { d.trial.value || d.remind.value }, skip = {}.takeUnless { d.trial.value || d.remind.value }, listed = false) {
+    private fun extras(q: FormQuestion, switches: List<Question>) = q.toStep(skip = {}.takeIf { q.skips }) {
         Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 6.dp)) {
-            trial?.invoke()
-            if (trial != null && alarm != null) Rule()
-            alarm?.invoke()
+            switches.forEachIndexed { index, switch ->
+                if (index > 0) Rule()
+                switch.row?.invoke()
+            }
         }
     }
 }
@@ -301,15 +267,6 @@ private fun Currencies(d: ExpenseDraft, asking: Asking) {
     }
 }
 
-/** 집에 드는 돈은 천 원씩 더해서 닿지 않는다. 원화는 [times]배씩 더한다. */
-private fun Currency.chips(amount: MutableState<String>, times: Long): List<Chip> {
-    if (this == Currency.KRW) return plus(listOf(1_000 * times, 5_000 * times, 10_000 * times), { amount.value }) { amount.value = it }
-    return listOf(100L, 500L, 1_000L).map { size ->
-        val shown = if (digits == 0) "$size" else "${size / 100}"
-        Chip("+$shown", "$shown $label 더하기") { amount.value = plain((parse(amount.value) ?: 0) + size) }
-    }
-}
-
 /** 이 지출로 보는 결제처 이름. */
 @Composable
 private fun Payees(c: Concept, draft: ExpenseDraft, title: String) {
@@ -339,8 +296,7 @@ private fun Removal(c: Concept, draft: ExpenseDraft, existing: Expense) {
             TextAction("삭제", danger = true) {
                 deleting = false
                 if (!c.vm.saving) c.vm.deleteExpense(existing.id) { undo ->
-                    c.finish("${existing.title} 지출을 삭제했어요.", undo, Card(Entry.Remove(Shelf.CHARGE, existing.id), existing.title,
-                        listOf("지우기" to if (existing.included) existing.cycle else "${existing.cycle} ${existing.price}")))
+                    c.finish(removedExpense(existing.title), undo, existing.removed())
                 }
             }
         },

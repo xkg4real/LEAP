@@ -40,6 +40,18 @@ struct MoneyTests {
         #expect(book.billTrend == nil)
     }
 
+    /// 날짜가 붙은 줄은 좁아서 계정을 설명에 적는다. 오늘 것도 며칠인지 적고, 몇 달마다 내는지와 빼는 달은 적지 않는다.
+    @Test func datedRowsKeepTheAccountInTheNote() async {
+        let model = await open()
+        let day = model.book.month.day
+        #expect(await model.save(ExpenseDraft(service: "netflix", label: "가족", amount: "17000", day: "\(day)")) == nil)
+        #expect(await model.save(ExpenseDraft(service: "custom", name: "자동차세", isFixed: true, amount: "120000", cycle: 6, next: model.today)) == nil)
+        #expect(await model.exclude("netflix", true) == nil)
+        let rows = model.book.upcoming
+        #expect(rows.map(\.name) == ["넷플릭스", "자동차세"] && rows.map(\.title) == ["넷플릭스 · 가족", "자동차세"])
+        #expect(rows.map(\.note) == ["구독료 · 가족", "고정비"] && rows.map(\.day) == ["\(day)일", "\(day)일"])
+    }
+
     @Test func planCardsSayWhetherThisMonthWasChecked() async throws {
         let model = await open()
         let day = model.book.month.day
@@ -94,6 +106,15 @@ struct MoneyTests {
         #expect(total.months.last?.note == "\(month)월 현재 · 전달보다 −1,500원")
         #expect(total.months.last?.fullTitle.hasSuffix("년 \(month)월") == true)
         #expect(model.book.assets.filter(\.isClosed).map(\.name) == ["지갑"])
+    }
+
+    @Test func aLongAssetNoteBreaksBeforeTheCheckedDay() async throws {
+        let model = await open()
+        #expect(await model.save(AssetDraft(kind: "DEPOSIT", name: "통장", amount: "3000")) == nil)
+        #expect(await model.save(AssetDraft(kind: "SAVINGS", name: "여행 적금", amount: "5000", hasMaturity: true, maturity: model.today + 6)) == nil)
+        let notes = model.book.assets.map { $0.note.components(separatedBy: "\n") }
+        try #require(notes.map(\.count) == [1, 2])
+        #expect(notes[0][0] == "예금 · \(notes[1][1])" && notes[1][0].hasPrefix("적금 · 만기 "))
     }
 
     /// 예시의 오늘은 2026년 12월 20일이고, 그날 것까지 결제가 끝난 것으로 본다.

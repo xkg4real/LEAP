@@ -21,22 +21,16 @@ extension SpaceRow {
         let today = date.toEpochDay()
         let month = YearMonth.companion.from(date: date)
         let metric = space.metric(book: ledger, today: today)
+        let amounts = metric.value.split(separator: " + ").map(String.init)
         self.init(
-            id: space.key, title: space.title, icon: space.mark, amount: metric.value, hint: metric.hint,
+            id: space.key, title: space.title, mark: space.picture, amount: amounts[0], foreign: Array(amounts.dropFirst()), hint: metric.hint,
             basis: space.basis(book: ledger, today: today), prompt: space.prompt,
             plans: space.plans(book: ledger).inOrder(month).map { plan in
-                SpacePlanRow(
-                    plan, note: "\(plan.on(month: month))일 · \(plan.kind.title) · \(plan.status(today: date))", mark: space.mark.rawValue
-                )
+                SpacePlanRow(plan, note: "\(plan.on(month: month))일 · \(plan.kind.title) · \(plan.status(today: date))")
             },
             planKind: space.preset?.name
         )
     }
-}
-
-extension Space {
-    /// 안드로이드의 입금 아이콘은 아이폰에서 월급 아이콘과 같은 그림이다.
-    fileprivate var mark: Icon { Icon(rawValue: icon) ?? .salary }
 }
 
 extension [BankPlan] {
@@ -45,8 +39,8 @@ extension [BankPlan] {
 }
 
 extension SpacePlanRow {
-    fileprivate init(_ plan: BankPlan, note: String, mark: String) {
-        self.init(id: plan.id, title: plan.label, note: note, price: Won(plan.amount).text, mark: mark)
+    fileprivate init(_ plan: BankPlan, note: String) {
+        self.init(id: plan.id, title: plan.label, note: note, price: Won(plan.amount).text, mark: plan.kind.icon)
     }
 }
 
@@ -61,7 +55,7 @@ extension CustomSpaceRow {
             note: "목표 \(space.goalIds.count)개 · 일정 \(space.planIds.count)건 · 계획 \(space.snapshots.count)개",
             goals: space.goalIds,
             plans: ledger.bankPlans.filter { space.planIds.contains($0.id) }.inOrder(month).map {
-                SpacePlanRow($0, note: "\($0.kind.title) · \($0.on(month: month))일", mark: $0.kind.mark)
+                SpacePlanRow($0, note: "\($0.kind.title) · \($0.on(month: month))일")
             },
             checks: LedgerPlanningKt.pendingTasks(ledger, today: today).filter(isLinked).map { task in
                 let due = task.nextDue(today: today)
@@ -141,7 +135,8 @@ extension SpaceOrder {
 extension LedgerModel {
     /// 공간에 연결할 수 있는 입출금 일정. 등록한 순서다.
     func linkablePlans() -> [SpacePlanRow] {
-        ledger.bankPlans.map { SpacePlanRow($0, note: "\($0.kind.title) · 매월 \($0.day)일 · \(Won($0.amount).text)", mark: $0.kind.mark) }
+        _ = book
+        return ledger.bankPlans.map { SpacePlanRow($0, note: "\($0.kind.title) · 매월 \($0.day)일 · \(Won($0.amount).text)") }
     }
 
     func spaceDraft(_ id: String?) -> SpaceDraft? {
@@ -149,14 +144,22 @@ extension LedgerModel {
         return ledger.spaces.first { $0.id == id }.map { SpaceDraft(id: id, title: $0.title, goals: $0.goalIds, plans: $0.planIds) }
     }
 
+    private func input(_ draft: SpaceDraft) -> SpaceInput { SpaceInput(title: draft.title, exclude: draft.id, book: ledger) }
+
+    /// 공간 하나를 만들거나 고치며 차례로 물을 것.
+    func questions(_ draft: SpaceDraft) -> [StepItem] {
+        _ = book
+        return input(draft).questions(goalIds: draft.goals, planIds: draft.plans).map { StepItem($0) }
+    }
+
     func check(_ draft: SpaceDraft) -> SpaceCheck {
-        let input = SpaceInput(title: draft.title, exclude: draft.id, book: ledger)
-        return SpaceCheck(problem: input.problem, isReady: input.ready)
+        _ = book
+        return SpaceCheck(header: ledger.spaces.first { $0.id == draft.id }?.title ?? "새로운 공간", isReady: input(draft).ready)
     }
 
     /// `newID`는 새로 만드는 공간의 식별자다. 저장한 뒤에 그 공간을 열 수 있게 화면이 정한다.
     func save(_ draft: SpaceDraft, newID: String) async -> String? {
-        let space = SpaceInput(title: draft.title, exclude: draft.id, book: ledger).space(
+        let space = input(draft).space(
             id: newID, existing: ledger.spaces.first { $0.id == draft.id },
             goalIds: draft.goals.intersection(ledger.goals.map(\.id)), planIds: draft.plans.intersection(ledger.bankPlans.map(\.id))
         )
@@ -200,12 +203,21 @@ extension LedgerModel {
     /// 하나뿐이면 미리 골라 둔다. 여럿이면 말없이 고르지 않는다.
     private func only(_ spaces: [CustomSpace]) -> String? { spaces.count == 1 ? spaces[0].id : nil }
 
+    /// 새로 만들 공간의 이름을 본다.
+    private func input(_ draft: SavePlanDraft) -> SpaceInput { SpaceInput(title: draft.title, exclude: nil, book: ledger) }
+
+    /// 자금 계획을 담을 곳을 물을 것.
+    func questions(_ draft: SavePlanDraft) -> [StepItem] {
+        _ = book
+        return input(draft).planQuestions(into: ledger.spaces.first { $0.id == draft.space }, fixed: draft.isFixed).map { StepItem($0) }
+    }
+
     func check(_ draft: SavePlanDraft) -> SavePlanCheck {
+        _ = book
         let space = ledger.spaces.first { $0.id == draft.space }
-        let name = space == nil ? SpaceInput(title: draft.title, exclude: nil, book: ledger) : nil
         let plan = LedgerPlanningKt.planSnapshot(ledger, today: today)
         return SavePlanCheck(
-            date: plan?.date ?? "", problem: name?.problem, isReady: plan != nil && name?.ready != false,
+            date: plan?.date ?? "", header: space?.title ?? "새 공간", isReady: plan != nil && (space != nil || input(draft).ready),
             replaces: space?.snapshots.contains { $0.day == today } ?? false,
             newGoal: ledger.goals.first { $0.id == draft.goal && !(space?.goalIds.contains($0.id) ?? false) }?.title
         )
@@ -216,11 +228,17 @@ extension LedgerModel {
         let existing = ledger.spaces.first { $0.id == draft.space }
         // 고른 공간이 사라졌다면 새로 만들지 않고 다시 고르게 한다.
         guard draft.space == nil || existing != nil, let plan = LedgerPlanningKt.planSnapshot(ledger, today: today) else { return Self.incomplete }
-        let space = existing ?? SpaceInput(title: draft.title, exclude: nil, book: ledger).space(id: newID, existing: nil, goalIds: [], planIds: [])
+        let space = existing ?? input(draft).space(id: newID, existing: nil, goalIds: [], planIds: [])
         guard let space else { return Self.incomplete }
         let goals = space.goalIds.union(ledger.goals.map(\.id).filter { $0 == draft.goal })
         return await save(
             space.doCopy(id: space.id, title: space.title, goalIds: goals, planIds: space.planIds, snapshots: space.snapshots).withSnapshot(result: plan)
         )
     }
+}
+
+/// 공간과 자금 계획을 저장한 뒤의 말.
+enum SpaceText {
+    static let planSaved = SpaceQuestions.shared.PLAN_SAVED
+    static func saved(isNew: Bool) -> String { SpaceQuestions.shared.saved(fresh: isNew) }
 }

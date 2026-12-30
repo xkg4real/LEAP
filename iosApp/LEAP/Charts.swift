@@ -35,17 +35,13 @@ struct SplitBar: View {
 struct SpendSummary: View {
     let title: String
     let month: RecordBook.Month
-    var isLink = false
 
     @Environment(LedgerModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Panel(bottom: 20) {
-            HStack {
-                Text(title).textStyle(.item).frame(maxWidth: .infinity, alignment: .leading)
-                if isLink { Symbol(.next, 19, Palette.muted) }
-            }
+            SectionTitle(title)
             HeroAmount(text: month.total.text).padding(.top, 4)
             ForeignTotal(text: month.foreign)
             SplitBar(parts: [(month.past.amount, Palette.chartBlue), (month.rest.amount, Palette.chartMint)])
@@ -58,14 +54,8 @@ struct SpendSummary: View {
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 Legend(color: Palette.chartMint, title: model.isExample ? "예정" : "오늘부터", value: month.rest.text)
             }
-            if !model.isExample {
-                Text("직접 등록한 일정이에요. 실제 결제 여부는 명세서에서 확인해 주세요.")
-                    .textStyle(.note, Palette.muted)
-                    .padding(.top, 10)
-            }
+            if !model.isExample { Note(TodayBook.scheduleNote).padding(.top, 12) }
         }
-        .multilineTextAlignment(.leading)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -100,8 +90,8 @@ struct AverageNote: View {
 
     var body: some View {
         if let average {
-            // "USD 20.00"이 두 줄로 갈라지지 않게 한다.
-            let amount = average.replacing(" ", with: "\u{A0}").replacing("\u{A0}+\u{A0}", with: " + ")
+            // "USD 20.00"이 두 줄로 갈라지거나 더하기 기호만 줄 끝에 남지 않게 한다.
+            let amount = average.replacing(" ", with: "\u{A0}").replacing("\u{A0}+", with: " +")
             Note("연간·분기 결제까지 나누면 월평균 \(amount)이에요.").padding(.top, 8)
         }
     }
@@ -120,6 +110,7 @@ private struct Legend: View {
                 Text(value).textStyle(.label)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 
     private var row: some View {
@@ -131,7 +122,7 @@ private struct Legend: View {
 
     private var name: some View {
         HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 9, height: 9)
+            Circle().fill(color).frame(width: 10, height: 10)
             Text(title).textStyle(.note, Palette.muted)
         }
     }
@@ -146,7 +137,7 @@ struct SpendShare: View {
 
     var body: some View {
         Panel(bottom: 20) {
-            SectionTitle("지출 구성").padding(.bottom, 16)
+            SectionTitle("지출 구성").padding(.bottom, 18)
             if typeSize.isAccessibilitySize {
                 SplitBar(parts: [(month.subscriptions.amount, Palette.chartBlue), (month.fixed.amount, Palette.chartOrange)])
                     .padding(.bottom, 12)
@@ -196,7 +187,7 @@ struct SpendShare: View {
 
     private func value(_ title: String, _ color: Color, _ amount: String) -> some View {
         HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 4).fill(color).frame(width: 11, height: 11)
+            Circle().fill(color).frame(width: 10, height: 10)
             Text(title).textStyle(.body).frame(maxWidth: .infinity, alignment: .leading)
             Text(amount).textStyle(.item)
         }
@@ -214,7 +205,7 @@ struct AssetMix: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Panel(bottom: 14) {
+        Panel {
             SectionTitle("자산 구성").padding(.bottom, 14)
             SplitBar(parts: parts.map { ($0.amount, color($0)) }, height: 20, radius: 4, gap: 2, minimum: 0.012)
                 .padding(.bottom, 8)
@@ -250,11 +241,19 @@ struct MonthBars: View {
 
     var body: some View {
         if let selected = months.first(where: { $0.id == picked }) ?? months.last {
-            Panel(bottom: 18) {
+            Panel(bottom: 20) {
                 SectionTitle(title).padding(.bottom, 12)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(selected.price).textStyle(.amount)
-                    Text(selected.note).textStyle(.note, Palette.muted)
+                let price = Text(selected.price).textStyle(.amount)
+                let note = Note(selected.note)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        price
+                        note
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        price
+                        note
+                    }
                 }
                 .padding(.bottom, 12)
                 .accessibilityElement(children: .combine)
@@ -274,7 +273,7 @@ struct MonthBars: View {
         let low = Double(max(0, -(months.map(\.amount).min() ?? 0)))
         let scale = Double(Self.height) / max(1, high + low)
         let size = CGFloat(max(2, abs(Double(month.amount)) * scale))
-        let color = isSelected ? Palette.blue : Palette.muted.opacity(0.5)
+        let color = isSelected ? Palette.blue : Palette.lastMonth
         return Button { picked = month.id } label: {
             VStack(spacing: 0) {
                 VStack {
@@ -400,6 +399,21 @@ struct SectionTitle: View {
     }
 }
 
+/// 제목과 같은 줄의 끝에 누를 말을 둔다. 누르는 자리는 44pt를 지키되 줄 높이를 늘리지 않아서 제목의 자리가 다른 카드와 같다.
+struct SectionBar<Title: View, Action: View>: View {
+    @ViewBuilder let title: Title
+    @ViewBuilder let action: Action
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        SplitRow { title } trailing: {
+            // 아주 큰 글자에서는 제목 아래로 내려간다.
+            action.padding(.vertical, typeSize.isAccessibilitySize ? 0 : -8)
+        }
+    }
+}
+
 /// 날짜 순서로 놓은 정기지출. 왼쪽의 날짜를 세로선으로 잇는다.
 struct Schedule: View {
     let title: String
@@ -429,7 +443,8 @@ struct ExpenseButton: View {
         Button {
             if model.isExample { router.open(row.isFixed ? .bill(row.id) : .subscription(row.id)) } else { router.sheet = .expense(row.id) }
         } label: {
-            LineItem(title: row.title, note: row.note, value: row.price, mark: row.mark, stop: stop)
+            // 날짜가 붙은 줄은 좁아서 이름만 두고 계정은 설명에 적는다.
+            LineItem(title: stop == nil ? row.title : row.name, note: row.note, value: row.price, mark: row.mark, stop: stop)
         }
         .buttonStyle(.press)
     }

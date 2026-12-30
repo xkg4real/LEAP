@@ -70,7 +70,7 @@ class ToastTest {
     private fun marks() = rule.onAllNodesWithTag("done-mark", useUnmergedTree = true)
 
     private fun open(page: Page, id: String, channel: BillingChannel? = null) {
-        rule.waitUntil(8_000) { !model.loading }
+        rule.waitUntil(8_000) { rule.runOnIdle { !model.loading } }
         rule.runOnUiThread {
             nav.select(Page.SPACES)
             nav.push(page, id, channel)

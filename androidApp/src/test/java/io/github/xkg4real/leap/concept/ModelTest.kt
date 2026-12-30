@@ -83,6 +83,13 @@ class ModelTest {
         assertEquals(Space.entries.size, Space.entries.map { picture(it.picture) }.toSet().size)
     }
 
+    /** 아이폰은 공용 코어의 [kindPictures]로 그림을 찾는다. 안드로이드도 같은 이름에 같은 그림을 쓴다. */
+    @Test fun bothAppsUseTheSamePictureForEveryKind() {
+        val files = R.drawable::class.java.fields.filter { it.name.startsWith("kind_") }.associate { it.name.replace('_', '-') to it.getInt(null) }
+        assertEquals(files.keys, kindPictures.values.toSet())
+        for ((name, file) in kindPictures) assertEquals(name, files[file], picture(name))
+    }
+
     /** 모르는 이름은 조용히 영수증이 된다. 이름을 잘못 적거나 없앤 그림을 다시 부르면 여기서 알려 준다. */
     @Test fun screensNameOnlyPicturesThatExist() {
         val marks = Regex("""(?:icon = |\bMark\()"([^"]+)"""")

@@ -45,7 +45,11 @@ import androidx.compose.ui.unit.sp
 import io.github.xkg4real.leap.assistant.ui.PressPlate
 import io.github.xkg4real.leap.assistant.ui.pressScale
 import io.github.xkg4real.leap.automation.Currency
-import io.github.xkg4real.leap.entry.koreanAmount
+import io.github.xkg4real.leap.entry.AmountChip
+import io.github.xkg4real.leap.entry.MONTH_END_DAYS
+import io.github.xkg4real.leap.entry.added
+import io.github.xkg4real.leap.entry.groupedAmount
+import io.github.xkg4real.leap.entry.typedAmount
 
 internal class Choice<T>(val value: T, val label: String, val icon: String? = null, val note: String? = null)
 
@@ -120,7 +124,7 @@ internal fun AmountField(
                 .let { sizes -> sizes.firstOrNull { measure.measure(text, it, maxLines = 1, softWrap = false).size.width + with(density) { 6.dp.toPx() } <= room } ?: sizes.last() }
         }
         Editor(
-            field, { field = it.copy(text = it.text.typedAmount()); onChange(field.text) }, style, label, "0$unit", tag, asking, problem, shown,
+            field, { field = it.copy(text = typedAmount(it.text)); onChange(field.text) }, style, label, "0$unit", tag, asking, problem, shown,
             KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number, imeAction = ImeAction.Done),
             Modifier.heightIn(min = 56.dp),
         )
@@ -130,9 +134,6 @@ internal fun AmountField(
 }
 
 private val AMOUNT_SIZES = listOf(42, 36, 31, 26, 22, 18)
-
-/** 붙여 넣은 쉼표와 띄어쓰기, 단위는 뺀다. 다른 글자는 그대로 두어 잘못 적었다고 알린다. */
-private fun String.typedAmount() = filterNot { it == ',' || it.isWhitespace() }.removePrefix("₩").removeSuffix("원")
 
 /** 이름을 적는 한 줄. 테두리 없이 밑줄과 커서만 둔다. */
 @Composable
@@ -277,24 +278,7 @@ internal fun PickLine(title: String, note: String, icon: String, checked: Boolea
     }
 }
 
-/** 만 원이 넘는 금액은 0을 세지 않아도 되게 "300만 원"으로 한 번 더 적는다. */
-internal fun reading(amount: Long?) = amount?.takeIf { it >= 10_000 }?.let(::koreanAmount)
-
 internal class Chip(val label: String, val spoken: String, val press: () -> Unit)
-
-/** 금액에 바로 더하는 단추. 지금 적힌 글자를 숫자로 읽지 못하면 0부터 더한다. */
-internal fun plus(amounts: List<Long>, current: () -> String, change: (String) -> Unit) = amounts.map { amount ->
-    Chip("+${short(amount)}", "${short(amount)} 원 더하기") { change(((current().toLongOrNull() ?: 0) + amount).toString()) }
-}
-
-private fun short(amount: Long): String {
-    val (size, name) = when {
-        amount % 100_000_000 == 0L -> 100_000_000L to "억"
-        amount % 10_000 == 0L -> 10_000L to "만"
-        else -> 1_000L to "천"
-    }
-    return Currency.KRW.format(amount / size).removeSuffix("원") + name
-}
 
 @Composable
 internal fun Chips(chips: List<Chip>, asking: Asking) {
@@ -311,6 +295,10 @@ internal fun Chips(chips: List<Chip>, asking: Asking) {
     }
 }
 
+internal fun List<AmountChip>.adding(amount: MutableState<String>, currency: Currency = Currency.KRW) = map { chip ->
+    Chip(chip.label, chip.spoken) { amount.value = currency.added(amount.value, chip.size) }
+}
+
 private val CIRCLE = RoundedCornerShape(50)
 
 private class AmountText(private val unit: String) : VisualTransformation {
@@ -319,15 +307,9 @@ private class AmountText(private val unit: String) : VisualTransformation {
         if (raw.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
         val digits = raw.takeWhile { it in '0'..'9' }.length
         fun commas(offset: Int) = (1..minOf(offset, digits - 1)).count { (digits - it) % 3 == 0 }
-        val shown = buildString {
-            raw.forEachIndexed { index, char ->
-                if (index in 1..<digits && (digits - index) % 3 == 0) append(',')
-                append(char)
-            }
-        }
         // 커서가 단위에 붙지 않게 조금 띄운다.
         val spaced = buildAnnotatedString {
-            append(shown)
+            append(groupedAmount(raw))
             // 자간은 글자 양쪽에 반씩 붙는다. 다음 글자에서 도로 좁혀 "개월"이 벌어지지 않게 한다.
             unit.forEachIndexed { index, char -> withStyle(SpanStyle(letterSpacing = if (index == 0) .14.em else (-.14).em)) { append(char) } }
         }
@@ -352,14 +334,5 @@ internal fun DayGrid(selected: Int?, tag: String, asking: Asking, onPick: (Int) 
         }
     }
     Gap(10)
-    Hint("29~31일이 없는 달에는 그달 마지막 날로 봐요.")
+    Hint(MONTH_END_DAYS)
 }
-
-/** 날짜가 되면 알려 줄지 묻는다. 받겠다고 할 때만 휴대폰의 알림 권한을 청한다. */
-internal fun alarmQuestion(ask: String, note: String, c: Concept, remind: MutableState<Boolean>, requestPermission: () -> Unit) =
-    Question("askAlarm", ask, "알림", null, skip = { remind.value = false }, action = "알림 받기", onAction = {
-        remind.value = true
-        if (c.state.reminders) requestPermission()
-    }, listed = false) {
-        Hint(if (c.state.reminders) note else "전체 알림이 꺼져 있어요. 받으려면 내 정보에서 결제 알림도 켜세요.")
-    }

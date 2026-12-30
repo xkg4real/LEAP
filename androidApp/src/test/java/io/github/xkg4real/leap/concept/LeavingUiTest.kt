@@ -66,7 +66,7 @@ class LeavingUiTest {
     private val dialog get() = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }
 
     private fun open(page: Page, id: String = "") {
-        rule.waitUntil(8_000) { !model.loading }
+        rule.waitUntil(8_000) { rule.runOnIdle { !model.loading } }
         rule.runOnUiThread {
             nav.select(Page.SPACES)
             nav.push(page, id, null)
@@ -213,7 +213,7 @@ class LeavingUiTest {
 
     /** 처음 안내의 카드가 있는 화면은 글자판이 떠 있는 동안에도 카드의 자리를 비워 둔다. */
     @Test fun theListBehindTheGuideStaysPutUnderTheKeyboardToo() {
-        rule.waitUntil(8_000) { !model.loading }
+        rule.waitUntil(8_000) { rule.runOnIdle { !model.loading } }
         rule.runOnUiThread { model.updateGuide(GuideProgress.started) }
         rule.waitForIdle()
         theListBehindStaysPut { rule.onNodeWithTag("first-guide").assertIsDisplayed() }
@@ -243,7 +243,7 @@ class LeavingUiTest {
     /** 글자판이 오르기 시작할 때 카드가 한꺼번에 사라져도, 캐릭터가 내려오다 말고 돌아가지 않는다. */
     @Config(qualifiers = "ko-rKR-w360dp-h640dp-xhdpi")
     @Test fun theCharacterDoesNotDipWhenTheKeyboardReplacesTheGuide() {
-        rule.waitUntil(8_000) { !model.loading }
+        rule.waitUntil(8_000) { rule.runOnIdle { !model.loading } }
         rule.runOnUiThread { model.updateGuide(GuideProgress.started) }
         ime(0)
         rule.tapTab("LEAP AI")
@@ -266,7 +266,7 @@ class LeavingUiTest {
     }
 
     private fun theListBehindStaysPut(check: () -> Unit = {}) {
-        rule.waitUntil(8_000) { !model.loading }
+        rule.waitUntil(8_000) { rule.runOnIdle { !model.loading } }
         rule.tapTab("공간")
         ime(0)
         check()
@@ -335,7 +335,7 @@ class LeavingUiTest {
 
     /** 글자를 두 배로 키워도 돌아온 대화에서 되돌리기가 바로 보인다. */
     @Test @Config(fontScale = 2f) fun takingBackIsInSightEvenInLargeText() {
-        rule.waitUntil(8_000) { !model.loading }
+        rule.waitUntil(8_000) { rule.runOnIdle { !model.loading } }
         saveFromTheCard()
         val undo = rule.onNode(hasText("되돌리기") and hasClickAction()).assertIsDisplayed().fetchSemanticsNode()
         assertEquals("가려지지 않고 다 보인다", undo.size.height.toFloat(), undo.boundsInRoot.height, 1f)
@@ -343,7 +343,7 @@ class LeavingUiTest {
 
     /** 대화의 카드에서 연 입력 화면에서 금액을 고쳐 저장하면, 카드에도 그 금액이 저장된 것으로 남고 거기서 되돌린다. */
     @Test fun aChatCardFollowsWhatWasSavedOnTheScreen() {
-        rule.waitUntil(8_000) { !model.loading }
+        rule.waitUntil(8_000) { rule.runOnIdle { !model.loading } }
         val before = ledger()
         saveFromTheCard()
         assertEquals(13_900L, ledger().expenses.single { it.id !in setOf("netflix", "mobile") }.amount)

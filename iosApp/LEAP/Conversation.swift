@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import Shared
+import UIKit
 
 /// 앱에 하나뿐인 대화. 묻는 말에 답하고, 말한 내용은 확인을 받은 뒤 저장한다.
 ///
@@ -10,7 +11,8 @@ import Shared
 final class Conversation {
     struct Turn: Identifiable, Equatable, Sendable {
         let id: Int
-        let question: String
+        /// 단추로 되돌린 뒤의 답에는 물은 말이 없다.
+        let question: String?
         let title: String
         let detail: String
         /// 물은 말을 다르게 읽었으면 그 질문.
@@ -21,8 +23,6 @@ final class Conversation {
         var action: Action?
         /// 화면을 여는 단추에 적는 말.
         var actionTitle = ""
-        var relatedTitle = ""
-        var related: [String] = []
         /// 눌러서 바로 보낼 수 있는 말.
         var choices: [String] = []
         var record: RecordCard?
@@ -30,6 +30,28 @@ final class Conversation {
         var isFromLedger = false
         /// 답한 뒤에 기록이 바뀌었다.
         var isStale = false
+
+        /// 말풍선에 적는 본문. 자금 계획은 카드 안에 적고, 저장하거나 그만둔 뒤에는 "누르기 전에는 저장하지 않아요"가 카드와 어긋나 뺀다.
+        var body: String {
+            guard plan == nil else { return "" }
+            return switch record?.state {
+            case nil, .waiting, .saving: detail
+            default: ""
+            }
+        }
+    }
+
+    /// 답을 기다리는 말. 답은 같은 번호를 받아 점 세 개가 있던 말풍선이 그대로 답이 된다.
+    struct Asking: Equatable, Sendable {
+        let id: Turn.ID
+        let question: String
+    }
+
+    /// 화면에 차례로 놓는 말. 답을 기다리는 동안에는 `turn`이 없다.
+    struct Line: Identifiable, Equatable, Sendable {
+        let id: Turn.ID
+        let question: String?
+        var turn: Turn?
     }
 
     /// 확인을 기다리거나 이미 저장한 기록. 저장할 값은 모두 여기에 보여 준다.
@@ -48,16 +70,18 @@ final class Conversation {
             let value: String
         }
 
-        let items: [Item]
-        /// 저장하는 단추와, 저장한 뒤 그 자리에 적는 말.
+        var items: [Item]
         let confirmTitle: String
-        let savedTitle: String
         /// 읽은 값을 채워 여는 입력 화면. 고칠 값이 없으면 `nil`이다.
         let form: SpokenDraft?
         var state = State.waiting
+        /// 지금 어디까지 왔는지 카드 위의 띠에 적는 말.
+        var status: String
         /// 저장하거나 되돌리지 못한 까닭.
         var problem: String?
         var canUndo = false
+        /// 이 카드에서 연 입력 화면이 저장하거나 지웠다.
+        var isEntered = false
     }
 
     /// 재결제 문의 초안. 요청하는 문장만 다르고 서비스 이름과 날짜는 같다.
@@ -82,16 +106,14 @@ final class Conversation {
 
     /// 대화를 시작할 때 보여 줄 말. `examples`는 말로 적을 수 있는 기록의 예다.
     struct Welcome: Equatable, Sendable {
-        let headline: String
-        let asks: [Ask]
+        let asks: [String]
         let examples: [String]
-    }
-
-    struct Ask: Equatable, Sendable {
-        enum Mark: Sendable { case wallet, calendar, chart, check, guide, message }
-
-        let mark: Mark
-        let question: String
+        /// 입력란 위에 늘어놓는 질문. 나머지는 더 보기에 모은다.
+        let openers: [String]
+        /// 그 앞에 놓는 기록의 예. 물어볼 것이 거의 없는 첫날에만 있다.
+        let opener: String?
+        /// 처음 안내를 보는 동안에는 기록이 몇 건이든 안내가 말하는 예를 놓는다.
+        let guidedOpener: String?
     }
 
     /// 앞의 답이 아직 맞는지 견줄 내용.
@@ -106,18 +128,18 @@ final class Conversation {
         /// 그때 이어 묻던 주제.
         let previous: Topic?
         let assistant: LedgerAssistant
+        let reply: Shared.Reply
         /// 확인 카드에 적은 기록. 저장하고, 되돌린 뒤 무엇으로 돌아갔는지 말할 때 쓴다.
         var cards: [Card] = []
         var undo: (@MainActor () async -> String?)?
     }
 
     static let maxLength = Int(LedgerAssistant.companion.MAX_LENGTH)
-    /// 처음에 펼쳐 두는 추천 질문의 수.
-    static let shownAsks = Int(SuggestionsKt.SHOWN_ASKS)
     static let planQuestion = PlanAnswersKt.PLAN_QUESTION
     private static let maxTurns = 30
 
     private(set) var turns: [Turn] = []
+    private(set) var asking: Asking?
     /// 적는 중인 질문.
     var question = "" {
         didSet {
@@ -127,6 +149,8 @@ final class Conversation {
             if question.isEmpty { editing = nil }
         }
     }
+    /// 첫 화면에서 한 번 인사했다. 그 뒤에는 캐릭터와 인사가 이미 와 있다.
+    @ObservationIgnored var hasGreeted = false
     /// 지어낸 기록으로 금액을 계산해 본 결과가 맞았다. 아직 점검하지 않았으면 `nil`이다.
     private(set) var isHealthy: Bool?
 
@@ -143,18 +167,35 @@ final class Conversation {
     @ObservationIgnored private var count = 0
     /// 대화를 비운 횟수.
     @ObservationIgnored private var generation = 0
+    /// 답이 일찍 나와도 점 세 개를 이만큼은 보여 준다.
+    @ObservationIgnored private let pause: Duration
+
+    init(pause: Duration = .milliseconds(500)) { self.pause = pause }
 
     var welcome: Welcome? { assistant.map { Welcome($0.welcome) } }
+    var lines: [Line] {
+        let said = turns.map { Line(id: $0.id, question: $0.question, turn: $0) }
+        return asking.map { said + [Line(id: $0.id, question: $0.question)] } ?? said
+    }
+    /// 이어서 물을 만한 말. 되돌리거나 거절하면 주제가 달라지므로 답한 때가 아니라 지금의 주제로 고른다.
+    var related: [String] {
+        guard let last = turns.last, let reply = memos[last.id]?.reply, let assistant else { return [] }
+        return assistant.related(question: last.question ?? "", reply: reply, topic: topic)
+    }
+    /// 마지막에 보낸 말. 바로 고칠 수 있는 단추를 두는 곳이다.
+    var lastSent: Turn.ID? { turns.last { $0.question != nil }?.id }
 
+    var isWaiting: Bool { asking != nil }
+    /// 대화를 시작했다. 처음 안내의 카드를 감춘다.
+    var hasStarted: Bool { !turns.isEmpty || isWaiting }
     private var isTooLong: Bool { question.utf16.count > Self.maxLength }
     /// 확인받은 기록을 저장하고 있다. 끝난 뒤의 기록으로 답하려고 기다린다.
     var isSaving: Bool { turns.contains { $0.record?.state == .saving } }
-    var canSend: Bool { !question.allSatisfy(\.isWhitespace) && !isTooLong && !isSaving }
-    var canClear: Bool { !turns.isEmpty || topic != nil || !question.isEmpty || isBlocked }
+    var canSend: Bool { !question.allSatisfy(\.isWhitespace) && !isTooLong && !isWaiting && !isSaving }
+    var canClear: Bool { hasStarted || topic != nil || !question.isEmpty || isBlocked }
     /// 질문을 보낼 수 없거나 보내지 않은 까닭.
     var problem: String? {
-        if isTooLong { return "질문은 \(Self.maxLength)자까지 입력할 수 있어요." }
-        return isBlocked ? "번호나 이메일처럼 보이는 내용이 있어 입력을 지웠어요. 금액이면 ‘17,000원’처럼 ‘원’을 붙여 주세요." : nil
+        isTooLong ? ChatText.tooLong : isBlocked ? ChatText.heldBack : nil
     }
 
     /// 기록이 바뀌면 다음 질문부터 새 기록으로 답하고, 앞의 답에는 바뀌었다고 표시한다.
@@ -164,7 +205,7 @@ final class Conversation {
         // 예시와 내 기록, 되살린 기록과 앞의 기록을 한 대화에 섞지 않는다.
         if let basis, basis.run != now.run { clear() }
         // 날짜가 바뀌면 "그건 언제야?"의 대상이 달라질 수 있다.
-        if now.today != basis?.today { forget() }
+        if now.today != basis?.today { topic = nil }
         basis = now
         let next = model.assistant()
         assistant = next
@@ -179,7 +220,8 @@ final class Conversation {
 
     /// 같은 말을 지금 기록으로 다시 묻는다.
     func askAgain(_ turn: Turn, _ model: LedgerModel, reminds: Bool = true) async {
-        await ask(turn.question, after: memos[turn.id]?.previous, model, reminds)
+        guard let question = turn.question else { return }
+        await ask(question, after: memos[turn.id]?.previous, model, reminds)
     }
 
     /// 앞의 주제와 상관없이 자금 계획을 묻는다.
@@ -189,11 +231,12 @@ final class Conversation {
 
     private func ask(_ text: String, after previous: Topic?, _ model: LedgerModel, _ reminds: Bool) async {
         let asked = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !asked.isEmpty, text.utf16.count <= Self.maxLength, !isSaving else { return }
-        let run = generation
+        guard !asked.isEmpty, text.utf16.count <= Self.maxLength, !isWaiting, !isSaving else { return }
+        let before = generation
         refresh(model)
+        let run = generation
         // 그 사이에 기록을 통째로 바꿨으면 앞의 대상을 잇지 않는다.
-        let subject = run == generation ? previous : nil
+        let subject = run == before ? previous : nil
         question = ""
         // 번호나 이메일은 대화에 남기지 않고 답변 창구에도 넘기지 않는다.
         isBlocked = ConversationKt.holdsSecret(asked: asked, topic: subject)
@@ -203,33 +246,59 @@ final class Conversation {
             return
         }
         guard let assistant else { return }
-        let answer = assistant.ask(question: asked, previous: subject)
+        let waiting = Asking(id: nextID(), question: asked)
+        asking = waiting
+        defer { if asking == waiting { asking = nil } }
+        let start = ContinuousClock.now
+        let answer = await Self.answer(asked, subject, by: assistant)
+        if !UIAccessibility.isReduceMotionEnabled { try? await Task.sleep(until: start + pause, clock: .continuous) }
+        // 기다리는 사이에 바뀐 기록까지 보고 앞의 카드를 저장해도 되는지 정한다.
+        refresh(model)
+        // 대화를 지웠거나 기록을 통째로 바꿨으면 답을 버린다.
+        guard run == generation else { return }
+        await take(answer, to: asked, after: subject, by: assistant, model, reminds)
+    }
+
+    /// 답을 대화에 붙인다. 앞의 카드에 대한 대답이면 그 카드를 저장하거나 되돌린 결과를 붙인다.
+    private func take(
+        _ answer: LedgerAnswer, to asked: String, after subject: Topic?, by assistant: LedgerAssistant, _ model: LedgerModel, _ reminds: Bool
+    ) async {
         let waiting = turns.last { $0.record != nil }.flatMap { $0.record?.state == .waiting ? $0 : nil }
         if answer.act == .accept {
             if let waiting, !waiting.isStale {
                 await record(waiting.id, model, reminds: reminds, spoken: asked)
             } else {
-                add(asked, assistant.expired(question: asked, topic: subject), model)
+                add(asked, assistant.expired(question: asked, topic: subject), by: assistant, model)
             }
         } else if answer.act == .undo {
             if let saved = turns.last(where: { $0.record?.canUndo == true }) {
                 await undo(saved.id, model, spoken: asked)
             } else {
                 topic = nil
-                add(asked, assistant.undone(question: asked, problem: SuggestionsKt.UNDO_TOO_LATE), model)
+                add(asked, assistant.undone(question: asked, problem: SuggestionsKt.UNDO_TOO_LATE), by: assistant, model)
             }
         } else {
             if let waiting, answer.act == .decline { change(waiting.id) { $0.state = .declined } }
             if let waiting, answer.act == .revise { change(waiting.id) { $0.state = .replaced } }
             topic = answer.topic
-            add(asked, answer, model, after: subject)
+            add(asked, answer, by: assistant, model, after: subject)
         }
+    }
+
+    /// 만든 뒤에 바뀌지 않는 Kotlin 객체를 다른 스레드로 넘긴다.
+    private struct Handoff<Value>: @unchecked Sendable { let value: Value }
+
+    /// 점 세 개가 멈추지 않게 화면 밖에서 계산한다.
+    private static func answer(_ asked: String, _ topic: Topic?, by assistant: LedgerAssistant) async -> LedgerAnswer {
+        let given = Handoff(value: (assistant, topic))
+        return await Task.detached { Handoff(value: given.value.0.ask(question: asked, previous: given.value.1)) }.value.value
     }
 
     // MARK: 확인 카드
 
     /// 카드에 보여 준 내용만 저장한다. `spoken`은 단추 대신 "응"이라고 답했을 때의 말이다.
     func record(_ id: Turn.ID, _ model: LedgerModel, reminds: Bool = true, spoken: String? = nil) async {
+        guard spoken != nil || !isWaiting else { return }
         refresh(model)
         guard let turn = turns.first(where: { $0.id == id }), turn.record?.state == .waiting, !turn.isStale, !isSaving,
               let entries = memos[id]?.cards.map(\.entry), !entries.isEmpty else { return }
@@ -238,20 +307,22 @@ final class Conversation {
         let result = await model.record(entries, reminds: reminds)
         // 기다리는 사이 대화를 지웠으면 새 대화에 답을 붙이지 않는다.
         guard run == generation else { return }
-        if result.problem == nil { memos[id]?.undo = result.undo }
+        memos[id]?.undo = result.undo
         change(id) {
             $0.state = result.problem == nil ? .saved : .failed
             $0.problem = result.problem
-            $0.canUndo = result.problem == nil
+            $0.canUndo = result.undo != nil
         }
         topic = result.problem == nil ? Topic.Recorded.shared : nil
         refresh(model)
-        if let spoken, let assistant { add(spoken, assistant.recorded(question: spoken, problem: result.problem), model) }
+        if run == generation, let spoken, let assistant {
+            add(spoken, assistant.recorded(question: spoken, problem: result.problem), by: assistant, model)
+        }
     }
 
-    /// 그 뒤에 다른 기록이 바뀌지 않았을 때만 되돌린다.
+    /// 그 뒤에 다른 기록이 바뀌지 않았을 때만 되돌린다. 단추를 눌러도, 말로 되돌려도 카드와 답이 같다.
     func undo(_ id: Turn.ID, _ model: LedgerModel, spoken: String? = nil) async {
-        guard let memo = memos[id], let undo = memo.undo else { return }
+        guard spoken != nil || !isWaiting, let memo = memos[id], let undo = memo.undo else { return }
         memos[id]?.undo = nil
         change(id) { $0.canUndo = false }
         let run = generation
@@ -261,26 +332,46 @@ final class Conversation {
             if problem == nil { $0.state = .undone }
             $0.problem = problem
         }
-        forget()
+        // 주제를 잊으면 그 주제에 이어서 권하던 말("되돌려줘")도 더는 권하지 않는다.
+        topic = nil
         refresh(model)
-        if let spoken, let assistant { add(spoken, assistant.undone(question: spoken, cards: memo.cards, problem: problem), model) }
+        if run == generation, let assistant {
+            add(spoken, assistant.undone(question: spoken ?? "", cards: memo.cards, problem: problem), by: assistant, model)
+        }
+    }
+
+    /// 입력 화면의 저장이나 삭제를 대신 부른다. 대화의 카드에서 연 화면이면 말한 값이 아니라 저장한 값을 그 카드에 남긴다.
+    func keeping(_ id: Turn.ID?, _ model: LedgerModel, _ save: @MainActor () async -> String?) async -> String? {
+        guard let id, turns.first(where: { $0.id == id })?.record?.state == .waiting,
+              let entry = memos[id]?.cards.first?.entry else { return await save() }
+        let before = model.ledger
+        let run = generation
+        let done = await model.undoing(SavedCardsKt.undoEvent(entry), save)
+        guard done.problem == nil, run == generation,
+              let card = SavedCardsKt.savedCard(entry: entry, before: before, after: model.ledger) else { return done.problem }
+        memos[id]?.cards = [card]
+        memos[id]?.undo = done.undo
+        change(id) {
+            $0.items = [.init(id: 0, card)]
+            $0.isEntered = true
+            $0.state = .saved
+            $0.canUndo = done.undo != nil
+        }
+        if turns.last?.id == id { topic = Topic.Recorded.shared }
+        refresh(model)
+        return nil
     }
 
     func decline(_ id: Turn.ID) {
-        guard turns.first(where: { $0.id == id })?.record?.state == .waiting else { return }
+        guard !isWaiting, turns.first(where: { $0.id == id })?.record?.state == .waiting else { return }
         change(id) { $0.state = .declined }
-        if turns.last?.id == id { forget() }
-    }
-
-    /// 주제를 잊는다. 그 주제에 이어서 권하던 말("되돌려줘")도 더는 통하지 않는다.
-    private func forget() {
-        topic = nil
-        if let last = turns.indices.last { turns[last].related = [] }
+        if turns.last?.id == id { topic = nil }
     }
 
     private func change(_ id: Turn.ID, _ edit: (inout RecordCard) -> Void) {
-        guard let index = turns.firstIndex(where: { $0.id == id }), var card = turns[index].record else { return }
+        guard let index = turns.firstIndex(where: { $0.id == id }), var card = turns[index].record, let cards = memos[id]?.cards else { return }
         edit(&card)
+        card.status = CardStatusKt.statusLabel(cards, state: card.state.shared, entered: card.isEntered)
         turns[index].record = card
     }
 
@@ -288,12 +379,14 @@ final class Conversation {
 
     /// 물었던 말을 입력란에 다시 넣는다. 앞의 답은 그대로 둔다.
     func edit(_ turn: Turn) {
-        question = turn.question
+        guard !isWaiting, let asked = turn.question else { return }
+        question = asked
         editing = turn.id
     }
 
     func clear() {
         turns = []
+        asking = nil
         memos = [:]
         topic = nil
         question = ""
@@ -307,29 +400,35 @@ final class Conversation {
         isHealthy = await Task.detached { ReceiptAnswersKt.localAssistantCheck() }.value
     }
 
-    private func add(_ asked: String, _ answer: LedgerAnswer, _ model: LedgerModel, after previous: Topic? = nil) {
-        guard let assistant else { return }
+    private func nextID() -> Turn.ID {
+        defer { count += 1 }
+        return count
+    }
+
+    /// `seen`은 답할 때의 기록이다. 기다리는 사이에 기록이 바뀌었으면 바뀌었다고 표시한다.
+    private func add(_ asked: String?, _ answer: LedgerAnswer, by seen: LedgerAssistant, _ model: LedgerModel, after previous: Topic? = nil) {
         let reply = answer.reply
-        var turn = Turn(id: count, question: asked, title: reply.title, detail: reply.detail)
+        // 답과 점 세 개가 한 장면이라도 함께 보이지 않게 여기서 바로 바꾼다.
+        let id = asked == nil ? nil : asking?.id
+        if id != nil { asking = nil }
+        var turn = Turn(id: id ?? nextID(), question: asked, title: reply.title, detail: reply.detail)
         turn.readAs = reply.readAs
         turn.draft = reply.inquiry.map { Draft(original: $0.original, polished: $0.polished) }
         turn.plan = reply.plan.map { PlanValues($0) }
         turn.action = Action(answer)
         turn.actionTitle = answer.linkLabel ?? ""
-        turn.relatedTitle = answer.relatedTitle
-        turn.related = answer.related
         turn.choices = reply.choices
         turn.isFromLedger = answer.fromLedger
+        turn.isStale = assistant.map { !seen.sees(other: $0) } ?? false
         if !reply.cards.isEmpty {
             turn.record = RecordCard(
                 items: reply.cards.enumerated().map { RecordCard.Item(id: $0.offset, $0.element) },
-                confirmTitle: answer.confirmLabel, savedTitle: answer.savedLabel,
-                form: answer.editable.flatMap { model.form(for: $0) }
+                confirmTitle: answer.confirmLabel, form: answer.editable.flatMap { model.form(for: $0) },
+                status: CardStatusKt.statusLabel(reply.cards, state: .waiting, entered: false)
             )
         }
-        memos[turn.id] = Memo(previous: previous, assistant: assistant, cards: reply.cards)
+        memos[turn.id] = Memo(previous: previous, assistant: seen, reply: reply, cards: reply.cards)
         turns.append(turn)
-        count += 1
         if turns.count > Self.maxTurns { memos[turns.removeFirst().id] = nil }
     }
 }
@@ -345,21 +444,22 @@ extension Conversation.RecordCard.Item {
 extension Conversation.Welcome {
     fileprivate init(_ welcome: Shared.Welcome) {
         self.init(
-            headline: welcome.headline, asks: welcome.asks.map { .init(mark: .init($0.mark), question: $0.question) },
-            examples: welcome.examples
+            asks: welcome.asks, examples: welcome.examples, openers: welcome.openers,
+            opener: welcome.opener(guided: false), guidedOpener: welcome.opener(guided: true)
         )
     }
 }
 
-extension Conversation.Ask.Mark {
-    fileprivate init(_ mark: AskMark) {
-        switch mark {
-        case .wallet: self = .wallet
-        case .calendar: self = .calendar
-        case .chart: self = .chart
-        case .check: self = .check
-        case .guide: self = .guide
-        default: self = .message
+extension Conversation.RecordCard.State {
+    fileprivate var shared: CardState {
+        switch self {
+        case .waiting: .waiting
+        case .saving: .saving
+        case .saved: .saved
+        case .undone: .undone
+        case .declined: .declined
+        case .replaced: .replaced
+        case .failed: .failed
         }
     }
 }

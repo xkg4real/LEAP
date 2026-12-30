@@ -58,7 +58,7 @@ python web/build.py --draft
    python web/build.py
    ```
 
-4. 앱 코드가 없는 **공개 저장소를 따로 만들고** `public/` 안의 파일을 모두 올린 뒤 GitHub Pages를 켜고 `leapmoney.app`을 연결합니다. `.app` 주소는 HTTPS로만 열리므로 인증서가 발급됐는지 확인합니다. LEAP이 QUANTGEN의 하위 상품으로 보이지 않도록 `quantgeneration.com`의 하위 주소는 쓰지 않습니다. 이 저장소는 비공개로 둡니다. 법인의 소개 사이트에 써도 되는지 GitHub Pages의 이용 조건을 먼저 확인합니다(2026-12-29에 확인하지 못함).
+4. 앱 코드가 없는 **공개 저장소를 따로 만들고** `public/` 안의 파일을 모두 올린 뒤 GitHub Pages를 켜고 `leapmoney.app`을 연결합니다. `.app` 주소는 HTTPS로만 열리므로 인증서가 발급됐는지 확인합니다. LEAP이 QUANTGEN의 하위 상품으로 보이지 않도록 `quantgeneration.com`의 하위 주소는 쓰지 않습니다. 이 저장소는 2026-12-30에 보니 공개로 바뀌어 있습니다. 앱 코드와 섞이지 않도록 사이트 저장소는 따로 둡니다. 법인의 소개 사이트에 써도 되는지 GitHub Pages의 이용 조건을 먼저 확인합니다(2026-12-29에 확인하지 못함).
 5. 로그인하지 않은 브라우저에서 세 쪽이 모두 열리는지, 영상 아래의 장면 이름을 누르면 그 장면으로 가는지 확인합니다. 장면을 옮기려면 서버가 구간 요청(Range)을 지원해야 합니다. `python -m http.server`는 지원하지 않습니다.
 6. 주소를 Play Console에 넣습니다.
 

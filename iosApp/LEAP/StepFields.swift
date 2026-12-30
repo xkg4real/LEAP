@@ -110,7 +110,7 @@ struct ChoiceTiles<Value: Hashable & Sendable>: View {
             .background { StepSurface(radius: radius) }
             .overlay { if isSelected { RoundedRectangle(cornerRadius: radius).strokeBorder(Palette.blue, lineWidth: 2) } }
         }
-        .buttonStyle(.press)
+        .buttonStyle(.press(.row))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -146,17 +146,24 @@ struct PickRow: View {
 struct CheckMark: View {
     let isOn: Bool
 
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var drawn = false
     @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 26
 
     var body: some View {
         Group {
             if isOn {
-                Circle().fill(Palette.blue).overlay { CheckLine(size: size, color: Palette.onBlue) }
+                Circle().fill(Palette.blue).overlay {
+                    CheckLine(size: size, color: Palette.onBlue, drawn: drawn || still ? 1 : 0)
+                }
             } else {
                 Circle().strokeBorder(Palette.outline, lineWidth: 1.5)
             }
         }
         .frame(width: size, height: size)
+        .onChange(of: isOn, initial: true) { wasOn, nowOn in
+            withAnimation(!still && !wasOn && nowOn ? Feel.settle(0.15) : nil) { drawn = nowOn }
+        }
         .accessibilityHidden(true)
     }
 }
@@ -206,7 +213,7 @@ struct QuickAdds: View {
                         .frame(minHeight: 48)
                         .background { StepSurface(radius: 100) }
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.press(.row))
                 .accessibilityLabel(add.spoken)
                 .popIn(asking.isLively, order: index + 1)
             }

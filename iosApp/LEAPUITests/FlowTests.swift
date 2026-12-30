@@ -644,7 +644,13 @@ final class FlowTests: XCTestCase {
 
     /// 예시에서 켠 아침 살펴보기는 내 정보의 줄에 보이고, 휴대폰의 알림 권한을 묻지 않는다.
     func testTurningOnTheMorningLookInAnExample() {
-        launch("-empty", "-example", "TRIP", "-screen", "reminders")
+        // 요약이 있는 화면에서 직접 들어가, 같은 줄이 돌아왔을 때 바뀌는지 본다.
+        launch("-empty", "-example", "TRIP")
+        expect("이번 달 정기지출")
+        select("내 정보")
+        expect("내 기록으로 돌아가기")
+        XCTAssertFalse(element("아침 살펴보기를 켰어요").exists)
+        tap(row: "결제 알림")
         expect("언제 알려드릴까요?")
         let toggle = app.switches.matching(NSPredicate(format: "label BEGINSWITH '아침 살펴보기'")).firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 8))
@@ -656,6 +662,7 @@ final class FlowTests: XCTestCase {
         // 권한을 묻는 창은 앱이 아니라 iOS가 띄운다.
         XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.waitForExistence(timeout: 2))
         goBack()
+        expect("내 정보와 설정")
         expect("아침 살펴보기를 켰어요")
     }
 
@@ -953,12 +960,17 @@ final class FlowTests: XCTestCase {
 
     /// 긴 화면을 끝까지 밀면 마지막 단추가 떠 있는 탭 막대 위로 올라와야 한다.
     func testLongScreensEndAboveTheTabBar() {
-        for (screen, last) in [("today", "해지 방법 찾기"), ("expenses", "정기지출 추가"), ("assets", "자산 추가")] {
+        for (screen, id, last) in [
+            ("today", "today-find-cancel", "해지 방법 찾기"),
+            ("expenses", "space-add-expense", "정기지출 추가"),
+            ("assets", "space-add-asset", "자산 추가"),
+        ] {
             launch("-sample", "-screen", screen)
-            let buttons = app.buttons.matching(identifier: last)
-            XCTAssertTrue(buttons.firstMatch.waitForExistence(timeout: 8), "\(screen)에 ‘\(last)’ 단추가 없어요")
-            // 제목 옆에도 같은 이름의 단추가 있을 수 있어 마지막 것을 본다.
-            let button = buttons.element(boundBy: buttons.count - 1)
+            if screen == "today" { expect("가족 여행 점검") }
+            // 예시를 채우는 동안 보이는 오늘 탭과 제목 옆에도 같은 이름의 단추가 있다.
+            let button = app.buttons[id].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 8), "\(screen)에 ‘\(last)’ 단추가 없어요")
+            XCTAssertEqual(button.label, last)
             for _ in 1...8 where button.frame.maxY >= app.tabBars.firstMatch.frame.minY { app.swipeUp() }
             shot("flow-\(screen)-end")
             XCTAssertLessThan(button.frame.maxY, app.tabBars.firstMatch.frame.minY, "\(screen)의 마지막 단추가 가려져요")

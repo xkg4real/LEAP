@@ -124,7 +124,7 @@ private struct GoalCard: View {
                 }
             }
             .padding(.bottom, 14)
-            GoalBar(goal: goal).padding(.bottom, 10)
+            GoalBar(goal: goal, location: isReview ? .review : .goals).padding(.bottom, 10)
             Note(goal.status)
             if isReview, !goal.isCap {
                 Note("이번 달 확인액 \(goal.confirmed)이 반영돼 있어요. 점검을 예약해도 금액은 그대로예요.").padding(.top, 8)
@@ -144,7 +144,7 @@ private struct GoalCard: View {
                     .accessibilityLabel("\(goal.title)에 대해 AI에게 묻기")
             }
             .padding(.top, 6)
-            if isOpen {
+            Unfold(isOpen: isOpen) {
                 Rule()
                 actions
                 Rule()
@@ -198,8 +198,7 @@ private struct GoalCard: View {
 /// 목표를 얼마나 채웠는지 보여 주는 막대와 글. 글이 같은 내용을 말하므로 화면 읽기에서는 막대를 건너뛴다.
 struct GoalBar: View {
     let goal: GoalRow
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let location: ValuePlace.GoalLocation
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -207,14 +206,15 @@ struct GoalBar: View {
             Palette.wash
                 .frame(height: 9)
                 .overlay(alignment: .leading) {
-                    GeometryReader { box in
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(goal.isOver ? Palette.danger : goal.isCap ? Palette.blue : Palette.mint)
-                            .frame(width: box.size.width * goal.progress)
+                    ChangingLength(value: goal.progress, place: .goal(goal.id, location)) { progress in
+                        GeometryReader { box in
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(goal.isOver ? Palette.danger : goal.isCap ? Palette.blue : Palette.mint)
+                                .frame(width: box.size.width * progress)
+                        }
                     }
                 }
                 .clipShape(.rect(cornerRadius: 5))
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.26), value: goal.progress)
                 .accessibilityHidden(true)
         }
         // 단추 안의 글은 여러 줄이 되면 가운데로 모인다.
@@ -261,12 +261,13 @@ struct GoalPicker: View {
             .padding(.bottom, 4)
             ForEach(book.goals.filter { book.planGoals.contains($0.id) }) { goal in
                 Button { router.open(.goal(goal.id)) } label: {
-                    Panel {
+                    Panel(rises: false) {
                         LineItem(title: goal.title, note: goal.kind, mark: goal.mark)
-                        GoalBar(goal: goal)
+                        GoalBar(goal: goal, location: .picker)
                     }
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.press(.card))
+                .modifier(RisingCard())
             }
             Button("다른 목표 만들기") { router.sheet = .goal(nil, forPlan: true) }
                 .buttonStyle(.textAction)

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       part:
-        description: 돌릴 부분. app은 앱 빌드와 Swift 시험, core는 공용 코어 시험과 실기기용 빌드
+        description: 돌릴 부분. app은 앱 빌드와 Swift 시험, core는 공용 코어 시험과 실기기용으로 묶기
         type: choice
         options: [all, app, core]
         default: all
@@ -230,15 +230,17 @@ jobs:
             echo "SHOT-END"
           done
 
-      # 서명하지 않습니다. 실제 아이폰에 설치하려면 Apple 개발자 계정이 필요합니다.
-      - name: 실기기용 빌드 확인
+      # 서명하지 않습니다. 서명하고 올리는 일은 testflight.yml이 합니다.
+      - name: 실기기용으로 묶고 올릴 수 있는 모양인지 확인
         if: ${{ !cancelled() && inputs.part != 'app' }}
         run: |
-          xcodebuild build -project iosApp/LEAP.xcodeproj -scheme LEAP -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO | tail -n 60
-          app=build/ios/Build/Products/Release-iphoneos/LEAP.app
+          xcodebuild archive -project iosApp/LEAP.xcodeproj -scheme LEAP -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/ios -archivePath build/LEAP.xcarchive \
+            CODE_SIGNING_ALLOWED=NO | tail -n 60
+          app=build/LEAP.xcarchive/Products/Applications/LEAP.app
           lipo -archs "$app/LEAP"
           du -sh "$app"
+          python3 iosApp/check_archive.py build/LEAP.xcarchive
 
       - name: 화면과 시험 결과 보관
         if: always()
@@ -248,5 +250,6 @@ jobs:
           path: |
             build/ios-screens/*.png
             shared/build/test-results/iosSimulatorArm64Test/*.xml
-          retention-days: 14
+          # 비공개 저장소는 맡아 두는 용량에 한도가 있습니다. 화면만 한 번에 200MB쯤입니다.
+          retention-days: 3
           if-no-files-found: warn

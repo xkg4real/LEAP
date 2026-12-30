@@ -39,14 +39,19 @@ struct TasksView: View {
         .barTitle("점검 일정")
     }
 
+    private func historyRow(_ item: CheckedTask) -> some View {
+        Button { router.sheet = .task(.edit(item.taskID)) } label: {
+            LineItem(title: item.title, note: "\(item.day) · 검토 완료", mark: KindMark.check.rawValue)
+        }
+        .buttonStyle(.press)
+    }
+
     private func history(_ checked: [CheckedTask]) -> some View {
         Panel {
             SectionTitle("지난 점검").padding(.bottom, 4)
-            ForEach(showsAll ? checked : Array(checked.prefix(Self.limit))) { item in
-                Button { router.sheet = .task(.edit(item.taskID)) } label: {
-                    LineItem(title: item.title, note: "\(item.day) · 검토 완료", mark: KindMark.check.rawValue)
-                }
-                .buttonStyle(.press)
+            ForEach(checked.prefix(Self.limit), content: historyRow)
+            Unfold(isOpen: showsAll) {
+                ForEach(checked.dropFirst(Self.limit), content: historyRow)
             }
             if checked.count > Self.limit {
                 Button { showsAll.toggle() } label: {

@@ -49,8 +49,10 @@ internal abstract class SecretaryTerms {
 
     val facts get() = listOf(change) + sends + more + receiver + rest
     val extras get() = listOf(shops, daily)
+    /** 직접 골라야 켤 수 있는 한 줄. 앱의 나머지 기능은 만 14세부터 쓸 수 있다. */
+    val adult = "만 19세 이상이에요" to "비서는 만 19세 이상만 쓸 수 있어요. LEAP의 다른 기능은 그대로 쓸 수 있어요."
     val text get() = opening + facts.joinToString("") { (title, body) -> "\n$title: $body" } +
-        extras.joinToString("") { "\n${it.title}: ${it.gain} $WHEN_ON: ${it.sends}. $KNOW: ${it.caution}" }
+        extras.joinToString("") { "\n${it.title}: ${it.gain} $WHEN_ON: ${it.sends}. $KNOW: ${it.caution}" } + "\n${adult.first}: ${adult.second}"
 }
 
 /** 두 회사가 한국 이용자에게 알리는 방침에 적힌 문의처다. 2026-12-29에 확인했다. */

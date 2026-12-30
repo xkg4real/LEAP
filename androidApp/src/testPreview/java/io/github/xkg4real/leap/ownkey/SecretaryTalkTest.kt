@@ -68,6 +68,7 @@ class SecretaryTalkTest {
         rule.toKey("Claude Haiku 5.5")
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(company.key)
         rule.tap("연결하기")
+        rule.tap(ADULT)
         rule.tap("동의하고 비서 켜기")
         rule.tap("내 비서 사용하기")
         rule.await("내 기록 · Anthropic에 보내요")

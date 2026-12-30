@@ -1,9 +1,12 @@
 package io.github.xkg4real.leap.online
 
 import android.content.Context
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
@@ -79,6 +82,11 @@ abstract class ServedTest(private val agreed: Boolean = false, private val daily
     internal fun until(met: () -> Boolean) = rule.waitUntil(8_000) { rule.waitForIdle(); met() }
     internal fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
     internal fun switch(title: String) = rule.onNode(hasText(title) and isToggleable()).performScrollTo()
+    /** 나이를 고르고 켠다. */
+    internal fun agree() {
+        switch(terms.adult.first).assertIsOff().performClick()
+        rule.press("동의하고 비서 켜기")
+    }
     internal fun ask(question: String) {
         rule.onNodeWithTag(INPUT).performTextReplacement(question)
         rule.waitUntil(8_000) { rule.onAllNodes(hasContentDescription("보내기") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
@@ -109,11 +117,26 @@ class SecretaryConsentTest : ServedTest() {
         switch(DAILY).assertIsOn()
         val (yes, no) = listOf("동의하고 비서 켜기", "동의하지 않기").map { rule.onNode(hasText(it) and hasClickAction()).fetchSemanticsNode().size }
         assertEquals("거부하기도 같은 크기다", yes, no)
+        // 나이를 고르기 전에는 켤 수 없다. 다시 풀어도 같다.
+        val start = rule.onNode(hasText("동의하고 비서 켜기") and hasClickAction())
+        val hint = "맨 아래에서 나이를 확인해 주세요."
+        start.assertIsNotEnabled()
+        assertTrue(says(hint))
+        val age = switch(terms.adult.first).assertIsOff().assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).assertHeightIsAtLeast(48.dp)
+        rule.onNode(hasText(terms.adult.second) and isToggleable()).assertExists()
+        assertTrue("동의의 글에도 있다", "만 19세 이상이에요: 비서는 만 19세 이상만 쓸 수 있어요." in terms.text)
+        age.performClick()
+        start.assertIsEnabled()
+        assertFalse(says(hint))
+        age.assertIsOn().performClick()
+        start.assertIsNotEnabled()
+        age.performClick()
         // 뒤로 가도, 동의하지 않기를 눌러도 아무것도 바뀌지 않는다.
         back()
         rule.press("내 비서 켜기")
         rule.await("내 돈을 챙기는 비서를 켤까요?")
         switch(DAILY).assertIsOff()
+        switch(terms.adult.first).assertIsOff()
         rule.press("동의하지 않기")
         rule.await("내 비서 켜기")
         ask("이번 달 얼마 나가?")
@@ -129,7 +152,7 @@ class SecretaryConsentTest : ServedTest() {
         rule.press("개인정보 보호")
         rule.await("외부 AI에는 직접 보낸 문장만 전달해요")
         rule.press("비서")
-        rule.press("동의하고 비서 켜기")
+        agree()
         rule.await("비서가 켜져 있어요")
         assertTrue(consent.exists())
         assertFalse("보내는" in consent.readBytes().decodeToString())
@@ -155,12 +178,13 @@ class SecretaryConsentTest : ServedTest() {
 
     @Test fun lessIsSentAtOnceAndMoreOnlyAfterAskingAgain() {
         openSecretary()
-        rule.press("동의하고 비서 켜기")
+        agree()
         rule.await("비서가 켜져 있어요")
         val first = app.secretary
         switch(SHOPS).assertIsOff().performClick()
         rule.await("비서에게 맡길 것을 바꿀까요?")
         assertFalse("다시 동의하기 전에는 늘어나지 않는다", app.secretary!!.share.shops)
+        switch(terms.adult.first).assertIsOn()
         switch(SHOPS).assertIsOn()
         back()
         rule.await("비서가 켜져 있어요")
@@ -188,7 +212,7 @@ class SecretaryConsentTest : ServedTest() {
         assertFalse(says("AI 키") || says("외부 AI에도 보내지 않아요"))
         rule.runOnIdle { nav.pop() }
         openSecretary()
-        rule.press("동의하고 비서 켜기")
+        agree()
         rule.await("비서가 켜져 있어요")
         rule.runOnIdle { nav.push(Page.CONSENT, "", null) }
         rule.await("비서가 켜져 있어 LEAP 서버와 OpenAI에도 보내요")
@@ -204,11 +228,13 @@ class SecretaryConsentTest : ServedTest() {
         assertFalse(says("금액만 보내요") || says("숫자만 두었다가"))
         // 기록을 먼저 받는 LEAP의 문의처도 이 화면에서 바로 볼 수 있다. 고르던 것은 다녀와도 남는다.
         switch(SHOPS).performClick()
+        switch(terms.adult.first).performClick()
         rule.press("개인정보 처리방침 보기")
         rule.await("외부 AI 기능을 넣는 1.0을 위한 초안입니다.")
         back()
         rule.await("내 돈을 챙기는 비서를 켤까요?")
         switch(SHOPS).assertIsOn()
+        switch(terms.adult.first).assertIsOn()
         assertNull(app.secretary)
     }
 
@@ -216,7 +242,7 @@ class SecretaryConsentTest : ServedTest() {
     @Test fun turningOneOffThatCannotBeSavedTellsWhyItIsAllOff() {
         openSecretary()
         switch(SHOPS).performClick()
-        rule.press("동의하고 비서 켜기")
+        agree()
         rule.await("비서가 켜져 있어요")
         consent.delete()
         File(consent, "inside").apply { parentFile!!.mkdirs() }.writeText("x")
@@ -230,7 +256,7 @@ class SecretaryConsentTest : ServedTest() {
     @Test fun aConsentThatCannotBeWrittenIsNoConsent() {
         File(consent, "inside").apply { parentFile!!.mkdirs() }.writeText("x")
         openSecretary()
-        rule.press("동의하고 비서 켜기")
+        agree()
         rule.await("동의한 내용을 저장하지 못해 비서를 켜지 못했어요")
         assertNull(app.secretary)
         rule.onNodeWithText("내 돈을 챙기는 비서를 켤까요?").assertExists()
@@ -244,7 +270,7 @@ class SecretaryConsentTest : ServedTest() {
         rule.press("취소")
         back()
         rule.press("비서")
-        rule.press("동의하고 비서 켜기")
+        agree()
         rule.await("비서가 켜져 있어요")
         back()
         rule.press("데이터 관리")
@@ -439,6 +465,24 @@ class ChangedConsentTest : ServedTest(daily = true) {
     }
 }
 
+/** 나이를 묻지 않던 0.12.1에서 켠 비서다. 나이를 고르고 다시 동의해야 켜진다. */
+class ConsentWithoutAgeTest : ServedTest() {
+    override fun prepare() = keep(terms.text.removeSuffix("\n${terms.adult.first}: ${terms.adult.second}").also { check(it != terms.text) })
+
+    @Test fun itIsAskedForAgain() {
+        until { app.desk!!.ready }
+        assertNull(app.secretary)
+        assertTrue(app.lapsed)
+        openSecretary()
+        rule.await(LAPSED)
+        rule.onNode(hasText("동의하고 비서 켜기") and hasClickAction()).assertIsNotEnabled()
+        agree()
+        rule.await("비서가 켜져 있어요")
+        assertNotNull(app.secretary)
+        assertFalse(app.lapsed)
+    }
+}
+
 /** 하루 한 번 먼저 살펴보기를 켠 사람이 그날 처음 앱을 열었다. */
 class DailyLookTest : ServedTest(agreed = true, daily = true) {
     override fun prepare() {
@@ -573,7 +617,7 @@ class TwoCompaniesTest : ServedTest() {
         openSecretary()
         rule.await("LEAP 서버(서울)가 받아 OpenAI, Anthropic(미국)에 넘겨요.")
         assertTrue(says("privacy@openai.com(OpenAI)") && says("privacy@anthropic.com(Anthropic)"))
-        rule.press("동의하고 비서 켜기")
+        agree()
         rule.await("LEAP 서버를 거쳐 OpenAI, Anthropic에 보내요")
         rule.press("내 비서 사용하기")
         rule.await("내 기록 · LEAP 서버와 OpenAI, Anthropic에 보내요")

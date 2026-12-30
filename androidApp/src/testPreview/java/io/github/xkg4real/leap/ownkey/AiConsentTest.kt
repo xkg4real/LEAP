@@ -35,6 +35,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 private val files = listOf("ai-consent.v1", "ai-key.v1", "sent.v1")
+internal const val ADULT = "만 19세 이상이에요"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -175,6 +176,7 @@ class AiConsentScreenTest {
 
     private fun switch(title: String) = rule.onNode(hasText(title) and isToggleable()).performScrollTo()
     private fun agree(button: String = "동의하고 바꾸기") {
+        if (button == "동의하고 비서 켜기") switch(ADULT).assertIsOff().performClick()
         rule.tap(button)
         rule.waitUntil(6_000) { connection.asking == null }
         rule.waitForIdle()
@@ -193,6 +195,10 @@ class AiConsentScreenTest {
         rule.onNodeWithText(terms.opening).assertExists()
         switch(SHOPS).assertIsOff()
         switch(DAILY).assertIsOff()
+        switch(ADULT).assertIsOff()
+        rule.onNode(hasText("동의하고 비서 켜기") and hasClickAction()).assertIsNotEnabled()
+        rule.onNode(hasText(terms.adult.second) and isToggleable()).assertExists()
+        assertTrue("${terms.adult.first}: ${terms.adult.second}" in terms.text)
         val (yes, no) = listOf("동의하고 비서 켜기", "동의하지 않기").map { rule.onNode(hasText(it) and hasClickAction()).fetchSemanticsNode().size }
         assertEquals(yes, no)
         rule.tap("동의하지 않기")
@@ -340,6 +346,7 @@ class LapsedConsentTest {
         rule.await("내 돈을 챙기는 비서를 켤까요?")
         rule.onNodeWithText(LAPSED).assertExists()
         rule.onNode(hasText(DAILY) and isToggleable()).assertIsOff()
+        rule.onNode(hasText(ADULT) and isToggleable()).assertIsOff().performScrollTo().performClick()
         rule.tap("동의하고 비서 켜기")
         rule.await("비서가 켜져 있어요")
         rule.onNodeWithText(LAPSED).assertDoesNotExist()

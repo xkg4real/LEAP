@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
@@ -17,7 +19,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -37,12 +43,14 @@ internal const val NOT_CHANGED = "고른 것을 저장하지 못해 비서를 �
 /**
  * 비서를 켜기 전에 무엇이 어디로 가는지 알리고 직접 동의를 받는다. 뒤로 가면 아무것도 바뀌지 않는다.
  * [again]은 이미 켠 사람이 다시 연 것이다. 그만두어도 전에 한 동의는 남는다. [back]이 참이면 뒤로 가기가 [refuse]와 같다.
+ * 나이는 처음에 고르지 않은 상태이고, 고르기 전에는 켤 수 없다. 이미 켠 사람은 켤 때 골랐다.
  * [lapsed]는 전에 한 동의가 글이 바뀌어 없는 것이 됐다는 뜻이다. [policy]는 처리방침을 연다. LEAP이 기록을 받는 앱에만 있고, 문의처도 거기에 있다.
  */
 @Composable
 internal fun ConsentPage(terms: SecretaryTerms, chosen: AiConsent, again: Boolean, busy: Boolean, problem: String?, back: Boolean, lapsed: Boolean,
     policy: (() -> Unit)? = null, change: (AiConsent) -> Unit, agree: () -> Unit, refuse: () -> Unit) {
     val heading = remember { FocusRequester() }
+    var adult by rememberSaveable { mutableStateOf(again) }
     BackHandler(back && !busy, refuse)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Gap(16)
@@ -81,15 +89,18 @@ internal fun ConsentPage(terms: SecretaryTerms, chosen: AiConsent, again: Boolea
     policy?.let {
         Gap(12)
         Column(Modifier.padding(horizontal = 12.dp)) { TextAction("개인정보 처리방침 보기", flush = true, onClick = it) }
-        Gap(12)
     }
+    Gap(12)
+    Panel(top = 4, bottom = 4) { AgeLine(terms.adult, adult) { if (!busy) adult = it } }
+    Gap(12)
     FixedAction {
         Column {
             problem?.let {
                 Alert(it)
                 Gap(8)
             }
-            Primary(if (again) "동의하고 바꾸기" else "동의하고 비서 켜기", enabled = !busy, onClick = agree)
+            if (!adult) Hint("맨 아래에서 나이를 확인해 주세요.", Modifier.fillMaxWidth().padding(bottom = 8.dp).wrapContentWidth())
+            Primary(if (again) "동의하고 바꾸기" else "동의하고 비서 켜기", enabled = !busy && adult, onClick = agree)
             Gap(8)
             Secondary(if (again) "바꾸지 않기" else "동의하지 않기", enabled = !busy, onClick = refuse)
         }
@@ -126,6 +137,20 @@ private fun ExtraLine(extra: Extra, checked: Boolean, onChange: (Boolean) -> Uni
         Gap(12)
         Point("bell", amber, KNOW, extra.caution, MaterialTheme.typography.labelMedium)
     }
+}
+
+/** 나이를 스스로 밝히는 한 줄. 켜고 끄는 설정이 아니라 고른 것이라 오른쪽에 체크를 둔다. */
+@Composable
+private fun AgeLine(said: Pair<String, String>, checked: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(checked, null, PressPlate(), role = Role.Checkbox, onValueChange = onChange).heightIn(min = 64.dp).padding(vertical = 14.dp),
+    verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+        Text(said.first, color = ink, style = MaterialTheme.typography.titleMedium.phrased())
+        Gap(2)
+        Hint(said.second, color = ink)
+    }
+    Gap(12)
+    CheckMark(checked)
 }
 
 @Composable

@@ -74,7 +74,10 @@ struct CancelFlow {
     }
 
     mutating func type(_ text: String) {
-        typed = String(text.prefix(200))
+        let text = String(text.prefix(200))
+        // 입력란이 같은 글을 다시 넣어도 방금 띄운 안내를 지우지 않는다.
+        guard text != typed else { return }
+        typed = text
         isMisread = false
     }
 
@@ -125,7 +128,11 @@ struct CancelFlow {
     mutating func finish() -> (any Entry)? {
         guard isOpen else { return nil }
         problem = nil
-        guard let made = offer.record(today: today) else { return nil }
+        guard let made = offer.record(today: today) else {
+            // 묻는 화면을 그냥 닫으면 마쳤는지 다시 묻는다.
+            stage = .checking
+            return nil
+        }
         stage = .saving
         return made
     }

@@ -131,6 +131,9 @@ final class FlowTests: XCTestCase {
         button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
+    /// 0.3초보다 오래, 쉬지 않고 여러 번 누른다.
+    private func hurry(_ button: String) { app.buttons[button].firstMatch.tap(withNumberOfTaps: 6, numberOfTouches: 1) }
+
     /// 창의 제목을 잡고 화면 아래까지 끌어내린다. 가로 화면에서 화면 전체를 쓸어내리면 알림 센터가 내려온다.
     private func pullDown(_ title: XCUIElement) {
         title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
@@ -414,11 +417,11 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["되돌리기"].exists)
     }
 
-    /// 열 화면이 없는 구독에는 순서와 문구를 준다. 급하게 두 번 눌러도 두 번째는 같은 자리에 막 놓인 단추에 닿지 않는다.
+    /// 열 화면이 없는 구독에는 순서와 문구를 준다. 급하게 이어서 눌러도 같은 자리에 막 놓인 단추에 닿지 않는다.
     func testCancellingWithoutAPage() {
         launch("-sample", "-screen", "cancel-site")
         expect("새봄헬스를 해지할까요?")
-        app.buttons["해지하기"].firstMatch.doubleTap()
+        hurry("해지하기")
         expect("이 순서로 신청해 주세요")
         XCTAssertTrue(app.buttons["마쳤어요"].firstMatch.waitForExistence(timeout: 8))
         tap("문구 복사")
@@ -429,7 +432,7 @@ final class FlowTests: XCTestCase {
         expect("해지를 마쳤나요?")
         // 막 바뀐 카드는 잠깐 누름을 받지 않는다. 그 사이에 화면을 찍는다.
         shot("flow-cancel-guide-back")
-        app.buttons["아직이에요"].firstMatch.doubleTap()
+        hurry("아직이에요")
         expect("새봄헬스를 해지할까요?")
         XCTAssertTrue(app.buttons["해지하기"].firstMatch.waitForExistence(timeout: 8))
         XCTAssertFalse(element("그대로 두었어요").exists)
@@ -628,6 +631,8 @@ final class FlowTests: XCTestCase {
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -30, dy: 0)).tap()
         shot("flow-morning")
         XCTAssertEqual(toggle.value as? String, "1")
+        // 권한을 묻는 창은 앱이 아니라 iOS가 띄운다.
+        XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.waitForExistence(timeout: 2))
         goBack()
         expect("아침 살펴보기를 켰어요")
     }

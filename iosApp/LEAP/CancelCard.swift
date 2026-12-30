@@ -48,8 +48,6 @@ struct CancelCardView: View {
     @Environment(Router.self) private var router
     @Environment(Reminders.self) private var reminders
     @Environment(\.openURL) private var openURL
-    /// 누름을 받기 시작한 모습. 급하게 두 번 누르면 두 번째는 ‘해지하기’가 있던 자리에 막 놓인 ‘마쳤어요’를 누르게 되어, 막 바뀐 카드는 받지 않는다.
-    @State private var settled: Place
 
     private struct Place: Equatable {
         let stage: CancelCard.Stage
@@ -59,15 +57,7 @@ struct CancelCardView: View {
         init(_ card: CancelCard) { (stage, channel, site) = (card.stage, card.channel, card.site) }
     }
 
-    init(id: Conversation.Turn.ID, card: CancelCard, isVisible: Bool) {
-        self.id = id
-        self.card = card
-        self.isVisible = isVisible
-        _settled = State(initialValue: Place(card))
-    }
-
     var body: some View {
-        let place = Place(card)
         ChatCard {
             CardBand(sign: sign, text: card.status)
                 .accessibilityElement(children: .combine)
@@ -79,11 +69,8 @@ struct CancelCardView: View {
             }
             .padding(16)
         }
-        .allowsHitTesting(settled == place)
-        .task(id: place) {
-            guard settled != place, (try? await Task.settle()) != nil else { return }
-            settled = place
-        }
+        // ‘해지하기’가 있던 자리에 ‘마쳤어요’가 놓인다. 이어서 눌러 하지 않은 해지가 적히지 않게 한다.
+        .ignoresHurriedTaps(after: Place(card))
         .sensoryFeedback(.success, trigger: card.stage) { _, stage in isVisible && stage == .recorded }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cancel-card")

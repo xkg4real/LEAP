@@ -80,7 +80,12 @@ class CancelOffersTest {
         assertEquals(listOf("Grammarly"), cancelPlaces.filter { it.mail != null }.map { it.name })
         val mail = way("그래머리", BillingChannel.WEB) as CancelWay.Mail
         assertEquals("care@superhuman.com", mail.to)
-        assertTrue("Grammarly" in mail.subject && "Please cancel" in mail.body && mail.body.endsWith("Account email: "))
+        assertEquals("Cancel my Grammarly subscription", mail.subject)
+        // 회사로 보내는 글이라 글자 전체를 본다. 금액이나 계정 이름은 적지 않는다.
+        assertEquals("Hello. Please cancel my Grammarly subscription and stop all future charges.\nAccount email: ", mail.body)
+        val paid = ledger.copy(expenses = listOf(Expense("g", "Grammarly", 19_000, 5, service = CUSTOM_SERVICE, label = "회사")))
+        assertEquals("Hello. Please cancel my Grammarly subscription and stop all future charges.\nNext billing date: 2027-01-05\nAccount email: ",
+            (cancelWay(cancelOffer(paid, today, "그래머리", "g", BillingChannel.WEB)) as CancelWay.Mail).body)
         assertTrue(way("그래머리", BillingChannel.GOOGLE_PLAY) is CancelWay.Open)
     }
 

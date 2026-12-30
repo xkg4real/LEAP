@@ -277,8 +277,8 @@ struct ReviewView: View {
     @State private var problem: String?
     /// 지우고 닫히는 동안 보일, 지우기 전의 모습.
     @State private var kept: RecordRow?
-    /// 결과를 막 적었다. 급하게 두 번 누르면 두 번째는 같은 자리에 막 놓인 다른 결과를 누르게 되어 받지 않는다.
-    @State private var isSettling = false
+    /// 결과를 적고 있다.
+    @State private var isReviewing = false
 
     var body: some View {
         if let record = kept ?? model.book.records.first(where: { $0.id == id }) {
@@ -295,6 +295,8 @@ struct ReviewView: View {
                 details(record)
             }
             .disabled(model.isSaving)
+            // 결과를 적으면 같은 자리에 다른 결과의 단추가 놓인다.
+            .ignoresHurriedTaps(after: record.stage)
             .barTitle("결제 확인")
             .problemAlert($problem)
         } else {
@@ -383,15 +385,14 @@ struct ReviewView: View {
     }
 
     private func review(_ result: ReviewResult) {
-        guard !isSettling else { return }
-        isSettling = true
+        guard !isReviewing else { return }
+        isReviewing = true
         Task {
             let change = await model.recordResult(id, result)
             problem = change.problem
             // 또 결제된 것은 잘된 일이 아니므로 기록했어도 체크를 붙이지 않는다.
             if problem == nil { router.say(result.message, isDone: result == .noCharge || result == .resolved, undo: change.undo) }
-            try? await Task.settle()
-            isSettling = false
+            isReviewing = false
         }
     }
 }

@@ -125,6 +125,9 @@ struct CancelTests {
         #expect(shown.card.asksSite && shown.card.site == nil && shown.card.promise == "해지하는 순서와 보낼 문구를 알려드려요. 신청은 직접 해 주세요.")
         shown.press { $0.type("새봄 헬스장") }
         #expect(shown.start() == nil && shown.card.isMisread && shown.card.typed == "새봄 헬스장" && shown.card.stage == .asking)
+        // 입력란이 같은 글을 다시 넣어도 안내는 남는다.
+        shown.press { $0.type("새봄 헬스장") }
+        #expect(shown.card.isMisread)
         shown.press { $0.type("https://www.Example.com/plans?id=1") }
         #expect(!shown.card.isMisread)
         #expect(shown.start() == nil && shown.card.stage == .asking && shown.card.site == "www.example.com" && shown.card.typed.isEmpty)
@@ -239,11 +242,12 @@ struct CancelTests {
         let shown = try await ask("직접 결제한 스포티파이 해지해 줘", model)
         let conversation = shown.conversation, talk = conversation.turns.map(\.title), related = conversation.related
         #expect(shown.card.rows.isEmpty)
-        shown.visit()
-        #expect(shown.card.asksDay)
+        // 다른 앱에 다녀오지 않고 바로 마쳤다고 해도, 날짜를 묻는 화면을 닫으면 마쳤는지 묻는다.
+        _ = shown.start()
+        #expect(shown.card.stage == .opened && shown.card.asksDay)
         let form = await conversation.finishCancel(shown.id, model)
         #expect(form == .followUp(FollowUpDraft(service: "spotify", channel: "WEB", requested: model.today)))
-        #expect(shown.card.stage == .checking && model.ledger == before)
+        #expect(shown.card.stage == .checking && shown.card.status == "해지를 마쳤나요?" && model.ledger == before)
         #expect(await conversation.keeping(shown.id, model) { "저장하지 못했어요" } == "저장하지 못했어요")
         #expect(shown.card.stage == .checking && shown.card.problem == nil)
         let draft = FollowUpDraft(service: "spotify", channel: "WEB", requested: model.today, due: model.today + 9)

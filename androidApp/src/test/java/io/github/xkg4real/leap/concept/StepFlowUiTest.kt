@@ -88,6 +88,13 @@ class StepFlowUiTest {
     private fun asks(question: String) =
         rule.onNode(hasText(question) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
 
+    @Test fun anIncludedSubscriptionHasNoPaymentDayUntilTheUserSetsIt() {
+        val included = Expense("netflix", "넷플릭스", 0, 1)
+        fun draft(item: Expense) = ExpenseDraft(item.service, item, null, today.toEpochDay())
+        assertEquals("", draft(included).day.value)
+        assertEquals("1", draft(included.copy(amount = 9_900)).day.value)
+    }
+
     /** 월세를 구독이라고 적지 않는다. 타일로 고르면 묻지 않고, 직접 적으면 고정비를 먼저 골라 둔 채 묻는다. */
     @Test fun rentIsAFixedCostWhetherPickedOrTyped() {
         fun finish() {

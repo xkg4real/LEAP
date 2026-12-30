@@ -97,7 +97,7 @@ internal class ExpenseDraft(
         item == null -> MovedDates.fresh(paidEvery, paidDay)
         else -> MovedDates.of(item, paidEvery, paidDay, today)
     })
-    val day = mutableStateOf(moved.value?.filled?.day ?: item?.day?.toString().orEmpty())
+    val day = mutableStateOf(moved.value?.filled?.day ?: item?.takeUnless { it.included }?.day?.toString().orEmpty())
     val every = mutableStateOf(paidEvery ?: item?.every ?: 1)
     // A charge for an included subscription means it is paid separately now.
     val included = mutableStateOf(item?.included == true && payment == null)

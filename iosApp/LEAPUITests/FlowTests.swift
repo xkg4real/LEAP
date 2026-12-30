@@ -362,7 +362,7 @@ final class FlowTests: XCTestCase {
         let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "묻거나")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         field.tap()
-        field.typeText("챗GPT 해지하고 싶어")
+        field.typeText("챗GPT 해지 방법 알려줘")
         tap("보내기")
         tap("해지 방법 보기")
         expect("어디에서 결제했나요?")
@@ -374,6 +374,101 @@ final class FlowTests: XCTestCase {
         tapLast("해지 방법 보기")
         expect("해지 신청 기록하기")
         shot("flow-guide")
+    }
+
+    /// 해지 카드는 고르기 전에는 아무것도 열지 않는다. 다녀오면 마쳤는지 묻고, 마쳤다고 해야 적는다.
+    func testCancellingInTheChat() {
+        launch("-sample", "-screen", "cancel-ask")
+        expect("Claude 해지할까요?")
+        let start = app.buttons["해지하기"].firstMatch, keep = app.buttons["그대로 두기"].firstMatch
+        XCTAssertFalse(start.isEnabled)
+        tap("서비스 직접 결제")
+        expect("마지막 버튼은 직접 눌러 주세요.")
+        XCTAssertTrue(start.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        // 두 단추는 크기가 같고 누르기에 낮지 않다. 화면의 점에 맞추며 생기는 차이는 넘긴다.
+        XCTAssertEqual(start.frame.width, keep.frame.width, accuracy: 0.5)
+        XCTAssertEqual(start.frame.height, keep.frame.height, accuracy: 0.5)
+        XCTAssertGreaterThan(start.frame.height, 47.5)
+        shot("flow-cancel-way")
+
+        // 실제로 인터넷 앱이 앞에 온다. 다녀온 것만으로는 적지 않는다.
+        let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        tap("해지하기")
+        XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 30), "인터넷 앱이 열리지 않았어요")
+        app.activate()
+        expect("해지를 마쳤나요?")
+        shot("flow-cancel-check")
+        tap("아직이에요")
+        // 고른 결제처는 남아 있어 바로 다시 열 수 있다.
+        expect("Claude 해지할까요?")
+        XCTAssertTrue(app.buttons["결제처 바꾸기"].firstMatch.exists)
+        tap("해지하기")
+        XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 30), "인터넷 앱이 다시 열리지 않았어요")
+        app.activate()
+        expect("해지를 마쳤나요?")
+        tap("마쳤어요")
+        expect("해지 기록을 남겼어요")
+        shot("flow-cancel-done")
+        tap("되돌리기")
+        expect("해지를 마쳤나요?")
+        XCTAssertFalse(app.buttons["되돌리기"].exists)
+    }
+
+    /// 열 화면이 없는 구독에는 순서와 문구를 준다. 급하게 두 번 눌러도 두 번째는 같은 자리에 막 놓인 단추에 닿지 않는다.
+    func testCancellingWithoutAPage() {
+        launch("-sample", "-screen", "cancel-site")
+        expect("새봄헬스를 해지할까요?")
+        app.buttons["해지하기"].firstMatch.doubleTap()
+        expect("이 순서로 신청해 주세요")
+        XCTAssertTrue(app.buttons["마쳤어요"].firstMatch.waitForExistence(timeout: 8))
+        tap("문구 복사")
+        expect("문구를 복사했어요")
+        shot("flow-cancel-guide")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        expect("해지를 마쳤나요?")
+        // 막 바뀐 카드는 잠깐 누름을 받지 않는다. 그 사이에 화면을 찍는다.
+        shot("flow-cancel-guide-back")
+        app.buttons["아직이에요"].firstMatch.doubleTap()
+        expect("새봄헬스를 해지할까요?")
+        XCTAssertTrue(app.buttons["해지하기"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(element("그대로 두었어요").exists)
+        shot("flow-cancel-guide-again")
+        // 천천히 누르면 끝난다.
+        tap("그대로 두기")
+        expect("그대로 두었어요")
+        XCTAssertFalse(app.buttons["해지하기"].exists)
+    }
+
+    /// 적기만 한 사이트로는 시작하지 않는다. 적는 동안 그 칸은 글자판 위에 다 보이고, 가로 화면에서는 입력란이 자리를 비킨다.
+    func testNamingTheSiteOfACancellation() {
+        launch("-sample", "-screen", "cancel-site")
+        let field = named("cancel-site"), question = named("assistant-input")
+        func isWhole(_ name: String) {
+            shot(name)
+            XCTAssertGreaterThanOrEqual(field.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1, name)
+            XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY + 1, name)
+        }
+        type("example", into: field, "사이트 칸")
+        isWhole("flow-cancel-site")
+        // 글자판의 완료를 눌러도, 해지하기를 눌러도 읽지 못하면 글자판을 그대로 두어 이어서 고친다.
+        field.typeText("\n")
+        expect("사이트 주소로 읽을 수 없어요.")
+        tap("해지하기")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "읽지 못한 사이트를 바로 고칠 수 없어요")
+        field.typeText(".com")
+        tap("해지하기")
+        expect("example.com 화면을 열어요.")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        tap("사이트 바꾸기")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        type("example.com", into: field, "사이트 칸")
+        isWhole("flow-cancel-site-landscape")
+        XCTAssertFalse(question.exists)
+        field.typeText("\n")
+        expect("example.com 화면을 열어요.")
+        XCTAssertTrue(question.waitForExistence(timeout: 8))
     }
 
     /// 말한 내용은 확인을 눌러야 저장하고, 같은 자리에서 되돌린다.

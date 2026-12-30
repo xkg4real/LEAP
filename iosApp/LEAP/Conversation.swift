@@ -26,6 +26,8 @@ final class Conversation {
         /// 눌러서 바로 보낼 수 있는 말.
         var choices: [String] = []
         var record: RecordCard?
+        /// 해지할지 묻는 카드.
+        var cancel: CancelCard?
         /// 저장한 기록에서 계산한 답이다.
         var isFromLedger = false
         /// 답한 뒤에 기록이 바뀌었다.
@@ -132,6 +134,8 @@ final class Conversation {
         /// 확인 카드에 적은 기록. 저장하고, 되돌린 뒤 무엇으로 돌아갔는지 말할 때 쓴다.
         var cards: [Card] = []
         var undo: (@MainActor () async -> String?)?
+        /// 해지 카드의 상태. 화면에는 `Turn.cancel`로 옮겨 보인다.
+        var cancel: CancelFlow?
     }
 
     static let maxLength = Int(LedgerAssistant.companion.MAX_LENGTH)
@@ -149,6 +153,8 @@ final class Conversation {
             if question.isEmpty { editing = nil }
         }
     }
+    /// 해지 카드의 사이트 칸에 적는 중이다. 글자판이 올라와도 그 칸이 보이게 화면이 자리를 비킨다.
+    var isNamingSite = false
     /// 첫 화면에서 한 번 인사했다. 그 뒤에는 캐릭터와 인사가 이미 와 있다.
     @ObservationIgnored var hasGreeted = false
     /// 지어낸 기록으로 금액을 계산해 본 결과가 맞았다. 아직 점검하지 않았으면 `nil`이다.
@@ -190,7 +196,7 @@ final class Conversation {
     var hasStarted: Bool { !turns.isEmpty || isWaiting }
     private var isTooLong: Bool { question.utf16.count > Self.maxLength }
     /// 확인받은 기록을 저장하고 있다. 끝난 뒤의 기록으로 답하려고 기다린다.
-    var isSaving: Bool { turns.contains { $0.record?.state == .saving } }
+    var isSaving: Bool { turns.contains { $0.record?.state == .saving || $0.cancel?.stage == .saving } }
     var canSend: Bool { !question.allSatisfy(\.isWhitespace) && !isTooLong && !isWaiting && !isSaving }
     var canClear: Bool { hasStarted || topic != nil || !question.isEmpty || isBlocked }
     /// 질문을 보낼 수 없거나 보내지 않은 까닭.
@@ -210,6 +216,7 @@ final class Conversation {
         let next = model.assistant()
         assistant = next
         for index in turns.indices { turns[index].isStale = memos[turns[index].id]?.assistant.sees(other: next) == false }
+        for turn in turns where turn.cancel != nil { update(turn.id) { _ in } }
     }
 
     /// `reminds`는 해지했다고 말한 기록에 확인 알림을 켤지다.
@@ -241,8 +248,8 @@ final class Conversation {
         // 번호나 이메일은 대화에 남기지 않고 답변 창구에도 넘기지 않는다.
         isBlocked = ConversationKt.holdsSecret(asked: asked, topic: subject)
         if isBlocked {
-            // 되묻는 말에 답하던 중이면 그 기록을 이어서 적을 수 있게 둔다.
-            if !(subject is Topic.Talk) { topic = nil }
+            // 되묻는 말에 답하던 중이면 그 기록을, 해지 카드에 답하던 중이면 그 해지를 이어서 말할 수 있게 둔다.
+            if !(subject is Topic.Talk || subject is Topic.Ending) { topic = nil }
             return
         }
         guard let assistant else { return }
@@ -342,24 +349,33 @@ final class Conversation {
 
     /// 입력 화면의 저장이나 삭제를 대신 부른다. 대화의 카드에서 연 화면이면 말한 값이 아니라 저장한 값을 그 카드에 남긴다.
     func keeping(_ id: Turn.ID?, _ model: LedgerModel, _ save: @MainActor () async -> String?) async -> String? {
-        guard let id, turns.first(where: { $0.id == id })?.record?.state == .waiting,
-              let entry = memos[id]?.cards.first?.entry else { return await save() }
+        guard let id, let entry = unfinished(id) else { return await save() }
         let before = model.ledger
         let run = generation
         let done = await model.undoing(SavedCardsKt.undoEvent(entry), save)
         guard done.problem == nil, run == generation,
               let card = SavedCardsKt.savedCard(entry: entry, before: before, after: model.ledger) else { return done.problem }
-        memos[id]?.cards = [card]
-        memos[id]?.undo = done.undo
-        change(id) {
-            $0.items = [.init(id: 0, card)]
-            $0.isEntered = true
-            $0.state = .saved
-            $0.canUndo = done.undo != nil
+        if memos[id]?.cancel != nil {
+            update(id) { $0.finished(card.entry, done) }
+        } else {
+            memos[id]?.cards = [card]
+            memos[id]?.undo = done.undo
+            change(id) {
+                $0.items = [.init(id: 0, card)]
+                $0.isEntered = true
+                $0.state = .saved
+                $0.canUndo = done.undo != nil
+            }
+            if turns.last?.id == id { topic = Topic.Recorded.shared }
         }
-        if turns.last?.id == id { topic = Topic.Recorded.shared }
         refresh(model)
         return nil
+    }
+
+    /// 카드에서 연 입력 화면이 적을 기록. 이미 저장했거나 그만둔 카드면 없다.
+    private func unfinished(_ id: Turn.ID) -> (any Entry)? {
+        if let cancel = memos[id]?.cancel { return cancel.unfinished }
+        return turns.first { $0.id == id }?.record?.state == .waiting ? memos[id]?.cards.first?.entry : nil
     }
 
     func decline(_ id: Turn.ID) {
@@ -373,6 +389,57 @@ final class Conversation {
         edit(&card)
         card.status = CardStatusKt.statusLabel(cards, state: card.state.shared, entered: card.isEntered)
         turns[index].record = card
+    }
+
+    // MARK: 해지 카드
+
+    /// 카드에서 고르거나 적거나 누른 것. 답을 기다리거나 저장하는 동안에는 받지 않는다.
+    @discardableResult
+    func press<Value>(_ id: Turn.ID, _ act: (inout CancelFlow) -> Value) -> Value? {
+        isWaiting || isSaving ? nil : update(id, act)
+    }
+
+    /// 카드가 넘긴 주소를 iOS가 열지 못했다.
+    func failedToOpen(_ id: Turn.ID) { update(id) { $0.failToOpen() } }
+
+    /// 다른 앱이나 화면에 다녀왔다. 해지를 시작한 카드는 마쳤는지 묻는다.
+    func comeBack() {
+        for turn in turns where turn.cancel?.stage == .opened { update(turn.id) { $0.comeBack() } }
+    }
+
+    /// ‘마쳤어요’. 다음 결제일을 모르면 적지 않고, 날짜를 묻는 입력 화면에 채울 값을 돌려준다.
+    /// 확인 카드와 달리 저장하거나 되돌려도 대화의 주제와 말풍선은 그대로 둔다. 해지는 말로 정하지 않아 이어서 답할 말도 없다.
+    func finishCancel(_ id: Turn.ID, _ model: LedgerModel, reminds: Bool = true) async -> SpokenDraft? {
+        guard !isWaiting, !isSaving else { return nil }
+        refresh(model)
+        guard let made = update(id, { $0.finish() }) ?? nil else { return memos[id]?.cancel?.form }
+        let run = generation
+        let result = await model.record([made], reminds: reminds)
+        guard run == generation else { return nil }
+        update(id) { $0.finished(made, result) }
+        refresh(model)
+        return nil
+    }
+
+    /// 그 뒤에 다른 기록이 바뀌지 않았을 때만 되돌리고, 마쳤는지 다시 묻는다.
+    func takeBackCancel(_ id: Turn.ID, _ model: LedgerModel) async {
+        guard let undo = press(id, { $0.takeUndo() }) ?? nil else { return }
+        let run = generation
+        let problem = await undo()
+        guard run == generation else { return }
+        update(id) { $0.undone(problem) }
+        refresh(model)
+    }
+
+    /// 카드의 상태를 바꾸고, 지금 기록의 값으로 채워 화면에 보인다.
+    @discardableResult
+    private func update<Value>(_ id: Turn.ID, _ act: (inout CancelFlow) -> Value) -> Value? {
+        guard let index = turns.firstIndex(where: { $0.id == id }), var flow = memos[id]?.cancel, let assistant, let basis else { return nil }
+        let value = act(&flow)
+        flow.renew(by: assistant, today: basis.today)
+        memos[id]?.cancel = flow
+        turns[index].cancel = flow.card
+        return value
     }
 
     // MARK: 대화
@@ -427,7 +494,9 @@ final class Conversation {
                 status: CardStatusKt.statusLabel(reply.cards, state: .waiting, entered: false)
             )
         }
-        memos[turn.id] = Memo(previous: previous, assistant: seen, reply: reply, cards: reply.cards)
+        let cancel = reply.cancel.map { CancelFlow($0, by: assistant ?? seen, today: model.today) }
+        turn.cancel = cancel?.card
+        memos[turn.id] = Memo(previous: previous, assistant: seen, reply: reply, cards: reply.cards, cancel: cancel)
         turns.append(turn)
         if turns.count > Self.maxTurns { memos[turns.removeFirst().id] = nil }
     }
@@ -435,9 +504,13 @@ final class Conversation {
 
 extension Conversation.RecordCard.Item {
     fileprivate init(id: Int, _ card: Shared.Card) {
-        self.init(id: id, title: card.title, rows: card.rows.map {
-            .init(title: ($0.first as String?) ?? "", value: ($0.second as String?) ?? "")
-        })
+        self.init(id: id, title: card.title, rows: card.rows.map(Conversation.RecordCard.Row.init))
+    }
+}
+
+extension Conversation.RecordCard.Row {
+    init(_ row: KotlinPair<NSString, NSString>) {
+        self.init(title: (row.first as String?) ?? "", value: (row.second as String?) ?? "")
     }
 }
 

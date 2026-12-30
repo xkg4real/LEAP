@@ -130,6 +130,7 @@ Play의 심사 결과는 아직 확인하지 않았습니다.
 | 앱이 따로 암호화하지 않고 iOS 파일 보호를 씀 | `LedgerFile`의 `.complete` 등급. 시뮬레이터로는 확인할 수 없어 실제 아이폰에서 확인해야 합니다. |
 | iCloud와 컴퓨터 백업에서 제외 | `LedgerFile`의 `isExcludedFromBackup`. 화면 모드, 공간 배치, 알림 설정, 처음 안내에서 본 탭은 `UserDefaults`에 있어 백업에 들어갈 수 있습니다. |
 | 통신하지 않음 | iOS에는 인터넷 권한이 없어 권한으로 보여 줄 수 없습니다. 네트워크 코드를 넣지 않고 **앱 개인정보 보호 리포트**로 확인합니다. |
+| 해지 카드는 앱에 든 주소와 적은 사이트만 열고, 메일은 써 두기만 함 | `CancelCard+Core.swift`의 `CancelWay.link`. `https`와 `mailto`가 아니면 열지 않습니다. 메일에 들어가는 글자는 `CancelTests`가 확인합니다. |
 | 모든 기록 지우기 | `LedgerModel.eraseEverything`이 기록 파일과 설정, 예약한 알림을 지웁니다. 앱은 닫지 않습니다. |
 
 올리기 전에 할 일은 다음과 같습니다.

@@ -60,7 +60,7 @@ struct ChatButtonStyle: ButtonStyle {
 }
 
 /// 이름은 왼쪽, 값은 오른쪽에 놓는다. 한 줄에 들어가지 않으면 값이 아래로 내려간다.
-private struct ChatPair<Name: View, Value: View>: View {
+struct ChatPair<Name: View, Value: View>: View {
     @ViewBuilder let name: Name
     @ViewBuilder let value: Value
 
@@ -76,6 +76,100 @@ private struct ChatPair<Name: View, Value: View>: View {
                 value
             }
         }
+    }
+}
+
+// MARK: 카드의 띠
+
+/// 카드가 어디까지 왔는지 알리는 그림. 안드로이드의 `Mark`와 같다.
+enum StatusSign { case wait, done, undone, none, failed }
+
+/// 카드 맨 위에서 지금 어디까지 왔는지 말하는 띠.
+struct CardBand: View {
+    let sign: StatusSign
+    let text: String
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let (fill, mark, ink) = tones
+        HStack(spacing: 10) {
+            StatusMark(sign: sign, color: mark, band: fill)
+            Text(text)
+                .textStyle(.label, ink, .bold)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background { fill.animation(reduceMotion ? nil : .chatBand, value: sign) }
+    }
+
+    /// 띠의 바탕, 그림, 글의 색.
+    private var tones: (Color, Color, Color) {
+        switch sign {
+        case .wait: (Palette.sky, Palette.onSky, Palette.onSky)
+        case .done: (Palette.mintWash, Palette.mint, Palette.mint)
+        case .undone, .none: (Palette.wash, Palette.muted, Palette.ink)
+        case .failed: (Palette.danger.opacity(0.12), Palette.danger, Palette.danger)
+        }
+    }
+}
+
+/// 카드의 상태를 글과 함께 알리는 그림. 색을 보지 않아도 모양으로 구별된다. 끝나기 전에만 속이 빈 원이다.
+private struct StatusMark: View {
+    let sign: StatusSign
+    let color: Color
+    /// 채운 원 위의 선은 띠의 바탕과 같은 색으로 긋는다.
+    let band: Color
+
+    @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 22
+
+    var body: some View {
+        let lines = StatusLines(sign: sign)
+        let pen = StrokeStyle(lineWidth: size * 2.2 / 24, lineCap: .round, lineJoin: .round)
+        ZStack {
+            if sign == .wait {
+                lines.stroke(color, style: pen)
+            } else {
+                Circle().fill(color).padding(size / 24)
+                // 실패한 띠의 바탕은 비치는 색이라 카드의 색을 먼저 깐다.
+                lines.stroke(Palette.paper, style: pen)
+                lines.stroke(band, style: pen)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// 안드로이드의 `Marks.kt`에서 그린 것과 같은 선. 24칸 눈금에 맞춰 적는다.
+private struct StatusLines: Shape {
+    let sign: StatusSign
+
+    func path(in rect: CGRect) -> Path {
+        let unit = rect.width / 24
+        var path = Path()
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit) }
+        func line(_ points: (CGFloat, CGFloat)...) { path.addLines(points.map { point($0.0, $0.1) }) }
+        switch sign {
+        case .wait:
+            path.addEllipse(in: rect.insetBy(dx: 2.5 * unit, dy: 2.5 * unit))
+            line((12, 7), (12, 12.4), (15.4, 14.4))
+        case .done:
+            line((7.6, 12.4), (10.8, 15.6), (16.6, 9))
+        case .undone:
+            line((9.6, 6.6), (6.6, 9.6), (9.6, 12.6))
+            line((6.8, 9.6), (13.6, 9.6))
+            path.addCurve(to: point(13.6, 16.8), control1: point(18.4, 9.6), control2: point(18.4, 16.8))
+            path.addLine(to: point(9.6, 16.8))
+        case .none:
+            line((7.6, 12), (16.4, 12))
+        case .failed:
+            line((12, 6.8), (12, 13))
+            // 끝이 둥근 짧은 선이라 점으로 보인다.
+            line((12, 17), (12, 17.01))
+        }
+        return path
     }
 }
 
@@ -109,7 +203,7 @@ struct RecordCardView: View {
         // 글자만 있는 단추는 제 아래쪽 빈칸이 있어 덜 띄운다.
         let isAsking = record.state == .saving || record.state == .waiting && !turn.isStale
         ChatCard {
-            band
+            CardBand(sign: sign, text: record.status)
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(record.items) { item in
                     if item.id > 0 { Rule() }
@@ -128,27 +222,13 @@ struct RecordCardView: View {
         .accessibilityIdentifier("record-card")
     }
 
-    /// 지금 어디까지 왔는지 말하는 띠.
-    private var band: some View {
-        let (fill, mark, text) = tones
-        return HStack(spacing: 10) {
-            StatusMark(state: record.state, color: mark, band: fill)
-            Text(record.status)
-                .textStyle(.label, text, .bold)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background { fill.animation(reduceMotion ? nil : .chatBand, value: record.state) }
-    }
-
-    /// 띠의 바탕, 그림, 글의 색.
-    private var tones: (Color, Color, Color) {
+    private var sign: StatusSign {
         switch record.state {
-        case .waiting, .saving: (Palette.sky, Palette.onSky, Palette.onSky)
-        case .saved: (Palette.mintWash, Palette.mint, Palette.mint)
-        case .undone, .declined, .replaced: (Palette.wash, Palette.muted, Palette.ink)
-        case .failed: (Palette.danger.opacity(0.12), Palette.danger, Palette.danger)
+        case .waiting, .saving: .wait
+        case .saved: .done
+        case .undone: .undone
+        case .declined, .replaced: .none
+        case .failed: .failed
         }
     }
 
@@ -258,64 +338,6 @@ private struct Side: Shape {
     }
 }
 
-/// 카드의 상태를 글과 함께 알리는 그림. 색을 보지 않아도 모양으로 구별된다. 저장하기 전에만 속이 빈 원이다.
-private struct StatusMark: View {
-    let state: Conversation.RecordCard.State
-    let color: Color
-    /// 채운 원 위의 선은 띠의 바탕과 같은 색으로 긋는다.
-    let band: Color
-
-    @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 22
-
-    var body: some View {
-        let sign = StatusSign(state: state)
-        let pen = StrokeStyle(lineWidth: size * 2.2 / 24, lineCap: .round, lineJoin: .round)
-        ZStack {
-            if state == .waiting || state == .saving {
-                sign.stroke(color, style: pen)
-            } else {
-                Circle().fill(color).padding(size / 24)
-                // 실패한 띠의 바탕은 비치는 색이라 카드의 색을 먼저 깐다.
-                sign.stroke(Palette.paper, style: pen)
-                sign.stroke(band, style: pen)
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
-
-/// 안드로이드의 `Marks.kt`에서 그린 것과 같은 선. 24칸 눈금에 맞춰 적는다.
-private struct StatusSign: Shape {
-    let state: Conversation.RecordCard.State
-
-    func path(in rect: CGRect) -> Path {
-        let unit = rect.width / 24
-        var path = Path()
-        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit) }
-        func line(_ points: (CGFloat, CGFloat)...) { path.addLines(points.map { point($0.0, $0.1) }) }
-        switch state {
-        case .waiting, .saving:
-            path.addEllipse(in: rect.insetBy(dx: 2.5 * unit, dy: 2.5 * unit))
-            line((12, 7), (12, 12.4), (15.4, 14.4))
-        case .saved:
-            line((7.6, 12.4), (10.8, 15.6), (16.6, 9))
-        case .undone:
-            line((9.6, 6.6), (6.6, 9.6), (9.6, 12.6))
-            line((6.8, 9.6), (13.6, 9.6))
-            path.addCurve(to: point(13.6, 16.8), control1: point(18.4, 9.6), control2: point(18.4, 16.8))
-            path.addLine(to: point(9.6, 16.8))
-        case .declined, .replaced:
-            line((7.6, 12), (16.4, 12))
-        case .failed:
-            line((12, 6.8), (12, 13))
-            // 끝이 둥근 짧은 선이라 점으로 보인다.
-            line((12, 17), (12, 17.01))
-        }
-        return path
-    }
-}
-
 // MARK: 자금 계획과 초안
 
 /// 이번 달 자금 계획. 월급에서 저축에 배정한 금액과 남는 금액을 먼저 보여 주고, 항목은 펼쳐서 본다.
@@ -408,8 +430,9 @@ extension Conversation.RecordCard.Item {
 }
 
 extension Conversation.Turn {
-    /// 확인 카드의 띠와 까닭. 바뀌면 소리로도 알린다.
-    var recordStatus: String? {
+    /// 카드의 띠와 까닭. 바뀌면 소리로도 알린다.
+    var cardStatus: String? {
+        if let cancel { return [cancel.status, cancel.problem].compactMap(\.self).joined(separator: ". ") }
         guard let record else { return nil }
         if record.state == .waiting, isStale { return ChatText.cardMoved }
         return [record.status, record.problem].compactMap(\.self).joined(separator: ". ")
@@ -420,7 +443,8 @@ extension Conversation.Turn {
         let amounts = plan.map { plan in
             [plan.reserved.map { "적금·CMA에 배정한 금액 \($0)" }, "\(plan.leftTitle) \(plan.left)"].compactMap(\.self)
         } ?? []
-        // 저장하기 전에 무엇을 적는지 모두 들을 수 있게 한다.
-        return ([title] + amounts + [detail] + (record?.items.flatMap(\.spoken) ?? [])).filter { !$0.isEmpty }.joined(separator: ". ")
+        // 저장하기 전에 무엇을 적는지 모두 들을 수 있게 한다. 해지 카드는 묻는 말까지만 읽는다.
+        let card = record?.items.flatMap(\.spoken) ?? [cancel?.status].compactMap(\.self)
+        return ([title] + amounts + [detail] + card).filter { !$0.isEmpty }.joined(separator: ". ")
     }
 }

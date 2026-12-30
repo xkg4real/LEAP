@@ -112,7 +112,8 @@ struct AssistantView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     SnackBar()
-                    composer
+                    // 가로 화면에 글자판이 올라오면 사이트 칸과 입력란이 함께 들어갈 자리가 없다.
+                    if !(conversation.isNamingSite && sizeClass == .compact) { composer }
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
@@ -121,6 +122,7 @@ struct AssistantView: View {
                 // 이어서 볼 때는 마지막에 나눈 말부터 보여 준다.
                 if !isVisible { follow(proxy) }
                 isVisible = true
+                conversation.comeBack()
                 greet()
                 start()
             }
@@ -191,8 +193,8 @@ struct AssistantView: View {
                 announce(turn.spoken)
             } else {
                 // 새 답이 같은 내용을 말할 때는 카드의 말까지 겹쳐 읽지 않는다.
-                let before = Dictionary(uniqueKeysWithValues: old.map { ($0.id, $0.recordStatus) })
-                announce(turns.filter { before[$0.id] != $0.recordStatus }.compactMap(\.recordStatus).last)
+                let before = Dictionary(uniqueKeysWithValues: old.map { ($0.id, $0.cardStatus) })
+                announce(turns.filter { before[$0.id] != $0.cardStatus }.compactMap(\.cardStatus).last)
             }
         }
     }
@@ -378,19 +380,25 @@ struct AssistantView: View {
         let last: Conversation.Turn.ID?
         let isWaiting: Bool
         let states: [Conversation.RecordCard.State?]
+        let stages: [CancelCard.Stage?]
     }
 
     private var tail: Tail {
-        Tail(last: conversation.lines.last?.id, isWaiting: conversation.isWaiting, states: conversation.turns.map(\.record?.state))
+        Tail(
+            last: conversation.lines.last?.id, isWaiting: conversation.isWaiting,
+            states: conversation.turns.map(\.record?.state), stages: conversation.turns.map(\.cancel?.stage)
+        )
     }
 
     private var motion: Animation? { reduceMotion ? nil : conversation.isWaiting ? .chatLeap : .chatUnfold }
 
     /// 마지막 말이 보이게 맨 아래로 간다. 큰 글자에서 답이 한 화면을 넘으면 보낸 말부터 읽게 한다.
     private func follow(_ proxy: ScrollViewProxy) {
-        guard let last = conversation.lines.last else { return }
-        // 저장한 카드는 말풍선보다 되돌리기가 보이게 끝을 맞춘다.
-        let isLong = room.last == last.id && room.line + 18 > room.view && last.turn?.record?.state != .saved
+        // 사이트를 적는 동안에는 그 칸이 스스로 보이게 민다. 여기서 함께 옮기면 칸이 글자판에 가린다.
+        guard let last = conversation.lines.last, !conversation.isNamingSite else { return }
+        // 저장한 카드와 해지를 시작한 카드는 말풍선보다 아래의 단추가 보이게 끝을 맞춘다.
+        let isStarted = last.turn?.cancel.map { $0.stage != .asking } ?? (last.turn?.record?.state == .saved)
+        let isLong = room.last == last.id && room.line + 18 > room.view && !isStarted
         withAnimation(isVisible && last.id >= firstNew ? motion : nil) {
             if isLong {
                 proxy.scrollTo(last.id, anchor: .top)
@@ -427,9 +435,7 @@ struct AssistantView: View {
             DebugStart.firstQuestion = nil
             Task {
                 await conversation.ask(question, model, reminds: reminders.isOn(model))
-                guard DebugStart.undoesFirst, let first = conversation.turns.first else { return }
-                await conversation.record(first.id, model, reminds: reminders.isOn(model))
-                await conversation.undo(first.id, model)
+                if let first = conversation.turns.first { await DebugStart.firstAct?(conversation, model, first.id) }
             }
         }
         #endif
@@ -446,6 +452,8 @@ struct AssistantView: View {
 
     private func ask(_ question: String) {
         isAsking = false
+        // 해지 카드의 사이트 칸에 적던 중이면 그 글자판도 내린다.
+        if conversation.isNamingSite { endTyping() }
         Task { await conversation.ask(question, model, reminds: reminders.isOn(model)) }
     }
 }

@@ -69,9 +69,15 @@ struct LaunchTests {
     /// 보이지 않는 단추에 누름이 가지 않고, 반쯤 열렸을 때는 가운데로 누름이 지나간다.
     @Test(arguments: Opening.allCases) func uncoveredButtonsReceiveTouches(_ opening: Opening) {
         for size in [CGSize(width: 390, height: 844), CGSize(width: 844, height: 390), CGSize(width: 320, height: 568)] {
-            let points = (0...20).flatMap { i in
-                (0...40).map { j in CGPoint(x: size.width * (Double(i) / 20 - 0.5), y: size.height * (Double(j) / 40 - 0.5)) }
+            var points: [CGPoint] = []
+            for column in 0...20 {
+                let x = size.width * (CGFloat(column) / 20 - 0.5)
+                for row in 0...40 {
+                    let y = size.height * (CGFloat(row) / 40 - 0.5)
+                    points.append(CGPoint(x: x, y: y))
+                }
             }
+            #expect(points.count == 861)
             func hidden(_ time: Double) -> Int {
                 let bands = LaunchFrame(opening, milliseconds: time, size: size).bands
                 return points.filter { point in bands.contains { $0.hides(point) } }.count

@@ -187,7 +187,7 @@ LEAP/
 | `entry/` | 입력 화면의 검사와 문구 | 적은 글자는 고치지 않고 문제만 알려 줍니다. 화면마다 따로 검사하지 않습니다 |
 | `entry/FormQuestion.kt`, `entry/*Inputs.kt` | 하나씩 묻는 입력의 질문과 차례, 확인 화면의 줄. 안드로이드와 아이폰이 같이 씀 | 질문을 더하거나 빼면 두 앱의 답하는 칸도 함께 고칩니다. 말만 바꾸면 화면은 고칠 것이 없습니다 |
 | `concept/SavedCards.kt`, `assistant/ChatText.kt` | 대화 카드에 남기는 저장한 값과 대화 화면의 문구 | 화면에 같은 글을 다시 적지 않습니다 |
-| `cancel/CancelCard.kt` | 해지 카드의 단계, 띠와 단추와 안내에 적는 말, 펴 둘 순서와 보여 줄 문구 | 단계를 옮기는 일은 화면이 합니다. 버튼을 대신 누르는 안드로이드 체험판의 말은 `assistantUi`에 둡니다 |
+| `cancel/CancelCard.kt` | 해지 카드의 단계, 띠와 단추와 안내에 적는 말, 펴 둘 순서와 보여 줄 문구 | 단계를 옮기는 일은 두 앱의 `CancelFlow`(`assistantUi`의 `CancelCard.kt`, `iosApp`의 `CancelCard+Core.swift`)가 하므로 함께 고칩니다. 버튼을 대신 누르는 안드로이드 체험판의 말은 `assistantUi`에 둡니다 |
 | `assistant/LedgerAssistant.kt` | 결제 알림을 읽지 않는 앱의 답변 창구 | 아이폰에 기능을 더하면 `DetectionAccess.NONE`과 `AnswerScreen`을 함께 고칩니다 |
 
 ### androidApp

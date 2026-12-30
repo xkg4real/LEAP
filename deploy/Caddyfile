@@ -1,8 +1,38 @@
-# HTTPS 인증서는 Caddy가 자동으로 받습니다. 접속 기록(access log)은 켜지 않아 IP 주소가 남지 않습니다.
-(server) {
-	reverse_proxy server:8790 {
-		# 서버는 IP 주소를 쓰지 않으므로 넘기지 않습니다.
-		header_up -X-Forwarded-For
+# HTTPS 인증서는 Caddy가 자동으로 받습니다. 접속 기록(access log)은 켜지 않습니다.
+{
+	# 서버가 꺼지거나 연결이 끊기면 Caddy가 오류를 적습니다. 오류는 남기고 이용자의 IP 주소와 머리글은 지웁니다.
+	log default {
+		exclude http.log.error http.stdlib
+		format filter {
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>headers delete
+			error regexp "->[^ ]+" "->"
+		}
+	}
+	# 이 둘은 문장(msg) 안에도 IP 주소가 들어가고, 문장은 위의 방법으로 고칠 수 없습니다. 문장을 빼고 상태와 경로만 적습니다.
+	log failed {
+		include http.log.error http.stdlib
+		format filter {
+			wrap json {
+				message_key ""
+			}
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>headers delete
+		}
+	}
+	servers {
+		# 앱은 HTTP/1.1만 씁니다. HTTP/2를 열어 두면 연결 하나에 요청 수백 개를 실어 Caddy의 메모리를 채울 수 있습니다.
+		protocols h1
+		# 조금씩만 보내며 붙잡고 있는 연결을 끊습니다. 답을 기다리는 시간에는 걸리지 않습니다.
+		timeouts {
+			read_header 10s
+			read_body 15s
+			idle 1m
+		}
 	}
 }
 
@@ -15,7 +45,12 @@
 		request_body {
 			max_size 24KB
 		}
-		import server
+		reverse_proxy server:8790 {
+			# 서버는 IP 주소를 쓰지 않으므로 넘기지 않습니다.
+			header_up -X-Forwarded-For
+			# 본문을 다 받은 뒤에 넘겨, 느린 연결이 서버의 자리를 차지하지 않게 합니다.
+			request_buffers 24KB
+		}
 	}
 	# 비서의 한 걸음. 도구 결과와 봉인한 대화가 들어 있어 더 큽니다.
 	@agent {
@@ -26,7 +61,10 @@
 		request_body {
 			max_size 256KiB
 		}
-		import server
+		# 여기에는 request_buffers를 넣지 않습니다. 세션을 보기 전에 큰 본문을 모으면 Caddy의 메모리가 찹니다.
+		reverse_proxy server:8790 {
+			header_up -X-Forwarded-For
+		}
 	}
 	handle {
 		respond 404

@@ -1,0 +1,28 @@
+# 한 주에 한 번 새 버전을 PR로 받는다. CI가 통과한 것만 합친다. 서버에 넣는 방법은 deploy/README.md의 ‘한 달에 한 번 올리기’에 있다.
+version: 2
+updates:
+  # backend/requirements.lock은 읽지 못한다. PR이 오면 그 브랜치에서 sh deploy/lock.sh로 잠금 파일을 다시 만든다. 그 전에는 CI가 실패한다.
+  - package-ecosystem: pip
+    directory: /backend
+    schedule: {interval: weekly}
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule: {interval: weekly}
+    ignore:
+      # 잠금 파일이 3.12용이다. 올릴 때는 deploy/lock.sh, CI와 함께 직접 바꾼다.
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+  # compose.yaml의 Caddy
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: {interval: weekly}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: gradle
+    directory: /
+    schedule: {interval: weekly}
+    # 자잘한 판은 한 PR로 묶는다.
+    groups:
+      minor:
+        update-types: [minor, patch]

@@ -10,6 +10,13 @@ internal const val DAILY = "매일 먼저 살펴보기"
 internal const val FROM_NOTICES = "결제는 종류와 업종, 달마다 더한 금액과 건수를, 입출금은 등록한 일정이 확인됐는지를 보내요. " +
     "‘해지 신청 뒤에 결제된 것 1건’처럼 알림에서 찾은 신호의 종류와 건수도 보내요."
 
+/** 선택 항목의 두 칸에 붙는 말. 켜기 전에도 켠 뒤에도 맞는 말이다. */
+internal const val WHEN_ON = "켜면 나가는 것"
+internal const val KNOW = "알아 둘 점"
+
+/** 더 맡기는 일 하나. [gain]은 얻는 것, [sends]는 켰을 때 더 나가는 것, [caution]은 고르기 전에 알아 둘 것이다. */
+internal class Extra(val title: String, val gain: String, val sends: String, val caution: String)
+
 /**
  * 비서를 켜기 전에 보여 주는 글 가운데 제목과 단추를 뺀 전부. 받는 곳이 다른 앱마다 하나씩 둔다.
  * 동의하면 [text]를 그대로 남긴다. 글이 곧 동의의 판이라 한 글자라도 고치면 다시 묻는다.
@@ -29,15 +36,20 @@ internal abstract class SecretaryTerms {
         "보내지 않는 것" to "알림의 원문, 계좌번호, 카드번호, 비밀번호와 인증번호는 보내지 않아요. 결제한 곳의 이름, 결제나 입출금 한 건의 금액과 날짜는 아래에서 켤 때만 보내요.",
     )
     val more = "더 맡길 수 있어요" to "켜지 않아도 비서를 쓸 수 있어요."
-    val shops = SHOPS to "알림에서 읽은 결제와 입출금을 한 건씩, 가게 이름과 금액, 날짜까지 보내요. 병원처럼 건강이나 생활을 짐작하게 하는 이름도 나가요."
-    abstract val daily: Pair<String, String>
+    val shops = Extra(SHOPS, "가게마다 얼마 썼는지 물어볼 수 있어요.", "알림에서 읽은 결제와 입출금 한 건마다의 가게 이름, 금액, 날짜",
+        "병원처럼 건강이나 생활을 짐작하게 하는 이름도 나가요.")
+    /** 매일 살펴보기를 켰을 때 알아 둘 것. 요금과 키는 앱마다 다르다. */
+    protected abstract val dailyCaution: String
+    val daily get() = Extra(DAILY, "묻지 않아도 오늘 할 일을 골라 줘요.", "하루 한 번, 앱을 처음 열 때 내 기록", dailyCaution)
     abstract val receiver: List<Pair<String, String>>
     abstract val rest: List<Pair<String, String>>
     /** [rest]의 끝에 적는다. */
-    protected val made = "AI가 답을 만들어요" to "생성형 AI라서 틀릴 수 있어요. 기록은 직접 확인을 눌러야 바뀌어요."
+    protected val made = "AI가 답을 만들어요" to "생성형 AI라서 틀릴 수 있어요. 기록은 직접 확인을 눌러야 바뀌어요. 돈을 보내거나 결제하지는 못해요."
 
-    val facts get() = listOf(change) + sends + more + shops + daily + receiver + rest
-    val text get() = opening + facts.joinToString("") { (title, body) -> "\n$title: $body" }
+    val facts get() = listOf(change) + sends + more + receiver + rest
+    val extras get() = listOf(shops, daily)
+    val text get() = opening + facts.joinToString("") { (title, body) -> "\n$title: $body" } +
+        extras.joinToString("") { "\n${it.title}: ${it.gain} $WHEN_ON: ${it.sends}. $KNOW: ${it.caution}" }
 }
 
 /** 두 회사가 한국 이용자에게 알리는 방침에 적힌 문의처다. 2026-12-29에 확인했다. */

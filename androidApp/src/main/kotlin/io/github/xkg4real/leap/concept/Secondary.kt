@@ -512,7 +512,7 @@ private fun ActivityLog(c: Concept) {
 @Composable
 private fun SecretaryLine(c: Concept) {
     val app = outsideAi?.takeIf { it.setup != null } ?: return
-    LineItem("비서", if (app.secretary == null) "꺼져 있어요. 동의하면 기록을 보고 답해요" else "켜져 있어요. 맡길 것을 바꾸거나 거둘 수 있어요", icon = "pay-ai") { c.open(Page.SECRETARY) }
+    LineItem("비서", if (app.secretary == null) "꺼져 있어요. 동의하면 답하고, 계획하고, 정리해 드려요" else "켜져 있어요. 맡길 것을 바꾸거나 거둘 수 있어요", icon = "pay-ai") { c.open(Page.SECRETARY) }
 }
 
 @Composable

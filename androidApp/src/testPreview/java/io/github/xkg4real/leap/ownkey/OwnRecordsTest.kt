@@ -72,7 +72,7 @@ class OwnRecordsTest {
 
     private fun send(model: String) {
         rule.connect(KEYS.getValue(model), if (model == "haiku") "Claude Haiku 5.5" else "GPT-6 Luna")
-        rule.tap("내 기록으로 대화하기")
+        rule.tap("LEAP AI로 가기")
         rule.await("내 기록 · 외부 AI는 보내기를 누를 때만")
         assertEquals("연결할 때는 앱이 정한 문장만 나간다", 1, vendor.sent.size)
         assertOnlyTheSentence(vendor.sent.single(), "body", CHECK_QUESTION)
@@ -109,7 +109,7 @@ class OwnRecordsTest {
         assertNull(app.router)
         assertTrue(vendor.sent.isEmpty())
         rule.connect(KEYS.getValue("luna"))
-        rule.tap("내 기록으로 대화하기")
+        rule.tap("LEAP AI로 가기")
         // 달빛책방은 결제 알림에서 읽은 가맹점이다.
         for (question in listOf("한빛피트니스 저번에 얼마나 뜯긴 거려나", "한빛피드니스 얼마야?", "저번에 88000원 뜯긴 거 뭐려나", "달빛책방에 얼마 썼어?")) {
             rule.ask(question)
@@ -120,15 +120,15 @@ class OwnRecordsTest {
 
     @Test fun ownNamesStayHiddenWhereverTheyWereWrittenAndInTheExampleToo() {
         rule.connect(KEYS.getValue("luna"))
-        askAboutOwnNames("내 기록으로 대화하기", "내 기록")
-        rule.openConnect()
+        rule.tap("LEAP AI로 가기")
+        askAboutOwnNames("내 기록")
         // 예시를 둘러보는 엔진은 내 기록을 모른다. 그래도 내가 지은 이름이 그대로 나가면 안 된다.
-        askAboutOwnNames("예시 내역으로 연습하기", "예시 내역")
+        rule.openExample()
+        askAboutOwnNames("예시 내역")
         assertEquals("연결을 확인한 문장뿐이다", listOf(CHECK_QUESTION), vendor.sent.map { it.question })
     }
 
-    private fun askAboutOwnNames(button: String, place: String) {
-        rule.tap(button)
+    private fun askAboutOwnNames(place: String) {
         rule.await("$place · 외부 AI는 보내기를 누를 때만")
         // 정기지출, 합계에서 뺀 항목, 직접 만든 공간, 확인할 일의 이름과 알림에서 읽은 가맹점이다.
         for (name in listOf("한빛피트니스", "달빛 모임비", "이혼 준비방", "별빛네 서류 떼기", "달빛책방")) {
@@ -142,7 +142,7 @@ class OwnRecordsTest {
     @Test fun aSentenceThatCannotBeLoggedIsNotSent() {
         File(app.noBackupFilesDir, "sent.v1").writeText("읽을 수 없는 파일")
         rule.connect(KEYS.getValue("luna"))
-        rule.tap("내 기록으로 대화하기")
+        rule.tap("LEAP AI로 가기")
         rule.offer(UNCLEAR)
         rule.tap("이 문장 보내기")
         rule.await("보내지 않았어요")

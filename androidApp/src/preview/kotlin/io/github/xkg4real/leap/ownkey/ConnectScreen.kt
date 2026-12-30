@@ -132,9 +132,10 @@ private fun KeyForm(
     connection: OwnKeyConnection, models: List<VendorModel>, busy: Boolean, problem: String?, keep: (Boolean) -> Unit,
     links: KeyLinks, run: (suspend () -> String?) -> Unit,
 ) {
-    SecureWindow()
     val model = connection.choice
     val step = if (model == null && connection.step == KeyStep.KEY) KeyStep.PICK else connection.step
+    // 키가 보이는 자리에서만 화면 캡처를 막는다. 무엇이 나가는지 읽고 AI를 고르는 화면은 찍을 수 있다.
+    if (step == KeyStep.KEY) SecureWindow()
     val still = LocalContext.current.still
     val first = remember { step }
     BackHandler(links.showing() && !busy && step != KeyStep.ABOUT) { connection.step = KeyStep.entries[step.ordinal - 1] }
@@ -318,7 +319,7 @@ private fun Connected(
         }
         Gap(8)
         Note(if (given == null) "LEAP이 못 알아들은 말에는 보낼 문장과 ‘이 문장 보내기’가 함께 나와요. 잘못 읽었으면 답 아래의 ‘외부 AI로 읽기’를 눌러 주세요. 보내기를 누르지 않으면 나가지 않아요."
-            else "LEAP AI에서 물으면 비서가 기록을 찾아보고 답해요. 물을 때마다 찾아본 기록을 ${model.company}에 보내요.")
+            else "LEAP AI에서 묻거나 일을 맡겨 보세요. 그때마다 비서가 찾아본 기록을 ${model.company}에 보내요.")
         connection.check?.let { check ->
             Gap(8)
             Note("시험 삼아 보낸 “$CHECK_QUESTION”를 " + (check.value?.let(::routedQuestion)?.let { "“$it”로 ${seconds(check.millis)} 만에 알아들었어요." } ?: "알아듣지 못했어요."))
@@ -335,10 +336,5 @@ private fun Connected(
     }
     Gap(12)
     SecretaryPanel(connection, model, busy, run)
-    Gap(12)
-    Panel {
-        LineItem("예시 내역으로 연습하기", "내 기록 대신 가상 내역으로 대화해요") { links.example() }
-        LineItem("시험 문제로 채점하기", "AI가 얼마나 잘 알아듣는지 점수를 봐요") { links.exam() }
-    }
-    FixedAction { Primary("내 기록으로 대화하기", enabled = !busy) { links.ask() } }
+    FixedAction { Primary(if (given == null) "LEAP AI로 가기" else "내 비서 사용하기", enabled = !busy) { links.ask() } }
 }

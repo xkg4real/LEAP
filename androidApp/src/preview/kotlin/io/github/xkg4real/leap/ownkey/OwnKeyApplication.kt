@@ -54,7 +54,6 @@ internal class OwnKeyApplication : Application(), OwnKeyAi, CancelPilotHost, Can
     val browser: LeapBrowser by lazy { LeapBrowser(this, connection, sent, scope) { errand } }
     override val secretary: Secretary? by derivedStateOf { connection.line?.let { AgentRunner(AgentClient(it, sent), it.provider, it.share, SystemClock::elapsedRealtime) } }
     override val daily: DailyReview? by derivedStateOf { review.takeIf { connection.agreed?.daily == true } }
-    val exam by lazy { Exam(connection, spec.questions, spec.sentences) }
     override val sent by lazy { SentLog(this) }
     override val router get() = connection.router
     override val pilot by lazy { Pilot(this) }
@@ -95,7 +94,6 @@ internal class OwnKeyApplication : Application(), OwnKeyAi, CancelPilotHost, Can
         Connect(connection, spec.models, links)
         BrowserConsentPanel(browser)
     }
-    @Composable override fun ExamScreen() = ExamPage(exam, connection)
 
     override fun site(offer: CancelOffer) = browser.site(offer)
     override fun rule(host: String) = browser.rule(host)

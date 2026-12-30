@@ -82,7 +82,7 @@ internal fun SecretaryScreen(desk: SecretaryDesk, links: SetupLinks) {
                 Alert(it)
                 Gap(8)
             }
-            Hint("이제 기록을 보내지 않아요. 이미 보낸 것은 되돌릴 수 없어요. 켜면 내 기록을 찾아보고 계산해서 답하고, 기록 정리도 도와요.")
+            Hint("이제 기록을 보내지 않아요. 이미 보낸 것은 되돌릴 수 없어요. 켜면 묻는 말에 계산해서 답하고, 계획을 세우고, 기록 정리와 구독 해지를 도와요.")
             Gap(12)
             Secondary("비서 켜기") { ask(desk.blank()) }
         }
@@ -96,13 +96,13 @@ internal fun SecretaryScreen(desk: SecretaryDesk, links: SetupLinks) {
             Section("비서가 켜져 있어요", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         Gap(8)
-        Hint("LEAP AI에서 물으면 비서가 기록을 찾아보고 답해요." + when (desk.secretary?.spent) {
+        Hint("LEAP AI에서 묻거나 일을 맡겨 보세요." + when (desk.secretary?.spent) {
             Spent.DAY -> " 오늘은 더 물을 수 없고, 한국 시각으로 자정이 지나면 다시 물을 수 있어요."
             Spent.MONTH -> " 이번 달에 LEAP이 준비한 비서의 사용량을 모두 써서, 다음 달에 다시 물을 수 있어요."
             null -> desk.secretary?.left?.let { " 오늘은 ${it}번 더 물을 수 있어요." }.orEmpty()
         })
         Gap(4)
-        ConsentSwitches(given, "하루 한 번, 앱을 처음 열 때 기록을 보내요.", busy, ask = ::ask, change = { next -> run { if (desk.agree(next)) null else NOT_CHANGED } })
+        ConsentSwitches(desk.terms, given, busy, ask = ::ask, change = { next -> run { if (desk.agree(next)) null else NOT_CHANGED } })
         Rule()
         LineItem(SENT_TITLE, "언제, 어디로 보냈는지 확인") { links.sent() }
         problem?.let { Alert(it) }
@@ -117,5 +117,5 @@ internal fun SecretaryScreen(desk: SecretaryDesk, links: SetupLinks) {
     Gap(12)
     SendingPanel(given.shops, "LEAP 서버를 거쳐 ${desk.companies}에 보내요" to "LEAP 서버는 서울에, AI 회사는 미국에 있어요. LEAP 서버는 전하기만 하고 저장하지 않아요.")
     Gap(24)
-    FixedAction { Primary("내 기록으로 대화하기", enabled = !busy) { links.ask() } }
+    FixedAction { Primary("내 비서 사용하기", enabled = !busy) { links.ask() } }
 }

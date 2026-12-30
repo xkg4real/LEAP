@@ -472,7 +472,7 @@ fun AssistantScreen(
         /** 추천 질문 위의 한 줄. 낮은 화면에서는 인사에, 처음 안내를 보는 동안에는 안내 카드에 자리를 준다. */
         val line: Pair<String, () -> Unit>? = when {
             lowWindow || guided != null -> null
-            secretary == null -> onConnect?.let { "기록을 보고 답하는 비서 켜기" to it }
+            secretary == null -> onConnect?.let { "내 비서 켜기" to it }
             else -> daily?.takeIf { it.items.isNotEmpty() || it.cards.isNotEmpty() }?.let { found -> found.headline to { show(found) } }
         }
         var guiding by remember { mutableStateOf<Guided?>(null) }
@@ -655,7 +655,7 @@ fun AssistantScreen(
                     // 인사는 첫 말이 떠날 때 함께 사라진다.
                     androidx.compose.animation.AnimatedVisibility(blank, Modifier.fillMaxSize(), EnterTransition.None,
                         if (still) ExitTransition.None else fadeOut(tween(110))) {
-                        Front(currentGreeting(today, hour).let { if (secretary == null || spent != null) it else Greeting(it.hello, "기록을 찾아보고 답해 드릴게요") }, host, note,
+                        Front(currentGreeting(today, hour).let { if (secretary == null || spent != null) it else it.served }, host, note,
                             "앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요.".takeIf { localCheck == false })
                     }
                 }
@@ -701,7 +701,7 @@ fun AssistantScreen(
                             blocked = false
                             if (it.isEmpty()) editing = null
                             input = it
-                        }, !busy && !settled && !tooLong, inputFocus, guided != null, { writing = it },
+                        }, !busy && !settled && !tooLong, inputFocus, guided != null, secretary != null && spent == null, { writing = it },
                             stop = conversation::stop.takeIf { stoppable && settled }) { send(input, typed = true) }
                     }
                 }

@@ -139,7 +139,7 @@ class AiConsentTest {
             val titles = terms.facts.map { it.first }
             for (part in listOf("달라지는 점", "보내는 것", "보내지 않는 것", "받는 곳", "때와 방법", "목적", "보관 기간", "동의하지 않아도", "요금", "AI가 답을 만들어요"))
                 assertTrue(part, titles.any { part in it })
-            for (part in listOf(company, "미국", contact, kept, "비서 동의 거두기", "여러 번", "틀릴 수 있어요", "엄마 용돈", "병원처럼", "누르지 않아도")) assertTrue(part, part in terms.text)
+            for (part in listOf(company, "미국", contact, kept, "비서 동의 거두기", "여러 번", "틀릴 수 있어요", "엄마 용돈", "병원처럼", "묻지 않아도")) assertTrue(part, part in terms.text)
             assertFalse(terms.text.any { it in "→—" })
         }
     }
@@ -171,13 +171,14 @@ class AiConsentScreenTest {
 
     @Test fun afterConnectingTheTermsAreShownWithBothChoicesAtTheSameSize() {
         rule.enterKey(KEYS.getValue("haiku"), "Claude Haiku 5.5")
-        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        rule.await("내 돈을 챙기는 비서를 켤까요?")
         val terms = ConsentTerms("Anthropic")
         // 저장하는 글은 화면에 보인 글과 같다.
         for ((title, text) in terms.facts) {
             rule.onNodeWithText(title, substring = true).assertExists()
             rule.onNodeWithText(text, substring = true).assertExists()
         }
+        for (extra in terms.extras) for (part in listOf(extra.title, extra.gain, extra.sends, extra.caution)) rule.onNode(hasText(part) and isToggleable()).assertExists()
         rule.onNodeWithText(terms.opening).assertExists()
         switch(SHOPS).assertIsOff()
         switch(DAILY).assertIsOff()
@@ -191,7 +192,7 @@ class AiConsentScreenTest {
         assertFalse(File(app.noBackupFilesDir, "ai-consent.v1").exists())
         // 뒤로 가도 동의한 것이 아니다.
         rule.tap("비서 켜기")
-        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        rule.await("내 돈을 챙기는 비서를 켤까요?")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.await("Claude Haiku 5.5 연결됨")
         assertNull(app.secretary)
@@ -199,7 +200,7 @@ class AiConsentScreenTest {
 
     @Test fun theConnectedScreenSaysWhatTheSecretarySendsAndNarrowsAtOnceButAsksBeforeWidening() {
         rule.enterKey(KEYS.getValue("haiku"), "Claude Haiku 5.5")
-        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        rule.await("내 돈을 챙기는 비서를 켤까요?")
         agree("동의하고 비서 켜기")
         rule.await("비서가 켜져 있어요")
         assertNotNull(app.secretary)
@@ -249,7 +250,7 @@ class AiConsentScreenTest {
     /** 보관하지 않은 키는 잊어도 동의는 남는다. 같은 회사의 키를 넣으면 바로 비서가 켜지므로 그렇게 말하고, 키가 없어도 거둘 수 있다. */
     @Test fun aConsentWaitingForTheKeyIsToldAndCanBeWithdrawnWithoutTheKey() {
         rule.enterKey(KEYS.getValue("haiku"), "Claude Haiku 5.5")
-        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        rule.await("내 돈을 챙기는 비서를 켤까요?")
         agree("동의하고 비서 켜기")
         rule.runOnUiThread { connection.expire() }
         rule.await("Anthropic API 키를 넣어 주세요")

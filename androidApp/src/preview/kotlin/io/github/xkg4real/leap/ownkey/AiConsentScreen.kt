@@ -31,9 +31,9 @@ internal fun AiConsentScreen(
 internal fun SecretaryPanel(connection: OwnKeyConnection, model: VendorModel, busy: Boolean, run: (suspend () -> String?) -> Unit) = Panel(bottom = 8) {
     val given = connection.agreed
     if (given == null) {
-        Section("기록을 보고 답하는 비서")
+        Section("내 돈을 챙기는 비서")
         Gap(8)
-        Hint("지금은 꺼져 있어요. 켜면 내 기록을 찾아보고 계산해서 답하고, 기록 정리도 도와요. 무엇을 보내는지 먼저 보여 드려요.")
+        Hint("지금은 꺼져 있어요. 켜면 묻는 말에 계산해서 답하고, 계획을 세우고, 기록 정리와 구독 해지를 도와요. 무엇을 보내는지 먼저 보여 드려요.")
         Gap(12)
         Secondary("비서 켜기", enabled = !busy) { connection.asking = AiConsent(model.company) }
         Gap(12)
@@ -49,7 +49,7 @@ internal fun SecretaryPanel(connection: OwnKeyConnection, model: VendorModel, bu
         if (it != given.careful) change(given.copy(careful = it))
     }
     Gap(8)
-    ConsentSwitches(given, "하루 한 번, 앱을 처음 열 때 기록을 보내고 요금이 나가요.", busy, ask = { connection.asking = it }, change = ::change)
+    ConsentSwitches(remember(model) { ConsentTerms(model.company) }, given, busy, ask = { connection.asking = it }, change = ::change)
     TextAction("동의한 내용 보기", flush = true) { if (!busy) connection.asking = given }
     Withdraw(connection, busy, run)
 }

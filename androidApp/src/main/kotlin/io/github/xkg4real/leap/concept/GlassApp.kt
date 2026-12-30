@@ -93,7 +93,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
     DATA("데이터 관리"), BACKUP("백업 만들기"), RESTORE("백업에서 되살리기"),
     CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"), LICENSES("오픈소스 라이선스"), SENT(SENT_TITLE),
-    EXPENSE("정기지출"), PASTE("결제 문구 붙여 넣기"), HELP("사용법"), LAB("수집 시험"), AI_CONNECT("실제 AI 연결"), SECRETARY("비서"), AI_EXAM("시험 문제로 채점하기"), ACTIVITY("알림"), SUB("구독 상세");
+    EXPENSE("정기지출"), PASTE("결제 문구 붙여 넣기"), HELP("사용법"), LAB("수집 시험"), AI_CONNECT("실제 AI 연결"), SECRETARY("비서"), ACTIVITY("알림"), SUB("구독 상세");
 
     val isTab get() = icon.isNotEmpty()
     /** 한 번에 하나씩 묻는 화면. 적던 것이 남아 있고, 화면 읽기는 질문부터 읽는다. */
@@ -255,12 +255,6 @@ internal class Concept(
         nav.restart()
         if (scenario == Scenario.BANK) nav.select(Page.BANK)
         if (scenario == Scenario.DETECTION) nav.push(Page.INSIGHTS, "", null)
-    }
-    /** 저장한 기록 대신 예시 내역을 펼치고 대화를 새로 연다. */
-    fun askExample() {
-        vm.reset(Scenario.DETECTION)
-        nav.restart()
-        nav.select(Page.ASSISTANT)
     }
     fun resumeLive() { nav.restart(); vm.load() }
     /** 내 기록으로 대화를 연다. 예시를 둘러보던 중이면 예시를 닫는다. */
@@ -663,7 +657,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
     val touch = (if (!active) passing else if (route.page.asks) Modifier else Modifier.semantics { paneTitle = route.title })
         .onFocusChanged { writing = it.hasFocus }
     val grouped = route.page.tab != null || route.page in setOf(
-        Page.PERKS, Page.AI_CONNECT, Page.SECRETARY, Page.AI_EXAM, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
+        Page.PERKS, Page.AI_CONNECT, Page.SECRETARY, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
         Page.CANCEL_CONSENT, Page.BROWSER_CONSENT, Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN, Page.PASTE, Page.HELP,
     )
     // 한 번에 하나씩 묻는 화면은 바탕이 달라도 글의 왼쪽 끝이 같다.
@@ -785,11 +779,8 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
                     Page.FORM -> FormScreen(c)
                     Page.REVIEW -> ReviewScreen(c)
                     // 입력란의 키가 화면 상태에 섞여 저장되지 않게 한다.
-                    Page.AI_CONNECT, Page.AI_EXAM -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
-                        (LocalContext.current.applicationContext as? OwnKeyAi)?.let { ai ->
-                            if (route.page == Page.AI_EXAM) ai.ExamScreen()
-                            else ai.ConnectScreen(KeyLinks(c::askLive, c::askExample, { c.open(Page.SENT) }, { c.open(Page.AI_EXAM) }) { c.showing })
-                        }
+                    Page.AI_CONNECT -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                        (LocalContext.current.applicationContext as? OwnKeyAi)?.ConnectScreen(KeyLinks(c::askLive, { c.open(Page.SENT) }) { c.showing })
                     }
                     Page.SECRETARY -> outsideAi?.setup?.Screen(SetupLinks(c::askLive, { c.open(Page.SENT) }, { c.open(Page.POLICY) }, c::back) { c.showing })
                     else -> SecondaryScreen(c)

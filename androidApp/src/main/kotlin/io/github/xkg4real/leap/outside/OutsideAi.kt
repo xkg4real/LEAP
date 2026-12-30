@@ -38,7 +38,7 @@ internal class SetupLinks(
 
 /** 연결 화면에서 갈 수 있는 곳. 저장한 기록이나 대화를 넘길 자리는 두지 않는다. */
 internal class KeyLinks(
-    val ask: () -> Unit, val example: () -> Unit, val sent: () -> Unit, val exam: () -> Unit,
+    val ask: () -> Unit, val sent: () -> Unit,
     /** 연결 화면이 맨 위에 있다. 떠나는 동안에는 뒤로 가기를 가로채지 않는다. */
     val showing: () -> Boolean,
 )
@@ -64,8 +64,6 @@ internal interface DailyReview {
 /** 사용자의 API 키로 AI 회사에 바로 보내는 앱의 Application만 구현한다. 지금은 체험판뿐이다. */
 internal interface OwnKeyAi : OutsideAi {
     @Composable fun ConnectScreen(links: KeyLinks)
-    /** 앱에 든 시험 문제로 채점하는 화면. */
-    @Composable fun ExamScreen()
     /** 보관한 키까지 지운다. 모든 기록을 지울 때 부른다. */
     fun eraseKey()
     override fun erase() = eraseKey()

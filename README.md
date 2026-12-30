@@ -329,6 +329,7 @@ JDK 17 이상과 Android SDK 37이 필요합니다. 윈도우에서는 `./gradle
 ./gradlew :androidApp:testOnlineUnitTest --tests 'io.github.xkg4real.leap.online.*'
 python3 -m unittest discover -s ml -v
 python3 -m unittest discover -s web -v
+python3 -m unittest discover -s iosApp -v
 python3 ml/generate.py
 python3 ml/generate.py --check
 ```

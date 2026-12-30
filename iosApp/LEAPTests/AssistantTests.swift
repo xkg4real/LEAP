@@ -24,7 +24,7 @@ struct AssistantTests {
         return conversation
     }
 
-    @Test(arguments: ["국민은행 110-234-567890 얼마 있어?", "name@example.com 구독 찾아줘", "비밀번호 알려줘"])
+    @Test(arguments: ["국민은행 110-234-567890 얼마 있어?", "name@example.com 구독 찾아줘", "비밀번호 알려줘", "비번은 1234야"])
     func neverKeepsASecret(_ secret: String) async {
         let model = await open()
         let conversation = start(model)

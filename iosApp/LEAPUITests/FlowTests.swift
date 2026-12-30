@@ -617,6 +617,21 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(element("이번 달 정기지출").exists)
     }
 
+    /// 예시에서 켠 아침 살펴보기는 내 정보의 줄에 보이고, 휴대폰의 알림 권한을 묻지 않는다.
+    func testTurningOnTheMorningLookInAnExample() {
+        launch("-empty", "-example", "TRIP", "-screen", "reminders")
+        expect("언제 알려드릴까요?")
+        let toggle = app.switches.matching(NSPredicate(format: "label BEGINSWITH '아침 살펴보기'")).firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 8))
+        XCTAssertEqual(toggle.value as? String, "0")
+        // 줄의 가운데는 글이라 눌러도 바뀌지 않는다. 오른쪽 끝의 스위치를 누른다.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -30, dy: 0)).tap()
+        shot("flow-morning")
+        XCTAssertEqual(toggle.value as? String, "1")
+        goBack()
+        expect("아침 살펴보기를 켰어요")
+    }
+
     func testBackingUpAndErasing() {
         launch("-sample", "-screen", "data")
         tap(row: "백업 파일 만들기")

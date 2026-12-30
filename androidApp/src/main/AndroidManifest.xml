@@ -47,10 +47,12 @@
             </intent-filter>
         </service>
 
-        <!-- 알림으로 연 뒤 앱 아이콘을 누르거나 해지 도우미가 돌아올 때, 화면이 하나 더 겹쳐 대화가 사라지지 않게 합니다. -->
+        <!-- 알림으로 연 뒤 앱 아이콘을 누르거나 해지 도우미가 돌아올 때, 화면이 하나 더 겹쳐 대화가 사라지지 않게 합니다.
+             taskAffinity를 비우면 다른 앱이 LEAP의 이름을 적어 LEAP 아이콘을 눌렀을 때 자기 화면이 나오게 할 수 없습니다. -->
         <activity
             android:name=".MainActivity"
             android:launchMode="singleTop"
+            android:taskAffinity=""
             android:theme="@style/Theme.Leap"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">

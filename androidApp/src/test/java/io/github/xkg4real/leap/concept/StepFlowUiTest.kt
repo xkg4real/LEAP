@@ -70,10 +70,11 @@ class StepFlowUiTest {
     /** 파일에 적은 기록을 앱이 다 읽을 때까지 기다린다. 먼저 화면을 열면 아직 없는 기록이라 새로 적는 화면이 열린다. */
     private fun reload() {
         val vm = ViewModelProvider(rule.activity)[ConceptModel::class.java]
-        val wanted = ledger()
+        // 쉬게 해야 읽은 뒤의 일이 이어진다.
+        fun read() = rule.waitUntil(8_000) { rule.waitForIdle(); !vm.loading }
+        read() // 앱을 열며 읽는 중에는 다시 읽지 않는다.
         rule.runOnUiThread { vm.load() }
-        rule.waitUntil(8_000) { vm.state.goals == wanted.goals && vm.state.expenses == wanted.expenses }
-        rule.waitForIdle()
+        read()
     }
 
     private fun systemBack() {

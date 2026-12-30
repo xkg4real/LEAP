@@ -100,7 +100,9 @@ internal fun Modifier.glassSurface(shape: Shape, dock: Boolean = false): Modifie
         .background(frost)
         .border(if (dock) 1.5.dp else 1.dp, rim, shape)
 
-private val tint = Brush.verticalGradient(listOf(Color(0xF2F2F8FF), Color(0xF2DCEBFF)))
+/** 고른 탭과 작은 단추의 색. 아래로 갈수록 짙고, 가장 짙은 곳에서도 파란 글자가 읽혀야 한다. */
+internal val glassTint = listOf(Color(0xF2F2F8FF), Color(0xF2DCEBFF))
+private val tint = Brush.verticalGradient(glassTint)
 private val tintEdge = Brush.verticalGradient(listOf(Color.White, Color(0x5274AFF3)))
 
 internal fun Modifier.glassSelection(shape: Shape): Modifier =

@@ -4,6 +4,8 @@ import android.app.Application
 import android.util.AtomicFile
 import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.SemanticsActions
@@ -49,8 +51,6 @@ class LegibilityUiTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun everyChartColourStandsOutFromItsCard() {
-        // 화이트 글래스의 카드는 뒤가 비쳐서 가장 어두운 자리가 이 색이다. 화면을 그려 읽은 값이다.
-        val glassCard = Color(0xFFF7F9FC)
         val weak = mutableListOf<String>()
         rule.runOnUiThread {
             rule.activity.setContent {
@@ -65,6 +65,29 @@ class LegibilityUiTest {
         rule.waitForIdle()
         assertEquals(emptyList<String>(), weak.distinct())
     }
+
+    /** 글자는 놓이는 면마다 4.5:1을 지킨다. 유리 단추는 가장 짙은 아래쪽, 큰 단추는 가장 밝은 위쪽에서 잰다. */
+    @Test fun everyWordStandsOutFromWhatItLiesOn() {
+        val weak = mutableListOf<String>()
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                for (mode in DisplayMode.entries) ConceptTheme(mode) {
+                    val card = if (mode == DisplayMode.GLASS) glassCard else paper
+                    val soft = if (mode == DisplayMode.GLASS) glassTint.last().compositeOver(card) else sky
+                    val pairs = listOf(card, backdrop, wash).flatMap { listOf(ink to it, muted to it) } +
+                        listOf(blue, mint, amber, danger).flatMap { listOf(it to card, it to backdrop) } +
+                        listOf(blue to soft, danger to danger.copy(alpha = .07f).compositeOver(card),
+                            MaterialTheme.colorScheme.onPrimary to lerp(blue, Color.White, .06f))
+                    pairs.forEachIndexed { order, (word, under) -> contrast(word, under).let { if (it < 4.5f) weak += "$mode ${order}번째 %.2f".format(it) } }
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), weak.distinct())
+    }
+
+    /** 화이트 글래스의 카드는 뒤가 비쳐서 가장 어두운 자리가 이 색이다. 화면을 그려 읽은 값이다. */
+    private val glassCard = Color(0xFFF7F9FC)
 
     private fun contrast(colour: Color, card: Color): Float {
         val (dark, light) = listOf(colour.compositeOver(card).luminance(), card.luminance()).sorted()

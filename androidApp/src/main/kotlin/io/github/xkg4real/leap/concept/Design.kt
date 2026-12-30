@@ -88,14 +88,14 @@ private val glass = light.copy(
 private val gray = lightColorScheme(
     primary = Color(0xFF103A85), onPrimary = Color(0xFFF2F6FF),
     primaryContainer = Color(0xFFCEDFF8), onPrimaryContainer = Color(0xFF103A85),
-    secondary = Color(0xFF004D41), secondaryContainer = Color(0xFFB0D7CD),
+    secondary = Color(0xFF00463B), secondaryContainer = Color(0xFFB0D7CD),
     surface = Color(0xFFC3CAD3), onSurface = Color(0xFF151E2A),
     onSurfaceVariant = Color(0xFF323E4D), surfaceVariant = Color(0xFFB0BAC7),
     outline = Color(0xFF536173), outlineVariant = Color(0xFFA0ABBA),
     surfaceContainerLow = Color(0xFFA1ABB7), surfaceContainerHigh = Color(0xFFCFD6DF),
     surfaceContainerHighest = Color(0xFFB0BAC7),
     background = Color(0xFFA1ABB7), onBackground = Color(0xFF151E2A),
-    error = Color(0xFF75162A), tertiary = Color(0xFF6A3800),
+    error = Color(0xFF75162A), tertiary = Color(0xFF5F3200),
 )
 private val dark = darkColorScheme(
     primary = Color(0xFF75AEFF), onPrimary = Color(0xFF071933),
@@ -489,7 +489,8 @@ internal fun TextAction(
 internal fun SoftAction(
     onClick: () -> Unit, modifier: Modifier, tile: Modifier, source: MutableInteractionSource = remember { MutableInteractionSource() }, content: @Composable RowScope.() -> Unit,
 ) = Box(modifier.heightIn(min = 48.dp).clickable(source, null, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-    Row(Modifier.pressScale(source, Pressed.TEXT).then(tile).clip(CircleShape).indication(source, ripple()).padding(horizontal = 14.dp, vertical = 8.dp),
+    // 글자를 키워 알약이 48dp보다 커져도 위아래 글과 붙지 않는다.
+    Row(Modifier.padding(vertical = 5.dp).pressScale(source, Pressed.TEXT).then(tile).clip(CircleShape).indication(source, ripple()).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, content = content)
 }
 

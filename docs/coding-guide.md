@@ -183,6 +183,7 @@ LEAP/
 | `collect/SenderMatch.kt` | 알림 제목과 지정한 보낸 곳이 같은지 비교, 목록 나누기 | "포함"이 아니라 "같음"으로 비교합니다. 전화번호 꼴이면 숫자만, `+82`는 `0`으로 바꿔 비교합니다 |
 | `collect/CollectRecord.kt` | 기록 파일의 한 줄 (JSON Lines)을 만듦. 형식 2 | 형식을 바꾸면 `SCHEMA`를 올립니다. 줄바꿈으로 읽힐 수 있는 글자를 모두 이스케이프합니다 |
 | `followup/Ledger.kt`, `LedgerFormat.kt`, `LedgerEdits.kt` | 직접 적은 기록 전체, 저장 형식, 고치는 규칙. 안드로이드와 아이폰이 같이 씀 | 저장한 파일을 계속 읽을 수 있어야 합니다. 필드를 더하면 형식 번호를 올리고 `LedgerFormatTest`에 이전 형식의 예시를 남깁니다 |
+| `followup/Mornings.kt` | 아침 살펴보기가 셀 할 일과 알림의 글. 아이폰이 앞날을 미리 세는 `mornings`도 있음 | 안드로이드는 9시에 세고 아이폰은 미리 세지만 결과가 같아야 합니다. 규칙을 바꾸면 `Reminders.look`도 함께 고치고 `MorningTest`로 견줍니다 |
 | `entry/` | 입력 화면의 검사와 문구 | 적은 글자는 고치지 않고 문제만 알려 줍니다. 화면마다 따로 검사하지 않습니다 |
 | `entry/FormQuestion.kt`, `entry/*Inputs.kt` | 하나씩 묻는 입력의 질문과 차례, 확인 화면의 줄. 안드로이드와 아이폰이 같이 씀 | 질문을 더하거나 빼면 두 앱의 답하는 칸도 함께 고칩니다. 말만 바꾸면 화면은 고칠 것이 없습니다 |
 | `concept/SavedCards.kt`, `assistant/ChatText.kt` | 대화 카드에 남기는 저장한 값과 대화 화면의 문구 | 화면에 같은 글을 다시 적지 않습니다 |

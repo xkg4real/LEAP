@@ -228,7 +228,7 @@ object Reminders {
     @SuppressLint("MissingPermission") // look에서 morningAllowed가 참일 때만 호출한다.
     private fun postMorning(context: Context, manager: NotificationManager, count: Int, timeout: Long) {
         manager.createNotificationChannel(NotificationChannel(MORNING_CHANNEL, "아침 살펴보기", NotificationManager.IMPORTANCE_DEFAULT))
-        manager.notify(MORNING_ID, notice(context, MORNING_CHANNEL, "LEAP이 살펴본 할 일이 ${count}가지 있어요", "오늘 화면에서 확인해 주세요.",
+        manager.notify(MORNING_ID, notice(context, MORNING_CHANNEL, morningTitle(count), MORNING_TEXT,
             openIntent(context, SHOW_TODAY), timeout).build())
     }
 

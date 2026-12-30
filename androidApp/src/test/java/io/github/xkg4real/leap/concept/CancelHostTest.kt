@@ -55,7 +55,6 @@ internal class CancelApp : Application(), OwnKeyAi, CancelBrowser, CancelPilotHo
     /** 열려 있는 브라우저를 끝낸다. */
     var finish: ((BrowseEnd) -> Unit)? = null
     @Composable override fun ConnectScreen(links: KeyLinks) = Unit
-    @Composable override fun ExamScreen() = Unit
     override fun eraseKey() = Unit
     override fun site(offer: CancelOffer) = CancelSite("moon.example", "https://moon.example/").takeIf { apart && offer.channel == BillingChannel.WEB }
     override fun rule(host: String) = SiteRule.ALLOWED

@@ -57,6 +57,7 @@ internal open class OnlineApplication : Application(), OutsideAi {
     }
     private val review by lazy { EarlyReview(kept, main, GONE, spent = { quota.looked || quota.month }) { secretary } }
     override val secretary get() = desk?.secretary
+    override val lapsed get() = desk?.lapsed == true
     override val daily: DailyReview? get() = if (desk?.agreed?.daily == true) review else null
     override val setup by lazy {
         desk?.let { desk ->

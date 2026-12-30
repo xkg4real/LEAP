@@ -96,6 +96,8 @@ fun AssistantScreen(
     bankPlans: List<BankPlan> = emptyList(),
     /** 비서를 켜는 화면을 연다. 켤 수 없는 앱이거나 비서가 이미 켜져 있으면 null이다. */
     onConnect: (() -> Unit)? = null,
+    /** 전에 켰던 비서가 안내하는 글이 바뀌어 꺼져 있다. */
+    lapsed: Boolean = false,
     /** 안내 창에서 그 화면을 여는 단추의 이름. 없으면 본인 키를 연결하는 앱이고, 연결하기 전에만 단추를 둔다. */
     connectLabel: String? = null,
     goals: List<GoalView> = emptyList(),
@@ -472,7 +474,7 @@ fun AssistantScreen(
         /** 추천 질문 위의 한 줄. 낮은 화면에서는 인사에, 처음 안내를 보는 동안에는 안내 카드에 자리를 준다. */
         val line: Pair<String, () -> Unit>? = when {
             lowWindow || guided != null -> null
-            secretary == null -> onConnect?.let { "기록을 보고 답하는 비서 켜기" to it }
+            secretary == null -> onConnect?.let { (if (lapsed) "안내가 바뀌었어요. 비서 다시 켜기" else "내 비서 켜기") to it }
             else -> daily?.takeIf { it.items.isNotEmpty() || it.cards.isNotEmpty() }?.let { found -> found.headline to { show(found) } }
         }
         var guiding by remember { mutableStateOf<Guided?>(null) }
@@ -655,7 +657,7 @@ fun AssistantScreen(
                     // 인사는 첫 말이 떠날 때 함께 사라진다.
                     androidx.compose.animation.AnimatedVisibility(blank, Modifier.fillMaxSize(), EnterTransition.None,
                         if (still) ExitTransition.None else fadeOut(tween(110))) {
-                        Front(currentGreeting(today, hour).let { if (secretary == null || spent != null) it else Greeting(it.hello, "기록을 찾아보고 답해 드릴게요") }, host, note,
+                        Front(currentGreeting(today, hour).let { if (secretary == null || spent != null) it else it.served }, host, note,
                             "앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요.".takeIf { localCheck == false })
                     }
                 }
@@ -701,7 +703,7 @@ fun AssistantScreen(
                             blocked = false
                             if (it.isEmpty()) editing = null
                             input = it
-                        }, !busy && !settled && !tooLong, inputFocus, guided != null, { writing = it },
+                        }, !busy && !settled && !tooLong, inputFocus, guided != null, secretary != null && spent == null, { writing = it },
                             stop = conversation::stop.takeIf { stoppable && settled }) { send(input, typed = true) }
                     }
                 }

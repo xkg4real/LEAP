@@ -67,6 +67,16 @@ class StepFlowUiTest {
         rule.waitForIdle()
     }
 
+    /** 파일에 적은 기록을 앱이 다 읽을 때까지 기다린다. 먼저 화면을 열면 아직 없는 기록이라 새로 적는 화면이 열린다. */
+    private fun reload() {
+        val vm = ViewModelProvider(rule.activity)[ConceptModel::class.java]
+        // 쉬게 해야 읽은 뒤의 일이 이어진다.
+        fun read() = rule.waitUntil(8_000) { rule.waitForIdle(); !vm.loading }
+        read() // 앱을 열며 읽는 중에는 다시 읽지 않는다.
+        rule.runOnUiThread { vm.load() }
+        read()
+    }
+
     private fun systemBack() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
@@ -503,7 +513,7 @@ class StepFlowUiTest {
     @Test fun aGoalPastItsDeadlineOpensTheSummaryAndCanBeDeleted() {
         FollowUpStore.write(context, ledger().copy(goals =
             listOf(Goal("past", "지난 여행", GoalKind.COMBINED, 1_000_000, month.minusMonths(5), month.minusMonths(1), setOf("saving")))))
-        rule.runOnUiThread { ViewModelProvider(rule.activity)[ConceptModel::class.java].load() }
+        reload()
         open(Page.GOAL_FORM, "past")
         asks("무엇을 고칠까요?")
         rule.assertRow("기간", "적어 주세요")
@@ -515,7 +525,7 @@ class StepFlowUiTest {
 
     @Test fun anExcludedExpenseSaysFirstWhyItCannotBeSaved() {
         FollowUpStore.write(context, ledger().run { copy(expenses = expenses.map { it.copy(excludedFrom = month) } + Expense("tving", "티빙", 9_900, 5)) })
-        rule.runOnUiThread { ViewModelProvider(rule.activity)[ConceptModel::class.java].load() }
+        reload()
         open(Page.EXPENSE, "netflix")
         rule.onNode(hasText("수정 저장") and hasClickAction()).assertIsNotEnabled()
         val resume = rule.onNode(hasText("일정 다시 포함") and hasClickAction()).assertIsDisplayed()

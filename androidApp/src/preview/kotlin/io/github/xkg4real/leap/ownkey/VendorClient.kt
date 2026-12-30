@@ -2,7 +2,6 @@ package io.github.xkg4real.leap.ownkey
 
 import android.util.JsonReader
 import android.util.JsonToken
-import io.github.xkg4real.leap.assistant.ExamSentence
 import io.github.xkg4real.leap.assistant.RecordCode
 import io.github.xkg4real.leap.assistant.RouteResult
 import kotlinx.coroutines.Dispatchers
@@ -49,28 +48,13 @@ internal fun JSONObject.filled(blanks: Map<String, Any>): ByteArray {
     return fill(this).toString().encodeToByteArray()
 }
 
-internal class ExamQuestion(val text: String, val expected: RouteResult.Found)
-
-/** Everything the app can send: two models with their request formats, and synthetic questions and records with their answers. */
+/** Everything the app can send: two models with their request formats. */
 internal class RequestSpec(json: String) {
     private val root = JSONObject(json)
     private val codes = root.getJSONObject("codes").let { all ->
         all.keys().asSequence().associateWith { name -> all.getJSONArray(name).strings().toSet() }
     }
     val models = root.getJSONArray("models").let { list -> List(list.length()) { VendorModel(list.getJSONObject(it)) } }
-    val questions = root.getJSONArray("questions").let { list ->
-        List(list.length()) {
-            val (intent, service, period, text) = list.getJSONArray(it).strings()
-            ExamQuestion(text, RouteResult.Found(intent, service, period))
-        }
-    }
-
-    val sentences = root.getJSONArray("sentences").let { list ->
-        List(list.length()) {
-            val (user, text, want, unsaid) = list.getJSONArray(it).strings()
-            ExamSentence(user, text, want, unsaid)
-        }
-    }
 
     /** Only three codes from the closed lists. Anything else is not an answer. */
     fun parse(text: String): RouteResult.Found? = read(text) {

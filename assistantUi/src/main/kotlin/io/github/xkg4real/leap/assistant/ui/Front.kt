@@ -314,7 +314,7 @@ internal fun GuideSheet(from: Guided, hold: String?, welcome: Welcome, recent: S
                 Heading("비서에게 맡기기")
                 Chips { helps.forEach { help -> Pill(help, plain = true, label = "$help 입력란에 넣기", enabled = hold == null) { leave { fill(help) } } } }
                 Spacer(Modifier.height(8.dp))
-                Words("기록을 찾아보고 계산해서 답해요. 바꿀 것이 있으면 카드로 먼저 보여 드려요.")
+                Words("계산해서 답하고 계획도 세워요. 바꿀 것이 있으면 카드로 먼저 보여 드려요.")
             }
             if (welcome.examples.isNotEmpty()) {
                 Heading("말로 기록하기")

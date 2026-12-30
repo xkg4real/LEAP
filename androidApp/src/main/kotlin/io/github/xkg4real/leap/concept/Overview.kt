@@ -44,7 +44,7 @@ private fun AddExpense(c: Concept) {
 
 @Composable
 private fun QuickServices(c: Concept) {
-    subscriptionServices.filter { service -> service.routes.any { it.channel == BillingChannel.WEB && it.url != null } }.forEach { item ->
+    quickServices.forEach { item ->
         LineItem(item.name, icon = item.mark) { c.open(Page.SERVICES, item.id) }
     }
 }
@@ -93,6 +93,7 @@ internal fun Home(c: Concept) {
         Panel { Guide(c, board) }
         Gap(12)
     }
+    DailyPanel(c)
     IdeaPanel(c)
     TaskPreview(c)
     GoalsPreview(c)

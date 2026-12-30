@@ -2,6 +2,8 @@ package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.cancel.CancelOffer
+import io.github.xkg4real.leap.cancel.cancelChoice
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
@@ -123,6 +125,8 @@ data class Reply(
     val choices: List<String> = emptyList(),
     /** 확인을 기다리는 기록. 비어 있지 않아도 사용자가 누르거나 "응"이라고 답하기 전에는 저장하지 않는다. */
     val cards: List<Card> = emptyList(),
+    /** 구독을 해지할지 묻는 카드. 단추로만 고르고 "응"이라는 말은 받지 않는다. */
+    val cancel: CancelOffer? = null,
 ) {
     val draft: String? get() = inquiry?.original
 }
@@ -187,6 +191,10 @@ class Assistant(
     otherNames: List<String> = emptyList(),
     /** 보내기를 누른 문장을 받는 바깥 회사나 모델의 이름. 연결하지 않았으면 비워 둔다. */
     internal val outside: String? = null,
+    /** 기록을 보고 답하는 비서의 회사. 비서를 켜 둔 동안에만 있다. 그동안에는 기록이 휴대폰에만 있다고 말하지 않는다. */
+    internal val secretary: String? = null,
+    /** 비서에게 물은 말이 LEAP 서버를 거친다. */
+    internal val relayed: Boolean = false,
 ) {
     internal val goals = goals.filterNot { PrivateInput.mayContainSecret(it.title) }
     internal val names = OwnNames(samples.orEmpty())
@@ -301,7 +309,8 @@ class Assistant(
             if (!IntentModel.supportsScope(question, names.spoken)) return Reply("조회할 대상을 확인하지 못했어요",
                 "지원하는 서비스 이름이나 고정비 항목을 확인해 주세요. 전체 금액은 ‘이번 달 정기지출 합계’로 물어보세요.", understood = false)
             if (own.names.isNotEmpty() && intent == QuestionIntent.CANCEL) return Reply("결제처에서 해지 방법을 확인해 주세요",
-                "직접 추가한 항목은 따로 안내가 없어요. 가입한 곳의 고객센터나 매장, 앱에서 신청해 주세요. 남은 기간과 위약금도 함께 물어보세요.", AssistantLink.Subscriptions)
+                "직접 추가한 항목은 따로 안내가 없어요. 가입한 곳의 고객센터나 매장, 앱에서 신청해 주세요. 남은 기간과 위약금도 함께 물어보세요.", AssistantLink.Subscriptions,
+                choices = own.names.singleOrNull()?.let { cancelChoice(it) }.orEmpty())
             if (own.names.isNotEmpty() && !detection && intent in listOf(QuestionIntent.INQUIRY, QuestionIntent.REVIEW)) {
                 return Reply("직접 추가한 항목은 해지 기록이 없어요",
                     (if (access == DetectionAccess.NONE) "등록한 금액과 날짜만 알려드려요." else "등록한 금액과 날짜, 저장한 결제 알림만 알려드려요.") +

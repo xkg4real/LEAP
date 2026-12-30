@@ -547,7 +547,7 @@ private class Scene(private val me: Assistant, private val said: String, private
     }
 }
 
-internal val cannotDo = Reply("그건 제가 대신 해 드릴 수 없어요", "보내기, 결제, 해지는 은행이나 결제처에서 직접 해 주세요. 저는 적어 둔 기록을 보여 드리고, 말한 내용을 확인받아 적기만 해요.", choices = listOf(TOTAL_ASK, FIRST_QUESTION), understood = false)
+internal val cannotDo = Reply("그건 제가 대신 해 드릴 수 없어요", "보내기와 결제는 은행이나 결제처에서 직접 해 주세요. 저는 적어 둔 기록을 보여 드리고, 말한 내용을 확인받아 적기만 해요.", choices = listOf(TOTAL_ASK, FIRST_QUESTION), understood = false)
 internal val notMine = Reply("그건 제가 답할 수 있는 게 아니에요", "저는 적어 둔 구독, 고정비, 월급, 저축, 목표만 알고 있어요.", choices = listOf(TOTAL_ASK, FIRST_QUESTION), understood = false)
 private val howToRecord = Reply("이름과 금액을 함께 말해 주세요", "‘넷플릭스 17,000원 매달 5일’처럼 말하면 보여 드리고, 확인을 받은 뒤 적어요. 지울 때는 ‘넷플릭스 지워줘’처럼 말하면 돼요.")
 

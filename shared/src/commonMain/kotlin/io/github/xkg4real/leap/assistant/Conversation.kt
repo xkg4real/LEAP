@@ -2,6 +2,11 @@ package io.github.xkg4real.leap.assistant
 
 import io.github.xkg4real.leap.automation.PayeeCategory
 import io.github.xkg4real.leap.automation.payeeCategory
+import io.github.xkg4real.leap.cancel.CancelOffer
+import io.github.xkg4real.leap.cancel.cancelAnswer
+import io.github.xkg4real.leap.cancel.cancelPicked
+import io.github.xkg4real.leap.cancel.knownBiller
+import io.github.xkg4real.leap.cancel.subject
 import io.github.xkg4real.leap.followup.subscriptionServices
 
 sealed class Topic(val label: String, vararg val suggestions: String) {
@@ -10,10 +15,14 @@ sealed class Topic(val label: String, vararg val suggestions: String) {
     data class Goal(val id: String) : Topic("목표", "다음 점검 예약해 줘", "어떻게 계산했어?", "얼마 남았어?")
     /** 해지하려는데 결제처를 아직 모른다. */
     data class Stopping(val id: String) : Topic(subscriptionServices.first { it.id == id }.name)
+    /** 해지할지 묻는 카드가 단추를 기다린다. 비서의 답에 이 카드가 붙었을 때도 화면이 이 주제를 남긴다. */
+    data class Ending(val offer: CancelOffer) : Topic(offer.name, *(if (offer.serviceId == null) emptyArray() else arrayOf("해지 방법은?")))
     /** 확인을 기다리거나 빠진 값을 되묻는 기록. */
     @ConsistentCopyVisibility
     data class Talk internal constructor(internal val drafts: List<Draft>, internal val slot: Slot?) : Topic("기록")
     data object Recorded : Topic("기록", "되돌려줘", FIRST_QUESTION)
+    /** 비서가 만든 제안이 확인을 기다린다. */
+    data object Proposed : Topic("제안")
     /** 알아듣지 못해 되물었다. [times]번째라 같은 말로 다시 묻지 않는다. */
     @ConsistentCopyVisibility
     data class Lost internal constructor(internal val times: Int) : Topic("질문")
@@ -102,7 +111,7 @@ private fun resolve(text: String, previous: Topic?): String? {
             amount.matches(rest) || rest in setOf("전부얼마야", "다합치면", "다합치면얼마야", "대출빼면") -> ASSET_QUESTION
             else -> null
         }
-        is Topic.Stopping, is Topic.Talk, is Topic.Looked, is Topic.Lost, is Topic.Kept, Topic.Recorded -> null
+        is Topic.Stopping, is Topic.Ending, is Topic.Talk, is Topic.Looked, is Topic.Lost, is Topic.Kept, Topic.Recorded, Topic.Proposed -> null
         is Topic.Bank -> when {
             amount.matches(rest) || whenDue.matches(rest) || rest in setOf("납입일은", "일정은", "금액은") -> previous.kind.prompt
             else -> null
@@ -204,6 +213,9 @@ private fun Assistant.replied(typed: String, previous: Topic?, kept: Topic.Kept?
     if (asked.length > IntentModel.MAX_LENGTH || holdsSecret(asked, previous)) {
         return ConversationReply(answer(asked), null)
     }
+    // 제안에 한 "응"과 "아니"는 기기가 처리한다. 그 밖의 말은 앞에 아무 말도 없었을 때처럼 읽는다.
+    if (previous == Topic.Proposed) return dictation.decide(asked) ?: replied(typed, null, null, reading)
+    if (previous is Topic.Ending) return cancelAnswer(asked, previous) ?: knownBiller(replied(typed, subject(previous), null, reading), previous.offer, asked)
     if (talk != null) dictation.resume(asked, talk)?.let { return it }
     val question = everyday(asked)
     val text = IntentModel.compactQuery(question)
@@ -277,10 +289,11 @@ internal fun Assistant.understand(asked: String, last: Topic?, reading: Boolean)
     val previous = before.takeUnless { upcoming.containsMatchIn(text) && (focus(it)?.about as? About.Charges)?.let { about -> charges(about.ids).map { item -> item.service to item.name }.distinct().size } != 1 }
     if (!reading) {
         greeted(text)?.let { return it.by(Step.GREET) }
-        precise(asked, if (previous == null) null else last)?.let { return it.by(Step.PRECISE) }
+        precise(asked, if (previous == null) null else last)?.let { return (cancelPicked(asked, it.topic) ?: it).by(Step.PRECISE) }
         counted(asked, previous)?.let { return it.by(if (countsDue(asked) || without.containsMatchIn(plainly(asked))) Step.PRECISE else if (!it.reply.understood) Step.UNCOUNTED else Step.COUNT) }
     }
-    cancelReply(asked, previous)?.let { return it.by(if (it.guessedStop) Step.UNGUIDED else Step.CANCEL) }
+    // 해지해 달라는 말은 규칙이 또렷하게 읽은 것만 카드가 되므로 모델이 다르게 읽어도 바꾸지 않는다.
+    cancelReply(asked, previous)?.let { return it.by(if (it.guessedStop) Step.UNGUIDED else if (it.reply.cancel != null) Step.PRECISE else Step.CANCEL) }
     val continued = previous?.let { resolve(text, it) }
     goalReply(continued?.takeIf { previous is Topic.Goal } ?: asked, previous)?.let { return it.by(if (continued != null) Step.FOLLOW else Step.GOAL) }
     adviceReply(asked)?.let { return it.by(Step.ADVICE) }

@@ -130,6 +130,25 @@ class AiGateTest {
             assertEquals(AiGate.Outcome.Codes("SUBSCRIPTIONS", "netflix", "last_month"), gate(port) { "local-trial" }.route(question))
             assertEquals(AiGate.Outcome.Unavailable, gate(port) { "forged" }.route(question))
             assertEquals(AiGate.Outcome.Unavailable, gate(port) { "local-trial" }.route("카드 1234 5678 확인"))
+
+            // 비서의 대화 하나. 이미 쓴 state는 서버가 받지 않는다.
+            val gate = gate(port) { "local-trial" }
+            fun step(request: StepRequest) = gate.step(request, 60_000, StepCall { true })
+            val edition = JSONObject(File("../ml/steps.json").readText()).getString("edition")
+            val today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).toString()
+            val open = StepRequest.Open(daily = false, edition, today, demo = false, shops = false,
+                listOf(StepRequest.Past(true, "넷플릭스 지워줘"), StepRequest.Past(false, "지울까요?", listOf(StepRequest.PastCard("넷플릭스 삭제", listOf("금액" to "17,000원"))), "저장 전")), question)
+            val asked = step(open) as StepReply.Calls
+            assertEquals("overview" to 19, asked.calls.single().name to asked.left)
+            assertTrue(asked.resets in 1..86_400)
+            val found = StepRequest.Results(asked.state, listOf(StepRequest.Found(asked.calls.single().id, "{}", failed = false)), null)
+            val said = step(found) as StepReply.Says
+            assertEquals("시험용 서버의 답이에요.", said.text)
+            // 고정된 답을 주는 서버라 말을 걸 때마다 도구부터 부른다.
+            assertTrue(step(StepRequest.Again(said.state!!, "다시 써 주세요")) is StepReply.Calls)
+            assertEquals(StepFailure.STATE, (step(found) as StepReply.Failed).why)
+            assertEquals(StepFailure.EDITION, (step(StepRequest.Open(false, "00000000", today, false, false, emptyList(), question)) as StepReply.Failed).why)
+            assertEquals(StepFailure.UNVERIFIED, (gate(port) { "forged" }.step(open, 60_000, StepCall { true }) as StepReply.Failed).why)
         } finally {
             process.destroy()
             process.waitFor(5, TimeUnit.SECONDS)
@@ -139,7 +158,7 @@ class AiGateTest {
     @Test fun thisModuleIsTheOnlyWayOutAndKnowsNothingAboutTheLedger() {
         assertFalse(File("build.gradle.kts").readText().contains("project("))
         val network = Regex("java\\.net\\.|javax\\.net|okhttp|io\\.ktor|android\\.net\\.http|android\\.webkit|java\\.nio\\.channels|DownloadManager")
-        val shipped = listOf("../androidApp/src/main", "../assistantUi/src/main", "../shared/src").map(::File)
+        val shipped = listOf("../androidApp/src/main", "../androidApp/src/online", "../androidApp/src/outside", "../assistantUi/src/main", "../shared/src").map(::File)
         shipped.forEach { assertTrue("$it", it.isDirectory) }
         val found = shipped.flatMap { root -> root.walk().filter { it.extension == "kt" && "Test" !in it.path }.toList() }
             .filter { file -> file.readLines().any { !it.trim().startsWith("//") && !it.trim().startsWith("*") && network.containsMatchIn(it) } }

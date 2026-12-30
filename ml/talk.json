@@ -1,0 +1,2317 @@
+{
+ "instructions": "지침이에요.\n- 원/달러는 \"그대로\" 적어.",
+ "tools": [
+  {
+   "name": "overview",
+   "description": "이번 달 요약",
+   "schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "spending",
+   "description": "결제 합계. 원/달러",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "month": {
+      "type": "string"
+     },
+     "place": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "가게 \"이름\""
+     }
+    },
+    "required": [
+     "month",
+     "place"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "changes",
+   "description": "한도를 넘겨 느슨하게 보낸다",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "f0": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f1": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f2": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f3": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f4": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f5": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f6": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f7": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f8": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f9": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f10": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f11": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f12": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f13": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f14": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "kind": {
+         "anyOf": [
+          {
+           "type": "string",
+           "enum": [
+            "a",
+            "b"
+           ]
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "f0",
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f5",
+        "f6",
+        "f7",
+        "f8",
+        "f9",
+        "f10",
+        "f11",
+        "f12",
+        "f13",
+        "f14"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "what_if",
+   "description": "남은 자리를 모두 쓴다",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "f0": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f1": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f2": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f3": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f4": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f5": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f6": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f7": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f8": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f9": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f10": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f11": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f12": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f13": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "f14": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "f0",
+     "f1",
+     "f2",
+     "f3",
+     "f4",
+     "f5",
+     "f6",
+     "f7",
+     "f8",
+     "f9",
+     "f10",
+     "f11",
+     "f12",
+     "f13",
+     "f14"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "late",
+   "description": "자리가 없다",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "f0": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "f0"
+    ],
+    "additionalProperties": false
+   }
+  }
+ ],
+ "before": [
+  {
+   "mine": false,
+   "text": "오늘은 월급날이에요",
+   "cards": [
+    {
+     "title": "월급 확인",
+     "rows": [
+      [
+       "금액",
+       "3,000,000원"
+      ]
+     ]
+    }
+   ],
+   "state": "저장 전"
+  },
+  {
+   "mine": true,
+   "text": "넷플릭스 지워줘"
+  },
+  {
+   "mine": false,
+   "text": "지울까요?",
+   "cards": [
+    {
+     "title": "넷플릭스 삭제",
+     "rows": [
+      [
+       "금액",
+       "13,500원"
+      ],
+      [
+       "결제일",
+       "매달 12일"
+      ]
+     ]
+    },
+    {
+     "title": "메모",
+     "rows": []
+    }
+   ],
+   "state": "그만둠"
+  },
+  {
+   "mine": true,
+   "text": "이번 달 얼마야?"
+  },
+  {
+   "mine": false,
+   "text": ""
+  }
+ ],
+ "turns": [
+  {
+   "say": "그럼 다음 달은?"
+  },
+  {
+   "results": [
+    {
+     "id": "a1",
+     "content": "{\"total\":\"17,000원\",\"note\":\"원\\/달러\"}",
+     "failed": false
+    }
+   ]
+  },
+  {
+   "results": [
+    {
+     "id": "b1",
+     "content": "달을 읽지 못했어요",
+     "failed": true
+    },
+    {
+     "id": "b2",
+     "content": "합계",
+     "failed": false
+    }
+   ],
+   "note": "이제 답해 주세요"
+  },
+  {
+   "say": "금액을 고쳐 주세요"
+  }
+ ],
+ "companies": {
+  "haiku": {
+   "replies": [
+    {
+     "id": "msg_1",
+     "type": "message",
+     "role": "assistant",
+     "content": [
+      {
+       "type": "thinking",
+       "thinking": "",
+       "signature": "c2ln/bmF0dXJl+Zg=="
+      },
+      {
+       "type": "text",
+       "text": "찾아볼게요"
+      },
+      {
+       "type": "tool_use",
+       "id": "a1",
+       "name": "overview",
+       "input": {}
+      }
+     ],
+     "stop_reason": "tool_use",
+     "usage": {
+      "input_tokens": 1000,
+      "cache_creation_input_tokens": 2000,
+      "cache_read_input_tokens": 4000,
+      "output_tokens": 300
+     }
+    },
+    {
+     "id": "msg_1",
+     "type": "message",
+     "role": "assistant",
+     "content": [
+      {
+       "type": "thinking",
+       "thinking": "",
+       "signature": "c2ln/bmF0dXJl+Zg=="
+      },
+      {
+       "type": "text",
+       "text": "찾아볼게요"
+      },
+      {
+       "type": "tool_use",
+       "id": "b1",
+       "name": "spending",
+       "input": {
+        "month": "2026-12",
+        "place": null
+       }
+      },
+      {
+       "type": "tool_use",
+       "id": "b2",
+       "name": "overview",
+       "input": {}
+      }
+     ],
+     "stop_reason": "tool_use",
+     "usage": {
+      "input_tokens": 1000,
+      "cache_creation_input_tokens": 2000,
+      "cache_read_input_tokens": 4000,
+      "output_tokens": 300
+     }
+    },
+    {
+     "id": "msg_2",
+     "type": "message",
+     "role": "assistant",
+     "content": [
+      {
+       "type": "thinking",
+       "thinking": "",
+       "signature": "c2ln/bmF0dXJl+Zg=="
+      },
+      {
+       "type": "text",
+       "text": "이번 달은 17,000원이에요.\n\"넷플릭스\"가 가장 커요 🙂"
+      }
+     ],
+     "stop_reason": "end_turn",
+     "usage": {
+      "input_tokens": 1000,
+      "cache_creation_input_tokens": 2000,
+      "cache_read_input_tokens": 4000,
+      "output_tokens": 300
+     }
+    },
+    {
+     "id": "msg_2",
+     "type": "message",
+     "role": "assistant",
+     "content": [
+      {
+       "type": "thinking",
+       "thinking": "",
+       "signature": "c2ln/bmF0dXJl+Zg=="
+      },
+      {
+       "type": "text",
+       "text": "고쳤어요"
+      }
+     ],
+     "stop_reason": "end_turn",
+     "usage": {
+      "input_tokens": 1000,
+      "cache_creation_input_tokens": 2000,
+      "cache_read_input_tokens": 4000,
+      "output_tokens": 300
+     }
+    }
+   ],
+   "steps": [
+    {
+     "calls": [
+      {
+       "id": "a1",
+       "name": "overview",
+       "arguments": "{}"
+      }
+     ]
+    },
+    {
+     "calls": [
+      {
+       "id": "b1",
+       "name": "spending",
+       "arguments": "{\"month\":\"2026-12\",\"place\":null}"
+      },
+      {
+       "id": "b2",
+       "name": "overview",
+       "arguments": "{}"
+      }
+     ]
+    },
+    {
+     "says": "이번 달은 17,000원이에요.\n\"넷플릭스\"가 가장 커요 🙂"
+    },
+    {
+     "says": "고쳤어요"
+    }
+   ],
+   "stops": [
+    [
+     {
+      "id": "msg_1",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "c2ln/bmF0dXJl+Zg=="
+       },
+       {
+        "type": "text",
+        "text": "찾아볼게요"
+       },
+       {
+        "type": "tool_use",
+        "id": "t",
+        "name": "overview",
+        "input": {}
+       }
+      ],
+      "stop_reason": "refusal",
+      "usage": {
+       "input_tokens": 1000,
+       "cache_creation_input_tokens": 2000,
+       "cache_read_input_tokens": 4000,
+       "output_tokens": 300
+      }
+     },
+     "refused"
+    ],
+    [
+     {
+      "id": "msg_1",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "c2ln/bmF0dXJl+Zg=="
+       },
+       {
+        "type": "text",
+        "text": "찾아볼게요"
+       },
+       {
+        "type": "tool_use",
+        "id": "t",
+        "name": "overview",
+        "input": {}
+       }
+      ],
+      "stop_reason": "max_tokens",
+      "usage": {
+       "input_tokens": 1000,
+       "cache_creation_input_tokens": 2000,
+       "cache_read_input_tokens": 4000,
+       "output_tokens": 300
+      }
+     },
+     "cut"
+    ],
+    [
+     {
+      "id": "msg_1",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "c2ln/bmF0dXJl+Zg=="
+       },
+       {
+        "type": "text",
+        "text": "찾아볼게요"
+       },
+       {
+        "type": "tool_use",
+        "id": "t",
+        "name": "overview",
+        "input": {}
+       }
+      ],
+      "stop_reason": "model_context_window_exceeded",
+      "usage": {
+       "input_tokens": 1000,
+       "cache_creation_input_tokens": 2000,
+       "cache_read_input_tokens": 4000,
+       "output_tokens": 300
+      }
+     },
+     "cut"
+    ],
+    [
+     {
+      "id": "msg_1",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "c2ln/bmF0dXJl+Zg=="
+       },
+       {
+        "type": "text",
+        "text": "찾아볼게요"
+       },
+       {
+        "type": "tool_use",
+        "id": "t",
+        "name": "overview",
+        "input": {}
+       }
+      ],
+      "stop_reason": "schema_enforcement_failed",
+      "usage": {
+       "input_tokens": 1000,
+       "cache_creation_input_tokens": 2000,
+       "cache_read_input_tokens": 4000,
+       "output_tokens": 300
+      }
+     },
+     "strange"
+    ],
+    [
+     {
+      "id": "msg_1",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "c2ln/bmF0dXJl+Zg=="
+       },
+       {
+        "type": "text",
+        "text": "찾아볼게요"
+       },
+       {
+        "type": "tool_use",
+        "id": "t",
+        "name": "overview",
+        "input": {}
+       }
+      ],
+      "stop_reason": "pause_turn",
+      "usage": {
+       "input_tokens": 1000,
+       "cache_creation_input_tokens": 2000,
+       "cache_read_input_tokens": 4000,
+       "output_tokens": 300
+      }
+     },
+     "strange"
+    ],
+    [
+     {
+      "id": "msg_2",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "c2ln/bmF0dXJl+Zg=="
+       },
+       {
+        "type": "text",
+        "text": " "
+       }
+      ],
+      "stop_reason": "end_turn",
+      "usage": {
+       "input_tokens": 1000,
+       "cache_creation_input_tokens": 2000,
+       "cache_read_input_tokens": 4000,
+       "output_tokens": 300
+      }
+     },
+     "strange"
+    ],
+    [
+     {
+      "id": "msg_1",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "c2ln/bmF0dXJl+Zg=="
+       },
+       {
+        "type": "text",
+        "text": "찾아볼게요"
+       }
+      ],
+      "stop_reason": "tool_use",
+      "usage": {
+       "input_tokens": 1000,
+       "cache_creation_input_tokens": 2000,
+       "cache_read_input_tokens": 4000,
+       "output_tokens": 300
+      }
+     },
+     "strange"
+    ],
+    [
+     {
+      "error": 1
+     },
+     "strange"
+    ]
+   ],
+   "costs": [
+    [
+     {
+      "input_tokens": 1000,
+      "cache_creation_input_tokens": 2000,
+      "cache_read_input_tokens": 4000,
+      "output_tokens": 300
+     },
+     0.00054
+    ],
+    [
+     {
+      "input_tokens": 100001,
+      "output_tokens": 10
+     },
+     0.0500255
+    ],
+    [
+     {
+      "input_tokens": 100000,
+      "output_tokens": 10
+     },
+     0.010005
+    ],
+    [
+     {
+      "output_tokens": 10
+     },
+     null
+    ]
+   ],
+   "sizes": [
+    5,
+    7,
+    9,
+    11
+   ],
+   "request": {
+    "model": "claude-haiku-5-5",
+    "max_tokens": 16000,
+    "output_config": {
+     "effort": "medium"
+    },
+    "cache_control": {
+     "type": "ephemeral"
+    },
+    "tools": [
+     {
+      "name": "overview",
+      "description": "이번 달 요약",
+      "input_schema": {
+       "type": "object",
+       "properties": {},
+       "required": [],
+       "additionalProperties": false
+      },
+      "strict": true
+     },
+     {
+      "name": "spending",
+      "description": "결제 합계. 원/달러",
+      "input_schema": {
+       "type": "object",
+       "properties": {
+        "month": {
+         "type": "string"
+        },
+        "place": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "가게 \"이름\""
+        }
+       },
+       "required": [
+        "month",
+        "place"
+       ],
+       "additionalProperties": false
+      },
+      "strict": true
+     },
+     {
+      "name": "changes",
+      "description": "한도를 넘겨 느슨하게 보낸다",
+      "input_schema": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "f0": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f1": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f2": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f3": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f4": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f5": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f6": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f7": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f8": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f9": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f10": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f11": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f12": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f13": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f14": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "kind": {
+            "anyOf": [
+             {
+              "type": "string",
+              "enum": [
+               "a",
+               "b"
+              ]
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "required": [
+           "f0",
+           "f1",
+           "f2",
+           "f3",
+           "f4",
+           "f5",
+           "f6",
+           "f7",
+           "f8",
+           "f9",
+           "f10",
+           "f11",
+           "f12",
+           "f13",
+           "f14"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       "required": [
+        "items"
+       ],
+       "additionalProperties": false
+      }
+     },
+     {
+      "name": "what_if",
+      "description": "남은 자리를 모두 쓴다",
+      "input_schema": {
+       "type": "object",
+       "properties": {
+        "f0": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f1": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f2": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f3": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f4": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f5": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f6": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f7": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f8": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f9": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f10": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f11": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f12": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f13": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f14": {
+         "type": [
+          "string",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "f0",
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f5",
+        "f6",
+        "f7",
+        "f8",
+        "f9",
+        "f10",
+        "f11",
+        "f12",
+        "f13",
+        "f14"
+       ],
+       "additionalProperties": false
+      },
+      "strict": true
+     },
+     {
+      "name": "late",
+      "description": "자리가 없다",
+      "input_schema": {
+       "type": "object",
+       "properties": {
+        "f0": {
+         "type": [
+          "string",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "f0"
+       ],
+       "additionalProperties": false
+      }
+     }
+    ],
+    "system": "지침이에요.\n- 원/달러는 \"그대로\" 적어.",
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "앞서 보여 준 답: 오늘은 월급날이에요"
+       },
+       {
+        "type": "text",
+        "text": "앞의 답에 붙은 확인 카드. 앱이 쓴 내용이에요.\n- 월급 확인, 금액 3,000,000원\n상태: 저장 전"
+       },
+       {
+        "type": "text",
+        "text": "넷플릭스 지워줘"
+       }
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "지울까요?"
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "앞의 답에 붙은 확인 카드. 앱이 쓴 내용이에요.\n- 넷플릭스 삭제, 금액 13,500원, 결제일 매달 12일\n- 메모\n상태: 그만둠"
+       },
+       {
+        "type": "text",
+        "text": "이번 달 얼마야?"
+       }
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "앱이 답함"
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "그럼 다음 달은?"
+       }
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "c2ln/bmF0dXJl+Zg=="
+       },
+       {
+        "type": "text",
+        "text": "찾아볼게요"
+       },
+       {
+        "type": "tool_use",
+        "id": "a1",
+        "name": "overview",
+        "input": {}
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "tool_result",
+        "tool_use_id": "a1",
+        "content": "{\"total\":\"17,000원\",\"note\":\"원\\/달러\"}"
+       }
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "c2ln/bmF0dXJl+Zg=="
+       },
+       {
+        "type": "text",
+        "text": "찾아볼게요"
+       },
+       {
+        "type": "tool_use",
+        "id": "b1",
+        "name": "spending",
+        "input": {
+         "month": "2026-12",
+         "place": null
+        }
+       },
+       {
+        "type": "tool_use",
+        "id": "b2",
+        "name": "overview",
+        "input": {}
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "tool_result",
+        "tool_use_id": "b1",
+        "content": "달을 읽지 못했어요",
+        "is_error": true
+       },
+       {
+        "type": "tool_result",
+        "tool_use_id": "b2",
+        "content": "합계"
+       },
+       {
+        "type": "text",
+        "text": "이제 답해 주세요"
+       }
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "",
+        "signature": "c2ln/bmF0dXJl+Zg=="
+       },
+       {
+        "type": "text",
+        "text": "이번 달은 17,000원이에요.\n\"넷플릭스\"가 가장 커요 🙂"
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "금액을 고쳐 주세요"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "luna": {
+   "replies": [
+    {
+     "id": "resp_1",
+     "status": "completed",
+     "output": [
+      {
+       "type": "reasoning",
+       "id": "rs_1",
+       "summary": [],
+       "encrypted_content": "ZW5j/cnlwdGVk+A=="
+      },
+      {
+       "type": "function_call",
+       "id": "fc_a1",
+       "call_id": "a1",
+       "name": "overview",
+       "arguments": "{}",
+       "status": "completed"
+      }
+     ],
+     "usage": {
+      "input_tokens": 7000,
+      "input_tokens_details": {
+       "cached_tokens": 4000,
+       "cache_write_tokens": 2000
+      },
+      "output_tokens": 300,
+      "total_tokens": 7300
+     }
+    },
+    {
+     "id": "resp_1",
+     "status": "completed",
+     "output": [
+      {
+       "type": "reasoning",
+       "id": "rs_1",
+       "summary": [],
+       "encrypted_content": "ZW5j/cnlwdGVk+A=="
+      },
+      {
+       "type": "function_call",
+       "id": "fc_b1",
+       "call_id": "b1",
+       "name": "spending",
+       "arguments": "{\"month\":\"2026-12\",\"place\":null}",
+       "status": "completed"
+      },
+      {
+       "type": "function_call",
+       "id": "fc_b2",
+       "call_id": "b2",
+       "name": "overview",
+       "arguments": "{}",
+       "status": "completed"
+      }
+     ],
+     "usage": {
+      "input_tokens": 7000,
+      "input_tokens_details": {
+       "cached_tokens": 4000,
+       "cache_write_tokens": 2000
+      },
+      "output_tokens": 300,
+      "total_tokens": 7300
+     }
+    },
+    {
+     "id": "resp_2",
+     "status": "completed",
+     "output": [
+      {
+       "type": "reasoning",
+       "id": "rs_1",
+       "summary": [],
+       "encrypted_content": "ZW5j/cnlwdGVk+A=="
+      },
+      {
+       "type": "message",
+       "id": "m1",
+       "role": "assistant",
+       "phase": "commentary",
+       "status": "completed",
+       "content": [
+        {
+         "type": "output_text",
+         "text": "정리하는 중",
+         "annotations": []
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "id": "m2",
+       "role": "assistant",
+       "phase": "final_answer",
+       "status": "completed",
+       "content": [
+        {
+         "type": "output_text",
+         "text": "이번 달은 17,000원이에요.\n\"넷플릭스\"가 가장 커요 🙂",
+         "annotations": []
+        }
+       ]
+      }
+     ],
+     "usage": {
+      "input_tokens": 7000,
+      "input_tokens_details": {
+       "cached_tokens": 4000,
+       "cache_write_tokens": 2000
+      },
+      "output_tokens": 300,
+      "total_tokens": 7300
+     }
+    },
+    {
+     "id": "resp_2",
+     "status": "completed",
+     "output": [
+      {
+       "type": "reasoning",
+       "id": "rs_1",
+       "summary": [],
+       "encrypted_content": "ZW5j/cnlwdGVk+A=="
+      },
+      {
+       "type": "message",
+       "id": "m1",
+       "role": "assistant",
+       "phase": "commentary",
+       "status": "completed",
+       "content": [
+        {
+         "type": "output_text",
+         "text": "정리하는 중",
+         "annotations": []
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "id": "m2",
+       "role": "assistant",
+       "phase": "final_answer",
+       "status": "completed",
+       "content": [
+        {
+         "type": "output_text",
+         "text": "고쳤어요",
+         "annotations": []
+        }
+       ]
+      }
+     ],
+     "usage": {
+      "input_tokens": 7000,
+      "input_tokens_details": {
+       "cached_tokens": 4000,
+       "cache_write_tokens": 2000
+      },
+      "output_tokens": 300,
+      "total_tokens": 7300
+     }
+    }
+   ],
+   "steps": [
+    {
+     "calls": [
+      {
+       "id": "a1",
+       "name": "overview",
+       "arguments": "{}"
+      }
+     ]
+    },
+    {
+     "calls": [
+      {
+       "id": "b1",
+       "name": "spending",
+       "arguments": "{\"month\":\"2026-12\",\"place\":null}"
+      },
+      {
+       "id": "b2",
+       "name": "overview",
+       "arguments": "{}"
+      }
+     ]
+    },
+    {
+     "says": "이번 달은 17,000원이에요.\n\"넷플릭스\"가 가장 커요 🙂"
+    },
+    {
+     "says": "고쳤어요"
+    }
+   ],
+   "stops": [
+    [
+     {
+      "id": "resp_2",
+      "status": "completed",
+      "output": [
+       {
+        "type": "reasoning",
+        "id": "rs_1",
+        "summary": [],
+        "encrypted_content": "ZW5j/cnlwdGVk+A=="
+       },
+       {
+        "type": "message",
+        "id": "m1",
+        "role": "assistant",
+        "phase": "commentary",
+        "status": "completed",
+        "content": [
+         {
+          "type": "output_text",
+          "text": "정리하는 중",
+          "annotations": []
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "id": "m2",
+        "role": "assistant",
+        "phase": "final_answer",
+        "status": "completed",
+        "content": [
+         {
+          "type": "refusal",
+          "refusal": "안 돼요"
+         }
+        ]
+       }
+      ],
+      "usage": {
+       "input_tokens": 7000,
+       "input_tokens_details": {
+        "cached_tokens": 4000,
+        "cache_write_tokens": 2000
+       },
+       "output_tokens": 300,
+       "total_tokens": 7300
+      }
+     },
+     "refused"
+    ],
+    [
+     {
+      "id": "resp_1",
+      "status": "incomplete",
+      "output": [
+       {
+        "type": "reasoning",
+        "id": "rs_1",
+        "summary": [],
+        "encrypted_content": "ZW5j/cnlwdGVk+A=="
+       },
+       {
+        "type": "function_call",
+        "id": "fc_t",
+        "call_id": "t",
+        "name": "overview",
+        "arguments": "{}",
+        "status": "completed"
+       }
+      ],
+      "usage": {
+       "input_tokens": 7000,
+       "input_tokens_details": {
+        "cached_tokens": 4000,
+        "cache_write_tokens": 2000
+       },
+       "output_tokens": 300,
+       "total_tokens": 7300
+      },
+      "incomplete_details": {
+       "reason": "max_output_tokens"
+      }
+     },
+     "cut"
+    ],
+    [
+     {
+      "id": "resp_1",
+      "status": "incomplete",
+      "output": [
+       {
+        "type": "reasoning",
+        "id": "rs_1",
+        "summary": [],
+        "encrypted_content": "ZW5j/cnlwdGVk+A=="
+       },
+       {
+        "type": "function_call",
+        "id": "fc_t",
+        "call_id": "t",
+        "name": "overview",
+        "arguments": "{}",
+        "status": "completed"
+       }
+      ],
+      "usage": {
+       "input_tokens": 7000,
+       "input_tokens_details": {
+        "cached_tokens": 4000,
+        "cache_write_tokens": 2000
+       },
+       "output_tokens": 300,
+       "total_tokens": 7300
+      },
+      "incomplete_details": {
+       "reason": "content_filter"
+      }
+     },
+     "refused"
+    ],
+    [
+     {
+      "id": "resp_1",
+      "status": "failed",
+      "output": [
+       {
+        "type": "reasoning",
+        "id": "rs_1",
+        "summary": [],
+        "encrypted_content": "ZW5j/cnlwdGVk+A=="
+       },
+       {
+        "type": "function_call",
+        "id": "fc_t",
+        "call_id": "t",
+        "name": "overview",
+        "arguments": "{}",
+        "status": "completed"
+       }
+      ],
+      "usage": {
+       "input_tokens": 7000,
+       "input_tokens_details": {
+        "cached_tokens": 4000,
+        "cache_write_tokens": 2000
+       },
+       "output_tokens": 300,
+       "total_tokens": 7300
+      },
+      "incomplete_details": {
+       "reason": ""
+      }
+     },
+     "strange"
+    ],
+    [
+     {
+      "id": "resp_2",
+      "status": "completed",
+      "output": [
+       {
+        "type": "reasoning",
+        "id": "rs_1",
+        "summary": [],
+        "encrypted_content": "ZW5j/cnlwdGVk+A=="
+       },
+       {
+        "type": "message",
+        "id": "m1",
+        "role": "assistant",
+        "phase": "commentary",
+        "status": "completed",
+        "content": [
+         {
+          "type": "output_text",
+          "text": "정리하는 중",
+          "annotations": []
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "id": "m2",
+        "role": "assistant",
+        "phase": "final_answer",
+        "status": "completed",
+        "content": [
+         {
+          "type": "output_text",
+          "text": "",
+          "annotations": []
+         }
+        ]
+       }
+      ],
+      "usage": {
+       "input_tokens": 7000,
+       "input_tokens_details": {
+        "cached_tokens": 4000,
+        "cache_write_tokens": 2000
+       },
+       "output_tokens": 300,
+       "total_tokens": 7300
+      }
+     },
+     "strange"
+    ],
+    [
+     {
+      "id": "resp_1",
+      "status": "completed",
+      "output": [
+       {
+        "type": "reasoning",
+        "id": "rs_1",
+        "summary": [],
+        "encrypted_content": "ZW5j/cnlwdGVk+A=="
+       }
+      ],
+      "usage": {
+       "input_tokens": 7000,
+       "input_tokens_details": {
+        "cached_tokens": 4000,
+        "cache_write_tokens": 2000
+       },
+       "output_tokens": 300,
+       "total_tokens": 7300
+      }
+     },
+     "strange"
+    ],
+    [
+     {
+      "error": 1
+     },
+     "strange"
+    ]
+   ],
+   "costs": [
+    [
+     {
+      "input_tokens": 7000,
+      "input_tokens_details": {
+       "cached_tokens": 4000,
+       "cache_write_tokens": 2000
+      },
+      "output_tokens": 300,
+      "total_tokens": 7300
+     },
+     0.00054
+    ],
+    [
+     {
+      "input_tokens": 272001,
+      "output_tokens": 10
+     },
+     0.0544077
+    ],
+    [
+     {
+      "input_tokens": 272000,
+      "output_tokens": 10
+     },
+     0.027205
+    ],
+    [
+     {
+      "output_tokens": 10
+     },
+     null
+    ]
+   ],
+   "sizes": [
+    5,
+    8,
+    14,
+    18
+   ],
+   "request": {
+    "model": "gpt-6-luna",
+    "store": false,
+    "include": [
+     "reasoning.encrypted_content"
+    ],
+    "reasoning": {
+     "effort": "medium"
+    },
+    "max_output_tokens": 16000,
+    "parallel_tool_calls": true,
+    "tools": [
+     {
+      "type": "function",
+      "name": "overview",
+      "description": "이번 달 요약",
+      "parameters": {
+       "type": "object",
+       "properties": {},
+       "required": [],
+       "additionalProperties": false
+      },
+      "strict": true
+     },
+     {
+      "type": "function",
+      "name": "spending",
+      "description": "결제 합계. 원/달러",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "month": {
+         "type": "string"
+        },
+        "place": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "가게 \"이름\""
+        }
+       },
+       "required": [
+        "month",
+        "place"
+       ],
+       "additionalProperties": false
+      },
+      "strict": true
+     },
+     {
+      "type": "function",
+      "name": "changes",
+      "description": "한도를 넘겨 느슨하게 보낸다",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "f0": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f1": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f2": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f3": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f4": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f5": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f6": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f7": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f8": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f9": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f10": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f11": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f12": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f13": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "f14": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "kind": {
+            "anyOf": [
+             {
+              "type": "string",
+              "enum": [
+               "a",
+               "b"
+              ]
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          },
+          "required": [
+           "f0",
+           "f1",
+           "f2",
+           "f3",
+           "f4",
+           "f5",
+           "f6",
+           "f7",
+           "f8",
+           "f9",
+           "f10",
+           "f11",
+           "f12",
+           "f13",
+           "f14"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       "required": [
+        "items"
+       ],
+       "additionalProperties": false
+      },
+      "strict": true
+     },
+     {
+      "type": "function",
+      "name": "what_if",
+      "description": "남은 자리를 모두 쓴다",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "f0": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f1": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f2": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f3": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f4": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f5": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f6": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f7": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f8": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f9": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f10": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f11": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f12": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f13": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "f14": {
+         "type": [
+          "string",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "f0",
+        "f1",
+        "f2",
+        "f3",
+        "f4",
+        "f5",
+        "f6",
+        "f7",
+        "f8",
+        "f9",
+        "f10",
+        "f11",
+        "f12",
+        "f13",
+        "f14"
+       ],
+       "additionalProperties": false
+      },
+      "strict": true
+     },
+     {
+      "type": "function",
+      "name": "late",
+      "description": "자리가 없다",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "f0": {
+         "type": [
+          "string",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "f0"
+       ],
+       "additionalProperties": false
+      },
+      "strict": true
+     }
+    ],
+    "instructions": "지침이에요.\n- 원/달러는 \"그대로\" 적어.",
+    "input": [
+     {
+      "role": "user",
+      "content": "앞서 보여 준 답: 오늘은 월급날이에요\n\n앞의 답에 붙은 확인 카드. 앱이 쓴 내용이에요.\n- 월급 확인, 금액 3,000,000원\n상태: 저장 전\n\n넷플릭스 지워줘"
+     },
+     {
+      "role": "assistant",
+      "content": "지울까요?"
+     },
+     {
+      "role": "user",
+      "content": "앞의 답에 붙은 확인 카드. 앱이 쓴 내용이에요.\n- 넷플릭스 삭제, 금액 13,500원, 결제일 매달 12일\n- 메모\n상태: 그만둠\n\n이번 달 얼마야?"
+     },
+     {
+      "role": "assistant",
+      "content": "앱이 답함"
+     },
+     {
+      "role": "user",
+      "content": "그럼 다음 달은?"
+     },
+     {
+      "type": "reasoning",
+      "id": "rs_1",
+      "summary": [],
+      "encrypted_content": "ZW5j/cnlwdGVk+A=="
+     },
+     {
+      "type": "function_call",
+      "id": "fc_a1",
+      "call_id": "a1",
+      "name": "overview",
+      "arguments": "{}",
+      "status": "completed"
+     },
+     {
+      "type": "function_call_output",
+      "call_id": "a1",
+      "output": "{\"total\":\"17,000원\",\"note\":\"원\\/달러\"}"
+     },
+     {
+      "type": "reasoning",
+      "id": "rs_1",
+      "summary": [],
+      "encrypted_content": "ZW5j/cnlwdGVk+A=="
+     },
+     {
+      "type": "function_call",
+      "id": "fc_b1",
+      "call_id": "b1",
+      "name": "spending",
+      "arguments": "{\"month\":\"2026-12\",\"place\":null}",
+      "status": "completed"
+     },
+     {
+      "type": "function_call",
+      "id": "fc_b2",
+      "call_id": "b2",
+      "name": "overview",
+      "arguments": "{}",
+      "status": "completed"
+     },
+     {
+      "type": "function_call_output",
+      "call_id": "b1",
+      "output": "달을 읽지 못했어요"
+     },
+     {
+      "type": "function_call_output",
+      "call_id": "b2",
+      "output": "합계"
+     },
+     {
+      "role": "user",
+      "content": "이제 답해 주세요"
+     },
+     {
+      "type": "reasoning",
+      "id": "rs_1",
+      "summary": [],
+      "encrypted_content": "ZW5j/cnlwdGVk+A=="
+     },
+     {
+      "type": "message",
+      "id": "m1",
+      "role": "assistant",
+      "phase": "commentary",
+      "status": "completed",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "정리하는 중",
+        "annotations": []
+       }
+      ]
+     },
+     {
+      "type": "message",
+      "id": "m2",
+      "role": "assistant",
+      "phase": "final_answer",
+      "status": "completed",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "이번 달은 17,000원이에요.\n\"넷플릭스\"가 가장 커요 🙂",
+        "annotations": []
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "content": "금액을 고쳐 주세요"
+     }
+    ]
+   }
+  }
+ },
+ "strict": {
+  "luna": {
+   "chat": [
+    "overview",
+    "list_charges",
+    "calendar",
+    "list_plans",
+    "list_assets",
+    "list_goals",
+    "list_tasks",
+    "spending",
+    "suggestions",
+    "cancel_guide",
+    "offer_cancel",
+    "what_if",
+    "calculate",
+    "propose_changes"
+   ],
+   "daily": [
+    "overview",
+    "list_charges",
+    "calendar",
+    "list_plans",
+    "list_assets",
+    "list_goals",
+    "list_tasks",
+    "spending",
+    "suggestions",
+    "cancel_guide",
+    "what_if",
+    "calculate",
+    "propose_changes",
+    "report_today"
+   ],
+   "cancel": [
+    "look",
+    "press",
+    "scroll",
+    "back",
+    "hand_over",
+    "finish"
+   ]
+  },
+  "haiku": {
+   "chat": [
+    "overview",
+    "list_charges",
+    "calendar",
+    "list_plans",
+    "list_assets",
+    "list_goals",
+    "list_tasks",
+    "spending",
+    "suggestions",
+    "cancel_guide",
+    "offer_cancel",
+    "what_if",
+    "calculate"
+   ],
+   "daily": [
+    "overview",
+    "list_charges",
+    "calendar",
+    "list_plans",
+    "list_assets",
+    "list_goals",
+    "list_tasks",
+    "spending",
+    "suggestions",
+    "cancel_guide",
+    "what_if",
+    "calculate",
+    "report_today"
+   ],
+   "cancel": [
+    "look",
+    "press",
+    "scroll",
+    "back",
+    "hand_over",
+    "finish"
+   ]
+  }
+ }
+}

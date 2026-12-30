@@ -42,7 +42,7 @@ fun savedCard(entry: Entry, before: Ledger, after: Ledger): Card? = when (entry)
         kept(old, before.holdings, after.holdings) { it.id }?.card(old) ?: old?.removed()
     }
     is Entry.Stop -> kept(null, before.records, after.records) { it.id }?.card()
-    is Entry.Goal, is Entry.Check, is Entry.Remove -> null
+    is Entry.Goal, is Entry.Task, is Entry.Check, is Entry.Finish, is Entry.Remove -> null
 }
 
 /** 고치던 기록이면 같은 id를, 새로 적었으면 전에 없던 id를 찾는다. */

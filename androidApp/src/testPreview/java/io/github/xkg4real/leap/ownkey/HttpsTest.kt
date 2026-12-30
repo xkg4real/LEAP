@@ -50,10 +50,19 @@ class HttpsTest {
         override fun getServerCertificates(): Array<Certificate> = emptyArray()
     }
 
-    private suspend fun Server.post() = Https { this }.post(url.toString(), emptyMap(), "{}".encodeToByteArray(), 1_000)
+    private suspend fun Server.post(maxBytes: Int = MAX_BYTES) = Https { this }.post(url.toString(), emptyMap(), "{}".encodeToByteArray(), 1_000, maxBytes)
+    private fun json(size: Int) = JSONObject().put("text", "").toString().let { it.replace("\"\"", "\"${"x".repeat(size - it.length)}\"") }
+
+    @Test fun aLargerReplyIsReadOnlyForACallerWhoAskedForItAndBeingTooLargeIsToldApart() = runBlocking {
+        val million = 1024 * 1024
+        assertEquals(million, Server(json(million)).post(million).body?.length)
+        val over = Server(json(million + 1)).post(million)
+        assertTrue(over.body == null && over.large)
+        assertTrue(Server(json(64 * 1024 + 1)).post().large)
+        assertFalse("형식이 다른 답은 큰 답이 아니다", Server("{}", "text/html").post().large)
+    }
 
     @Test fun onlyAWholeJsonReplyOfAnAcceptableSizeIsRead() = runBlocking {
-        fun json(size: Int) = JSONObject().put("text", "").toString().let { it.replace("\"\"", "\"${"x".repeat(size - it.length)}\"") }
         assertEquals(64 * 1024, Server(json(64 * 1024)).post().body?.length)
         assertNull(Server(json(64 * 1024 + 1)).post().body)
         assertNull(Server("{}", "text/html").post().body)

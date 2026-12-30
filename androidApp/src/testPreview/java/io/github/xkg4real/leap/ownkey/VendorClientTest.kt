@@ -1,10 +1,12 @@
 package io.github.xkg4real.leap.ownkey
 
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.github.xkg4real.leap.assistant.ExamMark
 import io.github.xkg4real.leap.assistant.RecordCode
 import io.github.xkg4real.leap.assistant.RouteResult
 import io.github.xkg4real.leap.assistant.routedQuestion
+import io.github.xkg4real.leap.secretary.KeptReview
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -62,9 +64,11 @@ internal class Vendor(var status: Int = 200, var error: String = "", var fail: I
 }
 
 internal val spec = RequestSpec(File("../ml/requests.json").readText())
-internal fun client(vendor: Vendor) = VendorClient(spec, https = Https { vendor.Request(it) })
-internal fun connection(vendor: Vendor, now: () -> Long = { 0 }) =
-    OwnKeyConnection({ spec.models }, { client(vendor) }, KeptKey(ApplicationProvider.getApplicationContext()), now)
+internal fun https(vendor: Vendor) = Https { vendor.Request(it) }
+internal fun client(vendor: Vendor) = VendorClient(spec, https = https(vendor))
+internal fun connection(vendor: Vendor, agents: Https = https(vendor), now: () -> Long = { 0 }) = ApplicationProvider.getApplicationContext<Context>().let {
+    OwnKeyConnection({ spec.models }, { client(vendor) }, { AgentPost(agents) }, KeptKey(it), KeptConsent(it), KeptReview(it), now)
+}
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)

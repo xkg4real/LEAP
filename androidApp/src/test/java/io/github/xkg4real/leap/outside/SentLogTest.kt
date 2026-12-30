@@ -65,6 +65,36 @@ class SentLogTest {
         assertEquals(emptyList<SentSentence>(), log.read(now))
     }
 
+    @Test fun eachRequestOfTheSecretaryIsCountedWithTheRecordsItCarried() {
+        val now = 200 * DAY
+        val sentence = log.start("넷플 저번에 얼마", "OpenAI", now)
+        val question = log.start("이번 달 얼마야?", "Anthropic · 모델", now, requests = 1)
+        assertEquals("함께 보낸 기록 없음 · 요청 1번", log.read(now).last().along)
+        log.more(question, mapOf("정기지출" to 12, "결제 합계" to 2))
+        log.more(question, mapOf("결제 내역" to 3, "정기지출" to 1))
+        log.more(question, emptyMap())
+        log.finish(question, SentResult.ANSWERED)
+        val (first, last) = SentLog(context).read(now)
+        assertEquals("정기지출 13건, 결제 합계 2달, 결제 내역 3건 · 요청 4번", last.along)
+        assertEquals(SentResult.ANSWERED, last.result)
+        assertEquals("문장 하나만 보낸 것은 전과 같다", SentSentence(sentence, now, "넷플 저번에 얼마", "OpenAI", SentResult.UNKNOWN), first)
+        assertNull(first.along)
+        // 이어서 보낸 요청의 답은 아직 오지 않았다.
+        log.more(question, emptyMap())
+        assertEquals(SentResult.UNKNOWN, log.read(now).last().result)
+        // 적을 곳이 없어졌으면 보내지 않게 알린다.
+        log.clear()
+        assertTrue(runCatching { log.more(question, emptyMap()) }.isFailure)
+        assertEquals(emptyList<SentSentence>(), log.read(now))
+    }
+
+    /** 0.11.1까지는 다섯 항목만 적었다. */
+    @Test fun aFileFromBeforeTheSecretaryStillOpens() {
+        LockedFile(context, "sent.v1", "leap.sent.v1").write("""[{"id":3,"at":${200 * DAY},"text":"넷플 저번에 얼마","provider":"OpenAI","result":"READ"}]""".encodeToByteArray())
+        assertEquals(listOf(SentSentence(3, 200 * DAY, "넷플 저번에 얼마", "OpenAI", SentResult.READ)), log.read(200 * DAY))
+        assertEquals(4, log.start("다음", "OpenAI", 200 * DAY))
+    }
+
     @Test fun everySentSentenceIsRecordedWithItsResult() = runBlocking {
         val found = RouteResult.Found("PAID", "none", "none")
         val answers = listOf(found to SentResult.READ, RouteResult.Limit to SentResult.LIMIT,
@@ -139,19 +169,20 @@ class SentScreenTest {
         val sent = ApplicationProvider.getApplicationContext<OutsideApplication>().sent
         val now = System.currentTimeMillis()
         sent.finish(sent.start("넷플에 저번에 얼마나 줬는지", "OpenAI", now - 1_000), SentResult.READ)
-        sent.start("통신비는 언제더라", "Anthropic", now)
+        sent.more(sent.start("통신비는 언제더라", "Anthropic", now, requests = 1), mapOf("정기지출" to 12))
         tap("내 정보")
         tap("개인정보 보호")
-        tap("외부 AI에 보낸 문장")
+        tap("외부 AI에 보낸 내역")
         await("넷플에 저번에 얼마나 줬는지")
         rule.onNodeWithText("뜻을 해석해 받았어요", substring = true).assertExists()
         rule.onNodeWithText("답을 받지 못했어요", substring = true).assertExists()
+        rule.onNodeWithText("정기지출 12건 · 요청 2번", substring = true).assertExists()
         tap("목록 지우기")
         tap("취소")
         assertEquals(2, sent.read(now).size)
         tap("목록 지우기")
         tap("삭제")
-        await("아직 보낸 문장이 없어요.")
+        await("아직 보낸 것이 없어요.")
         assertEquals(0, sent.read(now).size)
         rule.onNodeWithText("목록 지우기").assertDoesNotExist()
     }

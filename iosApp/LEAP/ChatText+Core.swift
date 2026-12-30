@@ -7,7 +7,7 @@ enum ChatText {
     static let note = ChatTextKt.chatNote(outside: false)
     static let checkFailed = ChatTextKt.CHECK_FAILED
     static let inputHint = ChatTextKt.INPUT_HINT
-    static let tooLong = ChatTextKt.TOO_LONG
+    static let tooLong = ChatTextKt.lengthNote(limit: LedgerAssistant.companion.MAX_LENGTH)
     static let heldBack = ChatTextKt.HELD_BACK
     static let answerMoved = ChatTextKt.ANSWER_MOVED
     static let cardMoved = ChatTextKt.CARD_MOVED

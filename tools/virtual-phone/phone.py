@@ -42,7 +42,7 @@ def quote(text):
 
 # ---- 만들기 -------------------------------------------------------------
 
-def build_apk(name, source, manifest, resources=None):
+def build_apk(name, source, manifest, resources=None, assets=None):
     tools = sorted((sdk() / "build-tools").iterdir())[-1]
     jar = sorted((sdk() / "platforms").iterdir())[-1] / "android.jar"
     work = HOME / "work" / name
@@ -60,7 +60,8 @@ def build_apk(name, source, manifest, resources=None):
     if resources:
         run(tools / "aapt2", "compile", "--dir", resources, "-o", work / "res.zip")
         compiled = [work / "res.zip"]
-    run(tools / "aapt2", "link", "-o", work / "raw.apk", "--manifest", work / "AndroidManifest.xml", "-I", jar, *compiled)
+    extra = ["-A", assets] if assets else []
+    run(tools / "aapt2", "link", "-o", work / "raw.apk", "--manifest", work / "AndroidManifest.xml", "-I", jar, *extra, *compiled)
     run("zip", "-q", "raw.apk", "classes.dex", cwd=work)
     run(tools / "zipalign", "-f", "4", work / "raw.apk", work / "aligned.apk")
     key = HOME / "test.keystore"
@@ -115,6 +116,7 @@ def setup(_):
     template = (HERE / "payer/AndroidManifest.xml").read_text("utf8")
     for package, label in PAYERS.items():
         build_apk(package, HERE / "payer/Post.java", template.replace("PACKAGE", package).replace("LABEL", label))
+    build_apk("store", HERE / "store/Store.java", (HERE / "store/AndroidManifest.xml").read_text("utf8"), assets=HERE / "store/assets")
     print("준비를 마쳤습니다:", HOME)
 
 

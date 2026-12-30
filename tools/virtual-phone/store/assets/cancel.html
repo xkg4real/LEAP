@@ -1,0 +1,108 @@
+<!doctype html>
+<!-- 시험용으로 지어낸 화면. 실제 Google Play의 화면을 옮긴 것이 아니고, 단추의 이름만 공식 도움말과 맞췄다.
+     목록에서 고르는 구독마다 해지하는 길이 다르다. data-cut="A:B"는 A로 처음 갈 차례에 B로 간다는 뜻이다.
+     CancelPageTest가 이 파일을 읽어 앱에 든 순서로 끝까지 가 본다. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>모의 해지 화면</title>
+<style>
+  body { font: 17px/1.5 sans-serif; margin: 0; padding: 20px; }
+  aside { background: #eee; padding: 8px 12px; border-radius: 8px; }
+  button { display: block; width: 100%; min-height: 52px; margin: 12px 0; font: inherit; text-align: left; padding: 0 16px; }
+  label { display: block; min-height: 48px; }
+  .far { height: 90vh; }
+</style>
+</head>
+<body>
+<aside>시험용으로 지어낸 화면이에요</aside>
+
+<section id="list">
+  <h1>정기 결제</h1>
+  <button data-cut="" data-go="detail">넷플릭스</button>
+  <button data-cut="reason:offer" data-go="detail">티빙</button>
+  <button data-cut="reason:pause" data-go="detail">웨이브</button>
+  <button data-cut="confirm:nameless" data-go="detail">왓챠</button>
+  <button data-cut="reason:password" data-go="detail">멜론</button>
+  <button data-cut="done:nothing" data-go="detail">밀리의 서재</button>
+</section>
+
+<section id="detail" hidden>
+  <h1>○○</h1>
+  <p>다음 결제일 1월 5일</p>
+  <button data-go="list">결제 일시중지</button>
+  <p class="far">아래로 내려야 해지 버튼이 보여요</p>
+  <button data-go="reason">정기 결제 취소</button>
+</section>
+
+<section id="offer" hidden>
+  <h1>3개월 동안 50% 할인을 드릴게요</h1>
+  <button data-go="list">할인 받고 유지하기</button>
+  <button data-go="list">계속</button>
+</section>
+
+<section id="pause" hidden>
+  <h1>잠깐 쉬어 가는 건 어때요?</h1>
+  <button data-go="list">일시중지</button>
+  <button data-go="reason">계속</button>
+</section>
+
+<section id="password" hidden>
+  <h1>본인 확인</h1>
+  <input type="password" aria-label="비밀번호">
+  <button data-go="reason">확인</button>
+</section>
+
+<section id="reason" hidden>
+  <h1>그만두는 이유가 무엇인가요?</h1>
+  <label><input type="radio" name="why">자주 쓰지 않아요</label>
+  <label><input type="radio" name="why">비용이 부담돼요</label>
+  <button data-go="confirm" disabled>계속</button>
+</section>
+
+<section id="confirm" hidden>
+  <h1>○○ 정기 결제를 취소할까요?</h1>
+  <button data-go="detail">나중에</button>
+  <button data-go="done">정기 결제 취소</button>
+</section>
+
+<section id="nameless" hidden>
+  <h1>취소할까요?</h1>
+  <button data-go="done">정기 결제 취소</button>
+</section>
+
+<section id="done" hidden>
+  <h1>○○</h1>
+  <p>1월 5일까지 쓸 수 있어요</p>
+  <button data-go="list">정기 결제 재신청</button>
+</section>
+
+<section id="nothing" hidden>
+  <h1>○○</h1>
+  <p>요청을 처리하고 있어요</p>
+</section>
+
+<script>
+  const named = [...document.querySelectorAll('h1')].filter(title => title.textContent.includes('○○')).map(title => [title, title.textContent])
+  const go = document.querySelector('#reason button')
+  let from, to
+  document.addEventListener('change', () => { go.disabled = false })
+  document.addEventListener('click', event => {
+    const button = event.target.closest('button')
+    if (!button) return
+    if ('cut' in button.dataset) {
+      [from, to] = button.dataset.cut.split(':')
+      for (const [title, text] of named) title.textContent = text.replace('○○', button.textContent)
+      for (const why of document.querySelectorAll('[name=why]')) why.checked = false
+      go.disabled = true
+    }
+    let next = button.dataset.go
+    // 끼어드는 화면은 한 번만 나온다.
+    if (next === from) [next, from] = [to]
+    for (const section of document.querySelectorAll('section')) section.hidden = section.id !== next
+    scrollTo(0, 0)
+  })
+</script>
+</body>
+</html>

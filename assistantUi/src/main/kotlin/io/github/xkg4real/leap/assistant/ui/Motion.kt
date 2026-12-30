@@ -36,7 +36,7 @@ import kotlinx.coroutines.flow.collectLatest
 val Context.still get() = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** 점 세 개를 이만큼은 보여 준다. 기기 안의 답은 거의 바로 나온다. */
-private const val TYPING_MILLIS = 500L
+internal const val TYPING_MILLIS = 500L
 
 /** 화면을 그리는 시계로 잰다. 애니메이션 배율이 달라도 길어지지 않고, 시험에서는 시험의 시계를 따라간다. */
 internal suspend fun typingPause() {

@@ -41,7 +41,7 @@ class OwnRecordsTest {
     @get:Rule(order = 0) val records = object : ExternalResource() {
         override fun before() {
             TestKeys.register()
-            app.fake = client(vendor)
+            app.fake = https(vendor)
             FollowUpStore.write(app, Ledger(emptyList(), listOf(Expense("custom:gym", "한빛피트니스", 88_000, 17), Expense("netflix", "넷플릭스", 13_500, 12),
                 Expense("custom:old", "달빛 모임비", 30_000, 5, excludedFrom = YearMonth.of(2020, 1))),
                 tasks = listOf(CheckTask("t", "별빛네 서류 떼기", 30_000)), spaces = listOf(CustomSpace("s", "이혼 준비방"))))

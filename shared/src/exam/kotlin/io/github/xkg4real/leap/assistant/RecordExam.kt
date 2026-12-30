@@ -87,6 +87,7 @@ class ExamSentence(val user: String, val text: String, want: String, unsaid: Str
         Shelf.PLAN -> ExamUsers.plans.find { it.id == id }?.let { it.label to it.amount }
         Shelf.ASSET -> ExamUsers.assets.find { it.name == id }?.let { it.name to it.amount }
         Shelf.GOAL -> ExamUsers.goals.find { it.id == id }?.let { it.title to it.target!! }
+        Shelf.TASK -> null
     }
     private fun before(entry: Entry): Long? = when (entry) {
         is Entry.Charge -> old(Shelf.CHARGE, entry.id)
@@ -116,6 +117,8 @@ class ExamSentence(val user: String, val text: String, want: String, unsaid: Str
             is Entry.Goal -> writes && "goal" in want.kinds && amountFits && (entry.id != null || named(entry.title)) &&
                 (want.month == null && entry.id != null || entry.deadline == want.month)
             is Entry.Check -> want.act == "paid" && named(old(Shelf.PLAN, entry.planId)?.first)
+            // 할 일은 말로 적지 않는다.
+            is Entry.Task, is Entry.Finish -> false
             is Entry.Stop -> want.act == "stop" && named(entry.service, ExamUsers.charges.firstOrNull { it.service == entry.service }?.name)
             // 해지 안내가 없는 항목을 그만뒀다고 하면 기록에서 지울지 묻는다.
             is Entry.Remove -> (want.act == "remove" || want.act == "stop") && named(old(entry.shelf, entry.id)?.first)

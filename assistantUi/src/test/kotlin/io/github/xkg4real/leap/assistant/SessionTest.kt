@@ -1,7 +1,13 @@
 package io.github.xkg4real.leap.assistant
 
+import io.github.xkg4real.leap.agent.AgentBook
+import io.github.xkg4real.leap.agent.AgentWatch
+import io.github.xkg4real.leap.agent.Said
+import io.github.xkg4real.leap.agent.Secretary
+import io.github.xkg4real.leap.agent.Share
 import org.junit.Assert.*
 import org.junit.Test
+import java.lang.ref.WeakReference
 
 class SessionTest {
     @Test fun theConversationIsKeptUntilTheDayModeOrClear() {
@@ -25,5 +31,29 @@ class SessionTest {
         val before = session.generation
         session.clear()
         assertTrue(session.history.isEmpty() && session.input.isEmpty() && session.generation > before)
+    }
+
+    private class Helper : Secretary {
+        override val provider = "시험"
+        override val share = Share()
+        override suspend fun ask(question: String, before: List<Said>, book: AgentBook, watch: AgentWatch) = error("묻지 않는다")
+        override suspend fun review(book: AgentBook, watch: AgentWatch) = error("묻지 않는다")
+    }
+
+    /** 비서는 사용자의 키를 들고 있다. 연결을 끊거나 시간이 지나 키를 잊으면 남아 있는 대화도 놓아주어야 한다. */
+    @Test fun theConversationDoesNotHoldASecretaryThatWasTurnedOff() {
+        val session = AssistantSession()
+        fun talk() = Helper().let {
+            session.serve(it)
+            session.add(Turn("구독 정리해 줘", Reply("답", ""), Seen(emptyList(), emptyList()), null))
+            assertEquals(2, session.told(null).size)
+            WeakReference<Secretary>(it)
+        }
+        val gone = talk()
+        session.serve(null)
+        repeat(20) { if (gone.get() != null) { System.gc(); Thread.sleep(50) } }
+        assertNull(gone.get())
+        assertEquals(1, session.history.size)
+        talk()
     }
 }

@@ -66,7 +66,7 @@ internal fun Assistant.offTopic(asked: String): ConversationReply? {
     val text = everyday(asked).lowercase()
     if (!outsideTopic.containsMatchIn(text)) return null
     val choices = listOf(TOTAL_ASK, FIRST_QUESTION)
-    return ConversationReply(if (errand.containsMatchIn(text)) Reply("그건 제가 대신 해 드릴 수 없어요", "보내기, 결제, 해지는 은행이나 결제처에서 직접 해 주세요. 저는 적어 둔 기록을 보여 드리고, 말한 내용을 확인받아 적기만 해요.", choices = choices, understood = false)
+    return ConversationReply(if (errand.containsMatchIn(text)) Reply("그건 제가 대신 해 드릴 수 없어요", "보내기와 결제는 은행이나 결제처에서 직접 해 주세요. 저는 적어 둔 기록을 보여 드리고, 말한 내용을 확인받아 적기만 해요.", choices = choices, understood = false)
         else Reply("그건 제가 답할 수 있는 게 아니에요", "저는 적어 둔 구독, 고정비, 월급, 저축, 목표만 알고 있어요.", choices = choices, understood = false), null)
 }
 

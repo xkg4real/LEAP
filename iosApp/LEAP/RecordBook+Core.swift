@@ -244,8 +244,8 @@ extension Mark {
 
 extension CancelService {
     static let all = CatalogKt.subscriptionServices.map(CancelService.init)
-    /// 해지 페이지를 바로 열 수 있는 서비스. 첫 화면에서 먼저 권한다.
-    static let withLink = all.filter { service in service.routes.contains { $0.id == BillingChannel.web.name && $0.link != nil } }
+    /// 첫 화면에서 먼저 권할 몇 곳.
+    static let quick = CatalogKt.quickServices.map(CancelService.init)
 
     fileprivate init(_ service: SubscriptionService) {
         self.init(id: service.id, name: service.name, mark: service.mark, routes: service.routes.map(CancelRoute.init))

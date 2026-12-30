@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 화면이 바뀐 것만 알면 됩니다. packageNames는 자기 앱으로 두고, 일감이 있는 동안에만 해지할 앱 하나로 바꿉니다. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/pilot_about"
+    android:notificationTimeout="100"
+    android:packageNames="io.github.xkg4real.leap.preview" />

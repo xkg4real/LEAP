@@ -29,9 +29,9 @@ fun holdNote(waiting: Boolean, written: Boolean) = when {
 const val CHECK_FAILED = "앱이 스스로 해 본 계산이 맞지 않아요. 답에 나온 금액을 직접 확인해 주세요."
 
 const val INPUT_HINT = "묻거나 기록할 내용을 적어 주세요"
-const val TOO_LONG = "질문은 ${IntentModel.MAX_LENGTH}자까지 입력할 수 있어요."
+fun lengthNote(limit: Int) = "질문은 ${limit}자까지 입력할 수 있어요."
 /** 번호나 이메일을 대화에 남기지 않았을 때. */
-const val HELD_BACK = "번호나 이메일처럼 보이는 내용이 있어 입력을 지웠어요. 금액이면 ‘17,000원’처럼 ‘원’을 붙여 주세요."
+const val HELD_BACK = "번호나 이메일, 비밀번호처럼 보이는 내용이 있어 입력을 지웠어요. 금액이면 ‘17,000원’처럼 ‘원’을 붙여 주세요."
 
 /** 물은 말을 다르게 읽었을 때 답 위에 적는 말. */
 fun heardAs(question: String) = "‘$question’로 읽었어요."

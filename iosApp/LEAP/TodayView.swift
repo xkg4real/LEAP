@@ -127,12 +127,12 @@ struct RecordButton: View {
     }
 }
 
-/// 해지 안내로 바로 들어가는 서비스. 해지 페이지를 열 수 있는 것만 권한다.
+/// 해지 안내로 바로 들어가는 서비스. 몇 곳만 권한다.
 private struct QuickServices: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        ForEach(CancelService.withLink) { service in
+        ForEach(CancelService.quick) { service in
             Button { router.sheet = .cancel(service) } label: { LineItem(title: service.name, mark: service.mark) }
                 .buttonStyle(.press)
         }

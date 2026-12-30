@@ -78,6 +78,8 @@ internal data class ConceptUiState(
     val demo: Boolean = true,
     val mode: DisplayMode = DisplayMode.GLASS,
     val reminders: Boolean = true,
+    /** 아침 살펴보기 알림. */
+    val morning: Boolean = false,
     val sources: Set<String> = setOf("카드사 앱", "문자", "메신저"),
     val log: List<String> = emptyList(),
     val documents: Set<String> = emptySet(),
@@ -132,9 +134,10 @@ private fun exampleState(scenario: Scenario): ConceptUiState {
     )
 }
 
-private fun liveState() = ConceptUiState(
-    today = java.time.LocalDate.now().toEpochDay(), expenses = emptyList(), records = emptyList(), candidate = null,
-    demo = false, sources = emptySet(),
+/** 저장한 기록 그대로의 상태. 아침 알림도 화면과 같은 규칙으로 보려고 쓴다. */
+internal fun liveState(ledger: Ledger = Ledger(emptyList(), emptyList()), today: Long = java.time.LocalDate.now().toEpochDay()) = ConceptUiState(
+    today = today, expenses = ledger.expenses, records = ledger.records, candidate = null, demo = false, sources = emptySet(),
+    bankPlans = ledger.bankPlans, goals = ledger.goals, tasks = ledger.tasks, spaces = ledger.spaces, ideaPauses = ledger.ideaPauses, holdings = ledger.holdings,
 )
 
 /** 방금 바꾼 것을 되돌리고 됐는지 알려 준다. 그 뒤에 다른 기록이 바뀌었으면 나중에 적은 것을 지우지 않으려고 그대로 둔다. */
@@ -154,6 +157,8 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     var saving by mutableStateOf(false)
         private set
     var notificationAllowed by mutableStateOf(false)
+        private set
+    var morningAllowed by mutableStateOf(false)
         private set
     var notificationIssue by mutableStateOf(false)
         private set
@@ -238,10 +243,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         viewModelScope.launch {
             try {
                 val loaded = withContext(Dispatchers.IO) {
-                    val ledger = FollowUpStore.read(context)
-                    liveState().copy(records = ledger.records, expenses = ledger.expenses, bankPlans = ledger.bankPlans, goals = ledger.goals,
-                        tasks = ledger.tasks, spaces = ledger.spaces, ideaPauses = ledger.ideaPauses, holdings = ledger.holdings,
-                        reminders = Reminders.enabled(context))
+                    liveState(FollowUpStore.read(context)).copy(reminders = Reminders.enabled(context), morning = Reminders.morning(context))
                 }
                 state = loaded.copy(mode = state.mode)
                 openGuide(context, empty = loaded.ledger() == Ledger(emptyList(), emptyList()))
@@ -304,9 +306,12 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         val context = app ?: return
         if (loading || loadFailed) return
         notificationAllowed = Reminders.allowed(context)
+        morningAllowed = Reminders.morningAllowed(context)
+        // 예시를 둘러보는 동안에는 내 할 일이 화면에 없다.
+        val seen = !state.demo
         val version = ++syncVersion
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching { Reminders.refresh(context) }.getOrDefault(false) }
+            val ok = withContext(Dispatchers.IO) { runCatching { Reminders.refresh(context, seen = seen) }.getOrDefault(false) }
             if (version == syncVersion) notificationIssue = !ok && notificationAllowed
         }
     }
@@ -341,14 +346,14 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             return
         }
         val context = requireNotNull(app)
-        val preferencesChanged = next.reminders != state.reminders
+        val preferencesChanged = next.reminders != state.reminders || next.morning != state.morning
         val original = state.ledger()
         saving = true
         viewModelScope.launch {
             try {
                 val saved = withContext(Dispatchers.IO) {
                     if (preferencesChanged) {
-                        check(Reminders.setEnabled(context, next.reminders))
+                        check(Reminders.setEnabled(context, next.reminders) && Reminders.setMorning(context, next.morning))
                         true
                     } else {
                         FollowUpStore.writeIfCurrent(context, original, next.ledger())
@@ -542,6 +547,10 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     fun setReminders(enabled: Boolean) {
         if (enabled != state.reminders) commit(state.copy(reminders = enabled), if (enabled) "결제 알림 켜기" else "결제 알림 끄기") {}
+    }
+
+    fun setMorning(on: Boolean) {
+        if (on != state.morning) commit(state.copy(morning = on), if (on) "아침 살펴보기 켜기" else "아침 살펴보기 끄기") {}
     }
 
     fun setSource(name: String, enabled: Boolean) {

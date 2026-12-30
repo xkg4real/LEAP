@@ -34,7 +34,7 @@ class CardStatusTest {
         assertEquals("대화는 저장하지 않아요. 계좌·카드번호는 적지 마세요.", chatNote(outside = false))
         assertTrue("외부 AI에 보낸 문장만 이 휴대폰에 90일까지 적어 둬요. 계좌" in chatNote(outside = true))
         assertEquals(listOf("내 기록 · 기기에서만 처리", "예시 내역 · 기기에서만 처리"), listOf(chatPlace(demo = false), chatPlace(demo = true)))
-        assertEquals("질문은 200자까지 입력할 수 있어요.", TOO_LONG)
+        assertEquals("질문은 200자까지 입력할 수 있어요.", lengthNote(IntentModel.MAX_LENGTH))
         assertEquals("‘다음 결제는 언제야?’로 읽었어요.", heardAs("다음 결제는 언제야?"))
         assertEquals(listOf("답이 나온 뒤에 고를 수 있어요.", "쓰던 말을 보내거나 지운 뒤에 고를 수 있어요.", null),
             listOf(holdNote(waiting = true, written = true), holdNote(waiting = false, written = true), holdNote(waiting = false, written = false)))

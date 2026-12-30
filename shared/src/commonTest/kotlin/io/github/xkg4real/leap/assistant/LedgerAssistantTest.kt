@@ -200,6 +200,22 @@ class LedgerAssistantTest {
         assertEquals(listOf("이번 달 정기지출 얼마야?", "오늘 확인할 구독은?", "구독료는 얼마야?"), assistant.related("", back.reply, null))
     }
 
+    /** 비서가 만든 카드에 한 "응"도 기기가 처리한다. 다른 말은 앞에 아무 말도 없었을 때처럼 읽는다. */
+    @Test
+    fun aProposalIsAcceptedOrDeclinedInWords() {
+        val assistant = LedgerAssistant(full, today)
+        for (yes in listOf("응", "그래 저장해줘", "ㅇㅇ", "네 좋아요")) assertEquals(Act.ACCEPT, assistant.ask(yes, Topic.Proposed).act, yes)
+        for (no in listOf("아니", "취소", "안 할래", "나중에")) assertEquals(Act.DECLINE to null, assistant.ask(no, Topic.Proposed).run { act to topic }, no)
+        for (other in listOf("이번 달 정기지출 얼마야?", "티빙 9,500원 매달 3일", "되돌려줘", "10일로 바꿔줘", "넷플릭스 지워줘")) {
+            val plain = assistant.ask(other, null)
+            val asked = assistant.ask(other, Topic.Proposed)
+            assertEquals(listOf(plain.act, plain.topic, plain.reply.title, plain.reply.detail), listOf(asked.act, asked.topic, asked.reply.title, asked.reply.detail), other)
+            assertNull(asked.act)
+        }
+        assertEquals(assistant.ask("그럼 얼마야?", null).reply.title, assistant.ask("그럼 얼마야?", Topic.Proposed).reply.title)
+        assertTrue(Topic.Proposed.suggestions.isEmpty())
+    }
+
     /** 되돌린 뒤에는 지금 기록이 어떤지 말한다. 앞의 값은 카드에 있던 것만 말한다. */
     @Test
     fun takingARecordBackSaysHowItStandsNow() {

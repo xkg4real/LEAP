@@ -49,11 +49,16 @@ internal fun ComposeTestRule.toKey(model: String = "GPT-6 Luna") {
     tap("AI 고르기")
     tap(model)
 }
-internal fun ComposeTestRule.connect(key: String, model: String = "GPT-6 Luna") {
+internal fun ComposeTestRule.enterKey(key: String, model: String = "GPT-6 Luna") {
     openConnect()
     toKey(model)
     onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(key)
     tap("연결하기")
+}
+/** 연결하면 비서를 켤지 이어서 묻는다. 문장을 하나씩 보내는 시험은 켜지 않고 간다. */
+internal fun ComposeTestRule.connect(key: String, model: String = "GPT-6 Luna") {
+    enterKey(key, model)
+    tap("동의하지 않기")
 }
 internal fun ComposeTestRule.ask(question: String) {
     onNodeWithTag("assistant-input").performTextInput(question)
@@ -91,7 +96,7 @@ class ConnectScreenTest {
 
     @Before fun setUp() {
         TestKeys.register()
-        app.fake = client(vendor)
+        app.fake = https(vendor)
     }
     @After fun tearDown() = TestKeys.unregister()
 
@@ -196,7 +201,7 @@ class ConnectScreenTest {
     }
 
     @Test fun aWrongKeyIsExplainedAndIsNeverSentWhenItCannotBeRight() {
-        rule.connect("sk-ant-local-synthetic-token-2")
+        rule.enterKey("sk-ant-local-synthetic-token-2")
         assertTrue(secure())
         await("Anthropic 키예요.")
         assertTrue(vendor.sent.isEmpty())
@@ -221,6 +226,7 @@ class ConnectScreenTest {
         rule.onNodeWithTag("vendor-key").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
             .assert(SemanticsMatcher("점으로 가린 글자") { node -> node.config[SemanticsProperties.EditableText].text.all { it == '\u2022' } })
         tap("연결하기")
+        tap("동의하지 않기")
         await("GPT-6 Luna 연결됨")
         assertEquals("Bearer ${KEYS.getValue("luna")}", vendor.sent.single().getRequestProperty("Authorization"))
     }
@@ -287,6 +293,7 @@ class ConnectScreenTest {
         keep().performScrollTo().assertIsOff().performClick().assertIsOn()
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
         tap("연결하기")
+        tap("동의하지 않기")
         await("GPT-6 Luna 연결됨")
         val file = app.noBackupFilesDir.resolve("ai-key.v1")
         assertTrue(file.exists())
@@ -323,6 +330,7 @@ class ConnectScreenTest {
         rule.toKey("Claude Haiku 5.5")
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("haiku"))
         tap("연결하기")
+        tap("동의하지 않기")
         await("Claude Haiku 5.5 연결됨")
         tap("시험 문제로 채점하기")
         await("맞음 20 · 답하지 않음 0 · 틀림 0")
@@ -339,6 +347,7 @@ class ConnectScreenTest {
         rule.toKey()
         rule.onNodeWithTag("vendor-key").performScrollTo().performTextReplacement(KEYS.getValue("luna"))
         tap("연결하기")
+        tap("동의하지 않기")
         tap("내 기록으로 대화하기")
         await("내 기록 · 외부 AI는 보내기를 누를 때만")
         tap("내 기록 · 외부 AI는 보내기를 누를 때만")

@@ -45,8 +45,10 @@ jobs:
           docker build -q -f deploy/Dockerfile -t leap-server .
           files=$(docker run --rm --entrypoint sh leap-server -c "find /app -type f -not -name '*.pyc' | LC_ALL=C sort | tr '\n' ' '")
           echo "$files"
-          for name in __init__ __main__ app integrity limits sessions; do echo "/app/backend/$name.py"; done > expected
-          printf '%s\n' /app/backend/requirements.txt /app/ml/routing.py /app/ml/vendors.py >> expected
+          for name in __init__ __main__ app assistant integrity leaks limits seal sessions; do echo "/app/backend/$name.py"; done > expected
+          printf '%s\n' /app/backend/requirements.txt /app/ml/agent.py /app/ml/routing.py /app/ml/vendors.py /app/ml/wire.py >> expected
+          # 지금의 지침과 도구 목록, 그리고 이미 나간 앱이 쓰는 판.
+          for file in ml/agent.json ml/agent.*.json; do if [ -f "$file" ]; then echo "/app/$file"; fi; done >> expected
           test "$files" = "$(LC_ALL=C sort expected | tr '\n' ' ')"
           rm expected
           code=0; output=$(docker run --rm leap-server 2>&1) || code=$?
@@ -100,9 +102,9 @@ jobs:
       - name: 스토어용 앱 빌드
         run: ./gradlew :androidApp:bundleRelease :androidApp:assembleRelease
 
-      # 체험판에만 있는 코드의 시험. 나가는 요청의 본문과 연결할 수 있는 곳을 확인한다. 실제 AI에는 연결하지 않는다.
-      - name: 체험판의 실제 AI 연결 시험
-        run: ./gradlew :androidApp:testPreviewUnitTest --tests 'io.github.xkg4real.leap.ownkey.*'
+      # 체험판에만 있는 코드의 시험. 나가는 요청의 본문과 연결할 수 있는 곳, 해지 버튼을 누르는 조건을 확인한다. 실제 AI에는 연결하지 않는다.
+      - name: 체험판의 실제 AI 연결과 해지 시험
+        run: ./gradlew :androidApp:testPreviewUnitTest --tests 'io.github.xkg4real.leap.ownkey.*' --tests 'io.github.xkg4real.leap.pilot.*' --tests 'io.github.xkg4real.leap.browser.*'
 
       # 1.0 준비용 앱은 만들고 검사만 한다. 출시 조건을 갖출 때까지 APK를 보관하거나 배포하지 않는다.
       - name: 1.0 준비용 앱 시험과 빌드
@@ -153,7 +155,8 @@ jobs:
               exit 1
             fi
           done
-          # 체험판은 인터넷을 쓰므로 연결할 수 있는 곳을 확인합니다. 두 회사 말고는 믿는 인증서가 없어야 합니다.
+          # 체험판은 인터넷을 쓰므로 믿는 인증서를 확인합니다. 해지 브라우저가 여러 사이트를 열어 시스템 인증서까지만 믿고, http와 사용자가 넣은 인증서는 막습니다.
+          # 앱이 스스로 보내는 곳이 두 회사뿐인지는 NetworkGuardTest가 확인합니다.
           for apk in "${preview[@]}"; do
             manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
             grep -Fq 'android:networkSecurityConfig' <<< "$manifest"
@@ -174,6 +177,8 @@ jobs:
           E: base-config
           A: cleartextTrafficPermitted=false
           E: trust-anchors
+          E: certificates
+          A: src="system"
           E: domain-config
           A: cleartextTrafficPermitted=false
           E: domain
@@ -226,6 +231,26 @@ jobs:
               sys.exit(f"::error::결제 자동 감지 서비스 선언과 접근 보호를 확인하세요. {sys.argv[1]}")
           PYTHON
           done
+          # 화면을 읽고 누르는 접근성 서비스는 체험판에만 하나 있고, 시스템만 연결할 수 있어야 합니다.
+          # 꺼 두면 접근성 설정의 목록에 나타나지 않아 켤 수 없습니다. 동의하기 전에 켜면 스스로 꺼지는 것은 PilotTest가 봅니다.
+          for apk in "${preview[@]}" "${debug[@]}" "${release[@]}" "${online[@]}"; do
+            manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
+            python3 - "$apk" 3<<< "$manifest" <<'PYTHON'
+          import os, re, sys
+          manifest = os.fdopen(3).read()
+          services = [match[0] for match in re.finditer(r'^( *)E: service\b.*?(?=^\1E:|^ {0,4}E:|\Z)', manifest, re.M | re.S)
+                      if re.search('accessibilityservice|BIND_ACCESSIBILITY_SERVICE', match[0])]
+          if '/preview/' not in sys.argv[1]:
+              if re.search('accessibilityservice|BIND_ACCESSIBILITY_SERVICE', manifest):
+                  sys.exit(f"::error::체험판 전용 접근성 서비스가 다른 앱에 들어 있습니다. {sys.argv[1]}")
+          elif (len(services) != 1 or
+                'io.github.xkg4real.leap.pilot.PilotService"' not in services[0] or
+                'android.permission.BIND_ACCESSIBILITY_SERVICE"' not in services[0] or
+                not re.search(r'android:exported.*?=(?:false|(?:\(type 0x12\))?0x0)\b', services[0]) or
+                re.search(r'android:enabled.*?=(?:false|(?:\(type 0x12\))?0x0)\b', services[0])):
+              sys.exit(f"::error::해지 도우미의 접근성 서비스 선언을 확인하세요. {sys.argv[1]}")
+          PYTHON
+          done
 
           # 매니페스트에서만 숨기고 APK에 수집·내보내기 구현이 남는 경우도 잡는다.
           python3 - "${preview[@]}" "${release[@]}" "${online[@]}" <<'PYTHON'
@@ -250,26 +275,43 @@ jobs:
                           sys.exit(f"::error::사용자용 앱에 수집 시험 또는 ML Kit 생성 모델 코드가 포함됐습니다: {apk} {name}")
           PYTHON
 
-          # 휴대폰이 AI 회사에 바로 보내는 길은 체험판에만 있어야 한다. 코드뿐 아니라 리소스와 자산까지 모두 본다.
+          # 휴대폰이 AI 회사에 바로 보내는 길, 해지 버튼을 누르는 코드, 해지 전용 브라우저는 체험판에만 있어야 한다. 코드뿐 아니라 리소스와 자산까지 모두 본다.
           python3 - "${preview[0]}" "${debug[@]}" "${release[@]}" "${online[@]}" "${bundle[@]}" <<'PYTHON'
           import sys
           import zipfile
 
-          markers = ["Lio/github/xkg4real/leap/ownkey/", "api.openai.com", "api.anthropic.com"]
+          markers = ["Lio/github/xkg4real/leap/ownkey/", "Lio/github/xkg4real/leap/pilot/", "Lio/github/xkg4real/leap/browser/",
+                     "Landroidx/webkit/", "api.openai.com", "api.anthropic.com"]
 
           def found(path):
               with zipfile.ZipFile(path) as archive:
                   names = archive.namelist()
                   contents = [archive.read(name) for name in names]
               hits = {m for m in markers for data in contents if m.encode() in data or m.encode("utf-16-le") in data}
-              return hits | {name for name in names if name.endswith("/requests.json")}
+              return hits | {name for name in names if name.endswith(("/requests.json", "/cancel_page.js"))}
 
           # 체험판에서는 모두 찾아야 한다. 이름이 바뀌어 아무것도 못 찾는 검사가 되는 것을 막는다.
-          if found(sys.argv[1]) != {*markers, "assets/requests.json"}:
+          if found(sys.argv[1]) != {*markers, "assets/requests.json", "assets/cancel_page.js"}:
               sys.exit(f"::error::체험판에서 찾아야 할 표시가 달라졌습니다: {found(sys.argv[1])}")
           for path in sys.argv[2:]:
               if hits := found(path):
-                  sys.exit(f"::error::체험판 전용 실제 AI 연결이 다른 앱에 들어 있습니다: {path} {sorted(hits)}")
+                  sys.exit(f"::error::체험판 전용 코드가 다른 앱에 들어 있습니다: {path} {sorted(hits)}")
+          PYTHON
+
+          # 비서의 동의, 매일 살펴보기, 보낸 내역을 다루는 코드는 인터넷을 쓰는 두 앱에만 있어야 한다.
+          python3 - 1 "${preview[@]}" "${online[@]}" 0 "${debug[@]}" "${release[@]}" "${bundle[@]}" <<'PYTHON'
+          import sys
+          import zipfile
+
+          wanted = True
+          for path in sys.argv[1:]:
+              if path in "01":
+                  wanted = path == "1"
+                  continue
+              with zipfile.ZipFile(path) as archive:
+                  found = any(b"Lio/github/xkg4real/leap/secretary/" in archive.read(name) for name in archive.namelist() if name.endswith(".dex"))
+              if found != wanted:
+                  sys.exit(f"::error::비서의 공용 코드가 {'없습니다' if wanted else '인터넷을 쓰지 않는 앱에 들어 있습니다'}: {path}")
           PYTHON
 
           # 네트워크로 나가는 aiGate와 Play Integrity는 1.0의 출시 조건을 모두 갖추기 전까지 배포하는 APK에 넣지 않습니다.

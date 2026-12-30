@@ -40,6 +40,8 @@ $env:LEAP_UPLOAD_KEY_PASSWORD = $env:LEAP_UPLOAD_STORE_PASSWORD
 
 만들어진 파일은 `androidApp\build\outputs\bundle\release\androidApp-release.aab`입니다. 올릴 때마다 `androidApp/build.gradle.kts`의 `versionCode`가 이전보다 커야 합니다.
 
+서버에 연결한 1.0도 같은 네 값을 쓰고, 마지막 줄만 [배포 안내](../deploy/README.md#앱-만들기)의 명령으로 바꿉니다.
+
 ## 3. 올리는 순서
 
 1. 개발자 계정을 만들고 본인 또는 조직을 확인합니다. 계정 유형은 [공개 준비 문서](privacy-release.md)의 근거를 보고 정합니다.

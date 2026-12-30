@@ -26,7 +26,7 @@ KNOWN_A_MINUTE, ONE_A_MINUTE, ONE_A_DAY = 120, 6, 200
 
 
 class NotReachable(Exception):
-    """Google did not answer. The phone may be genuine, so this is not a refusal."""
+    """Google did not answer, or was not asked ("limit"). The phone may be genuine, so this is not a refusal."""
 
 
 def _send(url: str, headers: dict, body: bytes) -> bytes:
@@ -106,7 +106,7 @@ class PlayIntegrity:
         if not integrity.isascii() or any(c.isspace() for c in integrity):
             raise Refused("format")
         if not self._turn(known):
-            raise NotReachable
+            raise NotReachable("limit")
         url = f"https://playintegrity.googleapis.com/v1/{self._package}:decodeIntegrityToken"
         headers = {"Authorization": f"Bearer {self._access()}", "Content-Type": "application/json"}
         try:

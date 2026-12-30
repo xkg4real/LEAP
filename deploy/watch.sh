@@ -50,7 +50,8 @@ check '^(agent|route) failed .*(HTTP 40[123]|insufficient_quota)' 1 key 'AI 회�
 check '^(agent|route) failed ' 20 failed 'AI 회사를 부르지 못함'
 check 'cap .*reached' 1 cap '비용 상한에 걸림'
 check '^session refused ' 30 refused '정상 앱으로 확인되지 않음'
-check '^session unavailable' 20 google 'Google에 확인하지 못함'
+check '^session unavailable( reason=busy)?( n=|$)' 20 google 'Google에 확인하지 못함'
+check '^session unavailable reason=limit' 1 limit '서버가 정한 정상 앱 확인 횟수에 걸림'
 
 # 오늘 비서에 쓴 돈, 이번 달에 쓴 돈, 백업보다 줄었는지를 첫 줄에, 백업할 비용을 둘째 줄에 적는다.
 [ -s "$spend" ] || echo '{}' > "$spend"
@@ -62,7 +63,11 @@ spend = dict(db.execute("SELECT month, micros FROM spend"))
 today = db.execute("SELECT COALESCE(SUM(micros), 0) FROM days WHERE day = ?", (day,)).fetchone()[0]
 lost = any(micros - spend.get(month, 0) > 1_000_000 for month, micros in old.items())
 print(today / 1e6, sum(micros for month, micros in spend.items() if month.startswith(day[:7])) / 1e6, int(lost))
-print(json.dumps(spend))' < "$spend") || exit 0
+print(json.dumps(spend))' < "$spend") || {
+  # 서버가 답하지 않는 것은 위에서 알렸다.
+  [ "$code" != 422 ] || say spend 60 '비용을 읽지 못함. 비용 알림이 멈춰 있음'
+  exit 0
+}
 read -r day month lost << END
 $now
 END

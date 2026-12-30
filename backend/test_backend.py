@@ -97,7 +97,7 @@ class BackendTest(unittest.TestCase):
         self.path = str(Path(self.folder.name) / "limits.db")
         self.time = NOON
 
-    def open(self, vendor=None, *, usd=1.0, daily=20, engines=None):
+    def open(self, vendor=None, *, usd=1.0, daily=20, engines=None, verify=verify):
         self.vendor = vendor or Vendor(GOOD)
         self.ledger = Ledger(self.path)
         app = create_app(sessions=Sessions(b"s" * 32), ledger=self.ledger, verify=verify, monthly_usd=usd, daily=daily,
@@ -405,6 +405,13 @@ class BackendTest(unittest.TestCase):
         with self.assertLogs("leap.backend", logging.INFO) as logs, self.open() as client:
             client.post("/v1/session", json=entry(integrity="forged"))
         self.assertEqual(["INFO:leap.backend:session refused reason=test n=1"], logs.output)
+
+    def test_the_limit_of_this_server_is_not_logged_as_an_outage_of_google(self):
+        def down(*_):
+            raise OSError
+        with self.assertLogs("leap.backend", logging.INFO) as logs, self.open(verify=PlayIntegrity("a.b", CERT, lambda: "access", send=down, now=lambda: self.time)) as client:
+            self.assertEqual({503}, {client.post("/v1/session", json=entry()).status_code for _ in range(integrity.NEW_A_MINUTE + 5)})
+        self.assertEqual(["WARNING:leap.backend:session unavailable n=60", "WARNING:leap.backend:session unavailable reason=limit n=5"], logs.output)
 
     def test_what_uvicorn_turns_away_is_counted_too(self):
         refusals, logger = backend_app.Tally(), logging.getLogger("leap.test.uvicorn")

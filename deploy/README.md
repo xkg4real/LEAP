@@ -56,7 +56,11 @@ flowchart LR
    Unattended-Upgrade::Automatic-Reboot-Time "04:30";
    ```
 
-4. **로그 30일.** 서버의 기록은 journald에 두고 30일 뒤 지웁니다. 문장, 주소, 설치 번호는 들어 있지 않습니다. 적은 뒤 `sudo systemctl restart systemd-journald`를 합니다.
+4. **로그 30일.** 서버의 기록은 journald에 두고 30일 뒤 지웁니다. 문장, 주소, 설치 번호는 들어 있지 않습니다. 폴더가 없을 수 있어 먼저 만듭니다.
+
+   ```bash
+   sudo mkdir -p /etc/systemd/journald.conf.d
+   ```
 
    ```
    # /etc/systemd/journald.conf.d/leap.conf
@@ -66,6 +70,12 @@ flowchart LR
    MaxFileSec=1day
    SystemMaxUse=1G
    ```
+
+   ```bash
+   sudo systemctl restart systemd-journald && systemd-analyze cat-config systemd/journald.conf | grep ^MaxRetentionSec
+   ```
+
+   `MaxRetentionSec=30day`가 나와야 합니다. 나오지 않으면 30일이 지나도 지워지지 않습니다.
 
 5. **저장소.** 읽기 전용 배포 키(Deploy key)로 받습니다. 개인 토큰이나 `gh` 로그인을 서버에 두지 않습니다.
 6. **계정.** 서버 회사, GitHub, AI 회사, Google, 도메인 회사에 모두 2단계 인증을 켭니다.
@@ -105,19 +115,24 @@ CI가 통과한 커밋을 `/opt/leap`에 받은 뒤 `/opt/leap/deploy`에서 진
    ```
 
 6. `sudo reboot` 뒤에 `sudo docker compose ps`로 server와 web이 모두 Up인지 봅니다.
-7. [감시](#감시)를 켭니다.
+7. 앱으로 한 번 묻고 [키 바꾸기](#키-바꾸기)의 4번처럼 회사마다 답하는지 봅니다.
+8. [감시](#감시)를 켭니다.
 
 비서는 `server.env`의 `LEAP_AGENT_MODELS`, `LEAP_AGENT_MONTHLY_USD`, `LEAP_STATE_SECRET`을 모두 채워야 열립니다. 셋을 모두 비우면 질문 해석만 하고, `LEAP_MODELS`를 비우면 비서만 엽니다. 모두의 하루 비용은 월 상한의 10분의 1까지이고 `LEAP_AGENT_DAILY_USD`로 바꿉니다. 그 가운데 오늘 처음 온 설치들이 쓸 수 있는 몫은 `LEAP_AGENT_FRESH_SHARE`입니다. 쓰는 모델마다 무보관 승인이 따로 필요하고, 빠지면 서버가 이름을 알려 주고 시작하지 않습니다.
 
+### 앱 만들기
+
 앱은 이 주소, 프로젝트 번호와 AI 회사의 이름을 넣어 빌드합니다. 셋 다 공개되는 값이며 키가 아닙니다. 1.0 처리방침에 빈칸이 있으면 빌드가 실패합니다.
 
-`leap.provider`에는 `LEAP_MODELS`와 `LEAP_AGENT_MODELS`가 쓰는 회사를 모두 적습니다. 둘이면 `-Pleap.provider="OpenAI, Anthropic"`처럼 적습니다. 앱의 동의 화면에 그대로 나오므로, 빠진 회사가 있으면 동의받지 않은 곳에 기록을 보내게 됩니다. 서버에 회사를 더할 때는 앱을 먼저 새로 내고, 이용자가 다시 동의한 뒤에 켭니다.
+`leap.provider`에는 `LEAP_MODELS`와 `LEAP_AGENT_MODELS`가 쓰는 회사를 모두 적습니다. 둘이면 `"-Pleap.provider=OpenAI, Anthropic"`처럼 적습니다. 앱의 동의 화면에 그대로 나오므로, 빠진 회사가 있으면 동의받지 않은 곳에 기록을 보내게 됩니다. 서버에 회사를 더할 때는 앱을 먼저 새로 내고, 이용자가 다시 동의한 뒤에 켭니다.
 
-```bash
-./gradlew :androidApp:assembleOnline -Pleap.server=https://도메인 -Pleap.project=프로젝트번호 -Pleap.provider=OpenAI
+내 컴퓨터의 PowerShell에서 [업로드 키의 네 값](../docs/release.md#2-올릴-파일-만들기)을 먼저 넣고, 같은 창에서 Play에 올릴 묶음을 만듭니다. `LEAP_UPLOAD_KEYSTORE`가 없으면 빌드가 실패합니다.
+
+```powershell
+.\gradlew.bat :androidApp:bundleOnline "-Pleap.server=https://도메인" "-Pleap.project=프로젝트번호" "-Pleap.provider=OpenAI"
 ```
 
-지금의 `online` 빌드는 시험용 키로 서명하고 앱 이름이 `io.github.xkg4real.leap.online`입니다. Play에 올릴 때 정식 이름과 서명으로 바꾸고, `LEAP_PACKAGE`와 `LEAP_CERTIFICATE`도 같은 값으로 맞춥니다.
+만들어진 파일은 `androidApp\build\outputs\bundle\online\androidApp-online.aab`입니다. 서버 주소를 넣으면 앱의 식별자가 `io.github.xkg4real.leap`이고 업로드 키로 서명합니다. `LEAP_PACKAGE`에는 이 식별자를, `LEAP_CERTIFICATE`에는 업로드 키가 아니라 Play의 **앱 서명 키** 지문을 넣습니다.
 
 ## 감시
 
@@ -144,8 +159,10 @@ echo '*/5 * * * * root /opt/leap/deploy/watch.sh' | sudo tee /etc/cron.d/leap
 | AI 회사를 20번 이상 부르지 못함 | 회사의 장애나 분당 한도 |
 | 비용 상한에 1번이라도 걸림 | 그날이나 그달에 비서나 질문 해석이 멈춤 |
 | 정상 앱 확인 거절 30번, Google 확인 실패 20번 | 공격이거나 `LEAP_CERTIFICATE`를 잘못 적음, Google의 장애 |
+| 서버가 정한 정상 앱 확인 횟수에 1번이라도 걸림 | 가짜 요청이 쏟아지거나 새 이용자가 한꺼번에 옴. 새로 깐 이용자는 비서를 쓰지 못함. [로그에서 볼 말](#로그에서-볼-말) |
 | 오늘 비용이나 이번 달 비용이 `watch.env`의 값을 넘음 | 평소보다 많이 쓰는 중 |
 | 비용을 센 파일이 전보다 줄었음 | [비용 숫자 되살리기](#비용-숫자-되살리기) |
+| 서버는 답하는데 비용을 읽지 못함 | 비용 알림이 모두 멈춤. `sudo ./watch.sh`를 돌리면 까닭이 나옴. `/var/lib/leap/spend.json`이 깨진 것이면 지움. 다음 번에 새로 만듦 |
 
 서버 컴퓨터가 통째로 멈추면 이 스크립트도 멈춥니다. 바깥의 가동 확인 서비스 하나로 `POST /v1/session`에 `{}`를 보내 422가 오는지도 봅니다.
 
@@ -173,7 +190,7 @@ echo '*/5 * * * * root /opt/leap/deploy/watch.sh' | sudo tee /etc/cron.d/leap
 
 ### 한 달에 한 번 올리기
 
-1. 저장소에서 `sh deploy/lock.sh`로 꾸러미의 버전을 올리고 PR을 만듭니다. Dependabot은 [requirements.txt](../backend/requirements.txt)만 고치고 [requirements.lock](../backend/requirements.lock)은 읽지 못합니다. Python과 Caddy 이미지의 새 버전은 Dependabot이 해시까지 바꿔 줍니다.
+1. 저장소에서 [requirements.txt](../backend/requirements.txt)의 버전을 새 판으로 고친 뒤 `sh deploy/lock.sh`를 돌리고 PR을 만듭니다. lock.sh는 거기에 적힌 버전을 그대로 두고 딸려 오는 꾸러미만 올립니다. Dependabot은 requirements.txt만 고치고 [requirements.lock](../backend/requirements.lock)은 읽지 못합니다. Python과 Caddy 이미지의 새 버전은 Dependabot이 해시까지 바꿔 줍니다.
 2. PR을 합친 뒤 CI가 통과한 커밋을 서버에서 받고 다시 만듭니다. `--force-recreate`가 없으면 고친 `Caddyfile`이 들어가지 않습니다.
 
    ```bash
@@ -190,11 +207,26 @@ echo '*/5 * * * * root /opt/leap/deploy/watch.sh' | sudo tee /etc/cron.d/leap
 ## 로그에서 볼 말
 
 - `session refused reason=certificate`가 계속 나오면 공격이 아니라 `LEAP_CERTIFICATE`를 잘못 적었을 가능성이 큽니다. Play가 다시 서명하는 **앱 서명 키**의 지문이어야 합니다.
-- `session unavailable`은 Google 장애, 하루 사용량 초과나 서비스 계정 문제입니다. Play Integrity의 기본 한도는 하루 10,000번입니다. 이용자가 늘기 전에 증설을 신청하세요.
+- `session unavailable`은 Google 장애, 하루 사용량 초과나 서비스 계정 문제입니다. Play Integrity의 기본 한도는 하루 10,000번입니다. `reason=busy`는 Google의 답이 늦어 기다리는 요청이 꽉 찬 것입니다.
+- `session unavailable reason=limit`은 Google에 묻지도 않은 것입니다. 이 서버는 처음 온 설치를 모두 합쳐 1분 60번, 24시간에 6,000번까지만 묻습니다. 전에 확인한 설치는 몫이 따로 있습니다. 가짜 요청이 쏟아진 것이면 새로 깐 이용자만 막힙니다. 그치면 1분 한도는 바로, 하루 한도는 24시간 안에 풀립니다. 이용자가 늘기 전에 Google에 증설을 신청하고 [integrity.py](../backend/integrity.py)의 숫자도 함께 올립니다. Google의 한도만 늘리면 이 서버의 한도에 그대로 걸립니다.
 - `monthly cap reached`가 나오면 그 달에는 외부 해석이 멈추고 앱은 원래 답만 보여 줍니다. `agent monthly cap reached`는 비서의 월 상한입니다.
 - `agent daily cap of everyone reached`가 나오면 그날 모두의 비서가 멈추고 한국 시각 자정에 다시 열립니다. `agent daily cap of new installs reached`는 오늘 처음 온 설치만 멈춘 것입니다. 이용자 수에 맞지 않게 자주 나오면 앱을 거듭 새로 깔아 쓰는 사람이 있는지 보세요.
 - `agent failed`가 이어지면 뒤의 `reason`을 봅니다. `HTTP 401`은 키, `insufficient_quota`는 크레딧 문제입니다.
 - web의 기록에 `"status":502`가 있으면 server가 꺼져 있었거나 휴대폰의 연결이 도중에 끊긴 것입니다. 오류 문장에 이용자의 IP 주소가 섞여 들어와 문장은 적지 않습니다.
+
+## 이용자 막기
+
+AI 회사가 규정을 어긴 이용자를 알려 오면 거기에 적힌 32자 번호로 막습니다. 서버를 켜 둔 채로 `/opt/leap/deploy`에서 실행합니다. 다음 요청부터 막히고, 30일까지 막을 수 있습니다.
+
+```bash
+sudo docker compose exec server python -m backend --block 번호 --days 7
+```
+
+풀 때는 아래를 실행합니다.
+
+```bash
+sudo docker compose exec server python -m backend --unblock 번호
+```
 
 ## 키 바꾸기
 
@@ -212,7 +244,7 @@ echo '*/5 * * * * root /opt/leap/deploy/watch.sh' | sudo tee /etc/cron.d/leap
    ```
 
    하던 답이 끝나기를 60초까지 기다리고 그동안 새 요청을 받지 않습니다. 이용자가 적은 시간에 합니다.
-4. 앱으로 한 번 묻고 로그에 `agent ok`가 나오는지 봅니다. `HTTP 401`이면 키가 틀렸습니다.
+4. 앱으로 한 번 묻고 로그의 `agent ok model=`이 키를 바꾼 회사인지 봅니다. `luna`는 OpenAI, `haiku`는 Anthropic입니다. `HTTP 401`이면 키가 틀렸습니다. 앞에 적힌 회사가 답하면 다음 회사는 부르지 않으므로, 둘째 회사의 키는 `agent ok`만으로 알 수 없습니다. `LEAP_AGENT_MODELS`의 순서를 잠시 바꿔 3번을 하고 물은 뒤, 순서를 되돌려 3번을 다시 합니다.
 5. 콘솔에서 옛 키를 폐기하고, 마지막으로 쓰인 시각이 더 바뀌지 않는지 봅니다.
 
 | 값 | 만드는 법 | 바꾸면 끊기는 것 |

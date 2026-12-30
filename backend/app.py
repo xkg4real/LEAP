@@ -180,8 +180,9 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
             # The reason is a fixed word such as "device". It tells a wrong setting from an attack.
             refusals.add(logging.INFO, f"session refused reason={reason}")
             return problem(403, "refused")
-        except NotReachable:
-            refusals.add(logging.WARNING, "session unavailable")
+        except NotReachable as reason:
+            # "limit" is our own, so a larger quota at Google does not end it.
+            refusals.add(logging.WARNING, "session unavailable" + (f" reason={reason}" if reason.args else ""))
             return problem(503, "unavailable")
         since = since or date_of(now())
         return JSONResponse({"token": sessions.issue(install, body.companies, since, now()), "expires_in": TTL, "since": sessions.keep(install, since)})

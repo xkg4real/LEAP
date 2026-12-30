@@ -1,6 +1,6 @@
 # 비서의 기억 (0.14.0 설계 초안)
 
-> 초안입니다. 코드는 없습니다. 세 사람이 따로 낸 설계([memory-plans.md](memory-plans.md))를 짧게 합쳤습니다. 반례로 깨 보는 검토는 아직 하지 못했으니, 만들기 전에 [adversarial-spec](../../.agents/skills/adversarial-spec/SKILL.md)으로 한 번 검토합니다.
+> 초안입니다. 코드는 없습니다. 세 사람이 따로 낸 설계([memory-plans.md](memory-plans.md))를 짧게 합쳤습니다. [반례 검토와 구현 전 확인할 사항](memory-review.md)을 함께 읽으세요.
 
 ## 왜 만드나
 

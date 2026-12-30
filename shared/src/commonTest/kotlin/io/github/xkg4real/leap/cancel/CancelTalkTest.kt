@@ -223,13 +223,12 @@ class CancelTalkTest {
         assertEquals("쏘카패스포트", ask("쏘카패스포트 해지해 줘").reply.cancel?.name)
     }
 
-    /** 카드가 없는 아이폰 앱은 지금처럼 순서를 글로 알려 준다. */
-    @Test fun theAppWithoutTheCardStillExplains() {
+    /** 결제 알림을 읽지 않는 아이폰 앱도 같은 말에 같은 답을 한다. */
+    @Test fun theAppThatDoesNotReadPaymentsAnswersTheSame() {
         val phone = engine(access = DetectionAccess.NONE)
-        val reply = phone.respond("넷플릭스 해지해 줘", null).reply
-        assertNull(reply.cancel)
-        assertEquals(AssistantLink.Guide("netflix"), reply.link)
-        assertTrue("대신 해지할 수는 없어요" in reply.detail && reply.choices.none { "해지해 줘" in it })
-        assertEquals("해지는 대신 해 드릴 수 없어요", phone.respond("구독 해지해 줘", null).reply.title)
+        for (said in listOf("넷플릭스 해지해 줘", "구독 해지해 줘", "넷플릭스랑 멜론 해지해 줘", "제일 비싼 구독 해지해줘", "넷플릭스 해지 방법 알려줘", "노션 어떻게 해지해?", "한빛헬스장 해지 방법 알려줘",
+            "게임패스 해지하려면 어디로 연락해?", "App Store에서 해지하는 방법")) assertEquals(ask(said), phone.respond(said, null), said)
+        assertEquals("netflix", phone.respond("넷플릭스 해지해 줘", null).reply.cancel?.serviceId)
+        assertEquals("어떤 구독을 해지할까요?", phone.respond("구독 해지해 줘", null).reply.title)
     }
 }

@@ -719,7 +719,15 @@ struct DeleteButton: View {
     }
 }
 
-/// 문의 초안. 복사한 문구는 다른 기기로 넘기지 않고, 잠시 뒤 클립보드에서 지운다.
+/// 구독 이름과 날짜가 든 문구를 복사한다. 이 아이폰의 클립보드에만 두고 10분 뒤에 지운다.
+@MainActor
+func copyBriefly(_ text: String) {
+    UIPasteboard.general.setItems(
+        [[UTType.utf8PlainText.identifier: text]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(600)]
+    )
+}
+
+/// 문의 초안.
 struct InquiryDraft: View {
     let text: String
 
@@ -732,10 +740,7 @@ struct InquiryDraft: View {
             Text("복사한 문구는 이 아이폰의 클립보드에만 두고 10분 뒤에 지워요. 자동으로 보내지 않으니 내용을 확인하고 직접 보내 주세요.")
                 .textStyle(.note, Palette.muted)
             Button(isCopied ? "복사했어요" : "문구 복사하기") {
-                UIPasteboard.general.setItems(
-                    [[UTType.utf8PlainText.identifier: text]],
-                    options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(600)]
-                )
+                copyBriefly(text)
                 isCopied = true
                 AccessibilityNotification.Announcement("문의 문구를 복사했어요.").post()
             }

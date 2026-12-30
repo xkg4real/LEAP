@@ -10,6 +10,8 @@ import io.github.xkg4real.leap.followup.LedgerView
 
 /** 이번 질문에서 나온 값을 적는 곳. 여기에 없는 금액, 비율, 날짜를 쓴 답은 보여 주지 않는다. */
 internal interface Facts {
+    /** 실제로 보낸 행의 이름과 금액·날짜. 같은 질문에서만 서로 대조한다. */
+    fun item(handle: String, name: String, value: ItemValue) {}
     fun amount(value: Long, currency: Currency = Currency.KRW)
     /** "13.7%"처럼 앱이 적은 비율. */
     fun rate(text: String)

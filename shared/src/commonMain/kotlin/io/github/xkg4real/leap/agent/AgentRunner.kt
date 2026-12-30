@@ -21,6 +21,7 @@ private const val HURRY_DAILY = "이제 더 조회하지 말고 지금까지 조
 private const val LATE = "답을 만드는 데 시간이 너무 오래 걸렸어요"
 private const val REVIEW = "오늘 할 일을 살펴봐 주세요."
 private const val TAX_OFFICE = "공제와 신고는 홈택스나 세무사에게 확인해 주세요"
+private const val PENDING_CARD = "아직 저장하지 않았어요. 아래 카드에서 변경 내용을 확인해 주세요."
 
 /** 묻고, 도구를 돌리고, 답을 검사하고, 틀리면 다시 쓰게 하는 반복. [clock]은 거꾸로 가지 않는 밀리초다. */
 class AgentRunner internal constructor(
@@ -56,7 +57,10 @@ class AgentRunner internal constructor(
         private var calls = 0
         private var runs = 0
         private var fixes = 0
-        private var offeredBefore = false
+        /** 앞서 보여 준 마지막 카드의 상태. 카드를 보여 준 적이 없으면 null이다. */
+        private var lastCardState: String? = null
+        /** 대화에서는 카드에 앱의 안내를 붙일 수 있다. 매일 보고는 잘못 쓴 할 일 자체를 다시 받아야 한다. */
+        private val prematureSave = Flaw("아직 저장하지 않았어요. 카드에서 확인하면 저장된다고 써 주세요", fatal = daily)
         /** 마지막으로 부른 `report_today`가 검사를 지났는지. */
         private var reported = false
         private val seen = mutableMapOf<Pair<String, String>, ToolResult>()
@@ -93,7 +97,7 @@ class AgentRunner internal constructor(
             val text = original?.text ?: (if (said.mine) curtain.question(said.text) else curtain.answered(said.text)) ?: return null
             if (said.mine) known.said(said.text) else known.shown(said.text)
             said.cards.forEach(::learn)
-            offeredBefore = offeredBefore || said.cards.isNotEmpty()
+            if (said.cards.isNotEmpty()) lastCardState = said.state.orEmpty()
             return original ?: Said(said.mine, text, said.cards.map { card -> Card(card.entry, curtain.answered(card.title), card.rows.map { (label, value) -> label to curtain.answered(value) }) }, said.state)
         }
 
@@ -102,7 +106,7 @@ class AgentRunner internal constructor(
         private suspend fun talk(first: String, before: List<Said>): AgentOutcome {
             lateinit var chat: AgentChat
             var step = send { millis -> brain.open(instructions(book, daily), box.specs, before, daily).also { chat = it }.say(first, millis) }
-            // 세는 말만 틀린 답. 고쳐 쓰다 실패하면 이 답을 보인다.
+            // 다시 쓰다가 연결이 끊겨도 보여 줄 수 있는 답만 남긴다.
             var spare: AgentOutcome? = null
             while (true) step = when (val now = step) {
                 is AgentStep.Stopped -> return spare ?: AgentOutcome.Failed(now.reason)
@@ -118,7 +122,7 @@ class AgentRunner internal constructor(
                     val flaws = if (daily) listOf(Flaw("답을 쓰지 말고 report_today를 불러 주세요", true)) else flaws(curtain.reveal(text))
                     val fatal = flaws.any { it.fatal }
                     taxed = flaws.onlyTaxFailure()
-                    if (!fatal) spare = answered(first, text)
+                    if (!fatal) spare = answered(first, if (prematureSave in flaws) PENDING_CARD else text)
                     if (spare != null && (flaws.isEmpty() || fixes > 0 && !fatal)) return spare
                     if (fixes == MAX_FIXES) return spare ?: AgentOutcome.Failed(unsure)
                     fixes++
@@ -180,11 +184,13 @@ class AgentRunner internal constructor(
             if (text.length > MAX_ANSWER) return listOf(Flaw("답이 너무 길어요. 다섯 줄 안으로 줄여 주세요", true))
             // 카드에 적힌 값은 앱이 쓴 것이라 답에서 말해도 된다.
             box.cards.forEach(::learn)
+            val saved = claimsSaved(text)
             return known.check(text, names) + listOfNotNull(when {
-                box.cancel != null -> if (claimsSaved(text)) Flaw("아직 해지하거나 저장한 것이 없어요. 아래 카드에서 고르면 시작한다고 쓰고, 전에 적힌 기록이면 ‘적혀 있어요’라고 써 주세요", true) else null
-                box.cards.isNotEmpty() -> if (claimsSaved(text)) Flaw("아직 저장하지 않았어요. 카드에서 확인하면 저장된다고 써 주세요", false) else null
-                // 카드 없이 저장했다고 하면 거짓이다. 앞에서 보여 준 카드를 말하는 것일 수도 있으면 버리지는 않는다.
-                claimsSaved(text) || claimsOffer(text) -> Flaw("propose_changes를 부르지 않아 저장하거나 제안한 것이 없어요. 바꿀 일이면 propose_changes를 부르고, 전에 적힌 기록이면 ‘적혀 있어요’라고 써 주세요", !offeredBefore)
+                box.cancel != null -> if (saved) Flaw("아직 해지하거나 저장한 것이 없어요. 아래 카드에서 고르면 시작한다고 쓰고, 전에 적힌 기록이면 ‘적혀 있어요’라고 써 주세요", true) else null
+                box.cards.isNotEmpty() -> if (saved) prematureSave else null
+                // 앞 제안을 가리킬 수는 있지만, 저장했다는 말은 실제로 저장한 카드가 있을 때만 허용한다.
+                saved || claimsOffer(text) -> Flaw("propose_changes를 부르지 않아 저장하거나 제안한 것이 없어요. 바꿀 일이면 propose_changes를 부르고, 전에 적힌 기록이면 ‘적혀 있어요’라고 써 주세요",
+                    fatal = if (saved) lastCardState != "저장함" else lastCardState == null)
                 else -> null
             })
         }
@@ -234,7 +240,8 @@ private const val OFFER = "offer_cancel"
 private const val REPORT = "report_today"
 
 private val writes = listOf("기록", "저장", "추가", "등록", "변경", "수정", "설정", "삭제", "해지")
-private val finished = listOf("했어요", "했습니다", "됐어요", "됐습니다", "되었어요", "되었습니다", "해뒀", "해두었", "해놨", "해놓았", "해드렸") +
+private val finished = listOf("했어요", "했습니다", "했죠", "됐어요", "됐습니다", "되었어요", "되었습니다", "해뒀", "해두었", "해놨", "해놓았", "해드렸",
+    "완료됐어요", "완료됐습니다", "완료되었습니다", "완료예요", "완료입니다") +
     // "해지를 마쳤으면"과 "해지를 완료했다는"은 했다는 말이 아니다.
     listOf("을마쳤", "를마쳤", "완료했", "을완료했", "를완료했").flatMap { listOf(it + "어요", it + "습니다") }
 private val changed = listOf("바꿨어요", "바꿨습니다", "바꿔뒀", "바꿔드렸", "지웠어요", "지웠습니다", "지워드렸", "적어뒀", "적어두었", "적어드렸", "넣어뒀", "넣어드렸", "고쳤어요", "고쳐드렸",
@@ -243,7 +250,14 @@ private val offered = listOf("제안했", "제안해드렸", "아래카드", "�
 
 private fun String.tight() = filterNot { it.isWhitespace() }
 /** 앱이 할 수 없는 "해지했어요"도 본다. "지출이 적었어요"와 "이체까지 반영했어요"는 기록을 바꿨다는 말이 아니라 넣지 않는다. */
-private fun claimsSaved(text: String) = text.tight().let { said -> changed.any { it in said } || writes.any { write -> finished.any { write + it in said } } }
+private fun claimsSaved(text: String): Boolean {
+    val said = text.tight()
+    if (changed.any { it in said } || writes.any { write -> finished.any { write + it in said } }) return true
+    return text.sentences().any { sentence ->
+        val end = sentence.tight().trimEnd('.', '!', '。', '！')
+        writes.any { end.endsWith(it + "완료") || end.endsWith(it + "했어") }
+    }
+}
 private fun claimsOffer(text: String) = text.tight().let { said -> offered.any { it in said } }
 
 /** 별표, 표, 제목 기호와 보이지 않는 글자를 걷어 낸다. 검사도 이 글을 보므로 "**17,000**원"을 바르게 읽는다. */

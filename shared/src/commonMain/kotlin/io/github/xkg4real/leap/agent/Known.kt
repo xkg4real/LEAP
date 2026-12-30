@@ -407,6 +407,8 @@ internal fun figures(text: String, today: LocalDate): List<Figure> = Reader(text
 
 /** 이번 질문에서 조회하고 계산한 값과 사용자가 말한 값. 답에 쓴 값이 여기에 있는지 본다. */
 internal class Known(private val today: LocalDate) : Facts {
+    private val items = ItemChecks()
+    override fun item(handle: String, name: String, value: ItemValue) = items.add(handle, name, value)
     private val amounts = mutableMapOf<Currency, MutableSet<Long>>()
     private val rates = mutableSetOf<Long>()
     private val dates = mutableSetOf(today)
@@ -485,7 +487,9 @@ internal class Known(private val today: LocalDate) : Facts {
         fun inName(range: IntRange) = named.any { range.first >= it.first && range.last <= it.last }
         val rest = text.toCharArray()
         return buildList {
-            for (figure in reader.all(today)) {
+            val figures = reader.all(today)
+            if (items.mismatch(text, figures)) add(Flaw("항목에 다른 기록의 금액이나 날짜를 붙였어요. 이름과 같은 행에 있는 값인지 다시 확인해 주세요", true))
+            for (figure in figures) {
                 val problem = if (inName(figure.at)) null else problem(figure, text)
                 // 확인한 값과 어차피 버릴 값만 지운다. 남은 숫자가 길게 이어지면 전화번호나 계좌번호다.
                 if (figure !is Figure.Bare && (figure !is Figure.Count || figure.unit in counted) && problem?.second != false) figure.at.forEach { rest[it] = '□' }
@@ -599,7 +603,7 @@ internal class Known(private val today: LocalDate) : Facts {
 }
 
 /** 통화의 가장 작은 단위. "137,333.33원"처럼 나누어떨어지지 않으면 내린 값과 올린 값이다. */
-private fun Figure.Money.minor(currency: Currency): List<Long> {
+internal fun Figure.Money.minor(currency: Currency): List<Long> {
     val times = if (currency.digits == 2) 100 else 1
     val low = value / ONE * times + value % ONE * times / ONE
     return if (value % ONE * times % ONE == 0L) listOf(low) else listOf(low, low + 1)

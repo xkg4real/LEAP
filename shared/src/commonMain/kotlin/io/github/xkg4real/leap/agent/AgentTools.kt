@@ -141,7 +141,7 @@ private fun form(vararg fields: Pair<String, JsonObject>): JsonObject {
 internal class AgentTools(private val book: AgentBook, private val handles: Handles, private val facts: Facts, private val curtain: Curtain, daily: Boolean) : Toolbox {
     private class Tool(val spec: ToolSpec, val doing: String, val run: (JsonObject) -> ToolText)
     /** 결과의 항목 하나. [kind]가 있으면 보낸 내역에 센다. */
-    private class Row(val kind: String?, val data: JsonObject)
+    private class Row(val kind: String?, val data: JsonObject, val value: ItemValue? = null)
     private class Rows(val name: String, val items: List<Row>)
 
     private val ledger = book.ledger
@@ -258,8 +258,8 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             "${thisMonth.monthValue}월 정기지출 ${schedule.billed.sums().text()}", "남은 결제 ${board.upcoming.sums().text()} · ${board.upcoming.size}건",
             next?.let { "다음 결제 ${shortDate(it.date.toEpochDay(), now)} · ${it.items.joinToString(", ") { item -> item.title }}" },
             plan?.let { "월급에서 남는 돈 ${won(it.unallocated)}" }, ledger.holdings.net(thisMonth)?.let { "순자산 ${won(it)}" }), AssistantLink.Monthly)
-        return answer(head, Rows("not_counted", moves.map { Row(PLANS, it.brief()) } + foreign.map { Row(CHARGES, it.brief()) }),
-            Rows("next_charge", next?.items.orEmpty().map { Row(CHARGES, it.brief()) }),
+        return answer(head, Rows("not_counted", moves.map { Row(PLANS, it.brief(), ItemValue(it.amount)) } + foreign.map { it.briefRow() }),
+            Rows("next_charge", next?.items?.map { it.briefRow(next.date) }.orEmpty()),
             counts = mapOf(CHARGES to schedule.active.size, PLANS to ledger.bankPlans.size, ASSETS to ledger.holdings.size))
     }
 
@@ -283,20 +283,21 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             val row = JsonObject().put("id", handles.of(HandleKind.CHARGE, item.id)).put("name", curtain.name(item.name))
             if (item.label.isNotEmpty()) row.put("label", curtain.name(item.label))
             row.put("kind", item.kind).put("amount", money(item.amount, item.currency)).put("cycle", item.cycle)
+            val next = if (item.included) null else item.nextCharge(book.today)
             if (!item.included) {
                 facts.monthDay(item.day)
                 facts.count(item.every.toLong())
                 item.first?.let(::day)
                 row.put("monthly_average", money(listOf(item).monthlyAverage().getValue(item.currency), item.currency)).put("free_trial", item.inTrial(now))
-                val next = item.nextCharge(book.today)
                 if (next == null) row.put("next_date", "예정 없음") else row.on("next", next.toEpochDay())
             }
-            Row(CHARGES, when (shown) {
-                in billed -> row.put("date_in_month", day(month.atDay(shown.day).toEpochDay()))
+            val due = if (shown in billed) month.atDay(shown.day) else null
+            Row(CHARGES, when {
+                due != null -> row.put("date_in_month", day(due.toEpochDay()))
                     .put("status", if (month == thisMonth) shown.status(book.today, book.demo) else "예정")
-                in out -> row.put("status", "합계에서 뺀 항목이에요")
+                shown in out -> row.put("status", "합계에서 뺀 항목이에요")
                 else -> row.put("status", "이 달 합계에 없어요. ${read(item.absence(now))}")
-            })
+            }, ItemValue(item.amount, item.currency, listOfNotNull(due, next), item.day.takeUnless { item.included }))
         }
         look(CHARGES, listOf("${month.monthValue}월 합계 ${schedule.billed.sums().text()}") + picked.map { if (it.included) "${it.title} · ${it.cycle}" else "${it.title} · ${it.price} · ${it.cycle}" },
             when (kind) { "fixed" -> AssistantLink.Fixed; "subscription" -> AssistantLink.Subscriptions; else -> AssistantLink.Monthly })
@@ -318,7 +319,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         fun add(at: Long, kind: String, type: String, name: String, data: JsonObject, amount: Long? = null, currency: Currency = Currency.KRW) {
             val row = JsonObject().on("", at).put("type", type)
             for (key in data.keys) row.put(key, data.string(key))
-            events += at to Row(kind, row)
+            events += at to Row(kind, row, amount?.let { ItemValue(it, currency, listOf(LocalDate.ofEpochDay(at))) })
             lines += at to listOfNotNull(shortDate(at, now), name, amount?.let(currency::format), type).joinToString(" · ")
         }
         for (day in days) {
@@ -350,8 +351,10 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val (income, out) = ledger.bankPlans.partition { it.kind == BankKind.SALARY || it.kind == BankKind.DEPOSIT }
         val rows = ledger.bankPlans.sortedBy { it.day }.map { plan ->
             facts.monthDay(plan.day)
-            Row(PLANS, plan.brief().put("monthly_day", "매월 ${plan.day}일").on("this_month", thisMonth.atDay(plan.on(thisMonth)).toEpochDay()).put("status", plan.status(book.today))
-                .put("goals", JsonList(ledger.goals.filter { plan.id in it.planIds }.map { handles.of(HandleKind.GOAL, it.id) })))
+            val due = thisMonth.atDay(plan.on(thisMonth))
+            Row(PLANS, plan.brief().put("monthly_day", "매월 ${plan.day}일").on("this_month", due.toEpochDay()).put("status", plan.status(book.today))
+                .put("goals", JsonList(ledger.goals.filter { plan.id in it.planIds }.map { handles.of(HandleKind.GOAL, it.id) })),
+                ItemValue(plan.amount, dates = listOf(due), day = plan.day))
         }
         look(PLANS, ledger.bankPlans.sortedBy { it.day }.map { "${it.label} · ${won(it.amount)} · 매월 ${it.day}일 · ${it.status(book.today)}" }, AssistantLink.BankPlans)
         return answer(JsonObject().put("month", month(thisMonth)).put("count", number(rows.size)).put("monthly_in", money(income.sumOf { it.amount })).put("monthly_out", money(out.sumOf { it.amount })),
@@ -365,7 +368,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
                 .put("amount", money(item.amount)).put("last_month", item.at(thisMonth.minusMonths(1))?.let(::money) ?: UNKNOWN).put("checked_date", day(item.checkedDay))
             if (item.stale(now)) row.put("checked_note", "한 달 넘게 확인하지 않은 금액이에요")
             if (item.maturity != null) row.on("maturity", item.maturity) else if (item.kind.matures) row.put("maturity_date", UNKNOWN)
-            Row(ASSETS, row)
+            Row(ASSETS, row, ItemValue(item.amount, dates = listOfNotNull(item.maturity?.let(LocalDate::ofEpochDay))))
         }
         val shares = ledger.holdings.shares().map { part ->
             facts.rate(part.share.substringBefore(' '))
@@ -605,7 +608,8 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             "해지는 결제처에서 직접 신청해야 해요. 앱을 지워도 구독은 남아요", "환불과 위약금은 약관에 따라 달라요. 해지하기 전에 결제처에서 확인해요",
             "해지를 신청한 뒤 다음 결제일에 청구가 없는지 확인해요"))),
             Rows("registered", (if (service == null) own else ledger.expenses.filter { it.service == service.id }).map { item ->
-                Row(CHARGES, item.brief().also { row -> item.nextCharge(book.today)?.let { row.on("next", it.toEpochDay()) } })
+                val due = item.nextCharge(book.today)
+                item.briefRow(due).also { if (due != null) it.data.on("next", due.toEpochDay()) }
             }))
     }
 
@@ -682,8 +686,8 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         look("바꿔 본 계산", listOfNotNull(
             gone.takeIf { it.isNotEmpty() }?.let { items -> "${items.joinToString(", ") { it.title }}${if (items.size > 1) " 모두" else ""} 빼면 월평균 ${after.active.monthlyAverage().text()}" },
             left?.let { "월급에서 남는 돈 ${won(it)}" }, needed?.let { "달마다 필요한 금액 ${won(it)}" }), goal?.let { AssistantLink.Goal(it.id) } ?: AssistantLink.Monthly)
-        return answer(head, Rows("removed", gone.map { Row(CHARGES, it.brief()) }),
-            Rows("not_counted", withdrawals.map { Row(PLANS, it.brief()) } + after.active.filter { it.currency != Currency.KRW }.map { Row(CHARGES, it.brief()) }),
+        return answer(head, Rows("removed", gone.map { it.briefRow() }),
+            Rows("not_counted", withdrawals.map { Row(PLANS, it.brief(), ItemValue(it.amount)) } + after.active.filter { it.currency != Currency.KRW }.map { it.briefRow() }),
             counts = mapOf(CHARGES to before.active.size, PLANS to ledger.bankPlans.size, GOALS to if (goal == null) 0 else 1))
     }
 
@@ -724,7 +728,9 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             val at = kept.indexOfLast { it > 0 }
             if (content.length <= MAX_LENGTH || at < 0) {
                 read(dropped)
-                val sent = lists.flatMapIndexed { index, list -> list.items.take(kept[index]) }.filter { it.kind != null }.groupBy { it.kind!! }
+                val shown = lists.flatMapIndexed { index, list -> list.items.take(kept[index]) }
+                for (row in shown) row.value?.let { facts.item(row.data.string("id"), row.data.string("name"), it) }
+                val sent = shown.filter { it.kind != null }.groupBy { it.kind!! }
                     .mapValues { (_, rows) -> rows.distinctBy { it.data.textOrNull("id") ?: it }.size }
                 return ToolText(content, kinds = (sent + counts).filterValues { it > 0 })
             }
@@ -774,6 +780,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         else put("net_assets_change", "지난달 말보다 ${read(changeText(mapOf(Currency.KRW to change.amount), emptyMap()))}".replace("보다 같", "과 같"))
     }
 
+    private fun Expense.briefRow(due: LocalDate? = null) = Row(CHARGES, brief(), ItemValue(amount, currency, listOfNotNull(due)))
     private fun Expense.brief() = JsonObject().put("id", handles.of(HandleKind.CHARGE, id)).put("name", curtain.name(title)).put("amount", money(amount, currency))
     private fun BankPlan.brief() = JsonObject().put("id", handles.of(HandleKind.PLAN, id)).put("name", curtain.name(label)).put("kind", kind.title).put("amount", money(amount))
     private val Expense.kind get() = if (fixed) "고정비" else "구독"

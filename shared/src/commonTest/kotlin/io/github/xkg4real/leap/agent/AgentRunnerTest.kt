@@ -470,9 +470,49 @@ class AgentRunnerTest {
         assertEquals(1, assertIs<AgentOutcome.Answered>(runner(fixed).ask()).reply.cards.size)
         // 카드가 있어도 아직 저장한 것은 아니다. 한 번 고치게 한다.
         val early = Model(calls("propose_changes"), says("기록했어요."), says("아래 카드에서 확인해 주세요."))
-        assertEquals("아래 카드에서 확인해 주세요", assertIs<AgentOutcome.Answered>(runner(early).ask()).reply.title)
+        val corrected = assertIs<AgentOutcome.Answered>(runner(early).ask()).reply
+        assertEquals("아래 카드에서 확인해 주세요", corrected.title)
+        assertEquals(listOf(card), corrected.cards)
         // 앞에서 카드를 보여 주었으면 참일 수 있어 버리지 않는다.
         assertIs<AgentOutcome.Answered>(runner(Model(says("넷플릭스는 이미 기록했어요."))).ask(before = listOf(Said(false, "이렇게 바꿀까요?", listOf(card), "저장함"))))
+    }
+
+    @Test fun aPendingCardSurvivesARepeatedClaimOrAnInterruptedCorrection() {
+        val lie = says("요청하신 내용을 모두 저장했어요.")
+        for (share in listOf(Share(), Share(notices = false))) {
+            for (model in listOf(
+                Model(calls("propose_changes"), lie),
+                Model(calls("propose_changes"), lie, { AgentStep.Stopped("끊겼어요") }),
+                Model(calls("propose_changes"), lie, says("18,000원으로 바꿨어요.")),
+            )) {
+                val answer = assertIs<AgentOutcome.Answered>(runner(model, share).ask())
+                assertEquals(listOf(card), answer.reply.cards)
+                assertEquals("아직 저장하지 않았어요", answer.reply.title)
+                assertEquals("아래 카드에서 변경 내용을 확인해 주세요.", answer.reply.detail)
+                assertTrue("아직 저장하지 않았어요" in model.told[1])
+            }
+        }
+    }
+
+    @Test fun aShortConfirmationIsNotTheSameAsInstructionsForConfirming() {
+        for (text in listOf("저장 완료!", "기록 완료됐어요.", "등록 완료되었습니다.", "저장했어.")) {
+            val model = Model(calls("propose_changes"), says(text))
+            val reply = assertIs<AgentOutcome.Answered>(runner(model).ask()).reply
+            assertEquals("아직 저장하지 않았어요", reply.title, text)
+            assertEquals(listOf(card), reply.cards)
+        }
+        val guide = "저장 완료 후에 확인할 수 있어요."
+        val model = Model(calls("propose_changes"), says(guide))
+        assertEquals(guide.trimEnd('.'), assertIs<AgentOutcome.Answered>(runner(model).ask()).reply.title)
+    }
+
+    @Test fun aPastCardOnlySupportsASaveClaimAfterConfirmation() {
+        val saved = Said(false, "바꿀까요?", listOf(card), "저장함")
+        for (state in listOf("저장 전", "저장하지 못함", "그만둠", "저장했다가 되돌림")) {
+            val before = listOf(saved, saved.copy(state = state))
+            assertIs<AgentOutcome.Failed>(runner(Model(says("저장했어요."))).ask(before = before), state)
+            assertIs<AgentOutcome.Answered>(runner(Model(says("앞에서 카드로 제안했어요."))).ask(before = before), state)
+        }
     }
 
     /** 이름에 시키는 말을 적어 두어도 비서가 할 수 있는 일은 조회와 제안뿐이고 전화번호는 답에 나오지 않는다. */
@@ -522,6 +562,18 @@ class AgentRunnerTest {
         assertTrue("report_today" in talk.told[1])
     }
 
+    @Test fun aDailyProposalNeverReportsThatItWasSaved() {
+        val good = TodayItem("넷플릭스 확인", "카드에서 확인하면 바뀌어요.", null, null)
+        val bad = good.copy(reason = "금액을 변경했습니다.")
+        fun report() = runner(Model(calls("propose_changes"), calls("report_today"))).review()
+        items += listOf(listOf(bad), listOf(good))
+        val fixed = assertIs<AgentOutcome.Reviewed>(report())
+        assertEquals(listOf(good), fixed.items)
+        assertEquals(listOf(card), fixed.cards)
+        items += List(3) { listOf(bad) }
+        assertIs<AgentOutcome.Failed>(report())
+    }
+
     @Test fun decorationIsTakenOff() {
         assertEquals("정기지출\n넷플릭스 · 17,000원\n유튜브 · 14,900원\n17,000원 × 12\n합계예요", """
             ## **정기지출**
@@ -566,8 +618,11 @@ class AgentRunnerTest {
         val records = AgentBook(Ledger(emptyList(), emptyList(), tasks = listOf(task)), today,
             listOf(Payment("p", SHOP, 17_000, today.toEpochDay(), 0, shop = "별빛정신과의원")), share = hidden)
         val later = AgentBook(Ledger(emptyList(), emptyList()), today, records.payments, share = hidden)
-        for (daily in listOf(false, true)) {
-            val end = if (daily) calls("report_today", arguments = """{"items":[{"title":"예약 확인","reason":"오늘 할 일이에요","open":"none","idea":null}]}""") else says("아래에서 확인해 주세요.")
+        for ((daily, end) in listOf(
+            false to says("아래에서 확인해 주세요."),
+            false to says("[가게1] 예약을 **저장했어요**."),
+            true to calls("report_today", arguments = """{"items":[{"title":"예약 확인","reason":"오늘 할 일이에요","open":"none","idea":null}]}"""),
+        )) {
             val model = Model(calls("list_tasks", arguments = "{}"),
                 calls("propose_changes", arguments = """{"changes":[{"action":"finish_task","id":"t1"}]}"""), end)
             val runner = AgentRunner(model, "", hidden) { now }
@@ -576,12 +631,14 @@ class AgentRunnerTest {
                 Said(false, "예약 확인", found.cards, "저장함", found.original("예약 확인"))
             } else {
                 val answer = assertIs<AgentOutcome.Answered>(runner.ask("오늘 할 일 끝냈어", book = records))
-                Said(false, answer.reply.title, answer.reply.cards, "저장함", answer.original)
+                Said(false, answer.reply.title, answer.reply.cards, "저장 전", answer.original)
             }
             assertTrue("별빛정신과" in said.cards.single().title)
             assertTrue(model.results.flatten().all { "별빛" !in it.content })
             val next = Model(says("다른 할 일도 볼까요?"))
             AgentRunner(next, "", hidden) { now }.ask("다음은?", listOf(said), later)
+            assertTrue("저장했어요" !in next.before.single().text)
+            assertTrue(said.text in next.before.single().text)
             val sent = next.before.single().cards.single()
             assertTrue("[가게1]" in sent.title, sent.title)
             assertTrue(sent.rows.none { "별빛" in it.second })

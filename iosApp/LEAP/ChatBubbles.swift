@@ -186,7 +186,7 @@ struct ChatPill: View {
             // 보이는 높이와 자리는 그대로 두고 위아래로 누를 자리만 넓힌다.
             .padding(.vertical, 4)
         }
-        .buttonStyle(.press)
+        .buttonStyle(.press(.row))
         .padding(.vertical, -4)
     }
 }
@@ -314,7 +314,7 @@ struct ChatLine: View {
                         // 누를 자리만 넓힌다.
                         .padding(.vertical, 8)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.press(.text))
                 .padding(.vertical, -8)
                 .disabled(!canEdit)
                 .accessibilityLabel(ChatText.edit)

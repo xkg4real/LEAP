@@ -68,44 +68,46 @@ struct CurrencyPicker: View {
     @State private var isOpen = false
 
     var body: some View {
-        if isOpen {
-            FlowLayout {
-                ForEach(LedgerModel.currencies) { currency in
-                    let isSelected = currency.id == selection
-                    Button {
-                        selection = currency.id
-                        isOpen = false
-                    } label: {
-                        Text(currency.title)
-                            .textStyle(.label, isSelected ? Palette.onBlue : Palette.ink)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 48)
-                            .background {
-                                if isSelected { RoundedRectangle(cornerRadius: 16).fill(Palette.blue) } else { StepSurface(radius: 16) }
-                            }
-                    }
-                    .buttonStyle(.press)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 8)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("통화")
-        } else {
-            Button { isOpen = true } label: {
-                HStack(spacing: 8) {
-                    Note("통화")
-                    HStack(spacing: 4) {
-                        Text(LedgerModel.currencies.first { $0.id == selection }?.title ?? "").textStyle(.label).lineLimit(1).fixedSize()
-                        Symbol(.down, 16, Palette.muted)
+        Swap(id: isOpen) {
+            if isOpen {
+                FlowLayout {
+                    ForEach(LedgerModel.currencies) { currency in
+                        let isSelected = currency.id == selection
+                        Button {
+                            selection = currency.id
+                            isOpen = false
+                        } label: {
+                            Text(currency.title)
+                                .textStyle(.label, isSelected ? Palette.onBlue : Palette.ink)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 48)
+                                .background {
+                                    if isSelected { RoundedRectangle(cornerRadius: 16).fill(Palette.blue) } else { StepSurface(radius: 16) }
+                                }
+                        }
+                        .buttonStyle(.press(.row))
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
-                .padding(.trailing, 8)
-                .frame(minHeight: 48)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("통화")
+            } else {
+                Button { isOpen = true } label: {
+                    HStack(spacing: 8) {
+                        Note("통화")
+                        HStack(spacing: 4) {
+                            Text(LedgerModel.currencies.first { $0.id == selection }?.title ?? "").textStyle(.label).lineLimit(1).fixedSize()
+                            Symbol(.down, 16, Palette.muted)
+                        }
+                    }
+                    .padding(.trailing, 8)
+                    .frame(minHeight: 48)
+                }
+                .buttonStyle(.press(.row))
+                .accessibilityHint("통화를 바꿔요")
             }
-            .buttonStyle(.press)
-            .accessibilityHint("통화를 바꿔요")
         }
     }
 }

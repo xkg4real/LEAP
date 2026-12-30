@@ -117,7 +117,7 @@ private struct SavedCalculation: View {
             )
         }
         .buttonStyle(.press)
-        if isOpen {
+        Unfold(isOpen: isOpen) {
             PlanDetails(plan: plan.values)
             DeleteButton(
                 title: "저장한 계산 삭제", question: "저장한 계산을 삭제할까요?",

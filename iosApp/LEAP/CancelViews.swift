@@ -279,12 +279,18 @@ struct ReviewView: View {
     @State private var kept: RecordRow?
     /// 결과를 적고 있다.
     @State private var isReviewing = false
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         if let record = kept ?? model.book.records.first(where: { $0.id == id }) {
-            Page(isQuiet: true) {
+            Page(isQuiet: true, rises: false) {
                 ServiceHeading(service: record.service, caption: record.channel.name)
-                status(record)
+                ZStack(alignment: .leading) {
+                    status(record)
+                        .id(record.stage)
+                        .transition(still ? .identity : AnyTransition(StatusChange()))
+                }
+                .animation(still ? nil : .easeInOut(duration: 0.2), value: record.stage)
                 result(record)
                 if record.stage == .noCharge, !model.isExample {
                     ForEach(record.expenses) { ExclusionChoice(expense: $0, problem: $problem) }
@@ -301,6 +307,16 @@ struct ReviewView: View {
             .problemAlert($problem)
         } else {
             MissingRecord()
+        }
+    }
+
+    private struct StatusChange: Transition {
+        func body(content: Content, phase: TransitionPhase) -> some View {
+            let enters = phase == .willAppear
+            return content
+                .visualEffect { view, geometry in view.offset(y: enters ? geometry.size.height / 3 : 0) }
+                .animation(.easeInOut(duration: phase.isIdentity ? 0.2 : 0.1)) { $0.opacity(phase.isIdentity ? 1 : 0) }
+                .leaving(phase)
         }
     }
 

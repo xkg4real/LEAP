@@ -23,8 +23,8 @@ def problems(app):
         yield f"식별자가 {info['CFBundleIdentifier']}입니다. 정한 것은 {BUNDLE}입니다"
     if info.get("ITSAppUsesNonExemptEncryption") is not False:
         yield "암호화 신고 값(ITSAppUsesNonExemptEncryption)이 NO가 아닙니다"
-    if "UILaunchScreen" not in info:
-        yield "실행 화면 설정(UILaunchScreen)이 없습니다"
+    if info.get("UILaunchStoryboardName") != "LaunchScreen" or not any(app.glob("**/LaunchScreen.storyboardc/Info.plist")):
+        yield "실행 화면 설정(UILaunchStoryboardName)이나 묶은 LaunchScreen이 없습니다"
     if not info.get("CFBundleIcons"):
         yield "앱 아이콘이 없습니다"
     privacy = app / "PrivacyInfo.xcprivacy"

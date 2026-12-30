@@ -115,6 +115,7 @@ private struct EraseButton: View {
     private func erase() {
         work.run("지우지 못했어요. 다시 시도해도 지워지지 않으면 LEAP을 삭제했다가 다시 설치해 주세요.") {
             guard await model.eraseEverything() else { throw CocoaError(.fileWriteUnknown) }
+            LaunchDay.clear()
             Theme.shared.mode = .glass
             reminders.reset()
             // 지운 뒤에는 기록이 없으므로 처음 설치한 사람처럼 안내를 바로 다시 시작한다. 지난 대화가 남아 있으면 LEAP AI를 본 것으로 세므로 먼저 비운다.

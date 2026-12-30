@@ -10,6 +10,7 @@ struct Page<Content: View>: View {
     var side: CGFloat?
     /// 화면의 위 여백.
     var top: CGFloat = 6
+    var rises = true
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -22,6 +23,7 @@ struct Page<Content: View>: View {
                     .frame(maxWidth: 600)
                     .frame(maxWidth: .infinity)
                     .environment(\.scroller, proxy)
+                    .modifier(PageMotion(enabled: rises))
             }
         }
         .background { Backdrop(isQuiet: isQuiet) }
@@ -45,7 +47,7 @@ struct SnackBar: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .animation(.spring(response: 0.22, dampingFraction: router.snack == nil ? 0.87 : 0.97), value: router.snack?.id)
+        .animation(reduceMotion ? nil : router.snack == nil ? Feel.rapid : Feel.quick, value: router.snack?.id)
     }
 }
 
@@ -55,6 +57,7 @@ private struct SnackPill: View {
 
     @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulled: CGFloat = 0
 
     var body: some View {
@@ -87,7 +90,7 @@ private struct SnackPill: View {
                 .onChanged { pulled = max($0.translation.height, 0) }
                 .onEnded {
                     if $0.translation.height > 20 || $0.velocity.height > 600 { router.dismiss(snack) } else {
-                        withAnimation(.spring(response: 0.22, dampingFraction: 0.97)) { pulled = 0 }
+                        withAnimation(reduceMotion ? nil : Feel.quick) { pulled = 0 }
                     }
                 }
         )
@@ -111,11 +114,11 @@ private struct DoneMark: View {
             .fill(Self.green)
             .overlay {
                 CheckLine(size: size, color: .white, drawn: isShown ? 1 : 0)
-                    .animation(reduceMotion ? nil : .timingCurve(0.2, 0.7, 0.2, 1, duration: 0.18).delay(0.18), value: isShown)
+                    .animation(reduceMotion ? nil : Feel.settle(0.18).delay(0.18), value: isShown)
             }
             .frame(width: size, height: size)
             .scaleEffect(isShown ? 1 : 0)
-            .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.5).delay(0.1), value: isShown)
+            .animation(reduceMotion ? nil : Feel.bounce.delay(0.1), value: isShown)
             .onAppear { isShown = true }
             .accessibilityHidden(true)
     }
@@ -133,6 +136,7 @@ extension EnvironmentValues {
 struct Panel<Content: View>: View {
     var top: CGFloat = 20
     var bottom: CGFloat = 12
+    var rises = true
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -142,6 +146,7 @@ struct Panel<Content: View>: View {
             .padding(.top, top)
             .padding(.bottom, bottom)
             .background { CardSurface() }
+            .modifier(RisingCard(enabled: rises))
     }
 }
 
@@ -343,25 +348,11 @@ private struct ExampleTag: View {
 
 // MARK: 단추
 
-/// 누르는 동안 살짝 작아진다. 동작 줄이기를 켰으면 흐려지기만 한다.
-struct PressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .contentShape(.rect)
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.06), value: configuration.isPressed)
-    }
-}
-
 /// 화면의 주된 행동과 그다음 행동.
 struct BlockStyle: ButtonStyle {
     let isPrimary: Bool
 
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         let text = isPrimary ? Palette.onBlue : Palette.ink
@@ -373,9 +364,7 @@ struct BlockStyle: ButtonStyle {
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(isEnabled ? fill : Palette.wash, in: .rect(cornerRadius: 18))
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.06), value: configuration.isPressed)
+            .modifier(PressEffect(pressed: configuration.isPressed, kind: .button))
     }
 }
 
@@ -387,13 +376,8 @@ struct TextActionStyle: ButtonStyle {
         configuration.label
             .textStyle(.label, color)
             .frame(minWidth: 44, minHeight: 44)
-            .contentShape(.rect)
-            .opacity(configuration.isPressed ? 0.6 : 1)
+            .modifier(PressEffect(pressed: configuration.isPressed, kind: .text))
     }
-}
-
-extension ButtonStyle where Self == PressStyle {
-    static var press: PressStyle { PressStyle() }
 }
 
 extension ButtonStyle where Self == BlockStyle {
@@ -579,7 +563,7 @@ struct RadioRow: View {
         Button(action: select) {
             HStack(spacing: 16) {
                 ChoiceText(title: title, note: note)
-                CheckMark(isOn: true).opacity(isSelected ? 1 : 0)
+                CheckMark(isOn: isSelected).opacity(isSelected ? 1 : 0)
             }
         }
         .buttonStyle(.press)

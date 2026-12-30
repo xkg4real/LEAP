@@ -104,7 +104,7 @@ struct AssistantView: View {
                     Button { openGuide(from: .privacy) } label: {
                         PlaceLine().multilineTextAlignment(.center).padding(.horizontal, 14).frame(minHeight: 44)
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.press(.text))
                     .accessibilityHint(ChatText.openPrivacy)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { placeHeight = $0 }
                 }
@@ -344,7 +344,7 @@ struct AssistantView: View {
                     .background(conversation.canSend ? Palette.blue : Palette.sky, in: .circle)
                     .frame(minWidth: 48, minHeight: 48)
             }
-            .buttonStyle(.press)
+            .buttonStyle(.press(.icon))
             .accessibilityLabel("보내기")
             .disabled(!conversation.canSend)
         }

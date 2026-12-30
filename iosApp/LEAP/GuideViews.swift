@@ -178,7 +178,7 @@ private struct GuideButtonStyle: ButtonStyle {
             .padding(.horizontal, 20)
             .frame(minHeight: 44)
             .background(Palette.blue, in: .rect(cornerRadius: 16))
-            .opacity(configuration.isPressed ? 0.85 : 1)
+            .modifier(PressEffect(pressed: configuration.isPressed, kind: .button))
     }
 }
 

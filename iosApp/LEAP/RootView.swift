@@ -13,6 +13,7 @@ struct RootView: View {
     var body: some View {
         content
             .modifier(ReminderHost())
+            .modifier(LaunchScene(isReady: model.phase != .loading))
             .tint(Palette.blue)
             .onAppear { Theme.shared.applyToWindows() }
             .task { await start() }
@@ -78,6 +79,8 @@ private struct MainTabs: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var isReading
     @AppStorage(SpaceOrder.key) private var spaces = ""
     @State private var isTyping = false
+    /// 닫기 동작이 끝나기 전까지는 가려진 금액을 본 것으로 세지 않는다.
+    @State private var coversValues = false
     /// 안내 카드까지 넣은 첫 화면의 높이.
     @State private var room: CGFloat = 0
     /// 마지막으로 알린 카드의 탭. 하위 화면에서 돌아올 때마다 같은 제목을 되풀이하지 않는다.
@@ -88,11 +91,15 @@ private struct MainTabs: View {
         TabView(selection: $router.tab) {
             Tab("오늘", image: Icon.home.name, value: AppTab.today) { stack(.today) { TodayView() } }
             Tab("공간", image: Icon.subs.name, value: AppTab.spaces) { stack(.spaces) { SpacesView() } }
-            Tab("LEAP AI", image: Icon.chat.name, value: AppTab.assistant) { stack(.assistant) { AssistantView() } }
+            Tab("LEAP AI", image: Icon.chat.name, value: AppTab.assistant) { stack(.assistant) { AssistantView().modifier(PageMotion(slidesOnly: true)) } }
             Tab("목표", image: Icon.goal.name, value: AppTab.goals) { stack(.goals) { GoalsView() } }
             Tab("내 정보", image: Icon.more.name, value: AppTab.more) { stack(.more) { MoreView() } }
         }
-        .sheet(item: $router.sheet) { sheet in
+        .modifier(ValueMotionHost(covered: router.sheet != nil || coversValues))
+        .onChange(of: router.sheet != nil, initial: true) { _, isOpen in
+            if isOpen { coversValues = true }
+        }
+        .sheet(item: $router.sheet, onDismiss: { coversValues = false }) { sheet in
             switch sheet {
             case .expense(nil, _), .paste, .spoken: NavigationStack(path: $router.steps) { SheetContent(sheet: sheet) }
             default: NavigationStack { SheetContent(sheet: sheet) }
@@ -165,13 +172,18 @@ private struct MainTabs: View {
         return NavigationStack(path: $router[path: tab]) {
             root()
                 .environment(\.guideStep, step)
+                .environment(\.tabVisit, router.visits[tab] ?? TabVisit())
+                .environment(\.isFrontPage, tab == router.tab && router[path: tab].isEmpty)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if let step {
                         GuideCard(step: step, room: room, skip: skip) { router.select(guide.advance(from: tab)) }
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
-                .navigationDestination(for: Screen.self) { ScreenContent(screen: $0) }
+                .navigationDestination(for: Screen.self) { screen in
+                    ScreenContent(screen: screen)
+                        .environment(\.isFrontPage, tab == router.tab && router[path: tab].last == screen)
+                }
         }
     }
 }

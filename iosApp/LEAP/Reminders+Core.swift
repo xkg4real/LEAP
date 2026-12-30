@@ -146,7 +146,10 @@ final class ReminderTap: NSObject, UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let slot = SystemReminderCenter.slot(response.notification.request.identifier)
-        Task { @MainActor in ReminderTap.shared.slot = slot }
+        Task { @MainActor in
+            LaunchScene.skipForReminder()
+            ReminderTap.shared.slot = slot
+        }
         completionHandler()
     }
 }

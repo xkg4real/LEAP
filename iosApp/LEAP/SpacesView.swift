@@ -19,12 +19,14 @@ struct SpacesView: View {
         let order = SpaceOrder(layout)
         Page {
             TitleRow(title: "나의 공간", action: router.isEditingSpaces ? "완료" : "편집") { router.isEditingSpaces.toggle() }
-            if router.isEditingSpaces {
-                editor(order)
-            } else {
-                SpaceTiles(items: order.items.filter(\.isShown))
-                Panel(top: 8, bottom: 8) { shortcuts }
-                CustomSpaces()
+            Swap(id: router.isEditingSpaces, spacing: 12) {
+                if router.isEditingSpaces {
+                    editor(order)
+                } else {
+                    SpaceTiles(items: order.items.filter(\.isShown))
+                    Panel(top: 8, bottom: 8) { shortcuts }
+                    CustomSpaces()
+                }
             }
         }
         .brandBar()
@@ -51,7 +53,7 @@ struct SpacesView: View {
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.press(.row))
             }
         }
     }
@@ -141,13 +143,16 @@ private struct SpaceTiles: View {
 
     @ViewBuilder
     private func tile(_ item: SpaceOrder.Item) -> some View {
-        if let space = model.book.spaces.presets.first(where: { $0.id == item.id }) { SpaceTile(space: space, isPinned: item.isPinned) }
+        if let space = model.book.spaces.presets.first(where: { $0.id == item.id }) {
+            SpaceTile(space: space, isPinned: item.isPinned, wide: typeSize > .large || isNarrow)
+        }
     }
 }
 
 private struct SpaceTile: View {
     let space: SpaceRow
     let isPinned: Bool
+    let wide: Bool
 
     @Environment(Router.self) private var router
 
@@ -160,8 +165,9 @@ private struct SpaceTile: View {
                 .background { CardSurface() }
                 .accessibilityElement(children: .combine)
         }
-        .buttonStyle(.press)
+        .buttonStyle(.press(wide ? .card : .row))
         .guided(space.title, radius: 24, across: 3, along: 3)
+        .modifier(RisingCard())
     }
 }
 
@@ -187,17 +193,22 @@ private struct SpaceAmount: View {
                 }
             }
             .padding(.bottom, 14)
-            price(space.amount)
-            FlowLayout(spacing: 4) { ForEach(space.foreign, id: \.self) { price("+ \($0)", 0.8) } }
+            let place = ValuePlace.space(space.id, detail: isDetail)
+            price(space.amount, at: place)
+            FlowLayout(spacing: 4) {
+                ForEach(space.foreign.indices, id: \.self) { index in
+                    price("+ \(space.foreign[index])", at: .foreign(place, index), scale: 0.8)
+                }
+            }
             Note(isDetail ? space.hint : space.caption(isPinned: isPinned)).padding(.top, 2)
         }
         .multilineTextAlignment(.leading)
     }
 
     /// `textStyle`에 없는 크기라 글꼴만 따로 정한다.
-    private func price(_ text: String, _ scale: CGFloat = 1) -> some View {
+    private func price(_ text: String, at place: ValuePlace, scale: CGFloat = 1) -> some View {
         let size: CGFloat = isDetail ? 26 : 18
-        return Text(text)
+        return RollingAmount(text: text, place: place)
             .font(.custom(Pretendard.bold.face, size: size * scale, relativeTo: isDetail ? .title : .headline).monospacedDigit())
             .textStyle(isDetail ? .title : .item)
             .lineLimit(1)
@@ -241,7 +252,7 @@ struct GoalLine: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { router.open(.goals(goal.id)) } label: { LineItem(title: goal.title, note: goal.kind, mark: goal.mark) }
                 .buttonStyle(.press)
-            GoalBar(goal: goal)
+            GoalBar(goal: goal, location: .space)
         }
     }
 }

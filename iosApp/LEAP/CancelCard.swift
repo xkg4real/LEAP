@@ -230,7 +230,7 @@ private struct StepList: View {
 
     var body: some View {
         if !isOpen { Button(CancelText.steps(isShown: isShown)) { isShown.toggle() }.flushButton() }
-        if isOpen || isShown {
+        Unfold(isOpen: isOpen || isShown) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {

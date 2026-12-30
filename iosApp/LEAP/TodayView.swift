@@ -33,13 +33,14 @@ struct TodayView: View {
     private func plans(_ book: RecordBook) -> some View {
         if let goal = book.goals.goals.first {
             Button { router.open(.goals(goal.id)) } label: {
-                Panel(top: 8, bottom: 18) {
+                Panel(top: 8, bottom: 18, rises: false) {
                     LineItem(title: goal.title, note: "나의 목표 · \(goal.kind)", mark: goal.mark)
-                    GoalBar(goal: goal)
+                    GoalBar(goal: goal, location: .today)
                 }
                 .multilineTextAlignment(.leading)
             }
-            .buttonStyle(.press)
+            .buttonStyle(.press(.card))
+            .modifier(RisingCard())
         }
         if !book.plans.isEmpty {
             Panel(top: 8, bottom: 8) {
@@ -184,15 +185,11 @@ private struct IdeaPanel: View {
                     }
                 }
                 Note("적어 둔 기록에서 챙길 일을 골랐어요.").padding(.top, 4).padding(.bottom, 6)
-                ForEach(isExpanded || isManaging ? board.ideas : board.picks) { idea in
-                    Button { router.open(idea.target) } label: {
-                        LineItem(
-                            title: idea.title, note: idea.reason, value: idea.action, mark: idea.mark,
-                            ending: .pill(idea.isBilling ? Palette.danger : Palette.blue)
-                        )
-                    }
-                    .buttonStyle(.press)
-                    if isManaging { choices(idea) }
+                let expanded = isExpanded || isManaging
+                let count = board.picks.count
+                ForEach(expanded ? Array(board.ideas.prefix(count)) : board.picks, content: suggestion)
+                Unfold(isOpen: expanded) {
+                    ForEach(board.ideas.dropFirst(count), content: suggestion)
                 }
                 if !isManaging, board.ideas.count > board.picks.count {
                     Button { isExpanded.toggle() } label: {
@@ -206,6 +203,18 @@ private struct IdeaPanel: View {
             }
             .problemAlert($problem)
         }
+    }
+
+    @ViewBuilder
+    private func suggestion(_ idea: TodayBook.Idea) -> some View {
+        Button { router.open(idea.target) } label: {
+            LineItem(
+                title: idea.title, note: idea.reason, value: idea.action, mark: idea.mark,
+                ending: .pill(idea.isBilling ? Palette.danger : Palette.blue)
+            )
+        }
+        .buttonStyle(.press)
+        Unfold(isOpen: isManaging) { choices(idea) }
     }
 
     private func choices(_ idea: TodayBook.Idea) -> some View {

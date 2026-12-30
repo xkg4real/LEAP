@@ -23,7 +23,6 @@ struct ChatButtonStyle: ButtonStyle {
     var side: CGFloat = 24
 
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -36,10 +35,7 @@ struct ChatButtonStyle: ButtonStyle {
             .overlay {
                 if look == .outlined { ChatBorder(shape: Capsule(), color: Palette.blue.opacity(isEnabled ? 0.5 : 0.2), strong: Palette.blue) }
             }
-            .contentShape(.capsule)
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.06), value: configuration.isPressed)
+            .modifier(PressEffect(pressed: configuration.isPressed, kind: look == .plain ? .text : .button))
     }
 
     private var text: Color {
@@ -349,6 +345,7 @@ struct PlanCard: View {
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @State private var isOpen = false
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         ChatCard {
@@ -365,10 +362,14 @@ struct PlanCard: View {
                     Button(isOpen ? "계산 근거 접기" : "계산 근거 보기") { isOpen.toggle() }
                         .buttonStyle(ChatButtonStyle(look: .tonal, side: 16))
                 }
-                if isOpen { ForEach(plan.rows, content: row) }
+                if isOpen {
+                    VStack(alignment: .leading, spacing: 12) { ForEach(plan.rows, content: row) }
+                        .transition(still ? .identity : AnyTransition(Arriving(from: CGSize(width: 0, height: 8))))
+                }
                 Button("공간에 계산 저장") { router.sheet = .savePlan(.any) }.buttonStyle(ChatButtonStyle(look: .plain, side: 12))
             }
             .padding(16)
+            .animation(still ? nil : Feel.height, value: isOpen)
         }
     }
 

@@ -24,7 +24,7 @@ struct AssistantTests {
         return conversation
     }
 
-    @Test(arguments: ["국민은행 110-234-567890 얼마 있어?", "name@example.com 구독 찾아줘", "비밀번호 알려줘"])
+    @Test(arguments: ["국민은행 110-234-567890 얼마 있어?", "name@example.com 구독 찾아줘", "비밀번호 알려줘", "비번은 1234야"])
     func neverKeepsASecret(_ secret: String) async {
         let model = await open()
         let conversation = start(model)
@@ -432,7 +432,7 @@ struct AssistantTests {
     @Test func opensTheGuideOfTheChannelThatWasSaid() async {
         let model = await open()
         let conversation = start(model)
-        await conversation.ask("챗GPT 해지하고 싶어", model)
+        await conversation.ask("챗GPT 해지 방법 알려줘", model)
         #expect(conversation.turns.last?.choices.contains("App Store에서 결제했어") == true)
         await conversation.ask("App Store에서 결제했어", model)
         #expect(conversation.turns.last?.action == .guide("chatgpt", route: "APPLE"))

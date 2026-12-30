@@ -14,6 +14,7 @@ import io.github.xkg4real.leap.automation.DetectionState
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.automation.resolved
+import io.github.xkg4real.leap.followup.chores
 
 internal val Idea.route get() = Page.valueOf(page.name)
 internal val Idea.taskRoute get() = goalId?.let { "goal:$it" } ?: "idea:$key:$taskTitle"
@@ -22,21 +23,9 @@ internal fun ConceptUiState.ideas(
     signals: List<Signal>, rows: List<BankRow>, includePaused: Boolean = false, payments: List<Payment> = emptyList(),
 ) = ideas(today, signals, rows, demo, includePaused, payments)
 
-/**
- * 아침 알림이 셀 할 일의 키. 제안과 오늘 확인할 점검, 해지 기록이고, [ConceptUiState.reminders]가 켜져 있으면 일정 알림이 알리는 것을 뺀다.
- * 점검으로 예약한 제안은 그 점검일에 센다.
- */
-internal fun ConceptUiState.chores(journal: DetectionState, includePaused: Boolean): Set<String> {
-    val signals = detectedSignals(this, journal)
-    val ideas = ideas(signals, bankHistory(journal.bankEvents, bankPlans, journal.dismissed), includePaused, journal.payments.resolved(contracts))
-    val recharged = signals.filter { it.reviewId != null }
-    return buildSet {
-        for (idea in ideas) if (scheduledFor(idea) == null) add(idea.key)
-        for (signal in recharged) add("signal:${signal.id}")
-        for (task in pendingTasks()) if (task.nextDue(today) <= today && !(reminders && task.remind)) add("check:${task.id}:${task.nextDue(today)}")
-        for (record in recordsToReview(today)) if (!(reminders && record.remind) && recharged.none { it.reviewId == record.id }) add("${record.id}:${record.dueDay}")
-    }
-}
+/** 직접 적은 기록과 감지한 결제에서 아침 알림이 셀 할 일의 키. */
+internal fun ConceptUiState.chores(journal: DetectionState, includePaused: Boolean) = chores(today, reminders, includePaused,
+    detectedSignals(this, journal), bankHistory(journal.bankEvents, bankPlans, journal.dismissed), journal.payments.resolved(contracts))
 
 /** 다 읽어서 합계를 말해도 되는 결제 내역. 읽지 못한 결제 내역으로는 지출이 늘었다고 말하지 않는다. */
 internal val ConceptModel.readable get() = if (!state.demo && (detection.failed || detection.stopping || detection.loading)) emptyList() else payments

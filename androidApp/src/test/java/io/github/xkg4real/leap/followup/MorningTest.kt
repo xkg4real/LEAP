@@ -7,15 +7,22 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
 import android.os.Build
+import io.github.xkg4real.leap.assistant.AssetKind
+import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.DetectionStore
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.Goal
+import io.github.xkg4real.leap.concept.GoalKind
+import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.chores
 import io.github.xkg4real.leap.concept.ideas
 import io.github.xkg4real.leap.concept.liveState
+import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.date.LocalDate as Day
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -28,6 +35,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.random.Random
 
 /** 아침 9시에 새로 생긴 할 일이 몇 가지인지 알린다. AI와 네트워크를 쓰지 않아 스토어판에도 있다. */
 @RunWith(RobolectricTestRunner::class)
@@ -246,6 +254,61 @@ class MorningTest {
             .copy(reminders = false).chores(DetectionStore.read(context), includePaused = false)
         assertEquals(emptySet<String>(), chores(day.plusDays(1), day))
         assertEquals("제안과 점검을 따로 세지 않는다", setOf("check:task-id:${day.plusDays(1).toEpochDay()}"), chores(day.plusDays(1), day.plusDays(1)))
+    }
+
+    /** 아이폰이 앱을 연 날에 미리 센 날짜와 수가, 여기서 아침마다 새로 센 것과 같다. 한쪽의 규칙만 바뀌면 여기서 걸린다. */
+    @Test fun countingAheadMatchesLookingEveryMorning() {
+        val random = Random(27)
+        var told = 0
+        repeat(24) { round ->
+            val open = day.plusDays(random.nextLong(0, 300))
+            val ledger = made(random, open.toEpochDay())
+            val schedules = random.nextBoolean()
+            context.getSharedPreferences("follow_up_reminders", 0).edit().clear().commit()
+            manager.cancelAll()
+            FollowUpStore.write(context, ledger)
+            assertTrue(Reminders.setEnabled(context, schedules) && Reminders.setMorning(context, true))
+            // 9시 전에 열었으면 그날 9시에도 한 번 울린다.
+            Reminders.refresh(context, open.at(if (random.nextBoolean()) 8 else 10), seen = true)
+            val rung = (0L..60L).mapNotNull { later ->
+                manager.cancel(2)
+                Reminders.refresh(context, open.plusDays(later).at(9))
+                notices[2]?.let { Morning(open.toEpochDay() + later, title().filter(Char::isDigit).toInt()) }
+            }
+            val ahead = ledger.mornings(Day.ofEpochDay(open.toEpochDay()), schedules, days = 60)
+            assertEquals("$round. 일정 알림 $schedules, $open, $ledger", rung, ahead)
+            told += rung.size
+        }
+        assertTrue("알림이 나간 날이 넉넉해야 견준 뜻이 있다: $told", told >= 40)
+    }
+
+    /** 지어낸 기록 한 벌. 정기지출, 입출금, 자산, 목표, 점검, 해지 기록과 숨긴 제안을 섞는다. */
+    private fun made(random: Random, now: Long): Ledger {
+        fun <T> some(most: Int, one: (Int) -> T) = List(random.nextInt(0, most + 1), one)
+        fun month(day: Long) = YearMonth.from(Day.ofEpochDay(day))
+        val expenses = some(6) { i ->
+            val every = listOf(1, 1, 3, 12).random(random)
+            val first = if (every == 1) null else now + random.nextInt(0, 90)
+            Expense("e$i", "시험구독$i", 5_000L * (i + 1), first?.let { LocalDate.ofEpochDay(it).dayOfMonth } ?: random.nextInt(1, 32), service = CUSTOM_SERVICE, every = every, first = first, remind = random.nextInt(4) == 0)
+        }
+        val plans = some(4) { i -> BankPlan("p$i", if (i == 0) BankKind.SALARY else BankKind.SAVINGS, "시험일정$i", 100_000L * (i + 1), random.nextInt(1, 32), remind = random.nextInt(3) == 0) }
+        val holdings = some(3) { i ->
+            val checked = now - random.nextInt(0, 40)
+            val end = (now + random.nextInt(-5, 60)).takeIf { random.nextBoolean() }
+            Holding("h$i", AssetKind.DEPOSIT, "시험예금$i", mapOf(month(checked) to 1_000_000L * i), checked, end, remind = end != null && random.nextBoolean())
+        }
+        val goals = some(2) { i ->
+            if (random.nextBoolean()) Goal("g$i", "시험목표$i", GoalKind.EXPENSE_CAP, 20_000, month(now), month(now))
+            else Goal("g$i", "시험목표$i", GoalKind.COMBINED, 3_000_000, month(now), month(now + 150), plans.filter { it.kind == BankKind.SAVINGS }.drop(i).take(1).map { it.id }.toSet())
+        }
+        val base = Ledger(emptyList(), expenses, plans, goals, holdings = holdings)
+        val ideas = (0L..40L step 5).flatMap { base.ideas(now + it) }.distinctBy { it.key }
+        val tasks = some(3) { i ->
+            val idea = ideas.randomOrNull(random).takeIf { random.nextBoolean() }
+            CheckTask("t$i", "시험점검$i", now + random.nextInt(-5, 45), random.nextBoolean(), random.nextBoolean(), idea?.goalId, ideaKey = idea?.key.takeIf { idea?.goalId == null })
+        }
+        val records = some(2) { i -> FollowUp("r$i", "netflix", BillingChannel.WEB, now - 9, now + random.nextInt(-3, 40) + i, random.nextBoolean()) }
+        return base.ideas(now).shuffled(random).take(random.nextInt(0, 3)).fold(base.copy(records = records, tasks = tasks)) { book, idea -> book.pausingIdea(idea.key, now) }
     }
 
     /** 껐다 켜거나 시각을 바꾸면 기기가 알람을 지운다. 그때마다 지금 시각으로 다시 예약한다. */

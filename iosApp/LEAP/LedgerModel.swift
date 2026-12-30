@@ -33,6 +33,8 @@ final class LedgerModel {
     private(set) var revision = 0
     /// 예시의 알림 전체 스위치. 예시를 시작할 때마다 켜진다.
     var exampleReminders = true
+    /// 예시의 아침 살펴보기. 예시를 시작할 때마다 꺼진다.
+    var exampleMorning = false
     /// 예시에서 준비한 혜택 서류와 신청 여부. 저장하지 않는다.
     var documents: Set<String> = []
     var hasApplied = false
@@ -165,6 +167,7 @@ final class LedgerModel {
         run += 1
         events = []
         exampleReminders = true
+        exampleMorning = false
         documents = []
         hasApplied = false
     }

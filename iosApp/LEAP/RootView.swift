@@ -19,7 +19,10 @@ struct RootView: View {
             .onChange(of: scenePhase) { _, phase in
                 // 알림을 허용할지 묻는 창이 떠도 활성 상태를 벗어난다. 그때는 적던 화면을 가리지 않는다.
                 cover.isShown = phase == .background || phase == .inactive && !reminders.isAsking
-                if phase == .active { reload() }
+                if phase == .active {
+                    reload()
+                    conversation.comeBack()
+                }
             }
             // 대화 화면이 닫혀 있어도 지난 기록으로 나눈 말을 남기지 않는다.
             .onChange(of: model.run) { conversation.refresh(model) }
@@ -28,9 +31,9 @@ struct RootView: View {
                 if isReady { guide.decide(hasRecords: !model.counts.isEmpty) }
             }
             // 자정이 지나거나 시간대가 바뀌면 오늘 할 일도 바뀐다.
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in reload() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in reloadIfVisible() }
             // 휴대폰이 잠긴 채로 앱이 켜졌다면 잠금이 풀린 뒤에 읽는다.
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in reload() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in reloadIfVisible() }
     }
 
     @ViewBuilder
@@ -59,6 +62,11 @@ struct RootView: View {
 
     private func reload() {
         Task { await model.reload() }
+    }
+
+    /// 앱이 배경에 있으면 읽지 않는다. 읽으면 오늘 할 일을 본 것으로 쳐서 오늘 아침에 울릴 알림이 지워진다. 앱을 열 때 다시 읽는다.
+    private func reloadIfVisible() {
+        if scenePhase != .background { reload() }
     }
 }
 

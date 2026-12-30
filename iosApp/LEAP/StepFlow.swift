@@ -98,8 +98,6 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
     @State private var leaving: Shown?
     @State private var problem: String?
     @State private var isLeaving = false
-    /// 누름을 받기 시작한 화면. 급하게 두 번 누르면 두 번째는 같은 자리에 막 놓인 답이나 저장 단추를 누르게 되어, 막 바뀐 화면은 받지 않는다.
-    @State private var settled: Place?
     /// 확인 화면에서 고치려고 연 질문.
     @State private var open: OpenStep?
     /// 고치는 창이 떠 있거나 내려가는 중이다. 이때 새 창을 열면 iOS가 버린다.
@@ -143,11 +141,8 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
             // 앞 질문의 단추를 누른 채로 질문이 바뀌면, 손을 뗄 때 새 질문의 단추가 눌리지 않게 다른 단추로 바꾼다.
             bottom(question, shown, trail).id(here).transition(.identity)
         }
-        .allowsHitTesting(!isBusy && settled == Place(key: here))
-        .task(id: here) {
-            guard (try? await Task.settle()) != nil else { return }
-            settled = Place(key: here)
-        }
+        .allowsHitTesting(!isBusy)
+        .ignoresHurriedTaps(after: Place(key: here), isNew: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .environment(\.isCompact, width > 0 && width / (hundred / 100) < 295)
         .gesture(EdgeBack(isOn: canGoBack && !isBusy, back: goBack))
@@ -353,6 +348,57 @@ extension Task where Success == Never, Failure == Never {
     }
 }
 
+/// 급하게 여러 번 누른 것을 한 번으로 센다. 첫 번째에 화면이 바뀌면 다음 것은 같은 자리에 막 놓인 다른 단추를 누르게 되므로, 막 바뀐 화면은 받지 않는다.
+private struct HurriedTaps<Place: Equatable & Sendable>: ViewModifier {
+    let place: Place
+    /// 누름을 받기 시작한 모습.
+    @State var settled: Place?
+    @State private var press = Press()
+
+    /// 막는 동안의 누름. 멈추지 않고 이어서 누르는 동안은 모두 같은 한 번이라, 닿아 있으면 풀지 않고 뗀 때부터 다시 기다린다.
+    private struct Press: Equatable {
+        var isDown = false
+        var count = 0
+    }
+
+    private struct Wait: Equatable {
+        let place: Place
+        let press: Press
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .allowsHitTesting(settled == place)
+            .background { if settled != place { catcher } }
+            .task(id: Wait(place: place, press: press)) {
+                if settled != place {
+                    // 뗐다는 소식이 오지 않더라도 영영 막히지는 않게 한다.
+                    guard (try? await press.isDown ? Task.sleep(for: .seconds(1)) : Task.settle()) != nil else { return }
+                    settled = place
+                }
+                press = Press()
+            }
+    }
+
+    /// 받지 않는 누름이 떨어지는 바탕.
+    private var catcher: some View {
+        Color.clear
+            .contentShape(.rect)
+            .onLongPressGesture(minimumDuration: .infinity) {} onPressingChanged: { isDown in
+                press.isDown = isDown
+                press.count += 1
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// `place`가 바뀐 뒤 잠깐 누름을 받지 않는다. `isNew`면 처음 나타났을 때도 그렇다.
+    func ignoresHurriedTaps(after place: some Equatable & Sendable, isNew: Bool = false) -> some View {
+        modifier(HurriedTaps(place: place, settled: isNew ? nil : place))
+    }
+}
+
 /// 고치려고 연 질문. 같은 질문을 두 번 열어도 새 창으로 뜬다.
 private struct OpenStep: Identifiable {
     let id = UUID()
@@ -420,7 +466,8 @@ private struct OneAnswer<Draft: StepDraft, Answer: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottom = $0 }
             }
         }
-        .allowsHitTesting(isSettled && !isDone)
+        .allowsHitTesting(!isDone)
+        .ignoresHurriedTaps(after: true, isNew: true)
         .interactiveDismissDisabled(!isSettled)
         .presentationDetents(height > 0 ? [.height(height + bottom)] : [.medium])
         // 가로 화면에서 기본대로 화면을 다 덮으면 쓸어내려 닫을 수 없다.

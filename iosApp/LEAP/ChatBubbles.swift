@@ -346,6 +346,7 @@ struct ChatLine: View {
                 if let record = turn.record {
                     RecordCardView(turn: turn, record: record, isVisible: isVisible, again: again).popping(ready)
                 }
+                if let cancel = turn.cancel { CancelCardView(id: turn.id, card: cancel, isVisible: isVisible).popping(ready) }
                 // 앞의 답은 지우지 않고, 그때의 기록으로 계산했다고 알린다.
                 if turn.isStale, turn.isFromLedger {
                     caption(ChatText.answerMoved)

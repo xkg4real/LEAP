@@ -21,8 +21,8 @@ Google Play로 결제한 구독은 어느 서비스든 Play 스토어 앱의 같
 
 | 구독 | 판단과 남은 일 | 근거 |
 |---|---|---|
-| Google Play 정기 결제 | Google 약관은 웹의 `robots.txt`를 어기는 자동 접근만 금지한다. Play 스토어 웹의 구독 주소는 여기에 걸리므로 **앱 화면에서만** 한다. 할인이나 일시중지 제안이 끼어들면 멈춘다. 한국용 약관 원문 대조와 실제 마지막 화면 확인이 남았다 | [약관](https://play.google.com/intl/ko/about/terms.html) · [해지 안내](https://support.google.com/googleplay/answer/7018481?hl=ko&co=GENIE.Platform%3DAndroid) |
-| Google One | Google One 앱에서만 한다. 순서가 짧고 버튼 이름이 분명하다. 약관 원문 대조가 남았다. 함께 끝나는 구독이 있으면 먼저 알린다 | [약관](https://policies.google.com/terms?hl=ko) · [해지 안내](https://support.google.com/googleone/answer/9056360?hl=ko&co=GENIE.Platform%3DAndroid) |
+| Google Play 정기 결제 | 한국용 약관 원문을 읽었다(Google 2026-07-30 발효, Google Play 2026-07-29). 자동화를 금지하는 문장은 웹의 `robots.txt`를 어기는 접근뿐이다. Play 스토어 웹의 구독 주소(`/store/account`)는 여기에 걸리므로 **앱 화면에서만** 한다. 할인이나 일시중지 제안이 끼어들면 멈춘다. 실제 마지막 화면 확인이 남았다 | [Google 약관](https://policies.google.com/terms?hl=ko&gl=KR) · [Google Play 약관](https://play.google.com/intl/ko_kr/about/play-terms/index.html) · [해지 안내](https://support.google.com/googleplay/answer/7018481?hl=ko&co=GENIE.Platform%3DAndroid) |
+| Google One | Google One 앱에서만 한다. 순서가 짧고 버튼 이름이 분명하다. Google 약관은 읽었고 위와 같다. Google One의 추가 약관(`one.google.com`)은 아직 읽지 못했다. 함께 끝나는 구독이 있으면 먼저 알린다 | [약관](https://policies.google.com/terms?hl=ko&gl=KR) · [해지 안내](https://support.google.com/googleone/answer/9056360?hl=ko&co=GENIE.Platform%3DAndroid) |
 | Microsoft 365 | 약관을 읽었다. 화면 자동 조작을 금지하는 문장이 없다. 휴대폰 화면에서 순서 확인이 남았다 | [약관](https://www.microsoft.com/en-us/servicesagreement) · [해지 안내](https://support.microsoft.com/ko-kr/accounts-billing/subscriptions/cancel-a-microsoft-365-subscription) |
 | ChatGPT | 약관을 읽었다. 자료의 자동 추출만 금지한다. 휴대폰 화면과 마지막 확인 창 확인이 남았다 | [약관](https://openai.com/policies/row-terms-of-use/) · [해지 안내](https://help.openai.com/en/articles/7232927-canceling-your-chatgpt-subscription) |
 | Google AI Pro | Google One과 같은 화면이다 | [약관](https://policies.google.com/terms) · [해지 안내](https://support.google.com/googleone/answer/9056360?hl=ko&co=GENIE.Platform%3DAndroid) |

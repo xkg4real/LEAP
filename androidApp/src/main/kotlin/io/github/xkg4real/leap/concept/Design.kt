@@ -428,8 +428,8 @@ internal fun LineItem(
 /** 이 줄을 누르면 하게 될 일. 줄 전체가 눌리므로 단추로 따로 읽히지 않게 글자로만 둔다. */
 @Composable
 private fun ActionPill(text: String, tone: Color) {
-    val tile = if (LocalGlass.current && tone == blue) Modifier.glassSelection(CircleShape)
-        else Modifier.background(if (tone == blue) sky else tone.copy(alpha = .12f), CircleShape)
+    val tile = if (LocalGlass.current && tone == blue) Modifier.glassSelection(softShape)
+        else Modifier.background(if (tone == blue) sky else tone.copy(alpha = .12f), softShape)
     Text(text, tile.padding(horizontal = 15.dp, vertical = 8.dp), color = tone, style = type.titleSmall)
 }
 
@@ -443,9 +443,9 @@ private fun NextMark() {
 @Composable
 internal fun Primary(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
-    Button(onClick = onClick, enabled = enabled, interactionSource = source, shape = CircleShape, colors = jellyColors(),
-        modifier = Modifier.guided(text, BUTTON / 2).fillMaxWidth().heightIn(min = BUTTON).pressScale(source, Pressed.BUTTON).jelly(CircleShape, blue, enabled, lift = true)) {
-        Text(text, style = type.titleMedium)
+    Button(onClick = onClick, enabled = enabled, interactionSource = source, shape = buttonShape, colors = jellyColors(),
+        modifier = Modifier.guided(text, BUTTON / 2).fillMaxWidth().heightIn(min = BUTTON).pressScale(source, Pressed.BUTTON).jelly(buttonShape, blue, enabled, lift = true)) {
+        Text(text, style = type.titleMedium, textAlign = TextAlign.Center)
     }
 }
 
@@ -457,11 +457,15 @@ internal fun Secondary(text: String, enabled: Boolean = true, onClick: () -> Uni
     FilledTonalButton(onClick = onClick, enabled = enabled, interactionSource = source,
         colors = ButtonDefaults.filledTonalButtonColors(containerColor = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = ink,
             disabledContainerColor = if (glass) Color.Transparent else Color.Unspecified),
-        shape = CircleShape, modifier = Modifier.guided(text, BUTTON / 2).fillMaxWidth().heightIn(min = BUTTON)
-            .pressScale(source, Pressed.BUTTON).then(if (glass) Modifier.glassButton(CircleShape) else Modifier)) { Text(text, style = type.titleMedium, color = if (enabled) ink else muted) }
+        shape = buttonShape, modifier = Modifier.guided(text, BUTTON / 2).fillMaxWidth().heightIn(min = BUTTON)
+            .pressScale(source, Pressed.BUTTON).then(if (glass) Modifier.glassButton(buttonShape) else Modifier)) { Text(text, style = type.titleMedium, color = if (enabled) ink else muted, textAlign = TextAlign.Center) }
 }
 
 private val BUTTON = 56.dp
+
+/** 한 줄이면 알약이고, 큰 글자로 여러 줄이 되면 모서리만 둥글다. 끝까지 둥글면 첫 줄과 끝 줄의 글자가 잘린다. */
+private val buttonShape = RoundedCornerShape(BUTTON / 2)
+internal val softShape = RoundedCornerShape(24.dp)
 
 /** 작은 단추. [flush]이면 카드의 글자와 왼쪽 끝이 나란한 옅은 색 알약이고, 아니면 대화 상자와 안내에 놓는 글자뿐인 단추다. 누를 수 있는 높이는 늘 48dp다. */
 @Composable
@@ -478,8 +482,8 @@ internal fun TextAction(
         }
         return
     }
-    SoftAction(onClick, Modifier.guided(text, 20.dp, across = 3.dp, along = (-3).dp).then(named), if (LocalGlass.current && !danger) Modifier.glassSelection(CircleShape)
-        else Modifier.background(if (danger) tone.copy(alpha = .07f) else sky, CircleShape), source) {
+    SoftAction(onClick, Modifier.guided(text, 20.dp, across = 3.dp, along = (-3).dp).then(named), if (LocalGlass.current && !danger) Modifier.glassSelection(softShape)
+        else Modifier.background(if (danger) tone.copy(alpha = .07f) else sky, softShape), source) {
         Text(text, color = tone, style = type.titleSmall, textAlign = TextAlign.Center)
     }
 }
@@ -490,7 +494,7 @@ internal fun SoftAction(
     onClick: () -> Unit, modifier: Modifier, tile: Modifier, source: MutableInteractionSource = remember { MutableInteractionSource() }, content: @Composable RowScope.() -> Unit,
 ) = Box(modifier.heightIn(min = 48.dp).clickable(source, null, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
     // 글자를 키워 알약이 48dp보다 커져도 위아래 글과 붙지 않는다.
-    Row(Modifier.padding(vertical = 5.dp).pressScale(source, Pressed.TEXT).then(tile).clip(CircleShape).indication(source, ripple()).padding(horizontal = 14.dp, vertical = 8.dp),
+    Row(Modifier.padding(vertical = 5.dp).pressScale(source, Pressed.TEXT).then(tile).clip(softShape).indication(source, ripple()).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, content = content)
 }
 

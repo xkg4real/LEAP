@@ -809,7 +809,7 @@ private fun AppBar(c: Concept) {
                     letterSpacing = (-.55).sp, maxLines = 1)
             }
             if (!c.state.demo && page !in setOf(Page.MORE, Page.SPACE_DETAIL, Page.SPACES, Page.GOALS)) {
-                SoftAction({ c.open(Page.ASSISTANT) }, Modifier, if (LocalGlass.current) Modifier.glassButton(CircleShape) else Modifier.background(sky, CircleShape)) {
+                SoftAction({ c.open(Page.ASSISTANT) }, Modifier, if (LocalGlass.current) Modifier.glassButton(softShape) else Modifier.background(sky, softShape)) {
                     Symbol("chat", 19, blue)
                     Gap(5)
                     Text(if (compact) "AI" else "AI에게 묻기", style = MaterialTheme.typography.bodySmall,

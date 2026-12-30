@@ -1,0 +1,137 @@
+package io.github.xkg4real.leap.online
+
+import androidx.lifecycle.ViewModelProvider
+import io.github.xkg4real.leap.automation.DetectionState
+import io.github.xkg4real.leap.automation.DetectionStore
+import io.github.xkg4real.leap.automation.Payment
+import io.github.xkg4real.leap.automation.SHOP
+import io.github.xkg4real.leap.concept.ConceptModel
+import io.github.xkg4real.leap.concept.Navigation
+import io.github.xkg4real.leap.concept.Page
+import io.github.xkg4real.leap.concept.Scenario
+import io.github.xkg4real.leap.concept.press
+import io.github.xkg4real.leap.concept.tapTab
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.time.LocalDate
+
+private const val CLINIC = "별빛정신과의원"
+
+/** ‘결제한 곳까지 보내기’를 끈 사람의 휴대폰에서 실제로 나간 본문에 가게의 이름이 있는지 본다. */
+abstract class HiddenShops(daily: Boolean = false) : ServedTest(agreed = true, daily = daily) {
+    internal val journal = File(app.noBackupFilesDir, "detection.v1")
+    internal val vm get() = ViewModelProvider(rule.activity)[ConceptModel::class.java]
+    internal val nav get() = ViewModelProvider(rule.activity)[Navigation::class.java]
+
+    override fun prepare() {
+        super.prepare()
+        val day = LocalDate.now().toEpochDay()
+        journal.delete()
+        DetectionStore.update(app) { DetectionState(includeShops = true, payments = listOf(1L, 2L).map { Payment("p$it", SHOP, 41_000, day, it, shop = CLINIC) }) }
+    }
+
+    internal fun eraseDetections() {
+        rule.runOnIdle { nav.push(Page.DETECTION_SETTINGS, "", null) }
+        rule.press("감지 내역 삭제")
+        rule.press("삭제")
+        until { !vm.detection.busy && vm.detection.data.payments.isEmpty() }
+        assertEquals("다시 읽어도 없다", 0, DetectionStore.read(app).payments.size)
+        back()
+    }
+}
+
+class HiddenShopsTest : HiddenShops() {
+    @Test fun erasingTheDetectionsAlsoStopsTheWordsAboutThem() {
+        backend.says("[가게1]에 가장 많이 갔어요").says("구독부터 살펴보세요")
+        rule.tapTab("LEAP AI")
+        ask("$CLINIC 말고 또 어디를 많이 갔을까?")
+        rule.await("${CLINIC}에 가장 많이 갔어요")
+        assertEquals("[가게1] 말고 또 어디를 많이 갔을까?", backend.bodies.single().getString("say"))
+        eraseDetections()
+        ask("그럼 뭐부터 줄이면 좋을까?")
+        rule.await("구독부터 살펴보세요")
+        assertFalse(backend.bodies.last().has("before"))
+        for (body in backend.asked) assertFalse(body, "정신과" in body)
+    }
+
+    /** 예시의 결제에는 없는 이름이라도 실제로 다닌 곳이면 가린다. */
+    @Test fun realShopsStayHiddenInTheExample() {
+        backend.says("[가게9]는 예시 내역에 없어요").says("그대로예요")
+        rule.runOnIdle {
+            vm.reset(Scenario.TRIP)
+            nav.restart()
+        }
+        rule.tapTab("LEAP AI")
+        rule.await("예시 내역 · LEAP 서버와 OpenAI에 보내요")
+        ask("${CLINIC}에서 얼마나 쓴 거지?")
+        until { backend.asked.size == 1 }
+        assertFalse(backend.asked.single(), "정신과" in backend.asked.single())
+        assertTrue("[가게" in backend.bodies.single().getString("say"))
+        assertTrue(backend.bodies.single().getBoolean("demo"))
+        assertTrue("조회할 결제에는 넣지 않는다", vm.payments.none { it.shop == CLINIC })
+        // 예시를 보던 중에 실제 내역을 지우면 그 이름이 든 앞말도 끊는다.
+        rule.await("예시 내역에 없어요")
+        rule.runOnIdle { vm.detection.clear() }
+        until { !vm.detection.busy && vm.detection.data.payments.isEmpty() }
+        ask("그럼 다른 데는 어떨까?")
+        rule.await("그대로예요")
+        assertFalse(backend.asked.last(), "정신과" in backend.asked.last())
+    }
+}
+
+/** 감지 내역의 파일이 깨졌다. */
+class UnreadableShopsTest : HiddenShops() {
+    override fun prepare() {
+        super.prepare()
+        journal.writeText("읽을 수 없는 파일")
+    }
+
+    @Test fun nothingLeavesWhileTheNamesCannotBeHidden() {
+        backend.says("답")
+        rule.tapTab("LEAP AI")
+        ask("${CLINIC}에서 얼마나 쓴 거지?")
+        rule.await("비서가 답하지 못해 앱이 답했어요. 감지 내역을 읽지 못해 결제한 곳의 이름을 가릴 수 없어서 보내지 않았어요.")
+        assertTrue(backend.asked.isEmpty())
+    }
+}
+
+class ErasedLookTest : HiddenShops(daily = true) {
+    override fun prepare() {
+        super.prepare()
+        backend.calls(Triple("r", "report_today", """{"items":[{"title":"[가게1] 확인하기","reason":"이번 달에 두 번 갔어요","open":"charges","idea":null}]}"""), left = 20)
+    }
+    private val kept = File(app.noBackupFilesDir, "daily.v1")
+
+    /** 살펴본 글에는 가게의 이름과 금액이 있을 수 있다. 내역을 지우면 휴대폰에도 화면에도 남지 않는다. */
+    @Test fun erasingTheDetectionsErasesTheWordsOfToday() {
+        rule.await("$CLINIC 확인하기")
+        until { kept.exists() }
+        rule.runOnIdle { nav.push(Page.DETECTION_SETTINGS, "", null) }
+        rule.press("감지 내역 삭제")
+        assertTrue(says("비서가 오늘 먼저 살펴본 글도 함께 지워요."))
+        rule.press("삭제")
+        until { !vm.detection.busy && !kept.exists() }
+        back()
+        rule.tapTab("오늘")
+        assertFalse(says(CLINIC))
+        rule.await("오늘 한 번 보냈지만 결과가 남아 있지 않아요.")
+        assertEquals("다시 보내지 않는다", 1, backend.asked.size)
+    }
+}
+
+class UnreadableLookTest : HiddenShops(daily = true) {
+    override fun prepare() {
+        super.prepare()
+        backend.says("답")
+        journal.writeText("읽을 수 없는 파일")
+    }
+
+    /** 할 일의 제목에도 가게의 이름이 들어 있을 수 있다. */
+    @Test fun nothingIsLookedAtWhileTheNamesCannotBeHidden() {
+        until { vm.detection.failed }
+        rule.waitForIdle()
+        assertTrue(backend.asked.isEmpty())
+        assertFalse(File(app.noBackupFilesDir, "daily.day").exists())
+    }
+}

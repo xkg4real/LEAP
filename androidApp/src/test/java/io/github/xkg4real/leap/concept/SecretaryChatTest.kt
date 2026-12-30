@@ -24,6 +24,7 @@ import io.github.xkg4real.leap.agent.TodayItem
 import io.github.xkg4real.leap.assistant.*
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
 import io.github.xkg4real.leap.automation.Payment
+import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Ledger
@@ -75,6 +76,9 @@ class SecretaryChatTest {
     private var records by mutableStateOf(emptyList<FollowUp>())
     private var tasks by mutableStateOf(emptyList<CheckTask>())
     private var receipts by mutableStateOf(emptyList<Payment>())
+    private var access by mutableStateOf(DetectionAccess.READY)
+    /** 감지 내역을 읽는 일. 다 읽기 전에는 끝나지 않고, 읽지 못하면 거짓이다. */
+    private var read = CompletableDeferred(true)
     private var daily by mutableStateOf<AgentOutcome.Reviewed?>(null)
     private var plan by mutableStateOf<String?>(null)
     /** 저장한 묶음. 되돌리면 빠진다. */
@@ -84,7 +88,7 @@ class SecretaryChatTest {
         rule.runOnUiThread {
             rule.activity.setContent {
                 if (open) AssistantScreen(records, today, {}, {}, session = session, demo = false, secretary = secretary, router = router, tasks = tasks,
-                    book = { AgentBook(Ledger(records, emptyList(), tasks = tasks), io.github.xkg4real.leap.date.LocalDate.ofEpochDay(today), share = it) },
+                    book = { if (read.await()) AgentBook(Ledger(records, emptyList(), tasks = tasks), io.github.xkg4real.leap.date.LocalDate.ofEpochDay(today), receipts, share = it) else null }, access = access,
                     samples = listOf(SampleCharge("trial", "시험구독", 9_900, 5, false, 0, CUSTOM_SERVICE)), receipts = receipts, daily = daily, dailyBy = "Anthropic · Claude Haiku 5.5",
                     openPlan = plan, onRecord = { entries, done ->
                         saved += entries
@@ -285,6 +289,69 @@ class SecretaryChatTest {
         fold(2).performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("합계 9,900원", substring = true).assertIsDisplayed()
+    }
+
+    // ---- 알림에서 읽은 가게의 이름 ----
+
+    private fun paid(shop: String) = Payment("p-$shop", SHOP, 23_400, today - 1, 0, shop = shop)
+
+    /** 지운 뒤에는 어느 말이 가게의 이름인지 모른다. 그 이름이 든 앞말을 함께 보내지 않는다. */
+    @Test fun wordsAboutErasedPaymentsAreNotSentAgain() {
+        receipts = listOf(paid("별빛의원"))
+        fake.says("별빛의원에 가장 많이 갔어요")
+        fake.says("그렇게 하면 돼요")
+        fake.says("다음 달도 같아요")
+        show()
+        ask("제일 많이 간 곳은 어디였을까?")
+        await("별빛의원에 가장 많이 갔어요")
+        rule.runOnIdle { receipts = emptyList() }
+        ask("그럼 뭐부터 줄이면 좋을까?")
+        await("그렇게 하면 돼요")
+        assertEquals(emptyList<Said>(), fake.asked.last().before)
+        // 지운 뒤에 나눈 말은 다시 이어진다.
+        ask("다음 달에는 어떨까?")
+        await("다음 달도 같아요")
+        assertEquals(listOf("그럼 뭐부터 줄이면 좋을까?", "그렇게 하면 돼요"), fake.asked.last().before.map { it.text })
+    }
+
+    /** 앱을 막 켰을 때는 감지 내역을 아직 읽는 중이다. 다 읽은 뒤의 기록으로 묻는다. */
+    @Test fun aQuestionWaitsUntilTheDetectionsAreRead() {
+        read = CompletableDeferred()
+        access = DetectionAccess.LOADING
+        fake.says("23,400원을 썼어요")
+        fake.says("그대로예요")
+        show()
+        send("별빛의원에 얼마나 쓴 거지?")
+        await("감지 내역을 읽고 있어요")
+        assertTrue(fake.asked.isEmpty())
+        rule.runOnIdle {
+            receipts = listOf(paid("별빛의원"))
+            access = DetectionAccess.READY
+            read.complete(true)
+        }
+        await("23,400원을 썼어요")
+        assertEquals(listOf("별빛의원"), fake.asked.single().book.payments.map { it.shop })
+        ask("그 뒤로도 그럴까?")
+        await("그대로예요")
+        assertEquals("읽은 뒤에 한 답이라 이어진다", 2, fake.asked.last().before.size)
+    }
+
+    @Test fun ifTheDetectionsCannotBeReadThePhoneAnswersAndTellsWhy() {
+        read = CompletableDeferred(false)
+        access = DetectionAccess.FAILED
+        show()
+        ask(fee)
+        await("비서가 답하지 못해 앱이 답했어요. 감지 내역을 읽지 못해 결제한 곳의 이름을 가릴 수 없어서 보내지 않았어요.")
+        rule.onNodeWithText(feeOnPhone, substring = true).assertExists()
+        assertTrue(fake.asked.isEmpty())
+        gone("외부 AI에 보냈어요")
+        // 다시 읽은 뒤에는 그 자리에서 다시 맡길 수 있다.
+        read = CompletableDeferred(true)
+        rule.runOnIdle { access = DetectionAccess.READY }
+        fake.says("구독 한 개에 9,900원이 나가요")
+        tap("다시 시도")
+        await("구독 한 개에 9,900원이 나가요")
+        assertEquals(1, fake.asked.size)
     }
 
     // ---- 멈추기, 늦은 답, 화면을 떠나기 ----

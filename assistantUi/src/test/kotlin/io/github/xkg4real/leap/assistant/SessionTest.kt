@@ -46,7 +46,7 @@ class SessionTest {
         fun talk() = Helper().let {
             session.serve(it)
             session.add(Turn("구독 정리해 줘", Reply("답", ""), Seen(emptyList(), emptyList()), null))
-            assertEquals(2, session.told(null).size)
+            assertEquals(2, session.told(null, Seen(emptyList(), emptyList()), shops = false).size)
             WeakReference<Secretary>(it)
         }
         val gone = talk()
@@ -55,5 +55,24 @@ class SessionTest {
         assertNull(gone.get())
         assertEquals(1, session.history.size)
         talk()
+    }
+
+    /** 가게의 이름은 지금 있는 결제를 보고 가린다. 내역이 사라졌거나 달라졌으면 그때 나눈 말의 이름을 가릴 수 없고, 앞뒤 합계를 빼면 한 건의 금액이 나온다. */
+    @Test fun wordsFromBeforeTheDetectionsChangedAreNotToldAgain() {
+        val session = AssistantSession()
+        session.serve(Helper())
+        val had = Seen(emptyList(), listOf("별빛정신과의원"))
+        fun written(name: String) = Reply(name, "").let { Turn("어디에 많이 썼어?", it, had, null, written = Written("시험", emptyList())) }
+        session.add(written("별빛정신과의원에 가장 많이 갔어요"))
+        assertEquals("별빛정신과의원에 가장 많이 갔어요", session.told(null, had, shops = false).last().text)
+        for (now in listOf(had.copy(detected = emptyList<Any?>()), had.copy(detected = listOf("별빛정신과의원", "달빛책방")), had.copy(veiled = listOf("달빛책방")))) {
+            assertEquals("$now", emptyList<Said>(), session.told(null, now, shops = false))
+            assertEquals("이름까지 보내기로 했으면 그대로 잇는다", 2, session.told(null, now, shops = true).size)
+        }
+        // 직접 적은 기록이 바뀐 것은 앞말을 끊지 않는다. 그 뒤에 나눈 말부터는 다시 이어진다.
+        assertEquals(2, session.told(null, had.copy(ledger = listOf("넷플릭스"), stops = listOf("해지")), shops = false).size)
+        val now = had.copy(detected = emptyList<Any?>())
+        session.add(Turn("그럼 이번 달은?", Reply("답", ""), now, null))
+        assertEquals(listOf("그럼 이번 달은?", "앱이 답함"), session.told(null, now, shops = false).map { it.text })
     }
 }

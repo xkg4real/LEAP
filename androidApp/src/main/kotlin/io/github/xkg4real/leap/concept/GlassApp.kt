@@ -678,6 +678,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
             lapsed = outside?.lapsed == true,
             secretary = outside?.secretary,
             book = c.vm::book,
+            veiled = c.vm.veiled,
             daily = daily?.today,
             dailyBy = daily?.provider.orEmpty(),
             openPlan = route.key.takeIf { route.id == OPEN_PLAN },

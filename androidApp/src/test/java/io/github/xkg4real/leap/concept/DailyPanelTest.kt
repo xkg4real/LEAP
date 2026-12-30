@@ -65,6 +65,7 @@ internal class DailyApp : Application(), OwnKeyAi {
         var again = 0
         override suspend fun open(book: AgentBook) { opened += book }
         override suspend fun again(book: AgentBook) { again++ }
+        override fun forget() { today = null }
     }
 
     class Quiet(shops: Boolean) : Secretary {

@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import io.github.xkg4real.leap.automation.*
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
+import io.github.xkg4real.leap.outside.OutsideAi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -102,6 +103,8 @@ internal class DetectionController(
                     if (transform == null) {
                         DetectionStore.clear(context)
                         PaymentListener.missed.value = false
+                        // 비서가 오늘 먼저 살펴본 글에도 지운 가게의 이름과 금액이 있을 수 있다.
+                        (context as? OutsideAi)?.daily?.forget()
                     } else if (restrict) {
                         DetectionStore.restrict(context, transform)
                     } else DetectionStore.update(context, transform)

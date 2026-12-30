@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.concept
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -14,6 +15,7 @@ import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.outside.OutsideAi
 import io.github.xkg4real.leap.outside.OwnKeyAi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** [Page.ASSISTANT]에 넘겨, 오늘 살펴본 결과와 제안 카드를 대화에 넣게 한다. [OPEN_PLAN]과 같은 자리다. */
@@ -27,9 +29,16 @@ internal val ownKey: OwnKeyAi? @Composable get() = outsideAi as? OwnKeyAi
 /** 비서를 켜고 거두는 화면. 켤 수 없는 앱이면 null이다. */
 internal val OutsideAi.secretaryPage: Page? get() = if (this is OwnKeyAi) Page.AI_CONNECT else if (setup != null) Page.SECRETARY else null
 
-/** 비서가 살펴볼 기록의 지금 사본. */
-internal fun ConceptModel.book(share: Share) = AgentBook(state, LocalDate.ofEpochDay(state.today), readable, signals, bankRows, state.demo, share)
-private fun ConceptModel.book(own: OutsideAi) = book(own.secretary?.share ?: Share())
+/**
+ * 비서가 살펴볼 기록의 지금 사본. 가게의 이름은 감지 내역을 보고 가리므로 읽는 중이면 다 읽을 때까지 기다린다.
+ * 읽지 못했으면 null이다. 이름까지 보내기로 했으면 가릴 것이 없어 읽은 것 없이 묻는다.
+ */
+internal suspend fun ConceptModel.book(share: Share): AgentBook? {
+    snapshotFlow { detection.loading || detection.stopping }.first { !it }
+    if (detection.failed && !share.shops) return null
+    return AgentBook(state, LocalDate.ofEpochDay(state.today), readable, signals, bankRows, state.demo, share, veiled)
+}
+private suspend fun ConceptModel.book(own: OutsideAi) = book(own.secretary?.share ?: Share())
 
 /**
  * 그날 앱을 처음 열 때 비서가 먼저 살펴보게 한다. 하루에 한 번만 보내는 일과 요청을 이어 가는 일은 [OutsideAi.daily]가 맡으므로
@@ -39,8 +48,8 @@ private fun ConceptModel.book(own: OutsideAi) = book(own.secretary?.share ?: Sha
 internal fun LookAhead(vm: ConceptModel) {
     val own = outsideAi ?: return
     val daily = own.daily ?: return
-    val ready = !vm.loading && !vm.loadFailed && !vm.detection.loading && !vm.state.demo && !vm.guide.showing
-    LaunchedEffect(daily, own.secretary, vm.state, ready) { if (ready) daily.open(vm.book(own)) }
+    val ready = !vm.loading && !vm.loadFailed && !vm.detection.loading && !vm.detection.stopping && !vm.state.demo && !vm.guide.showing
+    LaunchedEffect(daily, own.secretary, vm.state, ready, vm.detection.failed) { if (ready) vm.book(own)?.let { daily.open(it) } }
 }
 
 /** 비서가 먼저 살펴본 결과. 제안과 같은 모양의 카드로 그 바로 위에 둔다. */
@@ -76,7 +85,9 @@ internal fun DailyPanel(c: Concept) {
             if (found.cards.isNotEmpty()) TextAction("정리할 것 보기", flush = true) { c.open(Page.ASSISTANT, OPEN_REVIEW) }
         } else {
             Note(problem.orEmpty())
-            if (!daily.over) TextAction("다시 살펴보기", flush = true) { scope.launch { daily.again(c.vm.book(own)) } }
+            if (!daily.over) TextAction("다시 살펴보기", flush = true) {
+                scope.launch { c.vm.book(own)?.let { daily.again(it) } ?: c.feedback("감지 내역을 읽지 못해 가게 이름을 가릴 수 없어요. 감지 설정에서 다시 읽어 주세요.") }
+            }
         }
         if (doing != null || found?.cards?.isEmpty() == true || found == null && daily.over) Gap(10)
     }

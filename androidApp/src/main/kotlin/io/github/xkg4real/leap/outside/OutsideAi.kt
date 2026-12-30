@@ -61,6 +61,8 @@ internal interface DailyReview {
     suspend fun open(book: AgentBook)
     /** ‘다시 살펴보기’를 눌렀을 때. */
     suspend fun again(book: AgentBook)
+    /** 오늘 살펴본 글을 지운다. 감지 내역을 지울 때 부르고, 화면의 스레드가 아니어도 된다. 지우지 못하면 예외를 던진다. */
+    fun forget()
 }
 
 /** 사용자의 API 키로 AI 회사에 바로 보내는 앱의 Application만 구현한다. 지금은 체험판뿐이다. */

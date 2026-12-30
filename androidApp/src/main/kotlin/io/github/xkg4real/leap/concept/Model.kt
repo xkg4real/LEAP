@@ -165,6 +165,8 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     private var liveNames = emptyList<String>()
     private val shops by derivedStateOf { detection.data.payments.shopNames() }
     val names get() = state.names() + liveNames + shops
+    /** 예시의 결제에는 없는 실제 결제처. 비서가 조회하지는 않고, 밖으로 나가는 글에서 가리기만 한다. */
+    val veiled get() = if (state.demo) shops else emptyList()
     private var syncVersion = 0
 
     /** 처음 안내. 기록이 있는지 알기 전에는 띄우지 않는다. */

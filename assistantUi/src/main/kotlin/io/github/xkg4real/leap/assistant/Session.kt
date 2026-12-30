@@ -21,8 +21,14 @@ internal enum class CardState(val told: String) {
     WAITING("저장 전"), SAVING("저장 전"), SAVED("저장함"), UNDONE("저장했다가 되돌림"), DECLINED("그만둠"), REPLACED("다른 제안으로 바뀜"), FAILED("저장하지 못함"),
 }
 
-/** 답을 만들 때의 기록. 지금 기록과 다르면 화면에서 알려 준다. [stops]는 해지 카드가 남기는 해지 기록과 할 일이다. */
-internal data class Seen(val ledger: List<Any?>, val detected: List<Any?>, val stops: List<Any?> = emptyList())
+/**
+ * 답을 만들 때의 기록. 지금 기록과 다르면 화면에서 알려 준다. [stops]는 해지 카드가 남기는 해지 기록과 할 일이다.
+ * [veiled]는 예시를 둘러보는 동안 가린 실제 결제처다. 화면의 답과는 관계가 없다.
+ */
+internal data class Seen(val ledger: List<Any?>, val detected: List<Any?>, val stops: List<Any?> = emptyList(), val veiled: List<String> = emptyList()) {
+    /** 밖으로 보내는 글에서 가게의 이름을 가릴 때 본 내역이 같은지. */
+    fun sameShops(other: Seen) = detected == other.detected && veiled == other.veiled
+}
 
 /** "Anthropic · Claude Haiku"에서 회사만. */
 internal val String.company get() = substringBefore(" · ")
@@ -140,8 +146,13 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
         stop()
     }
 
-    /** 지금 비서와 [before] 앞까지 나눈 말. 기기의 답에는 결제한 곳과 금액이 있을 수 있어 본문을 넣지 않는다. */
-    internal fun told(before: Turn?): List<Said> = history.takeWhile { it !== before }.filter { secretary != null && it.term == term && !it.withheld }.flatMap { turn ->
+    /**
+     * 지금 비서와 [before] 앞까지 나눈 말. 기기의 답에는 결제한 곳과 금액이 있을 수 있어 본문을 넣지 않는다.
+     * 결제한 곳을 보내지 않으면([shops]) 감지 내역이 [now]와 다를 때 나눈 말도 뺀다. 가게의 이름은 지금 있는 결제를 보고 가리므로 내역을 지우면
+     * 그 이름이 그대로 나가고, 새 결제가 왔으면 앞뒤 합계를 빼서 한 건의 금액을 알 수 있다.
+     */
+    internal fun told(before: Turn?, now: Seen, shops: Boolean): List<Said> = history.takeWhile { it !== before }
+        .filter { secretary != null && it.term == term && !it.withheld && (shops || it.seen.sameShops(now)) }.flatMap { turn ->
         val asked = turn.question?.let { Said(mine = true, it) }
         val answer = if (turn.written != null) Said(mine = false, "${turn.reply.title}\n${turn.reply.detail}".trim(), turn.cards, turn.state.told.takeIf { turn.cards.isNotEmpty() })
             else asked?.let { Said(mine = false, "앱이 답함") }

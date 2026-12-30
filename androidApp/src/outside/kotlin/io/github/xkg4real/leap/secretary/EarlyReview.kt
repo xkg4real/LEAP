@@ -130,6 +130,9 @@ internal class EarlyReview(
         else ask(book)
     }
 
+    /** 살펴보는 중이면 그 답도 버린다. 오늘 보낸 것으로 남아 다시 보내지 않는다. */
+    override fun forget() = kept.clear()
+
     private suspend fun turnTo(today: Long) {
         // 어제 시작한 요청이 끝나야 오늘 것을 부를 수 있다.
         job?.join()

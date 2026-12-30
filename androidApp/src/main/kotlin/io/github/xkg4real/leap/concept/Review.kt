@@ -263,8 +263,8 @@ internal fun ReviewScreen(c: Concept) {
             (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 }) togetherWith fadeOut(tween(100))
         }, label = "Review status") { current ->
         val complete = current == Stage.NO_CHARGE || current == Stage.RESOLVED
-        val color = current.tone()
-        Row(Modifier.background(color.copy(alpha = .11f), RoundedCornerShape(12.dp))
+        val (tile, color) = softly(current.tone())
+        Row(Modifier.background(tile, RoundedCornerShape(12.dp))
             .padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (complete) {
                 Symbol("done", 17, color)

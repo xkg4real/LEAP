@@ -18,7 +18,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -60,7 +59,7 @@ private fun status(turn: Turn): Status {
         CardState.UNDONE -> quiet(Mark.UNDONE, "되돌렸어요")
         CardState.DECLINED -> quiet(Mark.NONE, "기록하지 않았어요")
         CardState.REPLACED -> quiet(Mark.NONE, "아래에서 고친 내용을 확인해 주세요")
-        CardState.FAILED -> Status(Mark.FAILED, "기록하지 못했어요", colors.error.copy(alpha = .12f).compositeOver(colors.surface), colors.error, colors.error)
+        CardState.FAILED -> Status(Mark.FAILED, "기록하지 못했어요", colors.errorContainer, colors.onErrorContainer, colors.onErrorContainer)
     }
 }
 

@@ -737,7 +737,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
             // 하나씩 묻는 화면은 질문이 스스로 튀어나온다.
             .then(if (route.page.asks) Modifier else Modifier.risingWhole())
             .padding(horizontal = if (narrow) 12.dp else 24.dp)) {
-            CompositionLocalProvider(LocalAction provides slot) {
+            CompositionLocalProvider(LocalAction provides slot, LocalGround provides if (grouped) backdrop else paper) {
                 when (route.page) {
                     Page.HOME -> Home(c)
                     Page.SPACES -> Spaces(c)

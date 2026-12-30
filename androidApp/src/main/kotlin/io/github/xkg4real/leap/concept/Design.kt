@@ -75,11 +75,12 @@ private val light = lightColorScheme(
     surfaceContainerLow = Color(0xFFF5F7FB), surfaceContainerHigh = Color.White,
     surfaceContainerHighest = Color(0xFFE6EBF2), // 꺼진 스위치의 바탕. 정하지 않으면 기본 보라색이 섞인다.
     background = Color(0xFFF5F7FB), onBackground = Color(0xFF191F28),
-    error = Color(0xFFCF2F45), tertiary = Color(0xFFAB5B00),
+    error = Color(0xFFCB2C42), errorContainer = Color(0xFFFDEDEF), onErrorContainer = Color(0xFFC2283E), tertiary = Color(0xFFAB5B00),
 )
 private val glass = light.copy(
     primary = Color(0xFF1C5FE2), primaryContainer = Color(0xFFE2EEFF),
     secondary = Color(0xFF00755C), error = Color(0xFFC62B41),
+    errorContainer = Color(0xFFFBE9EC), onErrorContainer = Color(0xFFBC263B),
     onSurface = Color(0xFF17212F), onSurfaceVariant = Color(0xFF515D6F),
     background = glassBase, surfaceContainerLow = glassBase,
     surfaceVariant = Color(0xFFEAF0F7), outlineVariant = Color(0xFFDFE7F0),
@@ -95,7 +96,7 @@ private val gray = lightColorScheme(
     surfaceContainerLow = Color(0xFFA1ABB7), surfaceContainerHigh = Color(0xFFCFD6DF),
     surfaceContainerHighest = Color(0xFFB0BAC7),
     background = Color(0xFFA1ABB7), onBackground = Color(0xFF151E2A),
-    error = Color(0xFF75162A), tertiary = Color(0xFF5F3200),
+    error = Color(0xFF75162A), errorContainer = Color(0xFFD9B9BF), onErrorContainer = Color(0xFF6A1024), tertiary = Color(0xFF5F3200),
 )
 private val dark = darkColorScheme(
     primary = Color(0xFF75AEFF), onPrimary = Color(0xFF071933),
@@ -107,7 +108,7 @@ private val dark = darkColorScheme(
     surfaceContainerLow = Color(0xFF101114), surfaceContainerHigh = Color(0xFF26282F),
     surfaceContainerHighest = Color(0xFF2B2D34),
     background = Color(0xFF101114), onBackground = Color(0xFFF4F5F7),
-    error = Color(0xFFFF7886), tertiary = Color(0xFFFFBC62),
+    error = Color(0xFFFF7886), errorContainer = Color(0xFF4A2328), onErrorContainer = Color(0xFFFFB3BB), tertiary = Color(0xFFFFBC62),
 )
 
 internal val backdrop: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainerLow
@@ -120,6 +121,16 @@ internal val blue: Color @Composable get() = MaterialTheme.colorScheme.primary
 internal val wash: Color @Composable get() = MaterialTheme.colorScheme.surfaceVariant
 internal val line: Color @Composable get() = MaterialTheme.colorScheme.outlineVariant
 internal val danger: Color @Composable get() = MaterialTheme.colorScheme.error
+/** [tone]의 말을 올릴 옅은 면과 그 위의 글자색. 색을 투명하게 깔면 놓인 바탕에 따라 읽기 어려워져 면마다 색을 정해 둔다. */
+@Composable
+internal fun softly(tone: Color): Pair<Color, Color> = MaterialTheme.colorScheme.run {
+    when (tone) {
+        primary -> primaryContainer to tone
+        secondary -> secondaryContainer to tone
+        error -> errorContainer to onErrorContainer
+        else -> surfaceVariant to tone
+    }
+}
 internal val amber: Color @Composable get() = MaterialTheme.colorScheme.tertiary
 internal val compact: Boolean @Composable get() =
     LocalWindowInfo.current.containerSize.width / LocalDensity.current.density / LocalDensity.current.fontScale < 295f
@@ -306,7 +317,10 @@ internal fun Panel(
 
 @Composable
 private fun Modifier.cardSurface(): Modifier =
-    if (LocalGlass.current) glassSurface(cardShape) else clip(cardShape).background(paper)
+    if (LocalGlass.current) glassSurface(cardShape) else clip(cardShape).background(if (paper == LocalGround.current) wash else paper)
+
+/** 지금 화면의 바탕색. 카드와 같은 흰 바탕에서는 카드를 옅은 회색으로 칠해 보이게 한다. */
+internal val LocalGround = compositionLocalOf { Color.Unspecified }
 
 /** 카드의 둥근 모서리. 긴 목록을 한 장으로 잇는 [PanelRow]도 같은 값을 쓴다. */
 private val CARD_CORNER = 28.dp
@@ -428,9 +442,9 @@ internal fun LineItem(
 /** 이 줄을 누르면 하게 될 일. 줄 전체가 눌리므로 단추로 따로 읽히지 않게 글자로만 둔다. */
 @Composable
 private fun ActionPill(text: String, tone: Color) {
-    val tile = if (LocalGlass.current && tone == blue) Modifier.glassSelection(softShape)
-        else Modifier.background(if (tone == blue) sky else tone.copy(alpha = .12f), softShape)
-    Text(text, tile.padding(horizontal = 15.dp, vertical = 8.dp), color = tone, style = type.titleSmall)
+    val (tile, word) = softly(tone)
+    Text(text, (if (LocalGlass.current && tone == blue) Modifier.glassSelection(softShape) else Modifier.background(tile, softShape))
+        .padding(horizontal = 15.dp, vertical = 8.dp), color = word, style = type.titleSmall)
 }
 
 @Composable
@@ -456,9 +470,9 @@ internal fun Secondary(text: String, enabled: Boolean = true, onClick: () -> Uni
     val glass = LocalGlass.current
     FilledTonalButton(onClick = onClick, enabled = enabled, interactionSource = source,
         colors = ButtonDefaults.filledTonalButtonColors(containerColor = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = ink,
-            disabledContainerColor = if (glass) Color.Transparent else Color.Unspecified),
+            disabledContainerColor = Color.Unspecified),
         shape = buttonShape, modifier = Modifier.guided(text, BUTTON / 2).fillMaxWidth().heightIn(min = BUTTON)
-            .pressScale(source, Pressed.BUTTON).then(if (glass) Modifier.glassButton(buttonShape) else Modifier)) { Text(text, style = type.titleMedium, color = if (enabled) ink else muted, textAlign = TextAlign.Center) }
+            .pressScale(source, Pressed.BUTTON).then(if (glass && enabled) Modifier.glassButton(buttonShape) else Modifier)) { Text(text, style = type.titleMedium, textAlign = TextAlign.Center) }
 }
 
 private val BUTTON = 56.dp
@@ -482,9 +496,10 @@ internal fun TextAction(
         }
         return
     }
-    SoftAction(onClick, Modifier.guided(text, 20.dp, across = 3.dp, along = (-3).dp).then(named), if (LocalGlass.current && !danger) Modifier.glassSelection(softShape)
-        else Modifier.background(if (danger) tone.copy(alpha = .07f) else sky, softShape), source) {
-        Text(text, color = tone, style = type.titleSmall, textAlign = TextAlign.Center)
+    val (tile, word) = softly(tone)
+    SoftAction(onClick, Modifier.guided(text, 20.dp, across = 3.dp, along = (-3).dp).then(named),
+        if (LocalGlass.current && !danger) Modifier.glassSelection(softShape) else Modifier.background(tile, softShape), source) {
+        Text(text, color = word, style = type.titleSmall, textAlign = TextAlign.Center)
     }
 }
 

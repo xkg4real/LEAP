@@ -11,7 +11,7 @@ struct RootView: View {
     @State private var cover = PrivacyCover()
 
     var body: some View {
-        shown
+        content
             .modifier(ReminderHost())
             .tint(Palette.blue)
             .onAppear { Theme.shared.applyToWindows() }
@@ -59,15 +59,6 @@ struct RootView: View {
 
     private func reload() {
         Task { await model.reload() }
-    }
-
-    @ViewBuilder
-    private var shown: some View {
-        #if DEBUG
-        if UserDefaults.standard.string(forKey: "screen") == "probe" { ProbeView() } else { content }
-        #else
-        content
-        #endif
     }
 }
 

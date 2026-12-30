@@ -301,39 +301,24 @@ final class FlowTests: XCTestCase {
         XCTAssertGreaterThan(places.allElementsBoundByIndex.first(where: \.isHittable)?.frame.minY ?? 0, 150)
     }
 
-    /// 잠깐 두는 실험. 방법마다 끝의 단추를 짚을 수 있는지 되풀이해 적는다.
+    /// 잠깐 두는 실험. 부분을 하나씩 빼고, 적었다 지운 뒤 `더 보기`가 짚이는지 적는다.
     func testProbe() {
-        for page in 0...1 {
-            for run in 1...2 {
-                launch("-empty", "-screen", "probe", "-probe", "\(page)")
-                let field = named("적기")
-                XCTAssertTrue(field.waitForExistence(timeout: 20))
-                Thread.sleep(forTimeInterval: 2)
-                func note(_ when: String) {
-                    let found = (1...7).map { page * 7 + $0 }.map { "\($0)\(app.buttons["끝\($0)"].firstMatch.isHittable ? "O" : "x")" }
-                    print("시간: 실험 \(page)-\(run) \(when) \(found.joined(separator: " "))")
-                }
-                note("0 처음")
-                for turn in 1...3 {
-                    field.tap()
-                    field.typeText("a")
-                    Thread.sleep(forTimeInterval: 1)
-                    app.buttons["비우기"].firstMatch.tap()
-                    Thread.sleep(forTimeInterval: 1)
-                    note("\(turn)a 글자판이 올라온 채 지움")
-                    app.buttons["내리기"].firstMatch.tap()
-                    Thread.sleep(forTimeInterval: 1)
-                    note("\(turn)b 그 뒤 글자판을 내림")
-                    field.tap()
-                    field.typeText("a")
-                    app.buttons["내리기"].firstMatch.tap()
-                    Thread.sleep(forTimeInterval: 1)
-                    app.buttons["비우기"].firstMatch.tap()
-                    Thread.sleep(forTimeInterval: 1)
-                    note("\(turn)c 글자판을 내린 뒤 지움")
-                }
-                shot("flow-probe-\(page)")
+        continueAfterFailure = true
+        for cut in 0...25 {
+            launch("-sample", "-screen", "assistant", "-cut", "\(cut)")
+            let more = app.buttons["더 보기"].firstMatch
+            guard more.waitForExistence(timeout: 20) else { print("시간: 실험 \(cut) 단추가 없음"); continue }
+            Thread.sleep(forTimeInterval: 1.5)
+            var found = [more.isHittable]
+            for _ in 0..<2 {
+                app.textFields["assistant-input"].firstMatch.tap()
+                app.typeText("a")
+                Thread.sleep(forTimeInterval: 0.7)
+                app.buttons["대화 지우기"].firstMatch.tap()
+                Thread.sleep(forTimeInterval: 0.7)
+                found.append(more.isHittable)
             }
+            print("시간: 실험 \(cut < 10 ? "0" : "")\(cut) \(found.map { $0 ? "O" : "x" }.joined(separator: " ")) 자리 \(more.frame)")
         }
     }
 

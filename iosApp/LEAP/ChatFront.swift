@@ -38,7 +38,7 @@ struct ChatFront: View {
                 .accessibilityHint(ChatText.openPrivacy)
                 .modifier(Rising(isUp: isUp, by: -92, isVisible: isVisible))
                 .accessibilityHidden(isUp)
-                if isBlank {
+                if isBlank, !Cut.has(19) {
                     // 자리를 정하는 곳에서는 상태를 바꿀 수 없어, 캐릭터가 들어가는지를 이 칸의 높이로 돌려받는다.
                     // 한 번에 여러 번 자리를 잡으면 마지막 답이 오지 않을 때가 있어, 화면의 높이가 바뀔 때마다 새로 묻는다.
                     ZStack {
@@ -289,7 +289,7 @@ struct OpenerRow: View {
                             // 옆으로 미는 줄이라 바깥에 그리면 잘린다.
                             .guided(example, radius: 20, across: 0, along: 0)
                     }
-                    ForEach(asks, id: \.self) { ask in ChatPill(text: ask, look: .plain) { send(ask, $0) }.disabled(isHeld).modifier(SeenPart()) }
+                    ForEach(asks, id: \.self) { ask in ChatPill(text: ask, look: .plain) { send(ask, $0) }.unless(23) { $0.disabled(isHeld) }.unless(24) { $0.modifier(SeenPart()) } }
                 }
                 .padding(.leading, 14)
                 .padding(.trailing, 8)
@@ -304,14 +304,13 @@ struct OpenerRow: View {
             } action: { _, now in
                 hidden = now
             }
-            .mask { fade }
+            .unless(20) { $0.mask { fade } }
             // 예시가 새로 놓이면 옆으로 밀어 둔 자리에서 돌아와 보이게 한다.
-            .id(example)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("openers")
+            .unless(21) { $0.id(example) }
+            .unless(22) { $0.accessibilityElement(children: .contain).accessibilityIdentifier("openers") }
             ChatPill(text: ChatText.more) { _ in more() }
                 .fixedSize()
-                .accessibilityHint(ChatText.openMore)
+                .unless(25) { $0.accessibilityHint(ChatText.openMore) }
                 .padding(.trailing, 14)
         }
     }

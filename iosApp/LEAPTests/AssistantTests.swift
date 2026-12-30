@@ -432,7 +432,7 @@ struct AssistantTests {
     @Test func opensTheGuideOfTheChannelThatWasSaid() async {
         let model = await open()
         let conversation = start(model)
-        await conversation.ask("챗GPT 해지하고 싶어", model)
+        await conversation.ask("챗GPT 해지 방법 알려줘", model)
         #expect(conversation.turns.last?.choices.contains("App Store에서 결제했어") == true)
         await conversation.ask("App Store에서 결제했어", model)
         #expect(conversation.turns.last?.action == .guide("chatgpt", route: "APPLE"))

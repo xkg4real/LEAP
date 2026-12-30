@@ -19,7 +19,10 @@ struct RootView: View {
             .onChange(of: scenePhase) { _, phase in
                 // 알림을 허용할지 묻는 창이 떠도 활성 상태를 벗어난다. 그때는 적던 화면을 가리지 않는다.
                 cover.isShown = phase == .background || phase == .inactive && !reminders.isAsking
-                if phase == .active { reload() }
+                if phase == .active {
+                    reload()
+                    conversation.comeBack()
+                }
             }
             // 대화 화면이 닫혀 있어도 지난 기록으로 나눈 말을 남기지 않는다.
             .onChange(of: model.run) { conversation.refresh(model) }

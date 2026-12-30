@@ -196,6 +196,7 @@ jobs:
           for screen in calm-today today-picked today-next notices spaces month subscriptions cancellations fixed bank expenses savings assets \
             custom-space space-form save-plan goals goal goal-review tasks \
             assistant answer record chat-more chat-waiting chat-choices chat-undone plan-answer \
+            cancel-ask cancel-way cancel-site cancel-guide cancel-check cancel-done \
             more data backup restore review-due follow-up cancel guide manual paste paste-result paste-review \
             add-expense add-asset ask-amount ask-day ask-date ask-review edit-expense edit-asset; do
             shot "light-$screen" -sample $day -screen "$screen"
@@ -204,7 +205,8 @@ jobs:
           for screen in today notices subscriptions subscription bill; do
             shot "example-$screen" -empty -example NORMAL -screen "$screen"
           done
-          for screen in today spaces assets add-asset ask-amount ask-date edit-expense paste-result review-charged record chat-undone; do
+          for screen in today spaces assets add-asset ask-amount ask-date edit-expense paste-result review-charged record chat-undone \
+            cancel-way cancel-site cancel-guide cancel-done; do
             shot "dark-$screen" -sample $day -mode DARK -screen "$screen"
           done
           for screen in today add-asset ask-amount chat-undone; do shot "gray-$screen" -sample $day -mode GRAY -screen "$screen"; done
@@ -212,7 +214,8 @@ jobs:
           xcrun simctl ui "$UDID" content_size accessibility-extra-large
           shot large-empty -empty $day
           for screen in today assistant more; do shot "first-large-$screen" -empty -guide $day -screen "$screen"; done
-          for screen in today notices spaces assets manual paste-result ask-amount ask-day ask-date ask-review edit-expense review-due record chat-undone; do
+          for screen in today notices spaces assets manual paste-result ask-amount ask-day ask-date ask-review edit-expense review-due record chat-undone \
+            cancel-way cancel-site cancel-guide cancel-done; do
             shot "large-$screen" -sample $day -screen "$screen"
           done
 

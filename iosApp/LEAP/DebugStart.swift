@@ -33,8 +33,8 @@ enum DebugStart {
     static var firstDay: (month: Int, day: Int?)?
     /// 대화의 안내 창을 연 채로 시작한다.
     static var opensChatGuide = false
-    /// 첫 질문의 카드를 저장하고 바로 되돌린다.
-    static var undoesFirst = false
+    /// 첫 질문에 답이 나오면 그 카드에서 이어서 할 일.
+    static var firstAct: (@MainActor (Conversation, LedgerModel, Conversation.Turn.ID) async -> Void)?
     /// 답을 기다리는 모습을 찍는 동안 답하지 않는다.
     static var keepsWaiting: Bool { UserDefaults.standard.string(forKey: "screen") == "chat-waiting" }
 
@@ -61,25 +61,33 @@ enum DebugStart {
         case "goals": router.tab = .goals
         case "more": router.tab = .more
         case "assistant": router.tab = .assistant
-        case "answer":
-            firstQuestion = "이번 달 정기지출 얼마야?"
-            router.tab = .assistant
-        case "record":
-            firstQuestion = "티빙 9,500원 매달 3일"
-            router.tab = .assistant
+        case "answer": ask("이번 달 정기지출 얼마야?", router)
+        case "record": ask("티빙 9,500원 매달 3일", router)
         case "chat-more":
             opensChatGuide = true
             router.tab = .assistant
-        case "chat-waiting":
-            firstQuestion = "이번 달 정기지출 얼마야?"
-            router.tab = .assistant
-        case "chat-choices":
-            firstQuestion = "챗GPT 해지하고 싶어"
-            router.tab = .assistant
+        case "chat-waiting": ask("이번 달 정기지출 얼마야?", router)
+        case "chat-choices": ask("챗GPT 해지 방법 알려줘", router)
         case "chat-undone":
-            firstQuestion = "티빙 9,500원 매달 3일"
-            undoesFirst = true
-            router.tab = .assistant
+            ask("티빙 9,500원 매달 3일", router) { conversation, model, id in
+                await conversation.record(id, model)
+                await conversation.undo(id, model)
+            }
+        // 해지 카드의 단계마다. 화면을 찍는 동안에는 인터넷 앱을 열지 않고, 다녀온 것으로 친다.
+        case "cancel-ask": ask("클로드 해지해 줘", router)
+        case "cancel-way": ask("직접 결제한 클로드 해지해 줘", router)
+        case "cancel-site": ask("직접 결제한 새봄헬스 해지해 줘", router)
+        case "cancel-guide": ask("직접 결제한 새봄헬스 해지해 줘", router) { conversation, _, id in conversation.press(id) { $0.start() } }
+        case "cancel-check":
+            ask("직접 결제한 클로드 해지해 줘", router) { conversation, _, id in
+                conversation.press(id) { $0.start() }
+                conversation.comeBack()
+            }
+        case "cancel-done":
+            ask("직접 결제한 클로드 해지해 줘", router) { conversation, model, id in
+                conversation.press(id) { $0.start() }
+                _ = await conversation.finishCancel(id, model)
+            }
         case "plan-answer": router.open(.openPlan)
         case "month": router.open(.month)
         case "subscriptions": router.showSubscriptions(records: false)
@@ -137,6 +145,13 @@ enum DebugStart {
             router.open(.guide(service, route))
         default: break
         }
+    }
+
+    private static func ask(
+        _ question: String, _ router: Router, then act: (@MainActor (Conversation, LedgerModel, Conversation.Turn.ID) async -> Void)? = nil
+    ) {
+        (firstQuestion, firstAct) = (question, act)
+        router.tab = .assistant
     }
 
     private static func open(_ screen: Screen, in tab: AppTab, _ router: Router) {

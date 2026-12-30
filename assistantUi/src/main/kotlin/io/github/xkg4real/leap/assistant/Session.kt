@@ -40,8 +40,8 @@ internal data class Seen(val ledger: List<Any?>, val detected: List<Any?>, val s
 /** "Anthropic · Claude Haiku"에서 회사만. */
 internal val String.company get() = substringBefore(" · ")
 
-/** 비서가 쓴 답에 딸린 것. [by]는 답을 만든 회사와 모델이고, [links]는 먼저 살펴본 할 일마다 여는 화면이다. */
-internal class Written(val by: String, found: List<Checked>, val links: List<AssistantLink> = emptyList()) {
+/** 비서가 쓴 답에 딸린 것. [links]는 먼저 살펴본 할 일마다 여는 화면이다. */
+internal class Written(found: List<Checked>, val links: List<AssistantLink> = emptyList()) {
     val checked = found.filter { it.title != ASSUMED }
     /** 비서가 고른 금액. 기록에서 확인한 것이 아니라서 접어 두지 않는다. */
     val assumed = found.filter { it.title == ASSUMED }.flatMap { it.lines }

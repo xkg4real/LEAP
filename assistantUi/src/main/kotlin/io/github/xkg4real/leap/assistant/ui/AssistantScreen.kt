@@ -138,9 +138,8 @@ fun AssistantScreen(
     noticed: Noticed? = null,
     /** 감지 내역을 아직 읽지 못해 밖으로 보낼 문장에서 가릴 이름을 모른다. */
     unread: Boolean = access == DetectionAccess.LOADING || access == DetectionAccess.FAILED,
-    /** 비서가 오늘 먼저 살펴본 것과 그 회사. 아직 살펴보지 않았으면 null이다. */
+    /** 비서가 오늘 먼저 살펴본 내용. 아직 살펴보지 않았으면 null이다. */
     daily: AgentOutcome.Reviewed? = null,
-    dailyBy: String = "",
     /** 먼저 살펴볼 때의 [noticed]. 모르면 그 글은 비서에게 다시 알려 주지 않는다. */
     dailyNoticed: Noticed? = null,
     assets: List<AssetBalance> = emptyList(),
@@ -331,7 +330,7 @@ fun AssistantScreen(
                     val proposed = outcome.reply.cards.isNotEmpty()
                     if (proposed) history.forEach { if (it.cards.isNotEmpty() && it.state == CardState.WAITING) it.state = CardState.REPLACED }
                     conversation.topic = if (proposed) Topic.Proposed else outcome.reply.cancel?.let(Topic::Ending)
-                    conversation.add(Turn(question, outcome.reply, now, previous, typed = true, written = Written(helper.provider, outcome.checked), original = outcome.original), over)
+                    conversation.add(Turn(question, outcome.reply, now, previous, typed = true, written = Written(outcome.checked), original = outcome.original), over)
                 } else reply(question, previous, typed = true, device, failed = outcome as? AgentOutcome.Failed ?: AgentOutcome.Failed("답을 만들다가 문제가 생겼어요"), over, now)
             }
         }
@@ -424,7 +423,7 @@ fun AssistantScreen(
             // 살펴본 뒤에 결제가 왔을 수 있다. 글에 든 합계는 살펴볼 때의 것이다.
             val reply = Reply(found.headline, found.items.joinToString("\n\n") { "${it.title}\n${it.reason}" }, cards = found.cards)
             conversation.add(Turn(null, reply, dailyNoticed?.let { seen.copy(noticed = it) } ?: seen, null,
-                written = Written(dailyBy, found.checked, found.items.mapNotNull { it.link }.distinct()),
+                written = Written(found.checked, found.items.mapNotNull { it.link }.distinct()),
                 original = found.original("${reply.title}\n${reply.detail}".trim())).apply { withheld = dailyNoticed == null && secretary?.share?.shops != true })
         }
         fun edit(turn: Turn) {
@@ -496,7 +495,7 @@ fun AssistantScreen(
             inputFocus.requestFocus()
         }
         val company = secretary?.provider?.company
-        val note = privacy(single != null, company)
+        val note = if (secretary != null) TRANSFER_NOTE else chatNote(single != null)
         /** 처음 할 말이나 이어서 물을 말의 줄이 차지하던 높이. */
         @Composable fun rowHeight() = with(LocalDensity.current) { rest.row?.toDp() ?: 48.dp }
         /** 추천 질문 위의 한 줄. 낮은 화면에서는 인사에, 처음 안내를 보는 동안에는 안내 카드에 자리를 준다. */
@@ -552,11 +551,11 @@ fun AssistantScreen(
                         Row(host.caption().roomy(hanging, Modifier.clip(RoundedCornerShape(14.dp))
                             .clickable(null, PressRipple(Pressed.TEXT), onClickLabel = PLACE_LABEL, role = Role.Button) { guiding = Guided.PRIVACY }).padding(start = 8.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            // 다섯 줄로 접히면 대화가 보일 자리가 없다. 받는 곳의 이름은 누르면 나오는 안내와 대화의 맨 위, 답 아래에 있다.
+                            // 큰 글자에서도 전송 상태가 보이게 한다. 받는 곳은 이 머리글을 누르면 확인할 수 있다.
                             val source = if (demo) "예시 내역" else "내 기록"
                             LockedText(when {
-                                secretary?.relayed == true && narrow -> "서버로 보내요"
-                                company != null -> "$source · ${company}에 보내요"
+                                secretary != null && narrow -> "외부 전송 켜짐"
+                                secretary != null -> "$source · 외부 전송 켜짐"
                                 conversation.consulted -> "$source · 외부 AI에 보냈어요"
                                 conversation.sentOut -> "$source · 보낸 문장만 외부에서 해석"
                                 single?.ownKey == true -> "$source · 외부 AI는 보내기를 누를 때만"
@@ -601,7 +600,7 @@ fun AssistantScreen(
                                     val heard = when {
                                         turn == null -> null
                                         turn.failed != null -> "비서가 답하지 못해 앱이 답했어요. ${turn.failed.reason.trimEnd('.')}."
-                                        turn.provider != null -> "외부 AI(${turn.provider})가 " + (if (turn.filled) "문장을 읽었어요. 금액과 날짜는 이 휴대폰에서 채웠어요."
+                                        turn.provider != null -> "외부 AI가 " + (if (turn.filled) "문장을 읽었어요. 금액과 날짜는 이 휴대폰에서 채웠어요."
                                             else turn.readAs?.let { "‘$it’로 해석했어요. 답은 이 휴대폰에서 계산했어요." } ?: "앱이 답하지 않는 주제로 해석했어요.")
                                         else -> turn.reply.readAs?.let(::heardAs)
                                     }
@@ -621,7 +620,7 @@ fun AssistantScreen(
                                         }
                                         // 비서를 끈 뒤에는 길게 물은 말을 다시 물을 수 없다.
                                         val askable = turn.question != null && turn.question.length <= limit
-                                        if (written != null) Caption("AI가 만든 답 · ${written.by}")
+                                        if (written != null) Caption("AI가 만든 답")
                                         if (later) Caption(heard.orEmpty(), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                                         else if (latest && tight) fewLeft(left, spent)?.let { Caption("$it.", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, strong = true) }
                                         if (written != null && written.assumed.isNotEmpty()) Caption("$ASSUMED · ${written.assumed.joinToString(", ")}")
@@ -753,7 +752,7 @@ private fun Reread(onClick: () -> Unit) = Pill("잘못 읽었나요? 외부 AI�
 private fun Turn.mayReread(engine: Assistant) = question != null && typed && reply.cards.isEmpty() && reply.cancel == null && previous !is Topic.Talk &&
     !engine.chatted(question, reply) && !engine.asksStopped(question)
 
-/** 앱이 쓰는 한 줄. AI가 쓴 말은 대화에 넣은 뒤에 회사와 함께 보인다. */
+/** 앱이 쓰는 한 줄. AI가 쓴 말은 대화에 넣은 뒤 ‘AI가 만든 답’ 표시와 함께 보인다. */
 private val AgentOutcome.Reviewed.headline get() = if (items.isEmpty()) "오늘 정리할 기록을 찾았어요" else "오늘 할 일 ${items.size}가지를 찾았어요"
 
 /**

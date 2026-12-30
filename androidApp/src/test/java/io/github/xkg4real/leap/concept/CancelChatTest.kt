@@ -87,7 +87,7 @@ class CancelChatTest {
                 ConceptTheme(DisplayMode.LIGHT) {
                     AssistantScreen(records, today, {}, {}, session = session, demo = false, secretary = secretary, samples = charges, cancel = host,
                         book = { AgentBook(Ledger(records, emptyList()), io.github.xkg4real.leap.date.LocalDate.ofEpochDay(today), share = it) },
-                        daily = daily, dailyBy = fake.provider, openReview = review,
+                        daily = daily, openReview = review,
                         onRecord = { entries, done -> saved += entries; done(Recorded.Done { back -> back(true) }) },
                         // 글자판이 가린 만큼 화면이 낮아진다.
                         modifier = Modifier.layout { page, limits ->

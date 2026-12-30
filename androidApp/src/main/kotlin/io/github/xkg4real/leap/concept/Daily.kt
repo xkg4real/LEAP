@@ -76,7 +76,7 @@ internal fun DailyPanel(c: Concept) {
         Gap(4)
         if (doing != null) Note(doing)
         else if (found != null) {
-            Note("AI가 만든 답 · ${daily.provider}")
+            Note("AI가 만든 답")
             if (found.items.isNotEmpty()) Gap(6)
             val ideas = c.vm.ideas(includePaused = true)
             for (item in found.items) {

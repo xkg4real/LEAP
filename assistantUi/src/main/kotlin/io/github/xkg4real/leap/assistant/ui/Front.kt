@@ -228,9 +228,8 @@ private fun Words(greeting: Greeting, host: Host) {
     }
 }
 
-/** 첫 화면과 대화의 맨 위에 늘 남기는 안내. [company]는 비서의 회사다. 비서에게 물으면 보내는 것과 보낸 내역이 남는다는 것을 말한다. */
-internal fun privacy(outside: Boolean, company: String?) = if (company == null) chatNote(outside) else
-    "대화는 저장하지 않아요. 물은 말과 비서가 찾은 기록은 ${company}에 보내고, 보낸 내역은 이 휴대폰에 90일까지 적어 둬요. 계좌·카드번호는 적지 마세요."
+/** 받는 회사와 전송 범위는 머리글을 누르면 나오는 [GuideSheet]에서 안내한다. */
+internal const val TRANSFER_NOTE = "전송 내역은 이 기기에 최대 90일 남아요. 계좌·카드번호는 적지 마세요."
 
 /**
  * 비서에게 맡길 말의 예. 누르면 고쳐 쓰게 입력란에 넣는다. 바로 보내는 추천 질문은 기기가 답하기 때문이다.

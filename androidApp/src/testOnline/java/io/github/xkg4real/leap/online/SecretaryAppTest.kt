@@ -315,13 +315,13 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
             .calls(Triple("c", "propose_changes", changes)).says("넷플릭스부터 정리하는 안이에요. 카드에서 확인하면 저장돼요.", left = 18)
         backend.hold = 3
         rule.tapTab("LEAP AI")
-        rule.await("내 기록 · LEAP 서버와 OpenAI에 보내요")
+        rule.await("내 기록 · 외부 전송 켜짐")
         rule.onNodeWithText("비서 켜기", substring = true).assertDoesNotExist()
         assertTrue("열기만 해서는 나가지 않는다", backend.sent.isEmpty())
         assertFalse("서버가 알려 주기 전에는 세지 않는다", says("번 더 물을 수 있어요"))
         ask(QUESTION)
         rule.await("넷플릭스부터 정리하는 안이에요")
-        rule.onAllNodesWithText("AI가 만든 답 · LEAP 서버와 OpenAI").assertCountEquals(2) // 답과 제안 카드
+        rule.onAllNodesWithText("AI가 만든 답").assertCountEquals(2) // 답과 제안 카드
         rule.onNodeWithText("오늘 18번 더 물을 수 있어요").assertExists()
         assertEquals(listOf("chat", "", ""), backend.bodies.map { it.optString("kind") })
         assertEquals(1, backend.sent.count { it.first == "/v1/session" })
@@ -455,7 +455,7 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
     /** 대화의 안내도 LEAP 서버를 거친다고 말한다. */
     @Test fun theGuideOfTheConversationTellsTheRoute() {
         rule.tapTab("LEAP AI")
-        rule.press("내 기록 · LEAP 서버와 OpenAI에 보내요")
+        rule.press("내 기록 · 외부 전송 켜짐")
         rule.await("비서에게 물으면 질문, 비서를 켠 뒤 나눈 앞의 대화, 비서가 찾은 기록을 LEAP 서버와 OpenAI에 보내요.")
         assertTrue(says("LEAP 서버는 질문과 기록, 답을 저장하지 않아요") && says("내 정보의 ‘비서’에서 동의를 거두면 돼요"))
         assertFalse(says("실제 AI 연결"))
@@ -510,7 +510,7 @@ class DailyLookTest : ServedTest(agreed = true, daily = true) {
 
     @Test fun itLooksOnceAndTurningItOffTakesTheWordsAway() {
         rule.await("오늘 먼저 살펴봤어요")
-        rule.onNodeWithText("AI가 만든 답 · LEAP 서버와 OpenAI").assertExists()
+        rule.onNodeWithText("AI가 만든 답").assertExists()
         rule.activityRule.scenario.recreate()
         rule.await("구독료 확인하기")
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
@@ -607,7 +607,7 @@ abstract class CrampedTalkTest : ServedTest(agreed = true) {
         assertTrue("머리글이 접혀 대화를 밀어내지 않는다", header.lineCount <= 2)
     }
     private val header get() = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also { lines ->
-        rule.onAllNodesWithText("보내요", substring = true, useUnmergedTree = true).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(lines) }
+        rule.onNodeWithText("외부 전송 켜짐", substring = true, useUnmergedTree = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(lines) }
     }.single()
 }
 
@@ -630,13 +630,16 @@ class SmallTalkTest : CrampedTalkTest() {
 class TwoCompaniesTest : ServedTest() {
     override fun prepare() { app.companies = "OpenAI, Anthropic" }
 
-    @Test fun bothAreNamedBeforeAndAfterAgreeing() {
+    @Test fun bothAreNamedInConsentAndDetailsButNotInTheChat() {
         openSecretary()
         rule.await("LEAP 서버(서울)가 받아 OpenAI, Anthropic(미국)에 넘겨요.")
         assertTrue(says("privacy@openai.com(OpenAI)") && says("privacy@anthropic.com(Anthropic)"))
         agree()
         rule.await("LEAP 서버를 거쳐 OpenAI, Anthropic에 보내요")
         rule.press("내 비서 사용하기")
-        rule.await("내 기록 · LEAP 서버와 OpenAI, Anthropic에 보내요")
+        rule.await("내 기록 · 외부 전송 켜짐")
+        assertFalse(says("OpenAI") || says("Anthropic"))
+        rule.press("내 기록 · 외부 전송 켜짐")
+        rule.await("비서가 찾은 기록을 LEAP 서버와 OpenAI, Anthropic에 보내요.")
     }
 }

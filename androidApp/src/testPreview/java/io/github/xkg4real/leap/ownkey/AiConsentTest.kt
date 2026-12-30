@@ -318,13 +318,13 @@ class AiConsentScreenTest {
         rule.await("동의하고 비서 켜기")
         agree("동의하고 비서 켜기")
         rule.openExample()
-        rule.await("예시 내역 · Anthropic에 보내요")
+        rule.await("예시 내역 · 외부 전송 켜짐")
         rule.onNodeWithContentDescription("뒤로").performClick()
         rule.waitForIdle()
         rule.openConnect()
         rule.tap("내 비서 사용하기")
-        rule.await("예시 내역 · Anthropic에 보내요")
-        rule.onNodeWithText("내 기록 · Anthropic에 보내요").assertDoesNotExist()
+        rule.await("예시 내역 · 외부 전송 켜짐")
+        rule.onNodeWithText("내 기록 · 외부 전송 켜짐").assertDoesNotExist()
     }
 }
 

@@ -93,7 +93,7 @@ class SecretaryChatTest {
             rule.activity.setContent {
                 if (open) AssistantScreen(records, today, {}, {}, session = session, demo = false, secretary = secretary, router = router, tasks = tasks,
                     book = { if (read.await()) AgentBook(Ledger(records, emptyList(), tasks = tasks), io.github.xkg4real.leap.date.LocalDate.ofEpochDay(today), receipts, share = it) else null }, access = access,
-                    samples = listOf(SampleCharge("trial", "시험구독", 9_900, 5, false, 0, CUSTOM_SERVICE)), receipts = receipts, daily = daily, dailyBy = "Anthropic · Claude Haiku 5.5", dailyNoticed = dailyNoticed,
+                    samples = listOf(SampleCharge("trial", "시험구독", 9_900, 5, false, 0, CUSTOM_SERVICE)), receipts = receipts, daily = daily, dailyNoticed = dailyNoticed,
                     openPlan = plan, onRecord = { entries, done ->
                         saved += entries
                         done(Recorded.Done { back -> saved -= entries; back(true) })
@@ -249,11 +249,12 @@ class SecretaryChatTest {
         fake.says("구독 한 개에 9,900원이 나가요", "시험구독이에요.", checked = listOf(Checked("정기지출", listOf("시험구독 9,900원 매달 5일")), Checked("이번 달 요약", listOf("합계 9,900원")),
             Checked("비서가 정한 가정", listOf("340,000원"))))
         show()
-        rule.onNodeWithText("내 기록 · Anthropic에 보내요").assertExists()
+        rule.onNodeWithText("내 기록 · 외부 전송 켜짐").assertExists()
         ask(fee)
         await("구독 한 개에 9,900원이 나가요")
         gone(feeOnPhone)
-        rule.onNodeWithText("AI가 만든 답 · Anthropic · Claude Haiku 5.5").assertExists()
+        rule.onNodeWithText("AI가 만든 답").assertExists()
+        noProviderInChat()
         for (single in listOf("이 문장 보내기", "외부 AI로 읽기", "비서에게 맡기기", "보내기를 누를 때만", "기기에서만 처리")) gone(single)
         assertNotSame("도구 계산은 화면을 멈추지 않는다", Looper.getMainLooper().thread, fake.asked.single().thread)
         // 비서가 고른 금액은 확인한 기록이 아니라서 펼치지 않아도 보인다.
@@ -696,13 +697,22 @@ class SecretaryChatTest {
         assertEquals(emptyList<Said>() to true, next.asked.single().let { it.before to it.book.share.shops })
     }
 
+    private fun noProviderInChat() {
+        for (name in listOf("Anthropic", "Claude")) {
+            rule.onNodeWithText(name, substring = true, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithContentDescription(name, substring = true, useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
     // ---- 첫 화면 ----
 
     /** 비서가 할 수 있는 일의 예는 고쳐 쓰게 입력란에 넣는다. 기기가 먼저 받아 적는 말을 권하지 않는다. */
     @Test fun theFirstScreenSuggestsWhatTheSecretaryCanDo() {
         show()
         rule.onNode(serving).assertIsDisplayed()
-        rule.onNodeWithText("비서가 찾은 기록은 Anthropic에 보내고", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("내 기록 · 외부 전송 켜짐").assertIsDisplayed()
+        rule.onNodeWithText("전송 내역은 이 기기에 최대 90일 남아요. 계좌·카드번호는 적지 마세요.").assertIsDisplayed()
+        noProviderInChat()
         val helps = listOf("이번 달 여유 있게 쓰려면 뭘 줄이면 좋을까?", "5월까지 200만 원을 모으려면 뭘 바꾸면 좋을까?")
         for (help in helps) {
             rule.onNode(hasText(help) and hasClickAction()).performScrollTo().performClick()
@@ -730,7 +740,9 @@ class SecretaryChatTest {
         assertFalse(session.started)
         tap("오늘 할 일 1가지를 찾았어요")
         rule.onNodeWithText("시험구독 결제가 나흘 뒤예요", substring = true).assertExists()
-        for (part in listOf("AI가 만든 답 · Anthropic · Claude Haiku 5.5", "확인한 기록 1가지", "정기지출 보기")) rule.onNodeWithText(part).assertExists()
+        rule.onAllNodesWithText("AI가 만든 답").assertCountEquals(2) // 오늘의 답과 제안 카드
+        noProviderInChat()
+        for (part in listOf("확인한 기록 1가지", "정기지출 보기")) rule.onNodeWithText(part).assertExists()
         ask("응")
         await("기록했어요")
         assertEquals(1 to 0, saved.size to fake.asked.size)

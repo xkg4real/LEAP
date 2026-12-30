@@ -417,7 +417,7 @@ class DailyReviewAppTest {
 
     @Test fun openingTheAppLooksOnceShowsTheCardAndTheCardOpensAScreen() {
         rule.await("오늘 먼저 살펴봤어요")
-        rule.onNodeWithText("AI가 만든 답 · Anthropic · Claude Haiku 5.5").assertExists()
+        rule.onNodeWithText("AI가 만든 답").assertExists()
         rule.activityRule.scenario.recreate()
         rule.await("구독료 확인하기")
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)

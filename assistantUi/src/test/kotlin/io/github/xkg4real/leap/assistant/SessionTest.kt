@@ -85,7 +85,7 @@ class SessionTest {
         Seen(expenses, listOf(payments, signals), noticed = AgentBook(Ledger(emptyList(), expenses), today, payments, signals, hidden = hidden).noticed())
     private fun session(had: Seen) = AssistantSession().apply {
         serve(Helper())
-        add(Turn("어디에 많이 썼어?", Reply("별빛정신과의원에 가장 많이 갔어요", ""), had, null, written = Written("시험", emptyList())))
+        add(Turn("어디에 많이 썼어?", Reply("별빛정신과의원에 가장 많이 갔어요", ""), had, null, written = Written(emptyList())))
     }
 
     /** 합계를 보내는 앱(체험판)과 알림에서 읽은 것을 보내지 않는 앱(정식). 둘 다 결제한 곳은 보내지 않는다. */
@@ -124,7 +124,7 @@ class SessionTest {
         val had = seen(listOf(clinic, books))
         val session = AssistantSession().apply {
             serve(Helper())
-            add(Turn("이번 달 정기지출 얼마야?", Reply("명세서를 확인해 보세요", ""), had, null, written = Written("시험", emptyList())))
+            add(Turn("이번 달 정기지출 얼마야?", Reply("명세서를 확인해 보세요", ""), had, null, written = Written(emptyList())))
         }
         val now = seen(listOf(clinic))
         assertTrue(session.told(null, now, sums).isEmpty())
@@ -189,7 +189,7 @@ class SessionTest {
             assertTrue(prior.all { it.original == null })
             if (prior.isNotEmpty()) continued++
             if (outcome.reply.title == "$shop 확인하기") restored++
-            session.add(Turn(question, outcome.reply, at, null, written = Written("시험", emptyList()), original = outcome.original))
+            session.add(Turn(question, outcome.reply, at, null, written = Written(emptyList()), original = outcome.original))
         }
         assertTrue(continued > 2500)
         assertEquals(3000, restored)
@@ -210,7 +210,7 @@ class SessionTest {
             }
         }, "시험", nothing) { 0L }
         session.serve(runner)
-        session.add(Turn(null, Reply(title, "예약"), old, null, written = Written("시험", emptyList()), original = daily.original("$title\n예약")))
+        session.add(Turn(null, Reply(title, "예약"), old, null, written = Written(emptyList()), original = daily.original("$title\n예약")))
         session.add(Turn("달빛책방 얼마야?", Reply("이 답은 기기에만 있어요", ""), old, null))
         runner.ask("다른 일은?", session.told(null, old, nothing, book), book) {}
         assertEquals(listOf("[가게1] 확인\n예약", "달빛책방 얼마야?", "앱이 답함"), sent)
@@ -233,14 +233,14 @@ class SessionTest {
             }
         }, "시험", nothing) { 0L }
         session.serve(runner)
-        session.add(Turn(null, Reply("별빛정신과의원 확인", "예약"), old, null, written = Written("시험", emptyList())))
+        session.add(Turn(null, Reply("별빛정신과의원 확인", "예약"), old, null, written = Written(emptyList())))
         session.add(Turn("계좌 123-456-789-012", Reply("확인", ""), old, null))
         runner.ask("뭐부터 할까?", session.told(null, old, nothing, book), book) {}
         assertTrue(sent.none { "정신과" in it.text || "123" in it.text })
 
         val title = "별빛정신과의원 확인"
         val daily = AgentOutcome.Reviewed(emptyList(), emptyList(), emptyList(), listOf("별빛정신과의원"))
-        val turn = Turn(null, Reply(title, ""), old, null, written = Written("시험", emptyList()), original = daily.original(title))
+        val turn = Turn(null, Reply(title, ""), old, null, written = Written(emptyList()), original = daily.original(title))
         turn.state = CardState.SAVED
         session.add(turn)
         for ((input, expected) in listOf(

@@ -117,7 +117,7 @@ class RouteOfferTest {
         await("11월 넷플릭스 13,500원")
         assertLabelTellsTheSentenceLeft()
         assertEquals(listOf(unclear), router.sent)
-        rule.onNodeWithText("외부 AI(OpenAI)가 ‘지난달 넷플릭스 얼마였지?’로 해석했어요.", substring = true).assertExists()
+        rule.onNodeWithText("외부 AI가 ‘지난달 넷플릭스 얼마였지?’로 해석했어요.", substring = true).assertExists()
         rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
     }
 

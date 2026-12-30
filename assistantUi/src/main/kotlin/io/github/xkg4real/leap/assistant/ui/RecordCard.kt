@@ -134,8 +134,8 @@ internal fun RecordCard(
                     }
                 }
             }
-            // 카드만 보아도 누가 제안했는지 알 수 있게 한다.
-            turn.written?.let { Text("AI가 만든 답 · ${it.by.company}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant) }
+            // 답이 화면 밖에 있어도 AI의 제안임을 알 수 있게 한다.
+            if (turn.written != null) Text("AI가 만든 답", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             when (turn.state) {
                 CardState.WAITING, CardState.SAVING -> if (waiting && moved) {
                     Text(CARD_MOVED, Modifier.semantics { liveRegion = LiveRegionMode.Polite },

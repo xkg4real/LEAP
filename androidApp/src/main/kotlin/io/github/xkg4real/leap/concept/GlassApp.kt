@@ -682,7 +682,6 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
             noticed = c.vm.noticed,
             unread = c.vm.detection.unread,
             daily = daily?.today,
-            dailyBy = daily?.provider.orEmpty(),
             dailyNoticed = daily?.noticed,
             openPlan = route.key.takeIf { route.id == OPEN_PLAN },
             openReview = route.key.takeIf { route.id == OPEN_REVIEW },

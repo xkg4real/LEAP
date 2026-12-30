@@ -143,7 +143,7 @@ class HiddenShopsTest : HiddenShops() {
             nav.restart()
         }
         rule.tapTab("LEAP AI")
-        rule.await("예시 내역 · LEAP 서버와 OpenAI에 보내요")
+        rule.await("예시 내역 · 외부 전송 켜짐")
         ask("${CLINIC}에서 얼마나 쓴 거지?")
         until { backend.asked.size == 1 }
         assertFalse(backend.asked.single(), "정신과" in backend.asked.single())

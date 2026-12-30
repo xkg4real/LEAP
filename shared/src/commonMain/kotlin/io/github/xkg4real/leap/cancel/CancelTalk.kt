@@ -7,7 +7,6 @@ import io.github.xkg4real.leap.assistant.Assistant
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.assistant.ConversationReply
-import io.github.xkg4real.leap.assistant.DetectionAccess
 import io.github.xkg4real.leap.assistant.Focus
 import io.github.xkg4real.leap.assistant.IntentModel
 import io.github.xkg4real.leap.assistant.PrivateInput
@@ -65,12 +64,8 @@ internal fun wantsCancel(said: String): Boolean {
         !purchase.containsMatchIn(regular.replace(text, "구독"))
 }
 
-/** 해지 카드가 있는 앱인지. 아이폰 앱은 아직 없어서 순서를 글로 알려 준다. */
-internal val Assistant.asksToCancel get() = access != DetectionAccess.NONE
-
 /** 방법을 알려 준 답 아래에 두어 해지 카드로 가는 말. 말한 결제처는 다시 묻지 않게 함께 적는다. */
-internal fun Assistant.cancelChoice(name: String, channel: BillingChannel? = null): List<String> =
-    if (!asksToCancel) emptyList() else listOf(paidName(name, channel) + " 해지해 줘")
+internal fun cancelChoice(name: String, channel: BillingChannel? = null) = paidName(name, channel) + " 해지해 줘"
 
 private fun paidName(name: String, channel: BillingChannel?) = when (channel) {
     BillingChannel.GOOGLE_PLAY -> "Google Play에서 결제한 "
@@ -86,7 +81,7 @@ internal fun Assistant.cancelServicesIn(asked: String): List<String> =
 
 /** 해지하려는 말이면 해지할지 묻는 카드나, 물을 것이 없는 까닭을 답한다. 구독이 아닌 것과 방법을 묻는 말은 null이다. */
 internal fun Assistant.cancelTalk(asked: String, text: String, previous: Topic?): ConversationReply? {
-    if (!asksToCancel || !wantsCancel(text)) return null
+    if (!wantsCancel(text)) return null
     // "넷플릭스 말고 티빙 해지해 줘"는 뒤의 이름만 해지하려는 말이다.
     val said = asked.substringAfterLast("말고")
     val key = IntentModel.compactQuery(text.substringAfterLast("말고"))
@@ -100,7 +95,7 @@ internal fun Assistant.cancelTalk(asked: String, text: String, previous: Topic?)
     val places = cancelPlacesIn(own.fold(said) { left, item -> left.replace(item.name, " ", ignoreCase = true) })
     val all = services.map(::serviceName) + own.map { it.name }.distinct() + places.map { it.name }
     if (all.size > 1) return ConversationReply(Reply("한 곳씩 해지할게요", "해지하는 곳이 서로 달라요. 먼저 해지할 구독을 골라 주세요.",
-        choices = all.take(3).flatMap { cancelChoice(it) }), null)
+        choices = all.take(3).map { cancelChoice(it) }), null)
     services.singleOrNull()?.let { id -> return ask(target(id, samples.orEmpty()).run { CancelTarget(name, id, mention.select(items), items.size) }, paidIn(text)) }
     // "한빛웹툰"의 웹은 결제처가 아니다.
     fun paid(name: String) = paidIn(text.replace(name, " ", ignoreCase = true))
@@ -125,14 +120,13 @@ private fun Assistant.ask(target: CancelTarget, channel: BillingChannel?, note: 
 
 /** "제일 비싼 구독 해지해줘"처럼 셈으로 고른 구독 하나를 해지할지 묻는다. 고른 것이 없으면 null이다. */
 internal fun Assistant.cancelPicked(asked: String, picked: Topic?): ConversationReply? =
-    if (!asksToCancel || !wantsCancel(asked)) null else before((picked as? Topic.Kept)?.topic ?: picked)?.let { ask(it, null) }
+    if (!wantsCancel(asked)) null else before((picked as? Topic.Kept)?.topic ?: picked)?.let { ask(it, null) }
 
-/** 해지하려는 것은 알지만 무엇인지 모를 때. 해지 카드가 없는 앱이면 null이다. */
-internal fun Assistant.whichToCancel(channel: BillingChannel? = null): ConversationReply? {
-    if (!asksToCancel) return null
+/** 해지하려는 것은 알지만 무엇인지 모를 때. */
+internal fun Assistant.whichToCancel(channel: BillingChannel? = null): ConversationReply {
     val mine = samples.orEmpty().filter { !it.fixed }.map { it.name }.distinct()
     return ConversationReply(askName.copy(detail = if (mine.isEmpty()) askName.detail else "아래에서 고르거나 이름을 말해 주세요. 적어 두지 않은 구독도 돼요.",
-        link = AssistantLink.Services, choices = mine.take(4).flatMap { cancelChoice(it, channel) }), null)
+        link = AssistantLink.Services, choices = mine.take(4).map { cancelChoice(it, channel) }), null)
 }
 
 private val stores = setOf("구글", "구글플레이", "플레이스토어", "구글플레이스토어", "googleplay", "애플", "앱스토어", "애플앱스토어", "appstore", "아이폰")

@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.assistant
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.cancel.chosen
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.Examples
 import io.github.xkg4real.leap.concept.Expense
@@ -259,12 +260,42 @@ class LedgerAssistantTest {
     @Test
     fun theGuideKeepsTheChannelThatWasSaid() {
         val assistant = LedgerAssistant(empty, today)
-        val asked = assistant.ask("챗GPT 해지하고 싶어", null)
+        val asked = assistant.ask("챗GPT 해지 방법 알려줘", null)
         assertEquals(null, asked.channel)
         val answer = assistant.ask("App Store에서 결제했어", asked.topic)
         assertEquals(Triple(AnswerScreen.GUIDE, "chatgpt", BillingChannel.APPLE), Triple(answer.screen, answer.target, answer.channel))
         assertTrue(answer.reply.detail.startsWith("Apple App Store 결제 기준이에요."))
         assertTrue(assistant.ask("서비스에서 직접 결제했어", asked.topic).reply.detail.startsWith("서비스 직접 결제 기준이에요."))
+    }
+
+    /** 해지해 달라는 말에는 순서를 여는 답이 아니라 해지할지 묻는 카드가 나온다. */
+    @Test
+    fun wantingToCancelBringsTheCard() {
+        val assistant = LedgerAssistant(full, today)
+        val asked = assistant.ask("넷플릭스 해지해 줘", null)
+        val offer = assertNotNull(asked.reply.cancel)
+        assertEquals(listOf("넷플릭스", "netflix", null, now + 2), listOf(offer.name, offer.chargeId, offer.channel, offer.due))
+        assertTrue(asked.screen == null && asked.act == null && !asked.fromLedger)
+        // 카드 다음에 결제처를 말하면 그 결제처를 담은 카드가 새로 나온다.
+        assertEquals(BillingChannel.APPLE, assistant.ask("애플", asked.topic).reply.cancel?.channel)
+        // 이미 신청했다고 적은 구독은 다시 묻지 않고 그 기록을 연다.
+        val waiting = full.copy(records = listOf(FollowUp("w", "netflix", BillingChannel.WEB, now - 1, now + 2, false))).ask("넷플릭스 해지해 줘")
+        assertEquals(listOf(null, AnswerScreen.RECORD, "w"), listOf(waiting.reply.cancel, waiting.screen, waiting.target))
+    }
+
+    /** 카드가 떠 있는 사이에 고친 금액과 날짜를 따르고, 카드에서 고른 것은 그대로 둔다. */
+    @Test
+    fun theCancelCardFollowsTheChargeItWasMadeFrom() {
+        val offer = assertNotNull(full.ask("넷플릭스 해지해 줘").reply.cancel).chosen(BillingChannel.WEB, "example.com")
+        assertEquals(offer, LedgerAssistant(full, today).renewed(offer))
+        val moved = full.copy(expenses = listOf(Expense("netflix", "넷플릭스", 13_500, 30)))
+        val now = LedgerAssistant(moved, today).renewed(offer)
+        assertEquals(listOf("금액" to "월 13,500원", "다음 결제일" to "2026년 12월 30일", "1년에 줄어드는 금액" to "162,000원"), now.rows)
+        assertEquals(LocalDate.of(2026, 12, 30).toEpochDay(), now.due)
+        assertEquals(BillingChannel.WEB to "example.com", now.channel to now.site)
+        // 날이 지나면 다음 결제일도 옮겨 간다. 그 정기지출을 지웠으면 앞의 값으로 마칠 수 있다.
+        assertEquals(LocalDate.of(2027, 1, 28).toEpochDay(), LedgerAssistant(full, today.plusDays(3)).renewed(offer).due)
+        assertEquals(offer, LedgerAssistant(empty, today).renewed(offer))
     }
 
     /** 한쪽만 적어 둔 사람이 다른 쪽을 물어도 답한다. 결제 알림을 읽는 앱도 같다. */

@@ -83,26 +83,24 @@ struct AssistantView: View {
                 .animation(motion, value: tail)
                 .environment(\.scroller, proxy)
             }
-            .unless(1) { $0.scrollDismissesKeyboard(.interactively) }
+            .scrollDismissesKeyboard(.interactively)
             // 짧은 대화는 입력란 가까이에 놓는다. 넘치면 맨 위부터 보여 준다.
-            .unless(2) { $0.defaultScrollAnchor(.bottom, for: .alignment) }
+            .defaultScrollAnchor(.bottom, for: .alignment)
             // 키보드가 올라오면 가린 만큼 따라 올라온다.
-            .unless(3) { $0.defaultScrollAnchor(.bottom, for: .sizeChanges) }
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting { hasMoved = true }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.view = $0 }
-            .unless(4) {
-                $0.overlay {
-                    ChatFront(
-                        isBlank: isBlank, isUp: isUp, motion: character, isVisible: isVisible, greeted: greeted,
-                        bar: barHeight, measure: settle, touch: { cheers += 1 }, about: { openGuide(from: .privacy) }
-                    )
-                }
+            .overlay {
+                ChatFront(
+                    isBlank: isBlank, isUp: isUp, motion: character, isVisible: isVisible, greeted: greeted,
+                    bar: barHeight, measure: settle, touch: { cheers += 1 }, about: { openGuide(from: .privacy) }
+                )
             }
             // 막대처럼 아래로 지나가는 말풍선을 흐려 글이 겹쳐 보이지 않게 한다.
             .safeAreaBar(edge: .top, spacing: 0) {
-                if isTall, isUp, !Cut.has(5) {
+                if isTall, isUp {
                     Button { openGuide(from: .privacy) } label: {
                         PlaceLine().multilineTextAlignment(.center).padding(.horizontal, 14).frame(minHeight: 44)
                     }
@@ -113,7 +111,7 @@ struct AssistantView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
-                    if !Cut.has(6) { SnackBar() }
+                    SnackBar()
                     composer
                 }
             }
@@ -135,16 +133,16 @@ struct AssistantView: View {
                 if !hasMoved { follow(proxy) }
             }
         }
-        .unless(7) { $0.background { Backdrop() } }
+        .background { Backdrop() }
         .navigationTitle("LEAP AI")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                if !Cut.has(8) { ChatHeader(isUp: isUp, hasPlace: !isTall, motion: character, isVisible: isVisible) { openGuide(from: .privacy) } }
+                ChatHeader(isUp: isUp, hasPlace: !isTall, motion: character, isVisible: isVisible) { openGuide(from: .privacy) }
             }
             // 가운데의 단추에 유리 바탕이 생기지 않게 한다.
             .sharedBackgroundVisibility(.hidden)
-            if conversation.canClear || Cut.has(9) {
+            if conversation.canClear {
                 ToolbarItem(placement: .primaryAction) {
                     Button("지우기") { conversation.clear() }
                         .accessibilityLabel("대화 지우기")
@@ -179,7 +177,6 @@ struct AssistantView: View {
             cheers = 0
         }
         .task { await conversation.inspect() }
-        .task { await Cut.watch() }
         .onChange(of: model.book) { conversation.refresh(model) }
         .onChange(of: model.today) { conversation.refresh(model) }
         .onChange(of: conversation.problem) { _, problem in announce(problem) }
@@ -273,14 +270,12 @@ struct AssistantView: View {
                 if let problem = conversation.problem { Text(problem).textStyle(.caption, Palette.danger).padding(.horizontal, 20) }
                 field
             }
-            .unless(18) { $0.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fieldHeight = $0 } }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fieldHeight = $0 }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .unless(17) {
-            $0.background {
-                // 첫 화면에는 아래로 지나가는 말풍선이 없다.
-                if !isBlank { BackdropFade() }
-            }
+        .background {
+            // 첫 화면에는 아래로 지나가는 말풍선이 없다.
+            if !isBlank { BackdropFade() }
         }
     }
 
@@ -308,17 +303,18 @@ struct AssistantView: View {
             example: isGuided ? welcome.guidedOpener : welcome.opener, asks: welcome.openers, isHeld: isGuided && isWritten,
             send: ask, fill: fill, more: { openGuide(from: .talk) }
         )
-        .unless(12) { $0.modifier(Returning(shown: isHidden ? 0 : 1)).animation(reduceMotion ? nil : .easeOut(duration: isHidden ? 0.09 : 0.16), value: isHidden) }
-        .unless(13) { $0.allowsHitTesting(!isHidden) }
-        .unless(14) { $0.accessibilityHidden(isHidden) }
-        .unless(15) { $0.coming(greeted, from: ChatMotion.lag * 2) }
-        .unless(16) { $0.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 } }
+        .opacity(isHidden ? 0 : 1)
+        .animation(reduceMotion ? nil : .easeOut(duration: isHidden ? 0.09 : 0.16), value: isHidden)
+        .allowsHitTesting(!isHidden)
+        .accessibilityHidden(isHidden)
+        .coming(greeted, from: ChatMotion.lag * 2)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
     }
 
     private var field: some View {
         @Bindable var conversation = conversation
         return HStack(alignment: .bottom, spacing: 0) {
-            TextField("질문", text: $conversation.question, prompt: Text(ChatText.inputHint).foregroundStyle(Palette.muted), axis: Cut.has(26) ? .horizontal : .vertical)
+            TextField("질문", text: $conversation.question, prompt: Text(ChatText.inputHint).foregroundStyle(Palette.muted), axis: .vertical)
                 .typeface(.body)
                 // 가로 화면의 큰 글자로 여러 줄이 되면 앞줄이 위 막대에 가린다. 한 줄만 두고 안에서 민다.
                 .lineLimit(1...(sizeClass == .compact && typeSize.isAccessibilitySize ? 1 : 4))
@@ -361,8 +357,8 @@ struct AssistantView: View {
                 color: isAsking ? Palette.blue : Palette.line, strong: isAsking ? Palette.blue : Palette.outline
             )
         }
-        .unless(10) { $0.animation(.easeOut(duration: 0.16), value: isAsking) }
-        .unless(11) { $0.guided(FirstGuide.askField, radius: 29, across: 3, along: 3) }
+        .animation(.easeOut(duration: 0.16), value: isAsking)
+        .guided(FirstGuide.askField, radius: 29, across: 3, along: 3)
         .padding(.horizontal, 14)
         // 가로 화면에서는 위아래의 여백을 줄여 대화에 자리를 준다.
         .padding(.vertical, sizeClass == .compact ? 4 : 10)

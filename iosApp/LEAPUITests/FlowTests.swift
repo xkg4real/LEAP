@@ -125,6 +125,12 @@ final class FlowTests: XCTestCase {
             .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
     }
 
+    /// 화면 읽기가 짚는지와 상관없이 단추가 있는 자리를 손가락처럼 누른다.
+    private func touch(_ button: XCUIElement) {
+        XCTAssertTrue(button.waitForExistence(timeout: 8))
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
     /// 창의 제목을 잡고 화면 아래까지 끌어내린다. 가로 화면에서 화면 전체를 쓸어내리면 알림 센터가 내려온다.
     private func pullDown(_ title: XCUIElement) {
         title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
@@ -301,37 +307,6 @@ final class FlowTests: XCTestCase {
         XCTAssertGreaterThan(places.allElementsBoundByIndex.first(where: \.isHittable)?.frame.minY ?? 0, 150)
     }
 
-    /// 잠깐 두는 실험. 부분을 여럿 빼고, 적었다 지운 뒤 `더 보기`의 자리를 짚으면 무엇이 나오는지 적는다.
-    func testProbe() {
-        continueAfterFailure = true
-        let row = (12...16).map(String.init), rest = (1...11).filter { $0 != 4 && $0 != 8 }.map(String.init)
-        for cut in ["0", "4,8", "10", "26", row.joined(separator: ","), (rest + ["17", "18", "19"]).joined(separator: ","),
-                    (20...25).map(String.init).joined(separator: ","), (1...26).map(String.init).joined(separator: ",")] {
-            launch("-sample", "-screen", "assistant", "-cut", cut)
-            let more = app.buttons["더 보기"].firstMatch
-            guard more.waitForExistence(timeout: 30) else { print("시간: 실험 \(cut) 단추가 없음"); shot("flow-none"); continue }
-            Thread.sleep(forTimeInterval: 1.5)
-            func note(_ when: String) {
-                let spot = more.frame, isHittable = more.isHittable
-                try? "\(spot.midX) \(spot.midY)".write(toFile: "/tmp/leap-point.txt", atomically: true, encoding: .utf8)
-                Thread.sleep(forTimeInterval: 1.2)
-                print("시간: 실험 [\(cut)] \(when) \(isHittable ? "O" : "x") \(Int(spot.midX)),\(Int(spot.midY))")
-                guard cut == "0" || cut.count > 40 else { return }
-                let hit = (try? String(contentsOfFile: "/tmp/leap-hit.txt", encoding: .utf8)) ?? "적힌 것이 없음"
-                for (order, line) in hit.split(separator: "\n").enumerated() { print("시간: 짚음 [\(cut.prefix(6))] \(when) \(order < 10 ? "0" : "")\(order) \(line)") }
-            }
-            note("1 처음")
-            let field = named("assistant-input")
-            field.tap()
-            app.typeText("a")
-            Thread.sleep(forTimeInterval: 0.7)
-            app.buttons["대화 지우기"].firstMatch.tap()
-            Thread.sleep(forTimeInterval: 0.7)
-            note("2 지운 뒤")
-            shot("flow-probe-\(cut.count)")
-        }
-    }
-
     func testAskingAQuestion() {
         launch("-sample", "-screen", "assistant")
         let field = named("assistant-input"), greeting = named("greeting")
@@ -356,17 +331,9 @@ final class FlowTests: XCTestCase {
         app.swipeDown(velocity: .fast)
         XCTAssertTrue(element("쓰던 말을 보내거나 지운 뒤에 고를 수 있어요.").waitForNonExistence(timeout: 8))
         tap("대화 지우기")
-        // 사라졌다 돌아온 뒤에도 그 자리를 짚으면 뒤에 가려진 말이 아니라 이 단추가 나온다.
-        let more = app.buttons["더 보기"].firstMatch
-        for _ in 0..<3 {
-            XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 8))
-            type("월급", into: field, "질문 입력란")
-            XCTAssertTrue(more.wait(for: \.isHittable, toEqual: false, timeout: 8))
-            tap("대화 지우기")
-        }
 
-        // 물어볼 말을 고르면 바로 묻고, 인사는 물러난다.
-        tap("더 보기")
+        // 물어볼 말을 고르면 바로 묻고, 인사는 물러난다. 돌아온 단추는 손가락처럼 자리로 누른다(testMoreCanBeReadAfterWriting).
+        touch(app.buttons["더 보기"].firstMatch)
         tap("넷플릭스 해지 방법 알려줘")
         XCTAssertTrue(greeting.waitForNonExistence(timeout: 8))
         shot("flow-talk")
@@ -387,6 +354,21 @@ final class FlowTests: XCTestCase {
         tap("닫기")
         tap("대화 지우기")
         XCTAssertTrue(greeting.waitForExistence(timeout: 8))
+    }
+
+    /// 적었다 지운 뒤에도 `더 보기`를 화면 읽기로 짚을 수 있다.
+    ///
+    /// 아직 고치지 못해 실패한다. 손가락으로는 늘 눌린다. 살펴본 것은 docs/chat-and-calendar.md의 ‘남은 문제’에 있다.
+    func testMoreCanBeReadAfterWriting() {
+        launch("-sample", "-screen", "assistant")
+        let field = named("assistant-input"), more = app.buttons["더 보기"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        for _ in 0..<3 {
+            XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            type("월급", into: field, "질문 입력란")
+            XCTAssertTrue(more.wait(for: \.isHittable, toEqual: false, timeout: 8))
+            tap("대화 지우기")
+        }
     }
 
     /// 결제처를 모르면 고르게 하고, 대화에서 말했으면 그 순서를 바로 연다. 거기서 해지 기록으로 이어진다.

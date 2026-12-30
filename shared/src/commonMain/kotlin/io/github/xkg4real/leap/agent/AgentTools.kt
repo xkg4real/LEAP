@@ -422,12 +422,20 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         val asked = input.filled("place")
         val hidden = asked?.let(curtain::place)
         val place = hidden ?: asked
-        val report = SpendingReport(book.payments, ledger.expenses.map { it.charge(book.today) }, book.today)
+        val silent = !book.share.notices && !book.demo
+        val report = SpendingReport(if (silent) book.kept else book.payments, ledger.expenses.map { it.charge(book.today) }, book.today)
         val whole = if (last) report.previous else report.current
         told += telling
         telling.clear()
         val head = JsonObject().put("month", month(month)).put("from", day(whole.from.toEpochDay())).put("until", day(whole.to.toEpochDay()))
         if (asked != null) head.put("place", asked)
+        if (silent) {
+            // 저장한 결제가 있는지도 알 수 없게, 찾았든 못 찾았든 같은 답을 돌려준다.
+            val key = IntentModel.compactQuery(place.orEmpty())
+            val part = whole.where { place == null || IntentModel.compactQuery(it.displayMerchant) == key }
+            look(SUMS, listOf("${listOfNotNull(place, part.label).joinToString(" · ")} · ${if (part.count == 0) "저장한 결제 없음" else "${part.sums.text()} · ${part.count}건"}"), AssistantLink.Compare)
+            return answer(head.put("total", UNKNOWN).put("total_why", "알림에서 읽은 결제는 보내지 않아요. 앱이 계산해 답 아래 확인한 기록에 보였으니, 금액과 건수를 말하지 말고 거기서 보라고 하세요"))
+        }
         // 첫 결제를 저장하기 전은 쓰지 않은 때가 아니라 모르는 때다.
         if (report.since == null || report.since > whole.to) return answer(head.put("total", UNKNOWN).put("total_why", "이 기간에 저장한 결제 알림이 없어요. 결제 자동 감지를 켠 때부터 쌓여요"))
         val match = (if (place == null) { _ -> true } else paidAt(place, known = hidden != null || book.share.shops)) ?: return answer(head.put("total", UNKNOWN)
@@ -549,7 +557,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         }
         look(IDEAS, ideas.map { "${it.title} · ${it.reason}" } + counted.map { (what, count) -> "$what ${count}건" }, ideas.firstOrNull()?.let { AssistantLink.Suggestion(it.key, it.title) })
         val lists = listOfNotNull(
-            if (book.share.shops) null else Rows("notice_signals", counted.map { (what, count) -> Row(IDEAS, JsonObject().put("what", what).put("count", number(count))) }),
+            if (book.share.shops || !book.share.notices) null else Rows("notice_signals", counted.map { (what, count) -> Row(IDEAS, JsonObject().put("what", what).put("count", number(count))) }),
             Rows("suggestions", ideas.map { idea ->
                 val row = JsonObject().put("id", handles.of(HandleKind.IDEA, idea.key)).put("title", read(idea.title)).put("reason", read(idea.reason)).put("next_step", idea.action)
                 idea.days?.let { if (it < 0) row.put("days_ago", number(-it.toInt())) else row.put("days_left", number(it.toInt())) }

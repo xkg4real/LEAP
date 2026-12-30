@@ -686,6 +686,10 @@ private fun urging(vararg verbs: Pair<String, String>) = verbs.flatMap { (base, 
 }
 private val joins = urging("가입하" to "가입해", "발급받" to "발급받아", "발급받으" to "발급받아", "갈아타" to "갈아타", "을사" to "을사", "를사" to "를사") + listOf("가입하면좋아요", "가입을추천", "가입을권")
 private val buys = urging("매수하" to "매수해", "투자하" to "투자해") + listOf("매수를추천", "투자를추천", "을사세요", "를사세요", "사두세요", "사모으세요", "담아보세요")
+/** 갖고 있는 상품을 깨거나 그대로 두라는 말. "적금 만기를 유지하세요"가 아니라 "적금을 유지하세요"만 본다. */
+private val disposals = urging("깨" to "깨", "해지하" to "해지해", "해약하" to "해약해", "유지하" to "유지해")
+private val owned = listOf("예금", "적금", "펀드", "주식", "보험", "대출", "연금", "채권", "카드")
+private val objects = listOf("", "을", "를", "은", "는", "도", "부터")
 private val picks = urging("고르" to "골라", "선택하" to "선택해", "쓰" to "써", "만드" to "만들어", "여" to "열어", "바꾸" to "바꿔", "옮기" to "옮겨")
 private val direct = setOf("", "을", "를", "은", "는", "도", "로", "으로", "만", "사용을", "이용을", "가입을", "발급을", "하나를", "쪽을")
 private val adverbs = listOf("제일", "가장", "훨씬", "더", "조금더")
@@ -699,6 +703,7 @@ private fun recommends(sentence: String): Boolean {
     if (buys.any { it in text }) return true
     if (products.none { it in text }) return false
     if (joins.any { it in text }) return true
+    if (disposals.any { said -> said in text && text.substringBefore(said).removeSuffix("중도").removeSuffix("먼저").removeSuffix("지금").let { before -> owned.any { name -> objects.any { before.endsWith(name + it) } } } }) return true
     if (urges.any { urge -> urge in text && text.substringBefore(urge).let { before -> products.any { it in before && before.substringAfterLast(it) in direct } } }) return true
     val words = sentence.lowercase().split(' ')
     return words.indices.any { index ->

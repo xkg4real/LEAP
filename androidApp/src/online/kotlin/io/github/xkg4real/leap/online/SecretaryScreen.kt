@@ -120,7 +120,7 @@ internal fun SecretaryScreen(desk: SecretaryDesk, links: SetupLinks) {
         }
     }
     Gap(12)
-    SendingPanel(given.shops, "LEAP 서버를 거쳐 ${desk.companies}에 보내요" to "LEAP 서버는 서울에, AI 회사는 미국에 있어요. LEAP 서버는 전하기만 하고 저장하지 않아요.")
+    SendingPanel(given.shops, "LEAP 서버를 거쳐 ${desk.companies}에 보내요" to "LEAP 서버는 서울에, AI 회사는 미국에 있어요. LEAP 서버는 전하기만 하고 저장하지 않아요.", desk.terms.notices)
     Gap(24)
     FixedAction { Primary(if (desk.secretary?.spent == null) "내 비서 사용하기" else "LEAP AI로 가기", enabled = !busy) { links.ask() } }
 }

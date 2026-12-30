@@ -53,7 +53,7 @@ private fun DetectionState.after(request: String): DetectionState = when {
 
 internal val Secretary.company get() = provider.substringBefore(" · ")
 /** 비서가 알림에서 읽은 것 가운데 보내는 것. 비서 동의에서 고른 범위를 따른다. */
-internal val Share.fromNotices get() = "알림에서 읽은 " + if (shops) "결제와 입출금을 한 건씩, 가게 이름과 금액, 날짜까지 보내요."
+internal val Share.fromNotices get() = if (!notices) "알림에서 읽은 것은 보내지 않아요. 가게마다 쓴 돈은 앱이 계산해 답 아래에 보여 줘요." else "알림에서 읽은 " + if (shops) "결제와 입출금을 한 건씩, 가게 이름과 금액, 날짜까지 보내요."
     else "결제는 종류와 업종, 달마다 더한 금액과 건수를, 입출금은 등록한 일정이 확인됐는지를 보내요. ‘해지 신청 뒤에 결제된 것 1건’처럼 찾은 신호의 종류와 건수도 보내요."
 
 @Composable
@@ -99,8 +99,10 @@ internal fun ConsentScreen(c: Concept) {
         "입출금 종류와 방향, 금액, 시각과 알림을 보낸 앱을 저장해요.")
     val outside = outsideAi
     val secretary = outside?.secretary
-    Fact(if (secretary != null) "비서가 켜져 있어 ${secretary.company}에도 보내요" else if (outside?.secretaryPage != null) "지금은 휴대폰 밖으로 보내지 않아요" else "휴대폰 밖으로 보내지 않아요",
-        (if (secretary != null) "비서가 기록을 찾아볼 때 ${secretary.share.fromNotices}"
+    val stays = secretary?.share?.notices == false || secretary == null && outside?.setup?.notices == false
+    Fact(if (stays) "휴대폰 밖으로 보내지 않아요" else if (secretary != null) "비서가 켜져 있어 ${secretary.company}에도 보내요" else if (outside?.secretaryPage != null) "지금은 휴대폰 밖으로 보내지 않아요" else "휴대폰 밖으로 보내지 않아요",
+        (if (stays) "비서를 켜도 알림에서 읽은 것은 외부 AI에 보내지 않아요."
+        else if (secretary != null) "비서가 기록을 찾아볼 때 ${secretary.share.fromNotices}"
         else if (outside?.setup != null) "비서에 동의하면 알림에서 읽은 것도 동의한 만큼 LEAP 서버를 거쳐 외부 AI에 보내요."
         else if (outside is OwnKeyAi) "비서에 동의하고 AI 키를 넣으면 알림에서 읽은 것도 동의한 만큼 외부 AI에 보내요. 전에 한 동의가 남아 있으면 키만 다시 넣어도 보내요."
         else if (outside != null) "알림에서 읽은 정보는 외부 AI에도 보내지 않아요."

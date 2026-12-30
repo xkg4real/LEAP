@@ -1,6 +1,5 @@
 package io.github.xkg4real.leap.online
 
-import io.github.xkg4real.leap.secretary.FROM_NOTICES
 import io.github.xkg4real.leap.secretary.SecretaryTerms
 import io.github.xkg4real.leap.secretary.contacts
 
@@ -9,8 +8,9 @@ internal class GateTerms(companies: String) : SecretaryTerms() {
     // 연락처가 정해지면 LEAP의 이메일 주소를 여기에 바로 적는다 (docs/agent-server.md).
     private val receivers = listOf("아래 ‘개인정보 처리방침 보기’의 13번(LEAP)") + companies.split(", ").mapNotNull { name -> contacts[name]?.let { "$it($name)" } }
     override val opening = "묻는 말에 계산해서 답하고, 계획을 세우고, 기록 정리와 구독 해지를 도와요. 그러려면 비서가 찾아본 내 기록을 LEAP 서버를 거쳐 ${companies}에 보내야 해요."
-    // 1.0을 처음 깐 사람에게는 ‘전’이 없다. 누가 읽어도 맞는 말로 적는다.
-    override val change = "알림에서 읽은 것도 보내요" to "알림 읽기를 켰다면 꼭 확인해 주세요. $FROM_NOTICES 전부터 LEAP을 쓰던 분에게는 이 정보를 외부 AI에 보내지 않는다고 안내했어요. 비서에 동의하면 달라져요."
+    /** 회사 서버를 지나가면 마이데이터 허가가 필요할 수 있어, 금융위의 답을 받을 때까지 보내지 않는다 (docs/company-key.md 6번). */
+    override val notices get() = false
+    override val change = "알림에서 읽은 것은 보내지 않아요" to "알림에서 읽은 결제와 입출금은 이 휴대폰에서만 써요. LEAP 서버에도 AI 회사에도 보내지 않아요. 가게마다 쓴 돈을 물으면 앱이 계산해 답 아래에 보여 줘요."
     override val along = "정상 앱인지와 하루 횟수를 확인하려고 이 앱에만 쓰는 무작위 번호와 Google Play의 확인 값도 LEAP 서버에 보내요. " +
         "LEAP 서버를 처음 쓴 날은 이 휴대폰에 두었다가 연결할 때 돌려보내요. 처음 온 사람이 몰려도 전부터 쓰던 사람이 쓸 수 있게 나누는 데 써요. 인터넷 주소처럼 연결에 필요한 정보도 함께 가요."
     override val dailyCaution = "물을 수 있는 횟수는 줄지 않아요. 살펴본 글은 그날만 이 휴대폰에 암호화해 둬요."

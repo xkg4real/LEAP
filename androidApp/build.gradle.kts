@@ -31,8 +31,8 @@ android {
         applicationId = "io.github.xkg4real.leap"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 27
-        versionName = "0.12.1"
+        versionCode = 28
+        versionName = "0.13.0"
     }
 
     signingConfigs {

@@ -63,6 +63,7 @@ internal open class OnlineApplication : Application(), OutsideAi {
     override val setup by lazy {
         desk?.let { desk ->
             object : SecretarySetup {
+                override val notices get() = desk.terms.notices
                 @Composable override fun Screen(links: SetupLinks) = SecretaryScreen(desk, links)
             }
         }

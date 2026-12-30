@@ -27,14 +27,17 @@ internal abstract class SecretaryTerms {
     /** 맨 위에 두는 글. 알림에서 읽은 것을 어디까지 보내는지다. */
     open val change = "전과 달라지는 점" to "알림 읽기를 켰다면 꼭 확인해 주세요. 전에는 알림에서 읽은 정보를 외부 AI에 보내지 않는다고 안내했어요. " +
         "동의하면 $FROM_NOTICES"
+    /** 알림에서 읽은 것을 보내는 앱인지. 회사 서버를 거치는 앱은 보내지 않는다 (docs/company-key.md 6번). */
+    open val notices get() = true
     private val read = "알림에서 읽은 것은 위에 적은 대로 보내요."
     /** 보내는 것의 끝에 붙는 말. 연결에 필요한 정보는 앱마다 다르다. */
     protected abstract val along: String
     val sends get() = listOf(
         "보내는 것" to "질문, 비서와 나눈 앞의 말(여섯 번까지), 비서가 찾아본 기록의 이름과 금액, 날짜, 주기를 보내요. 앱이 계산한 합계와 제안도 보내요. " +
-            "$read $along",
+            (if (notices) "$read " else "") + along,
         "그대로 나가는 이름" to "‘엄마 용돈’처럼 직접 적은 이름은 바꾸지 않고 보내요. 정기지출로 등록한 이름은 알림에서 가져온 것이라도 보내요.",
-        "보내지 않는 것" to "알림의 원문, 계좌번호, 카드번호, 비밀번호와 인증번호는 보내지 않아요. 결제한 곳의 이름, 결제나 입출금 한 건의 금액과 날짜는 아래에서 켤 때만 보내요.",
+        "보내지 않는 것" to if (notices) "알림의 원문, 계좌번호, 카드번호, 비밀번호와 인증번호는 보내지 않아요. 결제한 곳의 이름, 결제나 입출금 한 건의 금액과 날짜는 아래에서 켤 때만 보내요."
+            else "알림에서 읽은 결제와 입출금은 합계도 보내지 않아요. 알림의 원문, 계좌번호, 카드번호, 비밀번호와 인증번호도 보내지 않아요. 알림에서 읽은 가게 이름을 질문에 적으면 번호로 바꿔 보내요.",
     )
     val more = "더 맡길 수 있어요" to "켜지 않아도 비서를 쓸 수 있어요."
     val shops = Extra(SHOPS, "가게마다 얼마 썼는지 물어볼 수 있어요.", "알림에서 읽은 결제와 입출금 한 건마다의 가게 이름, 금액, 날짜",
@@ -48,7 +51,7 @@ internal abstract class SecretaryTerms {
     protected val made = "AI가 답을 만들어요" to "생성형 AI라서 틀릴 수 있어요. 기록은 직접 확인을 눌러야 바뀌어요. 돈을 보내거나 결제하지는 못해요."
 
     val facts get() = listOf(change) + sends + more + receiver + rest
-    val extras get() = listOf(shops, daily)
+    val extras get() = listOfNotNull(shops.takeIf { notices }, daily)
     /** 직접 골라야 켤 수 있는 한 줄. 앱의 나머지 기능은 만 14세부터 쓸 수 있다. */
     val adult = "만 19세 이상이에요" to "비서는 만 19세 이상만 쓸 수 있어요. LEAP의 다른 기능은 그대로 쓸 수 있어요."
     val text get() = opening + facts.joinToString("") { (title, body) -> "\n$title: $body" } +

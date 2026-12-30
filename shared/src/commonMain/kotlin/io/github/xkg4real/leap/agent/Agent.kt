@@ -5,14 +5,18 @@ import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Reply
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
+import io.github.xkg4real.leap.automation.shopNames
 import io.github.xkg4real.leap.concept.BankRow
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.LedgerView
+import io.github.xkg4real.leap.followup.subscriptionServices
 
 /** 동의 화면에서 고른 범위. 기본값이 가장 좁다. */
 data class Share(
     /** 알림에서 읽은 결제와 입출금을 한 건씩, 결제한 곳의 이름까지 보낸다. 끄면 합계만 보낸다. */
     val shops: Boolean = false,
+    /** 알림에서 읽은 것을 보내도 되는 앱인지. false면 합계와 건수도 보내지 않고, 가게마다 쓴 돈은 앱이 계산해 화면에만 보인다. */
+    val notices: Boolean = true,
 )
 
 /** 비서와 앞서 주고받은 말. [mine]은 사용자가 한 말이다. 기기가 쓴 답은 본문을 넣지 않는다. */
@@ -37,7 +41,21 @@ class AgentBook(
     val share: Share = Share(),
     /** 조회할 결제에는 없지만 밖으로 나가는 글에서 가릴 결제처. 예시를 둘러보는 동안의 실제 결제처다. */
     val hidden: List<String> = emptyList(),
+    /** 보내지 않고 화면에서만 계산할 결제. 도구의 답에 넣지 않는다. */
+    val kept: List<Payment> = emptyList(),
 )
+
+/**
+ * 동의한 범위와 앱이 보내도 되는 범위로 줄인 사본. 알림에서 읽은 것을 보내지 않는 앱에서는 결제와 신호를 아예 빼서, 도구를 고치다 빠뜨려도 나가지 않게 한다.
+ * 예시의 결제는 지어낸 것이라 그대로 둔다.
+ */
+internal fun AgentBook.within(share: Share): AgentBook {
+    val notices = this.share.notices && share.notices
+    val narrow = Share(this.share.shops && share.shops && notices, notices)
+    if (notices || demo) return if (this.share == narrow) this else AgentBook(ledger, today, payments, signals, rows, demo, narrow, hidden, kept)
+    val read = (payments + signals.map { it.payment }).shopNames() + signals.mapNotNull { signal -> subscriptionServices.find { it.id == signal.merchantId }?.name }
+    return AgentBook(ledger, today, demo = false, share = narrow, hidden = (hidden + read).distinct(), kept = kept.ifEmpty { payments })
+}
 
 /** 모델에 알려 주는 도구 하나. [schema]는 두 회사가 모두 받는 JSON 형식이다. */
 class ToolSpec(val name: String, val description: String, val schema: String)

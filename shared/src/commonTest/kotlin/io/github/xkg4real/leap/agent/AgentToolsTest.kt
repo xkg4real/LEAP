@@ -41,6 +41,7 @@ import io.github.xkg4real.leap.concept.sums
 import io.github.xkg4real.leap.concept.wonTotal
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.followup.names
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Ledger
@@ -305,6 +306,34 @@ class AgentToolsTest {
         }
         val none = Desk(AgentBook(ledger, today)).ask("spending", """{"month":null,"place":null}""")
         assertEquals("모름", none.string("total"))
+    }
+
+    /** 회사 서버를 거치는 앱은 알림에서 읽은 것을 하나도 보내지 않는다. 금액은 화면에만 나온다. */
+    @Test
+    fun noticesStayOnThePhone() {
+        for (on in listOf(false, true)) {
+            val book = book(on).within(Share(shops = true, notices = false))
+            assertTrue(book.payments.isEmpty() && book.signals.isEmpty() && book.rows.isEmpty() && !book.share.shops)
+            val desk = Desk(book)
+            // 등록한 이름과 누구나 아는 구독의 이름은 알림이 없어도 나온다.
+            val read = payments.map { it.displayMerchant }.toSet() - ledger.names().toSet() - subscriptionServices.map { it.name }.toSet()
+            // 도구를 모두 불러도 알림에서만 알 수 있는 이름, 합계와 건수가 없다.
+            val report = SpendingReport(payments, expenses.map { it.charge(today) }, today)
+            for ((tool, input) in everyCall) desk.run(tool, input).content.let { sent ->
+                read.forEach { assertFalse(it in sent, "$tool $it") }
+                for (sum in listOf(report.current.won, report.previous.won, report.same.won)) assertFalse(won(sum) in sent, "$tool $sum")
+                assertFalse("notice_signals" in sent || "total_count" in sent, tool)
+            }
+        }
+        // 화면에는 앱이 계산한 합계가 나온다. 결제가 있든 없든 비서가 받는 답은 같다.
+        val report = SpendingReport(payments, expenses.map { it.charge(today) }, today)
+        val desk = Desk(book(false).within(Share(notices = false)))
+        val told = desk.run("spending", """{"month":null,"place":null}""").content
+        assertTrue(desk.tools.checked.any { shown -> shown.lines.any { won(report.current.won) in it } })
+        assertEquals(told, Desk(AgentBook(ledger, today).within(Share(notices = false))).run("spending", """{"month":null,"place":null}""").content)
+        // 예시의 결제는 지어낸 것이라 전처럼 답한다.
+        val sample = AgentBook(ledger, today, payments, demo = true).within(Share(notices = false))
+        assertEquals(won(report.current.won), Desk(sample).ask("spending", """{"month":null,"place":null}""").string("total"))
     }
 
     private val hidden = "한 건의 금액을 알 수 있어 보내지 않음"

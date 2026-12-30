@@ -28,6 +28,8 @@ internal interface OutsideAi {
 }
 
 internal interface SecretarySetup {
+    /** 알림에서 읽은 것도 보내는 앱인지. */
+    val notices: Boolean
     @Composable fun Screen(links: SetupLinks)
 }
 

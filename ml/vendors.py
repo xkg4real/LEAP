@@ -110,7 +110,7 @@ def _claude_headers(key):
 
 def _claude_body(system, question, schema):
     return {
-        "model": "claude-haiku-5-5", "max_tokens": MAX_OUTPUT, "system": system,
+        "model": "claude-haiku-5-5", "inference_geo": "us", "max_tokens": MAX_OUTPUT, "system": system,
         "messages": [{"role": "user", "content": question}], "thinking": {"type": "disabled"},
         "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": schema}},
     }
@@ -165,7 +165,7 @@ MODELS = {m.key: m for m in (
     Model("luna", "GPT-6 Luna", "OPENAI_API_KEY", 0.10, 0.50,
           "https://api.openai.com/v1/responses", _bearer, _openai_body, _openai_read, "sk-",
           "openai", lambda one: {"safety_identifier": one}),
-    Model("haiku", "Claude Haiku 5.5", "ANTHROPIC_API_KEY", 0.10, 0.50,
+    Model("haiku", "Claude Haiku 5.5", "ANTHROPIC_API_KEY", 0.11, 0.55,  # In the United States only, see AGENTS.
           "https://api.anthropic.com/v1/messages", _claude_headers, _claude_body, _claude_read, "sk-ant-",
           "anthropic", lambda one: {"metadata": {"user_id": one}}),
     Model("gemini", "Gemini 3.5 Flash-Lite", "GEMINI_API_KEY", 0.30, 2.50,
@@ -201,7 +201,7 @@ class Agent:
 # The messages come last, so each request starts with the very bytes of the one before it.
 def _claude_agent(model):
     return {
-        "model": model, "max_tokens": MAX_AGENT_OUTPUT, "output_config": {"effort": "medium"},
+        "model": model, "inference_geo": "us", "max_tokens": MAX_AGENT_OUTPUT, "output_config": {"effort": "medium"},
         "cache_control": {"type": "ephemeral"}, "tools": "{{tools}}", "system": "{{instructions}}", "messages": "{{messages}}",
     }
 
@@ -220,8 +220,9 @@ _GPT_LONG = {"over": 272_000, "in": 2, "out": 1.5}
 AGENTS = {
     "luna": (Agent("luna", "GPT-6 Luna", 0.10, 0.01, 0.50, _openai_agent("gpt-6-luna"), _GPT_LONG),
              Agent("sol", "GPT-6.2 Sol", 2, 0.10, 10, _openai_agent("gpt-6.2-sol"), _GPT_LONG)),
-    "haiku": (Agent("haiku", "Claude Haiku 5.5", 0.10, 0.01, 0.50, _claude_agent("claude-haiku-5-5"), {"over": 100_000, "in": 5, "out": 5}),
-              Agent("sonnet", "Claude Sonnet 5.6", 2, 0.10, 10, _claude_agent("claude-sonnet-5-6"))),
+    # Anthropic's hold for "inference_geo": "us", which costs 1.1 times as much. The consent names the United States, and without it any country may answer.
+    "haiku": (Agent("haiku", "Claude Haiku 5.5", 0.11, 0.011, 0.55, _claude_agent("claude-haiku-5-5"), {"over": 100_000, "in": 5, "out": 5}),
+              Agent("sonnet", "Claude Sonnet 5.6", 2.2, 0.11, 11, _claude_agent("claude-sonnet-5-6"))),
 }
 
 

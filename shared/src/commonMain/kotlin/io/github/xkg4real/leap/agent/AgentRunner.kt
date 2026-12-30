@@ -39,8 +39,7 @@ class AgentRunner internal constructor(
     /** 질문 하나. 한도와 조회한 값은 질문마다 새로 센다. */
     private inner class Errand(book: AgentBook, private val watch: AgentWatch, private val daily: Boolean) {
         // 기록에 적힌 범위가 동의한 범위보다 넓어도 동의한 만큼만 보낸다.
-        private val book = if (book.share == share) book else
-            AgentBook(book.ledger, book.today, book.payments, book.signals, book.rows, book.demo, Share(book.share.shops && share.shops), book.hidden)
+        private val book = book.within(share)
         private val curtain = Curtain(this.book)
         private val known = Known(this.book.today)
         private val box = tools(this.book, Handles(this.book.ledger), known, curtain, daily)

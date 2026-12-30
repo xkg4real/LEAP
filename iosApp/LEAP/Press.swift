@@ -32,7 +32,6 @@ struct PressEffect: ViewModifier {
     @Environment(\.isEnabled) private var enabled
     @State private var hovered = false
     @State private var pulse: Int?
-    @State private var held = false
 
     func body(content: Content) -> some View {
         let down = enabled && (pressed || pulse != nil)
@@ -55,19 +54,10 @@ struct PressEffect: ViewModifier {
             }
             .contentShape(.rect)
             .onHover { hovered = $0 }
+            // 레이블에서 탭을 받으면 단추의 동작이 막힐 수 있어 Button의 누름 상태만 읽는다.
             .onChange(of: pressed) { _, down in
-                if down {
-                    held = true
-                    pulse = (pulse ?? 0) + 1
-                } else {
-                    held = false
-                }
+                if down { pulse = (pulse ?? 0) + 1 }
             }
-            // 스크롤 안에서 같은 장면에 눌렀다 떼면 isPressed가 바뀌지 않기도 한다.
-            // 동작은 Button에만 맡기고 여기서는 눌린 모습만 보여 준다.
-            .simultaneousGesture(TapGesture().onEnded {
-                if enabled && !held { pulse = (pulse ?? 0) + 1 }
-            })
             .task(id: pulse) {
                 guard pulse != nil, (try? await Task.sleep(for: .milliseconds(80))) != nil else { return }
                 pulse = nil

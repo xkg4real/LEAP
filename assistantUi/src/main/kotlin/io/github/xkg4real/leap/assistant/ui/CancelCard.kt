@@ -162,8 +162,9 @@ class CancelFlow(offer: CancelOffer) {
     /** 결제한 사이트를 정했다. 사이트의 이름으로 읽을 수 없으면 false다. 비우면 다시 묻는다. */
     fun visit(text: String?): Boolean {
         if (stage != CancelStage.ASKING) return false
+        // 적지 않아도 되는 칸이라 빈 글은 잘못 적은 것이 아니다.
         val host = text?.let(::siteIn)
-        misread = text != null && host == null
+        misread = !text.isNullOrBlank() && host == null
         if (misread) return false
         site = host
         typed = ""

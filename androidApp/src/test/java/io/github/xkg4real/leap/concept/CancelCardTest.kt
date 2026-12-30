@@ -435,6 +435,17 @@ class CancelCardTest {
     private val unknown = CancelOffer("별빛서재", null, "b", BillingChannel.WEB, listOf("금액" to "월 9,900원"), due)
     private fun site() = rule.onNodeWithTag("cancel-site").performScrollTo()
 
+    /** 적지 않아도 되는 칸이다. 비운 채로 완료를 눌러도 잘못 적었다고 하지 않는다. */
+    @Test fun leavingTheSiteBlankIsNotAMistake() {
+        val flow = show(unknown)
+        for (blank in listOf("", "  ")) {
+            site().performTextReplacement(blank)
+            site().performImeAction()
+            misses("사이트 주소로 읽을 수 없어요")
+            assertTrue(flow.stage == CancelStage.ASKING && flow.typed.isEmpty())
+        }
+    }
+
     /** 적기만 한 사이트를 버리지 않는다. 그 사이트로 무엇을 하는지 보인 뒤 한 번 더 눌러야 시작한다. */
     @Test fun aSiteThatWasTypedButNotConfirmedIsNotDropped() {
         val flow = show(unknown)

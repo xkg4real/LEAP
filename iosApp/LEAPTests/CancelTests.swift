@@ -123,6 +123,12 @@ struct CancelTests {
         let model = await open()
         let shown = try await ask("직접 결제한 새봄헬스 해지해 줘", model)
         #expect(shown.card.asksSite && shown.card.site == nil && shown.card.promise == "해지하는 순서와 보낼 문구를 알려드려요. 신청은 직접 해 주세요.")
+        // 적지 않아도 되는 칸이다. 빈 채로 완료를 눌러도 잘못 적었다고 하지 않는다.
+        for blank in ["", "  "] {
+            shown.press { $0.type(blank) }
+            #expect(shown.conversation.press(shown.id) { $0.visit(blank) } == true)
+            #expect(!shown.card.isMisread && shown.card.asksSite && shown.card.site == nil && shown.card.stage == .asking)
+        }
         shown.press { $0.type("새봄 헬스장") }
         #expect(shown.start() == nil && shown.card.isMisread && shown.card.typed == "새봄 헬스장" && shown.card.stage == .asking)
         // 입력란이 같은 글을 다시 넣어도 안내는 남는다.

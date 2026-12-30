@@ -353,20 +353,42 @@ private struct HurriedTaps<Place: Equatable & Sendable>: ViewModifier {
     let place: Place
     /// 누름을 받기 시작한 모습.
     @State var settled: Place?
-    @State private var taps = 0
+    @State private var press = Press()
+
+    /// 막는 동안의 누름. 멈추지 않고 이어서 누르는 동안은 모두 같은 한 번이라, 닿아 있으면 풀지 않고 뗀 때부터 다시 기다린다.
+    private struct Press: Equatable {
+        var isDown = false
+        var count = 0
+    }
 
     private struct Wait: Equatable {
         let place: Place
-        let taps: Int
+        let press: Press
     }
 
     func body(content: Content) -> some View {
         content
-            .blocksTaps(settled != place, $taps)
-            .task(id: Wait(place: place, taps: taps)) {
-                guard settled != place, (try? await Task.settle()) != nil else { return }
-                settled = place
+            .allowsHitTesting(settled == place)
+            .background { if settled != place { catcher } }
+            .task(id: Wait(place: place, press: press)) {
+                if settled != place {
+                    // 뗐다는 소식이 오지 않더라도 영영 막히지는 않게 한다.
+                    guard (try? await press.isDown ? Task.sleep(for: .seconds(1)) : Task.settle()) != nil else { return }
+                    settled = place
+                }
+                press = Press()
             }
+    }
+
+    /// 받지 않는 누름이 떨어지는 바탕.
+    private var catcher: some View {
+        Color.clear
+            .contentShape(.rect)
+            .onLongPressGesture(minimumDuration: .infinity) {} onPressingChanged: { isDown in
+                press.isDown = isDown
+                press.count += 1
+            }
+            .accessibilityHidden(true)
     }
 }
 
@@ -374,13 +396,6 @@ extension View {
     /// `place`가 바뀐 뒤 잠깐 누름을 받지 않는다. `isNew`면 처음 나타났을 때도 그렇다.
     func ignoresHurriedTaps(after place: some Equatable & Sendable, isNew: Bool = false) -> some View {
         modifier(HurriedTaps(place: place, settled: isNew ? nil : place))
-    }
-
-    /// 누름을 받지 않고 세기만 한다. 멈추지 않고 이어서 누르는 동안은 모두 같은 한 번이라, 마지막 누름부터 다시 기다리는 데 쓴다.
-    fileprivate func blocksTaps(_ isBlocked: Bool, _ taps: Binding<Int>) -> some View {
-        allowsHitTesting(!isBlocked).background {
-            if isBlocked { Color.clear.contentShape(.rect).onTapGesture { taps.wrappedValue += 1 }.accessibilityHidden(true) }
-        }
     }
 }
 
@@ -416,7 +431,6 @@ private struct OneAnswer<Draft: StepDraft, Answer: View>: View {
     @State private var bottom: CGFloat = 0
     /// 줄을 급하게 두 번 누르면 두 번째는 올라오는 창에 닿는다. 그것으로 창이 닫히거나 답이 바뀌지 않게 한다.
     @State private var isSettled = false
-    @State private var taps = 0
     @State private var isDone = false
 
     var body: some View {
@@ -453,15 +467,15 @@ private struct OneAnswer<Draft: StepDraft, Answer: View>: View {
             }
         }
         .allowsHitTesting(!isDone)
-        .blocksTaps(!isSettled, $taps)
+        .ignoresHurriedTaps(after: true, isNew: true)
         .interactiveDismissDisabled(!isSettled)
         .presentationDetents(height > 0 ? [.height(height + bottom)] : [.medium])
         // 가로 화면에서 기본대로 화면을 다 덮으면 쓸어내려 닫을 수 없다.
         .presentationCompactAdaptation(.none)
         .presentationDragIndicator(.visible)
         .presentationBackground(Palette.paper)
-        .task(id: taps) {
-            guard !isSettled, (try? await Task.settle()) != nil else { return }
+        .task {
+            guard (try? await Task.settle()) != nil else { return }
             isSettled = true
         }
     }

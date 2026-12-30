@@ -81,10 +81,12 @@ struct CancelFlow {
         isMisread = false
     }
 
-    /// 결제한 사이트를 정한다. 사이트의 이름으로 읽을 수 없으면 거짓이다. `nil`이면 다시 묻는다.
+    /// 결제한 사이트를 정한다. 사이트의 이름으로 읽을 수 없으면 거짓이다. 비우면 다시 묻는다.
     @discardableResult
     mutating func visit(_ text: String?) -> Bool {
         guard stage == .asking else { return false }
+        // 적지 않아도 되는 칸이라 빈 글은 잘못 적은 것이 아니다.
+        let text = text.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
         let site = text.flatMap { CancelOffersKt.siteIn(typed: $0) }
         isMisread = text != nil && site == nil
         guard !isMisread else { return false }

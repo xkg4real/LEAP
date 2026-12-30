@@ -450,9 +450,19 @@ final class FlowTests: XCTestCase {
         func isWhole(_ name: String) {
             shot(name)
             XCTAssertGreaterThanOrEqual(field.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1, name)
-            XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY + 1, name)
+            // 세로 화면에서는 글자판 위에 대화 입력란이 남아 있고, 그 위에 이어서 물을 말이 있을 수 있다. 이름은 여백을 뺀 글자 칸에 붙어 있다.
+            let follow = named("follow-ups")
+            let cover = follow.exists ? follow.frame.minY : question.exists ? question.frame.minY - 30 : app.keyboards.firstMatch.frame.minY
+            XCTAssertLessThanOrEqual(field.frame.maxY + 10, cover + 1, name)
         }
+        // 비운 채로 완료를 누르면 글자판만 내려간다.
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        app.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(element("사이트 주소로 읽을 수 없어요.").exists)
         type("example", into: field, "사이트 칸")
+        XCTAssertTrue(question.exists)
         isWhole("flow-cancel-site")
         // 글자판의 완료를 눌러도, 해지하기를 눌러도 읽지 못하면 글자판을 그대로 두어 이어서 고친다.
         field.typeText("\n")

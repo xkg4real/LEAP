@@ -1,12 +1,17 @@
 """Check scoring, request shapes and spending limits with fake responses. No network or real key."""
 import io
 import json
+import socket
 import tempfile
+import threading
 import unittest
 import urllib.error
 from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from email.message import Message
+from functools import partial
+from http.client import BadStatusLine, IncompleteRead, RemoteDisconnected
 from pathlib import Path
 
 if __package__:
@@ -124,8 +129,9 @@ class VendorTest(unittest.TestCase):
 
         ask("small", send, waits.append)
         self.assertEqual(waits, [30, 6])
-        for error, billed in ((TimeoutError(), True), (urllib.error.URLError(TimeoutError()), True),
-                              (urllib.error.URLError("dns"), False)):
+        for error, billed in ((TimeoutError(), True), (urllib.error.URLError(TimeoutError()), True), (urllib.error.URLError("dns"), False),
+                              # The vendor had the whole request, so it may have answered and billed it.
+                              (ConnectionResetError(), True), (RemoteDisconnected("gone"), True), (IncompleteRead(b"half"), True), (BadStatusLine(SECRET), True)):
             calls.clear()
 
             def fail(*a):
@@ -134,6 +140,65 @@ class VendorTest(unittest.TestCase):
             with self.assertRaises(v.VendorError) as caught:
                 ask("small", fail)
             self.assertEqual((len(calls), caught.exception.billed), (1, billed))
+            self.assertNotIn(SECRET, str(caught.exception))
+
+    def test_a_reply_that_breaks_off_is_an_error_that_may_have_cost_money(self):
+        whole = json.dumps(reply("luna", json.dumps(ROUTE))).encode()
+        head = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+        for sent in (b"", SECRET.encode() + b"\r\n\r\n", head + b"Transfer-Encoding: chunked\r\n\r\nfff\r\n" + whole[:40], head + b"Content-Length: 5000\r\n\r\n" + whole[:40]):
+            with socket.create_server(("127.0.0.1", 0)) as door:
+                def answer():
+                    guest, _ = door.accept()
+                    with guest:
+                        got = b""
+                        while not got.endswith(b"}"):  # The whole request, as a vendor would have it.
+                            got += guest.recv(65_536)
+                        guest.sendall(sent)
+                worker = threading.Thread(target=answer)
+                worker.start()
+                model = replace(v.MODELS["luna"], url=f"http://127.0.0.1:{door.getsockname()[1]}/")
+                with self.assertRaises(v.VendorError) as caught:
+                    v.ask(model, SECRET, "s", "q", c.SCHEMA, send=partial(v.https, timeout=5), attempts=1)
+                worker.join(5)
+            self.assertTrue(caught.exception.billed, sent)
+            self.assertNotIn(SECRET, str(caught.exception))
+
+    def test_a_refusal_is_told_from_a_cut_answer_and_from_a_strange_one(self):
+        def why(key, **changes):
+            with self.assertRaises(v.VendorError) as caught:
+                ask(key, lambda *a: json.dumps(reply(key, "{}") | changes).encode())
+            self.assertTrue(caught.exception.billed)
+            return caught.exception.declined, str(caught.exception)
+        refused = [{"type": "message", "content": [{"type": "refusal", "refusal": SECRET}]}]
+        for key, changes in (("haiku", {"stop_reason": "refusal"}), ("luna", {"output": refused}), ("luna", {"status": "incomplete", "incomplete_details": {"reason": "content_filter"}}),
+                             ("luna", {"status": "failed", "error": {"code": "invalid_prompt", "message": SECRET}})):
+            self.assertEqual((True, "거절"), why(key, **changes))
+        for key, changes in (("haiku", {"stop_reason": "max_tokens"}), ("luna", {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}})):
+            self.assertEqual((False, "잘린 답"), why(key, **changes))
+        self.assertEqual((False, "미완료 응답 (pause_turn)"), why("haiku", stop_reason="pause_turn"))
+        # What a vendor writes there is printed only when it could not be anything but a word.
+        for odd in (SECRET, "문장", ["x"], None):
+            self.assertEqual((False, "미완료 응답"), why("haiku", stop_reason=odd))
+
+    def test_a_vendor_that_will_not_answer_these_words_says_so_with_a_code(self):
+        for code, word, declined in ((400, "invalid_prompt", True), (400, "invalid_request_error", False), (403, "permission_error", False)):
+            def send(*a):
+                raise http_error(code, body=json.dumps({"error": {"code": word}}).encode())
+            with self.assertRaises(v.VendorError) as caught:
+                ask("luna", send)
+            self.assertEqual(declined, caught.exception.declined, word)
+
+    def test_the_number_of_a_user_is_sent_only_where_there_is_one(self):
+        for key, field in (("luna", {"safety_identifier": "n"}), ("haiku", {"metadata": {"user_id": "n"}})):
+            sent = []
+
+            def send(url, headers, body):
+                sent.append(json.loads(body))
+                return json.dumps(reply(key, json.dumps(ROUTE))).encode()
+            for user in ("", "n"):
+                v.ask(v.MODELS[key], SECRET, "s", "q", c.SCHEMA, send=send, user=user)
+            self.assertEqual({**sent[0], **field}, sent[1])
+            self.assertNotIn(next(iter(field)), sent[0])
 
     def test_an_exhausted_limit_stops_the_vendor_instead_of_retrying_every_question(self):
         def send(*a):
@@ -151,6 +216,7 @@ class VendorTest(unittest.TestCase):
             (luna, "\x16", "보이지 않는"), (luna, SECRET + " x", "공백"), (luna, "sk-short", "짧음"), (luna, claude, "GPT-6 Luna 키가 아님"),
             (haiku, SECRET, "Claude Haiku 5.5 키가 아님"), (haiku, claude.replace("api03", "admin01"), "관리자용"),
             (gemini, "$env:GEMINI_API_KEY=Read-Host", "명령어"),
+            (haiku, claude + "," + claude[:-1] + "x", "쓰지 않는 글자"), (luna, SECRET + ";" + SECRET[:-1] + "x", "쓰지 않는 글자"), (luna, SECRET + "|" + SECRET[:-1] + "x", "쓰지 않는 글자"),
         ):
             problem = v.key_problem(model, key)
             self.assertIn(reason, problem)

@@ -22,6 +22,7 @@ import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.TestKeys
+import io.github.xkg4real.leap.followup.subscriptionServices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -359,6 +360,8 @@ class TodayCalendarUiTest {
         live(Ledger(emptyList(), emptyList()))
         rule.onNodeWithContentDescription("다음 달 보기").assertDoesNotExist()
         exists("구독과 고정비를\n한곳에서 관리해요")
+        // 해지 주소를 아는 서비스가 늘어도 첫 화면에는 몇 곳만 권한다.
+        assertEquals(5, subscriptionServices.count { rule.onAllNodes(hasText(it.name) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() })
         example(Scenario.FIRST)
         rule.onNodeWithContentDescription("다음 달 보기").assertDoesNotExist()
         exists("어떤 구독을\n해지하고 싶나요?")

@@ -44,7 +44,8 @@ internal fun DataScreen(c: Concept) {
     Gap(24)
     Title("저장한 기록을 관리해요")
     Gap(12)
-    Note("기록은 이 휴대폰에만 암호화해 저장해요. 앱을 지우거나 휴대폰을 바꾸면 함께 사라져요.")
+    Note("기록은 이 휴대폰에만 암호화해 저장해요. 앱을 지우거나 휴대폰을 바꾸면 함께 사라져요." +
+        outsideAi?.secretary?.let { " 비서가 찾아본 기록은 ${it.company}에 보내요." }.orEmpty())
     Gap(24)
     Section("저장한 내용")
     Gap(8)
@@ -81,7 +82,8 @@ private fun EraseDialog(vm: ConceptModel, advise: Boolean, close: () -> Unit) {
     AlertDialog(onDismissRequest = close, containerColor = paper,
         title = { Section("모든 기록을 지울까요?") },
         text = {
-            Note((if (app is OwnKeyAi) "외부 AI에 보낸 문장 목록과 보관한 키도 함께 지워요. " else if (app is OutsideAi) "외부 AI에 보낸 문장 목록도 함께 지워요. " else "") + "지우면 되돌릴 수 없고 앱이 바로 닫혀요." +
+            Note((if (app is OwnKeyAi) "외부 AI에 보낸 내역과 보관한 키${if (app.secretary == null) "" else ", 비서 동의"}도 함께 지워요. "
+                else if (app is OutsideAi) "외부 AI에 보낸 내역${if (app.secretary == null) "" else "과 비서 동의"}도 함께 지워요. " else "") + "지우면 되돌릴 수 없고 앱이 바로 닫혀요." +
                 if (advise) " 남겨 둘 기록이 있다면 먼저 백업 파일을 만드세요." else "")
         },
         confirmButton = { TextAction("모두 지우기", danger = true) { close(); vm.backup.eraseEverything() } },

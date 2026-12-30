@@ -15,7 +15,8 @@ val onlinePolicy = rootProject.file("docs/privacy-policy-1.0.md")
 if (leapServer.isNotEmpty()) {
     require(Regex("https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?").matches(leapServer)) { "leap.server는 경로 없는 https 주소여야 합니다." }
     require(leapProject.toLongOrNull()?.let { it > 0 } == true) { "leap.project에 Google Cloud 프로젝트 번호를 넣으세요." }
-    require(leapProvider.matches(Regex("[A-Za-z가-힣 ]{2,40}"))) { "leap.provider에 문장을 받는 회사 이름을 넣으세요. 서버의 LEAP_MODELS와 같아야 합니다." }
+    // 동의 화면과 답에 그대로 나온다. 서버가 쓰는 회사가 하나라도 빠지면 동의받지 않은 곳에 보내는 것이 된다.
+    require(leapProvider.matches(Regex("[A-Za-z가-힣 ]{2,40}(, [A-Za-z가-힣 ]{2,40})*"))) { "leap.provider에 서버의 LEAP_MODELS와 LEAP_AGENT_MODELS가 쓰는 회사를 모두 넣으세요. 둘이면 ‘OpenAI, Anthropic’처럼 적습니다." }
     require("【" !in onlinePolicy.readText()) { "1.0 처리방침에 빈칸이 남아 있어 서버에 연결된 앱을 만들 수 없습니다: docs/privacy-policy-1.0.md" }
 }
 
@@ -28,8 +29,8 @@ android {
         applicationId = "io.github.xkg4real.leap"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 25
-        versionName = "0.11.1"
+        versionCode = 26
+        versionName = "0.12.0"
     }
 
     signingConfigs {
@@ -91,6 +92,8 @@ android {
 
     // 말로 기록하기의 채점기. 공용 코어의 시험과 같은 파일이고 체험판에만 들어간다.
     sourceSets.getByName("preview") { kotlin.srcDir("../shared/src/exam/kotlin") }
+    // 비서의 동의, 매일 살펴보기, 보낸 내역. 밖으로 보내는 두 앱만 함께 쓰고 스토어용과 디버그 앱에는 들어가지 않는다.
+    for (type in listOf("preview", "online")) sourceSets.getByName(type) { kotlin.srcDir("src/outside/kotlin") }
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -139,6 +142,12 @@ androidComponents {
     }
 }
 
+// 회사 키 서버와 함께 견주는 파일은 앱에 들어가지 않는다. 적어 두지 않으면 이 파일만 바뀌었을 때 시험을 건너뛰고 통과로 적는다.
+tasks.withType<Test>().configureEach {
+    val shared = if ("Preview" in name) listOf("ml/agent.json", "ml/talk.json") else if ("Online" in name) listOf("ml/steps.json") else emptyList()
+    if (shared.isNotEmpty()) inputs.files(rootProject.files(shared)).withPropertyName("agentFiles").withPathSensitivity(PathSensitivity.NAME_ONLY)
+}
+
 tasks.withType<KotlinJvmCompile>().configureEach {
     compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
 }
@@ -149,6 +158,8 @@ dependencies {
     // 밖으로 나가는 코드는 online 빌드에만 들어간다. CI가 다른 APK에 없는지 확인한다.
     "onlineImplementation"(project(":aiGate"))
     "onlineImplementation"(libs.play.integrity)
+    // 해지할 때 쓰는 앱 안의 브라우저. 체험판에만 들어간다.
+    "previewImplementation"(libs.androidx.webkit)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

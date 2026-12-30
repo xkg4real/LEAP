@@ -1,4 +1,11 @@
 # HTTPS 인증서는 Caddy가 자동으로 받습니다. 접속 기록(access log)은 켜지 않아 IP 주소가 남지 않습니다.
+(server) {
+	reverse_proxy server:8790 {
+		# 서버는 IP 주소를 쓰지 않으므로 넘기지 않습니다.
+		header_up -X-Forwarded-For
+	}
+}
+
 {$LEAP_DOMAIN} {
 	@api {
 		method POST
@@ -8,10 +15,18 @@
 		request_body {
 			max_size 24KB
 		}
-		reverse_proxy server:8790 {
-			# 서버는 IP 주소를 쓰지 않으므로 넘기지 않습니다.
-			header_up -X-Forwarded-For
+		import server
+	}
+	# 비서의 한 걸음. 도구 결과와 봉인한 대화가 들어 있어 더 큽니다.
+	@agent {
+		method POST
+		path /v1/agent
+	}
+	handle @agent {
+		request_body {
+			max_size 256KiB
 		}
+		import server
 	}
 	handle {
 		respond 404

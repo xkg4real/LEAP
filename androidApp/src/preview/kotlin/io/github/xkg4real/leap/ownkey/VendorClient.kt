@@ -6,9 +6,8 @@ import io.github.xkg4real.leap.assistant.ExamSentence
 import io.github.xkg4real.leap.assistant.RecordCode
 import io.github.xkg4real.leap.assistant.RouteResult
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -27,21 +26,27 @@ internal class VendorModel(json: JSONObject) {
     private val headers = json.getJSONObject("headers")
     private val body = json.getJSONObject("body")
     private val recordBody = json.getJSONObject("record_body")
+    /** 비서가 쓰는 모델. 앞이 기본이고 뒤가 ‘꼼꼼하게’다. */
+    val agents = json.getJSONArray("agent").let { list -> List(list.length()) { AgentModel(list.getJSONObject(it)) } }
 
     init { require(url.startsWith("https://")) }
 
     /** USD, from the list price per million tokens. The bill of the vendor is what counts. */
     fun cost(tokensIn: Int, tokensOut: Int) = (tokensIn * priceIn + tokensOut * priceOut) / 1e6
     fun headers(key: String) = headers.keys().asSequence().associateWith { headers.getString(it).replace("{{key}}", key) }
-    fun body(question: String): ByteArray = fill(body, question).toString().encodeToByteArray()
-    fun recordBody(masked: String): ByteArray = fill(recordBody, masked).toString().encodeToByteArray()
+    fun body(question: String): ByteArray = body.filled(mapOf("{{question}}" to question))
+    fun recordBody(masked: String): ByteArray = recordBody.filled(mapOf("{{question}}" to masked))
+}
 
-    private fun fill(value: Any, question: String): Any = when (value) {
-        is JSONObject -> JSONObject().also { copy -> value.keys().forEach { copy.put(it, fill(value.get(it), question)) } }
-        is JSONArray -> JSONArray(List(value.length()) { fill(value.get(it), question) })
-        "{{question}}" -> question
+/** 요청의 틀에서 빈자리만 채운다. */
+internal fun JSONObject.filled(blanks: Map<String, Any>): ByteArray {
+    fun fill(value: Any): Any = when (value) {
+        is JSONObject -> JSONObject().also { copy -> value.keys().forEach { copy.put(it, fill(value.get(it))) } }
+        is JSONArray -> JSONArray(List(value.length()) { fill(value.get(it)) })
+        is String -> blanks[value] ?: value
         else -> value
     }
+    return fill(this).toString().encodeToByteArray()
 }
 
 internal class ExamQuestion(val text: String, val expected: RouteResult.Found)
@@ -125,6 +130,7 @@ private fun JsonReader.string(): String {
 private operator fun <T> List<T>.component6() = get(5)
 private operator fun <T> List<T>.component7() = get(6)
 private fun JSONArray.strings() = List(length()) { getString(it) }
+internal fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
 private val blank = Regex("\\s+")
 
@@ -148,7 +154,44 @@ internal fun keyProblem(model: VendorModel, key: String): String? = when {
 }
 
 /** [message] is safe to show: it never contains the key, the question or text from the vendor. */
-internal class VendorException(override val message: String) : Exception(message)
+internal class VendorException(
+    override val message: String,
+    /** 회사가 일을 마쳤을 수 있어 요금이 얼마인지 알 수 없다. */
+    val billed: Boolean = false,
+    /** 회사가 바빴다. 같은 요청이 잠시 뒤에는 될 수 있다. */
+    val busy: Boolean = false,
+) : Exception(message)
+
+internal const val STRANGE = "답의 형식이 예상과 달라 쓰지 않았어요. 요금은 나갔을 수 있어요."
+
+/** 회사에 한 번 보낸다. 답을 받지 못한 까닭은 화면에 보여도 되는 말로 바꾼다. */
+internal suspend fun Https.send(model: VendorModel, key: String, body: ByteArray, millis: Long, readMillis: Int, maxBytes: Int = MAX_BYTES): HttpsReply {
+    val late = "제때 답이 오지 않았어요. 처리됐다면 요금이 나갔을 수 있어요."
+    return try {
+        withTimeoutOrNull(millis) { post(model.url, model.headers(key), body, readMillis, maxBytes) } ?: throw VendorException(late, billed = true)
+    } catch (e: HttpsException) {
+        throw when (e.why) {
+            HttpsFailure.COOKIES -> VendorException("이 앱의 통신 설정이 바뀌어 보내지 않았어요.")
+            HttpsFailure.LATE -> VendorException(late, e.sent)
+            HttpsFailure.OFFLINE -> VendorException("${model.company}에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.", e.sent)
+        }
+    }
+}
+
+/** 회사가 돌려준 오류를 화면에 보일 말로 바꾼다. */
+internal fun failure(company: String, name: String, reply: HttpsReply): VendorException {
+    val broke = reply.code == "insufficient_quota"
+    val reason = when (reply.status) {
+        400, 404, 422 -> "${company}가 요청을 거절했어요. 키의 모델 사용 권한과 API 크레딧을 확인해 주세요."
+        401 -> "키가 맞지 않아요. 폐기했거나 일부만 복사한 키인지 확인해 주세요."
+        402 -> "API 크레딧이 없어요. $company 사이트에서 충전해 주세요."
+        403 -> "이 키로는 ${name}을 쓸 수 없어요. $company 사이트에서 키 권한을 확인해 주세요."
+        429 -> if (broke) "API 크레딧이 없어요. $company 사이트에서 충전해 주세요."
+            else "호출 한도를 넘었어요. 잠시 뒤 다시 시도해 주세요."
+        else -> return VendorException("$company 서버가 답하지 못했어요. 잠시 뒤 다시 시도해 주세요. (오류 ${reply.status})", busy = reply.status >= 500)
+    }
+    return VendorException(reason + " (오류 ${reply.status}${if (reply.code.isEmpty()) "" else ", ${reply.code}"})", busy = reply.status == 429 && !broke)
+}
 
 /** [value] is null when the reply does not follow the agreed form. It was billed all the same. */
 internal class VendorAnswer<out T>(val value: T?, val cost: Double, val millis: Long)
@@ -164,25 +207,15 @@ internal class VendorClient(
 
     private suspend fun <T> send(model: VendorModel, key: String, body: ByteArray, parse: (String) -> T?): VendorAnswer<T> = withContext(Dispatchers.IO) {
         val started = clock()
-        val reply = try {
-            withTimeout(TIMEOUT) { https.post(model.url, model.headers(key), body, READ_TIMEOUT) }
-        } catch (_: TimeoutCancellationException) {
-            throw VendorException(LATE)
-        } catch (e: HttpsException) {
-            throw when (e.why) {
-                HttpsFailure.COOKIES -> VendorException("이 앱의 통신 설정이 바뀌어 보내지 않았어요.")
-                HttpsFailure.LATE -> VendorException(LATE)
-                HttpsFailure.OFFLINE -> VendorException("${model.company}에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.")
-            }
-        }
-        if (reply.status != 200) throw failure(model, reply)
+        val reply = https.send(model, key, body, TIMEOUT, READ_TIMEOUT)
+        if (reply.status != 200) throw failure(model.company, model.name, reply)
         val millis = clock() - started
         try {
             read(model, JSONObject(requireNotNull(reply.body)), millis, parse)
         } catch (_: JSONException) {
-            throw VendorException(STRANGE)
+            throw VendorException(STRANGE, billed = true)
         } catch (_: IllegalArgumentException) {
-            throw VendorException(STRANGE)
+            throw VendorException(STRANGE, billed = true)
         }
     }
 
@@ -204,25 +237,8 @@ internal class VendorClient(
             model.cost(usage.getInt("input_tokens"), usage.getInt("output_tokens")), millis)
     }
 
-    private fun failure(model: VendorModel, reply: HttpsReply): VendorException {
-        val reason = when (reply.status) {
-            400, 404, 422 -> "${model.company}가 요청을 거절했어요. 키의 모델 사용 권한과 API 크레딧을 확인해 주세요."
-            401 -> "키가 맞지 않아요. 폐기했거나 일부만 복사한 키인지 확인해 주세요."
-            402 -> "API 크레딧이 없어요. ${model.company} 사이트에서 충전해 주세요."
-            403 -> "이 키로는 ${model.name}을 쓸 수 없어요. ${model.company} 사이트에서 키 권한을 확인해 주세요."
-            429 -> if (reply.code == "insufficient_quota") "API 크레딧이 없어요. ${model.company} 사이트에서 충전해 주세요."
-                else "호출 한도를 넘었어요. 잠시 뒤 다시 시도해 주세요."
-            else -> return VendorException("${model.company} 서버가 답하지 못했어요. 잠시 뒤 다시 시도해 주세요. (오류 ${reply.status})")
-        }
-        return VendorException(reason + " (오류 ${reply.status}${if (reply.code.isEmpty()) "" else ", ${reply.code}"})")
-    }
-
-    private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
-
     private companion object {
         const val TIMEOUT = 18_000L // The conversation itself gives up after 20 seconds.
         const val READ_TIMEOUT = 15_000
-        const val LATE = "제때 답이 오지 않았어요. 처리됐다면 요금이 나갔을 수 있어요."
-        const val STRANGE = "답의 형식이 예상과 달라 쓰지 않았어요. 요금은 나갔을 수 있어요."
     }
 }

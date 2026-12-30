@@ -15,8 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import io.github.xkg4real.leap.concept.*
 import io.github.xkg4real.leap.followup.Reminders
 import kotlinx.coroutines.delay
@@ -57,18 +59,27 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(resumeCount) {
                     model.syncReminders()
                     while (true) {
-                        model.refreshDay()
+                        // 가려진 동안 날이 바뀐 것까지 보면, 아직 못 본 오늘 할 일을 본 것으로 적어 아침 알림이 울리지 않는다.
+                        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) model.refreshDay()
                         delay(60_000)
                     }
                 }
-                LaunchedEffect(navigation.pendingReminder, model.state.demo, model.loading, model.saving, model.loadFailed) {
-                    if (!model.loading && !model.saving && !model.loadFailed) {
+                LaunchedEffect(navigation.pendingReminder, navigation.browsing, model.state.demo, model.loading, model.saving, model.loadFailed) {
+                    // 브라우저 뒤의 대화를 옮기면 해지 카드가 결과를 읽지 못한다. 닫은 뒤에 연다.
+                    if (navigation.browsing == null && !model.loading && !model.saving && !model.loadFailed) {
                         navigation.openReminder(model)
                     }
                 }
+                LookAhead(model)
                 CompositionLocalProvider(LocalResumeCount provides resumeCount, LocalLaunch provides launch) {
                     Box(Modifier.skipping(launch)) {
-                        GlassApp(model, navigation)
+                        val browsing = navigation.browsing
+                        // 브라우저가 덮는 동안 화면 읽기가 뒤의 화면으로 넘어가지 않게 한다.
+                        Box(if (browsing == null) Modifier else Modifier.clearAndSetSemantics {}) { GlassApp(model, navigation) }
+                        if (browsing != null) cancelBrowser?.BrowserScreen(browsing.first, browsing.second) { end ->
+                            navigation.browsed = browsing.first to end
+                            navigation.browsing = null
+                        }
                         if (launch != null) LaunchScene(launch)
                     }
                 }
@@ -87,6 +98,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNotification(intent: Intent) {
         when (intent.action) {
+            Reminders.SHOW_TODAY -> navigation.pendingReminder = ReminderTarget.Today
             Reminders.SHOW_FOLLOW_UPS -> navigation.pendingReminder =
                 ReminderTarget.FollowUps(intent.getStringExtra(Reminders.EXTRA_RECORD_ID))
             Reminders.SHOW_ACTIVITY -> navigation.pendingReminder = ReminderTarget.Activity

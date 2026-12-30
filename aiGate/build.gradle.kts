@@ -22,6 +22,12 @@ tasks.withType<KotlinJvmCompile>().configureEach {
     compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
 }
 
+// 서버와 함께 견주는 파일과 시험이 띄우는 서버. 적어 두지 않으면 서버만 바뀌었을 때 시험을 건너뛰고 통과로 적는다.
+tasks.withType<Test>().configureEach {
+    inputs.files(rootProject.fileTree("backend") { include("*.py") }, rootProject.fileTree("ml") { include("steps.json", "agent*.json", "*.py") })
+        .withPropertyName("serverFiles").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

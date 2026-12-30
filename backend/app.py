@@ -1,28 +1,29 @@
-"""The only server LEAP needs: a question sentence in, three routing codes out.
+"""The only server LEAP needs. /v1/route turns a question sentence into three routing codes.
 
-It cannot receive an amount, a payment or a ledger, because the request has no field for one. The
-question lives in memory for one request. Nothing here writes it to a log, a file or the database.
+That request cannot carry an amount, a payment or a ledger, because it has no field for one. /v1/agent passes one
+step of the assistant between the phone and a model, see assistant.py. What either receives lives in memory for one
+request. Nothing here writes it to a log, a file or the database.
 """
 import json
 import logging
 import re
 import time
-from datetime import datetime, timedelta, timezone
 from functools import partial
 
 from fastapi import FastAPI, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ml import routing, vendors
 
+from . import assistant
 from .integrity import NotReachable
-from .limits import Ledger, micros
+from .limits import KST, Ledger, micros, today
 from .sessions import TTL, Refused, Sessions
 
 MAX_BODY = 24 * 1024  # A Play Integrity token is several kilobytes. A question is far smaller.
-KST = timezone(timedelta(hours=9))
 VENDOR_SECONDS = 4
 log = logging.getLogger("leap.backend")
 
@@ -52,10 +53,11 @@ def ceiling(model: vendors.Model, question: str) -> int:
 
 
 def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendors.Model, str]], verify,
-               monthly_usd: float, daily: int = 20, ask=None, now=time.time) -> FastAPI:
-    """[engines] are tried in order. [verify] raises Refused unless the install is genuine."""
+               monthly_usd: float, daily: int = 20, ask=None, now=time.time, helper: assistant.Assistant | None = None) -> FastAPI:
+    """[engines] are tried in order. [verify] raises Refused unless the install is genuine. Without a [helper] there is no /v1/agent."""
     ask = ask or partial(vendors.ask, send=partial(vendors.https, timeout=VENDOR_SECONDS), attempts=1)
     cap = micros(monthly_usd)
+    swept = 0
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
 
     @app.exception_handler(RequestValidationError)
@@ -64,14 +66,32 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
+        # What was only kept for a day goes with the first request after it, even a health check. Once a minute is enough.
+        nonlocal swept
+        if swept != int(now() // 60):
+            swept = int(now() // 60)
+            await run_in_threadpool(ledger.sweep, now())
         length = request.headers.get("content-length", "")
         if request.method == "POST" and not length.isdecimal():
             return problem(411, "invalid")
-        if length.isdecimal() and int(length) > MAX_BODY:
-            return problem(413, "invalid")
+        talking = helper is not None and request.url.path == "/v1/agent"
+        if length.isdecimal() and int(length) > (assistant.MAX_BODY if talking else MAX_BODY):
+            return problem(413, "too_long" if talking else "invalid")
+        if talking and request.method == "POST":
+            # Before the body is read. Up to 256 KB have to be parsed even when they are refused afterwards.
+            install = who(request)
+            if install is None:
+                return problem(401, "session")
+            if not helper.welcome(install, now()):
+                return problem(503, "busy")
+            request.state.install = install
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         return response
+
+    def who(request: Request) -> str | None:
+        scheme, _, token = request.headers.get("authorization", "").partition(" ")
+        return sessions.install(token, now()) if scheme == "Bearer" else None
 
     @app.get("/health")
     def health():
@@ -93,17 +113,16 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
     # Plain functions run in worker threads, so a slow vendor does not block other requests.
     @app.post("/v1/route")
     def route(body: Question, request: Request) -> Response:
-        scheme, _, token = request.headers.get("authorization", "").partition(" ")
-        install = sessions.install(token, now()) if scheme == "Bearer" else None
+        install = who(request)
         if install is None:
             return problem(401, "session")
         question = body.question.strip()
         if not question or _private.search(question):
             return problem(422, "invalid")
-        today = datetime.fromtimestamp(now(), KST)
-        if not ledger.take(install, today.strftime("%Y-%m-%d"), daily):
+        day = today(now())
+        if not ledger.take(install, day.strftime("%Y-%m-%d"), daily):
             return problem(429, "daily_limit")
-        month = today.strftime("%Y-%m")
+        month = day.strftime("%Y-%m")
         for model, key in engines:
             reserved = ceiling(model, question)
             if not ledger.reserve(month, reserved, cap):
@@ -126,5 +145,11 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
             log.info("route ok model=%s ms=%d", model.key, seconds * 1000)
             return JSONResponse(dict(zip(routing.FIELDS, codes)))
         return problem(503, "unavailable")
+
+    if helper is not None:
+        @app.post("/v1/agent")
+        def step(body: assistant.Question | assistant.Cancel | assistant.Next, request: Request) -> Response:
+            status, reply = helper.step(body, request.state.install, now())
+            return JSONResponse(reply, status)
 
     return app

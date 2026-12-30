@@ -16,14 +16,20 @@ import android.util.Base64
 import androidx.core.content.edit
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.R
+import io.github.xkg4real.leap.automation.DetectionState
+import io.github.xkg4real.leap.automation.DetectionStore
+import io.github.xkg4real.leap.automation.retained
+import io.github.xkg4real.leap.concept.chores
+import io.github.xkg4real.leap.concept.liveState
 import io.github.xkg4real.leap.date.LocalDate
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.concurrent.thread
 
-/** 가장 가까운 확인일 한 건만 예약하고, 실행할 때마다 저장된 기록을 기준으로 다시 계산한다. */
+/** 가장 가까운 확인일과 다음 아침 가운데 이른 때 하나만 예약하고, 실행할 때마다 저장된 기록을 기준으로 다시 계산한다. */
 object Reminders {
+    const val SHOW_TODAY = "io.github.xkg4real.leap.SHOW_TODAY"
     const val SHOW_FOLLOW_UPS = "io.github.xkg4real.leap.SHOW_FOLLOW_UPS"
     const val SHOW_ACTIVITY = "io.github.xkg4real.leap.SHOW_ACTIVITY"
     internal const val EXTRA_RECORD_ID = "io.github.xkg4real.leap.EXTRA_RECORD_ID"
@@ -31,6 +37,15 @@ object Reminders {
     private const val NOTIFICATION_ID = 1
     private const val ENABLED = "enabled"
     private const val DELIVERED = "delivered"
+    /** 일정 알림을 마지막으로 낸 날. */
+    private const val POSTED = "posted"
+
+    private const val MORNING = "morning"
+    private const val MORNING_CHANNEL = "daily"
+    private const val MORNING_ID = 2
+    /** 아침에 마지막으로 살펴본 날과, 그때까지 알렸거나 앱에서 본 할 일. */
+    private const val LOOKED = "looked"
+    private const val KNOWN = "known"
 
     private fun preferences(context: Context) =
         context.getSharedPreferences("follow_up_reminders", Context.MODE_PRIVATE)
@@ -47,21 +62,36 @@ object Reminders {
         return saved
     }
 
-    fun allowed(context: Context): Boolean {
+    /** 아침 9시에 새로 생긴 할 일을 알릴지. 일정 알림과 따로 켜며, 켜기 전에는 꺼져 있다. */
+    fun morning(context: Context): Boolean = preferences(context).getBoolean(MORNING, false)
+
+    /** [setEnabled]처럼 저장한 뒤에는 호출자가 다시 예약한다. */
+    @Synchronized
+    @SuppressLint("ApplySharedPref", "UseKtx")
+    fun setMorning(context: Context, on: Boolean): Boolean {
+        if (!on) context.getSystemService(NotificationManager::class.java)?.cancel(MORNING_ID)
+        return preferences(context).edit().putBoolean(MORNING, on).commit()
+    }
+
+    fun morningAllowed(context: Context): Boolean = allowed(context, MORNING_CHANNEL)
+    fun allowed(context: Context): Boolean = allowed(context, CHANNEL)
+
+    private fun allowed(context: Context, channel: String): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return false
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         return manager.areNotificationsEnabled() &&
-            manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+            manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     // 수신기가 이전 목록을 읽은 뒤 화면에서 새 예약을 마친 경우, 오래된 예약이 새 예약을 덮지 않도록 한다.
+    // [seen]은 앱을 보고 있을 때 부른 것이다. 할 일이 화면에 있으므로 아침 알림을 내지 않고 본 것으로 적는다.
     @Synchronized
-    internal fun refresh(context: Context, now: Long = System.currentTimeMillis()): Boolean {
-        if (!enabled(context)) return sync(context, emptyList())
+    internal fun refresh(context: Context, now: Long = System.currentTimeMillis(), seen: Boolean = false): Boolean {
+        if (!enabled(context) && !morning(context)) return sync(context, emptyList())
         val ledger = FollowUpStore.read(context)
-        return sync(context, ledger, now)
+        return sync(context, ledger, now).also { if (morning(context)) look(context, ledger, now, seen) }
     }
 
     /** 저장이 끝난 뒤 호출한다. 알림이 막혔거나 예약에 실패해도 저장한 기록은 유지한다. */
@@ -87,7 +117,7 @@ object Reminders {
         val due = mutableMapOf<String, ReminderEvent>()
         var next = Long.MAX_VALUE
         for (event in events) {
-            val trigger = java.time.LocalDate.ofEpochDay(event.day).atTime(REMINDER_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+            val trigger = java.time.LocalDate.ofEpochDay(event.day).morning(zone)
             if (trigger > now) next = minOf(next, trigger)
             else if (today.toEpochDay() <= event.until) due[deliveryKey(event.key)] = event
         }
@@ -98,7 +128,9 @@ object Reminders {
             context, 0, Intent(context, ReminderReceiver::class.java).setAction(ReminderReceiver.CHECK_DUE),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        if (canNotify && next != Long.MAX_VALUE) {
+        if (!canNotify) next = Long.MAX_VALUE
+        if (morning(context) && morningAllowed(context)) next = minOf(next, here.morning(zone).takeIf { it > now } ?: here.plusDays(1).morning(zone))
+        if (next != Long.MAX_VALUE) {
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm)
         } else {
             alarms.cancel(alarm)
@@ -119,15 +151,51 @@ object Reminders {
                 val open = openIntent(context, if (openActivity) SHOW_ACTIVITY else SHOW_FOLLOW_UPS)
                 if (!openActivity) due.values.singleOrNull()?.let { open.putExtra(EXTRA_RECORD_ID, it.target) }
                 // 매월 일정만 담긴 알림은 오늘이 지나면 자동으로 닫는다.
-                val timeout = if (hasPendingReview) 0L
-                    else here.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - now
+                val timeout = if (hasPendingReview) 0L else here.left(now, zone)
                 post(context, notifications, open, reduced, timeout)
+                if (!reduced) prefs.edit { putLong(POSTED, today.toEpochDay()) }
             }
         }
         // 권한을 거부한 동안 새로 확인일이 된 건은 다시 허용했을 때 한 번 알려 준다.
         val keep = if (canNotify) due.keys.toSet() else delivered.intersect(due.keys)
         if (keep != delivered) prefs.edit { putStringSet(DELIVERED, keep) }
         return events.isEmpty() || canNotify
+    }
+
+    private fun java.time.LocalDate.morning(zone: ZoneId) = atTime(REMINDER_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+    /** 오늘이 끝날 때까지 남은 시간. */
+    private fun java.time.LocalDate.left(now: Long, zone: ZoneId) = plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - now
+
+    /**
+     * 그날 9시가 지나 처음 불렸을 때 새로 생긴 할 일이 몇 가지인지 알린다. 알렸거나 앱에서 본 할 일은 사라질 때까지 다시 세지 않는다.
+     * 일정 알림이 나간 날에는 알리지 않고, 세지 않은 것은 다음 날 아침에 센다.
+     */
+    private fun look(context: Context, ledger: Ledger, now: Long, seen: Boolean) {
+        val notifications = context.getSystemService(NotificationManager::class.java) ?: return
+        val zone = ZoneId.systemDefault()
+        val here = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val today = here.toEpochDay()
+        val prefs = preferences(context)
+        val late = now >= here.morning(zone)
+        if (!seen && (!late || prefs.getLong(LOOKED, Long.MIN_VALUE) == today || !morningAllowed(context))) return
+        // 감지 내역을 믿을 수 없으면 화면처럼 직접 적은 기록만 본다.
+        val read = runCatching { DetectionStore.read(context).retained(today) }.getOrNull()
+            ?.takeUnless { DetectionStore.pauseRequested || DetectionStore.missingPermit(context, it) }
+        val journal = read ?: DetectionState()
+        // 일정 알림이 막혀 있으면 거기서 알릴 것도 여기서 센다.
+        val state = liveState(ledger, today).copy(reminders = enabled(context) && allowed(context))
+        val all = state.chores(journal, includePaused = true).map(::deliveryKey).toSet()
+        val known = prefs.getStringSet(KNOWN, null).orEmpty()
+        val fresh = state.chores(journal, includePaused = false).count { deliveryKey(it) !in known }
+        val waits = !seen && prefs.getLong(POSTED, Long.MIN_VALUE) == today
+        if (seen) notifications.cancel(MORNING_ID)
+        else if (fresh > 0 && !waits) postMorning(context, notifications, fresh, here.left(now, zone))
+        // 내역을 읽지 못한 동안에는 거기서 찾은 할 일이 사라졌는지 알 수 없다. 잊으면 다시 읽었을 때 또 알린다.
+        val kept = if (read == null) known else known.intersect(all)
+        prefs.edit {
+            putStringSet(KNOWN, if (waits) kept else kept + all)
+            if (late) putLong(LOOKED, today)
+        }
     }
 
     // 기기 설정에 서비스 이름이나 확인일을 평문으로 남기지 않는다. 날짜 수정 시에는 새 알림이 된다.
@@ -153,22 +221,27 @@ object Reminders {
     @SuppressLint("MissingPermission") // 바로 위 reconcile에서 allowed가 참일 때만 호출한다.
     private fun post(context: Context, manager: NotificationManager, open: Intent, silent: Boolean, timeout: Long) {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "일정 확인", NotificationManager.IMPORTANCE_DEFAULT))
-        // Android는 요청을 구분할 때 extras를 비교하지 않으므로 이전 이동 요청을 무효화한다.
-        val target = PendingIntent.getActivity(
-            context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT,
-        )
-        val notification = Notification.Builder(context, CHANNEL)
+        manager.notify(NOTIFICATION_ID, notice(context, CHANNEL, REMINDER_TITLE, REMINDER_TEXT, open, timeout).setOnlyAlertOnce(silent).build())
+    }
+
+    /** 이름과 금액은 적지 않는다. 몇 가지인지만 알린다. */
+    @SuppressLint("MissingPermission") // look에서 morningAllowed가 참일 때만 호출한다.
+    private fun postMorning(context: Context, manager: NotificationManager, count: Int, timeout: Long) {
+        manager.createNotificationChannel(NotificationChannel(MORNING_CHANNEL, "아침 살펴보기", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.notify(MORNING_ID, notice(context, MORNING_CHANNEL, "LEAP이 살펴본 할 일이 ${count}가지 있어요", "오늘 화면에서 확인해 주세요.",
+            openIntent(context, SHOW_TODAY), timeout).build())
+    }
+
+    private fun notice(context: Context, channel: String, title: String, text: String, open: Intent, timeout: Long) =
+        Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_reminder)
-            .setContentTitle(REMINDER_TITLE)
-            .setContentText(REMINDER_TEXT)
-            .setContentIntent(target)
-            .setOnlyAlertOnce(silent)
+            .setContentTitle(title)
+            .setContentText(text)
+            // Android는 요청을 구분할 때 extras를 비교하지 않으므로 이전 이동 요청을 무효화한다.
+            .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT))
             .setTimeoutAfter(timeout)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
-            .build()
-        manager.notify(NOTIFICATION_ID, notification)
-    }
 }
 
 /** 재부팅, 시간 변경, 앱 업데이트와 예약 실행 시 현재 기기 시각에 맞춰 다시 예약한다. */

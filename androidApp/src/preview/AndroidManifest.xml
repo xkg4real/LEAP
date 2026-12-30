@@ -2,9 +2,39 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <!-- 체험판. 결제 알림 서비스는 그대로 두고, 본인 API 키로 실제 AI를 시험할 수 있게 인터넷 권한을 더합니다.
-         연결할 수 있는 곳은 network_security.xml의 두 곳뿐이고, 보내는 코드는 ownkey 폴더에만 있습니다. -->
+         앱이 스스로 보내는 곳은 Https.kt의 두 곳뿐이고, 웹페이지를 여는 코드는 browser 폴더의 WebViewDriver.kt뿐입니다.
+         구독 해지 버튼을 정해 둔 순서로 누르는 접근성 서비스도 여기에만 있습니다(docs/cancel.md). -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="replace" />
+
+    <!-- 카드에서 ‘해지하기’를 눌렀을 때 정해 둔 순서로 해지할 앱을 여는 데만 씁니다. 설치 목록은 조회하지 않습니다. -->
+    <queries>
+        <package android:name="com.android.vending" />
+        <package android:name="com.google.android.apps.subscriptions.red" />
+        <package android:name="laftel.net.laftel" />
+        <package android:name="com.android.chrome" />
+        <package android:name="com.sec.android.app.sbrowser" />
+    </queries>
+
     <application
         android:name=".ownkey.OwnKeyApplication"
-        android:networkSecurityConfig="@xml/network_security" />
+        android:networkSecurityConfig="@xml/network_security">
+        <!-- 동의한 뒤에야 켜면 Android가 접근성 설정의 목록을 새로 읽지 않아, 휴대폰을 껐다 켤 때까지 나타나지 않습니다.
+             늘 나타나게 두고, 동의하지 않은 채 켜면 PilotService가 바로 스스로 끕니다.
+             장애가 있는 사람을 돕는 도구가 아니므로 isAccessibilityTool을 선언하지 않습니다. -->
+        <service
+            android:name=".pilot.PilotService"
+            android:exported="false"
+            android:label="@string/pilot_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/pilot_service" />
+        </service>
+        <!-- 해지 전용 브라우저의 이용 통계를 Google에 보내지 않고, 위험한 사이트 확인은 켭니다. -->
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="true" />
+    </application>
 </manifest>

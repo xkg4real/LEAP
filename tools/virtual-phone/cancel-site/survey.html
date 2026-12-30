@@ -1,0 +1,20 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>해지 이유 · 달빛TV (시험용)</title><link rel="stylesheet" href="style.css">
+<style>.pick input { position: absolute; opacity: 0 } .pick { display: block; padding: 12px; border: 1px solid #ccd3e4; border-radius: 10px; margin-top: 8px; cursor: pointer } .pick:has(:checked) { border-color: #3451d1 }</style>
+<header><a href="membership.html">뒤로</a><b>해지 이유</b></header>
+<main><section>
+  <h1>왜 해지하시나요?</h1>
+  <label class="pick"><input type="radio" name="why" value="1"> 자주 보지 않아요</label>
+  <label class="pick"><input type="radio" name="why" value="2"> 요금이 부담돼요</label>
+  <p><label for="next">다음에 볼 서비스</label>
+    <select id="next"><option value="">골라 주세요</option><option>없음</option><option>별빛TV</option></select></p>
+  <p><label for="more">더 하실 말씀</label><textarea id="more" placeholder="적지 않아도 돼요"></textarea></p>
+  <p id="left">설문이 <span>03:00</span> 뒤에 닫혀요</p>
+  <button id="go">다음</button>
+</section></main>
+<script>
+  // 저절로 바뀌는 남은 시간. 이것 때문에 단추를 못 누르면 안 된다.
+  let seconds = 180
+  setInterval(() => { if (seconds) seconds--; left.firstElementChild.textContent = `0${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` }, 1000)
+  go.onclick = () => { if (document.querySelector('[name=why]:checked')) location.href = 'offer.html'; else alert('이유를 골라 주세요') }
+</script></html>

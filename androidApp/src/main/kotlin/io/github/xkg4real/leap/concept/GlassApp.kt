@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import io.github.xkg4real.leap.R
 import io.github.xkg4real.leap.assistant.Advice
 import io.github.xkg4real.leap.assistant.AssistantLink
@@ -54,6 +55,10 @@ import io.github.xkg4real.leap.assistant.ui.PressIcon
 import io.github.xkg4real.leap.assistant.ui.PressRipple
 import io.github.xkg4real.leap.assistant.ui.PressText
 import io.github.xkg4real.leap.assistant.ui.Pressed
+import io.github.xkg4real.leap.browse.BrowseEnd
+import io.github.xkg4real.leap.browse.CancelSite
+import io.github.xkg4real.leap.cancel.CancelOffer
+import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.CollectionLab
@@ -62,8 +67,8 @@ import io.github.xkg4real.leap.followup.goalViews
 import io.github.xkg4real.leap.guide.GuideProgress
 import io.github.xkg4real.leap.guide.GuideTab
 import io.github.xkg4real.leap.outside.KeyLinks
-import io.github.xkg4real.leap.outside.OutsideAi
 import io.github.xkg4real.leap.outside.OwnKeyAi
+import io.github.xkg4real.leap.outside.SetupLinks
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -82,13 +87,13 @@ internal enum class Page(val label: String, val icon: String = "") {
     SUBS("구독"), FIXED("고정비"), BANK("입출금"), PERKS("혜택"),
     BANK_FORM("입출금 일정"), ASSET_FORM("자산 금액"), BANK_SETTINGS("입출금 감지 설정"),
     MONEY("정기지출"), CANDIDATE("새로 발견한 결제"), SERVICES("해지 안내"),
-    GUIDE("해지 방법"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
+    GUIDE("해지 방법"), CANCEL_CONSENT("해지 버튼까지 맡기기"), BROWSER_CONSENT("비서에게 해지 맡기기"), FORM("해지 신청 기록"), REVIEW("결제 확인"), BILL("고정비 상세"),
     PERKS_INFO("혜택"), BENEFIT("혜택 상세"), SCENARIOS("체험 시나리오"), PREFS("결제 알림"),
     COMPARE("지난달과 비교"), RECEIPTS("결제 내역 찾기"), RECEIPT("결제 상세"), INSIGHTS("결제 자동 감지"), DETECTION_SETTINGS("감지 설정"), DETECTED_EXPENSE("정기지출 확인"),
     SOURCES("감지 범위"), LOG("활동 기록"), PRIVACY("개인정보 보호"),
     DATA("데이터 관리"), BACKUP("백업 만들기"), RESTORE("백업에서 되살리기"),
     CONSENT("알림 읽기 동의"), POLICY("개인정보 처리방침"), LICENSES("오픈소스 라이선스"), SENT(SENT_TITLE),
-    EXPENSE("정기지출"), PASTE("결제 문구 붙여 넣기"), HELP("사용법"), LAB("수집 시험"), AI_CONNECT("실제 AI 연결"), AI_EXAM("시험 문제로 채점하기"), ACTIVITY("알림"), SUB("구독 상세");
+    EXPENSE("정기지출"), PASTE("결제 문구 붙여 넣기"), HELP("사용법"), LAB("수집 시험"), AI_CONNECT("실제 AI 연결"), SECRETARY("비서"), AI_EXAM("시험 문제로 채점하기"), ACTIVITY("알림"), SUB("구독 상세");
 
     val isTab get() = icon.isNotEmpty()
     /** 한 번에 하나씩 묻는 화면. 적던 것이 남아 있고, 화면 읽기는 질문부터 읽는다. */
@@ -111,6 +116,7 @@ internal data class Route(
 }
 
 internal sealed interface ReminderTarget {
+    data object Today : ReminderTarget
     data object Activity : ReminderTarget
     data class FollowUps(val recordId: String?) : ReminderTarget
 }
@@ -122,12 +128,17 @@ internal class Navigation : ViewModel() {
         private set
     private var visit = 0
     /** 앱에 하나뿐인 대화. 어느 화면에서 열어도 이어지고 기기에 저장하지 않는다. */
-    val assistant = AssistantSession()
+    val assistant = AssistantSession(viewModelScope)
     val current get() = stack.last()
     val previous get() = stack.dropLast(1).lastOrNull()
     /** 지금 화면이 뒤로 와서 다시 보이는 것인지. 아래 메뉴에서 고른 화면과 달리 보던 그대로 있다. */
     var returned = false
         private set
+
+    /** 비서에게 맡긴 해지. 있는 동안 해지 전용 브라우저가 앱 위를 덮는다. */
+    var browsing by mutableStateOf<Pair<CancelOffer, CancelSite>?>(null)
+    /** 방금 닫은 브라우저의 결과. 해지 카드가 읽고 비운다. */
+    var browsed by mutableStateOf<Pair<CancelOffer, BrowseEnd>?>(null)
 
     var pendingReminder by mutableStateOf<ReminderTarget?>(null)
     /** 안내 카드가 막 나온 탭. 그 화면이 첫 단추를 보여 주면 비운다. */
@@ -145,6 +156,12 @@ internal class Navigation : ViewModel() {
             return
         }
         pendingReminder = null
+        // Keep an unfinished form reachable with Back when a notification interrupts it.
+        val keepForm = current.page.asks || current.page == Page.PASTE
+        if (target is ReminderTarget.Today) {
+            if (keepForm) stack = stack + Route(Page.HOME, visit = ++visit) else select(Page.HOME)
+            return
+        }
         if (target is ReminderTarget.Activity) {
             if (current.page != Page.ACTIVITY) push(Page.ACTIVITY, "", null)
             return
@@ -154,8 +171,6 @@ internal class Navigation : ViewModel() {
         val item = state.records.find {
             it.id == recordId && it.remind && state.reminders && it.stage(state.today) == Stage.DUE
         }
-        // Keep an unfinished form reachable with Back when a notification interrupts it.
-        val keepForm = current.page.asks || current.page == Page.PASTE
         if (!keepForm) focusSubscription("records")
         if (item != null) push(Page.REVIEW, item.id, null)
         else if (keepForm) push(Page.ACTIVITY, "", null)
@@ -193,13 +208,14 @@ internal class Navigation : ViewModel() {
     fun restart() {
         select(Page.HOME)
         assistant.clear()
+        browsed = null
         epoch++
     }
 }
 
 /** Each outgoing screen keeps its own route until the transition completes. */
 internal class Concept(
-    val vm: ConceptModel, val route: Route, private val nav: Navigation,
+    val vm: ConceptModel, val route: Route, val nav: Navigation,
     val fromReview: Boolean, private val seen: ConceptUiState?, private val notify: (Told) -> Unit,
 ) {
     /** 떠나는 화면에서는 마지막으로 맨 위에 있을 때의 기록이다. */
@@ -268,6 +284,40 @@ internal class Concept(
     }
 }
 
+/** 답이 가리키는 화면을 연다. 대화와 오늘 화면이 함께 쓴다. */
+internal fun Concept.open(link: AssistantLink) {
+    when (link) {
+        is AssistantLink.Guide -> if (link.channel == null) open(Page.SERVICES, link.serviceId)
+            else open(Page.GUIDE, link.serviceId, link.channel)
+        is AssistantLink.Review -> open(Page.REVIEW, link.recordId)
+        AssistantLink.Services -> open(Page.SERVICES)
+        AssistantLink.Subscriptions -> showSubscriptions(records = false)
+        AssistantLink.Records -> showSubscriptions(records = true)
+        AssistantLink.Fixed -> open(Page.FIXED)
+        AssistantLink.BankPlans -> open(Page.BANK)
+        AssistantLink.Goals -> open(Page.GOALS)
+        AssistantLink.Assets -> open(Page.SPACE_DETAIL, Space.ASSET.key)
+        AssistantLink.Compare -> open(Page.COMPARE)
+        AssistantLink.Monthly -> open(Page.MONEY)
+        AssistantLink.AddExpense -> open(Page.EXPENSE)
+        is AssistantLink.Goal -> open(Page.GOAL_REVIEW, link.goalId)
+        is AssistantLink.Suggestion -> vm.ideas().find { it.key == link.id }?.let { open(it.route, it.id) }
+            ?: feedback("이미 처리했거나 숨긴 제안이에요")
+        is AssistantLink.CheckSchedule -> {
+            val goal = state.goals.find { it.id == link.goalId }
+            if (goal != null) openGoalCheck(goal) else open(Page.TASK_FORM)
+        }
+        AssistantLink.Insights, AssistantLink.RestoreDetection -> open(Page.INSIGHTS)
+        is AssistantLink.SignalDetail -> open(Page.INSIGHTS, link.signalId)
+        AssistantLink.DetectionSettings -> open(Page.DETECTION_SETTINGS)
+        AssistantLink.RetryDetection -> {
+            // A failed stop may require a destructive retry. Keep confirmation in settings.
+            if (!vm.detection.stopFailed) vm.detection.reload()
+            open(Page.DETECTION_SETTINGS)
+        }
+    }
+}
+
 /** 떠나는 화면에서는 [now]가 달라져도 마지막으로 보이던 값을 쓴다. 알림에서 찾은 결제처럼 저장하면 목록에서 빠지는 값에 쓴다. */
 @Composable
 internal fun <T> Concept.kept(now: T): T {
@@ -318,6 +368,9 @@ internal fun GlassApp(model: ConceptModel, nav: Navigation) {
                 PressText({ model.error = null }) { Text("확인") }
             })
     }
+    // 대화 화면을 떠나 있는 동안 연결이나 동의가 바뀌어도 하던 요청을 멈춘다.
+    val secretary = outsideAi?.secretary
+    LaunchedEffect(secretary) { nav.assistant.serve(secretary) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
@@ -610,8 +663,8 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
     val touch = (if (!active) passing else if (route.page.asks) Modifier else Modifier.semantics { paneTitle = route.title })
         .onFocusChanged { writing = it.hasFocus }
     val grouped = route.page.tab != null || route.page in setOf(
-        Page.PERKS, Page.AI_CONNECT, Page.AI_EXAM, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
-        Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN, Page.PASTE, Page.HELP,
+        Page.PERKS, Page.AI_CONNECT, Page.SECRETARY, Page.AI_EXAM, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
+        Page.CANCEL_CONSENT, Page.BROWSER_CONSENT, Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN, Page.PASTE, Page.HELP,
     )
     // 한 번에 하나씩 묻는 화면은 바탕이 달라도 글의 왼쪽 끝이 같다.
     val narrow = grouped && route.page != Page.SAVE_PLAN
@@ -627,55 +680,33 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
     if (route.page == Page.ASSISTANT) {
         val state = c.state
         val ideas = c.vm.ideas()
-        val outside = LocalContext.current.applicationContext as? OutsideAi
+        val outside = outsideAi
+        val turnOn = outside?.secretaryPage.takeIf { outside?.secretary == null }
+        // 먼저 살펴본 것은 내 기록에 관한 말이라 예시 내역에는 섞지 않는다.
+        val daily = outside?.daily.takeUnless { state.demo }
         AssistantScreen(
-            onConnect = if (outside is OwnKeyAi && outside.router == null) {
-                { c.open(Page.AI_CONNECT) }
-            } else null,
+            onConnect = turnOn?.let { page -> { c.open(page) } },
+            connectLabel = if (turnOn == Page.SECRETARY) "비서 켜기" else null,
+            secretary = outside?.secretary,
+            book = c.vm::book,
+            daily = daily?.today,
+            dailyBy = daily?.provider.orEmpty(),
             openPlan = route.key.takeIf { route.id == OPEN_PLAN },
+            openReview = route.key.takeIf { route.id == OPEN_REVIEW },
             session = c.assistant,
             goals = state.goalViews(state.today),
+            tasks = state.tasks,
             advice = ideas.asShown().map { Advice(it.key, it.title, it.reason, it.action) },
             onRecord = c.vm::record,
             onEdit = c::edit,
+            cancel = c.cancelHost(),
             onGoal = c::openPlanGoal,
             goalActionLabel = state.planGoalLabel(),
             onSavePlan = { c.open(Page.SAVE_PLAN) },
             records = state.records,
             today = state.today,
             onBack = c::back,
-            onOpen = { link ->
-                when (link) {
-                    is AssistantLink.Guide -> if (link.channel == null) c.open(Page.SERVICES, link.serviceId)
-                        else c.open(Page.GUIDE, link.serviceId, link.channel)
-                    is AssistantLink.Review -> c.open(Page.REVIEW, link.recordId)
-                    AssistantLink.Services -> c.open(Page.SERVICES)
-                    AssistantLink.Subscriptions -> c.showSubscriptions(records = false)
-                    AssistantLink.Records -> c.showSubscriptions(records = true)
-                    AssistantLink.Fixed -> c.open(Page.FIXED)
-                    AssistantLink.BankPlans -> c.open(Page.BANK)
-                    AssistantLink.Goals -> c.open(Page.GOALS)
-                    AssistantLink.Assets -> c.open(Page.SPACE_DETAIL, Space.ASSET.key)
-                    AssistantLink.Compare -> c.open(Page.COMPARE)
-                    AssistantLink.Monthly -> c.open(Page.MONEY)
-                    AssistantLink.AddExpense -> c.open(Page.EXPENSE)
-                    is AssistantLink.Goal -> c.open(Page.GOAL_REVIEW, link.goalId)
-                    is AssistantLink.Suggestion -> ideas.find { it.key == link.id }?.let { c.open(it.route, it.id) }
-                        ?: c.feedback("이미 처리했거나 숨긴 제안이에요")
-                    is AssistantLink.CheckSchedule -> {
-                        val goal = state.goals.find { it.id == link.goalId }
-                        if (goal != null) c.openGoalCheck(goal) else c.open(Page.TASK_FORM)
-                    }
-                    AssistantLink.Insights, AssistantLink.RestoreDetection -> c.open(Page.INSIGHTS)
-                    is AssistantLink.SignalDetail -> c.open(Page.INSIGHTS, link.signalId)
-                    AssistantLink.DetectionSettings -> c.open(Page.DETECTION_SETTINGS)
-                    AssistantLink.RetryDetection -> {
-                        // A failed stop may require a destructive retry. Keep confirmation in settings.
-                        if (!c.vm.detection.stopFailed) c.vm.detection.reload()
-                        c.open(Page.DETECTION_SETTINGS)
-                    }
-                }
-            },
+            onOpen = c::open,
             modifier = frame.then(background).then(touch).then(modifier),
             demo = state.demo,
             bankPlans = state.bankPlans,
@@ -738,6 +769,8 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
                     Page.PASTE -> CompositionLocalProvider(LocalSaveableStateRegistry provides null) { PasteScreen(c) }
                     Page.DETECTION_SETTINGS, Page.BANK_SETTINGS -> DetectionSettings(c)
                     Page.CONSENT -> ConsentScreen(c)
+                    Page.CANCEL_CONSENT -> cancelPilot?.ConsentScreen(c::back)
+                    Page.BROWSER_CONSENT -> cancelBrowser?.ConsentScreen(c::back)
                     Page.BANK_FORM -> BankForm(c)
                     Page.ASSET_FORM -> AssetForm(c)
                     Page.SUBS -> Subscriptions(c)
@@ -758,6 +791,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
                             else ai.ConnectScreen(KeyLinks(c::askLive, c::askExample, { c.open(Page.SENT) }, { c.open(Page.AI_EXAM) }) { c.showing })
                         }
                     }
+                    Page.SECRETARY -> outsideAi?.setup?.Screen(SetupLinks(c::askLive, { c.open(Page.SENT) }, { c.open(Page.POLICY) }, c::back) { c.showing })
                     else -> SecondaryScreen(c)
                 }
             }

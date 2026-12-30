@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LEAP 체험판</string>
+    <string name="pilot_label">LEAP 해지 도우미</string>
+    <string name="pilot_about">LEAP에서 먼저 동의해야 켜져요. LEAP의 카드에서 ‘해지하기’를 누른 동안에만 써요. 그 구독을 해지하는 앱의 화면에서 버튼 이름을 찾고, 정해 둔 순서대로 해지 버튼을 눌러요.\n\n다른 앱의 화면과 비밀번호 칸은 읽지 않아요. 화면의 글은 저장하거나 보내지 않아요. 해지를 마치거나 멈추면 스스로 꺼져요.</string>
 </resources>

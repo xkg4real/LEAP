@@ -95,7 +95,7 @@ private fun Struck(text: String, style: TextStyle, color: Color, struck: Boolean
 /** 저장할 내용을 모두 보여 주고 한 번 확인받는다. 저장한 뒤에는 같은 자리에서 되돌릴 수 있고, 되돌리면 내용에 취소선을 긋는다. */
 @Composable
 internal fun RecordCard(
-    turn: Turn, moves: Moves, moved: Boolean, enabled: Boolean, record: () -> Unit, undo: () -> Unit, decline: () -> Unit, again: () -> Unit, edit: (() -> Unit)?,
+    turn: Turn, moves: Moves, moved: Boolean, enabled: Boolean, record: () -> Unit, undo: () -> Unit, decline: () -> Unit, again: (() -> Unit)?, edit: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val status = status(turn)
@@ -116,6 +116,7 @@ internal fun RecordCard(
     val dim = colors.onSurfaceVariant.copy(alpha = if (faded) .88f else 1f)
     val strong = if (faded) dim else colors.onSurface
     val cards = turn.cards
+    val retry = if (turn.written != null) "다시 물어보기" else "다시 읽기"
     Column(Modifier.widthIn(max = bubbleWidth).fillMaxWidth().resizing(moves, colors.surface, colors.outlineVariant).testTag("record-card")) {
         Row(Modifier.fillMaxWidth().drawBehind { drawRect(band) }.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -136,11 +137,13 @@ internal fun RecordCard(
                     }
                 }
             }
+            // 카드만 보아도 누가 제안했는지 알 수 있게 한다.
+            turn.written?.let { Text("AI가 만든 답 · ${it.by.company}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant) }
             when (turn.state) {
                 CardState.WAITING, CardState.SAVING -> if (waiting && moved) {
                     Text("그 사이에 기록이 바뀌었어요.", Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    PressButton(again, Modifier.heightIn(min = 48.dp), enabled, Look.SOFT) { Text("다시 읽기") }
+                    if (again != null) PressButton(again, Modifier.heightIn(min = 48.dp), enabled, Look.SOFT) { Text(retry) }
                 } else Column {
                     // 저장하는 동안에도 단추를 그 자리에 두어 카드가 줄었다 늘지 않게 한다.
                     val ready = enabled && waiting
@@ -156,7 +159,7 @@ internal fun RecordCard(
                 }
                 CardState.FAILED -> {
                     Text(turn.problem.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = colors.error)
-                    PressButton(again, Modifier.heightIn(min = 48.dp), enabled, Look.SOFT) { Text("다시 읽기") }
+                    if (again != null) PressButton(again, Modifier.heightIn(min = 48.dp), enabled, Look.SOFT) { Text(retry) }
                 }
                 else -> Unit
             }

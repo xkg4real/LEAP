@@ -13,46 +13,89 @@ import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.context
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.entry.TaskInput
 
 private const val CHANGED = "그 사이에 기록이 바뀌었어요. 다시 말해 주세요."
 
 /**
  * 대화에서 확인받은 기록을 화면에서 저장할 때와 같은 규칙으로 반영한다. 새 기록의 식별자는 [unique]가 만들고,
- * [remind]는 새 해지 기록에 확인 알림을 켤지다. 하나라도 저장할 수 없으면 [LedgerProblem]을 던지고 아무것도 바꾸지 않는다.
+ * [remind]는 새 해지 기록과 할 일에 확인 알림을 켤지다. 하나라도 저장할 수 없으면 [LedgerProblem]을 던지고 아무것도 바꾸지 않는다.
  */
 @Throws(Exception::class)
 fun Ledger.recording(entries: List<Entry>, today: Long, remind: Boolean, unique: () -> String): Ledger = try {
-    entries.fold(this) { ledger, entry -> ledger.recording(entry, today, remind, unique) }
+    if (entries.any { entry -> entry.basis?.let { it.touched(entry) != touched(entry) } == true }) throw LedgerProblem(CHANGED)
+    /** 이번에 만든 일정의 [Entry.Plan.key]와 식별자. */
+    val made = mutableMapOf<String, String>()
+    entries.fold(this) { ledger, entry -> ledger.recording(entry, today, remind, unique, made) }
 } catch (_: IllegalArgumentException) {
     throw LedgerProblem("적을 수 없는 값이 있어요. ‘화면에서 고치기’로 확인해 주세요.")
 }
 
-private fun Ledger.recording(entry: Entry, today: Long, remind: Boolean, unique: () -> String): Ledger {
+/** [entry]가 고치거나 잇는 기록. */
+private fun LedgerView.touched(entry: Entry): List<Any> = when (entry) {
+    is Entry.Charge -> expenses.filter { it.id == entry.id }
+    is Entry.Plan -> bankPlans.filter { it.id == entry.id }
+    is Entry.Asset -> holdings.filter { it.name == entry.before }
+    // 이을 일정을 그사이 다른 목표에 이었으면 두 목표가 같은 돈을 센다.
+    is Entry.Goal -> (entry.linked ?: entry.planIds).let { ids ->
+        goals.filter { goal -> goal.id == entry.id || goal.planIds.any { it in ids } } + bankPlans.filter { it.id in ids }
+    }
+    is Entry.Task -> tasks.filter { it.id == entry.id }
+    is Entry.Check -> bankPlans.filter { it.id == entry.planId }
+    is Entry.Finish -> tasks.filter { it.id == entry.id }
+    is Entry.Stop -> emptyList()
+    is Entry.Remove -> when (entry.shelf) {
+        Shelf.CHARGE -> expenses.filter { it.id == entry.id }
+        Shelf.PLAN -> bankPlans.filter { it.id == entry.id }
+        Shelf.ASSET -> holdings.filter { it.name == entry.id }
+        Shelf.GOAL -> goals.filter { it.id == entry.id }
+        Shelf.TASK -> tasks.filter { it.id == entry.id }
+    }
+}
+
+private fun Ledger.recording(entry: Entry, today: Long, remind: Boolean, unique: () -> String, made: MutableMap<String, String>): Ledger {
     val month = YearMonth.from(LocalDate.ofEpochDay(today))
     return when (entry) {
         is Entry.Charge -> withExpense(if (entry.id == null) newExpense(entry, unique) else changedExpense(entry, today))
         is Entry.Plan -> {
             val old = entry.id?.let { id -> bankPlans.find { it.id == id } ?: throw LedgerProblem(CHANGED) }
-            withBankPlan(old?.copy(amount = entry.amount ?: old.amount, day = entry.day ?: old.day)
-                ?: BankPlan(unique(), entry.kind, entry.label, requireNotNull(entry.amount), requireNotNull(entry.day)), month)
+            withBankPlan(old?.copy(kind = entry.kind, label = entry.rename ?: old.label, amount = entry.amount ?: old.amount, day = entry.day ?: old.day)
+                ?: BankPlan(unique().also { id -> entry.key?.let { made[it] = id } }, entry.kind, entry.label, requireNotNull(entry.amount), requireNotNull(entry.day)), month)
         }
         is Entry.Asset -> withHolding(if (entry.before == null) {
             Holding(unique(), entry.kind, entry.name, mapOf(month to requireNotNull(entry.amount)), today, entry.maturity)
         } else {
             val old = holdings.find { it.name == entry.before } ?: throw LedgerProblem(CHANGED)
-            val dated = if (entry.maturity == null) old else old.copy(maturity = entry.maturity)
+            val end = entry.maturity ?: old.maturity.takeIf { entry.kind.matures }
+            val dated = old.copy(kind = entry.kind, name = entry.name, maturity = end, remind = old.remind && end != null)
             entry.amount?.let { dated.record(it, today) } ?: dated
         })
-        is Entry.Goal -> if (entry.id != null) {
-            val old = goals.find { it.id == entry.id && !it.kind.cap } ?: throw LedgerProblem(CHANGED)
-            withGoal(old.copy(target = entry.target, deadline = entry.deadline), month)
-        } else {
-            if (goals.any { it.title == entry.title }) throw LedgerProblem("같은 이름의 목표가 있어요. 목표 화면에서 고치거나 다른 이름으로 말해 주세요.")
-            withGoal(Goal(unique(), entry.title, GoalKind.COMBINED, entry.target, month, entry.deadline, entry.planIds), month)
+        is Entry.Goal -> {
+            val old = entry.id?.let { id -> goals.find { it.id == id && it.kind.cap == entry.kind.cap } ?: throw LedgerProblem(CHANGED) }
+            if (entry.title != old?.title && goals.any { it.title == entry.title })
+                throw LedgerProblem("같은 이름의 목표가 있어요. 목표 화면에서 고치거나 다른 이름으로 말해 주세요.")
+            fun saved(ids: Set<String>) = ids.mapTo(mutableSetOf()) { made[it] ?: it }
+            withGoal(if (old != null) old.copy(title = entry.title, target = entry.target, deadline = entry.deadline ?: old.deadline, planIds = entry.linked?.let(::saved) ?: old.planIds)
+                else Goal(unique(), entry.title, entry.kind, entry.target, month, if (entry.kind.cap) month else requireNotNull(entry.deadline), saved(entry.planIds)), month)
+        }
+        is Entry.Task -> {
+            val old = entry.id?.let { id -> tasks.find { it.id == id } ?: throw LedgerProblem(CHANGED) }
+            val input = TaskInput(entry.title ?: old?.title.orEmpty(), entry.due ?: requireNotNull(old).nextDue(today), entry.monthly ?: (old?.monthly == true), old, today)
+            input.dateProblem?.let { throw LedgerProblem(it) }
+            val task = requireNotNull(input.task(old?.id ?: unique(), old?.remind ?: remind, entry.goalId ?: old?.goalId, old?.ideaKey))
+            withTask(if (entry.day == null) task else task.copy(anchorDay = entry.day), savePlan = false, today, spaceId = "")
         }
         is Entry.Check -> {
             if (bankPlans.none { it.id == entry.planId }) throw LedgerProblem(CHANGED)
             withPlans(bankPlans.map { if (it.id == entry.planId) it.copy(checkedMonth = month.toString()) else it }, month)
+        }
+        is Entry.Finish -> {
+            val old = tasks.find { it.id == entry.id } ?: throw LedgerProblem(CHANGED)
+            if (old.done) throw LedgerProblem("이미 끝낸 할 일이에요.")
+            if (old.monthly && today < old.dueDay) throw LedgerProblem("매달 하는 할 일은 날짜가 되기 전에 끝낼 수 없어요. 이번 차례를 건너뛰려면 날짜를 바꿔 주세요.")
+            // 한 번짜리는 날짜보다 먼저 끝내도 오늘 끝낸 것으로 남긴다.
+            val due = if (today < old.dueDay) old.copy(dueDay = today, anchorDay = today.day()) else old
+            withTask(due.complete(today), savePlan = false, today, spaceId = "")
         }
         is Entry.Stop -> withRecord(FollowUp(unique(), entry.service, entry.channel, entry.requested, entry.due, remind))
         is Entry.Remove -> when (entry.shelf) {
@@ -60,6 +103,7 @@ private fun Ledger.recording(entry: Entry, today: Long, remind: Boolean, unique:
             Shelf.PLAN -> found(bankPlans.any { it.id == entry.id }).withoutBankPlan(entry.id, month)
             Shelf.ASSET -> withoutHolding((holdings.find { it.name == entry.id } ?: throw LedgerProblem(CHANGED)).id)
             Shelf.GOAL -> found(goals.any { it.id == entry.id }).withoutGoal(entry.id)
+            Shelf.TASK -> found(tasks.any { it.id == entry.id }).withoutTask(entry.id)
         }
     }
 }
@@ -81,7 +125,8 @@ private fun Ledger.newExpense(entry: Entry.Charge, unique: () -> String): Expens
 
 /** 말하지 않은 값은 그대로 둔다. 알림 설정과 연결한 결제처도 남는다. */
 private fun Ledger.changedExpense(entry: Entry.Charge, today: Long): Expense {
-    val old = expenses.find { it.id == entry.id } ?: throw LedgerProblem(CHANGED)
+    val old = (expenses.find { it.id == entry.id } ?: throw LedgerProblem(CHANGED))
+        .let { it.copy(name = entry.rename ?: it.name, label = entry.label.ifEmpty { it.label }, fixed = entry.refixed ?: it.fixed) }
     val amount = entry.amount ?: old.amount
     val currency = entry.currency.takeIf { entry.amount != null } ?: old.currency
     if (amount == 0L) return old.copy(amount = 0, previous = 0, currency = Currency.KRW, day = 1, remind = false, every = 1, first = null, trial = false)

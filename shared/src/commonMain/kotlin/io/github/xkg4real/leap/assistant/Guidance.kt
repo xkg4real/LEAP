@@ -1,5 +1,15 @@
 package io.github.xkg4real.leap.assistant
 
+import io.github.xkg4real.leap.cancel.asksToCancel
+import io.github.xkg4real.leap.cancel.cancelChoice
+import io.github.xkg4real.leap.cancel.cancelPlaceIn
+import io.github.xkg4real.leap.cancel.cancelServicesIn
+import io.github.xkg4real.leap.cancel.cancelTalk
+import io.github.xkg4real.leap.cancel.endedReply
+import io.github.xkg4real.leap.cancel.finished
+import io.github.xkg4real.leap.cancel.outsideRecords
+import io.github.xkg4real.leap.cancel.paidIn
+import io.github.xkg4real.leap.cancel.whichToCancel
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.storeRoute
@@ -22,19 +32,21 @@ private val refund = Regex("환불|위약금|환급")
 private val steps = { list: List<String> -> list.withIndex().joinToString("\n") { (index, step) -> "${index + 1}. $step" } }
 
 /**
- * 해지 방법. 금액이 아닌 정해진 안내라서 모르는 낱말이 섞여 있어도 서비스와 결제처를 알아들었으면 답한다.
+ * 해지해 달라는 말에는 해지할지 묻는 카드를, 방법을 묻는 말에는 순서를 답한다. 순서는 금액이 아닌 정해진 안내라서 모르는 낱말이 섞여 있어도 서비스와 결제처를 알아들었으면 답한다.
  * "스포티파이를 구글 플레이로 구매했는데 어떻게 해지해?"처럼 결제처까지 말하면 그 순서를 바로 보여 준다.
  */
 internal fun Assistant.cancelReply(asked: String, previous: Topic?): ConversationReply? {
     val text = IntentModel.everyday(asked)
     val waiting = previous as? Topic.Stopping
     if (waiting != null) channelIn(text, waiting.id)?.let { return guide(waiting.id, it, asked) }
-    if (waiting != null && Regex("모르|모름|글쎄|기억").containsMatchIn(text)) return guide(waiting.id, BillingChannel.UNKNOWN, asked)
-    if (!stopping.containsMatchIn(text) || "끊" in text && text.lowercase().money().isNotEmpty() || otherStop.containsMatchIn(text)) return null
+    if (waiting != null && Regex("모르|몰라|모름|글쎄|기억").containsMatchIn(text)) return guide(waiting.id, BillingChannel.UNKNOWN, asked)
+    if ("끊" in text && text.lowercase().money().isNotEmpty() || otherStop.containsMatchIn(text)) return null
+    cancelTalk(asked, text, previous)?.let { return it }
+    if (!stopping.containsMatchIn(text)) return null
     // "회사 거만 끊으면?"은 방법이 아니라 얼마나 줄어드는지 묻는 말이다.
     if (Regex(STOP_IF).containsMatchIn(text) && (focus(previous)?.about is About.Charges || subject(plainly(asked), null)?.firstOrNull() is About.Charges)) return null
-    val found = dictation.servicesIn(asked)
-    val channel = channelIn(text)
+    val found = cancelServicesIn(asked)
+    val channel = paidIn(text)
     if (found.size > 1) return ConversationReply(Reply("한 곳씩 알려드릴게요", "해지하는 곳이 서비스마다 달라요. 먼저 볼 서비스를 골라 주세요.",
         choices = found.take(3).map { id -> "${subscriptionServices.first { it.id == id }.name} 해지 방법 알려줘" }), null)
     // "그거 해지해 줘"는 바로 앞에서 물은 서비스를 가리킨다. 다른 이름이 섞이면 잇지 않는다.
@@ -42,38 +54,46 @@ internal fun Assistant.cancelReply(asked: String, previous: Topic?): Conversatio
     if (id != null) return guide(id, channel ?: recorded(id), asked)
     // 직접 추가한 항목과 고정비는 원래 안내가 맡는다.
     if (names.mentioned(IntentModel.compactQuery(text)).names.isNotEmpty() || fixedBills.keys.any { it in text } || "고정비" in text) return null
+    cancelPlaceIn(asked)?.let { (place, rest) ->
+        place.endedReply(now, registered = null)?.let { return ConversationReply(it, null) }
+        if (finished.containsMatchIn(text)) return ConversationReply(outsideRecords(place.name), null)
+        val paid = paidIn(rest)
+        return ConversationReply(Reply("${place.name} 해지 방법", (if (paid == BillingChannel.GOOGLE_PLAY || paid == BillingChannel.APPLE) "${paid.paid} 기준이에요.\n" + steps(storeRoute(paid, place.name).steps)
+            else steps(place.steps)) + "\n" + direct(text) + money(text), choices = cancelChoice(place.name, paid)), null)
+    }
     if (channel == BillingChannel.GOOGLE_PLAY || channel == BillingChannel.APPLE) return ConversationReply(Reply("${channel.label}에서 해지하는 방법",
         steps(storeRoute(channel, "해지할").steps) + "\n" + direct(text), AssistantLink.Services), null)
     val other = dictation.namesIn(asked).filterNot { name -> stopping.containsMatchIn(name) || name.endsWith(" 수") || name.split(" ").all(::plainWord) }.singleOrNull()
-        ?: return if (!doForMe.containsMatchIn(text)) null else ConversationReply(Reply("해지는 대신 해 드릴 수 없어요",
+        ?: return if (!doForMe.containsMatchIn(text)) null else whichToCancel(channel) ?: ConversationReply(Reply("해지는 대신 해 드릴 수 없어요",
             "어떤 구독인지 말해 주시면 직접 해지하는 순서를 알려드릴게요.", AssistantLink.Services), null)
     return ConversationReply(Reply("$other$NO_GUIDE",
         "영수증이나 카드 명세서에서 결제처를 먼저 확인해 주세요. Google Play나 App Store로 결제했다면 그 스토어의 구독 목록에서, 아니면 가입한 곳의 계정 화면에서 해지해요.",
-        AssistantLink.Services, choices = listOf("Google Play에서 해지하는 방법", "App Store에서 해지하는 방법")), null)
+        AssistantLink.Services, choices = listOf("Google Play에서 해지하는 방법", "App Store에서 해지하는 방법") + cancelChoice(other).filter { cancelTalk(it, it, null)?.reply?.cancel != null }), null)
 }
 
 internal const val NO_GUIDE = " 해지 안내는 아직 없어요"
 /** 모르는 낱말을 해지할 곳의 이름으로 본 답. */
 internal val ConversationReply.guessedStop get() = reply.title.endsWith(NO_GUIDE)
 
-private fun direct(text: String) = if (doForMe.containsMatchIn(text)) "대신 해지할 수는 없어요. 위 순서대로 직접 신청해 주세요."
+private fun money(text: String) = if (refund.containsMatchIn(text)) "\n환불과 위약금은 약관과 이용 기간에 따라 달라서 여기서 계산하지 않아요. 해지하기 전에 결제처에서 확인해 주세요." else ""
+
+private fun Assistant.direct(text: String) = if (!asksToCancel && doForMe.containsMatchIn(text)) "대신 해지할 수는 없어요. 위 순서대로 직접 신청해 주세요."
     else "해지는 결제처에서 직접 신청해야 해요. 앱 삭제만으로는 해지되지 않아요."
 
 // "서비스 직접 결제"는 이미 결제라는 말로 끝난다.
 private val BillingChannel.paid get() = label.removeSuffix(" 결제") + " 결제"
 
-private fun Assistant.guide(id: String, channel: BillingChannel?, asked: String): ConversationReply {
+internal fun Assistant.guide(id: String, channel: BillingChannel?, asked: String): ConversationReply {
     val service = subscriptionServices.first { it.id == id }
     val text = IntentModel.everyday(asked)
-    val money = if (refund.containsMatchIn(text)) "\n환불과 위약금은 약관과 이용 기간에 따라 달라서 여기서 계산하지 않아요. 해지하기 전에 결제처에서 확인해 주세요." else ""
     val route = service.routes.find { it.channel == channel }
     if (route != null) return ConversationReply(Reply("${service.name} 해지 방법",
-        (if (channel == BillingChannel.UNKNOWN) "" else "${route.channel.paid} 기준이에요.\n") + steps(route.steps) + "\n" + direct(text) + money,
-        AssistantLink.Guide(id, channel)), Topic.Service(id))
+        (if (channel == BillingChannel.UNKNOWN) "" else "${route.channel.paid} 기준이에요.\n") + steps(route.steps) + "\n" + direct(text) + money(text),
+        AssistantLink.Guide(id, channel), choices = cancelChoice(service.name, channel)), Topic.Service(id))
     val lead = if (channel == null) "" else "${channel.paid} 안내는 따로 없어요. "
     return ConversationReply(Reply("${service.name} 해지 방법",
-        "${lead}보통 서비스의 계정이나 멤버십 화면, 또는 스토어의 구독 관리에서 취소해요. 어디서 결제했는지에 따라 곳이 달라요. 어디서 결제하셨어요? 모르면 카드 명세서에 적힌 결제처를 보면 돼요. " + direct(text) + money,
-        AssistantLink.Guide(id), choices = service.routes.mapNotNull { said[it.channel] }), Topic.Stopping(id))
+        "${lead}보통 서비스의 계정이나 멤버십 화면, 또는 스토어의 구독 관리에서 취소해요. 어디서 결제했는지에 따라 곳이 달라요. 어디서 결제하셨어요? 모르면 카드 명세서에 적힌 결제처를 보면 돼요. " + direct(text) + money(text),
+        AssistantLink.Guide(id), choices = service.routes.mapNotNull { said[it.channel] } + cancelChoice(service.name)), Topic.Stopping(id))
 }
 
 internal val said = mapOf(BillingChannel.GOOGLE_PLAY to "Google Play에서 결제했어", BillingChannel.APPLE to "App Store에서 결제했어",
@@ -241,7 +261,7 @@ private val tidying = Regex("(구독|정기|고정비|지출|나가는\\s*(거|�
 internal fun Assistant.leaving(text: String): ConversationReply? {
     val key = IntentModel.compactQuery(text)
     val name = names.mentioned(key).names.singleOrNull() ?: fixedBills.keys.singleOrNull { it in key } ?: return null
-    return ConversationReply(Reply("$name 그만두기 전에 확인하세요", steps(listOf(
+    return ConversationReply(Reply("$name 그만두기 전에 확인하세요", choices = if (name in fixedBills) emptyList() else cancelChoice(name), detail = steps(listOf(
         "계약서나 앱에서 남은 기간과 위약금을 확인해요.", "이미 낸 돈을 돌려받을 수 있는지 물어봐요.",
         "다음 결제일 전에 가입한 곳의 고객센터나 매장, 앱에서 신청하고, 접수됐다는 문자나 메일을 남겨 둬요.")) + "\n조건은 업체마다 달라요. 다 끝나면 ‘$name 지워줘’라고 말해 주세요."), null)
 }
@@ -257,8 +277,8 @@ internal fun Assistant.greeted(text: String): ConversationReply? = if (!greeting
     else ConversationReply(if (blank) firstRecord.copy(title = "안녕하세요, 반가워요") else Reply("안녕하세요",
         "적어 둔 구독, 월급, 저축에 대해 편하게 물어보세요. ‘구독 몇 개야?’나 ‘이번 달 얼마 나가?’처럼 말하면 돼요."), null)
 
-internal fun Assistant.keptHere() = Reply("적은 기록은 이 휴대폰에만 저장해요", "운영자도 볼 수 없어요. " +
-    (outside?.let { "연결한 외부 AI($it)에는 ‘보내기’를 누른 문장만 가요. 적어 둔 기록과 결제 알림은 보내지 않아요. " } ?: "") +
+internal fun Assistant.keptHere() = Reply("적은 기록은 이 휴대폰에만 저장해요", (if (relayed) "" else "LEAP 운영자는 볼 수 없어요. ") +
+    (secretary?.let { "비서에게 물으면 답하는 데 필요한 기록의 이름, 금액, 날짜와 물은 말이 ${it}에 가요. ${if (relayed) "LEAP 서버는 전하기만 하고 저장하지 않아요. " else ""}계좌번호와 결제 알림 원문은 보내지 않아요. 무엇을 보냈는지는 개인정보 보호의 ‘외부 AI에 보낸 내역’에서 볼 수 있어요. " } ?: outside?.let { "연결한 외부 AI($it)에는 ‘보내기’를 누른 문장만 가요. 적어 둔 기록과 결제 알림은 보내지 않아요. " } ?: "") +
     "다만 휴대폰 잠금을 풀 수 있는 사람은 LEAP도 열 수 있으니 화면 잠금을 켜 두세요.")
 internal val sayToAdd = Reply("말로 적으면 돼요",
     "이름, 금액, 날짜를 말해 주세요. 맞는지 보여 드리고 확인을 받은 뒤 적어요.\n넷플릭스 17,000원 매달 5일\n월급 300만원 25일\n예금 500만원 있어")
@@ -282,7 +302,7 @@ internal fun Assistant.smallTalk(asked: String): ConversationReply? {
         thanks.matches(key) -> ConversationReply(Reply("언제든 말해 주세요", "묻거나, 바뀐 금액을 말하면 돼요."), null)
         laughing.matches(key) -> ConversationReply(Reply(if (key.any { it in "ㅠㅜ" }) "무슨 일 있으세요?" else "더 궁금한 게 있으세요?", "구독 개수, 이번 달에 나갈 돈, 결제일을 물어보시면 바로 답할게요."), null)
         upset.containsMatchIn(text) -> ConversationReply(Reply("말을 못 알아들어서 죄송해요", "궁금한 것을 짧게 한 번만 더 말해 주세요. 개수, 금액, 날짜를 물어보시면 바로 답할게요.", choices = listOf(COUNT, "이번 달 정기지출 얼마야?")), null)
-        who.matches(key) -> ConversationReply(Reply("LEAP의 기기 안 도우미예요", "휴대폰 안에서만 작동하는 규칙과 작은 모델로 답해요. " +
+        who.matches(key) -> ConversationReply(secretary?.let { Reply("LEAP의 비서예요", "이 답처럼 정해진 말은 휴대폰 안의 규칙으로 답하고, 나머지는 ${if (relayed) "" else "${it}의 "}AI가 기록을 조회해 답해요. ${if (relayed) "물은 말과 조회한 기록은 ${it}에 가요. " else ""}금액은 언제나 휴대폰이 계산해요.") } ?: Reply("LEAP의 기기 안 도우미예요", "휴대폰 안에서만 작동하는 규칙과 작은 모델로 답해요. " +
             (outside?.let { "못 알아들은 말은 ‘보내기’를 눌렀을 때만 외부 AI($it)가 뜻을 읽어요. 금액은 언제나 휴대폰이 계산해요." } ?: "외부 AI처럼 무엇이든 알지는 못하지만, 등록한 기록은 정확하게 계산해요.")), null)
         else -> null
     }

@@ -56,7 +56,7 @@ internal val bubbleWidth: Dp @Composable get() =
     with(LocalDensity.current) { minOf(LocalWindowInfo.current.containerSize.width.toDp() * .84f, 520.dp) }
 
 /** 큰 글자에서도 금액과 낱말이 두 줄로 갈라지지 않게 한다. */
-private val words = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)
+internal val words = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)
 private val speech @Composable get() = MaterialTheme.typography.bodyLarge.copy(lineBreak = words)
 
 private val sentShape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)
@@ -123,6 +123,7 @@ internal fun Speech(place: Place, title: String?, detail: String, modifier: Modi
         scaleY = scaleX
     }.onSizeChanged { place.size = it }.semantics(mergeDescendants = true) {
         if (waiting) contentDescription = "답을 준비하고 있어요"
+        if (waiting && note != null) stateDescription = note
         if (waiting || live) liveRegion = LiveRegionMode.Polite
     }.drawWithContent {
         val grown = ready.part(0, ANSWER)
@@ -176,8 +177,8 @@ private fun DrawScope.bubble(size: Size, fill: Color, line: Color) {
 
 /** 말풍선 위아래에 붙는 작은 설명. */
 @Composable
-internal fun Caption(text: String, modifier: Modifier = Modifier, failed: Boolean = false) = Text(text, modifier.widthIn(max = bubbleWidth).padding(horizontal = 6.dp),
-    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.run { if (failed) error else onSurfaceVariant })
+internal fun Caption(text: String, modifier: Modifier = Modifier, failed: Boolean = false, strong: Boolean = false) = Text(text, modifier.widthIn(max = bubbleWidth).padding(horizontal = 6.dp),
+    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold.takeIf { strong }, color = MaterialTheme.colorScheme.run { if (failed) error else if (strong) onSurface else onSurfaceVariant })
 
 /** 답 쪽에서 고를 말. 글자 길이만큼만 차지한다. 높이는 40dp이고 위아래 4dp까지 눌린다. [open]은 누르면 화면을 여는 것이다. [lead]는 말 앞에 작게 적는 종류다. [places]를 주면 고른 자리를 적어 두어 보낸 말풍선이 여기서 출발한다. */
 @Composable

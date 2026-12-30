@@ -70,6 +70,7 @@ Play의 대상 연령은 13~15세, 16~17세, 18세 이상으로 나뉘어 만 14
 |---|---|
 | 인터넷 권한 없음 (스토어용 앱) | [AndroidManifest.xml](../androidApp/src/main/AndroidManifest.xml)에서 제거하고 [ci.yml](../.github/workflows/ci.yml)에서 최종 APK를 검사합니다. 0.9.3 Preview APK에서 확인한 권한은 알림 표시와 부팅 완료 수신뿐이며, 나머지 하나는 앱 내부용입니다. |
 | 체험판에만 있는 실제 AI 연결과 해지 도우미 (15번) | 코드는 `androidApp/src/preview/`에만 있습니다. 보내는 내용은 문장이면 `VendorClient`, 비서와 해지 화면이면 `AgentClient`가 정합니다. 앱이 스스로 보낼 수 있는 곳은 [Https.kt](../androidApp/src/preview/kotlin/io/github/xkg4real/leap/ownkey/Https.kt)가 두 회사로 묶고, 웹페이지는 [WebViewDriver.kt](../androidApp/src/preview/kotlin/io/github/xkg4real/leap/browser/WebViewDriver.kt)만 엽니다. 키 보관은 `KeptKey`, 동의는 `KeptConsent`와 `KeptBrowserConsent`, 접근성 권한은 `Pilot`, 전송 기록은 `SentLog`에서 정합니다. CI가 스토어용 앱에 이 코드가 없는지 검사합니다. |
+| 해지 카드는 앱에 든 주소와 적은 사이트만 열고, 메일은 써 두기만 함 | 주소와 문구는 공용 코드의 `cancelWay`가 정하고 `concept/Cancel.kt`의 `openCancel`이 엽니다. 메일에 들어가는 글자는 `CancelCardTest`가 확인합니다. |
 | 고르지 않은 앱의 알림은 내용을 읽지 않음 | `PaymentListener.onNotificationPosted`와 `PaymentIntake.accept`가 앱 이름과 선택 여부를 먼저 확인합니다. |
 | 저장 항목 | `DetectionStore.encode`, 공용 코어의 `LedgerFormat.encode` |
 | 90일, 500건, 석 달 | `DetectionState.retained`. 새 알림을 처리할 때와 앱에서 기록을 불러올 때 실행합니다. 정해진 시각에 지우는 작업은 없으므로 “90일 뒤 자동 삭제”라고 쓰면 안 됩니다. |

@@ -47,7 +47,6 @@ internal class PilotApplication : Application(), OwnKeyAi, CancelPilotHost {
     override val sent by lazy { SentLog(this) }
     var done = 0
     @Composable override fun ConnectScreen(links: KeyLinks) = pilot.ConsentScreen { done++ }
-    @Composable override fun ExamScreen() = Unit
     override fun eraseKey() = Unit
 }
 

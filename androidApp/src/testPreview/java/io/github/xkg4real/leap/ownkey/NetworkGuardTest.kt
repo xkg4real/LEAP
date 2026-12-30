@@ -24,7 +24,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 @Config(sdk = [35], application = Application::class)
 class NetworkGuardTest {
     /** 체험판 APK에 들어가는 이 저장소의 소스 전부. */
-    private val sources = listOf("src/main", "src/outside", "src/preview", "../assistantUi/src/main", "../shared/src/commonMain", "../shared/src/exam").map(::File)
+    private val sources = listOf("src/main", "src/outside", "src/preview", "../assistantUi/src/main", "../shared/src/commonMain").map(::File)
         .flatMap { root -> check(root.isDirectory); root.walkTopDown().filter { it.extension in setOf("kt", "java") } }
 
     // java.net은 주소를 해석하는 클래스까지 통째로 막는다. 지금 쓰는 곳이 없어 예외를 둘 이유가 없다.
@@ -64,11 +64,11 @@ class NetworkGuardTest {
     }
 
     /** 보내는 부분을 부르는 곳도 정해져 있다. 새 화면이 몰래 보내면 여기서 걸린다. */
-    @Test fun onlyTheTwoClientsUseThatFileAndOnlyTheRouterTheExamAndTheSecretarySend() {
+    @Test fun onlyTheTwoClientsUseThatFileAndOnlyTheRouterAndTheSecretarySend() {
         fun users(name: String) = sources.filter { Regex(name).containsMatchIn(it.readText()) }.map { it.name }.toSet()
         assertEquals(setOf("Https.kt", "VendorClient.kt", "AgentClient.kt"), users("\\bHttps\\("))
         assertEquals(setOf("VendorClient.kt", "OwnKeyConnection.kt", "OwnKeyApplication.kt"), users("\\bVendorClient\\b"))
-        assertEquals(setOf("OwnKeyConnection.kt", "Exam.kt"), users("connection\\.(ask|record)\\(|client\\(\\)\\."))
+        assertEquals(setOf("OwnKeyConnection.kt"), users("connection\\.(ask|record)\\(|client\\(\\)\\."))
         // 비서의 요청은 키와 동의를 지키는 길 하나로만 나간다.
         assertEquals(setOf("OwnKeyConnection.kt"), users("\\bpost\\(\\)\\."))
         assertEquals(setOf("AgentClient.kt"), users("\\bline\\.send\\("))

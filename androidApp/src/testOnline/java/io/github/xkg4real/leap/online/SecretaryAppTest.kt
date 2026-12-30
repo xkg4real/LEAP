@@ -18,6 +18,7 @@ import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.TestKeys
 import io.github.xkg4real.leap.secretary.AiConsent
 import io.github.xkg4real.leap.secretary.DAILY
+import io.github.xkg4real.leap.secretary.LAPSED
 import io.github.xkg4real.leap.secretary.KeptConsent
 import io.github.xkg4real.leap.secretary.SHOPS
 import org.json.JSONArray
@@ -94,13 +95,14 @@ abstract class ServedTest(private val agreed: Boolean = false, private val daily
 class SecretaryConsentTest : ServedTest() {
     @Test fun nothingLeavesUntilTheTermsAreAgreedToAndTheChoicesAreOff() {
         rule.tapTab("LEAP AI")
-        rule.press("기록을 보고 답하는 비서 켜기")
-        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        rule.press("내 비서 켜기")
+        rule.await("내 돈을 챙기는 비서를 켤까요?")
         // 저장하는 글은 화면에 보인 글과 같다.
         for ((title, text) in terms.facts) {
             rule.onNodeWithText(title, substring = true).assertExists()
             rule.onNodeWithText(text, substring = true).assertExists()
         }
+        for (extra in terms.extras) for (part in listOf(extra.title, extra.gain, extra.sends, extra.caution)) rule.onNode(hasText(part) and isToggleable()).assertExists()
         rule.onNodeWithText(terms.opening).assertExists()
         switch(SHOPS).assertIsOff()
         switch(DAILY).assertIsOff().performClick()
@@ -109,11 +111,11 @@ class SecretaryConsentTest : ServedTest() {
         assertEquals("거부하기도 같은 크기다", yes, no)
         // 뒤로 가도, 동의하지 않기를 눌러도 아무것도 바뀌지 않는다.
         back()
-        rule.press("기록을 보고 답하는 비서 켜기")
-        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        rule.press("내 비서 켜기")
+        rule.await("내 돈을 챙기는 비서를 켤까요?")
         switch(DAILY).assertIsOff()
         rule.press("동의하지 않기")
-        rule.await("기록을 보고 답하는 비서 켜기")
+        rule.await("내 비서 켜기")
         ask("이번 달 얼마 나가?")
         rule.await("101,500원")
         assertNull(app.secretary)
@@ -147,7 +149,7 @@ class SecretaryConsentTest : ServedTest() {
         rule.await("외부 AI에는 직접 보낸 문장만 전달해요")
         // 다시 켜려면 다시 동의한다.
         rule.press("비서")
-        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        rule.await("내 돈을 챙기는 비서를 켤까요?")
         assertTrue(backend.asked.isEmpty())
     }
 
@@ -196,7 +198,7 @@ class SecretaryConsentTest : ServedTest() {
     /** 처음 깐 사람에게 하지 않은 약속을 바꾼다고 하지 않는다. 보내는 것과 두는 것은 처리방침과 같다. */
     @Test fun theTermsAreTrueForSomeoneNewAndTellEverything() {
         openSecretary()
-        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        rule.await("내 돈을 챙기는 비서를 켤까요?")
         assertFalse(says("전과 달라지는 점") || says("전에는 알림에서"))
         for (told in listOf("등록한 일정이 확인됐는지", "신호의 종류와 건수", "되돌릴 수 없게 바꾼 설치 번호", "대화의 무작위 번호")) assertTrue(told, says(told))
         assertFalse(says("금액만 보내요") || says("숫자만 두었다가"))
@@ -205,7 +207,7 @@ class SecretaryConsentTest : ServedTest() {
         rule.press("개인정보 처리방침 보기")
         rule.await("외부 AI 기능을 넣는 1.0을 위한 초안입니다.")
         back()
-        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        rule.await("내 돈을 챙기는 비서를 켤까요?")
         switch(SHOPS).assertIsOn()
         assertNull(app.secretary)
     }
@@ -231,7 +233,7 @@ class SecretaryConsentTest : ServedTest() {
         rule.press("동의하고 비서 켜기")
         rule.await("동의한 내용을 저장하지 못해 비서를 켜지 못했어요")
         assertNull(app.secretary)
-        rule.onNodeWithText("기록을 보고 답하는 비서를 켤까요?").assertExists()
+        rule.onNodeWithText("내 돈을 챙기는 비서를 켤까요?").assertExists()
     }
 
     @Test fun theOtherScreensFollowIt() {
@@ -401,7 +403,7 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
         assertEquals(1, backend.asked.size)
         rule.press(hasContentDescription("대화 지우기"))
         rule.waitForIdle()
-        assertFalse("첫 화면도 답해 주겠다고 하지 않는다", says("기록을 찾아보고 답해 드릴게요"))
+        assertFalse("첫 화면도 맡겠다고 하지 않는다", listOf("맡아", "챙겨", "정리해").any { says("$it 드릴까요?") })
         openSecretary()
         rule.await("다음 달에 다시 물을 수 있어요")
         assertFalse(says("자정"))
@@ -430,8 +432,9 @@ class ChangedConsentTest : ServedTest(daily = true) {
         assertNull(app.daily)
         assertFalse(File(app.noBackupFilesDir, "daily.v1").exists())
         rule.tapTab("LEAP AI")
-        rule.press("기록을 보고 답하는 비서 켜기")
-        rule.await("기록을 보고 답하는 비서를 켤까요?")
+        rule.press("안내가 바뀌었어요. 비서 다시 켜기")
+        rule.await("내 돈을 챙기는 비서를 켤까요?")
+        assertTrue(says(LAPSED))
         assertTrue(backend.sent.isEmpty())
     }
 }
@@ -572,7 +575,7 @@ class TwoCompaniesTest : ServedTest() {
         assertTrue(says("privacy@openai.com(OpenAI)") && says("privacy@anthropic.com(Anthropic)"))
         rule.press("동의하고 비서 켜기")
         rule.await("LEAP 서버를 거쳐 OpenAI, Anthropic에 보내요")
-        rule.press("내 기록으로 대화하기")
+        rule.press("내 비서 사용하기")
         rule.await("내 기록 · LEAP 서버와 OpenAI, Anthropic에 보내요")
     }
 }

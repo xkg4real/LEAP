@@ -117,9 +117,9 @@ internal val narrow: Boolean @Composable get() = LocalWindowInfo.current.contain
 /** 가로로 돌린 휴대폰처럼 낮은 창. */
 internal val lowWindow: Boolean @Composable get() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
 
-/** [stop]이 있으면 보내기 단추가 멈추기로 바뀐다. 기다리는 동안에도 다음 말을 적어 둘 수 있다. */
+/** [serves]이면 비서가 답한다. 맡길 일을 적는 칸이라고 알린다. [stop]이 있으면 보내기 단추가 멈추기로 바뀐다. 기다리는 동안에도 다음 말을 적어 둘 수 있다. */
 @Composable
-internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, focus: FocusRequester, guided: Boolean, writing: (Boolean) -> Unit,
+internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean, focus: FocusRequester, guided: Boolean, serves: Boolean, writing: (Boolean) -> Unit,
     stop: (() -> Unit)? = null, submit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ready = enabled && value.isNotBlank()
@@ -152,7 +152,7 @@ internal fun Composer(value: String, change: (String) -> Unit, enabled: Boolean,
             keyboardActions = KeyboardActions(onSend = { submit() }),
             decorationBox = { inner ->
                 Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(INPUT_HINT, color = colors.onSurfaceVariant, maxLines = 1,
+                    if (value.isEmpty()) Text(if (serves) "묻거나 맡길 일을 적어 주세요" else INPUT_HINT, color = colors.onSurfaceVariant, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                     inner()
                 }

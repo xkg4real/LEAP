@@ -31,6 +31,9 @@ internal class SecretaryDesk(
         private set
     var secretary by mutableStateOf<Secretary?>(null)
         private set
+    /** 전에 한 동의가 글이나 회사가 바뀌어 없는 것이 됐다. */
+    var lapsed by mutableStateOf(false)
+        private set
 
     /** 아직 고르지 않은 동의. 선택 항목은 꺼져 있다. 체험판과 같이, 더 보내는 것은 사용자가 직접 켜게 한다. */
     fun blank() = AiConsent(companies, terms.text)
@@ -40,7 +43,7 @@ internal class SecretaryDesk(
         restoring = true
         // 못 읽은 동의는 없는 동의다. 글이나 회사가 바뀌어 없는 것이 된 동의는 지운다. 두면 글이 되돌아갔을 때 묻지 않고 되살아난다.
         agreed = onDisk { consent.read() }.getOrNull()
-        if (agreed == null) onDisk(consent::clear)
+        if (agreed == null) lapsed = onDisk(consent::lapse).getOrDefault(false)
         renew()
         // 동의가 없어졌으면 그 동의로 살펴본 글도 두지 않는다.
         if (agreed?.daily != true) onDisk(review::clear)
@@ -55,6 +58,7 @@ internal class SecretaryDesk(
             // 결제한 곳까지 보내기를 끈 뒤에는 켰을 때 살펴본 글도 앞말로 보내지 않는다.
             if (!next.daily || agreed?.shops == true && !next.shops) onDisk(review::clear)
             agreed = next
+            lapsed = false
             renew()
         } else withdraw()
         saved
@@ -64,6 +68,7 @@ internal class SecretaryDesk(
     suspend fun withdraw() {
         close()
         agreed = null
+        lapsed = false
         onDisk(::clear)
     }
 
@@ -71,6 +76,7 @@ internal class SecretaryDesk(
     fun erase() {
         close()
         agreed = null
+        lapsed = false
         clear()
     }
 

@@ -8,6 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import export
 import recording
 
+RECORDS = Path(__file__).with_name("records.tsv")
+
 
 class RecordingTest(unittest.TestCase):
     def test_the_prompt_is_the_one_that_was_scored(self):
@@ -21,12 +23,13 @@ class RecordingTest(unittest.TestCase):
             body = json.dumps(model["record_body"], ensure_ascii=False)
             self.assertEqual(1, body.count("{{question}}"))
             self.assertIn(json.dumps(recording.PROMPT, ensure_ascii=False), body)
-        self.assertEqual(120, len(requests["sentences"]))
+        # 시험 문제는 앱에 넣지 않는다.
+        self.assertEqual({"codes", "models"}, set(requests))
 
     def test_every_sentence_has_a_recorded_answer(self):
-        rows = [line.split("\t") for line in export.RECORDS.read_text(encoding="utf-8").splitlines()]
+        rows = [line.split("\t") for line in RECORDS.read_text(encoding="utf-8").splitlines()]
         self.assertEqual({6}, {len(row) for row in rows})
-        answers = export.RECORDS.with_name("record_answers.tsv").read_text(encoding="utf-8").splitlines()
+        answers = RECORDS.with_name("record_answers.tsv").read_text(encoding="utf-8").splitlines()
         self.assertEqual([row[1] for row in rows[1:]], [line.split("\t")[0] for line in answers])
 
     def test_values_and_unknown_words_are_rejected(self):

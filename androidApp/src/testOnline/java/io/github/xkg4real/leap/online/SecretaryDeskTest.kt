@@ -62,9 +62,14 @@ class SecretaryDeskTest {
     @Test fun aConsentThatStoppedCountingNeverComesBack() = runBlocking {
         install("OpenAI").run { assertTrue(agree(AiConsent(companies, terms.text, shops = true))) }
         assertTrue(install("OpenAI").agreed!!.shops)
-        install("OpenAI, Anthropic").run { assertTrue(ready && agreed == null && secretary == null) }
+        install("OpenAI, Anthropic").run { assertTrue(ready && agreed == null && secretary == null && lapsed) }
+        // 다시 동의하거나 거둘 때까지 왜 꺼졌는지 알린다.
+        install("OpenAI").run {
+            assertTrue(ready && agreed == null && secretary == null && lapsed)
+            withdraw()
+            assertFalse(lapsed)
+        }
         assertFalse(consent.exists())
-        install("OpenAI").run { assertTrue(ready && agreed == null && secretary == null) }
     }
 
     @Test fun aConsentThatCannotBeReadIsErased() {

@@ -54,7 +54,6 @@ internal class DailyApp : Application(), OwnKeyAi {
     var review by mutableStateOf<Looked?>(null)
     override val daily get() = review
     @Composable override fun ConnectScreen(links: KeyLinks) = Unit
-    @Composable override fun ExamScreen() = Unit
     override fun eraseKey() = Unit
 
     class Looked : DailyReview {

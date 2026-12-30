@@ -114,7 +114,7 @@ class OnlineTest {
             val terms = GateTerms(companies)
             val titles = terms.facts.map { it.first }
             for (part in listOf("알림에서 읽은 것도 보내요", "보내는 것", "그대로 나가는 이름", "보내지 않는 것", "받는 곳", "때와 방법", "목적", "보관 기간", "동의하지 않아도", "횟수", "AI가 답을 만들어요")) assertTrue(part, titles.any { part in it })
-            for (part in listOf("LEAP 서버(서울)가 받아 $companies(미국)", "질문, 비서와 나눈 앞의 말", "알림의 원문, 계좌번호, 카드번호", "비서 동의 거두기", "저장하지 않아요", "무작위 번호", "틀릴 수 있어요", "엄마 용돈", "병원처럼", "누르지 않아도"))
+            for (part in listOf("LEAP 서버(서울)가 받아 $companies(미국)", "질문, 비서와 나눈 앞의 말", "알림의 원문, 계좌번호, 카드번호", "비서 동의 거두기", "저장하지 않아요", "무작위 번호", "틀릴 수 있어요", "엄마 용돈", "병원처럼", "묻지 않아도"))
                 assertTrue(part, part in terms.text)
             for (company in companies.split(", ")) assertTrue(company, "($company)" in terms.receiver.first().second)
             for (wrong in listOf("바로 보내", "LEAP 서버를 거치지", "API 키", "→", "—")) assertFalse(wrong, wrong in terms.text)

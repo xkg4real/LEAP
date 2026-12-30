@@ -415,6 +415,8 @@ class PaymentParserTest {
             Triple("NETFLIX₩13,500 승인", "netflix", 13_500),
             Triple("netflix.com 13500원 결제되었습니다", "netflix", 13_500),
             Triple("일시불 10,900원 Spotify 승인", "spotify", 10_900),
+            Triple("MICROSOFT*365 12,500원 승인", "microsoft365", 12_500),
+            Triple("MICROSOFT\t365\u202F12,500원\u00A0 \t승인", "microsoft365", 12_500),
             Triple("전기요금 자동이체 완료 35,000원", "power", 35_000),
             Triple("승인 전기요금 35,000원", "power", 35_000),
             Triple("통신비 승인 ₩24,000원", "mobile", 24_000),

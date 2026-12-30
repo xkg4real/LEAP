@@ -20,6 +20,51 @@ private val everyday = words("구독 구독료 정기결제 정기지출 고정�
 private val particles = words("은 는 이 가 을 를 의 도 만 에 로 와 과 랑 요 에서 에서는 에서도 에서만 에선 에는 에도 에만 에다 에다가 으로 이랑 하고 까지 부터 보다 에게 한테 야 이야 인데 " +
     "엔 나 이나 라도 이라도 라고 이라고 라는 이라는 말고 처럼 예요 이에요 였어 이었어")
 
+private fun key(name: String) = name.lowercase().filterNot { it.isWhitespace() }
+
+/** 앱이 아는 구독의 이름과 다른 표기. */
+private val known by lazy { subscriptionServices.flatMapTo(mutableSetOf()) { service -> (service.aliases + service.name).map(::key) } }
+
+/** 기록에 적은 이름. 알림에서 가져온 것이라도 보낸다. */
+private fun AgentBook.written(): List<String> = ledger.run {
+    expenses.flatMap { listOf(it.name, it.label) } + bankPlans.map { it.label } + goals.map { it.title } + holdings.map { it.name } +
+        records.map { it.service.name }
+}.distinctBy(::key).filter { it.isNotBlank() }
+
+/** 알림에서 읽은 이름 가운데 기록에 적지 않은 것. */
+private fun AgentBook.overheard(): List<String> {
+    val recorded = written().mapTo(mutableSetOf(), ::key)
+    return ((payments + signals.map { it.payment }).shopNames() +
+        signals.mapNotNull { signal -> subscriptionServices.find { it.id == signal.merchantId }?.name } +
+        ledger.expenses.flatMap { it.aliases + it.merchant } + hidden).distinctBy(::key).filter { it.isNotBlank() && key(it) !in recorded }
+}
+
+/** 비서와 말할 때 알림에서 읽은 것. 앞에서 나눈 말을 다시 보내도 되는지 볼 때 지금 것과 견준다. */
+data class Noticed(
+    /** 결제의 번호와 금액을 섞은 수. 사용자가 이어 준 이름은 섞지 않아 기록을 고쳐도 그대로다. */
+    val payments: Int = 0,
+    /** 밖으로 나가는 글에서 가리는 이름. 띄어쓰기를 뺀 소문자다. */
+    val veiled: Set<String> = emptySet(),
+    /** 기록에 적어 가리지 않는 이름. */
+    val written: Set<String> = emptySet(),
+) {
+    /**
+     * [before]에 한 말을 [share]만큼 보내는 비서에게 지금 다시 보내도 되는지. 이름은 지금 아는 것만 가리므로 그때 가린 이름을 이제 모르면 그대로 나간다.
+     * 합계를 보내는 앱에서는 결제가 바뀌었으면 앞뒤 합계를 빼서 한 건의 금액을 알 수 있다.
+     */
+    fun mayRepeat(before: Noticed, share: Share): Boolean = share.shops || (!share.notices || payments == before.payments) &&
+        // 줄인 이름은 긴 이름을 보고 가린다.
+        before.veiled.all { name -> name in veiled || name in written || !share.notices && name in known || name.length >= SHORTEST && veiled.any { it.startsWith(name) } }
+
+    /** 앱이 이름으로 되돌려 적은 [text]에 나오는 이름만 남긴 것. 보관할 때 다른 가게의 이름까지 적어 두지 않는다. */
+    fun about(text: String): Noticed = key(text).let { words -> Noticed(payments, veiled.filterTo(mutableSetOf()) { it in words }) }
+}
+
+fun AgentBook.noticed() = Noticed(payments.map { listOf(it.id, it.amount, it.cancelled) }.hashCode(), overheard().mapTo(mutableSetOf(), ::key), written().mapTo(mutableSetOf(), ::key))
+
+/** 줄여 부른 이름으로 볼 가장 짧은 길이. */
+private const val SHORTEST = 4
+
 private val numbered = Regex("\\[가게 ?([0-9]{1,6})\\]")
 private val marks = Regex("〔(가게 ?[0-9]{1,6})〕")
 
@@ -41,28 +86,22 @@ internal class Curtain(private val book: AgentBook) {
     private val recorded: Map<Char, List<Name>>
 
     init {
-        val own = book.ledger.run {
-            expenses.flatMap { listOf(it.name, it.label) } + bankPlans.map { it.label } + goals.map { it.title } + holdings.map { it.name } +
-                records.map { it.service.name }
-        }.distinctBy(::key).filter { it.isNotBlank() }
+        val own = book.written()
         val services = subscriptionServices.map { it.aliases + it.name }
-        // 기록에 적은 이름은 알림에서 가져온 것이라도 보낸다. 앱이 아는 구독의 이름은 결제했든 아니든 그대로 보낸다.
-        val open = (own + if (silent) services.flatten() else emptyList()).mapTo(mutableSetOf(), ::key)
-        val read = ((book.payments + book.signals.map { it.payment }).shopNames() +
-            book.signals.mapNotNull { signal -> subscriptionServices.find { it.id == signal.merchantId }?.name } +
-            book.ledger.expenses.flatMap { it.aliases + it.merchant } + book.hidden).distinctBy(::key).filter { it.isNotBlank() && key(it) !in open }
+        // 알림에서 읽은 것을 보내지 않는 앱은 앱이 아는 구독의 이름을 결제했든 아니든 그대로 보낸다.
+        val read = book.overheard().filter { !silent || key(it) !in known }
         shops = (if (silent || book.share.shops) emptyList() else read).toMutableList()
         val hidden = if (book.share.shops) emptyList() else read.filter { key(it) !in everyday }
         // "별빛정신과의원"을 "별빛정신과"로 줄여 불러도 알아본다. "GOOGLE CLOUD"의 앞부분은 해지 안내의 "Google Play"와 겹쳐서 뺀다.
-        val shortened = hidden.flatMap { shop -> key(shop).let { key -> (4 until key.length).map { Name(key.take(it), whole = true, shop) } } }
+        val shortened = hidden.flatMap { shop -> key(shop).let { key -> (SHORTEST until key.length).map { Name(key.take(it), whole = true, shop) } } }
             .filter { it.key[0].isLetter() && it.key !in everyday && it.key != "google" && it.key != "apple" }
         // "쿠팡"에서 쓴 돈이 있어도 "쿠팡 와우"는 누구나 아는 구독의 이름이다. 가린 구독은 "Netflix"처럼 다른 표기도 같은 번호로 바꾼다.
-        val known = (services + cancelPlaces.map { it.aliases + it.name }).flatMap { names ->
+        val public = (services + cancelPlaces.map { it.aliases + it.name }).flatMap { names ->
             val shop = hidden.find { shop -> names.any { key(it) == key(shop) } }
             names.map { found(it, shop) }
         }
         val mine = own.map { masking(it) }
-        val all = mine + hidden.map { found(it, it) } + read.filter { masked(it) != it }.map { masking(it) } + known + shortened
+        val all = mine + hidden.map { found(it, it) } + read.filter { masked(it) != it }.map { masking(it) } + public + shortened
         val plain = byLetter(all)
         recorded = byLetter(mine)
         // 할 일의 제목은 앱과 비서도 결제처의 이름을 넣어 짓는다. 통째로 지나가면 그 이름이 드러나므로 가릴 숫자가 있는 제목만 찾는다.
@@ -71,7 +110,6 @@ internal class Curtain(private val book: AgentBook) {
 
     private fun byLetter(all: List<Name>) = all.distinctBy { it.key }.sortedByDescending { it.key.length }.groupBy { it.key.first() }
 
-    private fun key(name: String) = name.lowercase().filterNot { it.isWhitespace() }
     private fun found(name: String, shop: String? = null, shown: () -> String? = { null }) =
         key(name).let { key -> Name(key, whole = key.length < 3 || key.none { it.isLetter() }, shop, shown) }
     /** 숫자를 가릴 것이 없으면 적힌 그대로 둔다. */

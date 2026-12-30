@@ -1,6 +1,9 @@
 package io.github.xkg4real.leap.online
 
 import androidx.lifecycle.ViewModelProvider
+import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.assistant.Entry
+import io.github.xkg4real.leap.assistant.Shelf
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.DetectionState
@@ -9,6 +12,7 @@ import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.ConceptModel
+import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Navigation
 import io.github.xkg4real.leap.concept.Page
 import io.github.xkg4real.leap.concept.RECEIPT_ROUTE
@@ -81,6 +85,26 @@ class HiddenShopsTest : HiddenShops() {
         assertFalse(says("41,000원") || says(CLINIC) || says("결제 합계"))
     }
 
+    /** 정식 앱은 합계를 보내지 않아 결제가 더 와도 앞뒤를 빼서 알 수 있는 것이 없다. */
+    @Test fun aNewPaymentDoesNotCutTheConversation() {
+        backend.says("[가게1]에 가장 많이 갔어요").says("두 번이에요").says("구독부터 살펴보세요")
+        rule.tapTab("LEAP AI")
+        ask("$CLINIC 말고 또 어디를 많이 갔을까?")
+        rule.await("${CLINIC}에 가장 많이 갔어요")
+        DetectionStore.update(app) { it.copy(payments = it.payments + Payment("p3", SHOP, 12_000, LocalDate.now().toEpochDay(), 3, shop = "달빛책방")) }
+        until { vm.detection.data.payments.size == 3 }
+        ask("그 곳은 몇 번 갔더라?")
+        rule.await("두 번이에요")
+        assertEquals(listOf("[가게1] 말고 또 어디를 많이 갔을까?", "[가게1]에 가장 많이 갔어요"), backend.bodies.last().getJSONArray("before").objects().map { it.getString("text") })
+        // 직접 적은 기록을 바꿔도 이어진다.
+        rule.runOnIdle { vm.record(listOf(Entry.Remove(Shelf.CHARGE, gym.id))) { } }
+        until { vm.state.expenses.size == 1 }
+        ask("그럼 뭐부터 줄이면 좋을까?")
+        rule.await("구독부터 살펴보세요")
+        assertEquals(4, backend.bodies.last().getJSONArray("before").length())
+        for (body in backend.asked) assertFalse(body, "정신과" in body || "달빛" in body)
+    }
+
     /** 예시의 결제에는 없는 이름이라도 실제로 다닌 곳이면 가린다. */
     @Test fun realShopsStayHiddenInTheExample() {
         backend.says("[가게9]는 예시 내역에 없어요").says("그대로예요")
@@ -146,8 +170,52 @@ class UnreadableShopsTest : HiddenShops() {
         backend.says("답")
         rule.tapTab("LEAP AI")
         ask("${CLINIC}에서 얼마나 쓴 거지?")
-        rule.await("비서가 답하지 못해 앱이 답했어요. 감지 내역을 읽지 못해 결제한 곳의 이름을 가릴 수 없어서 보내지 않았어요.")
+        rule.await("비서가 답하지 못해 앱이 답했어요. 감지 내역을 읽지 못해 결제한 곳의 이름을 가릴 수 없어서 보내지 않았어요. 감지 설정에서 다시 읽어 주세요.")
         assertTrue(backend.asked.isEmpty())
+    }
+}
+
+/** 내역은 읽었지만 감지를 멈추던 일이 끝났는지 확인하지 못했다. 가릴 이름을 알므로 답한다. */
+class UnconfirmedStopTest : HiddenShops() {
+    private val permit = File(app.noBackupFilesDir, "detection.allowed")
+    override fun prepare() {
+        super.prepare()
+        DetectionStore.update(app) { it.copy(enabled = true, sources = setOf("com.kbcard.cxh.appcard")) }
+        check(permit.delete())
+    }
+
+    @Test fun theSecretaryStillAnswersAndHidesTheNames() {
+        backend.says("[가게1]은 답 아래에서 보세요")
+        rule.tapTab("LEAP AI")
+        until { vm.detection.failed }
+        ask("${CLINIC}에서 얼마나 쓴 거지?")
+        rule.await("${CLINIC}은 답 아래에서 보세요")
+        assertEquals("[가게1]에서 얼마나 쓴 거지?", backend.bodies.single().getString("say"))
+        assertFalse(backend.asked.single(), "정신과" in backend.asked.single())
+    }
+}
+
+/** 감지 내역은 없고, 전에 알림에서 이어 둔 결제처만 정기지출에 남아 있다. */
+class LinkedShopTest : HiddenShops() {
+    private val counsel = Expense("custom:c", "상담", 41_000, 5, service = CUSTOM_SERVICE, merchant = CLINIC)
+    override fun prepare() {
+        super.prepare()
+        journal.delete()
+        FollowUpStore.write(app, Ledger(emptyList(), listOf(netflix, counsel)))
+    }
+
+    /** 그 정기지출을 지우면 어느 말이 가게의 이름인지 더는 모른다. */
+    @Test fun deletingTheLinkedRecordStopsTheWordsAboutTheShop() {
+        backend.says("[가게1]은 한 달에 한 번이에요").says("구독부터 살펴보세요")
+        rule.tapTab("LEAP AI")
+        ask("$CLINIC 말고 또 뭘 줄일 수 있을까?")
+        rule.await("${CLINIC}은 한 달에 한 번이에요")
+        rule.runOnIdle { vm.record(listOf(Entry.Remove(Shelf.CHARGE, counsel.id))) { } }
+        until { vm.state.expenses.size == 1 }
+        ask("그럼 뭐부터 줄이면 좋을까?")
+        rule.await("구독부터 살펴보세요")
+        assertFalse(backend.bodies.last().has("before"))
+        for (body in backend.asked) assertFalse(body, "정신과" in body)
     }
 }
 

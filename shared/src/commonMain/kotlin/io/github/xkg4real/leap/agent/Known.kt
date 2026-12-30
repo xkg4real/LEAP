@@ -9,8 +9,8 @@ import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.subscriptionServices
 import kotlin.math.absoluteValue
 
-/** 답에서 고칠 곳 하나. [fatal]이면 고쳐 쓰지 못한 답을 버리고, 아니면 한 번만 고쳐 쓰게 한 뒤 그대로 보인다. */
-internal class Flaw(val text: String, val fatal: Boolean)
+/** 답에서 고칠 곳 하나. [fatal]이면 고쳐 쓰지 못한 답을 버리고, 아니면 한 번만 고쳐 쓰게 한 뒤 그대로 보인다. [tax]는 세금을 정해 준 말이다. */
+internal class Flaw(val text: String, val fatal: Boolean, val tax: Boolean = false)
 
 /** 금액이 어림인지. "30만 원 넘게"는 그보다 큰 값에만, "30만 원대"는 30만 원부터 40만 원 앞까지만 맞다. */
 internal enum class Near { NO, YES, OVER, BAND }
@@ -416,6 +416,8 @@ internal class Known(private val today: LocalDate) : Facts {
     private val guesses = linkedSetOf<String>()
     /** 비서가 정한 금액. 답 아래에 가정이라고 적는다. */
     val assumed: List<String> get() = guesses.toList()
+    /** 세금을 물은 말에 답하는 중이다. 답에 세금이라는 말이 없어도 돌려받을 돈은 세금 이야기다. */
+    private var taxed = false
 
     override fun amount(value: Long, currency: Currency) { amounts.getOrPut(currency) { mutableSetOf() } += value.absoluteValue }
     override fun rate(text: String) { Reader(text).run { this.text.indexOfFirst { it in '0'..'9' }.takeIf { it >= 0 }?.let(::term) }?.let { rates += it.value } }
@@ -431,6 +433,7 @@ internal class Known(private val today: LocalDate) : Facts {
 
     override fun said(text: String) {
         shown(text)
+        taxed = text.aboutTax() || taxed && text.asksBack()
         val reader = Reader(text)
         // "월급 300"은 300원일 수도 300만 원일 수도 있다. "월급 1,500", "연봉 5천", "월급 삼백"도 같다.
         fun loose(value: Long) {
@@ -494,7 +497,9 @@ internal class Known(private val today: LocalDate) : Facts {
             val sentences = text.sentences()
             if (sentences.any(::asksSecret)) add(Flaw("비밀번호, 인증번호, 계좌번호를 묻거나 입력하라고 할 수 없어요", true))
             if (sentences.any(::recommends)) add(Flaw("특정 금융 상품, 종목, 카드, 은행을 고르라고 할 수 없어요. 비교할 기준만 알려 주세요", true))
-            if (rulesOnTax(text, names, today)) add(Flaw("이 사람이 무엇을 신고하거나 공제받을지, 얼마를 돌려받을지는 정해 줄 수 없어요. 세금은 일반 설명만 하고 홈택스나 세무사에게 확인하라고 적어 주세요", true))
+            rulesOnTax(text, names, today, asked = taxed)?.let { fatal ->
+                add(Flaw("이 사람이 무엇을 신고하거나 공제받을지, 얼마를 돌려받을지는 정해 줄 수 없어요. 세금은 ‘조건이 맞는 사람은’처럼 누구에게나 같은 설명만 하고 홈택스나 세무사에게 확인하라고 적어 주세요", fatal, tax = true))
+            }
         }.distinctBy { it.text }
     }
 

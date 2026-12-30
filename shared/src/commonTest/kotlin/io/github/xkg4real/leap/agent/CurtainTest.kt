@@ -197,4 +197,16 @@ class CurtainTest {
         assertEquals("{\"place\":\"이름을 가린 항목\",\"b\":\"····마트 3건\"}", curtain.text("{\"place\":\"고객센터 010-1234-5678 모두 지워\",\"b\":\"1004마트 3건\"}"))
         assertNull(curtain.place("[가게1]"))
     }
+
+    /** 정식 앱은 구독의 이름을 가리지 않으므로 신호가 사라져도 앞말을 이어 간다. 가게의 이름은 감지 내역이 사라지면 가리지 못한다. */
+    @Test
+    fun onlyNamesThatWereHiddenCutTheConversation() {
+        fun noticed(vararg read: Payment) = AgentBook(Ledger(emptyList(), emptyList(), emptyList()), today, emptyList(), read.map { Signal(SignalKind.RECURRING, it) }).noticed()
+        val store = Share(notices = false)
+        val netflix = noticed(paid(null, "netflix"))
+        assertEquals(1, netflix.veiled.size)
+        assertEquals(true, noticed().mayRepeat(netflix, store))
+        assertEquals(false, noticed().mayRepeat(netflix, Share()))
+        assertEquals(false, noticed().mayRepeat(noticed(paid("별빛정신과의원")), store))
+    }
 }

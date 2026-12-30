@@ -28,6 +28,9 @@ internal class DetectionController(
         private set
     var failed by mutableStateOf(false)
         private set
+    /** 저장한 내역을 한 번도 읽지 못했거나 마지막에 읽지 못했다. 감지 중지를 확인하지 못한 것은 [failed]여도 내역은 읽은 것이다. */
+    var unread by mutableStateOf(app != null && scope != null)
+        private set
     var busy by mutableStateOf(false)
         private set
     var loading by mutableStateOf(app != null && scope != null)
@@ -62,6 +65,7 @@ internal class DetectionController(
                 needsConfirmation = missingPermit && !paused
                 stopFailed = missingPermit || paused
                 failed = stopFailed
+                unread = false
                 loading = false
             }
         } catch (e: CancellationException) {
@@ -72,6 +76,7 @@ internal class DetectionController(
                 needsConfirmation = false
                 if (!stopFailed) data = DetectionState()
                 failed = true
+                unread = true
                 loading = false
             }
         }

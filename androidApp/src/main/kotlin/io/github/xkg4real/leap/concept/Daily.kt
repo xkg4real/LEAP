@@ -29,14 +29,17 @@ internal val ownKey: OwnKeyAi? @Composable get() = outsideAi as? OwnKeyAi
 /** 비서를 켜고 거두는 화면. 켤 수 없는 앱이면 null이다. */
 internal val OutsideAi.secretaryPage: Page? get() = if (this is OwnKeyAi) Page.AI_CONNECT else if (setup != null) Page.SECRETARY else null
 
+/** 비서가 살펴볼 기록의 지금 사본. 감지 중지를 확인하지 못했으면 결제는 조회하지 않고 이름만 가린다. */
+internal fun ConceptModel.bookNow(share: Share) = AgentBook(state, LocalDate.ofEpochDay(state.today), readable, signals, bankRows, state.demo, share, veiled,
+    kept = if (detection.failed && !state.demo) payments else emptyList())
+
 /**
- * 비서가 살펴볼 기록의 지금 사본. 가게의 이름은 감지 내역을 보고 가리므로 읽는 중이면 다 읽을 때까지 기다린다.
+ * 비서에게 줄 기록. 가게의 이름은 감지 내역을 보고 가리므로 읽는 중이면 다 읽을 때까지 기다린다.
  * 읽지 못했으면 null이다. 이름까지 보내기로 했으면 가릴 것이 없어 읽은 것 없이 묻는다.
  */
 internal suspend fun ConceptModel.book(share: Share): AgentBook? {
     snapshotFlow { detection.loading || detection.stopping }.first { !it }
-    if (detection.failed && !share.shops) return null
-    return AgentBook(state, LocalDate.ofEpochDay(state.today), readable, signals, bankRows, state.demo, share, veiled)
+    return if (detection.unread && !share.shops) null else bookNow(share)
 }
 private suspend fun ConceptModel.book(own: OutsideAi) = book(own.secretary?.share ?: Share())
 
@@ -49,7 +52,7 @@ internal fun LookAhead(vm: ConceptModel) {
     val own = outsideAi ?: return
     val daily = own.daily ?: return
     val ready = !vm.loading && !vm.loadFailed && !vm.detection.loading && !vm.detection.stopping && !vm.state.demo && !vm.guide.showing
-    LaunchedEffect(daily, own.secretary, vm.state, ready, vm.detection.failed) { if (ready) vm.book(own)?.let { daily.open(it) } }
+    LaunchedEffect(daily, own.secretary, vm.state, ready, vm.detection.unread) { if (ready) vm.book(own)?.let { daily.open(it) } }
 }
 
 /** 비서가 먼저 살펴본 결과. 제안과 같은 모양의 카드로 그 바로 위에 둔다. */

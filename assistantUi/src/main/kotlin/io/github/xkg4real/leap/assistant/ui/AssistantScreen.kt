@@ -33,8 +33,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.github.xkg4real.leap.agent.AgentBook
 import io.github.xkg4real.leap.agent.AgentOutcome
+import io.github.xkg4real.leap.agent.Noticed
 import io.github.xkg4real.leap.agent.Secretary
 import io.github.xkg4real.leap.agent.Share
+import io.github.xkg4real.leap.agent.noticed
 import io.github.xkg4real.leap.assistant.*
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Payment
@@ -42,7 +44,9 @@ import io.github.xkg4real.leap.automation.Signal
 import io.github.xkg4real.leap.cancel.answersBiller
 import io.github.xkg4real.leap.cancel.answersCancel
 import io.github.xkg4real.leap.concept.CheckTask
+import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.FollowUp
+import io.github.xkg4real.leap.followup.Ledger
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableJob
@@ -63,7 +67,7 @@ private val UNUSED = ConversationReply(Reply("외부 AI의 답을 쓰지 않았�
     "문장에 없는 이름이나 금액을 골라서 버렸어요. 이름과 금액, 날짜를 나눠서 다시 말해 주세요."), null)
 /** 비서에게 하는 말은 사정을 함께 적어 길어질 수 있다. */
 private const val MAX_ENTRUSTED = 600
-private val UNREAD = AgentOutcome.Failed("감지 내역을 읽지 못해 결제한 곳의 이름을 가릴 수 없어서 보내지 않았어요", sent = false)
+private val UNREAD = AgentOutcome.Failed("감지 내역을 읽지 못해 결제한 곳의 이름을 가릴 수 없어서 보내지 않았어요. 감지 설정에서 다시 읽어 주세요", sent = false)
 /** 읽는 동안 떠난 화면은 새 내역을 받지 못한다. 이만큼만 기다린다. */
 private const val CATCH_UP = 1_000L
 private val TOO_LONG = ConversationReply(Reply("앱은 긴 말을 읽지 못해요",
@@ -128,11 +132,15 @@ fun AssistantScreen(
     secretary: Secretary? = null,
     /** 비서에게 보여 줄 지금 기록. 감지 내역을 읽는 중이면 기다린다. 읽지 못해 가려야 할 이름을 모르면 null이다. */
     book: suspend (Share) -> AgentBook? = { error("비서에게 보여 줄 기록이 없어요") },
-    /** 예시를 둘러보는 동안 비서에게 보내는 글에서 가리는 실제 결제처. */
-    veiled: List<String> = emptyList(),
+    /** 지금 [book]이 보는 감지 내역과 가리는 이름. 없으면 화면이 받은 결제에서 얻는다. */
+    noticed: Noticed? = null,
+    /** 감지 내역을 아직 읽지 못해 밖으로 보낼 문장에서 가릴 이름을 모른다. */
+    unread: Boolean = access == DetectionAccess.LOADING || access == DetectionAccess.FAILED,
     /** 비서가 오늘 먼저 살펴본 것과 그 회사. 아직 살펴보지 않았으면 null이다. */
     daily: AgentOutcome.Reviewed? = null,
     dailyBy: String = "",
+    /** 먼저 살펴볼 때의 [noticed]. 모르면 그 글은 비서에게 다시 알려 주지 않는다. */
+    dailyNoticed: Noticed? = null,
     assets: List<AssetBalance> = emptyList(),
     /** 답에는 쓰지 않지만 밖으로 보낼 문장에서 가릴 이름. */
     otherNames: List<String> = emptyList(),
@@ -160,14 +168,15 @@ fun AssistantScreen(
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val spending = samples != null
-    val seen = remember(records, today, samples, bankPlans, assets, goals, tasks, signals, access, hiddenSignals, receipts, veiled) {
-        Seen(listOf(today, samples, bankPlans, assets, goals), listOf(signals, access, hiddenSignals, receipts), listOf(records, tasks), veiled)
+    val seen = remember(records, today, samples, bankPlans, assets, goals, tasks, signals, access, hiddenSignals, receipts, noticed) {
+        Seen(listOf(today, samples, bankPlans, assets, goals), listOf(signals, access, hiddenSignals, receipts), listOf(records, tasks),
+            noticed ?: AgentBook(Ledger(records, emptyList()), LocalDate.ofEpochDay(today), receipts, signals).noticed())
     }
     // 비서가 있으면 문장 하나만 맡기는 길이 없다. 기기의 안내도 보내기를 누를 때만 나간다고 말하지 않는다.
     val single = router?.takeIf { secretary == null && it.reach.covers(demo) }
-    val engine = remember(seen, demo, advice, otherNames, single, secretary) {
+    val engine = remember(seen, demo, advice, otherNames, single, secretary, unread) {
         Assistant(records, today, samples, demo, signals, access, hiddenSignals, bankPlans, receipts, assets, goals, advice, otherNames,
-            single?.provider, secretary?.provider?.company, secretary?.relayed == true)
+            single?.provider, secretary?.provider?.company, secretary?.relayed == true, unread)
     }
     val still = context.still
     // 대화를 지우면 큰 모습으로 내려오도록 대화보다 오래 둔다.
@@ -297,7 +306,7 @@ fun AssistantScreen(
                 }
                 val now = current
                 val local = phone
-                val before = conversation.told(over, now, helper.share.shops)
+                val before = conversation.told(over, now, helper.share)
                 val (device, settled) = withContext(Dispatchers.Default) {
                     val long = question.length > IntentModel.MAX_LENGTH
                     val found = if (long) TOO_LONG else local.respond(question, previous)
@@ -412,8 +421,9 @@ fun AssistantScreen(
         fun show(found: AgentOutcome.Reviewed) {
             conversation.consulted = true
             conversation.topic = Topic.Proposed.takeIf { found.cards.isNotEmpty() }
-            conversation.add(Turn(null, Reply(found.headline, found.items.joinToString("\n\n") { "${it.title}\n${it.reason}" }, cards = found.cards), seen, null,
-                written = Written(dailyBy, found.checked, found.items.mapNotNull { it.link }.distinct())))
+            // 살펴본 뒤에 결제가 왔을 수 있다. 글에 든 합계는 살펴볼 때의 것이다.
+            conversation.add(Turn(null, Reply(found.headline, found.items.joinToString("\n\n") { "${it.title}\n${it.reason}" }, cards = found.cards), dailyNoticed?.let { seen.copy(noticed = it) } ?: seen, null,
+                written = Written(dailyBy, found.checked, found.items.mapNotNull { it.link }.distinct())).apply { withheld = dailyNoticed == null && secretary?.share?.shops != true })
         }
         fun edit(turn: Turn) {
             if (busy) return
@@ -663,6 +673,7 @@ fun AssistantScreen(
                                                 else if (remember(turn, engine) { turn.mayReread(engine) }) Reread { reread = true }
                                                 Offer.Private -> if (!reply.understood) Caption("묻는 말에 금액이나 날짜, 직접 지은 이름이 있으면 외부 AI에 보내지 않아요. 알림에서 읽은 가맹점도 마찬가지예요. 빼고 다시 물어봐 주세요.")
                                                 Offer.Unmasked -> if (!reply.understood) Caption("가리지 못한 숫자나 표현이 있어 외부 AI에 보낼 수 없어요. 금액에 ‘원’을 붙이고 번호는 빼 주세요.")
+                                                Offer.Unread -> if (!reply.understood) Caption("감지 내역을 읽지 못해 결제한 곳의 이름을 가릴 수 없어서 외부 AI에 보낼 수 없어요. 감지 설정에서 다시 읽어 주세요.")
                                                 Offer.None -> Unit
                                             }
                                         }

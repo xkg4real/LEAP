@@ -5,6 +5,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.assistant.DetectionAccess
 import io.github.xkg4real.leap.assistant.QuestionRouter
 import io.github.xkg4real.leap.assistant.Reach
 import io.github.xkg4real.leap.assistant.RecordCode
@@ -53,13 +54,13 @@ class RouteOfferTest {
     private val unclear = "넷플 예전 그거"
     private val netflix = RouteResult.Found("SUBSCRIPTIONS", "netflix", "last_month")
 
-    private fun show(router: QuestionRouter?, demo: Boolean = false) {
+    private fun show(router: QuestionRouter?, demo: Boolean = false, access: DetectionAccess = DetectionAccess.READY) {
         val paid = LocalDate.of(2026, 11, 3).toEpochDay()
         rule.runOnUiThread {
             // 같은 자리에 다시 그리면 이전 대화가 남으므로 매번 새 화면으로 시작한다.
             val visit = Any()
             rule.activity.setContent { key(visit) {
-                AssistantScreen(emptyList(), today.toEpochDay(), {}, {}, router = router, demo = demo,
+                AssistantScreen(emptyList(), today.toEpochDay(), {}, {}, router = router, demo = demo, access = access,
                     samples = listOf(SampleCharge("netflix", "넷플릭스", 17_000, 25, false, 0)),
                     receipts = listOf(Payment("n", "netflix", 13_500, paid, paid * 86_400_000L)))
             } }
@@ -118,6 +119,17 @@ class RouteOfferTest {
         assertEquals(listOf(unclear), router.sent)
         rule.onNodeWithText("외부 AI(OpenAI)가 ‘지난달 넷플릭스 얼마였지?’로 해석했어요.", substring = true).assertExists()
         rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+    }
+
+    /** 감지 내역을 읽지 못했으면 어느 말이 가게의 이름인지 몰라 보내기를 권하지 않는다. */
+    @Test fun nothingIsOfferedWhileTheShopNamesAreUnknown() {
+        val router = FakeRouter(netflix)
+        show(router, access = DetectionAccess.FAILED)
+        ask(unclear)
+        await("감지 내역을 읽지 못해 결제한 곳의 이름을 가릴 수 없어서 외부 AI에 보낼 수 없어요. 감지 설정에서 다시 읽어 주세요.")
+        rule.onNodeWithText("이 문장 보내기").assertDoesNotExist()
+        rule.onNodeWithText("외부 AI로 읽기", substring = true).assertDoesNotExist()
+        assertTrue(router.sent.isEmpty())
     }
 
     @Test fun nothingIsOfferedWithoutARouterInTheWalkthroughOrForAnUnderstoodQuestion() {

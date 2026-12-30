@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.outside
 import androidx.compose.runtime.Composable
 import io.github.xkg4real.leap.agent.AgentBook
 import io.github.xkg4real.leap.agent.AgentOutcome
+import io.github.xkg4real.leap.agent.Noticed
 import io.github.xkg4real.leap.agent.Secretary
 import io.github.xkg4real.leap.assistant.QuestionRouter
 import io.github.xkg4real.leap.assistant.RouteResult
@@ -53,6 +54,8 @@ internal interface DailyReview {
     val provider: String
     /** 오늘 살펴본 결과. 아직이거나 실패했으면 null이다. */
     val today: AgentOutcome.Reviewed?
+    /** [today]를 살펴볼 때 알림에서 읽은 것. */
+    val noticed: Noticed? get() = null
     /** 지금 살펴보는 중이면 하고 있는 일 한 줄. */
     val doing: String?
     /** 오늘 살펴보지 못한 까닭. */

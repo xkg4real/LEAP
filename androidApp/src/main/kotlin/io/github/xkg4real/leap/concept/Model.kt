@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.agent.Share
+import io.github.xkg4real.leap.agent.noticed
 import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.assistant.Recorded
 import androidx.compose.runtime.derivedStateOf
@@ -165,8 +167,9 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     private var liveNames = emptyList<String>()
     private val shops by derivedStateOf { detection.data.payments.shopNames() }
     val names get() = state.names() + liveNames + shops
-    /** 예시의 결제에는 없는 실제 결제처. 비서가 조회하지는 않고, 밖으로 나가는 글에서 가리기만 한다. */
-    val veiled get() = if (state.demo) shops else emptyList()
+    /** 예시의 결제에는 없거나 감지가 멈춰 조회하지 않는 실제 결제처. 비서가 조회하지는 않고, 밖으로 나가는 글에서 가리기만 한다. */
+    val veiled get() = if (state.demo || detection.failed) shops else emptyList()
+    val noticed by derivedStateOf { bookNow(Share()).noticed() }
     private var syncVersion = 0
 
     /** 처음 안내. 기록이 있는지 알기 전에는 띄우지 않는다. */

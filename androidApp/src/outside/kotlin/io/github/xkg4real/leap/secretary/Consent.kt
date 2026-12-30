@@ -46,7 +46,7 @@ internal abstract class SecretaryTerms {
         "병원처럼 건강이나 생활을 짐작하게 하는 이름도 나가요. 감지 설정의 ‘일반 결제처도 기록’을 켠 뒤에 읽은 가게만 답할 수 있어요.")
     /** 매일 살펴보기를 켰을 때 알아 둘 것. 요금과 키는 앱마다 다르다. */
     protected abstract val dailyCaution: String
-    val daily get() = Extra(DAILY, "묻지 않아도 오늘 할 일을 골라 줘요.", "하루 한 번, 앱을 처음 열 때 내 기록의 이름, 금액, 날짜", dailyCaution)
+    val daily get() = Extra(DAILY, "묻지 않아도 오늘 할 일을 골라 줘요.", "켠 날에는 바로, 다음 날부터는 앱을 처음 열 때 하루 한 번 내 기록의 이름, 금액, 날짜", dailyCaution)
     abstract val receiver: List<Pair<String, String>>
     abstract val rest: List<Pair<String, String>>
     /** [rest]의 끝에 적는다. */

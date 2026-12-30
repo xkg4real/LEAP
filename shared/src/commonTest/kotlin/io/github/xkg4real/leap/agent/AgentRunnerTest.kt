@@ -389,6 +389,27 @@ class AgentRunnerTest {
         assertIs<AgentOutcome.Failed>(runner(Model(says("이번 연말정산에서 월세 세액공제를 받을 수 있어요."))).ask("연말정산 때 얼마 돌려받아?"))
     }
 
+    /** 세금 때문에 답을 버렸으면 어디서 확인하는지 알려 준다. 값이 틀려 버린 답의 까닭은 그대로다. */
+    @Test fun whyATaxAnswerIsGoneNamesTheTaxOffice() {
+        val dropped = Model(says("이번 연말정산에서 월세 세액공제를 받을 수 있어요."))
+        assertEquals("세금은 정해 줄 수 없어 답을 보여 주지 않았어요. 공제와 신고는 홈택스나 세무사에게 확인해 주세요", assertIs<AgentOutcome.Failed>(runner(dropped).ask("연말정산 때 얼마 돌려받아?")).reason)
+        assertEquals(3, dropped.told.size)
+        for (last in listOf(says("18,000원이에요."), says("세금은 18,000원이에요.")))
+            assertEquals("확인하지 못한 값이 있어 답을 보여 주지 않았어요", assertIs<AgentOutcome.Failed>(runner(Model(says("소득공제 대상이에요."), last)).ask()).reason)
+        items = ArrayDeque(List(3) { listOf(TodayItem("종합소득세 신고하기", "올해는 종합소득세를 신고해야 해요.", null, null)) })
+        assertEquals("오늘 할 일을 정리하지 못했어요. 공제와 신고는 홈택스나 세무사에게 확인해 주세요", assertIs<AgentOutcome.Failed>(runner(Model(calls("report_today"))).review()).reason)
+    }
+
+    /** 누구에게나 같은 조건은 그대로 보이고, 누구 이야기인지 흐린 말은 한 번 고쳐 쓰게 한 뒤 보인다. */
+    @Test fun aTaxAnswerThatDecidesNothingIsShown() {
+        val general = Model(says("월세 세액공제는 무주택 세대주인 근로자가 받을 수 있어요. 홈택스에서 확인하세요."))
+        assertIs<AgentOutcome.Answered>(runner(general).ask("월세 세액공제가 뭐야?"))
+        assertEquals(1, general.told.size)
+        val vague = Model(says("월세도 세액공제를 받을 수 있어요. 홈택스에서 확인하세요."))
+        assertEquals("월세도 세액공제를 받을 수 있어요", assertIs<AgentOutcome.Answered>(runner(vague).ask("월세 세액공제가 뭐야?")).reply.title)
+        assertEquals(2, vague.told.size)
+    }
+
     @Test fun theNarrowerShareWins() {
         val seen = mutableListOf<Boolean>()
         for (agreed in listOf(false, true)) for (asked in listOf(false, true))

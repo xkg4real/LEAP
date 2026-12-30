@@ -20,6 +20,7 @@ private const val HURRY = "이제 도구를 더 부르지 말고 지금까지 �
 private const val HURRY_DAILY = "이제 더 조회하지 말고 지금까지 조회한 값으로 report_today를 불러 주세요."
 private const val LATE = "답을 만드는 데 시간이 너무 오래 걸렸어요"
 private const val REVIEW = "오늘 할 일을 살펴봐 주세요."
+private const val TAX_OFFICE = "공제와 신고는 홈택스나 세무사에게 확인해 주세요"
 
 /** 묻고, 도구를 돌리고, 답을 검사하고, 틀리면 다시 쓰게 하는 반복. [clock]은 거꾸로 가지 않는 밀리초다. */
 class AgentRunner internal constructor(
@@ -47,7 +48,11 @@ class AgentRunner internal constructor(
         /** 답을 검사할 때 이름으로 볼 말. 알림에서 읽은 것을 보내지 않는 앱에서는 번호를 준 결제처만 넣는다. 비서가 어림해 적은 이름이 맞을 때만 지나가면 그곳에서 결제했는지 드러난다. */
         private val names: List<String> get() = recorded + (if (this.book.share.notices) this.book.hidden else curtain.given)
         private val started = clock()
-        private val unsure = if (daily) "오늘 할 일을 정리하지 못했어요" else "확인하지 못한 값이 있어 답을 보여 주지 않았어요"
+        /** 답을 버린 까닭. 세금을 정해 주어서 버렸으면 어디서 확인하는지도 알려 준다. */
+        private val unsure get() = if (daily) "오늘 할 일을 정리하지 못했어요" + if (taxed) ". $TAX_OFFICE" else ""
+            else if (taxed) "세금은 정해 줄 수 없어 답을 보여 주지 않았어요. $TAX_OFFICE" else "확인하지 못한 값이 있어 답을 보여 주지 않았어요"
+        /** 마지막으로 쓴 답이 이 사람의 세금을 정해 주었는지. */
+        private var taxed = false
         private var calls = 0
         private var runs = 0
         private var fixes = 0
@@ -98,6 +103,7 @@ class AgentRunner internal constructor(
                     val text = now.text.plain()
                     val flaws = if (daily) listOf(Flaw("답을 쓰지 말고 report_today를 불러 주세요", true)) else flaws(curtain.reveal(text))
                     val fatal = flaws.any { it.fatal }
+                    taxed = flaws.any { it.fatal && it.tax }
                     if (!fatal) spare = answered(text)
                     if (spare != null && (flaws.isEmpty() || fixes > 0 && !fatal)) return spare
                     if (fixes == MAX_FIXES) return spare ?: AgentOutcome.Failed(unsure)
@@ -144,6 +150,7 @@ class AgentRunner internal constructor(
             }
             if (report && !result.failed) {
                 val flaws = box.today.orEmpty().flatMap { flaws(it.shown()) }.distinctBy { it.text }
+                taxed = flaws.any { it.fatal && it.tax }
                 reported = flaws.none { it.fatal } && (flaws.isEmpty() || fixes > 0)
                 if (!reported) {
                     fixes++

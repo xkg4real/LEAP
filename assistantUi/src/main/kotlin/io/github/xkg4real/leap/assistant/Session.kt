@@ -8,8 +8,10 @@ import androidx.compose.runtime.setValue
 import io.github.xkg4real.leap.assistant.ui.CancelFlow
 import io.github.xkg4real.leap.agent.AgentOutcome
 import io.github.xkg4real.leap.agent.Checked
+import io.github.xkg4real.leap.agent.Noticed
 import io.github.xkg4real.leap.agent.Said
 import io.github.xkg4real.leap.agent.Secretary
+import io.github.xkg4real.leap.agent.Share
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -23,12 +25,9 @@ internal enum class CardState(val told: String) {
 
 /**
  * 답을 만들 때의 기록. 지금 기록과 다르면 화면에서 알려 준다. [stops]는 해지 카드가 남기는 해지 기록과 할 일이다.
- * [veiled]는 예시를 둘러보는 동안 가린 실제 결제처다. 화면의 답과는 관계가 없다.
+ * [noticed]는 그 말을 비서에게 다시 보내도 되는지 볼 때만 쓴다. 화면의 답과는 관계가 없다.
  */
-internal data class Seen(val ledger: List<Any?>, val detected: List<Any?>, val stops: List<Any?> = emptyList(), val veiled: List<String> = emptyList()) {
-    /** 밖으로 보내는 글에서 가게의 이름을 가릴 때 본 내역이 같은지. */
-    fun sameShops(other: Seen) = detected == other.detected && veiled == other.veiled
-}
+internal data class Seen(val ledger: List<Any?>, val detected: List<Any?>, val stops: List<Any?> = emptyList(), val noticed: Noticed = Noticed())
 
 /** "Anthropic · Claude Haiku"에서 회사만. */
 internal val String.company get() = substringBefore(" · ")
@@ -61,7 +60,7 @@ internal class Turn(
 ) {
     /** 몇 번째 비서와 나눈 말인지. 비서를 들고 있으면 연결을 끊은 뒤에도 키가 대화와 함께 남는다. */
     var term = 0
-    /** 비밀로 보여 돌아온 말이거나 그때 함께 보낸 앞말이다. 어느 것이 까닭인지 알 수 없어 모두 다시 보내지 않는다. */
+    /** 비밀로 보여 돌아온 말이거나 그때 함께 보낸 앞말이다. 어느 것이 까닭인지 알 수 없어 모두 다시 보내지 않는다. 그때의 감지 내역을 모르는 글도 같다. */
     var withheld = false
     /** 확인한 기록을 펼쳤는지. */
     var open by mutableStateOf(false)
@@ -148,11 +147,10 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
 
     /**
      * 지금 비서와 [before] 앞까지 나눈 말. 기기의 답에는 결제한 곳과 금액이 있을 수 있어 본문을 넣지 않는다.
-     * 결제한 곳을 보내지 않으면([shops]) 감지 내역이 [now]와 다를 때 나눈 말도 뺀다. 가게의 이름은 지금 있는 결제를 보고 가리므로 내역을 지우면
-     * 그 이름이 그대로 나가고, 새 결제가 왔으면 앞뒤 합계를 빼서 한 건의 금액을 알 수 있다.
+     * [now]의 내역으로는 그때 가린 이름을 가리지 못하거나 한 건의 금액이 드러나는 말도 뺀다.
      */
-    internal fun told(before: Turn?, now: Seen, shops: Boolean): List<Said> = history.takeWhile { it !== before }
-        .filter { secretary != null && it.term == term && !it.withheld && (shops || it.seen.sameShops(now)) }.flatMap { turn ->
+    internal fun told(before: Turn?, now: Seen, share: Share): List<Said> = history.takeWhile { it !== before }
+        .filter { secretary != null && it.term == term && !it.withheld && now.noticed.mayRepeat(it.seen.noticed, share) }.flatMap { turn ->
         val asked = turn.question?.let { Said(mine = true, it) }
         val answer = if (turn.written != null) Said(mine = false, "${turn.reply.title}\n${turn.reply.detail}".trim(), turn.cards, turn.state.told.takeIf { turn.cards.isNotEmpty() })
             else asked?.let { Said(mine = false, "앱이 답함") }

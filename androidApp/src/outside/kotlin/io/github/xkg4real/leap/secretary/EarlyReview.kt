@@ -8,8 +8,10 @@ import androidx.compose.runtime.setValue
 import io.github.xkg4real.leap.agent.AgentBook
 import io.github.xkg4real.leap.agent.AgentOutcome
 import io.github.xkg4real.leap.agent.Checked
+import io.github.xkg4real.leap.agent.Noticed
 import io.github.xkg4real.leap.agent.Secretary
 import io.github.xkg4real.leap.agent.TodayItem
+import io.github.xkg4real.leap.agent.noticed
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.followup.LedgerView
 import io.github.xkg4real.leap.outside.DailyReview
@@ -25,10 +27,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** 하루치 결과. [turn]은 살펴보기 시작했을 때의 [KeptReview.turn]이다. */
-internal data class Look(val day: Long, val provider: String, val found: AgentOutcome.Reviewed, val turn: Int)
+/** 하루치 결과. [turn]은 살펴보기 시작했을 때의 [KeptReview.turn]이고 [noticed]는 그때 알림에서 읽은 것이다. */
+internal data class Look(val day: Long, val provider: String, val found: AgentOutcome.Reviewed, val turn: Int, val noticed: Noticed?)
 
-/** 오늘 살펴본 글과 확인한 기록을 잠가 둔 파일. 제안 카드는 담지 않는다. LEAP의 백업에도 Android 백업에도 들어가지 않는다. */
+/** 오늘 살펴본 글, 확인한 기록과 그 글에서 가린 이름을 잠가 둔 파일. 제안 카드는 담지 않는다. LEAP의 백업에도 Android 백업에도 들어가지 않는다. */
 internal class KeptReview(context: Context) {
     private val file = LockedFile(context, "daily.v1", "leap.daily.v1")
     /** 마지막으로 보낸 날. 글을 지워도 남겨, 껐다 켜거나 다시 연결해도 하루에 두 번 보내지 않는다. */
@@ -66,6 +68,7 @@ internal class KeptReview(context: Context) {
                 .put("suggestion", suggestion?.id).put("name", suggestion?.title).put("screen", item.link?.toString()?.takeIf { suggestion == null })
         }))
         .put("checked", JSONArray(look.found.checked.map { JSONObject().put("title", it.title).put("lines", JSONArray(it.lines)) }))
+        .put("payments", look.noticed?.payments).put("veiled", look.noticed?.veiled?.let(::JSONArray))
 
     private fun decode(bytes: ByteArray): Look {
         val json = JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
@@ -77,7 +80,9 @@ internal class KeptReview(context: Context) {
         val checked = json.getJSONArray("checked").objects().map { part ->
             Checked(part.getString("title"), part.getJSONArray("lines").let { lines -> List(lines.length(), lines::getString) })
         }
-        return Look(json.getLong("day"), json.getString("provider"), AgentOutcome.Reviewed(items, emptyList(), checked), turn)
+        // 이 칸이 없던 앱에서 쓴 글은 그때 무엇을 보았는지 모른다.
+        val noticed = if (json.has("veiled")) Noticed(json.getInt("payments"), json.getJSONArray("veiled").let { names -> List(names.length(), names::getString) }.toSet()) else null
+        return Look(json.getLong("day"), json.getString("provider"), AgentOutcome.Reviewed(items, emptyList(), checked), turn, noticed)
     }
 
     private companion object {
@@ -112,6 +117,7 @@ internal class EarlyReview(
     private val shown get() = look?.takeIf { it.day == day && it.turn == kept.turn }
     override val provider get() = shown?.provider ?: secretary()?.provider.orEmpty()
     override val today get() = shown?.found
+    override val noticed get() = shown?.noticed
     override val problem get() = if (doing != null || shown != null) null else reason ?: LOST.takeIf { day != null && used == day }
 
     override val over get() = spent()
@@ -168,7 +174,8 @@ internal class EarlyReview(
             when (val outcome = withContext(Dispatchers.Default) { secretary.review(book) { doing = it } }) {
                 is AgentOutcome.Reviewed -> {
                     asked = book.ledger.written()
-                    val next = Look(today, secretary.provider, if (asked == latest) outcome else outcome.copy(cards = emptyList()), turn)
+                    val words = outcome.items.flatMap { listOf(it.title, it.reason) } + outcome.cards.flatMap { card -> card.rows.map { it.second } + card.title }
+                    val next = Look(today, secretary.provider, if (asked == latest) outcome else outcome.copy(cards = emptyList()), turn, book.noticed().about(words.joinToString("\n")))
                     look = next
                     onDisk { kept.write(next) }
                 }

@@ -16,9 +16,12 @@ import io.github.xkg4real.leap.agent.Said
 import io.github.xkg4real.leap.agent.Secretary
 import io.github.xkg4real.leap.agent.Share
 import io.github.xkg4real.leap.agent.TodayItem
+import io.github.xkg4real.leap.agent.noticed
 import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Entry
+import io.github.xkg4real.leap.automation.Payment
+import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.LocalDate
@@ -30,6 +33,7 @@ import io.github.xkg4real.leap.outside.SentResult
 import io.github.xkg4real.leap.secretary.DAILY
 import io.github.xkg4real.leap.secretary.EarlyReview
 import io.github.xkg4real.leap.secretary.KeptReview
+import io.github.xkg4real.leap.secretary.Look
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -126,6 +130,29 @@ class DailyReviewTest {
         assertFalse(file.exists())
         assertEquals("닿지 않았어요", again.problem)
     }
+
+    /** 그 글을 대화에 넣을 때 지금 내역과 견준다. 앱이 꺼졌다 켜져도 그때의 것이 남고, 글에 없는 가게의 이름은 적어 두지 않는다. */
+    @Test fun whatWasPaidWhenItLookedIsKeptWithTheWords() = runBlocking {
+        val payments = listOf("별빛의원", "달빛책방").mapIndexed { at, shop -> Payment("p$at", SHOP, 23_400, today.toEpochDay(), 0, shop = shop) }
+        fun book(payments: List<Payment>) = AgentBook(ledger, today, payments)
+        val secretary = Fake(found.copy(items = listOf(TodayItem("별빛의원 결제 확인하기", "이번 달에 46,800원을 썼어요", null, null))))
+        review { secretary }.open(book(payments))
+        val again = review { secretary }.apply { open(book(payments + payments[0].copy(id = "p3"))) }
+        assertEquals(1, secretary.asked.size)
+        val kept = assertNotNullValue(again.noticed)
+        assertEquals(setOf("별빛의원"), kept.veiled)
+        assertTrue(book(payments).noticed().mayRepeat(kept, Share()))
+        assertFalse("그 뒤에 결제가 왔다", book(payments + payments[0].copy(id = "p3")).noticed().mayRepeat(kept, Share()))
+        assertTrue(book(payments + payments[0].copy(id = "p3")).noticed().mayRepeat(kept, Share(notices = false)))
+        assertFalse("그 이름을 더는 가리지 못한다", book(payments.drop(1)).noticed().mayRepeat(kept, Share(notices = false)))
+        // 이 칸이 없던 앱에서 쓴 글도 그대로 보인다.
+        val file = KeptReview(context)
+        file.write(Look(today.toEpochDay(), secretary.provider, found.copy(cards = emptyList()), file.turn, null))
+        val old = review { secretary }.apply { open(book(payments)) }
+        assertEquals(found.copy(cards = emptyList()), old.today)
+        assertNull(old.noticed)
+    }
+    private fun <T : Any> assertNotNullValue(value: T?): T { assertNotNull(value); return value!! }
 
     @Test fun theDayIsNotUsedWithoutAKey() = runBlocking {
         val secretary = Fake()

@@ -210,8 +210,8 @@ class AiGate(
             if (alarm.rang) throw SocketTimeoutException()
             val status = connection.responseCode
             // 오류는 낱말 하나다. 그것을 읽지 못해도 상태만으로 정한다.
-            if (status != 200) return Response(status, if (call == null) null else runCatching { connection.errorStream?.use { it.text(MAX_RESPONSE, until) } }.getOrNull())
-            return Response(status, connection.inputStream.use { it.text(most, until) })
+            if (status != 200) return Response(status, if (call == null) null else runCatching { connection.errorStream?.use { it.text(MAX_RESPONSE, until, call) } }.getOrNull())
+            return Response(status, connection.inputStream.use { it.text(most, until, call) })
         } catch (e: Exception) {
             // 시간이 다 되어 이쪽에서 끊은 것은 상대가 끊은 것처럼 보인다.
             throw if (alarm.rang) SocketTimeoutException() else e
@@ -246,14 +246,14 @@ class AiGate(
     }
 
     /** [most]보다 많거나 UTF-8이 아니면 null이다. */
-    private fun InputStream.text(most: Int, until: Long): String? {
+    private fun InputStream.text(most: Int, until: Long, call: StepCall?): String? {
         val bytes = ByteArrayOutputStream()
         val buffer = ByteArray(8_192)
         while (true) {
             val read = read(buffer)
             if (read < 0) break
-            // 조금씩 흘려보내는 답은 읽기 제한 시간에 걸리지 않는다.
-            if (clock() > until) throw SocketTimeoutException()
+            // 조금씩 흘려보내는 답은 읽기 제한 시간에 걸리지 않는다. 읽는 동안에는 끊지 못하고 기다리는 구현이 있어, 그만두었는지도 여기서 본다.
+            if (clock() > until || call?.cancelled == true) throw SocketTimeoutException()
             if (bytes.size() + read > most) return null
             bytes.write(buffer, 0, read)
         }

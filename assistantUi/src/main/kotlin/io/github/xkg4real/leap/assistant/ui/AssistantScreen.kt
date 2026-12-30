@@ -39,6 +39,7 @@ import io.github.xkg4real.leap.assistant.*
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
+import io.github.xkg4real.leap.cancel.CancelStage
 import io.github.xkg4real.leap.cancel.answersBiller
 import io.github.xkg4real.leap.cancel.answersCancel
 import io.github.xkg4real.leap.concept.CheckTask

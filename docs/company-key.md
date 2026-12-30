@@ -103,12 +103,59 @@
 | 지금 바로 법인 설립 | **보류** | 실제 AI가 쓸 만한지 아직 모른다. 체험판 시험은 개인 키로 할 수 있다 |
 | 지금 서버 공개 | **No-go** | 무보관 승인, 법률 검토, 사고 대응이 없다 |
 
+## 5. 계약할 때 볼 조건
+
+2026년 12월 30일에 두 회사의 문서를 읽고 정리했습니다. 보통은 따로 협상하는 계약서가 아니라 회사 계정을 만들며 동의하는 약관입니다. 꼭 법인이어야 한다는 조건은 찾지 못했습니다.
+
+| 항목 | Anthropic | OpenAI |
+|---|---|---|
+| 계약 상대 | 미국 법인 Anthropic, PBC | 미국 법인 OpenAI OpCo, LLC로 보인다 |
+| 학습에 사용 | 기본으로 안 함. 개발 파트너 모드를 켜면 쓴다 | 기본으로 안 함. 동의하면 쓴다 |
+| 기록 보관 | 콘솔의 표준 설정이 30일. “대화는 기본으로 남기지 않는다”는 문장도 있어 계약 전에 묻는다. 안전 장치에 걸린 대화는 최대 2년 | 최대 30일. 요청에 `store: false`를 넣는다 |
+| 무보관 | 영업팀에 신청하고 조직마다 따로 켠다. Haiku 5.5와 Sonnet 5.6은 30일 보관이 꼭 필요한 모델 목록에 없다 | 사전 승인을 받는다. 승인 기준은 찾지 못했다 |
+| 한국에 저장 | 안 됨. 저장은 미국만 고를 수 있다 | 자격을 갖춘 고객만 된다. 처리는 미국이나 유럽에서 한다 |
+| 요금 변경 | 게시하고 30일 뒤와 통지를 받은 때 가운데 빠른 쪽 | 게시하고 14일 뒤 |
+| 충전금 | 1년 뒤 사라지고 환불되지 않는다 | 같다. 법이 정한 때는 다르다 |
+| 세금 | 요금에 들어 있지 않다. 원천징수가 생기면 그만큼 더 낸다 | 같다 |
+| AI 회사의 배상 | 최근 12개월 동안 낸 요금까지 | 같다. 중과실과 고의 등은 다르다 |
+| 우리의 배상 | 우리가 보낸 내용이나 규정 위반으로 생긴 청구는 한도 없이 물어준다 | 약관 위반, 우리 앱, 우리가 보낸 내용으로 생긴 청구를 물어준다. 한도가 없다 |
+| 정보 유출 통지 | 안 뒤 48시간 안 | 부당하게 늦지 않게. 시간은 없다 |
+| 해지와 정지 | 30일 전에 알리고 해지할 수 있다. 규정 위반 등은 바로 정지할 수 있다 | 고치지 않은 중대한 위반 등으로 해지한다. 꼭 필요하면 알리지 않고 정지할 수 있다 |
+| 분쟁 | 캘리포니아주 법, 샌프란시스코에서 영어로 중재 | 캘리포니아주 법, 샌프란시스코에서 중재 |
+| 이름 사용 | 거부하지 않으면 우리를 고객사로 공개할 수 있다 | 앱 이름에 OpenAI 이름이나 ‘GPT’를 넣지 않는다. 제휴한 것처럼 쓰지 않는다 |
+
+### 앱이 지켜야 하는 것
+
+| 규정 | LEAP의 상태 |
+|---|---|
+| 특정 투자 상품을 사고팔거나 나눠 담으라는 맞춤 추천은 자격 있는 사람이 먼저 검토해야 한다 (Anthropic, 2026-12-08 시행) | 안내문으로 금지하고 답을 거른다 |
+| 개인의 세금에 무엇을 신고하고 공제받을지 조언하는 것도 같다 | **고쳐야 한다.** 지금 안내문은 “세금은 단정하지 마”뿐이다. 일반 설명만 하고 개인의 신고와 공제는 답하지 않게 한다 |
+| 면허가 필요한 맞춤 조언을 전문가 없이 하지 않는다 (OpenAI, 2026-12-17 시행) | 위와 같이 고치면 맞는다고 본다. 변호사에게 확인한다 |
+| 금융처럼 민감한 영역의 중요한 행동을 사람의 검토 없이 자동으로 하지 않는다 (OpenAI) | 기록 변경과 해지는 이용자가 승인해야 한다. 이 방식을 유지한다 |
+| 다른 서비스의 약관이나 보호 장치를 피해 가지 않는다 (Anthropic) | 자동 조작을 금지한 곳을 조사해 두었다. [해지 조사](cancel-survey.md) |
+| 사람이 아니라 AI와 대화한다고 알린다 (Anthropic) | 동의 화면에 적혀 있다 |
+| 미성년자: OpenAI는 보호자 동의 없는 이용을 금지하고, Anthropic은 18세 미만용 제품에 추가 지침을 둔다 | **정해야 한다.** 앱은 만 14세 이상이다. 비서만 만 19세 이상으로 하는 것을 권한다 |
+
+### 판단
+
+| 질문 | 판단 | 근거 |
+|---|---|---|
+| 지금 계약 | **보류** | 비서의 품질과 실제 요금을 아직 모른다 |
+| 먼저 계약할 곳 | **Anthropic, 예비로 OpenAI** | 웹 해지가 Claude Haiku로 만들어졌고, 유출 통지 시한과 요금 변경 예고가 더 낫다. 한 곳이 정지해도 돌아가게 두 곳을 준비한다 |
+| 무보관 승인 없이 공개 | **No-go** | 1.0 방침 초안에 “저장하지 않음”이라고 적었다. 승인받지 못하면 방침과 동의를 먼저 고친다 |
+| 개인사업자로 공개 | **상담한 뒤 정한다** | 배상 책임에 한도가 없고 개인사업자는 그것을 개인 재산으로 진다 |
+
+이 판단은 Anthropic의 AI가 자료를 정리해 쓴 것이므로 먼저 계약할 곳은 위 표를 보고 사람이 정합니다.
+
+확인하지 못한 것: OpenAI의 무보관 승인 기준과 한국 저장 자격, 쓰려는 모델에 신분증 인증이 필요한지, 두 회사의 약관이 개인정보 보호법 제26조의 위탁 문서로 충분한지입니다. OpenAI의 개발자 문서와 도움말은 열리지 않아 `store`, 무보관 승인 절차는 검색 결과로만 보았습니다.
+
 ## 확인한 자료
 
-2026-12-26에 확인했습니다. 표시가 없으면 원문을 열어 본 것이고, 도구가 옮긴 인용이므로 공식 문서에 쓸 때는 다시 대조하세요.
+2026-12-26에 확인했고, 5번은 2026-12-30에 다시 읽었습니다. 표시가 없으면 원문을 열어 본 것이고, 도구가 옮긴 인용이므로 공식 문서에 쓸 때는 다시 대조하세요.
 
 - 국가법령정보센터: [개인정보 보호법](https://www.law.go.kr/법령/개인정보보호법) 제22조의2, 제26조, 제28조의8, 제30조의3, 제34조, 제64조의2, 시행령 제29조의10, 제31조, 제39조, 제40조 · [신용정보법](https://www.law.go.kr/법령/신용정보의이용및보호에관한법률) 제2조, 제4조, 제6조, 제12조 · [전기통신사업법](https://www.law.go.kr/법령/전기통신사업법) 제22조, 시행령 제30조 · AI 기본법 제31조, 제43조
 - Anthropic: [상업 약관](https://www.anthropic.com/legal/commercial-terms), [개인의 API 사용](https://support.claude.com/en/articles/8987200-can-i-use-the-claude-api-for-individual-use), [처리위탁 부속서](https://www.anthropic.com/legal/data-processing-addendum), [보관과 무보관](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention), [저장 지역](https://platform.claude.com/docs/en/manage-claude/data-residency), [크레딧 약관](https://www.anthropic.com/legal/credit-terms), [별도 조직 안내](https://support.claude.com/en/articles/9796807)
-- OpenAI: [서비스 계약](https://openai.com/policies/services-agreement/), [처리위탁 부속서](https://openai.com/policies/data-processing-addendum/), [기업 개인정보 안내](https://openai.com/enterprise-privacy/), [아시아 저장 지역](https://openai.com/index/introducing-data-residency-in-asia/), [크레딧 약관](https://openai.com/policies/service-credit-terms/)
+- Anthropic의 [사용 정책](https://www.anthropic.com/legal/aup), [서비스별 약관](https://www.anthropic.com/legal/service-specific-terms), [미성년자 지침](https://support.claude.com/en/articles/9307344-responsible-use-of-anthropic-s-models-guidelines-for-organizations-serving-minors)
+- OpenAI: [사용 정책](https://openai.com/policies/usage-policies/), [서비스 약관](https://openai.com/policies/service-terms/), [브랜드 지침](https://openai.com/brand/), [데이터 안내](https://openai.com/business-data/), [서비스 계약](https://openai.com/policies/services-agreement/), [처리위탁 부속서](https://openai.com/policies/data-processing-addendum/), [기업 개인정보 안내](https://openai.com/enterprise-privacy/), [아시아 저장 지역](https://openai.com/index/introducing-data-residency-in-asia/), [크레딧 약관](https://openai.com/policies/service-credit-terms/)
 - 검색 결과로만 확인: OpenAI 도움말의 [키 보관 안내](https://help.openai.com/en/articles/5112595)와 [한도 설정](https://help.openai.com/en/articles/9186755), 개인정보보호위원회의 생성형 AI 안내서(2025년 8월), AI 기본법의 계도 기간
 - 확인하지 못함: 개인 명의 계정이 무보관 승인을 받을 수 있는지, 알림 자동 읽기에 대한 금융위원회의 해석

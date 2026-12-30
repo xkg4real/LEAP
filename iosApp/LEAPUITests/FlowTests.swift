@@ -132,7 +132,14 @@ final class FlowTests: XCTestCase {
     }
 
     /// 0.3초보다 오래, 쉬지 않고 여러 번 누른다.
-    private func hurry(_ button: String) { app.buttons[button].firstMatch.tap(withNumberOfTaps: 6, numberOfTouches: 1) }
+    private func hurry(_ button: String, file: StaticString = #filePath, line: UInt = #line) {
+        let target = app.buttons[button].firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 8), "‘\(button)’ 단추가 없어요", file: file, line: line)
+        // 카드가 길면 단추가 입력란 뒤에 있다. 사람처럼 화면을 밀어 올려 찾는다.
+        for _ in 0..<4 where !target.isHittable { app.swipeUp() }
+        guard target.isHittable else { return stuck("‘\(button)’ 단추를 누를 수 없어요", file, line) }
+        target.tap(withNumberOfTaps: 6, numberOfTouches: 1)
+    }
 
     /// 창의 제목을 잡고 화면 아래까지 끌어내린다. 가로 화면에서 화면 전체를 쓸어내리면 알림 센터가 내려온다.
     private func pullDown(_ title: XCUIElement) {

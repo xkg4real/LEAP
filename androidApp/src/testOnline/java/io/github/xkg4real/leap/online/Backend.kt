@@ -26,6 +26,8 @@ internal class Backend : AutoCloseable {
     private val gate = CountDownLatch(1)
     fun open() = gate.countDown()
     @Volatile var session = 200
+    /** 세션과 함께 휴대폰에 맡기는 글. */
+    @Volatile var since = "first"
 
     private val pool = Executors.newCachedThreadPool()
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
@@ -39,7 +41,7 @@ internal class Backend : AutoCloseable {
                 order = asked.size
             }
             val (status, text) = when (path) {
-                "/v1/session" -> session to """{"token": "t", "expires_in": 900}"""
+                "/v1/session" -> session to """{"token": "t", "expires_in": 900, "since": "$since"}"""
                 "/v1/route" -> 200 to """{"intent": "TOTAL", "service": "none", "period": "none"}"""
                 else -> {
                     if (order > hold) gate.await(20, TimeUnit.SECONDS)
@@ -57,8 +59,8 @@ internal class Backend : AutoCloseable {
     }
 
     @Volatile var port = server.address.port
-    val gateway = AiGate("https://api.example.com", { "0f8fad5b-d9cb-469f-a165-70867728950e" }, { "proof" },
-        connect = { URL("http://127.0.0.1:$port${it.path}").openConnection() as HttpURLConnection }, rest = 1)
+    fun connect(to: URL) = URL("http://127.0.0.1:$port${to.path}").openConnection() as HttpURLConnection
+    val gateway = AiGate("https://api.example.com", listOf("openai"), { "0f8fad5b-d9cb-469f-a165-70867728950e" }, { "proof" }, { null }, {}, connect = ::connect, rest = 1)
 
     fun calls(vararg calls: Triple<String, String, String>, left: Int = 19, resets: Int = 43_200) = apply { replies += 200 to JSONObject().put("state", "state_${replies.size + 1}")
         .put("calls", JSONArray(calls.map { (id, name, arguments) -> JSONObject().put("id", id).put("name", name).put("arguments", arguments) })).put("left", left).put("resets_in", resets).toString() }

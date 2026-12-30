@@ -369,8 +369,7 @@ class GateBrainTest {
 
     /** 정상 앱인지 확인하다가 시간이 다 됐다. 답이 늦은 것이 아니라 보내지 않은 것이다. */
     @Test fun aCheckThatTakesAllTheTimeSendsNothing() = runBlocking {
-        val slow = AiGate("https://api.example.com", { "0f8fad5b-d9cb-469f-a165-70867728950e" }, { Thread.sleep(1_500); "proof" },
-            connect = { java.net.URL("http://127.0.0.1:${backend.port}${it.path}").openConnection() as java.net.HttpURLConnection })
+        val slow = AiGate("https://api.example.com", listOf("openai"), { "0f8fad5b-d9cb-469f-a165-70867728950e" }, { Thread.sleep(1_500); "proof" }, { null }, {}, connect = backend::connect)
         backend.says("답")
         val line = GateLine(slow, scope, "OpenAI", sent, quota, passes, passes.now) { time }
         assertEquals(StepFailure.SLOW.words, reason(GateBrain(line, "2026-12-29", demo = false, shops = false).open("", emptyList(), emptyList(), false).say("질문", 300)))

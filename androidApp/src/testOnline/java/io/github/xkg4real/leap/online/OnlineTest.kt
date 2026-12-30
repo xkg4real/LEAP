@@ -130,6 +130,44 @@ class OnlineTest {
         for (old in listOf("금액만 보내요", "숫자만 두었다가", "전에는 알림에서")) assertFalse(old, old in given)
     }
 
+    /** AI 회사에 함께 가는 번호, 막히는 때와 그동안 서버에 남는 것, 휴대폰이 돌려보내는 날을 두 동의에서 모두 말한다. */
+    @Test fun bothTermsTellAboutTheNumberTheBlockAndTheFirstDay() {
+        val secretary = GateTerms("OpenAI, Anthropic")
+        val sentence = GateRouter("OpenAI, Anthropic", scope, {}, { AiGate.Outcome.Limit }, agreement(ApplicationProvider.getApplicationContext())).terms
+        for (terms in listOf(secretary.facts, sentence)) {
+            val text = terms.joinToString("\n") { it.second }
+            for (part in listOf("이용자 번호", "되돌릴 수 없게 바꾼", "규정에 어긋나는", "30일까지", "처음 쓴 날")) assertTrue(part, part in text)
+        }
+        val received = secretary.receiver.toMap()
+        assertTrue("OpenAI, Anthropic" in received.getValue("함께 가는 이용자 번호"))
+        for (part in listOf("규정에 어긋나 거절된 횟수", "막은 이용자 번호와 끝나는 날")) assertTrue(part, part in received.getValue("보관 기간"))
+        // 번호까지 저장하지 않는다고 하지 않는다. AI 회사가 번호를 얼마나 두는지는 LEAP이 정하지 못한다.
+        assertTrue("AI 회사에는 질문과 기록, 답을 저장하지 않도록" in received.getValue("보관 기간").replace("OpenAI, Anthropic", "AI 회사"))
+    }
+
+    /** 동의 글에 적은 회사와 서버에 부르라고 하는 회사가 같고, 서버가 맡긴 글은 앱을 다시 켠 뒤에도 돌아간다. */
+    @Test fun theSessionNamesTheAgreedCompaniesAndGivesBackTheFirstDay() {
+        assertEquals(listOf("openai", "anthropic"), vendors("OpenAI, Anthropic"))
+        assertEquals(listOf("anthropic"), vendors("Anthropic"))
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        assertNull(since(context))
+        Backend().use { backend ->
+            fun open(): org.json.JSONObject {
+                backend.sent.clear()
+                val gate = AiGate("https://api.example.com", vendors("OpenAI, Anthropic"), { installId(context) }, { "proof" }, { since(context) }, { keepSince(context, it) }, connect = backend::connect)
+                assertTrue(background { gate.route("가") } is AiGate.Outcome.Codes)
+                return org.json.JSONObject(backend.sent.first().second)
+            }
+            val first = open()
+            assertEquals("""["openai","anthropic"]""", first.getJSONArray("companies").toString())
+            assertFalse(first.has("since"))
+            backend.since = "second"
+            assertEquals("first", open().getString("since"))
+            assertEquals("second", since(context))
+            assertEquals("설치 번호와 한 파일에 있어 함께 지워진다", setOf("install", "since"), context.getSharedPreferences("outside", 0).all.keys)
+        }
+    }
+
     @Test fun theInstallNumberIsRandomAndStays() {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         val first = installId(context)

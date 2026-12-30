@@ -301,6 +301,55 @@ final class FlowTests: XCTestCase {
         XCTAssertGreaterThan(places.allElementsBoundByIndex.first(where: \.isHittable)?.frame.minY ?? 0, 150)
     }
 
+    /// 잠깐 두는 실험. 구조마다 끝의 단추를 짚을 수 있는지 되풀이해 적는다.
+    func testProbe() {
+        for run in 1...3 {
+            launch("-empty", "-screen", "probe")
+            XCTAssertTrue(app.buttons["끝1"].firstMatch.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 2)
+            for turn in 0...4 {
+                if turn > 0 {
+                    app.buttons["숨기기"].firstMatch.tap()
+                    Thread.sleep(forTimeInterval: 1)
+                    app.buttons["보이기"].firstMatch.tap()
+                    Thread.sleep(forTimeInterval: 1)
+                }
+                let found = (1...13).map { "\($0)\(app.buttons["끝\($0)"].firstMatch.isHittable ? "O" : "x")" }
+                print("시간: 실험 \(run)-\(turn) \(found.joined(separator: " "))")
+            }
+        }
+        shot("flow-probe")
+    }
+
+    /// 잠깐 두는 실험. 실제 화면에서 되풀이하고, 짚이지 않을 때 손가락으로는 눌리는지도 본다.
+    func testProbeReal() {
+        for run in 1...3 {
+            launch("-sample", "-screen", "assistant")
+            let field = named("assistant-input"), more = app.buttons["더 보기"].firstMatch
+            XCTAssertTrue(more.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 2)
+            for turn in 0...5 {
+                if turn > 0 {
+                    field.tap()
+                    field.typeText("a")
+                    Thread.sleep(forTimeInterval: 1)
+                    app.buttons["대화 지우기"].firstMatch.tap()
+                    Thread.sleep(forTimeInterval: 1)
+                }
+                let isHittable = more.isHittable
+                more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                let title = app.staticTexts["말로 기록하기"].firstMatch
+                let opens = title.waitForExistence(timeout: 4)
+                print("시간: 실제 \(run)-\(turn) 짚임 \(isHittable ? "O" : "x") 손가락 \(opens ? "O" : "x")")
+                if opens {
+                    pullDown(title)
+                    _ = title.waitForNonExistence(timeout: 4)
+                    print("시간: 실제 \(run)-\(turn) 창을 닫은 뒤 짚임 \(more.isHittable ? "O" : "x")")
+                }
+            }
+        }
+    }
+
     func testAskingAQuestion() {
         launch("-sample", "-screen", "assistant")
         let field = named("assistant-input"), greeting = named("greeting")

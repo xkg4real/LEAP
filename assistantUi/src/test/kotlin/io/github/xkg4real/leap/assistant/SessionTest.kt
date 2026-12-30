@@ -241,15 +241,22 @@ class SessionTest {
         val title = "별빛정신과의원 확인"
         val daily = AgentOutcome.Reviewed(emptyList(), emptyList(), emptyList(), listOf("별빛정신과의원"))
         val turn = Turn(null, Reply(title, ""), old, null, written = Written("시험", emptyList()), original = daily.original(title))
-        turn.entered = Card(Entry.Finish("t"), "$title 1234", listOf("금액" to "52,000원"))
         turn.state = CardState.SAVED
         session.add(turn)
-        repeat(2) {
-            runner.ask("저장했어?", session.told(null, old, nothing, book), book) {}
-            val reply = sent.last()
-            assertEquals("저장함", reply.state)
-            assertEquals("[가게1] 확인 ····", reply.cards.single().title)
-            assertEquals("52,000원", reply.cards.single().rows.single().second)
+        for ((input, expected) in listOf(
+            title to "[가게1] 확인",
+            // '확인 1234'는 인증번호로 볼 수 있어 제목 전체를 가린다.
+            "$title 1234" to "이름을 가린 항목",
+            "신한카드 1234" to "신한카드 ····",
+        )) {
+            turn.entered = Card(Entry.Finish("t"), input, listOf("금액" to "52,000원"))
+            repeat(2) {
+                runner.ask("저장했어?", session.told(null, old, nothing, book), book) {}
+                val reply = sent.last()
+                assertEquals("저장함", reply.state)
+                assertEquals(expected, reply.cards.single().title)
+                assertEquals("52,000원", reply.cards.single().rows.single().second)
+            }
         }
     }
 }

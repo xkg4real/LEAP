@@ -1,12 +1,16 @@
 package io.github.xkg4real.leap.online
 
 import android.content.Context
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
+import io.github.xkg4real.leap.agent.Share
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Navigation
@@ -32,6 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.LocalDate
 
 /** LEAP 서버를 이 컴퓨터의 서버로 바꿔 끼운 정식 앱. 나머지는 모두 실제 코드다. */
 internal class ServedApplication : OnlineApplication() {
@@ -42,6 +47,8 @@ internal class ServedApplication : OnlineApplication() {
 }
 
 private const val INPUT = "assistant-input"
+/** 알림에서 찾은 것도 저장하면 나간다. 비서가 보내는 것을 말하는 화면마다 이 말이 있어야 한다. */
+private const val SAVED = "알림에서 찾은 것이라도 확인해서 정기지출, 입출금 일정이나 할 일로 저장했으면 내 기록이라 이름, 금액, 날짜를 보내요."
 private const val QUESTION = "구독을 정리하고 싶은데 뭐부터 하면 좋을까?"
 private val files = listOf("ai-consent.v1", "daily.v1", "daily.day", "sent.v1", "follow-ups.v1")
 
@@ -79,6 +86,11 @@ abstract class ServedTest(private val agreed: Boolean = false, private val daily
     internal fun until(met: () -> Boolean) = rule.waitUntil(8_000) { rule.waitForIdle(); met() }
     internal fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
     internal fun switch(title: String) = rule.onNode(hasText(title) and isToggleable()).performScrollTo()
+    /** 나이를 고르고 켠다. */
+    internal fun agree() {
+        switch(terms.adult.first).assertIsOff().performClick()
+        rule.press("동의하고 비서 켜기")
+    }
     internal fun ask(question: String) {
         rule.onNodeWithTag(INPUT).performTextReplacement(question)
         rule.waitUntil(8_000) { rule.onAllNodes(hasContentDescription("보내기") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
@@ -104,16 +116,31 @@ class SecretaryConsentTest : ServedTest() {
         }
         for (extra in terms.extras) for (part in listOf(extra.title, extra.gain, extra.sends, extra.caution)) rule.onNode(hasText(part) and isToggleable()).assertExists()
         rule.onNodeWithText(terms.opening).assertExists()
-        switch(SHOPS).assertIsOff()
+        rule.onNodeWithText(SHOPS).assertDoesNotExist()
         switch(DAILY).assertIsOff().performClick()
         switch(DAILY).assertIsOn()
         val (yes, no) = listOf("동의하고 비서 켜기", "동의하지 않기").map { rule.onNode(hasText(it) and hasClickAction()).fetchSemanticsNode().size }
         assertEquals("거부하기도 같은 크기다", yes, no)
+        // 나이를 고르기 전에는 켤 수 없다. 다시 풀어도 같다.
+        val start = rule.onNode(hasText("동의하고 비서 켜기") and hasClickAction())
+        val hint = "맨 아래에서 나이를 확인해 주세요."
+        start.assertIsNotEnabled()
+        assertTrue(says(hint))
+        val age = switch(terms.adult.first).assertIsOff().assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).assertHeightIsAtLeast(48.dp)
+        rule.onNode(hasText(terms.adult.second) and isToggleable()).assertExists()
+        assertTrue("동의의 글에도 있다", "만 19세 이상이에요: 비서는 만 19세 이상만 쓸 수 있어요." in terms.text)
+        age.performClick()
+        start.assertIsEnabled()
+        assertFalse(says(hint))
+        age.assertIsOn().performClick()
+        start.assertIsNotEnabled()
+        age.performClick()
         // 뒤로 가도, 동의하지 않기를 눌러도 아무것도 바뀌지 않는다.
         back()
         rule.press("내 비서 켜기")
         rule.await("내 돈을 챙기는 비서를 켤까요?")
         switch(DAILY).assertIsOff()
+        switch(terms.adult.first).assertIsOff()
         rule.press("동의하지 않기")
         rule.await("내 비서 켜기")
         ask("이번 달 얼마 나가?")
@@ -129,15 +156,23 @@ class SecretaryConsentTest : ServedTest() {
         rule.press("개인정보 보호")
         rule.await("외부 AI에는 직접 보낸 문장만 전달해요")
         rule.press("비서")
-        rule.press("동의하고 비서 켜기")
+        agree()
         rule.await("비서가 켜져 있어요")
         assertTrue(consent.exists())
         assertFalse("보내는" in consent.readBytes().decodeToString())
         assertEquals(false to false, app.desk!!.agreed!!.run { shops to daily })
         rule.onNodeWithText("LEAP 서버를 거쳐 OpenAI에 보내요").assertExists()
-        rule.onNodeWithText("결제한 곳의 이름은 보내지 않아요").assertExists()
+        rule.onNodeWithText("알림에서 읽은 결제는 보내지 않아요").assertExists()
+        assertTrue(says(SAVED))
+        // 서버에는 횟수와 처리 기록이 남으므로, 저장하지 않는 것이 무엇인지 말한다.
+        assertTrue(says("LEAP 서버는 질문과 기록, 답을 저장하지 않아요."))
+        assertFalse(says("전하기만"))
+        rule.onNodeWithText(SHOPS).assertDoesNotExist()
+        assertEquals(Share(shops = false, notices = false), app.secretary!!.share)
         back()
         rule.await("비서가 찾아본 기록을 LEAP 서버와 OpenAI에 보내요")
+        assertTrue(says(SAVED) && says("LEAP 서버는 질문과 기록, 답을 저장하지 않아요. 횟수와 처리 기록처럼 잠시 두는 것은 처리방침에 적었어요."))
+        assertFalse(says("전하기만") || says("묻지 않아도 보내요"))
         // 키를 쓰는 앱의 말이나 바로 보낸다는 말이 섞이지 않는다.
         for (wrong in listOf("바로 보내", "API 키", "실제 AI 연결", "직접 보낸 문장만", "이 기기에서만 사용해요")) assertFalse(wrong, says(wrong))
         rule.press("비서")
@@ -154,24 +189,27 @@ class SecretaryConsentTest : ServedTest() {
     }
 
     @Test fun lessIsSentAtOnceAndMoreOnlyAfterAskingAgain() {
+        // 살펴보기는 켜자마자 시작한다. 오늘은 이미 살펴봤다고 두지 않으면, 끄기 전에 하나가 나갈 때가 있다.
+        File(app.noBackupFilesDir, "daily.day").writeText("${LocalDate.now().toEpochDay()}")
         openSecretary()
-        rule.press("동의하고 비서 켜기")
+        agree()
         rule.await("비서가 켜져 있어요")
         val first = app.secretary
-        switch(SHOPS).assertIsOff().performClick()
+        switch(DAILY).assertIsOff().performClick()
         rule.await("비서에게 맡길 것을 바꿀까요?")
-        assertFalse("다시 동의하기 전에는 늘어나지 않는다", app.secretary!!.share.shops)
-        switch(SHOPS).assertIsOn()
+        assertFalse("다시 동의하기 전에는 늘어나지 않는다", app.desk!!.agreed!!.daily)
+        switch(terms.adult.first).assertIsOn()
+        switch(DAILY).assertIsOn()
         back()
         rule.await("비서가 켜져 있어요")
         assertSame("그만두면 그대로다", first, app.secretary)
-        switch(SHOPS).assertIsOff().performClick()
+        switch(DAILY).assertIsOff().performClick()
         rule.press("동의하고 바꾸기")
-        rule.await("결제한 곳의 이름도 나가요")
-        assertTrue(app.secretary!!.share.shops)
-        switch(SHOPS).assertIsOn().performClick()
-        until { app.secretary?.share?.shops == false }
-        rule.await("결제한 곳의 이름은 보내지 않아요")
+        until { app.desk?.agreed?.daily == true }
+        rule.await("비서가 켜져 있어요")
+        switch(DAILY).assertIsOn().performClick()
+        until { app.desk?.agreed?.daily == false }
+        switch(DAILY).assertIsOff()
         rule.press("동의한 내용 보기")
         rule.await("비서에게 맡길 것을 바꿀까요?")
         rule.press("바꾸지 않기")
@@ -183,16 +221,19 @@ class SecretaryConsentTest : ServedTest() {
     @Test fun theNotificationConsentTellsWhereTheReadingGoes() {
         val nav = ViewModelProvider(rule.activity)[Navigation::class.java]
         rule.runOnIdle { nav.push(Page.CONSENT, "", null) }
-        rule.await("지금은 휴대폰 밖으로 보내지 않아요")
-        assertTrue(says("비서에 동의하면 알림에서 읽은 것도 동의한 만큼 LEAP 서버를 거쳐 외부 AI에 보내요."))
-        assertFalse(says("AI 키") || says("외부 AI에도 보내지 않아요"))
+        rule.await("휴대폰 밖으로 보내지 않아요")
+        assertTrue(says("비서를 켜도 알림에서 읽은 것은 외부 AI에 보내지 않아요."))
+        assertTrue(says("다만 비서를 켜면, $SAVED"))
+        assertFalse(says("AI 키") || says("동의한 만큼") || says("묻지 않아도 보내요"))
         rule.runOnIdle { nav.pop() }
         openSecretary()
-        rule.press("동의하고 비서 켜기")
+        switch(DAILY).performClick()
+        agree()
         rule.await("비서가 켜져 있어요")
         rule.runOnIdle { nav.push(Page.CONSENT, "", null) }
-        rule.await("비서가 켜져 있어 LEAP 서버와 OpenAI에도 보내요")
-        assertTrue(says("달마다 더한 금액과 건수를") && says("찾은 신호의 종류와 건수도") && !says("밖으로 보내지 않아요"))
+        rule.await("비서를 켜도 알림에서 읽은 것은 외부 AI에 보내지 않아요.")
+        assertTrue(says("다만 $SAVED ‘매일 먼저 살펴보기’를 켜 두어서 하루 한 번은 묻지 않아도 보내요."))
+        assertFalse(says("달마다 더한 금액") || says("OpenAI에도 보내요"))
     }
 
     /** 처음 깐 사람에게 하지 않은 약속을 바꾼다고 하지 않는다. 보내는 것과 두는 것은 처리방침과 같다. */
@@ -200,27 +241,29 @@ class SecretaryConsentTest : ServedTest() {
         openSecretary()
         rule.await("내 돈을 챙기는 비서를 켤까요?")
         assertFalse(says("전과 달라지는 점") || says("전에는 알림에서"))
-        for (told in listOf("등록한 일정이 확인됐는지", "신호의 종류와 건수", "되돌릴 수 없게 바꾼 설치 번호", "대화의 무작위 번호")) assertTrue(told, says(told))
-        assertFalse(says("금액만 보내요") || says("숫자만 두었다가"))
+        for (told in listOf("알림에서 읽은 것은 보내지 않아요", "합계도 보내지 않아요", SAVED, "처음 온 지 7일이 안 됐는지", "30일 동안 둬요", "되돌릴 수 없게 바꾼 설치 번호", "대화의 무작위 번호")) assertTrue(told, says(told))
+        assertFalse(says("금액만 보내요") || says("숫자만 두었다가") || says("시각만 두었다가") || says("이 휴대폰에서만 써요"))
         // 기록을 먼저 받는 LEAP의 문의처도 이 화면에서 바로 볼 수 있다. 고르던 것은 다녀와도 남는다.
-        switch(SHOPS).performClick()
+        switch(DAILY).performClick()
+        switch(terms.adult.first).performClick()
         rule.press("개인정보 처리방침 보기")
         rule.await("외부 AI 기능을 넣는 1.0을 위한 초안입니다.")
         back()
         rule.await("내 돈을 챙기는 비서를 켤까요?")
-        switch(SHOPS).assertIsOn()
+        switch(DAILY).assertIsOn()
+        switch(terms.adult.first).assertIsOn()
         assertNull(app.secretary)
     }
 
     /** 하나만 끈 사람이 전부 끈 줄 알지 않게 까닭을 말한다. */
     @Test fun turningOneOffThatCannotBeSavedTellsWhyItIsAllOff() {
         openSecretary()
-        switch(SHOPS).performClick()
-        rule.press("동의하고 비서 켜기")
+        switch(DAILY).performClick()
+        agree()
         rule.await("비서가 켜져 있어요")
         consent.delete()
         File(consent, "inside").apply { parentFile!!.mkdirs() }.writeText("x")
-        switch(SHOPS).assertIsOn().performClick()
+        switch(DAILY).assertIsOn().performClick()
         rule.await("비서가 꺼져 있어요")
         rule.await("고른 것을 저장하지 못해 비서를 껐어요. 다시 켜 주세요.")
         assertNull(app.secretary)
@@ -230,7 +273,7 @@ class SecretaryConsentTest : ServedTest() {
     @Test fun aConsentThatCannotBeWrittenIsNoConsent() {
         File(consent, "inside").apply { parentFile!!.mkdirs() }.writeText("x")
         openSecretary()
-        rule.press("동의하고 비서 켜기")
+        agree()
         rule.await("동의한 내용을 저장하지 못해 비서를 켜지 못했어요")
         assertNull(app.secretary)
         rule.onNodeWithText("내 돈을 챙기는 비서를 켤까요?").assertExists()
@@ -244,7 +287,7 @@ class SecretaryConsentTest : ServedTest() {
         rule.press("취소")
         back()
         rule.press("비서")
-        rule.press("동의하고 비서 켜기")
+        agree()
         rule.await("비서가 켜져 있어요")
         back()
         rule.press("데이터 관리")
@@ -272,13 +315,13 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
             .calls(Triple("c", "propose_changes", changes)).says("넷플릭스부터 정리하는 안이에요. 카드에서 확인하면 저장돼요.", left = 18)
         backend.hold = 3
         rule.tapTab("LEAP AI")
-        rule.await("내 기록 · LEAP 서버와 OpenAI에 보내요")
+        rule.await("내 기록 · 외부 전송 켜짐")
         rule.onNodeWithText("비서 켜기", substring = true).assertDoesNotExist()
         assertTrue("열기만 해서는 나가지 않는다", backend.sent.isEmpty())
         assertFalse("서버가 알려 주기 전에는 세지 않는다", says("번 더 물을 수 있어요"))
         ask(QUESTION)
         rule.await("넷플릭스부터 정리하는 안이에요")
-        rule.onAllNodesWithText("AI가 만든 답 · LEAP 서버와 OpenAI").assertCountEquals(2) // 답과 제안 카드
+        rule.onAllNodesWithText("AI가 만든 답").assertCountEquals(2) // 답과 제안 카드
         rule.onNodeWithText("오늘 18번 더 물을 수 있어요").assertExists()
         assertEquals(listOf("chat", "", ""), backend.bodies.map { it.optString("kind") })
         assertEquals(1, backend.sent.count { it.first == "/v1/session" })
@@ -412,9 +455,9 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
     /** 대화의 안내도 LEAP 서버를 거친다고 말한다. */
     @Test fun theGuideOfTheConversationTellsTheRoute() {
         rule.tapTab("LEAP AI")
-        rule.press("내 기록 · LEAP 서버와 OpenAI에 보내요")
-        rule.await("비서에게 물으면 질문, 앞에서 비서와 나눈 말, 비서가 찾은 기록을 LEAP 서버와 OpenAI에 보내요.")
-        assertTrue(says("LEAP 서버는 저장하지 않아요") && says("내 정보의 ‘비서’에서 동의를 거두면 돼요"))
+        rule.press("내 기록 · 외부 전송 켜짐")
+        rule.await("비서에게 물으면 질문, 비서를 켠 뒤 나눈 앞의 대화, 비서가 찾은 기록을 LEAP 서버와 OpenAI에 보내요.")
+        assertTrue(says("LEAP 서버는 질문과 기록, 답을 저장하지 않아요") && says("내 정보의 ‘비서’에서 동의를 거두면 돼요"))
         assertFalse(says("실제 AI 연결"))
     }
 }
@@ -439,6 +482,24 @@ class ChangedConsentTest : ServedTest(daily = true) {
     }
 }
 
+/** 나이를 묻지 않던 0.12.1에서 켠 비서다. 나이를 고르고 다시 동의해야 켜진다. */
+class ConsentWithoutAgeTest : ServedTest() {
+    override fun prepare() = keep(terms.text.removeSuffix("\n${terms.adult.first}: ${terms.adult.second}").also { check(it != terms.text) })
+
+    @Test fun itIsAskedForAgain() {
+        until { app.desk!!.ready }
+        assertNull(app.secretary)
+        assertTrue(app.lapsed)
+        openSecretary()
+        rule.await(LAPSED)
+        rule.onNode(hasText("동의하고 비서 켜기") and hasClickAction()).assertIsNotEnabled()
+        agree()
+        rule.await("비서가 켜져 있어요")
+        assertNotNull(app.secretary)
+        assertFalse(app.lapsed)
+    }
+}
+
 /** 하루 한 번 먼저 살펴보기를 켠 사람이 그날 처음 앱을 열었다. */
 class DailyLookTest : ServedTest(agreed = true, daily = true) {
     override fun prepare() {
@@ -449,7 +510,7 @@ class DailyLookTest : ServedTest(agreed = true, daily = true) {
 
     @Test fun itLooksOnceAndTurningItOffTakesTheWordsAway() {
         rule.await("오늘 먼저 살펴봤어요")
-        rule.onNodeWithText("AI가 만든 답 · LEAP 서버와 OpenAI").assertExists()
+        rule.onNodeWithText("AI가 만든 답").assertExists()
         rule.activityRule.scenario.recreate()
         rule.await("구독료 확인하기")
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
@@ -546,7 +607,7 @@ abstract class CrampedTalkTest : ServedTest(agreed = true) {
         assertTrue("머리글이 접혀 대화를 밀어내지 않는다", header.lineCount <= 2)
     }
     private val header get() = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also { lines ->
-        rule.onAllNodesWithText("보내요", substring = true, useUnmergedTree = true).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(lines) }
+        rule.onNodeWithText("외부 전송 켜짐", substring = true, useUnmergedTree = true).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(lines) }
     }.single()
 }
 
@@ -569,13 +630,16 @@ class SmallTalkTest : CrampedTalkTest() {
 class TwoCompaniesTest : ServedTest() {
     override fun prepare() { app.companies = "OpenAI, Anthropic" }
 
-    @Test fun bothAreNamedBeforeAndAfterAgreeing() {
+    @Test fun bothAreNamedInConsentAndDetailsButNotInTheChat() {
         openSecretary()
         rule.await("LEAP 서버(서울)가 받아 OpenAI, Anthropic(미국)에 넘겨요.")
         assertTrue(says("privacy@openai.com(OpenAI)") && says("privacy@anthropic.com(Anthropic)"))
-        rule.press("동의하고 비서 켜기")
+        agree()
         rule.await("LEAP 서버를 거쳐 OpenAI, Anthropic에 보내요")
         rule.press("내 비서 사용하기")
-        rule.await("내 기록 · LEAP 서버와 OpenAI, Anthropic에 보내요")
+        rule.await("내 기록 · 외부 전송 켜짐")
+        assertFalse(says("OpenAI") || says("Anthropic"))
+        rule.press("내 기록 · 외부 전송 켜짐")
+        rule.await("비서가 찾은 기록을 LEAP 서버와 OpenAI, Anthropic에 보내요.")
     }
 }

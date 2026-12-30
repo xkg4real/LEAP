@@ -3,7 +3,6 @@ package io.github.xkg4real.leap.concept
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,7 +92,7 @@ private fun goalQuestions(c: Concept, draft: GoalDraft, existing: Goal?, fromPla
                 Chips(GoalQuestions.monthChips.map { chip -> Chip(chip.label, chip.spoken) { draft.months.value = GoalQuestions.monthsAdded(draft.months.value, chip.size) } }, asking)
             }
             "plans" -> q.toStep(skip = { draft.plans.value = emptySet() }, holds = listOf(draft.plans)) { asking ->
-                Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = 20.dp, vertical = 6.dp)) {
+                Column(Modifier.fillMaxWidth().stepSurface(cardShape).padding(horizontal = 20.dp, vertical = 6.dp)) {
                     for (plan in plans.filter(kind::accepts)) PickLine(plan.label, "${plan.kind.title} · 매월 ${bankWon(plan.amount)}", plan.kind.icon,
                         plan.id in draft.plans.value, asking.enabled) {
                         draft.plans.value = if (it) draft.plans.value + plan.id else draft.plans.value - plan.id

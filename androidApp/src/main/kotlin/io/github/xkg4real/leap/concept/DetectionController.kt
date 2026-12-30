@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import io.github.xkg4real.leap.automation.*
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
+import io.github.xkg4real.leap.outside.OutsideAi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -26,6 +27,9 @@ internal class DetectionController(
     var data by mutableStateOf(DetectionState())
         private set
     var failed by mutableStateOf(false)
+        private set
+    /** 저장한 내역을 한 번도 읽지 못했거나 마지막에 읽지 못했다. 감지 중지를 확인하지 못한 것은 [failed]여도 내역은 읽은 것이다. */
+    var unread by mutableStateOf(app != null && scope != null)
         private set
     var busy by mutableStateOf(false)
         private set
@@ -61,6 +65,7 @@ internal class DetectionController(
                 needsConfirmation = missingPermit && !paused
                 stopFailed = missingPermit || paused
                 failed = stopFailed
+                unread = false
                 loading = false
             }
         } catch (e: CancellationException) {
@@ -71,6 +76,7 @@ internal class DetectionController(
                 needsConfirmation = false
                 if (!stopFailed) data = DetectionState()
                 failed = true
+                unread = true
                 loading = false
             }
         }
@@ -102,6 +108,8 @@ internal class DetectionController(
                     if (transform == null) {
                         DetectionStore.clear(context)
                         PaymentListener.missed.value = false
+                        // 비서가 오늘 먼저 살펴본 글에도 지운 가게의 이름과 금액이 있을 수 있다.
+                        (context as? OutsideAi)?.daily?.forget()
                     } else if (restrict) {
                         DetectionStore.restrict(context, transform)
                     } else DetectionStore.update(context, transform)

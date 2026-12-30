@@ -76,7 +76,7 @@ internal fun <T> ChoiceTiles(options: List<Choice<T>>, selected: T?, asking: Ask
 
 @Composable
 private fun Tile(option: Choice<*>, chosen: Boolean, small: Boolean, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(if (small) 18.dp else 22.dp)
+    val shape = RoundedCornerShape(if (small) 22.dp else 26.dp)
     val source = remember { MutableInteractionSource() }
     val edge = if (chosen) Modifier.border(2.dp, blue, shape) else Modifier
     val surface = modifier.pressScale(source).stepSurface(shape).then(edge)

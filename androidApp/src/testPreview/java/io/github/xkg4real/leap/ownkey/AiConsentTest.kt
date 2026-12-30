@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.browser.BrowserTerms
 import io.github.xkg4real.leap.followup.TestKeys
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.followup.FollowUpStore
@@ -35,6 +36,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 private val files = listOf("ai-consent.v1", "ai-key.v1", "sent.v1")
+internal const val ADULT = "만 19세 이상이에요"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -144,6 +146,14 @@ class AiConsentTest {
         assertTrue(again.line != null && !again.agreed!!.daily && !again.keeps)
     }
 
+    @Test fun bothVendorsDescribeDeviceAnswersAndManualChecks() {
+        for (name in listOf("OpenAI", "Anthropic")) {
+            val terms = ConsentTerms(name)
+            for (part in listOf("앱이 답한 질문", "앱의 답 본문", "“응”", "이번 달에 직접 확인")) assertTrue(part, part in terms.text)
+            assertFalse("일정이 확인됐는지" in terms.change.second)
+        }
+    }
+
     @Test fun theTermsSayWhatTheLawAsksForEachCompany() {
         for ((company, contact, kept) in listOf(Triple("OpenAI", "privacy@openai.com", "30일까지"), Triple("Anthropic", "privacy@anthropic.com", "2년까지"))) {
             val terms = ConsentTerms(company)
@@ -151,7 +161,11 @@ class AiConsentTest {
             for (part in listOf("달라지는 점", "보내는 것", "보내지 않는 것", "받는 곳", "때와 방법", "목적", "보관 기간", "동의하지 않아도", "요금", "AI가 답을 만들어요"))
                 assertTrue(part, titles.any { part in it })
             for (part in listOf(company, "미국", contact, kept, "비서 동의 거두기", "여러 번", "틀릴 수 있어요", "엄마 용돈", "병원처럼", "묻지 않아도")) assertTrue(part, part in terms.text)
+            for (part in listOf("여섯 마디, 곧 주고받은 세 번까지", "넷플릭스처럼 누구나 아는 구독의 이름과 줄여 적은", "질문에 적은 가게 이름도 번호로 바꿔 보내요",
+                "알림에서 찾은 것이라도 확인해서 정기지출, 입출금 일정이나 할 일로 저장했으면 내 기록이라 이름, 금액, 날짜를 보내요.")) assertTrue(part, part in terms.text)
             assertFalse(terms.text.any { it in "→—" })
+            // 미국에서만 처리하게 하면 이용자의 요금이 오른다. 해지를 맡기는 동의에도 적는다.
+            for (told in listOf(terms.rest, BrowserTerms(company).rest)) assertEquals(company == "Anthropic", "미국에서만 처리하게 해서 요금이 10% 더 들어요." in told.toMap().getValue("요금은 본인 키로 나가요"))
         }
     }
 }
@@ -175,6 +189,7 @@ class AiConsentScreenTest {
 
     private fun switch(title: String) = rule.onNode(hasText(title) and isToggleable()).performScrollTo()
     private fun agree(button: String = "동의하고 바꾸기") {
+        if (button == "동의하고 비서 켜기") switch(ADULT).assertIsOff().performClick()
         rule.tap(button)
         rule.waitUntil(6_000) { connection.asking == null }
         rule.waitForIdle()
@@ -193,6 +208,10 @@ class AiConsentScreenTest {
         rule.onNodeWithText(terms.opening).assertExists()
         switch(SHOPS).assertIsOff()
         switch(DAILY).assertIsOff()
+        switch(ADULT).assertIsOff()
+        rule.onNode(hasText("동의하고 비서 켜기") and hasClickAction()).assertIsNotEnabled()
+        rule.onNode(hasText(terms.adult.second) and isToggleable()).assertExists()
+        assertTrue("${terms.adult.first}: ${terms.adult.second}" in terms.text)
         val (yes, no) = listOf("동의하고 비서 켜기", "동의하지 않기").map { rule.onNode(hasText(it) and hasClickAction()).fetchSemanticsNode().size }
         assertEquals(yes, no)
         rule.tap("동의하지 않기")
@@ -218,6 +237,7 @@ class AiConsentScreenTest {
         // 비서가 켜진 동안에는 보내기를 누른 문장만 나간다고 말하지 않는다.
         for (old in listOf("보내기를 누른 문장 하나만 나가요", "보내기를 누르지 않으면 나가지 않아요", "결제 알림과 저장한 기록은 보내지 않아요")) rule.onNodeWithText(old, substring = true).assertDoesNotExist()
         rule.onNodeWithText("결제한 곳의 이름은 보내지 않아요").assertExists()
+        rule.onNodeWithText("알림에서 찾은 것이라도 확인해서 정기지출, 입출금 일정이나 할 일로 저장했으면 내 기록이라 이름, 금액, 날짜를 보내요.", substring = true).assertExists()
 
         switch(SHOPS).assertIsOff().performClick()
         rule.await("비서에게 맡길 것을 바꿀까요?")
@@ -298,13 +318,13 @@ class AiConsentScreenTest {
         rule.await("동의하고 비서 켜기")
         agree("동의하고 비서 켜기")
         rule.openExample()
-        rule.await("예시 내역 · Anthropic에 보내요")
+        rule.await("예시 내역 · 외부 전송 켜짐")
         rule.onNodeWithContentDescription("뒤로").performClick()
         rule.waitForIdle()
         rule.openConnect()
         rule.tap("내 비서 사용하기")
-        rule.await("예시 내역 · Anthropic에 보내요")
-        rule.onNodeWithText("내 기록 · Anthropic에 보내요").assertDoesNotExist()
+        rule.await("예시 내역 · 외부 전송 켜짐")
+        rule.onNodeWithText("내 기록 · 외부 전송 켜짐").assertDoesNotExist()
     }
 }
 
@@ -340,6 +360,7 @@ class LapsedConsentTest {
         rule.await("내 돈을 챙기는 비서를 켤까요?")
         rule.onNodeWithText(LAPSED).assertExists()
         rule.onNode(hasText(DAILY) and isToggleable()).assertIsOff()
+        rule.onNode(hasText(ADULT) and isToggleable()).assertIsOff().performScrollTo().performClick()
         rule.tap("동의하고 비서 켜기")
         rule.await("비서가 켜져 있어요")
         rule.onNodeWithText(LAPSED).assertDoesNotExist()

@@ -33,7 +33,7 @@ internal fun ServicePicker(c: Concept, draft: ExpenseDraft, asking: Asking, pick
         Hint("일치하는 항목이 없어요.")
         Gap(8)
     }
-    Column(Modifier.stepSurface(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp)) {
+    Column(Modifier.stepSurface(RoundedCornerShape(22.dp)).padding(horizontal = 14.dp)) {
         // 예시를 보는 동안에는 실제 문자를 붙여 넣게 하지 않는다. 이름을 찾는 동안에는 찾은 것이 먼저다.
         if (list.typed.isEmpty() && draft.steps.counting && !asking.editing && !c.state.demo) {
             LineItem("결제 문구 붙여 넣기", "카드 문자나 결제 알림을 복사해서", icon = "paste") { c.open(Page.PASTE) }
@@ -49,7 +49,7 @@ internal fun ServicePicker(c: Concept, draft: ExpenseDraft, asking: Asking, pick
         Section(section.title)
         Gap(12)
         for (old in section.excluded) {
-            Box(Modifier.stepSurface(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp)) {
+            Box(Modifier.stepSurface(RoundedCornerShape(22.dp)).padding(horizontal = 14.dp)) {
                 LineItem(old.title, "제외한 일정 · 복원 또는 삭제", icon = old.mark) {
                     draft.steps.open = null
                     c.open(Page.EXPENSE, old.id)
@@ -75,7 +75,7 @@ internal fun SearchField(query: String, placeholder: String, spoken: String, tag
             enabled = enabled, singleLine = true, textStyle = style.copy(color = ink), cursorBrush = SolidColor(blue),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         ) { editor ->
-            Box(Modifier.stepSurface(RoundedCornerShape(18.dp)).fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 18.dp, vertical = 14.dp),
+            Box(Modifier.stepSurface(RoundedCornerShape(22.dp)).fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 18.dp, vertical = 14.dp),
                 contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) Text(placeholder, Modifier.clearAndSetSemantics {}, color = muted, style = style)
                 editor()

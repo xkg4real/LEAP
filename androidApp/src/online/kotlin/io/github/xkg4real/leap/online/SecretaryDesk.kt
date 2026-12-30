@@ -87,7 +87,7 @@ internal class SecretaryDesk(
 
     private fun renew() {
         val given = agreed ?: return
-        secretary = make(Share(shops = given.shops), passes.now)
+        secretary = make(Share(shops = given.shops && terms.notices, notices = terms.notices), passes.now)
         warmUp()
     }
 

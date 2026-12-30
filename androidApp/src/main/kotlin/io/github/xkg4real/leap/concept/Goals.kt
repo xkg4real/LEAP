@@ -93,7 +93,7 @@ internal fun Goals(c: Concept) {
                 }
             }
             Gap(4)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextAction(if (details) "내역 닫기" else "진행 내역", flush = true) { details = !details }
                 TextAction("AI에게 묻기", accessibilityLabel = "${goal.title}에 대해 AI에게 묻기", flush = true) {
                     c.open(Page.ASSISTANT)
@@ -138,7 +138,7 @@ internal fun GoalBar(goal: Goal, state: ConceptUiState) {
     val ratio = (progress.value.toFloat() / goal.target).coerceIn(0f, 1f)
     val length = rememberLength(ratio, goal.id to state.book)
     val over = goal.kind.cap && progress.value > goal.target
-    val tone = if (over) danger else if (goal.kind.cap) blue else mint
+    val tone = if (over) danger else if (goal.kind.cap) chartBlue else chartMint
     val amount = goal.kind.format(progress.value) + " / " + goal.kind.format(goal.target)
     val status = if (over) "상한 초과" else if (goal.kind.cap) "$percent% 사용" else "$percent% 달성"
     Text("$amount  ·  $status", color = if (over) danger else ink, style = MaterialTheme.typography.titleSmall)

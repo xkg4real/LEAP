@@ -13,6 +13,7 @@ import io.github.xkg4real.leap.agent.Share
 import io.github.xkg4real.leap.automation.DetectionState
 import io.github.xkg4real.leap.automation.bankSources
 import io.github.xkg4real.leap.automation.paymentSources
+import io.github.xkg4real.leap.outside.OutsideAi
 import io.github.xkg4real.leap.outside.OwnKeyAi
 
 // 동의한 뒤 실행할 조작. 빈 값은 감지를 켜는 경우다. 화면이 다시 만들어져도 남도록 경로의 id로 넘긴다.
@@ -52,9 +53,27 @@ private fun DetectionState.after(request: String): DetectionState = when {
 }
 
 internal val Secretary.company get() = provider.substringBefore(" · ")
+/** 알림에서 찾은 것도 저장하면 기록이라 정식 앱에서도 나간다. 비서가 보내는 것을 말하는 곳마다 이 말을 쓴다. */
+internal const val SAVED_IS_MINE = "알림에서 찾은 것이라도 확인해서 정기지출, 입출금 일정이나 할 일로 저장했으면 내 기록이라 이름, 금액, 날짜를 보내요."
+internal const val HISTORY_SENT = "비서를 켠 뒤 나눈 대화에는 앱이 답한 질문도 들어가요. 앱의 답 본문 대신 ‘앱이 답함’만 보내요."
+internal const val CHECK_SENT = "입출금 일정을 이번 달에 직접 확인했는지도 보내요."
 /** 비서가 알림에서 읽은 것 가운데 보내는 것. 비서 동의에서 고른 범위를 따른다. */
-internal val Share.fromNotices get() = "알림에서 읽은 " + if (shops) "결제와 입출금을 한 건씩, 가게 이름과 금액, 날짜까지 보내요."
-    else "결제는 종류와 업종, 달마다 더한 금액과 건수를, 입출금은 등록한 일정이 확인됐는지를 보내요. ‘해지 신청 뒤에 결제된 것 1건’처럼 찾은 신호의 종류와 건수도 보내요."
+internal val Share.fromNotices get() = when {
+    !notices -> "알림에서 읽은 것은 보내지 않아요. 가게마다 쓴 돈은 앱이 계산해 답 아래에 보여 줘요. 다만 "
+    shops -> "알림에서 읽은 결제와 입출금을 한 건씩, 가게 이름과 금액, 날짜까지 보내요. "
+    else -> "알림에서 읽은 결제는 종류와 업종, 달마다 더한 금액과 건수를 보내요. ‘해지 신청 뒤에 결제된 것 1건’처럼 찾은 신호의 종류와 건수도 보내요. "
+} + SAVED_IS_MINE + " " + CHECK_SENT
+/** 묻지 않아도 나가는 때. ‘매일 먼저 살펴보기’를 켠 동안에만 말한다. */
+internal val OutsideAi.unasked get() = if (daily == null) "" else " ‘매일 먼저 살펴보기’를 켜 두어서 하루 한 번은 묻지 않아도 보내요."
+
+/** 알림에서 찾은 것을 저장하는 화면에 두는 한 줄. 비서가 켜져 있으면 저장한 것이 밖으로 나간다. */
+@Composable
+internal fun SavedIsSent(c: Concept) {
+    val company = outsideAi?.secretary?.company
+    if (company == null || c.state.demo) return
+    Gap(4)
+    Hint("비서가 켜져 있어, 저장하면 이름, 금액, 날짜를 ${company}에도 보내요.")
+}
 
 @Composable
 private fun Fact(title: String, text: String) {
@@ -99,8 +118,10 @@ internal fun ConsentScreen(c: Concept) {
         "입출금 종류와 방향, 금액, 시각과 알림을 보낸 앱을 저장해요.")
     val outside = outsideAi
     val secretary = outside?.secretary
-    Fact(if (secretary != null) "비서가 켜져 있어 ${secretary.company}에도 보내요" else if (outside?.secretaryPage != null) "지금은 휴대폰 밖으로 보내지 않아요" else "휴대폰 밖으로 보내지 않아요",
-        (if (secretary != null) "비서가 기록을 찾아볼 때 ${secretary.share.fromNotices}"
+    val stays = secretary?.share?.notices == false || secretary == null && outside?.setup?.notices == false
+    Fact(if (stays) "읽은 것은 휴대폰 밖으로 보내지 않아요" else if (secretary != null) "비서가 켜져 있어 ${secretary.company}에도 보내요" else if (outside?.secretaryPage != null) "지금은 휴대폰 밖으로 보내지 않아요" else "휴대폰 밖으로 보내지 않아요",
+        (if (stays) "비서를 켜도 알림에서 읽은 것은 외부 AI에 보내지 않아요. 다만 ${if (secretary == null) "비서를 켜면, " else ""}$SAVED_IS_MINE${outside?.unasked.orEmpty()}"
+        else if (secretary != null) "비서가 기록을 찾아볼 때 ${secretary.share.fromNotices}${outside.unasked}"
         else if (outside?.setup != null) "비서에 동의하면 알림에서 읽은 것도 동의한 만큼 LEAP 서버를 거쳐 외부 AI에 보내요."
         else if (outside is OwnKeyAi) "비서에 동의하고 AI 키를 넣으면 알림에서 읽은 것도 동의한 만큼 외부 AI에 보내요. 전에 한 동의가 남아 있으면 키만 다시 넣어도 보내요."
         else if (outside != null) "알림에서 읽은 정보는 외부 AI에도 보내지 않아요."

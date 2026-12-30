@@ -75,6 +75,7 @@ internal fun ExpenseEntry(c: Concept) {
                 suggested -> "알림에서 찾은 금액이에요. 매월 나가는 돈이 맞는지 금액과 날짜를 확인해 주세요."
                 else -> "계획을 세우기 위한 기록이에요. 실제 결제나 자동이체는 일어나지 않아요."
             })
+            if (suggested) SavedIsSent(c)
             if (suggested && linked != null) TextAction(if (separate) "등록한 ${linked.title} 금액을 수정할게요" else "다른 계정의 결제예요") {
                 if (!c.vm.saving) {
                     draft = ExpenseDraft(linked.service, linked.takeIf { separate }, payment, c.state.today).also { it.separate.value = !separate }
@@ -84,7 +85,7 @@ internal fun ExpenseEntry(c: Concept) {
             // 제외한 일정은 이것을 켜야 저장된다. 이유를 단추보다 먼저 보게 한다.
             if (excluded != null) {
                 Gap(16)
-                Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 6.dp)) {
+                Column(Modifier.fillMaxWidth().stepSurface(cardShape).padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 6.dp)) {
                     SwitchLine("일정 다시 포함", "${excluded.year}년 ${excluded.monthValue}월부터 제외돼요. 켜고 저장하면 합계와 알림에 다시 반영돼요.", resume) {
                         draft.resumeFrom.value = if (it) excluded else null
                     }
@@ -216,7 +217,7 @@ private class ExpenseQuestions(private val c: Concept, private val d: ExpenseDra
     }
 
     private fun extras(q: FormQuestion, switches: List<Question>) = q.toStep(skip = {}.takeIf { q.skips }) {
-        Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().stepSurface(cardShape).padding(horizontal = if (compact) 16.dp else 20.dp, vertical = 6.dp)) {
             switches.forEachIndexed { index, switch ->
                 if (index > 0) Rule()
                 switch.row?.invoke()
@@ -240,7 +241,7 @@ private fun Outlook(input: ExpenseInput) {
 /** 금액 아래의 통화. 누르면 그 자리에서 펼쳐진다. */
 @Composable
 private fun Currencies(d: ExpenseDraft, asking: Asking) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(20.dp)
     if (!d.choosingCurrency.value) {
         Row(Modifier.heightIn(min = 48.dp).clickable(asking.enabled, "통화 바꾸기", Role.Button) { d.choosingCurrency.value = true }.padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {

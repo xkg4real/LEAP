@@ -35,7 +35,7 @@ import io.github.xkg4real.leap.json.JsonObject
  */
 internal class ProposedChange(
     val number: Int, private val json: JsonObject, private val asked: Ledger, private val today: LocalDate,
-    private val handles: Handles, private val facts: Facts, private val curtain: Curtain,
+    private val handles: Handles, private val facts: Facts, private val curtain: Curtain, private val reveal: (String) -> String,
 ) {
     /** 고칠 항목과 까닭. */
     val problems = mutableListOf<Pair<String, String>>()
@@ -155,7 +155,7 @@ internal class ProposedChange(
 
     /** 새 이름이나 구분할 이름. 번호가 있으면 번호를 믿으므로 지금 이름([now])을 다시 적은 것은 이름을 바꾸라는 말이 아니다. */
     private fun renamed(field: String, said: String?, vararg now: String): String? {
-        val name = said?.let(curtain::reveal)?.takeIf { it !in now && now.none { old -> curtain.name(old) == said } } ?: return null
+        val name = said?.let(reveal)?.takeIf { it !in now && now.none { old -> curtain.name(old) == said } } ?: return null
         if (masks.any { it in name }) no(field, "가려진 이름이에요. 이름이 그대로면 null로 적고, 새 이름이면 사용자에게 물어봐 주세요.")
         if (name.any { it.isISOControl() }) no(field, "한 줄로 적어 주세요.")
         return name
@@ -332,7 +332,7 @@ internal class ProposedChange(
     private fun stop(): Entry? {
         val item = if (id == null) null else found(HandleKind.CHARGE, asked.expenses) { it.id } ?: return null
         if (item == null && name == null) return nothing("name", "해지한 서비스의 이름이나 번호를 적어 주세요.")
-        val service = subscriptionServices.find { it.id == (item?.service ?: name?.let(curtain::reveal)?.let(::option)?.service) }
+        val service = subscriptionServices.find { it.id == (item?.service ?: name?.let(reveal)?.let(::option)?.service) }
             ?: return nothing("name", "해지 안내에 없는 서비스라 해지 기록으로 적을 수 없어요. 다음 결제일에 청구되지 않았는지 확인할 일을 add_task로 적어 주세요.")
         val ways = channels.filterValues { way -> service.routes.any { it.channel == way } }
         val way = ways[channel] ?: nothing("channel", "${ways.keys.joinToString(", ")} 가운데 결제한 곳을 적어 주세요. 모르면 사용자에게 물어봐 주세요.")

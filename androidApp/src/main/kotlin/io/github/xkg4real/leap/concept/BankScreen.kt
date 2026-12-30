@@ -202,14 +202,8 @@ private fun BankReceipt(c: Concept, row: BankRow) {
                 c.vm.hideBank(event)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Mark(event.kind.icon)
-            Gap(12)
-            Column(Modifier.weight(1f)) {
-                Note("$kind $direction", color = if (event.incoming) mint else blue)
-                Section(bankWon(event.amount))
-            }
-            val plan = row.linked ?: row.similar
+        val plan = row.linked ?: row.similar
+        val open = @Composable {
             TextAction(when {
                 row.linked != null -> "일정 보기"
                 plan != null -> "일정 대조"
@@ -221,6 +215,25 @@ private fun BankReceipt(c: Concept, row: BankRow) {
                     else -> "event:${event.id}"
                 })
             }
+        }
+        val name = @Composable { Note("$kind $direction", color = if (event.incoming) mint else blue) }
+        if (compact) {
+            // 나란히 두면 금액이 숫자 가운데에서 끊긴다.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Mark(event.kind.icon)
+                Gap(12)
+                name()
+            }
+            Section(bankWon(event.amount))
+            open()
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            Mark(event.kind.icon)
+            Gap(12)
+            Column(Modifier.weight(1f)) {
+                name()
+                Section(bankWon(event.amount))
+            }
+            open()
         }
         row.previous?.let {
             Gap(10)

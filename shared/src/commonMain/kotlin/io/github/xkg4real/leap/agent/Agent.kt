@@ -5,6 +5,7 @@ import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Reply
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
+import io.github.xkg4real.leap.automation.shopNames
 import io.github.xkg4real.leap.concept.BankRow
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.LedgerView
@@ -13,6 +14,8 @@ import io.github.xkg4real.leap.followup.LedgerView
 data class Share(
     /** 알림에서 읽은 결제와 입출금을 한 건씩, 결제한 곳의 이름까지 보낸다. 끄면 합계만 보낸다. */
     val shops: Boolean = false,
+    /** 알림에서 읽은 것을 보내도 되는 앱인지. false면 합계와 건수도 보내지 않고, 가게마다 쓴 돈은 앱이 계산해 화면에만 보인다. */
+    val notices: Boolean = true,
 )
 
 /** 비서와 앞서 주고받은 말. [mine]은 사용자가 한 말이다. 기기가 쓴 답은 본문을 넣지 않는다. */
@@ -22,6 +25,8 @@ data class Said(
     val cards: List<Card> = emptyList(),
     /** "저장 전", "저장함", "그만둠"처럼 카드가 지금 어디까지 왔는지. */
     val state: String? = null,
+    /** 번호를 붙인 당시의 글. 화면과 대화 안에서만 쓰며 전송 직전에 없앤다. */
+    val original: OriginalWords? = null,
 )
 
 /** 비서가 볼 수 있는 기록. 물은 순간의 사본이고 비서는 이것을 바꿀 수 없다. */
@@ -35,7 +40,24 @@ class AgentBook(
     /** 예시 내역으로 둘러보는 중인지. */
     val demo: Boolean = false,
     val share: Share = Share(),
+    /** 조회할 결제에는 없지만 밖으로 나가는 글에서 가릴 결제처. 예시를 둘러보는 동안의 실제 결제처다. */
+    val hidden: List<String> = emptyList(),
+    /** 보내지 않고 화면에서만 계산할 결제. 도구의 답에 넣지 않는다. */
+    val kept: List<Payment> = emptyList(),
 )
+
+/**
+ * 동의한 범위와 앱이 보내도 되는 범위로 줄인 사본. 알림에서 읽은 것을 보내지 않는 앱에서는 결제와 신호를 아예 빼서, 도구를 고치다 빠뜨려도 나가지 않게 한다.
+ * 예시의 결제는 지어낸 것이라 그대로 둔다.
+ */
+internal fun AgentBook.within(share: Share): AgentBook {
+    val notices = this.share.notices && share.notices
+    val narrow = Share(this.share.shops && share.shops && notices, notices)
+    if (notices || demo) return if (this.share == narrow) this else AgentBook(ledger, today, payments, signals, rows, demo, narrow, hidden, kept)
+    // 앱이 아는 구독의 이름은 넣지 않는다. 신호가 있을 때만 가리면 가린 것이 신호가 있다는 뜻이 된다.
+    val read = (payments + signals.map { it.payment }).shopNames()
+    return AgentBook(ledger, today, demo = false, share = narrow, hidden = (hidden + read).distinct(), kept = kept.ifEmpty { payments })
+}
 
 /** 모델에 알려 주는 도구 하나. [schema]는 두 회사가 모두 받는 JSON 형식이다. */
 class ToolSpec(val name: String, val description: String, val schema: String)
@@ -88,9 +110,17 @@ data class TodayItem(val title: String, val reason: String, val link: AssistantL
 
 sealed interface AgentOutcome {
     /** 검사를 지난 답. 확인을 기다리는 제안은 [Reply.cards]에 있다. */
-    data class Answered(val reply: Reply, val checked: List<Checked>) : AgentOutcome
+    data class Answered(
+        val reply: Reply, val checked: List<Checked>, val original: OriginalWords? = null,
+    ) : AgentOutcome
     /** 먼저 살펴본 결과. [items]는 세 개까지이고 할 일이 없으면 비어 있다. */
-    data class Reviewed(val items: List<TodayItem>, val cards: List<Card>, val checked: List<Checked>) : AgentOutcome
+    data class Reviewed(
+        val items: List<TodayItem>, val cards: List<Card>, val checked: List<Checked>,
+        /** 매일 살펴본 글에서 번호를 이름으로 바꾼 곳만 남긴다. */
+        val restored: List<String>? = null,
+        /** 카드가 있는 동안만 쓴다. 화면용 카드와 마찬가지로 파일에 쓰지 않는다. */
+        val maskedCards: List<Card> = emptyList(),
+    ) : AgentOutcome
     /** 답을 쓰지 못했다. 화면은 기기의 답으로 바꾸고 [reason]을 한 줄로 보여 준다. */
     data class Failed(
         val reason: String,
@@ -100,6 +130,7 @@ sealed interface AgentOutcome {
         val again: Boolean = true,
         /** 비밀로 보이는 것이 있어 받는 쪽이 돌려보냈다. 이 말과 그때 함께 보낸 앞말은 다음 질문에 다시 보내지 않는다. */
         val secret: Boolean = false,
+        val original: OriginalWords? = null,
     ) : AgentOutcome
 }
 

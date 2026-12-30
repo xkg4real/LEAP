@@ -10,6 +10,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.xkg4real.leap.BuildConfig
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.DisplayMode
@@ -619,8 +620,14 @@ class FollowUpUiTest {
         await("결제 알림")
         back()
         rule.tapTab("내 정보")
-        tap("수집 시험")
-        rule.onNodeWithText("LEAP 수집 시험").assertExists()
+        if (BuildConfig.BUILD_TYPE == "debug") {
+            tap("수집 시험")
+            rule.onNodeWithText("LEAP 수집 시험").assertExists()
+        } else {
+            rule.onNode(bottomTab("내 정보")).assertIsSelected()
+            rule.onNodeWithText("수집 시험").assertDoesNotExist()
+            rule.onNodeWithText("LEAP 수집 시험").assertDoesNotExist()
+        }
     }
 
     @Test

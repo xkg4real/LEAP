@@ -139,6 +139,7 @@ class DetectionStopTest {
         assertClosed()
         withController {
             assertTrue(data.enabled && stopFailed && needsConfirmation)
+            assertTrue("감지 중지만 확인하지 못했고 내역은 읽었다", failed && !unread)
             assertClosed()
             retry()
             awaitIdle()

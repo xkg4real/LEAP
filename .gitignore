@@ -38,9 +38,9 @@ __pycache__/
 .env.*
 *.jks
 *.keystore
+*.p12
+*.pem
 keystore.properties
-deploy/server.env
-deploy/google.json
 
 # 알림 원문, 거래 내역, 학습 데이터, 모델 파일은 저장소에 올리지 않습니다.
 *.jsonl
@@ -64,3 +64,22 @@ pictograms/**/결제처_카테고리.csv
 pictograms/**/codes.txt*
 pictograms/**/sample.tsv
 pictograms/**/counts.html
+
+# 서버의 비밀 값. 고치다 남은 사본, 이름을 바꾸지 않은 Google 키, 옮겨 온 횟수 파일까지 막습니다.
+# deploy에는 아래에 적은 파일만 올라갑니다. 예외가 뒤에 와야 하므로 이 묶음을 맨 끝에 둡니다.
+*server.env*
+*watch.env*
+google*.json
+*.db
+deploy/*
+!deploy/Caddyfile
+!deploy/Dockerfile
+!deploy/README.md
+!deploy/audit.py
+!deploy/compose.yaml
+!deploy/lock.sh
+!deploy/server.env.example
+!deploy/test_deploy.py
+!deploy/test_stack.sh
+!deploy/watch.env.example
+!deploy/watch.sh

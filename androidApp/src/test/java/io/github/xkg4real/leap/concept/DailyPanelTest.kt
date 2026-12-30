@@ -65,6 +65,7 @@ internal class DailyApp : Application(), OwnKeyAi {
         var again = 0
         override suspend fun open(book: AgentBook) { opened += book }
         override suspend fun again(book: AgentBook) { again++ }
+        override fun forget() { today = null }
     }
 
     class Quiet(shops: Boolean) : Secretary {
@@ -116,7 +117,7 @@ class DailyPanelTest {
         rule.onNodeWithText("LEAP의 제안").assertExists()
         look { today = AgentOutcome.Reviewed(listOf(TodayItem("이번 달 결제 보기", "이번 주에 결제가 있어요", AssistantLink.Monthly, null), TodayItem("쉬어 가기", "급한 일은 없어요", null, null)), emptyList(), emptyList()) }
         assertTrue(top("오늘 먼저 살펴봤어요") < top("LEAP의 제안"))
-        rule.onNodeWithText("AI가 만든 답 · Anthropic · Claude Haiku 5.5").assertExists()
+        rule.onNodeWithText("AI가 만든 답").assertExists()
         rule.onNodeWithText("정리할 것 보기").assertDoesNotExist()
         rule.onNode(hasText("쉬어 가기") and hasClickAction()).assertDoesNotExist()
         tap("이번 달 결제 보기")

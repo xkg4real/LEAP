@@ -67,7 +67,7 @@ enum class StepFailure(internal val status: Int = 0, internal val code: String =
     UNVERIFIED,
     /** 정상 앱인지 확인하거나 세션을 받지 못했다. 비서의 말은 나가지 않았다. */
     NO_SESSION,
-    /** 정상 앱인지 확인하느라 시간을 다 써 보내지 않았다. */
+    /** 정상 앱인지 확인하거나 앞의 확인을 기다리느라 시간을 다 써 보내지 않았다. */
     SLOW,
     /** 연결하지 못해 나가지 않았다. */
     OFFLINE,
@@ -173,9 +173,14 @@ internal fun failure(status: Int, text: String?): StepReply.Failed {
 
 private fun JSONObject.resets(): Int? = (opt("resets_in") as? Int)?.takeIf { it in 1..86_400 }
 
-/** 뒤에 다른 글이 붙어 있으면 JSON 하나가 아니다. */
-private fun String.json(): JSONObject? = try {
+/**
+ * 서버에서 온 글은 모두 여기서 푼다. 뒤에 다른 글이 붙어 있으면 JSON 하나가 아니다.
+ * 깊게 겹친 글은 스택을 넘치게 하고, 그것은 Exception이 아니라서 따로 잡지 않으면 앱이 꺼진다. 답의 글에도 괄호가 많을 수 있어 세어서 거르지 않는다.
+ */
+internal fun String.json(): JSONObject? = try {
     JSONTokener(this).run { (nextValue() as? JSONObject)?.takeIf { nextClean() == '\u0000' } }
 } catch (_: JSONException) {
+    null
+} catch (_: StackOverflowError) {
     null
 }

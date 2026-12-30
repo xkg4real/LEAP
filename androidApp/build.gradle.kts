@@ -15,8 +15,10 @@ val onlinePolicy = rootProject.file("docs/privacy-policy-1.0.md")
 if (leapServer.isNotEmpty()) {
     require(Regex("https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?").matches(leapServer)) { "leap.server는 경로 없는 https 주소여야 합니다." }
     require(leapProject.toLongOrNull()?.let { it > 0 } == true) { "leap.project에 Google Cloud 프로젝트 번호를 넣으세요." }
-    // 동의 화면과 답에 그대로 나온다. 서버가 쓰는 회사가 하나라도 빠지면 동의받지 않은 곳에 보내는 것이 된다.
-    require(leapProvider.matches(Regex("[A-Za-z가-힣 ]{2,40}(, [A-Za-z가-힣 ]{2,40})*"))) { "leap.provider에 서버의 LEAP_MODELS와 LEAP_AGENT_MODELS가 쓰는 회사를 모두 넣으세요. 둘이면 ‘OpenAI, Anthropic’처럼 적습니다." }
+    // 동의 화면과 답에 그대로 나오고, 서버에는 이 회사만 부르라고 보낸다. 오타가 있으면 없는 회사에 동의를 받고 문의처도 빠진다.
+    require(leapProvider in listOf("OpenAI", "Anthropic", "OpenAI, Anthropic", "Anthropic, OpenAI")) { "leap.provider에 서버의 LEAP_MODELS와 LEAP_AGENT_MODELS가 쓰는 회사를 모두 넣으세요. OpenAI와 Anthropic만 쓸 수 있고, 둘이면 ‘OpenAI, Anthropic’처럼 적습니다." }
+    // 시험용 키는 암호가 알려져 있다. 그 키로 서명한 앱이 나가면 덮어 설치되는 가짜 앱을 만들어 휴대폰의 기록을 읽을 수 있다.
+    require(!System.getenv("LEAP_UPLOAD_KEYSTORE").isNullOrBlank()) { "서버에 연결된 앱은 시험용 키로 서명할 수 없습니다. LEAP_UPLOAD_KEYSTORE에 업로드 키를 넣으세요 (docs/release.md)." }
     require("【" !in onlinePolicy.readText()) { "1.0 처리방침에 빈칸이 남아 있어 서버에 연결된 앱을 만들 수 없습니다: docs/privacy-policy-1.0.md" }
 }
 
@@ -29,8 +31,8 @@ android {
         applicationId = "io.github.xkg4real.leap"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 27
-        versionName = "0.12.1"
+        versionCode = 28
+        versionName = "0.13.0"
     }
 
     signingConfigs {
@@ -53,8 +55,8 @@ android {
     // 값이 없으면 서명하지 않은 파일이 나온다. CI는 서명하지 않은 채로 만들어 검사만 한다.
     val uploadKey = System.getenv("LEAP_UPLOAD_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { path ->
         fun secret(name: String) = requireNotNull(System.getenv(name)?.takeIf { it.isNotEmpty() }) { "$name 환경 변수가 필요합니다." }
-        val blank = listOf("docs/privacy-policy.md").filter { "【" in rootProject.file(it).readText() }
-        require(blank.isEmpty()) { "처리방침에 빈칸이 남아 있어 스토어에 올릴 파일을 서명할 수 없습니다: $blank" }
+        // 서버 주소를 넣었으면 서명하는 것은 정식 앱이고, 그 방침(privacy-policy-1.0.md)은 위에서 이미 봤다.
+        require(leapServer.isNotEmpty() || "【" !in rootProject.file("docs/privacy-policy.md").readText()) { "처리방침에 빈칸이 남아 있어 스토어에 올릴 파일을 서명할 수 없습니다: docs/privacy-policy.md" }
         signingConfigs.create("upload") {
             storeFile = file(path)
             storePassword = secret("LEAP_UPLOAD_STORE_PASSWORD")
@@ -69,12 +71,14 @@ android {
         // 코드를 줄이면 시험한 체험판과 다른 코드가 나가므로 실기기로 확인하기 전에는 켜지 않는다.
         release {
             isMinifyEnabled = false
-            signingConfig = uploadKey
+            // 서버 주소를 넣은 빌드에서는 이 앱의 방침을 보지 않으므로 서명하지 않는다.
+            signingConfig = uploadKey.takeIf { leapServer.isEmpty() }
         }
         // 1.0 준비용. 출시 조건을 갖출 때까지 CI가 빌드와 검사만 하고 APK를 배포하지 않는다 (docs/ai-gate.md).
+        // 서버 주소를 넣으면 Play에 올릴 정식 앱이다. 업로드 키로 서명하고, 이름은 서버의 LEAP_PACKAGE와 같아야 한다.
         create("online") {
-            applicationIdSuffix = ".online"
-            signingConfig = signingConfigs.getByName("debug")
+            if (leapServer.isEmpty()) applicationIdSuffix = ".online"
+            signingConfig = if (leapServer.isEmpty()) signingConfigs.getByName("debug") else uploadKey
             isDebuggable = false
             matchingFallbacks += "release"
             buildConfigField("String", "LEAP_SERVER", "\"$leapServer\"")

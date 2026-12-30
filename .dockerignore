@@ -1,6 +1,6 @@
 *
 !backend/*.py
-!backend/requirements.txt
+!backend/requirements.lock
 !ml/agent.json
 !ml/agent.*.json
 !ml/agent.py

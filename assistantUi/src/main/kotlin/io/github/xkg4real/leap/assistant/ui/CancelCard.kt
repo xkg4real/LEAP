@@ -490,7 +490,7 @@ private fun SiteField(flow: CancelFlow, offer: CancelOffer, caution: String?, en
                 label = { Text(CancelText.SITE_FIELD) }, placeholder = { Text(CancelText.SITE_HINT) }, isError = flow.misread,
                 supportingText = { Text(CancelText.siteNote(flow.misread)) },
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { enter() }), shape = RoundedCornerShape(14.dp),
+                keyboardActions = KeyboardActions(onDone = { enter() }), shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = colors.outlineVariant))
             if (flow.typed.isNotBlank()) PressButton(enter, Modifier.heightIn(min = 48.dp), enabled, Look.SOFT) { Text(CancelText.USE_SITE) }
         }

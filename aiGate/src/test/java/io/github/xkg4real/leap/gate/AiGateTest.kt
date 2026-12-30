@@ -50,13 +50,15 @@ class AiGateTest {
 
     // 주소 검사는 https만 받는다. 시험에서만 같은 경로를 이 컴퓨터의 서버로 돌린다.
     private fun local(port: Int): (URL) -> HttpURLConnection = { URL("http://127.0.0.1:$port${it.path}").openConnection() as HttpURLConnection }
+    private var kept: String? = null
+    private var companies = listOf("openai", "anthropic")
     private fun gate(port: Int = server.address.port, attest: (String) -> String = { "proof:$it" }) =
-        AiGate("https://api.example.com", { install }, attest, { time }, local(port))
+        AiGate("https://api.example.com", companies, { install }, attest, { kept }, { kept = it }, { time }, local(port))
 
     @Test fun onlyTheSentenceIsSentAndThreeCodesComeBack() {
         assertEquals(AiGate.Outcome.Codes("SUBSCRIPTIONS", "netflix", "last_month"), gate().route(question))
         val (session, route) = requests
-        assertEquals(mapOf("install" to install, "integrity" to "proof:${AiGate.requestHash(install)}"), fields(session.body))
+        assertEquals("""{"install":"$install","integrity":"proof:${AiGate.requestHash(install)}","companies":["openai","anthropic"]}""", session.body)
         assertEquals("/v1/route", route.path)
         assertEquals(mapOf("question" to question), fields(route.body))
         assertEquals("Bearer t1", route.authorization)
@@ -78,6 +80,47 @@ class AiGateTest {
         routes += listOf(401 to "", 401 to "", 401 to "")
         assertEquals(AiGate.Outcome.Unavailable, gate.route(question))
         assertEquals(2, requests.count { it.path == "/v1/route" })
+    }
+
+    /** 서버는 처음 온 날을 저장하지 않는다. 휴대폰이 돌려보내지 않으면 날마다 처음 온 설치가 된다. */
+    @Test fun whatTheServerGaveToKeepGoesBackWithTheNextSession() {
+        fun next(since: String?): JSONObject {
+            requests.clear()
+            sessions += 200 to """{"token": "t", "expires_in": 900${if (since == null) "" else """, "since": $since"""}}"""
+            assertTrue("$since", gate().route(question) is AiGate.Outcome.Codes)
+            return JSONObject(requests.first().body)
+        }
+        assertFalse("받은 적이 없으면 항목도 없다", next("\"2026-12-30.서명\"").has("since"))
+        assertEquals(listOf("install", "integrity", "companies", "since"), next("\"둘째\"").keys().asSequence().toList())
+        assertEquals("둘째", next(null).getString("since"))
+        // 주지 않았거나 이상한 것을 주었으면 전에 받은 것을 그대로 둔다. 세션은 그대로 쓴다.
+        for (odd in listOf("3", "null", "\"\"", "[]", "\"${"a".repeat(201)}\"")) assertEquals(odd, "둘째", next(odd).getString("since"))
+        next("\"${"a".repeat(200)}\"")
+        assertEquals(200, kept!!.length)
+        // 휴대폰에 이상한 것이 남아 있으면 보내지 않는다. 서버는 모양이 다른 요청을 통째로 거절한다.
+        for (odd in listOf("", "a".repeat(201))) {
+            kept = odd
+            assertFalse(next(null).has("since"))
+        }
+    }
+
+    @Test fun aPhoneThatCannotKeepAnythingIsStillAnswered() {
+        val gate = AiGate("https://api.example.com", companies, { install }, { "proof" }, { error("읽지 못함") }, { error("저장하지 못함") }, { time }, local(server.address.port))
+        sessions += 200 to """{"token": "t", "expires_in": 900, "since": "첫날"}"""
+        assertTrue(gate.route(question) is AiGate.Outcome.Codes)
+        assertFalse(JSONObject(requests.first().body).has("since"))
+        assertEquals("Bearer t", requests.last().authorization)
+    }
+
+    /** 서버가 모르는 이름을 보내면 세션을 아예 받지 못한다. 만들 때 멈춰야 안다. */
+    @Test fun onlyTheTwoCompaniesTheUserAgreedToAreNamed() {
+        companies = listOf("anthropic")
+        gate().route(question)
+        assertEquals("""["anthropic"]""", JSONObject(requests.first().body).getJSONArray("companies").toString())
+        for (wrong in listOf(emptyList(), listOf("OpenAI"), listOf("openai", "openai"), listOf("openai", "leap"), listOf(""))) {
+            companies = wrong
+            assertThrows("$wrong", IllegalArgumentException::class.java) { gate() }
+        }
     }
 
     @Test fun failuresNeverResendTheSentenceOrFollowARedirect() {
@@ -104,7 +147,7 @@ class AiGateTest {
 
     @Test fun anythingButThreePlainCodesIsDropped() {
         for (body in listOf("", "[]", "{}", good.dropLast(1) + """, "amount": 13500}""", good.replace("netflix", "넷플릭스 13,500원"),
-            good.replace("netflix", "a".repeat(33)), """{"intent": "TOTAL", "service": "none"}""", " ".repeat(3_000) + good)) {
+            good.replace("netflix", "a".repeat(33)), """{"intent": "TOTAL", "service": "none"}""", " ".repeat(3_000) + good, "$good {}")) {
             routes += 200 to body
             assertEquals(body.take(80), AiGate.Outcome.Unavailable, gate().route(question))
         }
@@ -112,7 +155,24 @@ class AiGateTest {
 
     @Test fun onlyAnHttpsHostIsAccepted() {
         for (address in listOf("http://api.example.com", "https://api.example.com/path", "https://user@api.example.com", "https://api.example.com:8443", "")) {
-            assertThrows(address, IllegalArgumentException::class.java) { AiGate(address, { install }, { "" }) }
+            assertThrows(address, IllegalArgumentException::class.java) { AiGate(address, companies, { install }, { "" }, { null }, {}) }
+        }
+    }
+
+    /** 스택이 작은 스레드에서는 2KB로도 넘친다. 넘친 것은 Exception이 아니라서 잡지 않으면 앱이 꺼진다. */
+    @Test fun aReplyNestedTooDeepIsOnlyAFailure() {
+        for (deep in listOf("[".repeat(2_000), "{\"a\":".repeat(400))) for (queue in listOf(sessions, routes)) {
+            queue += 200 to deep
+            var outcome: AiGate.Outcome? = null
+            var died: Throwable? = null
+            Thread(null, { outcome = gate().route(question) }, "small", 160 * 1024L).apply {
+                setUncaughtExceptionHandler { _, why -> died = why }
+                start()
+                join(10_000)
+            }
+            assertEquals(null, died)
+            assertEquals(AiGate.Outcome.Unavailable, outcome)
+            assertTrue("그다음 질문은 그대로 묻는다", gate().route(question) is AiGate.Outcome.Codes)
         }
     }
 
@@ -128,6 +188,8 @@ class AiGateTest {
                 Thread.sleep(100)
             }
             assertEquals(AiGate.Outcome.Codes("SUBSCRIPTIONS", "netflix", "last_month"), gate(port) { "local-trial" }.route(question))
+            // 서버가 맡긴 글을 받았고, 아래의 세션은 모두 그것을 돌려보낸다.
+            assertTrue("$kept", kept!!.length in 1..200)
             assertEquals(AiGate.Outcome.Unavailable, gate(port) { "forged" }.route(question))
             assertEquals(AiGate.Outcome.Unavailable, gate(port) { "local-trial" }.route("카드 1234 5678 확인"))
 

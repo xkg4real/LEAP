@@ -9,20 +9,47 @@ import io.github.xkg4real.leap.followup.recording
 import io.github.xkg4real.leap.json.JsonObject
 
 private const val MAX_CHANGES = 12
+/** 할 일의 제목에 적을 수 있는 길이. */
+private const val MAX_TITLE = 32
 
 /** 비서가 정리하자고 한 변경. 확인 카드를 만들 뿐이고 저장하지 않는다. */
 internal class Proposals(private val book: AgentBook, private val handles: Handles, private val facts: Facts, private val curtain: Curtain) {
     var cards: List<Card> = emptyList()
         private set
 
-    private val asked = book.ledger.run { Ledger(records, expenses, bankPlans, goals, tasks, spaces, ideaPauses, holdings) }
+    var maskedCards: List<Card> = emptyList()
+        private set
+
+    private val ledger = book.ledger.run { Ledger(records, expenses, bankPlans, goals, tasks, spaces, ideaPauses, holdings) }
+    /** 비서가 보는 기록. 할 일의 제목에 든 결제처는 번호로 적혀 있다. */
+    private val outside by lazy { ledger.copy(tasks = ledger.tasks.map { it.copy(title = curtain.name(it.title).take(MAX_TITLE)) }) }
+
+    /** 만든 카드. 고칠 점이 있으면 [problems]에 있고 카드는 쓰지 않는다. */
+    private class Draft(val cards: List<Card>, val problems: List<String> = emptyList())
 
     /** 다시 부르면 앞의 제안을 바꾼다. 받을 수 없으면 앞의 제안은 그대로 두고 까닭을 돌려준다. */
     fun propose(arguments: JsonObject): ToolText {
-        val items = try { arguments.list("changes").objects() } catch (_: IllegalArgumentException) { return refused(listOf("changes: 변경의 목록이 없거나 형식이 달라요.")) }
-        if (items.isEmpty()) return refused(listOf("changes: 바꿀 내용이 없어요."))
-        if (items.size > MAX_CHANGES) return refused(listOf("changes: 한 번에 ${MAX_CHANGES}개까지만 제안할 수 있어요. 지금은 ${items.size}개예요. 먼저 할 것만 골라 주세요."))
-        val changes = items.mapIndexed { index, item -> ProposedChange(index + 1, item, asked, book.today, handles, facts, curtain) }
+        val draft = drafted(arguments, ledger, curtain::reveal)
+        // 알림에서 읽은 것을 보내지 않는 앱에서는 이름을 되돌리지 않고 한 번 더 만들어, 비서가 적은 글과 비서가 보는 기록만으로 답한다.
+        val told = if (book.share.notices) draft else drafted(arguments, outside, curtain::marked)
+        if (draft.problems.isNotEmpty()) return refused(told.problems.ifEmpty { draft.problems })
+        cards = draft.cards
+        val safe = told.cards.takeIf { told.problems.isEmpty() }.orEmpty()
+        maskedCards = if (book.share.notices) emptyList() else safe.map { card ->
+            card.covered { curtain.result(it).unmarked() }
+        }
+        val lines = safe.mapIndexed { index, card -> curtain.result("${index + 1}. ${card.title}: ${card.rows.joinToString(", ") { (label, value) -> "$label $value" }}") }
+        return ToolText((listOf("확인 카드 ${cards.size}장을 만들었어요. 아직 저장하지 않았고, 사용자가 카드에서 확인해야 저장돼요. 저장했다고 말하지 마세요.") + lines).joinToString("\n").unmarked(),
+            kinds = mapOf("제안" to cards.size))
+    }
+
+    /** [asked]를 고치는 카드. [reveal]은 비서가 적은 "[가게1]"을 카드에 적을 말로 바꾼다. */
+    private fun drafted(arguments: JsonObject, asked: Ledger, reveal: (String) -> String): Draft {
+        fun wrong(vararg problems: String) = Draft(emptyList(), problems.toList())
+        val items = try { arguments.list("changes").objects() } catch (_: IllegalArgumentException) { return wrong("changes: 변경의 목록이 없거나 형식이 달라요.") }
+        if (items.isEmpty()) return wrong("changes: 바꿀 내용이 없어요.")
+        if (items.size > MAX_CHANGES) return wrong("changes: 한 번에 ${MAX_CHANGES}개까지만 제안할 수 있어요. 지금은 ${items.size}개예요. 먼저 할 것만 골라 주세요.")
+        val changes = items.mapIndexed { index, item -> ProposedChange(index + 1, item, asked, book.today, handles, facts, curtain, reveal) }
         repeated(changes)
 
         /** 저장할 수 있는 변경과 그 카드. */
@@ -34,7 +61,7 @@ internal class Proposals(private val book: AgentBook, private val handles: Handl
             if (entry == null || change.problems.isNotEmpty()) continue
             // 고칠 점이 있어 만들지 못한 일정을 잇는 목표는 볼 수 없다. 까닭은 그 일정에서 이미 말했다.
             if (entry is Entry.Goal && (entry.linked ?: entry.planIds).any { key -> key in keys && ready.none { it.first.planKey == key } }) continue
-            val next = try { applied(ready.map { it.second.entry } + entry) } catch (problem: LedgerProblem) {
+            val next = try { applied(asked, ready.map { it.second.entry } + entry) } catch (problem: LedgerProblem) {
                 change.no("", problem.message)
                 continue
             }
@@ -44,20 +71,17 @@ internal class Proposals(private val book: AgentBook, private val handles: Handl
                 ledger = next
             }
         }
-        shared(ready, ledger)
+        shared(ready, asked, ledger)
 
         val problems = changes.flatMap { change -> change.problems.map { (field, reason) -> "${change.number}번째 ${change.action}${if (field.isEmpty()) "" else "의 $field"}: $reason" } }
-        if (problems.isNotEmpty()) return refused(problems)
-        cards = ready.map { it.second }
+        if (problems.isNotEmpty()) return Draft(emptyList(), problems)
         facts.learn(asked, ledger, book.today)
-        facts.count(cards.size.toLong())
-        return ToolText("확인 카드 ${cards.size}장을 만들었어요. 아직 저장하지 않았고, 사용자가 카드에서 확인해야 저장돼요. 저장했다고 말하지 마세요.\n" +
-            cards.mapIndexed { index, card -> curtain.text("${index + 1}. ${card.title}: ${card.rows.joinToString(", ") { (label, value) -> "$label $value" }}") }.joinToString("\n"),
-            kinds = mapOf("제안" to cards.size))
+        facts.count(ready.size.toLong())
+        return Draft(ready.map { it.second })
     }
 
     /** 저장할 때와 같은 규칙으로 미리 적용한다. 차례대로 번호를 붙이므로 다시 적용해도 새 기록의 식별자가 같다. */
-    private fun applied(entries: List<Entry>): Ledger {
+    private fun applied(asked: Ledger, entries: List<Entry>): Ledger {
         var made = 0
         return asked.recording(entries, book.today.toEpochDay(), remind = false) { "new-${made++}" }
     }
@@ -72,20 +96,20 @@ internal class Proposals(private val book: AgentBook, private val handles: Handl
     }
 
     /** 이은 일정이 저장한 뒤에도 그대로 있고 한 목표에만 있는지. 일정을 다른 목표로 옮기는 제안도 있어 모두 적용한 기록으로 본다. */
-    private fun shared(ready: List<Pair<ProposedChange, Card>>, after: Ledger) {
+    private fun shared(ready: List<Pair<ProposedChange, Card>>, asked: Ledger, after: Ledger) {
         for ((change, card) in ready) {
             val entry = card.entry as? Entry.Goal ?: continue
             val goal = after.goals.first { if (entry.id == null) it.title == entry.title else it.id == entry.id }
             if (goal.planIds.size < (entry.linked ?: entry.planIds).size) change.no("plan_ids", ProposedChange.UNLINKABLE)
             val kept = asked.goals.find { it.id == goal.id }?.planIds.orEmpty()
             for (plan in after.bankPlans.filter { it.id in goal.planIds - kept }) after.goals.find { it.id != goal.id && plan.id in it.planIds }?.let { other ->
-                change.no("plan_ids", curtain.text("${plan.label} 일정은 ${other.title} 목표에 이어져 있어요. 한 일정을 두 목표에 이을 수 없어요. 옮기려면 그 목표의 plan_ids에서도 빼 주세요."))
+                change.no("plan_ids", curtain.result("${plan.label} 일정은 ${other.title} 목표에 이어져 있어요. 한 일정을 두 목표에 이을 수 없어요. 옮기려면 그 목표의 plan_ids에서도 빼 주세요."))
             }
         }
     }
 
     private fun refused(problems: List<String>) = ToolText("고칠 점이 있어 카드를 만들지 않았어요. " + (if (cards.isEmpty()) "" else "앞에서 만든 카드 ${cards.size}장은 그대로 있어요. ") +
-        "모두 고쳐서 변경 전체를 다시 보내 주세요.\n" + problems.joinToString("\n"), failed = true)
+        "모두 고쳐서 변경 전체를 다시 보내 주세요.\n" + problems.joinToString("\n").unmarked(), failed = true)
 
     companion object {
         val spec = ToolSpec("propose_changes",

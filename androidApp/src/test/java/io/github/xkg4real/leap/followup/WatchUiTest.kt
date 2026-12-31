@@ -139,6 +139,35 @@ class WatchUiTest {
         checkNoExternalAction()
     }
 
+    @Test fun replanOnlyRemembersExplicitFeedbackAndDoesNotChangeTheGoalOnOpen() {
+        rule.tapTab("목표")
+        rule.press("자동 점검")
+        rule.press("매월 추가 저축 계산")
+        rule.onNodeWithTag("watchReserve").performTextReplacement("300000")
+        rule.onNodeWithTag("watchLimit").performTextReplacement("200000")
+        rule.press("점검 설정 저장")
+        await("부족한 금액 다시 계획하기")
+        await("295,000원")
+        await("30,000원")
+        assertNull(WatchStore.read(context).rules.preference)
+        rule.onNodeWithText("여행 자금 기한 변경안 검토").performScrollTo()
+        shot("replan")
+        rule.press("다음 재계획에 내 선호 기억하기")
+        rule.press("월 납입을 늘리기 부담돼요")
+        await("기억한 선호 · 월 납입을 늘리기 부담돼요")
+        assertEquals(PlanPreference.LOWER, WatchStore.read(context).rules.preference)
+        rule.press("기억한 선호 수정")
+        rule.press("기한을 미루고 싶지 않아요")
+        await("기억한 선호 · 기한을 미루고 싶지 않아요")
+        rule.press("기억한 선호 수정")
+        rule.press("기억한 선호 삭제")
+        await("다음 재계획에 내 선호 기억하기")
+        assertNull(WatchStore.read(context).rules.preference)
+        rule.press("여행 자금 기한 변경안 검토")
+        await("수정 저장")
+        checkNoExternalAction()
+    }
+
     @Test fun compoundChatAllocatesOnceAndOnlyManualPaymentChangesTheLedger() {
         rule.tapTab("LEAP AI")
         val request = "월급이 들어오면 생활비 72만 원을 확보하고, 비상금이 10만 원이 될 때까지 여행 자금보다 비상금을 우선해. 이번 달에 병원비가 30만 원을 넘으면 저축은 쉬어."

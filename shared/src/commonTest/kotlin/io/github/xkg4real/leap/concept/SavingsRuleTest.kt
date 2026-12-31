@@ -74,16 +74,35 @@ class SavingsRuleTest {
         assertNull(met.savingsReview(goal.id, today, payments, sources, rule = rule))
     }
 
+    @Test fun expiredPartialOrFutureCashCannotIncreaseAnOfferEvenWithoutAWatchRule() {
+        val recent = Holding("w", AssetKind.CASH, "잔액", mapOf(month to 1_500_000L), today)
+        val invalid = recent.copy(id = "z", checkedDay = today - 8)
+        val fresh = ledger.copy(holdings = listOf(recent))
+        // 다음 급여 전 생활비 300,000 × 4 / 31을 올림해 38,710원까지 남긴다.
+        assertEquals(11_290L, review(fresh).estimate?.extra)
+        assertEquals(61_290L, review(fresh, using = null).estimate?.extra)
+        for (cash in listOf(listOf(invalid), listOf(recent, invalid), listOf(invalid.copy(checkedDay = today + 1)),
+            listOf(recent.copy(checkedDay = today - 7)), listOf(recent.copy(checkedDay = today - 1)))) {
+            val book = ledger.copy(holdings = cash)
+            assertNull(review(book).estimate)
+            assertNull(review(book, using = null).estimate)
+        }
+        assertEquals(11_290L, review(ledger.copy(holdings = listOf(invalid.copy(checkedDay = today)))).estimate?.extra)
+    }
+
     @Test fun recentCashCapsTheProposalAfterPendingOutflowsAndUnspentLivingCosts() {
         fun given(held: Long, checked: Boolean = false, billDay: Int = 8): Ledger {
             val cash = Holding("wallet", AssetKind.CASH, "생활비", mapOf(month to held), today)
             val scheduled = if (checked) plan.copy(checkedMonth = month.toString()) else plan
             return ledger.copy(holdings = listOf(cash), bankPlans = listOf(salary, scheduled), expenses = listOf(expense.copy(day = billDay)))
         }
-        // 현금 68만 원, 미확인 적금 50만 원, 남은 생활비 10만 원, 남겨 둘 돈 5만 원.
-        assertEquals(30_000L, review(given(680_000)).estimate?.extra)
-        assertEquals(30_000L, review(given(180_000, checked = true)).estimate?.extra)
-        assertEquals(30_000L, review(given(1_480_000, billDay = 25)).estimate?.extra)
+        // 종전 3만 원 여유로는 다음 급여 전 생활비 38,710원을 충당할 수 없다.
+        assertEquals(0L, review(given(680_000)).estimate?.extra)
+        assertEquals(0L, review(given(180_000, checked = true)).estimate?.extra)
+        assertEquals(0L, review(given(1_480_000, billDay = 25)).estimate?.extra)
+        assertEquals(30_000L, review(given(718_710)).estimate?.extra)
+        assertEquals(30_000L, review(given(218_710, checked = true)).estimate?.extra)
+        assertEquals(30_000L, review(given(1_518_710, billDay = 25)).estimate?.extra)
         assertEquals(0L, review(given(650_000)).estimate?.extra)
         assertNull(review(given(450_000)).estimate)
         // 다음 달 급여일(5일) 전에 전기요금이 다시 나가면 당장 제안할 수 없다.
@@ -183,7 +202,10 @@ class SavingsRuleTest {
         assertNull(review(low).estimate)
         val fresh = paid.withHolding(stale.copy(checkedDay = today, history = mapOf(month to 1_800_000L)))
         assertNotNull(review(fresh).estimate)
-        assertNotNull(fresh.savingsReview(goal.id, today + 1, payments, sources, rule = rule)?.estimate)
+        // 하루가 지나면 직전 잔액을 재사용하지 않는다. 당일 확인 뒤에만 다시 제안한다.
+        assertNull(fresh.savingsReview(goal.id, today + 1, payments, sources, rule = rule)?.estimate)
+        val updated = fresh.withHolding(fresh.holdings.single().copy(checkedDay = today + 1))
+        assertNotNull(updated.savingsReview(goal.id, today + 1, payments, sources, rule = rule)?.estimate)
         val more = fresh.withAdditionalSaving(fresh.goals.single(), month, 15_000L)
         assertNull(review(more).estimate)
         val deleted = saved.withoutGoalForMonth(goal.id, month)

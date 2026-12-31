@@ -3,7 +3,7 @@ package io.github.xkg4real.leap.assistant.ui
 import io.github.xkg4real.leap.concept.SavingsRule
 
 // 단위가 명시된 원화만 읽는다. 금액 안에서 쉼표와 숫자 사이의 잘못된 공백을 없애지 않는다.
-private const val WON = "(0|[1-9][0-9]{0,9}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,3}) *+(만 *+)?원"
+internal const val WON = "(0|[1-9][0-9]{0,9}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,3}) *+(만 *+)?원"
 private val watchSentence = Regex(
     "(?:매달|매월) *+(?:생활비를 *+분석해서 *+)?(?:(?:여유 *+자금|여윳돈|비상금) *+)?" +
         "$WON *+(?:은|을)? *+남기고 *+,? *+최대 *+$WON *+까지 *+추가 *+저축" +
@@ -19,7 +19,7 @@ internal fun savingsWatchDraft(question: String): Pair<Long, Long>? {
     return reserve to limit
 }
 
-private fun List<String>.readWon(at: Int): Long? {
+internal fun List<String>.readWon(at: Int): Long? {
     val value = get(at).replace(",", "").toLongOrNull() ?: return null
     val unit = if (get(at + 1).isEmpty()) 1L else 10_000L
     if (value == 0L && unit != 1L || value > SavingsRule.MAX_AMOUNT / unit) return null

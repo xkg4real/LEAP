@@ -13,6 +13,10 @@ import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.LedgerView
 
+/** 오래된 계좌 하나를 빼고 계산하면 월급만으로 산출한 더 큰 제안으로 되돌아갈 수 있다. */
+fun LedgerView.needsCashRefresh(today: Long) =
+    holdings.any { it.kind == AssetKind.CASH && it.checkedDay != today }
+
 /** 월초 기준 목표액과 이번 달 전체 일정의 차이. 이미 확인한 일정도 한 번만 뺀다. */
 internal fun Goal.monthlyGap(progress: GoalProgress, plans: List<BankPlan>, month: YearMonth): Long? {
     val target = progress.monthly ?: return null
@@ -73,6 +77,7 @@ fun LedgerView.savingsReview(
     if (salaries.isEmpty() || salaries.any { !it.confirmed(month) }) return hold("이번 달 월급 입금을 먼저 확인해 주세요.")
     val charges = expenses.filter { it.activeIn(month) && !it.included }
     if (charges.isEmpty()) return hold("등록한 정기지출이 없어 추가 저축액을 계산하지 않았어요.")
+    if (needsCashRefresh(today)) return hold("오늘 확인하지 않은 현금 잔액이 있어요. 최근 입출금을 반영한 잔액을 확인해 주세요.")
     if (cashOutlook(today) != null) return hold("곧 나갈 돈이 기록한 현금보다 많아요. 출금 일정을 먼저 확인해 주세요.")
     if (sources.isEmpty()) return hold("일반 결제 알림을 확인할 수 없어 추가 저축액을 계산하지 않았어요.")
     if (missed) return hold("지난달이나 이번 달에 읽지 못한 결제가 있어 추가 저축액을 계산하지 않았어요.")
@@ -111,7 +116,7 @@ fun LedgerView.savingsReview(
     val outgoing = bankPlans.filter { it.kind != BankKind.SALARY && it.kind != BankKind.DEPOSIT }.sumOf { it.amount }
     val margin = salary - recurring - outgoing - living - paid
     // 월급 기준과 최근 현금 기준은 별개의 상한이다. 두 계산의 출금을 합쳐서 또 빼지 않는다.
-    val cash = if (rule == null) null else cashAfterCommitments(date, living - recent.sumOf { it.amount })
+    val cash = cashAfterCommitments(date, living - recent.sumOf { it.amount }, living)
     val available = minOf(margin, cash ?: margin).coerceAtLeast(0L)
     val limit = rule?.let { (it.monthlyLimit - paid).coerceAtLeast(0L) } ?: gap
     val extra = (available - (rule?.reserve ?: 0L)).coerceIn(0L, minOf(gap, limit))
@@ -122,6 +127,7 @@ fun LedgerView.savingsReview(
         extra == 0L && margin > 0L -> "지정한 금액을 남겨 두면 이번 달 추가 저축 여유가 없어요."
         extra == 0L -> "예상 지출을 빼면 추가로 저축할 여유가 없어요."
         cash != null && cash < margin -> "최근 기록한 현금과 남은 지출도 고려했어요. 이체 전 실제 잔액을 확인해 주세요."
+        cash == null -> "현금 잔액 없이 월급과 지출로만 추정했어요. 이체 전 실제 잔액을 확인해 주세요."
         else -> "알림에 없는 지출은 빠질 수 있어요. 이체 전 실제 잔액을 확인해 주세요."
     }
     var left = extra
@@ -136,9 +142,9 @@ fun LedgerView.savingsReview(
 private val medicalName = Regex("병원|의원|약국|치과|한의원|의료원")
 
 /** 최근 직접 확인한 현금이 있을 때만 더 낮은 상한으로 쓴다. 미확인 출금은 예정일이 지났어도 보류한다. */
-private fun LedgerView.cashAfterCommitments(date: LocalDate, livingLeft: Long): Long? {
+private fun LedgerView.cashAfterCommitments(date: LocalDate, livingLeft: Long, monthlyLiving: Long): Long? {
     val today = date.toEpochDay()
-    val cash = holdings.filter { it.kind == AssetKind.CASH && it.checkedDay in (today - CASH_DAYS)..today }
+    val cash = holdings.filter { it.kind == AssetKind.CASH && it.checkedDay == today }
     if (cash.isEmpty()) return null
     val month = YearMonth.from(date)
     val bills = expenses.filter { it.billedIn(month) && it.day >= date.dayOfMonth }.sumOf { it.amount }
@@ -152,7 +158,11 @@ private fun LedgerView.cashAfterCommitments(date: LocalDate, livingLeft: Long): 
     val earlyPlans = bankPlans.filter {
         it.kind != BankKind.SALARY && it.kind != BankKind.DEPOSIT && it.on(next) < payday
     }.sumOf { it.amount }
-    return cash.sumOf { it.amount } - bills - pending - livingLeft - earlyBills - earlyPlans
+    // 월초부터 다음 급여 전날까지의 생활비도 올림해 확보한다.
+    val days = next.lengthOfMonth().toLong()
+    val earlyLiving = monthlyLiving / days * (payday - 1) +
+        (monthlyLiving % days * (payday - 1) + days - 1) / days
+    return cash.sumOf { it.amount } - bills - pending - livingLeft - earlyBills - earlyPlans - earlyLiving
 }
 
 /** 결제처와 금액이 일치하는 정기지출은 그 달에 한 건만 제외한다. 더 나온 건이나 미등록 구독은 남긴다. */

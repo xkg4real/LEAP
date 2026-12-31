@@ -43,7 +43,7 @@ fun FollowUp.confirmRefund(total: Long, today: Long, now: Long): FollowUp {
 }
 
 /** 화면에서만 쓰는 대조 결과. 여러 건을 안전하게 구분할 수 없을 때는 합계를 추정하지 않는다. */
-data class RefundEvidence(val latestDay: Long, val count: Int, val total: Long?) {
+data class RefundEvidence(val latestDay: Long, val count: Int, val total: Long?, val latestPaymentId: String = "") {
     fun suggestedTotal(plan: RefundPromise): Long? = total?.takeIf { it > plan.confirmed && it <= plan.expected }
 }
 
@@ -77,5 +77,5 @@ fun FollowUp.refundEvidence(
         visible.distinctBy { it.id }.size != visible.size || visible.distinctBy { it.amount }.size != visible.size)
     val prior = visible.takeWhile { it.atMillis <= since }.sumOf { it.amount }
     val total = if (ambiguous || prior != plan.confirmed) null else visible.sumOf { it.amount }
-    return RefundEvidence(latest.day, visible.size, total)
+    return RefundEvidence(latest.day, visible.size, total, latest.id)
 }

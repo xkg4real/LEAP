@@ -74,7 +74,7 @@ class PaymentListener : NotificationListenerService() {
             } catch (_: RuntimeException) {
                 markMissed()
             }
-        }
+        } else Reminders.revokeFinancial(applicationContext)
     }
 
     override fun onDestroy() {

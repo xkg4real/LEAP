@@ -66,11 +66,13 @@ internal class Turn(
     /** 기기가 답했지만 비서에게 맡겨 볼 만한 말이다. */
     val mayEntrust: Boolean = false,
     var original: OriginalWords? = failed?.original,
+    /** 구매 계산만 검토한 답. 일반 대화의 이력, 편집, 다시 묻기에 쓰지 않는다. */
+    val purchaseOnly: Boolean = false,
 ) {
     /** 몇 번째 비서와 나눈 말인지. 비서를 들고 있으면 연결을 끊은 뒤에도 키가 대화와 함께 남는다. */
     var term = 0
     /** 비밀로 보여 돌아온 말이거나 그때 함께 보낸 앞말이다. 어느 것이 까닭인지 알 수 없어 모두 다시 보내지 않는다. 그때의 감지 내역을 모르는 글도 같다. */
-    var withheld = false
+    var withheld = purchaseOnly
     /** 확인한 기록을 펼쳤는지. */
     var open by mutableStateOf(false)
     var state by mutableStateOf(CardState.WAITING)
@@ -85,7 +87,7 @@ internal class Turn(
 }
 
 /** 비서에게 맡긴 말 하나. [over]가 있으면 기기가 이미 답한 말이라 그 답의 자리에 비서의 답을 놓는다. */
-internal class Errand(val question: String, val over: Turn?) {
+internal class Errand(val question: String, val over: Turn?, val purchaseOnly: Boolean = false) {
     /** 비서가 하고 있는 일 한 줄. 기기가 먼저 읽는 동안에는 없다. */
     var doing by mutableStateOf<String?>(null)
     var job: Job? = null
@@ -102,6 +104,9 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
     internal val history = mutableStateListOf<Turn>()
     internal var topic by mutableStateOf<Topic?>(null)
     internal var input by mutableStateOf("")
+    /** 쓰던 글과 섞지 않는다. 비서나 날짜가 바뀌면 새로 계산해야 한다. */
+    internal var purchaseQuestion by mutableStateOf<String?>(null)
+        private set
     /** 답을 받지 못했어도 문장은 나갔을 수 있다. 지울 때까지 기기에서만 처리했다고 표시하지 않는다. */
     internal var sentOut by mutableStateOf(false)
     /** 비서에게 물은 적이 있다. 비서를 끈 뒤에도 기록은 이미 나갔으므로 지울 때까지 그렇게 적는다. */
@@ -123,10 +128,25 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
     private var day: Long? = null
     private var demo: Boolean? = null
 
+    fun preparePurchaseReview(question: String, today: Long, approved: Secretary): Boolean {
+        if (waiting || approved !== secretary || question.isBlank() || holdsSecret(question, null)) return false
+        enter(today, false)
+        purchaseQuestion = question
+        return true
+    }
+
+    internal fun dismissPurchaseReview() { purchaseQuestion = null }
+
+    internal fun canReviewPurchase(question: String, approved: Secretary) =
+        !waiting && secretary === approved && question == purchaseQuestion && !holdsSecret(question, null)
+
     /** 날짜가 바뀌면 "그건 언제야?"의 대상이 달라질 수 있어 이어 묻지 않는다. 둘러보기와 내 기록의 대화는 섞지 않는다. */
     internal fun enter(today: Long, example: Boolean) {
         if (demo != null && demo != example) clear()
-        else if (day != null && day != today) topic = null
+        else if (day != null && day != today) {
+            topic = null
+            dismissPurchaseReview()
+        }
         demo = example
         day = today
     }
@@ -150,6 +170,7 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
     /** 지금 답하는 비서. 연결, 동의나 범위가 바뀌면 다른 비서이므로 하던 일을 멈춘다. */
     fun serve(next: Secretary?) {
         if (next === secretary) return
+        dismissPurchaseReview()
         secretary = next
         term++
         stop()
@@ -192,8 +213,8 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
             }
     }
 
-    internal fun start(question: String, over: Turn?, answer: suspend (Errand) -> Unit) {
-        val mine = Errand(question, over)
+    internal fun start(question: String, over: Turn?, purchaseOnly: Boolean = false, answer: suspend (Errand) -> Unit) {
+        val mine = Errand(question, over, purchaseOnly)
         errand = mine
         waiting = true
         mine.job = scope.launch {
@@ -207,7 +228,7 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
     internal fun stop() {
         val mine = errand ?: return
         release()
-        if (input.isEmpty()) input = mine.asking.orEmpty()
+        if (!mine.purchaseOnly && input.isEmpty()) input = mine.asking.orEmpty()
         mine.job?.cancel()
     }
 
@@ -224,6 +245,7 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
 
     fun clear() {
         stop()
+        dismissPurchaseReview()
         history.clear()
         topic = null
         input = ""

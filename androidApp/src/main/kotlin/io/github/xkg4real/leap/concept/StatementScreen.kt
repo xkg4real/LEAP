@@ -46,11 +46,41 @@ internal fun readStatement(input: InputStream): StatementAnalysis {
 @Composable
 internal fun StatementScreen(c: Concept) {
     if (c.state.demo) return
-    val resolver = LocalContext.current.contentResolver
+    val context = LocalContext.current.applicationContext
+    val resolver = context.contentResolver
+    var document by remember(c.route) { mutableStateOf<FinancialDocument?>(null) }
     val scope = rememberCoroutineScope()
     var result by remember(c.route) { mutableStateOf<StatementAnalysis?>(null) }
     var busy by remember(c.route) { mutableStateOf(false) }
     var error by remember(c.route) { mutableStateOf<String?>(null) }
+    fun inspect(uri: android.net.Uri?, pdf: Boolean) {
+        if (uri == null || !c.showing || busy) return
+        error = null
+        busy = true
+        scope.launch {
+            try {
+                document = withContext(Dispatchers.IO) { readFinancialDocument(context, uri, pdf) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                error = if (pdf) "PDF를 열 수 없어요. 잠금과 크기를 확인하거나 필요한 한 쪽만 이미지로 골라 주세요."
+                    else "이미지를 열 수 없어요. 가로·세로 12,000픽셀 이하, 4천만 화소 이하의 JPG나 PNG를 골라 주세요."
+            } finally {
+                busy = false
+            }
+        }
+    }
+    val pdf = rememberLauncherForActivityResult(OpenDocument()) { inspect(it, true) }
+    val image = rememberLauncherForActivityResult(OpenDocument()) { inspect(it, false) }
+    fun pickDocument(isPdf: Boolean) {
+        if (!c.showing || busy) return
+        try {
+            if (isPdf) pdf.launch(arrayOf("application/pdf"))
+            else image.launch(arrayOf("image/jpeg", "image/png"))
+        } catch (_: Exception) {
+            error = "파일을 고르는 앱을 열 수 없어요."
+        }
+    }
     val picker = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         if (uri != null && c.showing && !busy) {
             error = null
@@ -75,7 +105,10 @@ internal fun StatementScreen(c: Concept) {
 
     Gap(12)
     val report = result
-    if (report == null) {
+    val selected = document
+    if (selected != null) {
+        DocumentReview(c, selected) { document = null }
+    } else if (report == null) {
         Panel {
             Section("은행·카드 내역을 월별로 볼 수 있어요")
             Gap(8)
@@ -96,7 +129,19 @@ internal fun StatementScreen(c: Concept) {
         }
         Gap(12)
         Panel {
-            Section("가져올 수 있는 파일")
+            Section("명세서와 영수증")
+            Gap(8)
+            Note("원화 합계나 결제금액을 찾아요. 금액이 보이지 않으면 원본을 보면서 직접 입력할 수 있어요.")
+            Gap(8)
+            Note("최대 6MB · JPG, PNG, 잠금 없는 PDF 1쪽. Android 15 이상에서 합계가 적힌 텍스트 PDF는 8쪽까지 읽어요.")
+            Gap(12)
+            Secondary("영수증·화면 이미지 고르기", enabled = !busy) { pickDocument(false) }
+            Gap(8)
+            Secondary("PDF 고르기", enabled = !busy) { pickDocument(true) }
+        }
+        Gap(12)
+        Panel {
+            Section("가져올 수 있는 CSV 파일")
             Gap(8)
             Note("거래일과 입금·출금 열이 있는 원화 내역을 골라 주세요. 거래금액이 한 열이면 입출금 구분이나 +, − 부호가 필요해요.")
             Gap(8)

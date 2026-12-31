@@ -52,6 +52,24 @@ class WatchEngineTest {
     private fun WatchResult.delivered() = next.copy(delivered = pending)
     private fun WatchResult.unsent() = pending - next.delivered
 
+    @Test fun reorderingNeedsPermissionAndNeverOverridesAFullPriorityOrRetainsAnExpiredGoal() {
+        val urgent = goal.copy(id = "b", title = "비상금", deadline = month, target = 80_000, planIds = emptySet())
+        val both = book.copy(goals = listOf(goal, urgent))
+        val rules = initial.rules.copy(savings = rule.copy(following = listOf("b")))
+        val fixed = evaluate(WatchState(rules), ledger = both)
+        assertEquals(listOf(160_000L, 0L), fixed.review!!.shares.map { it.amount })
+        val auto = rules.copy(adaptive = true, preference = PlanPreference.LOWER, attention = true)
+        val revised = evaluate(WatchState(auto), ledger = both)
+        assertEquals(listOf("b", "trip"), revised.review!!.shares.map { it.goalId })
+        assertEquals(listOf(80_000L, 80_000L), revised.review.shares.map { it.amount })
+        val locked = auto.copy(savings = rules.savings!!.copy(priorityUntilFull = true))
+        assertFalse(evaluate(WatchState(locked), ledger = both).next.rules.adaptive)
+        assertFalse(evaluate(WatchState(auto), ledger = book).next.rules.adaptive)
+        val empty = evaluate(WatchState(auto), ledger = book.copy(goals = emptyList())).next.rules
+        assertTrue(empty.attention && empty.alerts)
+        assertNull(empty.preference)
+    }
+
     @Test fun twoReductionsAndWithdrawalEachNotifyOnceAcrossRepeatedEvaluations() {
         val original = evaluate()
         assertEquals(160_000L, original.next.lastExtra)

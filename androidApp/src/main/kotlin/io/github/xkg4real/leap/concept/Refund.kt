@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.DetectionAccess
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.DetectionStore
+import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.automation.detectionGranted
 import io.github.xkg4real.leap.automation.paymentSources
 import io.github.xkg4real.leap.date.fullDate
@@ -113,7 +114,8 @@ private fun Concept.currentEvidence(record: FollowUp): RefundEvidence? {
             access.failed || DetectionStore.pauseRequested)) return null
     val time = refundTime()
     return record.refundEvidence(
-        vm.payments, vm.state.records, vm.state.contracts, journal.sources.mapNotNull(paymentSources::get).toSet(),
+        if (journal.includeShops) vm.payments else journal.payments.filter { it.merchantId != SHOP },
+        vm.state.records, vm.state.contracts, journal.sources.mapNotNull(paymentSources::get).toSet(),
         journal.dismissed, time.toLocalDate().toEpochDay(), time.toInstant().toEpochMilli(),
     )
 }

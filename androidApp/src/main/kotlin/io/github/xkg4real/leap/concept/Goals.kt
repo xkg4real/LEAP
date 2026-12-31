@@ -40,6 +40,8 @@ internal fun Goals(c: Concept) {
                 val summary = when {
                     c.vm.watchFailed -> "설정 확인 필요"
                     rules?.active != true -> "저축 한도와 출금 점검을 직접 정해요."
+                    rules.attention -> listOfNotNull("환불·이상 결제", "저축".takeIf { rules.savings != null },
+                        "출금".takeIf { rules.transfers }).joinToString(" · ")
                     rules.savings != null && rules.transfers -> "매월 추가 저축 계산 · 출금 대조"
                     rules.transfers -> "예정한 출금과 알림 대조"
                     else -> "매월 추가 저축 계산"
@@ -48,7 +50,9 @@ internal fun Goals(c: Concept) {
                 Rule()
                 LineItem("재정 시뮬레이션", "3개월·6개월·1년 뒤 남는 돈 비교", icon = "goal") { c.open(Page.FORECAST) }
                 Rule()
-                LineItem("명세서 분석", "CSV 파일에서 월별 입금과 지출 확인", icon = "bank") { c.open(Page.STATEMENT) }
+                LineItem("구매 시점 비교", "날짜별 예상 잔액과 구매 가능 금액", icon = "goal") { c.open(Page.PURCHASE) }
+                Rule()
+                LineItem("명세서 분석", "CSV·PDF·사진에서 금액 확인", icon = "bank") { c.open(Page.STATEMENT) }
                 Rule()
             }
             LineItem("점검 일정", if (pending == 0) "다시 확인할 날짜를 정해요." else "예정 ${pending}건",
@@ -207,6 +211,11 @@ internal fun GoalSavingsReview(c: Concept, goal: Goal, offerCheck: Boolean = tru
         if (c.vm.watchFailed) Note("자동 점검 설정을 읽을 수 없어 추가 저축 제안을 보류했어요.")
         return
     }
+    if (rule == null && watch?.rules?.savings != null) {
+        Note("이 목표는 자동 점검에 포함되지 않았어요. 전체 저축 한도와 순서를 확인해 주세요.")
+        TextAction("자동 점검 보기", flush = true) { c.open(Page.WATCH) }
+        return
+    }
     if (rule != null && watch.rules.closedMonth == state.currentMonth.toString()) {
         Note("이번 달 점검을 마쳤어요.")
         return
@@ -220,15 +229,15 @@ internal fun GoalSavingsReview(c: Concept, goal: Goal, offerCheck: Boolean = tru
         remember(state, goal.id, journal, missed) { state.currentReview(goal.id, null, journal, missed) }
     } ?: return
     Gap(12)
-    val share = review.shares.singleOrNull { it.goalId == goal.id }
-    val gap = share?.gap ?: review.gap
+    val share = review.shares.singleOrNull { it.goalId == goal.id } ?: return
+    val gap = share.gap
     if (gap > 0) {
         val basis = if (rule?.priorityUntilFull == true && rule.goalId == goal.id) "최종 목표" else "월 목표"
         Note("이번 달 예정액을 다 넣어도 ${basis}까지 ${bankWon(gap)} 부족해요.", color = ink)
         Gap(4)
     }
     review.estimate?.let { estimate ->
-        val extra = share?.amount ?: estimate.extra
+        val extra = share.amount
         if (extra > 0) {
             Note("추가 저축 추정액 ${bankWon(extra)}", color = ink)
             Gap(4)
@@ -241,6 +250,7 @@ internal fun GoalSavingsReview(c: Concept, goal: Goal, offerCheck: Boolean = tru
         Gap(4)
     }
     Note(review.note)
+    if (state.needsCashRefresh(state.today)) TextAction("현금 잔액 확인", flush = true) { c.open(Page.SPACE_DETAIL, Space.ASSET.key) }
     if (offerCheck) state.monthlySavingCheck(goal)?.let { check ->
         Gap(12)
         val first = date(requireNotNull(check.due), state.today)

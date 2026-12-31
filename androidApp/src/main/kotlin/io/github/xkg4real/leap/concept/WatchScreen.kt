@@ -43,7 +43,8 @@ internal fun WatchScreen(c: Concept) {
         return
     }
     val rules = watch.rules
-    var editing by remember(c.route) { mutableStateOf(c.route.draft.watchDraft != null || c.route.draft.compoundDraft != null) }
+    var editing by remember(c.route) { mutableStateOf(c.route.draft.watchDraft != null ||
+        c.route.draft.compoundDraft != null || c.route.draft.flexibleDraft != null) }
     if (rules.active && !editing) {
         WatchSummary(c, watch)
         Panel {
@@ -54,6 +55,7 @@ internal fun WatchScreen(c: Concept) {
                 if (it.livingFloor > 0L) Note("월 생활비 최소 ${bankWon(it.livingFloor)} 확보")
                 if (it.following.isNotEmpty()) {
                     Note(it.orderedIds.mapNotNull { id -> c.state.goals.find { g -> g.id == id }?.title }.joinToString(" → "))
+                    if (rules.adaptive) Note("금액이 부족한 달에는 기한이 가까운 목표부터 배분해요.")
                     if (it.priorityUntilFull) Note("첫 목표는 최종 목표액까지 먼저 채워요.")
                 }
                 it.pauseAbove?.let { threshold ->
@@ -63,11 +65,13 @@ internal fun WatchScreen(c: Concept) {
                 }
                 Gap(8)
             }
+            if (rules.savings != null) PreferenceEditor(c, rules)
+            if (rules.attention) Note("환불 후보와 평소보다 큰 결제를 찾아요.", color = ink)
             if (rules.transfers) Note("적금·CMA·이체 일정과 출금 알림을 대조해요.", color = ink)
             if (rules.alerts && !c.state.reminders) {
                 LineItem("알림이 꺼져 있어요", "결제 알림을 켜면 점검 결과를 받을 수 있어요.") { c.open(Page.PREFS) }
             } else if (rules.alerts) {
-                Note("제안이 줄거나 보류될 때, 월말에 제안이 남거나 출금 확인이 필요할 때만 알려요.")
+                Note("저축 제안이 줄거나 보류될 때, 월말에 제안이 남거나 직접 확인할 내역이 있을 때 알려요.")
                 NotificationAccess(c, vm.watchAllowed)
             } else Note("결과는 앱에서만 보여요.")
             Gap(12)
@@ -77,6 +81,7 @@ internal fun WatchScreen(c: Concept) {
         }
     } else key(rules) {
         WatchSettings(c, rules) {
+            c.route.draft.flexibleDraft = null
             c.route.draft.watchDraft = null
             c.route.draft.compoundDraft = null
             editing = false
@@ -124,7 +129,9 @@ private fun WatchSummary(c: Concept, watch: WatchState) {
                 if (review != null && review.paid > 0L) Note("이번 달 추가 납입 ${bankWon(review.paid)}을 한도와 여유액에 반영했어요.")
                 if (!complete) Note(review?.note ?: "목표 기간과 남은 금액을 확인해 주세요.")
                 if (rule.following.isNotEmpty()) {
-                    rule.orderedIds.forEachIndexed { index, id ->
+                    val order = review?.shares?.map { it.goalId }?.takeIf { it.isNotEmpty() } ?: rule.orderedIds
+                    if (order != rule.orderedIds) Note("이번 달 여유액이 부족해 가까운 기한부터 배분했어요.", color = ink)
+                    order.forEachIndexed { index, id ->
                         val target = s.goals.find { it.id == id } ?: return@forEachIndexed
                         val share = review?.shares?.find { it.goalId == id }
                         val paid = target.additional[s.currentMonth] ?: 0L
@@ -135,7 +142,7 @@ private fun WatchSummary(c: Concept, watch: WatchState) {
                     }
                 }
                 val guard = s.savingsGuard?.takeIf { it.month == s.currentMonth }
-                if (!complete && guard != null && guard.pendingCash.isNotEmpty()) {
+                if (!complete && (s.needsCashRefresh(s.today) || guard != null && guard.pendingCash.isNotEmpty())) {
                     TextAction("현금 잔액 확인", flush = true) { c.open(Page.SPACE_DETAIL, Space.ASSET.key) }
                 } else if (!complete && guard == null && (detectionAccess(c) != DetectionAccess.READY || !c.vm.journal.includeShops)) {
                     LineItem("결제 감지 설정", "일반 결제 알림을 허용해야 계산할 수 있어요.") { c.open(Page.DETECTION_SETTINGS) }
@@ -149,6 +156,7 @@ private fun WatchSummary(c: Concept, watch: WatchState) {
                     if (plan != null) BankHandoff(c, plan)
                     else TextAction("입출금 일정 보기", flush = true) { c.open(Page.BANK) }
                 }
+                if (!complete && review?.estimate != null) ReplanComparison(c, rules, review)
                 Gap(14)
                 Secondary("이번 달 점검 마치기", enabled = !c.vm.saving) {
                     if (c.showing && s.today == c.vm.state.today) {
@@ -180,6 +188,10 @@ private fun WatchSummary(c: Concept, watch: WatchState) {
         }
         Gap(12)
     }
+    if (rules.attention) {
+        AttentionPanel(c)
+        Gap(12)
+    }
     val due = s.records.filter { (it.inquiryDueDay ?: Long.MAX_VALUE) <= s.today }
     if (due.isNotEmpty()) {
         Panel {
@@ -198,8 +210,10 @@ private fun WatchSettings(c: Concept, original: WatchRules, back: () -> Unit) {
     val request = rememberNotificationRequest(c)
     val draft = c.route.draft.watchDraft
     val compound = c.route.draft.compoundDraft
-    val fromChat = draft != null || compound != null
+    val flexible = c.route.draft.flexibleDraft
+    val fromChat = draft != null || compound != null || flexible != null
     var savings by remember { mutableStateOf(original.savings != null || fromChat) }
+    var attention by remember { mutableStateOf(original.attention) }
     var transfers by remember { mutableStateOf(original.transfers) }
     var alerts by remember { mutableStateOf(original.alerts) }
     val initial = original.validFor(c.state).savings
@@ -208,13 +222,19 @@ private fun WatchSettings(c: Concept, original: WatchRules, back: () -> Unit) {
         val second = goals.singleOrNull { it.title == d.second }
         if (first != null && second != null) listOf(first.id, second.id) else emptyList()
     }
-    var order by remember(goals.map { it.id }) {
-        mutableStateOf(requested ?: initial?.orderedIds ?: listOfNotNull(goals.singleOrNull()?.id))
+    val named = flexible?.takeIf { it.first != null }?.let { d ->
+        val first = goals.singleOrNull { it.title == d.first }
+        val second = goals.singleOrNull { it.title == d.second }
+        if (first != null && second != null && first.id != second.id) listOf(first.id, second.id) else emptyList()
     }
-    var priority by remember { mutableStateOf(compound != null || initial?.priorityUntilFull == true) }
-    var reserve by remember { mutableStateOf((draft?.first ?: initial?.reserve ?: compound?.let { 0L })?.toString().orEmpty()) }
-    var limit by remember { mutableStateOf((draft?.second ?: initial?.monthlyLimit)?.toString().orEmpty()) }
-    var floor by remember { mutableStateOf((compound?.living ?: initial?.livingFloor)?.takeIf { it > 0 }?.toString().orEmpty()) }
+    var order by remember(goals.map { it.id }) {
+        mutableStateOf(named ?: requested ?: initial?.orderedIds ?: listOfNotNull(goals.singleOrNull()?.id))
+    }
+    var priority by remember { mutableStateOf(compound != null || named == null && initial?.priorityUntilFull == true) }
+    var adaptive by remember { mutableStateOf(original.adaptive && named == null && compound == null) }
+    var reserve by remember { mutableStateOf((draft?.first ?: flexible?.reserve ?: initial?.reserve ?: compound?.let { 0L })?.toString().orEmpty()) }
+    var limit by remember { mutableStateOf((draft?.second ?: flexible?.limit ?: initial?.monthlyLimit)?.toString().orEmpty()) }
+    var floor by remember { mutableStateOf((compound?.living ?: flexible?.living ?: initial?.livingFloor)?.takeIf { it > 0 }?.toString().orEmpty()) }
     var stop by remember { mutableStateOf((compound?.threshold ?: initial?.pauseAbove)?.toString().orEmpty()) }
     var medical by remember { mutableStateOf(compound?.medical ?: initial?.medicalOnly ?: false) }
     var once by remember { mutableStateOf(compound?.thisMonth ?: (initial?.pauseMonth != null)) }
@@ -236,6 +256,11 @@ private fun WatchSettings(c: Concept, original: WatchRules, back: () -> Unit) {
         if (fromChat) {
             Gap(8)
             Note("대화에서 가져온 조건이에요. 저장하기 전에는 적용되지 않아요.", color = ink)
+            if (flexible != null && initial != null) Note("따로 말하지 않은 조건은 이전 설정을 유지했어요. 순서와 중단 조건도 확인해 주세요.")
+            if (named != null) {
+                Note("${flexible.first}의 월 목표액을 먼저 채운 다음 ${flexible.second}에 배분해요.")
+                if (named.isEmpty()) Note("요청한 목표를 정확히 찾지 못했어요. 목표와 순서를 직접 선택해 주세요.", color = danger)
+            }
             if (compound != null) {
                 Note("${compound.first} ${bankWon(compound.target)} 달성 후 ${compound.second} 순서예요. 월 한도를 확인해 주세요.")
                 if (requested.isNullOrEmpty()) Note("목표 이름 또는 금액이 맞지 않아요. 목표를 먼저 맞추거나 직접 새 순서를 선택해 주세요.", color = danger)
@@ -249,7 +274,7 @@ private fun WatchSettings(c: Concept, original: WatchRules, back: () -> Unit) {
             if (goals.isEmpty()) {
                 LineItem("저축 목표 만들기", "목표를 정한 뒤 점검을 맡길 수 있어요.") { c.open(Page.GOAL_FORM) }
             } else {
-                if (goals.size == 1 && compound == null) Note("점검할 목표 · ${goals.first().title}", color = ink)
+                if (goals.size == 1 && compound == null && named == null) Note("점검할 목표 · ${goals.first().title}", color = ink)
                 else {
                     Note("먼저 채울 순서로 선택하세요. 다시 누르면 순서에서 빠져요.")
                     for (option in goals) {
@@ -260,7 +285,10 @@ private fun WatchSettings(c: Concept, original: WatchRules, back: () -> Unit) {
                     }
                     if (missing) Note("진행 중인 목표를 모두 선택해 주세요.")
                     if (order.size > 1) SwitchLine("첫 목표부터 완성", "켜면 첫 목표를 달성할 때까지 우선해요. 끄면 월 목표액까지만 순서대로 채워요.", priority) { priority = it }
-                    if (compound != null && requested.isNullOrEmpty()) TextAction("저축 목표 만들기") { c.open(Page.GOAL_FORM) }
+                    if (order.size > 1 && !priority) SwitchLine("기한에 따라 자동 재배분",
+                        "이번 달 여유액이 부족하면 기한이 가까운 목표를 먼저 채워요. 기한이 같으면 선택한 순서를 따라요.",
+                        adaptive) { adaptive = it }
+                    if (compound != null && requested.isNullOrEmpty() || named?.isEmpty() == true) TextAction("저축 목표 만들기") { c.open(Page.GOAL_FORM) }
                 }
                 Gap(12)
                 WatchAmount("남겨 둘 돈", "watchReserve", reserve, 0L) { reserve = it }
@@ -287,11 +315,15 @@ private fun WatchSettings(c: Concept, original: WatchRules, back: () -> Unit) {
         Rule()
         SwitchLine("출금 내역 대조", "기존 일정과 다른 금액이 보이거나 대조가 어려운 경우를 찾아요.", transfers) { transfers = it }
         Rule()
-        SwitchLine("확인이 필요할 때만 알림", "제안 축소·보류, 월말에 남은 제안, 출금 확인이 필요한 경우만 알려요.", alerts) { alerts = it }
+        SwitchLine("환불·이상 결제 점검", "허용한 결제 알림에서 환불 후보와 평소보다 큰 결제를 찾아요.", attention) { attention = it }
+        Rule()
+        SwitchLine("확인이 필요할 때만 알림", "제안 변경·월말 점검과 직접 확인이 필요한 내역을 알려요.", alerts) { alerts = it }
     }
     Gap(12)
-    val active = savings || transfers
-    val next = WatchRules(rule, transfers, alerts && active, original.closedMonth?.takeIf { rule?.goalId == original.savings?.goalId })
+    val active = savings || transfers || attention
+    val next = WatchRules(rule, transfers, alerts && active, original.closedMonth?.takeIf { rule?.goalId == original.savings?.goalId },
+        attention = attention, adaptive = adaptive && rule != null && rule.following.isNotEmpty() && !rule.priorityUntilFull,
+        preference = original.preference.takeIf { rule != null })
     Primary(if (original.active && !active) "자동 점검 끄기" else "점검 설정 저장",
         enabled = !c.vm.saving && (active || original.active) && (!savings || rule != null)) {
         focus.clearFocus()

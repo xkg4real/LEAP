@@ -102,6 +102,30 @@ class WatchDraftChatTest {
         assertTrue(sent.single().second.isEmpty())
     }
 
+    @Test fun flexibleSpendingAndPurchaseRequestsOnlyOpenEditableForms() {
+        rule.tapTab("LEAP AI")
+        send("저축은 월 25만 원까지만. 생활비는 120만 원 확보하고 40만 원은 남겨 줘.")
+        rule.waitUntil(8_000) { rule.onAllNodesWithTag("watchFloor").fetchSemanticsNodes().isNotEmpty() }
+        rule.runOnIdle {
+            assertEquals(Page.WATCH, nav.current.page)
+            val draft = requireNotNull(nav.current.draft.flexibleDraft)
+            assertEquals(1_200_000L, draft.living)
+            assertEquals(400_000L, draft.reserve)
+            assertEquals(250_000L, draft.limit)
+            nav.pop()
+        }
+        rule.waitForIdle()
+        send("180만 원짜리 노트북 지금 사도 돼?")
+        rule.waitUntil(8_000) { rule.onAllNodesWithTag("purchasePrice").fetchSemanticsNodes().isNotEmpty() }
+        rule.runOnIdle {
+            assertEquals(Page.PURCHASE, nav.current.page)
+            assertEquals(1_800_000L, nav.current.draft.purchaseAmount)
+        }
+        assertFalse(WatchStore.read(app).rules.active)
+        assertEquals(ledger, FollowUpStore.read(app))
+        assertNull(shadowOf(rule.activity).nextStartedActivity)
+    }
+
     @Test fun theSameShortcutWorksWithoutASecretaryAndNeverSavesOnOpen() {
         rule.tapTab("LEAP AI")
         send("매달 여유자금 30만 원은 남기고 최대 20만 원까지 추가 저축해 줘")

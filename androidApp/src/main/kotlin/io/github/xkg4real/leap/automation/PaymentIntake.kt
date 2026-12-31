@@ -86,6 +86,7 @@ internal object PaymentIntake {
         if (!isDetectionSource(source) || DetectionStore.pauseRequested) return false
         var added = false
         var missed = false
+        var newPayment: String? = null
         DetectionStore.update(context) { snapshot ->
             val cards = source in paymentSources && source in snapshot.sources
             val bank = source in bankSources && source in snapshot.bankApps
@@ -125,11 +126,12 @@ internal object PaymentIntake {
             }
             val next = updated.retained(today)
             if (DetectionStore.pauseRequested) return@update snapshot
-            added = next.payments.any { it.id == id } || next.bankEvents.any { it.id == id }
+            newPayment = payment?.id?.takeIf { next.payments.any { item -> item.id == id } }
+            added = newPayment != null || next.bankEvents.any { it.id == id }
             next
         }
         // 저장 잠금을 놓은 뒤에만 원장을 연다. 분류하지 못한 결제도 이전 제안을 거둘 수 있다.
-        if (added || missed) Reminders.onFinancialChange(context)
+        if (added || missed) Reminders.onFinancialChange(context, newPayment)
         return added
     }
 

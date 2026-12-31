@@ -151,6 +151,13 @@ private fun ForecastEditor(c: Concept, history: ForecastHistory, busy: Boolean, 
         ForecastAmount("다음 달 한 번 구매", "forecastPurchase", purchase) { purchase = it }
         Gap(8)
         ForecastAmount("매월 추가 지출", "forecastExtra", additional) { additional = it }
+        LineItem("구매 시점 비교", "등록한 월급일과 출금일을 기준으로 일별 잔액 보기", icon = "bank") {
+            c.open(Page.PURCHASE) {
+                purchaseAmount = purchase.amount()
+                purchaseLiving = forecast?.living?.amount ?: living.amount()
+                purchaseExtra = additional.amount()
+            }
+        }
     }
     Gap(12)
     if (forecast != null && inputs != null) {
@@ -265,7 +272,7 @@ private fun ForecastActuals(
 private fun String.amount(): Long? = toLongOrNull()?.takeIf { it in 0L..FORECAST_MAX }
 
 @Composable
-private fun ForecastAmount(label: String, tag: String, value: String, change: (String) -> Unit) {
+internal fun ForecastAmount(label: String, tag: String, value: String, change: (String) -> Unit) {
     val invalid = value.isNotEmpty() && value.amount() == null
     OutlinedTextField(value, { next -> if (next.length <= 12 && next.all { it in '0'..'9' }) change(next) },
         modifier = Modifier.fillMaxWidth().testTag(tag), label = { Text(label) }, singleLine = true,

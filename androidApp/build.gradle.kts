@@ -97,6 +97,9 @@ android {
     // 비서의 동의, 매일 살펴보기, 보낸 내역. 밖으로 보내는 두 앱만 함께 쓰고 스토어용과 디버그 앱에는 들어가지 않는다.
     for (type in listOf("preview", "online")) sourceSets.getByName(type) { kotlin.srcDir("src/outside/kotlin") }
 
+    // 기존 네이티브 엔진의 16KB 페이지 호환성을 확인하기 전까지 사진 OCR은 체험판에서만 실행한다.
+    for (type in listOf("debug", "release", "online")) sourceSets.getByName(type) { kotlin.srcDir("src/noOcr/kotlin") }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
@@ -162,6 +165,7 @@ dependencies {
     "onlineImplementation"(libs.play.integrity)
     // 해지할 때 쓰는 앱 안의 브라우저. 체험판에만 들어간다.
     "previewImplementation"(libs.androidx.webkit)
+    "previewImplementation"("com.rmtheis:tess-two:9.1.0")
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

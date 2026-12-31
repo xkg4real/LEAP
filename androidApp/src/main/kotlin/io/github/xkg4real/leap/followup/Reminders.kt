@@ -34,6 +34,8 @@ object Reminders {
     const val SHOW_WATCH = "io.github.xkg4real.leap.SHOW_WATCH"
     private const val WATCH_CHANNEL = "watch"
     private const val WATCH_ID = 3
+    private const val ATTENTION_ID = 4
+    private const val ATTENTION_SEEN = "attention_seen"
     const val SHOW_TODAY = "io.github.xkg4real.leap.SHOW_TODAY"
     const val SHOW_FOLLOW_UPS = "io.github.xkg4real.leap.SHOW_FOLLOW_UPS"
     const val SHOW_ACTIVITY = "io.github.xkg4real.leap.SHOW_ACTIVITY"
@@ -64,7 +66,7 @@ object Reminders {
     fun setEnabled(context: Context, enabled: Boolean): Boolean {
         val saved = preferences(context).edit().putBoolean(ENABLED, enabled).commit()
         if (!enabled) {
-            cancelWatch(context)
+            revokeFinancial(context)
             sync(context, emptyList())
         }
         return saved
@@ -112,11 +114,28 @@ object Reminders {
         context.getSystemService(NotificationManager::class.java)?.cancel(WATCH_ID)
     }
 
+    @Synchronized
+    internal fun revokeFinancial(context: Context) {
+        cancelWatch(context)
+        removeAttention(context)
+    }
+
+    private fun removeAttention(context: Context, keep: Set<String> = emptySet()) {
+        val prefs = preferences(context)
+        val previous = prefs.getStringSet(ATTENTION_SEEN, null).orEmpty()
+        if (!keep.containsAll(previous)) prefs.edit { putStringSet(ATTENTION_SEEN, previous.intersect(keep)) }
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        for (entry in manager.activeNotifications) if (entry.id == ATTENTION_ID && entry.tag !in keep) {
+            entry.notification.contentIntent?.cancel()
+            manager.cancel(entry.tag, ATTENTION_ID)
+        }
+    }
+
     /** 화면과 알람이 겹치더라도 사용자가 끈 권한을 이전 계산 결과가 되살릴 수 없다. */
     @Synchronized
     internal fun configureWatch(context: Context, expected: WatchRules?, rules: WatchRules) {
         if (!rules.active) {
-            cancelWatch(context)
+            revokeFinancial(context)
             WatchStore.clear(context)
             return
         }
@@ -127,32 +146,45 @@ object Reminders {
         if (previous.rules == rules) return
         val keep = previous.rules.savings == rules.savings && previous.rules.closedMonth == rules.closedMonth
         WatchStore.save(context, if (keep) previous.copy(rules = rules) else WatchState(rules))
-        cancelWatch(context)
+        revokeFinancial(context)
     }
 
     /** 수신 서비스의 IO 작업에서 호출한다. 기존 일정·아침 알림은 결제마다 다시 띄우지 않는다. */
     @Synchronized
-    internal fun onFinancialChange(context: Context) {
+    internal fun onFinancialChange(context: Context, newPayment: String? = null) {
         if (!watchActive(context)) return
-        runCatching { checkWatch(context, FollowUpStore.read(context), System.currentTimeMillis()) }
-            .onFailure { cancelWatch(context) }
+        runCatching { checkWatch(context, FollowUpStore.read(context), System.currentTimeMillis(), newPayment) }
+            .onFailure { revokeFinancial(context) }
     }
 
     @SuppressLint("MissingPermission")
-    private fun checkWatch(context: Context, ledger: Ledger, now: Long): Boolean = runCatching {
+    private fun checkWatch(context: Context, ledger: Ledger, now: Long, newPayment: String? = null): Boolean = runCatching {
         val old = WatchStore.read(context)
-        if (!old.rules.active) return true
+        if (!old.rules.active) {
+            revokeFinancial(context)
+            return true
+        }
         val day = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+        val revision = DetectionStore.changes.value
         val journal = if (DetectionStore.pauseRequested || !detectionGranted(context)) null else
             runCatching { DetectionStore.read(context).retained(day) }.getOrNull()
                 ?.takeIf { it.enabled && !DetectionStore.missingPermit(context, it) }
-        val result = liveState(ledger, day).evaluateWatch(old, journal ?: DetectionState(), PaymentListener.missed.value)
+        val state = liveState(ledger, day)
+        val result = state.evaluateWatch(old, journal ?: DetectionState(), PaymentListener.missed.value)
         var next = result.next
         val allowed = next.rules.alerts && enabled(context) && watchAllowed(context)
-        if (journal == null || DetectionStore.pauseRequested || !allowed || result.pending.isEmpty() ||
+        if (journal == null || DetectionStore.pauseRequested || !allowed ||
             DetectionStore.missingPermit(context, journal) || !detectionGranted(context)) {
-            cancelWatch(context)
-        } else if (!next.delivered.containsAll(result.pending)) {
+            revokeFinancial(context)
+            if (old != next) WatchStore.save(context, next)
+            return true
+        }
+        if (next.rules.attention) {
+            val attention = state.attention(journal, PaymentListener.missed.value, now)
+            syncAttention(context, journal, attention, newPayment, revision)
+        } else removeAttention(context)
+        if (result.pending.isEmpty()) cancelWatch(context)
+        else if (!next.delivered.containsAll(result.pending)) {
             val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
             manager.createNotificationChannel(NotificationChannel(WATCH_CHANNEL, "자동 점검", NotificationManager.IMPORTANCE_DEFAULT))
             manager.notify(WATCH_ID, notice(context, WATCH_CHANNEL, "자동 점검 결과를 확인해 주세요",
@@ -162,8 +194,42 @@ object Reminders {
         if (old != next) WatchStore.save(context, next)
         true
     }.getOrElse {
-        cancelWatch(context)
+        revokeFinancial(context)
         false
+    }
+
+    /** 수신기가 중복을 거르고 새로 저장한 알림만 한 번 알린다. 새로고침은 기존 알림을 거두기만 한다. */
+    @SuppressLint("MissingPermission")
+    private fun syncAttention(context: Context, journal: DetectionState, result: Attention, incoming: String?, revision: Long) {
+        val targets = buildMap<String, FollowUp?> {
+            if (allowed(context)) for (arrival in result.refunds) {
+                if (arrival.record.remind) put(arrival.evidence.latestPaymentId, arrival.record)
+            }
+            for (item in result.spending.unusual) put(item.payment.id, null)
+        }
+        val keys = targets.mapValues { (id, record) -> deliveryKey("review:$id:${record?.id.orEmpty()}") }
+        removeAttention(context, keys.values.toSet())
+        if (incoming == null) return
+        val key = keys[incoming] ?: return
+        val prefs = preferences(context)
+        val seen = prefs.getStringSet(ATTENTION_SEEN, null).orEmpty()
+        if (key in seen) return
+        val record = targets[incoming]
+        if (record != null && record !in FollowUpStore.read(context).records) return
+        if (DetectionStore.pauseRequested || DetectionStore.missingPermit(context, journal) || !detectionGranted(context) ||
+            !enabled(context) || !watchAllowed(context) || revision != DetectionStore.changes.value) {
+            removeAttention(context)
+            return
+        }
+        val open = if (record == null) openIntent(context, SHOW_WATCH)
+            else openIntent(context, SHOW_FOLLOW_UPS).putExtra(EXTRA_RECORD_ID, record.id)
+        // Android는 extras를 비교하지 않는다. 기존 일정·다른 건과 이동 요청을 공유하지 않는다.
+        open.addCategory("io.github.xkg4real.leap.attention.$key")
+        val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
+        manager.createNotificationChannel(NotificationChannel(WATCH_CHANNEL, "자동 점검", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.notify(key, ATTENTION_ID, notice(context, WATCH_CHANNEL, "새로 확인할 내역이 있어요",
+            "LEAP에서 직접 확인해 주세요.", open, 0L).build())
+        prefs.edit { putStringSet(ATTENTION_SEEN, seen + key) }
     }
 
     /** 저장이 끝난 뒤 호출한다. 알림이 막혔거나 예약에 실패해도 저장한 기록은 유지한다. */

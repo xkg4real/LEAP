@@ -11,23 +11,33 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** 마지막으로 직접 선택한 비교 순서만 남긴다. 한도나 목표 변경 권한은 없다. */
+internal enum class PlanPreference(val label: String) {
+    KEEP("기한을 미루고 싶지 않아요"), LOWER("월 납입을 늘리기 부담돼요")
+}
+
 /** 별도 승인 없이 허용하는 범위는 이 휴대폰 안의 계산과 알림뿐이다. */
 internal data class WatchRules(
     val savings: SavingsRule? = null,
     val transfers: Boolean = false,
     val alerts: Boolean = false,
     val closedMonth: String? = null,
+    val attention: Boolean = false,
+    val adaptive: Boolean = false,
+    val preference: PlanPreference? = null,
 ) {
-    val active get() = savings != null || transfers
+    val active get() = savings != null || transfers || attention
     fun validFor(state: ConceptUiState): WatchRules {
         val ids = savings?.orderedIds.orEmpty().filter { id -> state.planGoals.any { it.id == id } }
-        if (savings == null || ids.isEmpty()) return WatchRules(transfers = transfers, alerts = transfers && alerts)
+        if (savings == null || ids.isEmpty()) return WatchRules(
+            transfers = transfers, alerts = (transfers || attention) && alerts, attention = attention)
         val remaining = savings.copy(goalId = ids.first(), following = ids.drop(1),
             priorityUntilFull = savings.priorityUntilFull && ids.first() == savings.goalId && ids.size > 1)
         val until = remaining.pauseMonth
         val current = if (until != null && until < state.currentMonth)
             remaining.copy(pauseMonth = null, medicalOnly = false, pauseAbove = null) else remaining
-        return copy(savings = current, closedMonth = closedMonth?.takeIf { it == state.currentMonth.toString() })
+        return copy(savings = current, adaptive = adaptive && !current.priorityUntilFull && ids.size > 1,
+            closedMonth = closedMonth?.takeIf { it == state.currentMonth.toString() })
     }
 }
 
@@ -75,7 +85,8 @@ internal fun ConceptUiState.evaluateWatch(old: WatchState, journal: DetectionSta
         if (issues.isNotEmpty() && result.estimate != null) {
             result.copy(note = "출금 내역을 먼저 확인해 주세요. 확인하기 전까지 추가 저축 제안을 보류해요.",
                 estimate = null, shares = result.shares.map { it.copy(amount = 0L) })
-        } else result
+        } else if (rules.adaptive) result.deadlineFirst(requireNotNull(rule), planGoals)
+        else result
     }
     val amount = review?.estimate?.extra
     val compare = old.month == month && rule != null && journal.enabled && journal.includeShops && journal.sources.isNotEmpty()
@@ -117,7 +128,8 @@ internal object WatchStore {
                 if (entry.has("pauseMonth")) YearMonth.parse(entry.getString("pauseMonth")) else null)
         } else null
         val rules = WatchRules(rule, entry.getBoolean("transfers"), entry.getBoolean("alerts"),
-            if (entry.has("closed")) entry.getString("closed") else null)
+            if (entry.has("closed")) entry.getString("closed") else null, entry.optBoolean("attention"),
+            entry.optBoolean("adaptive"), PlanPreference.entries.find { it.name == entry.optString("preference") })
         val keys = entry.getJSONArray("delivered")
         return WatchState(rules, entry.getString("month"),
             if (entry.has("last")) entry.getLong("last") else null,
@@ -131,7 +143,8 @@ internal object WatchStore {
         val rules = state.rules
         if (!rules.active) return clear(context)
         val entry = JSONObject().put("transfers", rules.transfers).put("alerts", rules.alerts)
-            .put("closed", rules.closedMonth).put("month", state.month).put("last", state.lastExtra).put("paid", state.lastPaid)
+            .put("preference", rules.preference?.name).put("adaptive", rules.adaptive)
+            .put("attention", rules.attention).put("closed", rules.closedMonth).put("month", state.month).put("last", state.lastExtra).put("paid", state.lastPaid)
             .put("change", state.change?.name).put("delivered", JSONArray(state.delivered))
         rules.savings?.let {
             entry.put("goal", it.goalId).put("reserve", it.reserve).put("limit", it.monthlyLimit)

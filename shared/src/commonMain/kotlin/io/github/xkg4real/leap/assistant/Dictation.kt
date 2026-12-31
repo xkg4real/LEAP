@@ -9,6 +9,14 @@ import io.github.xkg4real.leap.followup.subscriptionServices
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 
+/** 기기에서 단순 금액 변경으로 축약할 수 없는 일정 점검 요청. 조사와 어순에 의존하지 않는다. */
+internal fun requestsPlanReview(question: String): Boolean {
+    val key = IntentModel.compactQuery(question)
+    return ("점검" in key && ("일정" in key || "출금" in key || "입금" in key || "납입" in key || "이체" in key)) ||
+        ("확인" in key && ("납입일" in key || "이체일" in key || "출금일" in key) &&
+            ("추가" in key || "챙겨" in key || "예약" in key || "할일" in key))
+}
+
 /** 화면이 이어서 할 일. 엔진은 저장하지 않는다. */
 enum class Act { ACCEPT, DECLINE, UNDO, /** 앞의 카드를 고쳐 다시 보여 준다. */ REVISE }
 
@@ -46,7 +54,8 @@ internal class Dictation(
         // "해지해줘"와 "해지하고 싶어"는 해지 안내가 답한다. 이미 했다는 말만 기록한다.
         if (order != Order.REMOVE && Regex("해지|탈퇴|끊|취소|해약").containsMatchIn(text) && !stopped.containsMatchIn(text) && !cancelled.containsMatchIn(text) &&
             !(order != null && leaving.containsMatchIn(text))) return null
-        if (elsewhere.containsMatchIn(text)) return null
+        // 일부만 카드로 만들면 비서에게 전달되지 않는다. 일정과 점검을 함께 요청하면 통째로 맡긴다.
+        if (elsewhere.containsMatchIn(text) || requestsPlanReview(raw)) return null
         moneyMove(text)?.let { return ConversationReply(it, null) }
         if (product.containsMatchIn(text)) return ConversationReply(Reply("금융 상품은 추천하지 않아요",
             "금리와 조건은 금융감독원의 ‘금융상품한눈에’에서 비교할 수 있어요. 적어 둔 기록에서 남는 돈과 챙길 일은 알려드릴 수 있어요.",
@@ -217,6 +226,11 @@ internal class Dictation(
     private fun goal(text: String, raw: String, order: Order?): Draft? {
         val key = IntentModel.compactQuery(text)
         val word = "목표" in text
+        // "여행 적금"을 고칠 때 이름 일부가 같은 "여행" 목표를 고르면 안 된다.
+        if (!word && order in setOf(Order.CHANGE, Order.REMOVE) && plans.any {
+                val name = IntentModel.compactQuery(it.label)
+                name.isNotEmpty() && name in key && goals.any { goal -> IntentModel.compactQuery(goal.title) in name }
+            }) return null
         val figures = text.money()
         val blanked = text.blank(figures.map { it.range })
         val time = timing(blanked, now)
@@ -950,7 +964,7 @@ internal class Dictation(
         Shelf.GOAL -> goals.first { it.id == id }.title
     }
 
-    private fun present(drafts: List<Draft>): ConversationReply {
+    fun present(drafts: List<Draft>): ConversationReply {
         val gone = drafts.filter { it.target == null && it.options.isEmpty() && it.deed in setOf(Deed.REMOVE, Deed.CHECK) }
         if (gone.isNotEmpty()) return ConversationReply(Reply("등록한 ${gone.first().title()} 기록이 없어요",
             "이름이 다르게 적혀 있을 수 있어요. 목록에서 확인해 주세요.", gone.first().screen()), null)

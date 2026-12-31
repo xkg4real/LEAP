@@ -470,6 +470,8 @@ final class FlowTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(field.frame.minY, app.navigationBars.firstMatch.frame.maxY - 1, name)
             XCTAssertLessThanOrEqual(field.frame.maxY + 10, chatBottom + 1, name)
         }
+        // 첫 질문에 대한 답으로 카드가 생겨야 주소 칸도 나타난다.
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "해지 카드의 사이트 주소 칸이 나타나지 않았어요")
         // 비운 채로 완료를 누르면 글자판만 내려간다.
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))

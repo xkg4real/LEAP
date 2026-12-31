@@ -269,6 +269,7 @@ final class FlowTests: XCTestCase {
         // 한 줄만 고치고, 고친 내용은 확인한 뒤에만 버린다.
         launch("-sample", "-screen", "edit-asset")
         asks("무엇을 고칠까요?")
+        expect("잔액")
         shot("flow-edit")
         fix("잔액", "assetAmount", "12000000")
         expect("12,000,000원")
@@ -438,6 +439,8 @@ final class FlowTests: XCTestCase {
     /// 열 화면이 없는 구독에는 순서와 문구를 준다. 급하게 이어서 눌러도 같은 자리에 막 놓인 단추에 닿지 않는다.
     func testCancellingWithoutAPage() {
         launch("-sample", "-screen", "cancel-site")
+        // 첫 답이 도착하기 전에도 대화창은 열려 있다. 사이트 칸이 있는 해지 카드까지 기다린다.
+        XCTAssertTrue(named("cancel-site").waitForExistence(timeout: 20), "해지 카드의 사이트 주소 칸이 나타나지 않았어요")
         expect("새봄헬스를 해지할까요?")
         hurry("해지하기")
         expect("이 순서로 신청해 주세요")
@@ -572,7 +575,10 @@ final class FlowTests: XCTestCase {
         launch("-sample", "-guide", "-screen", "custom-space")
         // 기록을 채우는 동안에는 오늘 화면에도 이 목표가 있다.
         expect("공간 편집")
-        tap(row: "통합 저축")
+        // 맞춤 공간의 첫 행은 보이는 자리다. 화면 전환 중에 스크롤하면 위로 가려진다.
+        let goal = app.buttons["가족 여행, 통합 저축"].firstMatch
+        XCTAssertTrue(goal.wait(for: \.isHittable, toEqual: true, timeout: 20), "맞춤 공간의 가족 여행 목표를 누를 수 없어요")
+        goal.tap()
         expect("나의 목표")
         XCTAssertTrue(app.buttons["가족 여행 내역 닫기"].firstMatch.waitForExistence(timeout: 8))
         for title in ["점검 일정", "이번 달 확인할 일"] { XCTAssertFalse(element(title).exists, "\(title)이(가) 목표를 밀어내요") }
@@ -697,6 +703,7 @@ final class FlowTests: XCTestCase {
         app.alerts.buttons["취소"].tap()
         expect("백업 파일 만들기")
         tap("모든 기록 지우기")
+        XCTAssertTrue(app.alerts.buttons["모두 지우기"].firstMatch.wait(for: \.isHittable, toEqual: true, timeout: 8))
         shot("flow-erase")
         app.alerts.buttons["모두 지우기"].tap()
         expect("모든 기록을 지웠어요")
@@ -878,6 +885,12 @@ final class FlowTests: XCTestCase {
         expect("구독과 고정비를 적어 보세요")
         XCUIDevice.shared.orientation = .landscapeLeft
         expect("구독과 고정비를 적어 보세요. 정기지출 추가")
+        let skip = app.buttons["건너뛰기"].firstMatch
+        for title in ["정기지출 추가", "해지 방법 찾기"] {
+            let action = app.buttons[title].firstMatch
+            XCTAssertTrue(action.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertLessThanOrEqual(action.frame.maxY, skip.frame.minY, "가로 안내가 ‘\(title)’ 단추를 가려요")
+        }
         shot("flow-first-landscape")
         tap("다음")
         expect("돈을 종류별로 모아 봐요")

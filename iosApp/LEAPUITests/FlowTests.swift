@@ -273,6 +273,7 @@ final class FlowTests: XCTestCase {
         fix("잔액", "assetAmount", "12000000")
         expect("12,000,000원")
         fix("이름", "assetName", "생활비")
+        XCTAssertTrue(app.textFields["assetName"].firstMatch.waitForNonExistence(timeout: 8))
         shot("flow-edited")
         tap("취소")
         tap("버리기")
@@ -408,6 +409,8 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(start.frame.height, keep.frame.height, accuracy: 0.5)
         XCTAssertGreaterThan(start.frame.height, 47.5)
         shot("flow-cancel-way")
+        XCTAssertLessThanOrEqual(max(start.frame.maxY, keep.frame.maxY), chatBottom + 1,
+                                 "해지하기와 그대로 두기가 이어서 물을 말 뒤에 가려져요")
 
         // 실제로 인터넷 앱이 앞에 온다. 다녀온 것만으로는 적지 않는다.
         let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -726,11 +729,12 @@ final class FlowTests: XCTestCase {
         let field = named("assistant-input"), send = app.buttons["보내기"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 8))
         func isWhole(_ name: String) {
-            shot(name)
             let bar = app.navigationBars.firstMatch.frame.maxY, keyboard = app.keyboards.firstMatch.frame.minY
             XCTAssertGreaterThanOrEqual(send.frame.minY, bar - 1, name)
             // 보내기 단추 아래로 입력란의 테두리까지 5pt가 더 있다.
             XCTAssertLessThanOrEqual(send.frame.maxY + 5, keyboard + 1, name)
+            // 회전 직후에는 이전 방향의 글자판이 아직 내려가는 중이다.
+            shot(name)
         }
         XCUIDevice.shared.orientation = .landscapeLeft
         type("넷플릭스 해지 방법 알려줘", into: field, "질문 입력란")
@@ -841,6 +845,22 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 8))
         XCTAssertTrue(element("무엇을 하고 싶으세요?").waitForNonExistence(timeout: 8))
         shot("flow-manual-asset")
+    }
+
+    /// 큰 글자로 대화 안내부터 열어도 로딩에 머물지 않고 안내를 닫고 적을 수 있다.
+    func testLargeChatGuideIsReady() {
+        launch("-empty", "-guide", "-screen", "assistant", "-UIPreferredContentSizeCategoryName",
+               "UICTContentSizeCategoryAccessibilityXL")
+        expect("말로 묻고 기록해요")
+        let field = named("assistant-input")
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        let skip = app.buttons["건너뛰기"].firstMatch
+        XCTAssertTrue(skip.isHittable)
+        shot("flow-large-chat-guide")
+        skip.tap()
+        XCTAssertTrue(skip.waitForNonExistence(timeout: 8))
+        type("이번 달 정기지출 얼마야?", into: field, "질문 입력란")
+        XCTAssertTrue(app.buttons["보내기"].firstMatch.isEnabled)
     }
 
     /// 가로로 돌리면 카드가 한 줄로 줄고 단추는 그대로 눌린다. 보이지 않는 설명은 제목에 이어 읽는다.

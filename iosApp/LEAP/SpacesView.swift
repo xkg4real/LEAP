@@ -19,7 +19,7 @@ struct SpacesView: View {
         let order = SpaceOrder(layout)
         Page {
             TitleRow(title: "나의 공간", action: router.isEditingSpaces ? "완료" : "편집") { router.isEditingSpaces.toggle() }
-            Swap(id: router.isEditingSpaces, spacing: 12) {
+            Swap(id: router.isEditingSpaces, spacing: 12, verticalMargin: 6) {
                 if router.isEditingSpaces {
                     editor(order)
                 } else {

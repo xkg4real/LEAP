@@ -224,8 +224,13 @@ jobs:
             local name=$1; shift
             rm -f "$ready"
             xcrun simctl launch --terminate-running-process "$UDID" "$id" "$@" > /dev/null
-            for _ in $(seq 60); do if [ -f "$ready" ]; then break; fi; sleep 0.25; done
-            echo "$name 준비 $(cat "$ready" 2> /dev/null || echo '끝나지 않음')"
+            for _ in $(seq 180); do if [ -s "$ready" ]; then break; fi; sleep 0.25; done
+            if [ ! -s "$ready" ]; then
+              echo "::error::$name 화면 준비가 45초 안에 끝나지 않았습니다"
+              xcrun simctl io "$UDID" screenshot "build/ios-screens/stuck-$name.png"
+              return 1
+            fi
+            echo "$name 준비 $(cat "$ready")"
             sleep 2.5
             xcrun simctl io "$UDID" screenshot "build/ios-screens/$name.png" 2> /dev/null
           }

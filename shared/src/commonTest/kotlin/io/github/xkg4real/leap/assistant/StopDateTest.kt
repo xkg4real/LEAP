@@ -39,8 +39,22 @@ class StopDateTest {
         assertEquals(Entry.Stop("netflix", BillingChannel.UNKNOWN, now - 1, due), answer.editable)
     }
 
-    @Test fun aPaymentDateIsNotTheRequestDate() {
-        val answer = chat.ask("넷플릭스 결제일이 어제였는데 해지했어", null)
-        assertEquals("오늘", answer.reply.cards.single().rows.toMap()["해지 신청일"])
+    @Test fun aMonthAndDayWithoutAYearCanCrossNewYear() {
+        val january = LocalDate.of(2027, 1, 2)
+        val answer = LedgerAssistant(ledger, january).ask("넷플릭스 12월 26일에 해지했어", null)
+        assertEquals(now, (answer.editable as Entry.Stop).requested)
+    }
+
+    @Test fun aPaymentChannelBeforeTheDateDoesNotHideTheRequestDate() {
+        val answer = chat.ask("App Store에서 결제한 넷플릭스 어제 해지했어", null)
+        assertEquals(now - 1, (answer.editable as Entry.Stop).requested)
+    }
+
+    @Test fun aPaymentDateOrAnAmbiguousDateIsNotTheRequestDate() {
+        for (said in listOf("넷플릭스 결제일이 어제였는데", "어제 결제한 넷플릭스", "넷플릭스 내일",
+            "넷플릭스 어제랑 그저께 중에", "넷플릭스 지난달 31일에")) {
+            val answer = chat.ask("$said 해지했어", null)
+            assertEquals("오늘", answer.reply.cards.single().rows.toMap()["해지 신청일"], said)
+        }
     }
 }

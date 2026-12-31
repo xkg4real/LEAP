@@ -636,10 +636,15 @@ internal class Dictation(
     /** 이미 해지했다는 말 앞에서 날짜 하나만 읽는다. 청구일이나 여러 날짜를 신청일로 추측하지 않는다. */
     private fun requestedDay(part: String): Long? {
         val before = part.take(stopped.find(part)?.range?.first ?: return null)
-        if (Regex("결제일|청구일|예정일|가입일|만기일|작년|지난\\s*해").containsMatchIn(before)) return null
+        if (Regex("결제일|납부일|청구일|갱신일|가입일|예정일|만기일|승인일|작년|지난\\s*해").containsMatchIn(before)) return null
         val time = timing(before, now, completed = true)
         val date = time.date ?: return null
-        if (date > now || time.every != null || timing(time.rest, now).dayAt != null) return null
+        if (date > now || time.every != null) return null
+        // ‘어제 결제한 넷플릭스’와 ‘이미 결제한 넷플릭스 어제 해지했어’를 구분한다.
+        val whenSaid = time.dayAt ?: return null
+        if (Regex("결제|납부|청구|갱신|가입|예정|만기|승인").containsMatchIn(before.substring(whenSaid.last + 1))) return null
+        val other = timing(time.rest, now)
+        if (other.dayAt != null || other.monthAt != null) return null
         return date.toEpochDay()
     }
 

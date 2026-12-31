@@ -96,6 +96,7 @@ class ActionRecoveryUiTest {
 
     @Test fun recoveredCancellationRequiresExplicitConfirmationAndNeverReopensTheProvider() {
         openTasks()
+        rule.onNodeWithText("확인한 결과를 기록해요.", substring = true).assertExists()
         shot("review")
         val confirm = "해지 신청을 확인했어요"
         tap(confirm)
@@ -112,7 +113,6 @@ class ActionRecoveryUiTest {
         openTasks()
         val confirm = "${won(plan.amount)} 출금 확인 · 점검 완료"
         rule.onNode(hasText(confirm) and hasClickAction()).performScrollTo()
-        shot("payment")
         tap(confirm)
         rule.waitUntil(10_000) { rule.onAllNodesWithText("지난 점검").fetchSemanticsNodes().isNotEmpty() }
         val expected = original.copy(bankPlans = listOf(plan.copy(checkedMonth = YearMonth.from(today).toString())),

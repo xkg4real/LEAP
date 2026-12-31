@@ -48,7 +48,7 @@ internal fun Tasks(c: Concept) {
     var expanded by remember { mutableStateOf(false) }
     PageTitle("예정된 점검", "점검 추가") { c.open(Page.TASK_FORM) }
     Note(if (s.demo) "예시 내역에만 반영돼요. 실제 알림을 보내지 않아요."
-        else "확인한 날짜만 기록해요. 이체나 구독 해지를 실행하지 않아요.", Modifier.padding(horizontal = 12.dp))
+        else "확인한 결과를 기록해요. 이체나 구독 해지를 실행하지 않아요.", Modifier.padding(horizontal = 12.dp))
     Gap(16)
     if (pending.isEmpty()) {
         Panel(bottom = 20) {

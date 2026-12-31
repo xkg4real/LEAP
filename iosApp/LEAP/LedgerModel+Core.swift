@@ -192,6 +192,11 @@ extension LedgerModel {
         let kind = kind(draft)
         let old = ledger.bankPlans.first { $0.id == draft.id }
         let label = draft.label.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasReservation = old?.reservation != nil
+        let clearsReservation = old.map { plan in
+            hasReservation && (plan.kind != kind || plan.label != (label.isEmpty ? kind.title : label)
+                || plan.amount != Int64(number(draft.amount)) || plan.day != Int32(draft.day))
+        } ?? false
         return PlanCheck(
             mark: kind.icon,
             // 이름을 짓지 않은 일정은 종류의 이름으로 부르므로, 종류를 바꾸면 함께 바뀐다.
@@ -201,6 +206,7 @@ extension LedgerModel {
                 draft.id.map(goal.planIds.contains) == true
                     && goal.start.monthsUntil(other: month) >= 0 && month.monthsUntil(other: goal.deadline) >= 0
             },
+            hasReservation: hasReservation, clearsReservation: clearsReservation,
             message: RecordWordsKt.savedPlan(label: label.isEmpty ? kind.title : label, adding: old == nil), isReady: input.ready
         )
     }

@@ -197,6 +197,13 @@ struct MonthTotal: Identifiable, Equatable, Sendable {
 struct RecordRow: Identifiable, Equatable, Sendable {
     enum Stage: Sendable { case due, upcoming, charged, noCharge, resolved }
 
+    struct Refund: Equatable, Sendable {
+        let expected: String
+        let confirmed: String
+        let remaining: String
+        let due: String
+    }
+
     struct Expense: Identifiable, Equatable, Sendable {
         let id: String
         let title: String
@@ -221,6 +228,8 @@ struct RecordRow: Identifiable, Equatable, Sendable {
     let reminds: Bool
     /// 추가 결제를 확인한 기록에만 있다.
     let inquiry: String?
+    /// 백업에 포함된 환불 약속과 직접 확인한 금액. 해결된 기록에도 남아 있다.
+    let refund: Refund?
     /// 같은 서비스로 등록한 정기지출. 어느 계정을 해지했는지는 사용자만 안다.
     let expenses: [Expense]
 }

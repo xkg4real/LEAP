@@ -37,6 +37,14 @@ private const val NOT_YET = "해지됐거나 끝날 예정이라는 글이 이 �
 private const val ONE = "한 번에 하나만 할 수 있어요. 이 호출은 하지 않았어요."
 internal const val TOOLS_ONLY = "글로 답하지 말고 도구를 하나 불러 주세요. 화면은 look으로 보고, 이어 갈 수 없으면 hand_over를, 끝났으면 finish를 부르세요."
 
+// 이유를 묻는 설문과 "한 달 건너뛰기" 같은 계약 변경을 구분한다. 단추의 글은 통째로 비교한다.
+private val reasonQuestion = Regex(
+    "(?:해지|취소|그만두|떠나).{0,12}(?:이유|사유|까닭)|왜.{0,12}(?:해지|취소|그만두|떠나)|" +
+        "why.{0,24}(?:cancel|leav|unsubscrib)|(?:cancel|leav|unsubscrib).{0,18}reason|reason.{0,18}(?:cancel|leav|unsubscrib)",
+)
+private val skipReason = words("건너뛰기 설문건너뛰기 답변건너뛰기 응답안함 응답하지않음 답변안함 답변하지않음 skip skipsurvey skipthisquestion prefernottoanswer prefernottosay declinetoanswer")
+private val nextReason = words("다음 다음으로 계속 계속하기 확인 제출 제출하기 next continue confirm submit")
+
 private fun text(about: String, empty: Boolean = false) =
     JsonObject().put("type", if (empty) JsonList(listOf("string", "null")) else "string").put("description", about)
 private fun choice(about: String, vararg options: String) = text(about).put("enum", JsonList(options.toList()))
@@ -79,12 +87,12 @@ internal fun instructions(site: CancelSite, today: LocalDate) = listOfNotNull(
     - 계정, 구독, 멤버십, 결제 관리처럼 이름이 붙은 곳을 따라가 해지 단추를 찾아. 보이지 않으면 scroll로 아래를 봐.
     - 해지 단추를 찾으면 바로 눌러. 아래에 남은 안내와 위약금, 환불, 끝나는 날은 앱이 읽어 사용자에게 보여 주고 승인을 받아. 승인을 묻는 말을 따로 하지 마.
     - 할인, 일시중지, 요금제 변경을 권하면 받지 마. ‘계속 해지하기’처럼 해지를 이어 가는 단추가 있으면 그것을 누르고, 없으면 hand_over를 choice로 불러.
-    - 해지하는 까닭을 물으면 ‘자주 이용하지 않아요’처럼 가장 무난한 답 하나만 골라. 글을 꼭 적어야 넘어가면 hand_over를 choice로 불러.
+    - 해지 이유는 지어내지 마. 설문에 ‘건너뛰기’나 ‘응답 안 함’이 있으면 그걸 골라. 답을 고르거나 적어야 하면 hand_over를 choice로 불러.
     - 로그인해야 하면 login, 본인인증이나 사람 확인이 나오면 verify로 넘겨.
     - 무엇을 눌러야 할지 확실하지 않으면 누르지 말고 hand_over를 lost로 불러.
 
     끝내는 방법
-    - 눌렀다는 것만으로 끝났다고 여기지 마. 해지됐거나 끝날 날이 정해졌다는 글을 화면에서 확인한 뒤 finish를 불러.
+    - 누른 뒤 화면이 그대로면 다시 누르지 말고 look으로 확인해. 눌렀다는 것만으로 끝났다고 여기지 마. 해지됐거나 끝날 날이 정해졌다는 글을 화면에서 확인한 뒤 finish를 불러.
     - 들어가 보니 이미 해지돼 있으면 already로, 해지할 수 없으면 stopped로 끝내.
 
     지킬 것
@@ -131,6 +139,10 @@ class CancelErrand(
         private var handed = 0
         private var talked = 0
         private val pressed = mutableMapOf<List<Any>, Int>()
+        /** 실제로 누른 해지 단계만 기억한다. 같은 화면에서 모델이 같은 동작을 재전송해도 한 번만 누른다. */
+        private val submitted = mutableSetOf<List<Any>>()
+        /** 사용자가 설문을 넘겨받아 직접 고른 답. 다른 화면이나 다른 선택에는 이어지지 않는다. */
+        private var answered: Pair<String, List<String>>? = null
         /** 사용자가 마쳤다고 한 본인인증. 화면에 늘 떠 있는 사람 확인 표시 때문에 거듭 넘기지 않는다. */
         private val verified = mutableSetOf<String>()
         /** 지금까지 읽은 주의할 점. 내리거나 창을 닫아 보이지 않게 된 것도 누르기 전에 보여 준다. */
@@ -239,6 +251,14 @@ class CancelErrand(
             if (!item.enabled) return failed(call, "지금은 누를 수 없는 단추예요. 먼저 골라야 할 것이 있는지 보세요.")
             // 화면이 그대로인데 같은 단추를 거듭 고르면 길을 잃은 것이다.
             val same = listOf(view.place, item.text, still())
+            if (same in submitted) {
+                // 전송 직후에는 응답이 늦을 수 있다. 새 화면이라면 그 화면부터 다시 판단한다.
+                val previous = view.place
+                val snapshot = still()
+                renew()
+                if (view.place != previous || still() != snapshot) return screen(call, "다시 누르지 않았어요. 지금 화면에서 결과를 확인하세요.", failed = true)
+                stop("이미 누른 해지 단추라 다시 누르지 않았어요. 신청 결과를 확인해 주세요.")
+            }
             pressed[same] = (pressed[same] ?: 0) + 1
             if (pressed[same] == MAX_SAME) {
                 pressed.remove(same)
@@ -246,12 +266,21 @@ class CancelErrand(
             }
             val act = acts.of(item)
             if (act == Act.NEVER) return failed(call, "앱이 막은 단추예요. 구매, 결제, 구독 시작, 변경, 일시중지, 할인, 탈퇴로 이어지거나 해지를 되돌리는 것은 누를 수 없어요. 다른 단추가 없으면 hand_over를 부르세요.")
+            if (asksReason() && !canPressInSurvey(item)) {
+                if (view.items.any { it.enabled && it.role.pressed && it.checked != true && it.text.letters() in skipReason && acts.of(it) != Act.NEVER }) {
+                    return failed(call, "해지 이유를 대신 고르지 마세요. 설문을 건너뛰거나 응답하지 않는 항목을 고르세요.")
+                }
+                return handOver(call, HandOver.CHOICE, null)
+            }
             if (act == Act.CANCELS) item = readFor(item) ?: return screen(call, "아래의 안내까지 읽느라 화면이 움직였어요. 이 화면에서 다시 고르세요.", failed = true)
             if (act == Act.CANCELS || agreed != null && !item.closes) approve(item)
             move("‘${item.text.clean().clip(20)}’ 단추를 누르고 있어요")
             if (act == Act.CANCELS) remember()
             val done = driver.press(item.ref, view.version)
-            if (done && act == Act.CANCELS) acted = true
+            if (done && act == Act.CANCELS) {
+                acted = true
+                submitted.add(same)
+            }
             renew()
             return if (done) screen(call) else screen(call, "그사이 화면이 바뀌어 누르지 못했어요. 이 화면에서 다시 고르세요.", failed = true)
         }
@@ -272,9 +301,29 @@ class CancelErrand(
             return if (done) screen(call) else screen(call, "돌아갈 앞 화면이 없어요.", failed = true)
         }
 
+        private fun asksReason() = reasonQuestion.containsMatchIn(view.title.letters()) ||
+            (passed.flatten() + view.items).any { it.told && reasonQuestion.containsMatchIn(it.text.letters()) }
+
+        private fun choices() = view.items.filter { it.checked == true }.map { it.text.letters() }
+
+        private fun canPressInSurvey(item: PageItem): Boolean {
+            val word = item.text.letters()
+            if (item.closes || word in skipReason && item.checked != true) return true
+            if (item.role != PageRole.BUTTON && item.role != PageRole.LINK || word !in nextReason) return false
+            // 처음부터 선택된 답을 사용자의 답으로 보지 않는다.
+            val selected = choices()
+            return selected.isNotEmpty() && (selected.all { it in skipReason } || answered == (view.place to selected))
+        }
+
         private suspend fun handOver(call: ToolCall, why: HandOver, note: String?): ToolResult {
+            val survey = why == HandOver.CHOICE && asksReason()
+            val place = view.place
+            val before = if (survey) choices() else emptyList()
             give(why, quote(note))
             renew()
+            answered = if (survey && view.place == place && asksReason()) {
+                choices().takeIf { it != before }?.let { place to it }
+            } else null
             return screen(call)
         }
 

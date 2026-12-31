@@ -1141,7 +1141,8 @@ internal class Dictation(
         val day = draft.day?.takeIf { it != old.day }
         if (amount == null && day == null) return null
         return Card(Entry.Plan(old.id, old.kind, old.label, amount, day), old.label, listOfNotNull(
-            amount?.let { "금액" to "${won(old.amount)} → ${won(it)}" }, day?.let { "날짜" to "${days(old.day)} → ${days(it)}" }))
+            amount?.let { "금액" to "${won(old.amount)} → ${won(it)}" }, day?.let { "날짜" to "${days(old.day)} → ${days(it)}" },
+            ("이번 달 확인" to "변경 후 다시 확인").takeIf { old.checkedMonth == thisMonth.toString() }))
     }
 
     private fun assetCard(draft: Draft): Card? {

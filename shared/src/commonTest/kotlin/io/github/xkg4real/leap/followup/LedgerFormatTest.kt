@@ -60,6 +60,8 @@ class LedgerFormatTest {
         assertEquals(6, version(empty.copy(expenses = listOf(plain.copy(label = "가족")))))
         assertEquals(7, version(empty.copy(expenses = listOf(Expense("netflix", "넷플릭스", 0, 1)))))
         assertEquals(7, version(empty.copy(holdings = full.holdings)))
+        val posted = goal.copy(additional = mapOf(may to 10_000L))
+        assertEquals(8, version(empty.copy(bankPlans = listOf(save), goals = listOf(posted))))
     }
 
     @Test

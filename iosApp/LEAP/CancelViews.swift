@@ -291,11 +291,22 @@ struct ReviewView: View {
                         .transition(still ? .identity : AnyTransition(StatusChange()))
                 }
                 .animation(still ? nil : .easeInOut(duration: 0.2), value: record.stage)
-                result(record)
+                if let refund = record.refund {
+                    SectionTitle("환불 내역")
+                    VStack(spacing: 0) {
+                        ValueRow(title: "환불 예정일", value: refund.due)
+                        ValueRow(title: "약속받은 금액", value: refund.expected)
+                        ValueRow(title: "직접 확인한 금액", value: refund.confirmed)
+                        ValueRow(title: "남은 금액", value: refund.remaining, isStrong: true)
+                    }
+                    Note(FollowUpText.refundProtected)
+                } else {
+                    result(record)
+                }
                 if record.stage == .noCharge, !model.isExample {
                     ForEach(record.expenses) { ExclusionChoice(expense: $0, problem: $problem) }
                 }
-                if record.checked != nil {
+                if record.checked != nil, record.refund == nil {
                     Button("확인 전으로 되돌리기") { review(.undo) }.buttonStyle(.editAction)
                 }
                 details(record)
@@ -377,7 +388,9 @@ struct ReviewView: View {
             .buttonStyle(.press)
             DeleteButton(
                 title: "기록 삭제", question: "기록을 삭제할까요?",
-                message: "\(record.service.name)의 이 기록만 지워요. 실제 구독에는 영향이 없어요.",
+                message: record.refund == nil
+                    ? "\(record.service.name)의 이 기록만 지워요. 실제 구독에는 영향이 없어요."
+                    : "\(record.service.name)의 해지 기록과 환불 내역을 함께 지워요. 실제 구독과 환불에는 영향이 없어요.",
                 delete: {
                     kept = record
                     let problem = await model.deleteRecord(id)

@@ -28,7 +28,7 @@ class ConversationTest {
         assertTrue("운영자는 볼 수 없어요" in ask(privacy, null, false))
         assertTrue(ask(privacy, "OpenAI", false).let { "운영자는 볼 수 없어요" in it && "물은 말이 OpenAI에 가요" in it && "LEAP 서버" !in it })
         // LEAP 서버를 지나가는데 LEAP은 볼 수 없다고 하면 거짓이다.
-        assertTrue(ask(privacy, "LEAP 서버와 OpenAI", true).let { "볼 수 없어요" !in it && "물은 말이 LEAP 서버와 OpenAI에 가요. LEAP 서버는 전하기만 하고 저장하지 않아요." in it })
+        assertTrue(ask(privacy, "LEAP 서버와 OpenAI", true).let { "볼 수 없어요" !in it && "물은 말이 LEAP 서버와 OpenAI에 가요. LEAP 서버는 질문과 기록, 답을 저장하지 않아요." in it })
         assertTrue("OpenAI의 AI가" in ask("너 누구야?", "OpenAI", false))
         assertTrue(ask("너 누구야?", "LEAP 서버와 OpenAI", true).let { "서버와 OpenAI의 AI" !in it && "LEAP 서버와 OpenAI에 가요" in it })
     }

@@ -85,6 +85,26 @@ class OfferTest {
         assertSame(Offer.Question, paid().offer("넷플릭스 저번에 얼마나 뜯긴 거려나", own))
     }
 
+    /** 다 읽기 전에는 어느 말이 가게의 이름인지 모른다. 내역은 읽었고 감지 중지만 확인하지 못했으면 이름을 안다. */
+    @Test fun nothingLeavesBeforeTheShopNamesAreKnown() {
+        val today = LocalDate.of(2026, 12, 27).toEpochDay()
+        val clinic = listOf(Payment("p", SHOP, 30_000, today, 0, source = "KB Pay", shop = "별빛정신과의원"))
+        fun app(access: DetectionAccess, demo: Boolean = false, unread: Boolean? = null, receipts: List<Payment> = emptyList()) = listOf(SampleCharge("n", "넷플릭스", 13_500, 5, false, 0, service = "netflix")).let { charges ->
+            if (unread == null) Assistant(emptyList(), today, charges, demo, access = access, receipts = receipts) else Assistant(emptyList(), today, charges, demo, access = access, receipts = receipts, unread = unread)
+        }
+        val said = listOf("별빛정신과의원 저번에 얼마 나갔더라", "별빛정신과의원 이번에 6만원으로 올랐네", "넷플릭스 저번에 얼마나 뜯긴 거려나")
+        for (text in said) for (closed in listOf(app(DetectionAccess.LOADING), app(DetectionAccess.FAILED), app(DetectionAccess.READY, demo = true, unread = true))) {
+            assertSame(Offer.Unread, closed.offer(text, own), text)
+            assertSame(Offer.Unread, closed.offer(text, Path(Reach.BOTH, takesRecords = false)), text)
+            assertFalse(closed.maySend(text, Reach.BOTH), text)
+            assertNull(closed.mask(text, Reach.BOTH), text)
+        }
+        assertSame(Offer.None, app(DetectionAccess.FAILED, demo = true).offer(said.last(), Path(Reach.RECORDS)))
+        val read = app(DetectionAccess.FAILED, unread = false, receipts = clinic)
+        assertSame(Offer.Private, read.offer(said[0], own))
+        assertSame(Offer.Question, read.offer(said[2], own))
+    }
+
     @Test fun anOwnNameWithATypoIsStillAnOwnName() {
         val today = LocalDate.of(2026, 12, 27).toEpochDay()
         val app = Assistant(emptyList(), today, listOf(SampleCharge("g", "한빛피트니스 강남점", 55_000, 10, false, 0, service = CUSTOM_SERVICE)), demo = false,

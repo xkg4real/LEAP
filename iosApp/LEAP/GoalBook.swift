@@ -32,8 +32,10 @@ struct GoalRow: Identifiable, Equatable, Sendable {
     let status: String
     /// 금액이 아니라 구독의 개수를 세는 상한이다.
     let countsSubscriptions: Bool
-    /// 이번 달에 직접 확인한 납입액.
+    /// 이번 달에 직접 확인한 일정과 추가 납입액의 합계.
     let confirmed: String
+    /// 표시하는 내역에 일정 외 납입이 있다.
+    let hasAdditional: Bool
     /// 연결한 입출금 일정.
     let plans: [GoalPlan]
     /// 연결한 일정이 없는 저축 목표에서 새로 만들 일정의 종류.

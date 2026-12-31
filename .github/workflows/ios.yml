@@ -247,6 +247,12 @@ jobs:
           shot warm-up; rm build/ios-screens/warm-up.png
           # 날짜를 고정해 달력의 결제일과 남은 날이 늘 같게 나오게 합니다. 예시는 제 날짜가 있어 넘기지 않습니다.
           day="-today 2026-12-20"
+          # 새 버전의 원장을 복원한 경우도 확인한다. 지어낸 날짜와 금액만 들어 있다.
+          saved="-empty -today 2024-12-12"
+          shot restored-refund $saved -v8 -screen review-charged
+          shot restored-refund-paid $saved -v9 -screen review-resolved
+          shot restored-goal $saved -v8 -screen goal-review
+          shot restored-reservation $saved -v9 -screen edit-plan
           shot light-empty -empty $day
           # 기록이 없는 앱을 처음 열었을 때의 안내. 다섯 탭의 카드를 모두 찍습니다.
           for screen in today spaces assistant goals more; do shot "first-$screen" -empty -guide $day -screen "$screen"; done
@@ -273,6 +279,8 @@ jobs:
           for screen in today goals edit-expense add-asset ask-amount chat-undone; do shot "gray-$screen" -sample $day -mode GRAY -screen "$screen"; done
           for screen in today goals edit-expense ask-amount chat-undone; do shot "plain-$screen" -sample $day -mode LIGHT -screen "$screen"; done
           xcrun simctl ui "$UDID" content_size accessibility-extra-large
+          shot large-restored-refund $saved -v8 -screen review-charged
+          shot large-restored-goal $saved -v8 -screen goal-review
           shot large-empty -empty $day
           for screen in today assistant more; do shot "first-large-$screen" -empty -guide $day -screen "$screen"; done
           for screen in today goals notices spaces assets reminders manual paste-result ask-amount ask-day ask-date ask-review edit-expense review-due record chat-undone \

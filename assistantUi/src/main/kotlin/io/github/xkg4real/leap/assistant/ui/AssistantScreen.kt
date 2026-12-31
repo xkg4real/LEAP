@@ -641,6 +641,7 @@ fun AssistantScreen(
                                                 else if (remember(turn, engine) { turn.mayReread(engine) }) Reread { reread = true }
                                                 Offer.Private -> if (!reply.understood) Caption("묻는 말에 금액이나 날짜, 직접 지은 이름이 있으면 외부 AI에 보내지 않아요. 알림에서 읽은 가맹점도 마찬가지예요. 빼고 다시 물어봐 주세요.")
                                                 Offer.Unmasked -> if (!reply.understood) Caption("가리지 못한 숫자나 표현이 있어 외부 AI에 보낼 수 없어요. 금액에 ‘원’을 붙이고 번호는 빼 주세요.")
+                                                Offer.Unread -> if (!reply.understood) Caption("감지 내역을 읽지 못해 결제한 곳의 이름을 가릴 수 없어서 외부 AI에 보낼 수 없어요. 감지 설정에서 다시 읽어 주세요.")
                                                 Offer.None -> Unit
                                             }
                                         }

@@ -27,6 +27,8 @@ data class Goal(
     val deadline: YearMonth = start,
     val planIds: Set<String> = emptySet(),
     val history: Map<YearMonth, Long> = emptyMap(),
+    // 일정 외에 실제로 납입했다고 직접 확인한 월 누계. 제안만으로 바뀌지 않는다.
+    val additional: Map<YearMonth, Long> = emptyMap(),
 ) {
     init {
         require(id.isNotBlank() && title.isNotBlank() && title.length <= 24 && !title.any { it.isISOControl() })
@@ -34,8 +36,13 @@ data class Goal(
         require(target in 1L..(if (kind == GoalKind.SUBSCRIPTION_CAP) 99L else 999_999_999_999L))
         require(start.monthsUntil(deadline) in 0..119L)
         require(planIds.none { it.isBlank() })
-        require(!kind.cap || (history.isEmpty() && planIds.isEmpty()))
+        require(!kind.cap || (history.isEmpty() && additional.isEmpty() && planIds.isEmpty()))
+        require(additional.all { (month, value) -> month in start..deadline && value in 1..SavingsRule.MAX_AMOUNT })
         require(history.all { (month, value) -> month in start..deadline && value in 1..999_999_999_999_999L })
+    }
+
+    fun confirmedTotals() = (history.keys + additional.keys).associateWith {
+        (history[it] ?: 0L) + (additional[it] ?: 0L)
     }
 
     // Capture only user-confirmed plan amounts. Editing or unchecking a plan replaces this
@@ -65,7 +72,7 @@ data class GoalProgress(
 
 /** [month]은 이번 달이다. 상한은 등록한 정기지출로, 저축은 사용자가 확인한 일정으로만 계산한다. */
 fun Goal.progress(month: YearMonth, plans: List<BankPlan>, expenses: List<Expense>): GoalProgress {
-    val history = reconcile(month, plans).history
+    val history = reconcile(month, plans).confirmedTotals()
     val value = when (kind) {
         GoalKind.EXPENSE_CAP -> expenses.filter { it.billedIn(month) }.wonTotal()
         GoalKind.SUBSCRIPTION_CAP -> expenses.count { it.activeIn(month) && !it.fixed && !it.included }.toLong()
@@ -95,6 +102,7 @@ fun Goal.leftOut(month: YearMonth, expenses: List<Expense>) =
 fun Goal.context(month: YearMonth, plans: List<BankPlan>, expenses: List<Expense>): Pair<String, String> {
     val progress = progress(month, plans, expenses)
     val foreign = kind == GoalKind.EXPENSE_CAP && expenses.filter { it.billedIn(month) }.foreign().isNotEmpty()
-    val basis = if (kind.cap) "${month.monthValue}월 등록 기준" + (if (foreign) " · 외화 제외" else "") + leftOut(month, expenses).let { if (it > 0) " · 다른 요금에 포함된 ${it}개 제외" else "" } else "${deadline}까지 직접 확인한 일정 기준"
+    val basis = if (kind.cap) "${month.monthValue}월 등록 기준" + (if (foreign) " · 외화 제외" else "") + leftOut(month, expenses).let { if (it > 0) " · 다른 요금에 포함된 ${it}개 제외" else "" } else if (additional.isEmpty()) "${deadline}까지 직접 확인한 일정 기준"
+        else "${deadline}까지 직접 확인한 일정과 추가 납입 기준"
     return title to "${kind.label} · $basis\n${kind.format(progress.value)} / ${kind.format(target)}\n${progress.status}"
 }

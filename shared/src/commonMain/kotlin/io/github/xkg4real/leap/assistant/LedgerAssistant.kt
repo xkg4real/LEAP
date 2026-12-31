@@ -7,6 +7,7 @@ import io.github.xkg4real.leap.concept.asShown
 import io.github.xkg4real.leap.concept.balances
 import io.github.xkg4real.leap.concept.ideas
 import io.github.xkg4real.leap.concept.nextCheck
+import io.github.xkg4real.leap.concept.pendingTasks
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.Ledger
@@ -80,6 +81,7 @@ class LedgerAssistant(private val ledger: Ledger, today: LocalDate, private val 
             is AssistantLink.Suggestion -> AnswerScreen.IDEA to link.id
             is AssistantLink.CheckSchedule -> link.goalId?.let { ledger.nextCheck(it, day) }?.let { AnswerScreen.TASK to it.id }
                 ?: (AnswerScreen.ADD_TASK to link.goalId)
+            AssistantLink.Tasks -> ledger.pendingTasks(day).firstOrNull()?.let { AnswerScreen.TASK to it.id } ?: (null to null)
             AssistantLink.Records -> AnswerScreen.RECORDS to null
             AssistantLink.Services -> AnswerScreen.SERVICES to null
             AssistantLink.Monthly -> AnswerScreen.MONTH to null

@@ -59,6 +59,12 @@ struct PlanForm: View {
             if model.isExample { Note("예시에만 반영돼요. 실제 알림을 보내지 않아요.", Palette.blue) }
         } more: {
             if check.isMonthEnd { Note("해당 날짜가 없는 달에는 그달 마지막 날로 표시해요.").padding(.top, 12) }
+            if check.hasReservation {
+                Note(check.clearsReservation
+                    ? "수정하면 이 일정의 예약 대조 기록이 사라져요. 은행의 실제 예약은 바뀌지 않아요."
+                    : "은행 예약과 대조한 기록이 있어요. 종류, 이름, 금액이나 날짜를 바꾸면 대조 기록이 사라져요.")
+                    .padding(.top, 12)
+            }
             if check.isLinked {
                 Note("금액이나 확인 상태를 바꾸면 연결한 목표의 이번 달 납입액도 다시 계산해요. 지난달까지의 기록은 유지돼요.").padding(.top, 12)
             }
@@ -103,9 +109,9 @@ struct PlanForm: View {
         let message = model.removal(ofPlan: id)
         return DeleteButton(
             title: "일정 삭제", question: "매월 일정을 삭제할까요?",
-            message: shown.check.isLinked
+            message: (shown.check.hasReservation ? "은행 예약과 대조한 기록도 함께 지워져요. " : "") + (shown.check.isLinked
                 ? "일정과 알림 예약을 삭제하고 연결한 목표의 이번 달 납입액을 다시 계산해요. 지난달까지의 기록과 실제 자동이체는 그대로예요."
-                : "일정과 알림 예약만 삭제해요. 실제 자동이체는 그대로예요.",
+                : "일정과 알림 예약을 삭제해요. 실제 자동이체는 그대로예요."),
             delete: { await change(from: shown) { await model.deletePlan(id) } },
             done: {
                 router.sheet = nil

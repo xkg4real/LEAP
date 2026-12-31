@@ -177,4 +177,14 @@ class LedgerEntriesTest {
         val both = state.with(listOf(Entry.Plan("s", BankKind.SAVINGS, "여행 적금", 600_000, basis = state), Entry.Check("s", state)))
         assertEquals(600_000L to "2026-12", both.bankPlans.single { it.id == "s" }.run { amount to checkedMonth })
     }
+
+    @Test
+    fun reviewingAChangedPlanRequiresNewConfirmationButRenamingKeepsIt() {
+        val checked = state.with(listOf(Entry.Check(saving.id)))
+        val rename = Entry.Plan(saving.id, saving.kind, saving.label, rename = "여름 여행")
+        assertEquals(month.toString(), checked.with(listOf(rename)).bankPlans.single { it.id == saving.id }.checkedMonth)
+        for (edit in listOf(rename.copy(day = 15), rename.copy(amount = 700_000), rename.copy(kind = BankKind.CMA))) {
+            assertEquals(null, checked.with(listOf(edit)).bankPlans.single { it.id == saving.id }.checkedMonth)
+        }
+    }
 }

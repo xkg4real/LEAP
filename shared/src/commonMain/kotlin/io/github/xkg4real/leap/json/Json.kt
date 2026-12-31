@@ -18,6 +18,7 @@ internal class JsonObject {
     fun read(name: String, value: Any?) { values[name] = value }
 
     fun has(name: String) = name in values
+    fun hasValue(name: String) = values[name] != null
     fun string(name: String): String = take(name)
     fun boolean(name: String): Boolean = take(name)
     fun long(name: String): Long = take(name)

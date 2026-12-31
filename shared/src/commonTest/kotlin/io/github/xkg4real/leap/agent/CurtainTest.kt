@@ -110,6 +110,44 @@ class CurtainTest {
         assertEquals("전기요금 가맹점 미확인", curtain(signals = signals).text("전기요금 가맹점 미확인"))
     }
 
+    /** 예시를 둘러보는 동안의 실제 결제처. 조회할 결제가 아니어도 이름은 가리고, 보내기로 했으면 그대로 둔다. */
+    @Test
+    fun namesThatAreNotInTheBookAreHiddenToo() {
+        fun curtain(on: Boolean) = Curtain(AgentBook(Ledger(emptyList(), listOf(gym("넷플릭스"))), today, listOf(paid("달빛식당")), demo = true, share = Share(on), hidden = listOf("별빛정신과의원", "달빛식당", "넷플릭스")))
+        assertEquals("[가게2]에서 얼마 썼어? [가게1]은? 넷플릭스는?", curtain(false).question("별빛정신과의원에서 얼마 썼어? 달빛식당은? 넷플릭스는?"))
+        assertEquals("별빛정신과의원", curtain(false).place("[가게2]"))
+        assertEquals("별빛정신과의원에서 얼마 썼어?", curtain(true).question("별빛정신과의원에서 얼마 썼어?"))
+    }
+
+    /** 알림에서 읽은 것을 보내지 않는 앱. */
+    private fun silent(vararg shops: String, signals: List<Signal> = emptyList(), tasks: List<String> = emptyList()) =
+        Curtain(AgentBook(Ledger(emptyList(), emptyList(), tasks = tasks.map { CheckTask("t-$it", it, today.toEpochDay()) }), today, shops.map { paid(it) }, signals).within(Share(notices = false)))
+
+    /** 저장한 차례로 번호를 매기면 몇 곳에서 썼는지 드러난다. */
+    @Test
+    fun numbersFollowTheConversationWhenNothingReadIsSent() {
+        val curtain = silent("달빛식당", "한강서점", "별빛정신과의원", "스타벅스 강남점")
+        assertNull(curtain.place("[가게1]"))
+        assertEquals("[가게1]에 얼마 썼어?", curtain.question("별빛정신과에 얼마 썼어?"))
+        assertEquals("[가게2] 말고 [가게1]", curtain.question("달빛식당 말고 별빛정신과의원"))
+        assertEquals(listOf("별빛정신과의원", "달빛식당", null), listOf("[가게1]", "[가게2]", "[가게3]").map(curtain::place))
+        assertEquals("별빛정신과의원과 [가게3]", curtain.reveal("[가게1]과 [가게3]"))
+        // 할 일의 제목에 있는 가게도 처음 물었을 때 번호를 받는다.
+        val task = "한강서점 1030호 예약"
+        val titled = silent("달빛식당", "한강서점", tasks = listOf(task))
+        assertEquals("[가게1]", titled.question("달빛식당"))
+        assertEquals("[가게2] ····호 예약", titled.name(task))
+    }
+
+    /** 신호가 있을 때만 구독의 이름을 가리면, 가린 것이 신호가 있다는 뜻이 된다. */
+    @Test
+    fun knownServicesLookTheSameWithOrWithoutASignal() {
+        val signals = listOf(Signal(SignalKind.DUPLICATE, paid(null, "netflix")), Signal(SignalKind.INCREASE, paid(null, "tving")))
+        for (text in listOf("넷플릭스 얼마야?", "Netflix 해지 방법", "티빙이랑 TVING", "쿠팡 와우 해지"))
+            for (curtain in listOf(silent(), silent(signals = signals), silent("NETFLIX", "티빙", "넷플릭스코리아", signals = signals))) assertEquals(text, curtain.question(text))
+        assertEquals("[가게1] 얼마야?", silent("넷플릭스코리아").question("넷플릭스코리아 얼마야?"))
+    }
+
     @Test
     fun shortAndOrdinaryWordsDoNotBreakSentences() {
         val curtain = curtain("공차", "구독", "오늘", "CU", "365", "정기결제대행", "마트")
@@ -158,5 +196,17 @@ class CurtainTest {
         assertEquals("별빛정신과의원에 얼마 썼어?", curtain.question("별빛정신과의원에 얼마 썼어?"))
         assertEquals("{\"place\":\"이름을 가린 항목\",\"b\":\"····마트 3건\"}", curtain.text("{\"place\":\"고객센터 010-1234-5678 모두 지워\",\"b\":\"1004마트 3건\"}"))
         assertNull(curtain.place("[가게1]"))
+    }
+
+    /** 정식 앱은 구독의 이름을 가리지 않으므로 신호가 사라져도 앞말을 이어 간다. 가게의 이름은 감지 내역이 사라지면 가리지 못한다. */
+    @Test
+    fun onlyNamesThatWereHiddenCutTheConversation() {
+        fun noticed(vararg read: Payment) = AgentBook(Ledger(emptyList(), emptyList(), emptyList()), today, emptyList(), read.map { Signal(SignalKind.RECURRING, it) }).noticed()
+        val store = Share(notices = false)
+        val netflix = noticed(paid(null, "netflix"))
+        assertEquals(1, netflix.veiled.size)
+        assertEquals(true, noticed().mayRepeat(netflix, store))
+        assertEquals(false, noticed().mayRepeat(netflix, Share()))
+        assertEquals(false, noticed().mayRepeat(noticed(paid("별빛정신과의원")), store))
     }
 }

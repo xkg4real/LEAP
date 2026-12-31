@@ -52,7 +52,7 @@ final class LedgerModel {
     @ObservationIgnored private let file: LedgerFile
 
     static var empty: Ledger {
-        Ledger(records: [], expenses: [], bankPlans: [], goals: [], tasks: [], spaces: [], ideaPauses: [:], holdings: [])
+        Ledger(records: [], expenses: [], bankPlans: [], goals: [], tasks: [], spaces: [], ideaPauses: [:], holdings: [], savingsGuard: nil)
     }
 
     init(file: LedgerFile = LedgerFile()) {

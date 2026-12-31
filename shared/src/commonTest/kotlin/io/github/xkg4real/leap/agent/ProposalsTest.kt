@@ -25,6 +25,8 @@ import io.github.xkg4real.leap.followup.recording
 import io.github.xkg4real.leap.json.JsonList
 import io.github.xkg4real.leap.json.JsonObject
 import io.github.xkg4real.leap.json.parseJson
+import io.github.xkg4real.leap.concept.reviewKey
+import io.github.xkg4real.leap.followup.LedgerFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -66,7 +68,7 @@ class ProposalsTest {
         override fun knows(value: Long, currency: Currency) = value to currency in known || value to currency in seen
     }
 
-    private val known = Known((listOf(5_000, 9_900, 12_000, 17_000, 200_000, 300_000, 600_000, 1_200_000, 2_000_000, 3_200_000, 99_000_000_000).map { it.toLong() to Currency.KRW } + (2_000L to Currency.USD)).toSet())
+    private val known = Known((listOf(5_000, 9_900, 12_000, 17_000, 200_000, 300_000, 600_000, 700_000, 1_200_000, 2_000_000, 3_200_000, 99_000_000_000).map { it.toLong() to Currency.KRW } + (2_000L to Currency.USD)).toSet())
     private var book = AgentBook(ledger, today)
     private fun proposals() = Proposals(book, Handles(book.ledger), known, Curtain(book))
 
@@ -515,5 +517,80 @@ class ProposalsTest {
         assertEquals(12_000, save(cards(change("change_charge", "id" to "c2", "amount" to "12000")), dearer).expenses.single { it.id == "g" }.amount)
         // 말로 만든 카드는 지금처럼 저장한다.
         assertEquals(17_000, dearer.recording(listOf(Entry.Charge("netflix", "netflix", "넷플릭스", amount = 17_000)), now, remind = false) { "x" }.expenses.single { it.id == "netflix" }.amount)
+    }
+
+    @Test
+    fun checkTheRevisedPlanAfterApprovalAndKeepTheLinkAcrossRestart() {
+        val review = change("review_plan", "id" to "p2")
+        val edit = change("change_plan", "id" to "p2", "amount" to "700000", "day" to 14)
+        // 받는 순서에 상관없이 새 예정일로 예약한다.
+        val proposed = cards(review, edit)
+        assertEquals(2, ledger.tasks.size)
+        assertEquals(500_000L, ledger.bankPlans[1].amount)
+        assertEquals("확인할 일정" to "여행 적금 · 700,000원", proposed.last().rows.last())
+        val saved = save(proposed)
+        val kept = LedgerFormat.decode(LedgerFormat.encode(saved))
+        val task = kept.tasks.single { it.ideaKey == saving.reviewKey }
+        assertEquals(day(2027, 1, 14), task.dueDay)
+        assertTrue(!task.monthly && !task.done && task.remind)
+        assertEquals(null, kept.bankPlans.single { it.id == saving.id }.checkedMonth)
+        assertEquals(700_000L, kept.bankPlans.single { it.id == saving.id }.amount)
+        assertTrue(kept.goals.first { it.id == trip.id }.history.isEmpty())
+        // 확인 카드가 열린 사이 같은 점검을 다른 화면에서 만들었다.
+        assertFailsWith<LedgerProblem> { save(proposed, ledger.copy(tasks = saved.tasks)) }
+        book = AgentBook(kept, today)
+        assertTrue(refused(change("review_plan", "id" to "p2")).any { "이미" in it })
+    }
+
+    @Test
+    fun aReviewUsesTheNewDateButCannotChooseAnUnknownOrRemovedPlan() {
+        val watch = change("review_plan", "id" to "p2")
+        assertFailsWith<LedgerProblem> { save(cards(watch), ledger.copy(bankPlans = listOf(pay, saving.copy(day = 17), cma))) }
+        assertTrue(refused(watch, change("remove_plan", "id" to "p2")).isNotEmpty())
+        assertTrue(refused(watch, watch).isNotEmpty())
+        assertTrue(refused(change("review_plan", "id" to "p99")).isNotEmpty())
+        for ((key, value) in listOf("amount" to "200000", "name" to "송금 완료", "date" to "2027-02-01")) {
+            assertTrue(refused(change("review_plan", "id" to "p2", key to value)).any { key in it })
+        }
+    }
+
+    @Test
+    fun aMonthlyPlanReviewKeepsThe31stThroughFebruary() {
+        val date = LocalDate.of(2027, 2, 12)
+        val original = ledger.copy(bankPlans = listOf(saving.copy(day = 31)))
+        book = AgentBook(original, date)
+        val proposal = cards(change("review_plan", "id" to "p1", "monthly" to true))
+        val task = original.recording(proposal.map { it.entry }, date.toEpochDay(), false) { "new-task" }.tasks.last()
+        assertEquals(day(2027, 2, 28), task.dueDay)
+        assertEquals(31, task.anchorDay)
+        assertEquals(day(2027, 3, 31), task.complete(task.dueDay).dueDay)
+        assertTrue(!task.remind)
+    }
+
+    @Test
+    fun changingAConfirmedAmountShowsRecheckAndDoesNotCertifyTheNewAmount() {
+        val confirmed = ledger.recording(listOf(Entry.Check(saving.id)), now, false) { "unused" }
+        book = AgentBook(confirmed, today)
+        val edit = change("change_plan", "id" to "p2", "amount" to "700000")
+        val proposed = cards(edit)
+        assertTrue("이번 달 확인" to "변경 후 다시 확인" in proposed.single().rows)
+        val saved = save(proposed, confirmed)
+        assertEquals(null, saved.bankPlans.single { it.id == saving.id }.checkedMonth)
+        assertTrue(saved.goals.first { it.id == trip.id }.history.isEmpty())
+        val approved = save(cards(edit, change("confirm_plan", "id" to "p2")), confirmed)
+        assertEquals(700_000L, approved.goals.first { it.id == trip.id }.history[december])
+    }
+
+    @Test
+    fun laterActionsShowWhichPlanIsBeingReviewedAndRejectStaleApproval() {
+        val check = CheckTask("t", "입출금 일정 확인", now, ideaKey = saving.reviewKey)
+        val withReview = ledger.copy(tasks = listOf(check))
+        book = AgentBook(withReview, today)
+        for (action in listOf(change("remove_task", "id" to "t1"), change("finish_task", "id" to "t1"),
+            change("change_task", "id" to "t1", "date" to "2027-01-03"))) {
+            val proposed = cards(action)
+            assertTrue(("확인할 일정" to "여행 적금 · 500,000원") in proposed.single().rows)
+            assertFailsWith<LedgerProblem> { save(proposed, withReview.copy(bankPlans = listOf(pay, saving.copy(day = 14), cma))) }
+        }
     }
 }

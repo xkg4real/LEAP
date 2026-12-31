@@ -22,7 +22,62 @@ enum DebugStart {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? Data("{".utf8).write(to: folder.appending(path: LedgerFile.name))
         }
+        // 캡처와 백업 시험에서 같은 가상 원장을 연다. 앱의 실제 저장 폴더에는 접근하지 않는다.
+        if has("-empty"), let version = ["-v8": 8, "-v9": 9].first(where: { has($0.key) })?.value {
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try sampleLedger(version).write(to: folder.appending(path: LedgerFile.name))
+            } catch {
+                preconditionFailure("시험 원장을 만들지 못했어요.")
+            }
+        }
         return LedgerFile(folder: folder)
+    }
+
+    /// 공용 코어의 인코더와 독립적으로 만든 원장이다. v8은 일부 환불, v9는 외화 환불을 전부 확인한 경우다.
+    static func sampleLedger(_ version: Int) throws -> Data {
+        var record: [String: Any] = [
+            "id": "r", "service": "netflix", "channel": "WEB", "requested": 20054, "due": 20062,
+            "remind": false, "outcome": "CHARGED", "checked": 20062,
+        ]
+        var plan: [String: Any] = [
+            "id": "p", "kind": "SAVINGS", "label": "여행 적금", "amount": 300000, "day": 5, "remind": true,
+        ]
+        var goal: [String: Any] = [
+            "id": "g", "title": "여행", "kind": "SAVINGS", "target": 1000000, "start": "2024-12", "deadline": "2025-06",
+            "planIds": ["p"], "history": ["2024-12": 300000],
+        ]
+        let cash: [String: Any] = [
+            "id": "cash", "kind": "CASH", "name": "비상금", "history": ["2024-12": 3000000], "checkedDay": 20062, "remind": false,
+        ]
+        var data: [String: Any] = [
+            "version": version, "assets": [cash], "expenses": [], "tasks": [], "spaces": [], "ideaPauses": [:],
+        ]
+        if version >= 8 {
+            goal["additional"] = ["2024-12": 50000]
+            data["savingsGuard"] = ["month": "2024-12", "deleted": false, "pendingCash": ["cash"]] as [String: Any]
+            let complete = version >= 9
+            record["refund"] = [
+                "expected": 10000, "currency": complete ? "USD" : "KRW", "due": 20072,
+                "recorded": 20063, "recordedAt": 1733443200000, "confirmed": complete ? 10000 : 3500, "confirmedAt": 1733788800000,
+            ] as [String: Any]
+            if complete {
+                record["outcome"] = "RESOLVED"
+                record["checked"] = 20067
+                record["checkedAt"] = 1733788800000
+            } else {
+                record["inquiryDueDay"] = 20072
+            }
+        }
+        if version >= 9 {
+            plan["reservation"] = [
+                "amount": 300000, "first": 20093, "started": 20062, "status": "MATCHED", "reviewed": 20063,
+            ] as [String: Any]
+        }
+        data["records"] = [record]
+        data["bankPlans"] = [plan]
+        data["goals"] = [goal]
+        return try JSONSerialization.data(withJSONObject: data, options: .sortedKeys)
     }
 
     /// 대화 화면이 처음에 스스로 물을 말.
@@ -100,6 +155,7 @@ enum DebugStart {
         case "notices": router.open(.notices)
         case "review-due": show(.due, model, router)
         case "review-charged": show(.charged, model, router)
+        case "review-resolved": show(.resolved, model, router)
         case "add-expense": router.sheet = .expense(nil)
         case "add-asset": router.sheet = .asset(nil)
         // 하나씩 묻는 화면. 비워 둔 값부터 묻고, 빠진 것이 없으면 확인 화면이 나온다.

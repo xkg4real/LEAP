@@ -52,6 +52,31 @@ struct MoneyTests {
         #expect(rows.map(\.note) == ["구독료 · 가족", "고정비"] && rows.map(\.day) == ["\(day)일", "\(day)일"])
     }
 
+    @Test func editingAConfirmedPlanRequiresCheckingTheNewTerms() async throws {
+        let model = await open()
+        #expect(await model.save(PlanDraft(kind: "SAVINGS", amount: "400000", day: "2", isChecked: true)) == nil)
+        let id = try #require(model.book.plans.first?.id)
+        var draft = try #require(model.planDraft(id))
+        draft.label = "여행 적금"
+        draft.reminds.toggle()
+        draft.amount = "400,000"
+        #expect(draft.isChecked)
+        #expect(!model.check(draft).hasReservation && !model.check(draft).clearsReservation)
+        draft.amount = "300000"
+        #expect(!draft.isChecked)
+        draft.isChecked = true
+        draft.day = "3"
+        #expect(!draft.isChecked)
+        draft.isChecked = true
+        draft.kind = "TRANSFER"
+        #expect(!draft.isChecked)
+        #expect(await model.save(draft) == nil)
+        #expect(await open().planDraft(id)?.isChecked == false)
+        draft.isChecked = true
+        #expect(await model.save(draft) == nil)
+        #expect(await open().planDraft(id)?.isChecked == true)
+    }
+
     @Test func planCardsSayWhetherThisMonthWasChecked() async throws {
         let model = await open()
         let day = model.book.month.day

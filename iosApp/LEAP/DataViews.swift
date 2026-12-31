@@ -149,7 +149,7 @@ struct BackupSheet: View {
             EmptyView()
         } top: {
         } more: {
-            if let again = draft.questions.first(where: \.isMissing) { retype(again) }
+            if let again = draft.missingConfirmation { retype(again) }
             Note("LEAP은 이 파일을 어디에도 보내지 않아요. iCloud Drive 같은 클라우드 위치를 고르면 잠긴 파일이 그 서비스에 올라가요.").padding(.top, 14)
             Problem(text: work.problem).padding(.top, 12)
         }

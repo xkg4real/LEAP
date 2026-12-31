@@ -101,6 +101,8 @@ GitHub의 맥 러너가 [iOS 작업](../.github/workflows/ios.yml)을 실행합�
 
 `app`은 2번과 3번, `core`는 1번과 4번입니다. 화면만 고쳤으면 `app`만 실행해도 됩니다. 합치기 전에는 모두 실행합니다.
 
+화면 묶음이 너무 크면 보관 기간 3일 안에 `part`를 `preview`로 고르고 `preview_run`에 화면을 찍은 실행 주소의 `runs/` 뒤 번호를 적습니다. 리눅스에서 기존 그림을 줄여 `leap-ios-preview`로 보관합니다. 긴 변은 최대 1280픽셀입니다. 맥 빌드와 시험은 다시 돌지 않습니다.
+
 실제 아이폰에 설치하는 순서는 [맥 없이 아이폰에 설치하기](../docs/iphone-install.md)에 있습니다. 서명하고 올리는 일은 [TestFlight 작업](../.github/workflows/testflight.yml)이 합니다.
 
 ## 맥에서 빌드하기

@@ -8,6 +8,7 @@ import io.github.xkg4real.leap.automation.*
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import io.github.xkg4real.leap.outside.OutsideAi
+import io.github.xkg4real.leap.followup.Reminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -113,6 +114,7 @@ internal class DetectionController(
                     } else if (restrict) {
                         DetectionStore.restrict(context, transform)
                     } else DetectionStore.update(context, transform)
+                    Reminders.onFinancialChange(context)
                 }
                 if (pendingStop == null) {
                     retryStop = null

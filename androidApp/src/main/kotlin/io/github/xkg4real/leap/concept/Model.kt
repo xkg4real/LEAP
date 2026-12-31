@@ -37,6 +37,9 @@ import io.github.xkg4real.leap.followup.LedgerProblem
 import io.github.xkg4real.leap.followup.LedgerView
 import io.github.xkg4real.leap.followup.names
 import io.github.xkg4real.leap.followup.Reminders
+import io.github.xkg4real.leap.followup.WatchStore
+import io.github.xkg4real.leap.followup.WatchRules
+import io.github.xkg4real.leap.followup.WatchState
 import io.github.xkg4real.leap.guide.GuideProgress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -241,7 +244,42 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         else detection.restore()
     }
 
-    init { if (app != null) load() }
+    var watch by mutableStateOf<WatchState?>(null)
+        private set
+    var watchFailed by mutableStateOf(false)
+        private set
+    var watchAllowed by mutableStateOf(false)
+        private set
+
+    init {
+        if (app != null) {
+            load()
+            viewModelScope.launch {
+                WatchStore.changes.collect {
+                    watch = withContext(Dispatchers.IO) { runCatching { WatchStore.read(app) }.getOrNull() }
+                    watchFailed = watch == null
+                }
+            }
+        }
+    }
+
+    fun saveWatch(expected: WatchRules?, next: WatchRules, done: () -> Unit) {
+        val context = app ?: return
+        if (state.demo || loading || saving || loadFailed) return
+        saving = true
+        viewModelScope.launch {
+            val ok = withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { Reminders.configureWatch(context, expected, next) }.isSuccess
+            }
+            saving = false
+            if (!ok) {
+                error = "점검 설정을 저장하지 못했어요. 최신 설정과 기기 저장 공간을 확인해 주세요."
+                return@launch
+            }
+            syncReminders()
+            done()
+        }
+    }
 
     fun load() {
         val context = app ?: return
@@ -273,7 +311,11 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         if (state.demo || loading || saving) return
         saving = true
         viewModelScope.launch {
-            val replaced = withContext(NonCancellable + Dispatchers.IO) { runCatching { FollowUpStore.replace(context, chosen.ledger) }.isSuccess }
+            val replaced = withContext(NonCancellable + Dispatchers.IO) { runCatching {
+                // 같은 ID가 있어도 복원한 목표에 이전 기기의 위임을 적용하지 않는다.
+                Reminders.configureWatch(context, null, WatchRules())
+                FollowUpStore.replace(context, chosen.ledger)
+            }.isSuccess }
             val found = chosen.detected
             val merged = !replaced || found == null || withContext(NonCancellable + Dispatchers.IO) {
                 runCatching {
@@ -287,7 +329,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             error = when {
                 !replaced -> "백업을 되살리지 못했어요. 기기 잠금과 저장 공간을 확인한 뒤 다시 시도해 주세요. 백업 파일은 그대로 있어요."
                 !merged -> "직접 적은 기록은 되살렸지만 감지한 결제 내역은 합치지 못했어요. 감지 설정을 확인한 뒤 다시 시도해 주세요."
-                else -> "백업에서 되살렸어요. 결제 자동 감지와 알림은 이 휴대폰에서 직접 켜야 해요."
+                else -> "백업에서 되살렸어요. 자동 점검은 다시 설정해 주세요. 결제 자동 감지와 알림은 이 휴대폰에서 직접 켜야 해요."
             }
             if (replaced) {
                 // 쓰던 기록을 되살린 사람에게는 처음 안내가 필요 없다. 기록을 열지 못해 안내를 읽기 전이어도 남긴다.
@@ -316,6 +358,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         if (loading || loadFailed) return
         notificationAllowed = Reminders.allowed(context)
         morningAllowed = Reminders.morningAllowed(context)
+        watchAllowed = Reminders.watchAllowed(context)
         // 예시를 둘러보는 동안에는 내 할 일이 화면에 없다.
         val seen = !state.demo
         val version = ++syncVersion

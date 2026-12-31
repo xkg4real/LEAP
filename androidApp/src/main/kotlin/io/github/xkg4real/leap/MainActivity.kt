@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNotification(intent: Intent) {
         when (intent.action) {
+            Reminders.SHOW_WATCH -> navigation.pendingReminder = ReminderTarget.Watch
             Reminders.SHOW_TODAY -> navigation.pendingReminder = ReminderTarget.Today
             Reminders.SHOW_FOLLOW_UPS -> navigation.pendingReminder =
                 ReminderTarget.FollowUps(intent.getStringExtra(Reminders.EXTRA_RECORD_ID))

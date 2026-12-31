@@ -55,6 +55,34 @@ class BankHandoffTest {
     }
     @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
 
+    @Test fun comparingAChangedPlanNeverConfirmsPaymentAndHiddenEvidenceDisappears() {
+        val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
+        rule.waitUntil(8_000) { rule.waitForIdle(); !model.loading && model.state.bankPlans == listOf(plan) }
+        val notices = rule.runOnIdle {
+            model.reset(Scenario.BANK)
+            val savings = model.bankEvents.filter { it.kind == BankKind.SAVINGS }.sortedBy { it.day }
+            model.saveBankPlan(plan.copy(day = 16, eventId = savings.first().id)) {}
+            ViewModelProvider(rule.activity)[Navigation::class.java].push(Page.BANK, "", null)
+            savings
+        }
+        rule.waitForIdle()
+        val compare = hasContentDescription("여행 적금 출금 알림 대조하기")
+        rule.onNodeWithTag("bank-feed").performScrollToNode(compare)
+        rule.onNodeWithText("예정액보다 200,000원 적어요", substring = true).assertExists()
+        rule.onNode(compare).performClick()
+        rule.onNodeWithText("출금 알림만으로 납입 여부를 확인할 수 없어요.").assertExists()
+        rule.runOnIdle {
+            assertNull(model.state.bankPlans.single().checkedMonth)
+            model.hideBank(notices.last())
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("대조할 출금 알림이 없어요", substring = true).assertExists()
+        rule.onNodeWithText("500,000원", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("은행 앱 선택").assertDoesNotExist()
+        assertNull(shadowOf(rule.activity).nextStartedActivity)
+        assertEquals(ledger, FollowUpStore.read(app))
+    }
+
     @Test fun manualChoiceOpensOnlyTheChosenLauncherAndNeverChangesTheLedgerOrConsent() {
         val model = ViewModelProvider(rule.activity)[ConceptModel::class.java]
         rule.waitUntil(8_000) { rule.waitForIdle(); model.state.bankPlans == listOf(plan) }

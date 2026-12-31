@@ -1,5 +1,6 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
@@ -25,11 +26,14 @@ data class SavingsEstimate(val extra: Long, val salary: Long, val recurring: Lon
 /**
  * 기기에서 이번 달만 다시 계산한다. [sources]는 일반 결제 감지에 동의한 앱의 표시 이름이다.
  * [payments]는 직접 연결한 결제처를 반영한 목록이다. 알림 원문이나 은행 입출금을 더하지 않는다.
+ * [rule]은 추가 저축 추정액만 제한한다. 이 원장에는 별도로 이체한 금액의 증빙이 없으므로
+ * 이달에 이미 처리한 제안을 다시 내보내지 않는 일은 제안 상태를 보관하는 쪽에서 맡는다.
  */
 fun LedgerView.savingsReview(
     goalId: String, today: Long, payments: List<Payment> = emptyList(), sources: Set<String> = emptySet(),
-    missed: Boolean = false,
+    missed: Boolean = false, rule: SavingsRule? = null,
 ): SavingsReview? {
+    if (rule != null && rule.goalId != goalId) return null
     val date = LocalDate.ofEpochDay(today)
     val month = YearMonth.from(date)
     val active = planGoals(month)
@@ -37,6 +41,9 @@ fun LedgerView.savingsReview(
     val gap = goal.monthlyGap(goal.progress(month, bankPlans, expenses), bankPlans) ?: return null
     fun hold(reason: String) = SavingsReview(gap, reason)
     if (gap == 0L) return hold("이번 달 등록한 일정으로 월 목표액을 채울 수 있어요.")
+    if (rule != null && month in goal.history && goal.history[month] != goal.reconcile(month, bankPlans).history[month]) {
+        return hold("이번 달 목표에 기록된 납입액과 일정의 확인액이 달라요. 추가 저축 전에 내역을 확인해 주세요.")
+    }
     if (active.any { it.id != goal.id && it.progress(month, bankPlans, expenses).remaining > 0 }) {
         return hold("진행 중인 저축 목표가 여럿이라 남는 돈을 한 목표에 배정하지 않았어요.")
     }
@@ -73,10 +80,40 @@ fun LedgerView.savingsReview(
     val salary = salaries.sumOf { it.amount }
     val recurring = charges.sumOf { if (it.billedIn(month)) it.amount else (it.amount + it.every - 1) / it.every }
     val outgoing = bankPlans.filter { it.kind != BankKind.SALARY && it.kind != BankKind.DEPOSIT }.sumOf { it.amount }
-    val extra = (salary - recurring - outgoing - living).coerceIn(0L, gap)
-    val note = if (extra == 0L) "예상 지출을 빼면 추가로 저축할 여유가 없어요."
-        else "알림에 없는 지출은 빠질 수 있어요. 이체 전 실제 잔액을 확인해 주세요."
+    val margin = salary - recurring - outgoing - living
+    // 월급 기준과 최근 현금 기준은 별개의 상한이다. 두 계산의 출금을 합쳐서 또 빼지 않는다.
+    val cash = if (rule == null) null else cashAfterCommitments(date, living - recent.sumOf { it.amount })
+    val available = minOf(margin, cash ?: margin).coerceAtLeast(0L)
+    val extra = (available - (rule?.reserve ?: 0L)).coerceIn(0L, minOf(gap, rule?.monthlyLimit ?: gap))
+    val note = when {
+        cash != null && cash < margin && extra == 0L ->
+            "최근 기록한 현금에서 남은 지출과 남겨 둘 돈을 빼면 추가 저축 여유가 없어요."
+        extra == 0L && margin > 0L -> "지정한 금액을 남겨 두면 이번 달 추가 저축 여유가 없어요."
+        extra == 0L -> "예상 지출을 빼면 추가로 저축할 여유가 없어요."
+        cash != null && cash < margin -> "최근 기록한 현금과 남은 지출도 고려했어요. 이체 전 실제 잔액을 확인해 주세요."
+        else -> "알림에 없는 지출은 빠질 수 있어요. 이체 전 실제 잔액을 확인해 주세요."
+    }
     return SavingsReview(gap, note, SavingsEstimate(extra, salary, recurring, outgoing, living))
+}
+
+/** 최근 직접 확인한 현금이 있을 때만 더 낮은 상한으로 쓴다. 미확인 출금은 예정일이 지났어도 보류한다. */
+private fun LedgerView.cashAfterCommitments(date: LocalDate, livingLeft: Long): Long? {
+    val today = date.toEpochDay()
+    val cash = holdings.filter { it.kind == AssetKind.CASH && it.checkedDay in (today - CASH_DAYS)..today }
+    if (cash.isEmpty()) return null
+    val month = YearMonth.from(date)
+    val bills = expenses.filter { it.billedIn(month) && it.day >= date.dayOfMonth }.sumOf { it.amount }
+    val pending = bankPlans.filter {
+        it.kind != BankKind.SALARY && it.kind != BankKind.DEPOSIT && !it.confirmed(month)
+    }.sumOf { it.amount }
+    // 다음 달 월급보다 먼저 빠지는 비용은 이번 달 마감 뒤에도 현금으로 남긴다.
+    val next = month.plusMonths(1)
+    val payday = bankPlans.filter { it.kind == BankKind.SALARY }.minOf { it.on(next) }
+    val earlyBills = expenses.filter { it.billedIn(next) && it.day < payday }.sumOf { it.amount }
+    val earlyPlans = bankPlans.filter {
+        it.kind != BankKind.SALARY && it.kind != BankKind.DEPOSIT && it.on(next) < payday
+    }.sumOf { it.amount }
+    return cash.sumOf { it.amount } - bills - pending - livingLeft - earlyBills - earlyPlans
 }
 
 /** 결제처와 금액이 일치하는 정기지출은 그 달에 한 건만 제외한다. 더 나온 건이나 미등록 구독은 남긴다. */

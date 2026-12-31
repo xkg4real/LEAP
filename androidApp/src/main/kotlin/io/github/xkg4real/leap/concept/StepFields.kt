@@ -301,7 +301,7 @@ internal fun List<AmountChip>.adding(amount: MutableState<String>, currency: Cur
 
 private val CIRCLE = RoundedCornerShape(50)
 
-private class AmountText(private val unit: String) : VisualTransformation {
+internal class AmountText(private val unit: String) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
         if (raw.isEmpty()) return TransformedText(text, OffsetMapping.Identity)

@@ -144,6 +144,24 @@ class FollowUpUiTest {
         assertTrue(ledger().records.isEmpty())
     }
 
+    @Test fun inquiryScheduleCanBeDismissedOrRestartedWithoutResolving() {
+        saveDueToday()
+        tap("결제 내역이 있어요")
+        await("점검 일정 지우기")
+        val charged = ledger().records.single()
+        assertEquals(requireNotNull(charged.checkedDay) + 3, charged.inquiryDueDay)
+        rule.onNodeWithText("메일 초안 검토").assertDoesNotExist()
+        tap("점검 일정 지우기")
+        await("3일 뒤 다시 확인")
+        assertEquals(charged.copy(inquiryDueDay = null), ledger().records.single())
+        tap("3일 뒤 다시 확인")
+        await("점검 일정 지우기")
+        assertEquals(charged, ledger().records.single())
+        tap("문의가 해결됐어요")
+        await("문의 해결")
+        assertEquals(null, ledger().records.single().inquiryDueDay)
+    }
+
     @Test fun assistantUsesSavedRecordAndReturnsToOriginatingTab() {
         saveDueToday()
         tap("결제 내역이 있어요")

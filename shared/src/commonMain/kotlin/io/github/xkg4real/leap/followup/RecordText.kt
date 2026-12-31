@@ -33,7 +33,11 @@ fun recordEvent(before: FollowUp?, after: FollowUp): String {
             before.outcome != Outcome.WAITING -> "확인 전으로 복원"
             else -> "날짜 및 알림 수정"
         }
-        Outcome.CHARGED -> "추가 결제 확인"
+        Outcome.CHARGED -> when {
+            before?.outcome != Outcome.CHARGED -> "추가 결제 확인"
+            after.inquiryDueDay == null -> "문의 점검 중지"
+            else -> "문의 점검 예약"
+        }
         Outcome.NO_CHARGE -> "확인 시점까지 청구 없음"
         Outcome.RESOLVED -> "문의 해결"
     }

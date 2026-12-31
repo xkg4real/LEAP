@@ -24,6 +24,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.assistant.DetectionAccess
+import io.github.xkg4real.leap.automation.Payment
+import io.github.xkg4real.leap.automation.paymentSources
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.entry.FollowUpInput
 import io.github.xkg4real.leap.entry.FollowUpQuestions
@@ -293,6 +296,7 @@ internal fun ReviewScreen(c: Concept) {
                 Inquiry(c, record)
                 Gap(10)
                 Secondary("문의가 해결됐어요") { update(Outcome.RESOLVED) }
+                InquirySchedule(c, record)
             }
             Stage.NO_CHARGE, Stage.RESOLVED -> {
                 if (lateApproval != null) {
@@ -408,8 +412,23 @@ private fun ExpenseChoice(c: Concept, record: FollowUp, item: Expense) {
 @Composable
 private fun Inquiry(c: Concept, record: FollowUp) {
     val context = LocalContext.current
-    val draft = record.inquiry(::reviewDay)
+    val journal = c.vm.journal
+    val ready = detectionAccess(c) == DetectionAccess.READY
+    val candidate = remember(record, ready, journal, c.state.records, c.state.contracts, c.state.today) {
+        if (!ready) null else record.inquiryCandidate(
+            c.vm.payments, c.state.records, c.state.contracts, journal.sources.mapNotNull(paymentSources::get).toSet(),
+            journal.dismissed, c.state.today,
+        )
+    }
+    // 원본 알림, 문구, 결제 선택은 저장하거나 비서에게 전달하지 않는다.
+    var matched by remember(record, candidate) { mutableStateOf(false) }
+    val selected = candidate?.takeIf { matched }
+    val draft = inquiryBody(record, selected)
     Section("문의 초안")
+    if (candidate != null) {
+        ToggleRow("이 결제의 날짜와 금액 넣기",
+            "${reviewDay(candidate.day)} · ${candidate.price}\n같은 결제인지 명세서에서 확인한 뒤 켜세요.", matched) { matched = it }
+    }
     Gap(10)
     Text(draft, style = MaterialTheme.typography.bodyLarge, color = ink)
     Gap(12)
@@ -430,6 +449,99 @@ private fun Inquiry(c: Concept, record: FollowUp) {
         } catch (_: SecurityException) {
             c.feedback("이 기기에서는 복사할 수 없어요.")
         }
+    }
+    if (!c.state.demo) {
+        if (record.inquiryEmail != null) InquiryMail(c, record, selected, draft)
+        val link = when (record.channel) {
+            BillingChannel.WEB -> record.service.routes.find { it.channel == BillingChannel.UNKNOWN }?.url
+            BillingChannel.APPLE -> "https://support.apple.com/ko-kr/118428"
+            BillingChannel.GOOGLE_PLAY -> "https://support.google.com/googleplay/answer/7018481?hl=ko"
+            else -> null
+        }
+        if (link != null) GuideLink(c, CancelRoute(record.channel, emptyList(), link, "공식 구독 도움말 열기"))
+        else {
+            Gap(10)
+            Note("영수증에 표시된 결제처의 고객센터에 문의해 주세요.")
+        }
+    }
+}
+
+private fun inquiryBody(record: FollowUp, selected: Payment?) =
+    if (selected == null) record.inquiry(::reviewDay) else record.inquiryWith(selected, ::reviewDay)
+
+/** 수신처와 제목을 모델이나 사용자 입력에서 가져오지 않는다. 이 인텐트는 메일 작성만 연다. */
+internal fun inquiryMailIntent(record: FollowUp, selected: Payment?): Intent? {
+    val address = record.inquiryEmail ?: return null
+    val subject = Uri.encode("${record.service.name} 구독 해지 후 결제 문의")
+    return Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$address?subject=$subject&body=${Uri.encode(inquiryBody(record, selected))}"))
+}
+
+@Composable
+private fun InquiryMail(c: Concept, record: FollowUp, selected: Payment?, draft: String) {
+    val address = record.inquiryEmail ?: return
+    val context = LocalContext.current
+    var preview by remember(record, selected) { mutableStateOf(false) }
+    Gap(10)
+    Secondary("메일 초안 검토") { preview = true }
+    if (preview) AlertDialog(
+        onDismissRequest = { preview = false },
+        containerColor = paper,
+        title = { Section("받는 주소와 내용을 확인하세요") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(address, style = MaterialTheme.typography.titleMedium, color = ink)
+                Gap(8)
+                Note("이전에 공개된 왓챠 결제 문의 주소예요. 현재 고객센터 안내와 일치할 때만 메일 앱을 여세요.")
+                Gap(16)
+                Text(draft, style = MaterialTheme.typography.bodyLarge, color = ink)
+                Gap(12)
+                Note("주소와 초안을 메일 앱에 전달해요. 보내기는 직접 해 주세요.")
+            }
+        },
+        confirmButton = {
+            TextAction("메일 앱 열기") {
+                preview = false
+                val intent = inquiryMailIntent(record, selected)
+                if (intent != null && record in c.vm.state.records && !c.vm.state.demo) {
+                    try {
+                        context.startActivity(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        c.feedback("메일 앱이 없어요. 문구를 복사해 고객센터에 문의해 주세요.")
+                    } catch (_: SecurityException) {
+                        c.feedback("메일 앱을 열지 못했어요. 문구를 복사해 주세요.")
+                    }
+                }
+            }
+        },
+        dismissButton = { TextAction("닫기") { preview = false } },
+    )
+}
+
+@Composable
+private fun InquirySchedule(c: Concept, record: FollowUp) {
+    val due = record.inquiryDueDay
+    val today = c.state.today
+    fun change(next: FollowUp) {
+        val saved = record in c.vm.state.records && c.vm.save(next) {
+            c.feedback(if (next.inquiryDueDay == null) "점검 일정만 지웠어요." else "문의 점검일을 정했어요.")
+        }
+        if (!saved) c.feedback("기록을 저장하지 못했어요. 다시 확인해 주세요.")
+    }
+    Gap(20)
+    Section("문의 진행 확인")
+    Gap(6)
+    if (due != null) {
+        Note(if (due <= today) "문의 결과를 확인할 때예요. 아직 답변이 없으면 점검을 미룰 수 있어요."
+            else "${reviewDay(due)}에 다시 확인해요. 메일 발송 여부나 답변 내용은 읽지 않아요.")
+        when {
+            c.state.demo -> Note("예시 기록에는 휴대폰 알림이 오지 않아요.")
+            !record.remind || !c.state.reminders || !c.vm.notificationAllowed -> Note("알림이 꺼져 있어요. 앱에서 확인해 주세요.")
+            c.vm.notificationIssue -> Note("알림 예약을 확인하지 못했어요. 앱에서 확인해 주세요.")
+        }
+        TextAction("점검 일정 지우기", flush = true) { change(record.copy(inquiryDueDay = null)) }
+    } else Note("추가 결제 기록은 남아 있어요. 필요할 때 다시 확인할 수 있어요.")
+    if ((due == null || due <= today) && today >= requireNotNull(record.checkedDay)) {
+        TextAction("3일 뒤 다시 확인", flush = true) { change(record.recheckInquiry(today)) }
     }
 }
 

@@ -10,7 +10,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.DetectionAccess
 import io.github.xkg4real.leap.assistant.Recorded
-import io.github.xkg4real.leap.automation.paymentSources
+import io.github.xkg4real.leap.automation.PaymentListener
+import io.github.xkg4real.leap.automation.DetectionState
+import io.github.xkg4real.leap.followup.currentReview
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.Stage
 
@@ -33,6 +35,18 @@ internal fun Goals(c: Concept) {
     if (!focused && c.route.id.isEmpty()) {
         val pending = s.tasks.count { !it.done }
         Panel(top = 8, bottom = 8) {
+            if (!s.demo) {
+                val rules = c.vm.watch?.rules
+                val summary = when {
+                    c.vm.watchFailed -> "설정 확인 필요"
+                    rules?.active != true -> "저축 한도와 출금 점검을 직접 정해요."
+                    rules.savings != null && rules.transfers -> "매월 추가 저축 계산 · 출금 대조"
+                    rules.transfers -> "예정한 출금과 알림 대조"
+                    else -> "매월 추가 저축 계산"
+                }
+                LineItem("자동 점검", summary, if (rules?.active == true) "켬" else "설정", "savings", true) { c.open(Page.WATCH) }
+                Rule()
+            }
             LineItem("점검 일정", if (pending == 0) "다시 확인할 날짜를 정해요." else "예정 ${pending}건",
                 "관리", "task", true) { c.open(Page.TASKS) }
         }
@@ -180,15 +194,23 @@ internal fun GoalPicker(c: Concept) {
 @Composable
 internal fun GoalSavingsReview(c: Concept, goal: Goal, offerCheck: Boolean = true) {
     val state = c.state
-    val journal = c.vm.journal
-    val ready = !state.demo && detectionAccess(c) == DetectionAccess.READY && journal.includeShops
-    val payments = if (ready) c.vm.payments else emptyList()
-    val review = remember(state, goal.id, journal, ready, payments) {
-        val sources = if (ready) journal.sources.mapNotNull(paymentSources::get).toSet() else emptySet()
-        val month = state.currentMonth
-        val months = setOf(month.toString(), month.minusMonths(1).toString())
-        val missed = ready && journal.misses.any { it.source in journal.sources && it.month in months && it.count > 0 }
-        state.savingsReview(goal.id, state.today, payments, sources, missed)
+    val watch = c.vm.watch.takeUnless { state.demo }
+    val rule = watch?.rules?.savings?.takeIf { it.goalId == goal.id }
+    if (!state.demo && watch == null) {
+        if (c.vm.watchFailed) Note("자동 점검 설정을 읽을 수 없어 추가 저축 제안을 보류했어요.")
+        return
+    }
+    if (rule != null && watch.rules.closedMonth == state.currentMonth.toString()) {
+        Note("이번 달 점검을 마쳤어요.")
+        return
+    }
+    val review = if (rule != null) {
+        Note("자동 점검 · ${bankWon(rule.reserve)}을 남기고 월 ${bankWon(rule.monthlyLimit)}까지 제안해요.")
+        watchResult(c, watch).review
+    } else {
+        val journal = if (!state.demo && detectionAccess(c) == DetectionAccess.READY) c.vm.journal else DetectionState()
+        val missed by PaymentListener.missed.collectAsState()
+        remember(state, goal.id, journal, missed) { state.currentReview(goal.id, null, journal, missed) }
     } ?: return
     Gap(12)
     if (review.gap > 0) {

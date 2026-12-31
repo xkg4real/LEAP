@@ -19,6 +19,8 @@ import io.github.xkg4real.leap.R
 import io.github.xkg4real.leap.automation.DetectionState
 import io.github.xkg4real.leap.automation.DetectionStore
 import io.github.xkg4real.leap.automation.retained
+import io.github.xkg4real.leap.automation.detectionGranted
+import io.github.xkg4real.leap.automation.PaymentListener
 import io.github.xkg4real.leap.concept.chores
 import io.github.xkg4real.leap.concept.liveState
 import io.github.xkg4real.leap.date.LocalDate
@@ -29,6 +31,9 @@ import kotlin.concurrent.thread
 
 /** 가장 가까운 확인일과 다음 아침 가운데 이른 때 하나만 예약하고, 실행할 때마다 저장된 기록을 기준으로 다시 계산한다. */
 object Reminders {
+    const val SHOW_WATCH = "io.github.xkg4real.leap.SHOW_WATCH"
+    private const val WATCH_CHANNEL = "watch"
+    private const val WATCH_ID = 3
     const val SHOW_TODAY = "io.github.xkg4real.leap.SHOW_TODAY"
     const val SHOW_FOLLOW_UPS = "io.github.xkg4real.leap.SHOW_FOLLOW_UPS"
     const val SHOW_ACTIVITY = "io.github.xkg4real.leap.SHOW_ACTIVITY"
@@ -58,7 +63,10 @@ object Reminders {
     @SuppressLint("ApplySharedPref", "UseKtx")
     fun setEnabled(context: Context, enabled: Boolean): Boolean {
         val saved = preferences(context).edit().putBoolean(ENABLED, enabled).commit()
-        if (!enabled) sync(context, emptyList())
+        if (!enabled) {
+            cancelWatch(context)
+            sync(context, emptyList())
+        }
         return saved
     }
 
@@ -73,6 +81,7 @@ object Reminders {
         return preferences(context).edit().putBoolean(MORNING, on).commit()
     }
 
+    fun watchAllowed(context: Context) = allowed(context, WATCH_CHANNEL)
     fun morningAllowed(context: Context): Boolean = allowed(context, MORNING_CHANNEL)
     fun allowed(context: Context): Boolean = allowed(context, CHANNEL)
 
@@ -89,9 +98,72 @@ object Reminders {
     // [seen]은 앱을 보고 있을 때 부른 것이다. 할 일이 화면에 있으므로 아침 알림을 내지 않고 본 것으로 적는다.
     @Synchronized
     internal fun refresh(context: Context, now: Long = System.currentTimeMillis(), seen: Boolean = false): Boolean {
-        if (!enabled(context) && !morning(context)) return sync(context, emptyList())
+        if (!enabled(context) && !morning(context) && !watchActive(context)) return sync(context, emptyList())
         val ledger = FollowUpStore.read(context)
-        return sync(context, ledger, now).also { if (morning(context)) look(context, ledger, now, seen) }
+        val scheduled = sync(context, ledger, now)
+        if (morning(context)) look(context, ledger, now, seen)
+        return checkWatch(context, ledger, now) && scheduled
+    }
+
+    private fun watchActive(context: Context) =
+        runCatching { WatchStore.read(context).rules.active }.getOrDefault(false)
+
+    private fun cancelWatch(context: Context) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(WATCH_ID)
+    }
+
+    /** 화면과 알람이 겹치더라도 사용자가 끈 권한을 이전 계산 결과가 되살릴 수 없다. */
+    @Synchronized
+    internal fun configureWatch(context: Context, expected: WatchRules?, rules: WatchRules) {
+        if (!rules.active) {
+            cancelWatch(context)
+            WatchStore.clear(context)
+            return
+        }
+        val previous = WatchStore.read(context)
+        check(previous.rules == expected)
+        val state = liveState(FollowUpStore.read(context))
+        check(rules == rules.validFor(state))
+        if (previous.rules == rules) return
+        val keep = previous.rules.savings == rules.savings && previous.rules.closedMonth == rules.closedMonth
+        WatchStore.save(context, if (keep) previous.copy(rules = rules) else WatchState(rules))
+        cancelWatch(context)
+    }
+
+    /** 수신 서비스의 IO 작업에서 호출한다. 기존 일정·아침 알림은 결제마다 다시 띄우지 않는다. */
+    @Synchronized
+    internal fun onFinancialChange(context: Context) {
+        if (!watchActive(context)) return
+        runCatching { checkWatch(context, FollowUpStore.read(context), System.currentTimeMillis()) }
+            .onFailure { cancelWatch(context) }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun checkWatch(context: Context, ledger: Ledger, now: Long): Boolean = runCatching {
+        val old = WatchStore.read(context)
+        if (!old.rules.active) return true
+        val day = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+        val journal = if (DetectionStore.pauseRequested || !detectionGranted(context)) null else
+            runCatching { DetectionStore.read(context).retained(day) }.getOrNull()
+                ?.takeIf { it.enabled && !DetectionStore.missingPermit(context, it) }
+        val result = liveState(ledger, day).evaluateWatch(old, journal ?: DetectionState(), PaymentListener.missed.value)
+        var next = result.next
+        val allowed = next.rules.alerts && enabled(context) && watchAllowed(context)
+        if (journal == null || DetectionStore.pauseRequested || !allowed || result.pending.isEmpty() ||
+            DetectionStore.missingPermit(context, journal) || !detectionGranted(context)) {
+            cancelWatch(context)
+        } else if (!next.delivered.containsAll(result.pending)) {
+            val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
+            manager.createNotificationChannel(NotificationChannel(WATCH_CHANNEL, "자동 점검", NotificationManager.IMPORTANCE_DEFAULT))
+            manager.notify(WATCH_ID, notice(context, WATCH_CHANNEL, "자동 점검 결과를 확인해 주세요",
+                "확인이 필요한 내용이 있어요. LEAP에서 자세히 볼 수 있어요.", openIntent(context, SHOW_WATCH), 0L).build())
+            next = next.copy(delivered = result.pending)
+        }
+        if (old != next) WatchStore.save(context, next)
+        true
+    }.getOrElse {
+        cancelWatch(context)
+        false
     }
 
     /** 저장이 끝난 뒤 호출한다. 알림이 막혔거나 예약에 실패해도 저장한 기록은 유지한다. */
@@ -129,7 +201,7 @@ object Reminders {
             PendingIntent.FLAG_IMMUTABLE,
         )
         if (!canNotify) next = Long.MAX_VALUE
-        if (morning(context) && morningAllowed(context)) next = minOf(next, here.morning(zone).takeIf { it > now } ?: here.plusDays(1).morning(zone))
+        if (watchActive(context) || morning(context) && morningAllowed(context)) next = minOf(next, here.morning(zone).takeIf { it > now } ?: here.plusDays(1).morning(zone))
         if (next != Long.MAX_VALUE) {
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm)
         } else {

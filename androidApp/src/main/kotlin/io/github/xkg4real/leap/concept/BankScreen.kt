@@ -62,7 +62,9 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
         }
     }
     val today = LocalDate.ofEpochDay(state.today)
-    val reviews = remember(activeRows, plans, today) { planReviews(activeRows, plans, today) }
+    val reviews = remember(access, activeRows, plans, today, state.tasks) {
+        if (access == DetectionAccess.READY) transferReviews(activeRows, plans, today, state.tasks) else emptyMap()
+    }
     var history by rememberSaveable { mutableStateOf(plans.isEmpty() && rows.isNotEmpty()) }
     val candidates = remember(rows, state.today) {
         rows.filter {
@@ -129,7 +131,8 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                         val done = plan.confirmed(state.currentMonth)
                         val day = plan.on(state.currentMonth)
                         val review = reviews[plan.id]
-                        val hint = activeRows.firstOrNull {
+                        // 출금 일정은 출처까지 확인한 대조 결과만 쓴다. 수동 일정에 같은 금액의 알림을 붙이지 않는다.
+                        val hint = if (plan.reviewableTransfer) null else activeRows.firstOrNull {
                             it.similar?.id == plan.id && it.event.day in state.currentMonth.atDay(1).toEpochDay()..state.today
                         }
                         Column(Modifier.fillMaxWidth().testTag("bank-plan-${plan.id}")
@@ -141,9 +144,16 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                                     Modifier.padding(start = 54.dp, bottom = 12.dp), color = blue)
                             }
                         }
-                        if (review != null) ReviewNotices(plan, review, state.today) {
-                            onlyRepeats = false
-                            history = true
+                        if (review != null) {
+                            val check = state.tasks.singleOrNull {
+                                !it.done && it.ideaKey == plan.reviewKey && it.nextDue(state.today) == review.dueDay
+                            }
+                            ReviewNotices(plan, review, state.today,
+                                openReview = check?.let { { c.open(Page.TASKS, it.id) } },
+                            ) {
+                                onlyRepeats = false
+                                history = true
+                            }
                         }
                         if (!done) BankHandoff(c, plan)
                     }
@@ -160,27 +170,44 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
 }
 
 @Composable
-private fun ReviewNotices(plan: BankPlan, review: PlanReview, today: Long, openHistory: () -> Unit) {
+private fun ReviewNotices(
+    plan: BankPlan, review: PlanReview, today: Long, openReview: (() -> Unit)?, openHistory: () -> Unit,
+) {
     val notices = review.notices
     var expanded by remember(plan, review) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(start = if (compact) 0.dp else 54.dp, bottom = 8.dp)) {
-        val single = notices.singleOrNull()
-        Note(if (single != null) "${date(single.day, today)} 출금 알림은 ${bankWon(single.amount)}으로 예정액과 달라요."
-            else "예정일 무렵 비슷한 출금 알림이 ${notices.size}건 있어요.", color = blue)
+        val due = date(review.dueDay, today)
+        val summary = when (review.status) {
+            PlanReviewStatus.PREVIOUS_AMOUNT -> {
+                val amount = notices.single().amount
+                val difference = if (amount < plan.amount) "${bankWon(plan.amount - amount)} 적어요"
+                    else "${bankWon(amount - plan.amount)} 많아요"
+                "이전 금액 ${bankWon(amount)}의 출금 알림이 있어요. 예정액보다 $difference."
+            }
+            PlanReviewStatus.EXPECTED_AMOUNT -> "예정액과 같은 출금 알림이 있어요. 이 일정의 거래인지 확인해 주세요."
+            PlanReviewStatus.MULTIPLE -> "비슷한 출금 알림이 ${notices.size}건 있어요. 같은 거래의 알림일 수 있어요."
+            PlanReviewStatus.UNCLEAR -> "어느 일정의 출금인지 구분하기 어려워요. 은행에서 거래내역을 확인하세요."
+            PlanReviewStatus.NO_MATCH -> "대조할 출금 알림이 없어요. 실제 출금 여부는 은행에서 확인하세요."
+        }
+        Note("$due 예정 · $summary", color = blue)
         if (expanded) {
             Gap(8)
-            Note("이번 달 예정액 · ${bankWon(plan.amount)}", color = ink)
+            Note("예정액 · ${bankWon(plan.amount)}", color = ink)
             for (event in notices.take(3)) {
                 val time = clock.format(Instant.ofEpochMilli(event.atMillis).atZone(ZoneId.systemDefault()))
                 Note("${date(event.day, today)} $time · ${bankSources[event.source] ?: "금융 앱"} · ${bankWon(event.amount)}")
             }
             if (notices.size > 3) TextAction("입출금 내역 전체 보기", flush = true, onClick = openHistory)
             Gap(8)
-            Note(if (single != null) "이 일정의 출금인지 은행 앱에서 확인해 주세요."
-                else "같은 거래의 알림일 수도 있어요. 은행 앱에서 출금 내역을 확인해 주세요.")
+            Note("출금 알림만으로 납입 여부를 확인할 수 없어요.")
         }
-        val label = if (expanded) "대조 내역 접기" else "출금 알림 대조하기"
-        TextAction(label, accessibilityLabel = "${plan.label} $label", flush = true) { expanded = !expanded }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (notices.isNotEmpty()) {
+                val label = if (expanded) "대조 내역 접기" else "출금 알림 대조하기"
+                TextAction(label, accessibilityLabel = "${plan.label} $label", flush = true) { expanded = !expanded }
+            }
+            if (openReview != null) TextAction("점검 보기", accessibilityLabel = "${plan.label} 점검 보기", onClick = openReview)
+        }
     }
 }
 

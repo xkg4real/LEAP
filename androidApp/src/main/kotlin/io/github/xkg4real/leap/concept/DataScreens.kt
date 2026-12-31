@@ -174,6 +174,7 @@ private fun RestoreSteps(vm: ConceptModel, warning: String?, restore: (Backup) -
                 Note(warning, color = danger)
                 Gap(8)
             }
+            if (vm.watch?.rules?.active == true || vm.watchFailed) Note("자동 점검 설정은 지워져요. 필요한 점검은 복원 후 다시 맡겨 주세요.")
             if (opened.detected != null) Note("감지한 내역은 이 휴대폰에 있는 내역과 합쳐요. 90일이 지난 내역은 되살리지 않아요.")
             Problem(backup.problem)
             Gap(20)

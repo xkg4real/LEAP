@@ -35,6 +35,10 @@ fun LedgerView.reminderEvents(today: LocalDate, times: Int = 2): List<ReminderEv
     for (item in records) if (item.remind && item.checkedDay == null) {
         add(ReminderEvent(ReminderKind.RECORD, item.id, "${item.id}:${item.dueDay}", item.dueDay, Long.MAX_VALUE))
     }
+    for (item in records) if (item.remind && item.outcome == Outcome.CHARGED) {
+        val due = item.inquiryDueDay ?: continue
+        add(ReminderEvent(ReminderKind.RECORD, item.id, "inquiry:${item.id}:$due", due, Long.MAX_VALUE))
+    }
     for (task in tasks) if (task.remind && !task.done) {
         var day = task.nextDue(now)
         repeat(if (task.monthly) times else 1) {

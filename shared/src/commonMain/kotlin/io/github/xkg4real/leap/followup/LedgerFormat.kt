@@ -88,12 +88,14 @@ private fun json(record: FollowUp) = JsonObject().put("id", record.id).put("serv
     .put("channel", record.channel.name).put("requested", record.requestedDay).put("due", record.dueDay)
     .put("remind", record.remind).put("outcome", record.outcome.name)
     .put("checked", record.checkedDay).put("checkedAt", record.checkedAtMillis)
+    .put("inquiryDueDay", record.inquiryDueDay)
 
 private fun record(entry: JsonObject) = FollowUp(
     id = entry.string("id"), serviceId = entry.string("service"), channel = BillingChannel.valueOf(entry.string("channel")),
     requestedDay = entry.long("requested"), dueDay = entry.long("due"),
     remind = entry.boolean("remind"), outcome = Outcome.valueOf(entry.string("outcome")),
     checkedDay = entry.longOrNull("checked"), checkedAtMillis = entry.longOrNull("checkedAt"),
+    inquiryDueDay = entry.longOrNull("inquiryDueDay"),
 )
 
 private fun json(item: Expense) = JsonObject().put("id", item.id).put("name", item.name).put("amount", item.amount)

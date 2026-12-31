@@ -123,6 +123,8 @@ fun AssistantScreen(
     onGoal: () -> Unit = {},
     goalActionLabel: String = "목표 설정",
     onSavePlan: (() -> Unit)? = null,
+    /** 남겨 둘 돈과 월 한도만 채운 자동 점검 설정 화면을 연다. 저장은 그 화면에서 확인받는다. */
+    onWatchDraft: ((Long, Long) -> Unit)? = null,
     session: AssistantSession? = null,
     /** 자금 계획을 물으면서 여는 화면의 이름. 같은 이름으로는 한 번만 묻는다. */
     openPlan: String? = null,
@@ -346,6 +348,14 @@ fun AssistantScreen(
             if (blocked) {
                 // 확인을 기다리는 카드에는 이어서 "응"이라고 할 수 있다.
                 if (previous !is Topic.Talk && previous !is Topic.Ending && previous != Topic.Proposed) conversation.topic = null
+                return
+            }
+            // 비서와 대화 중이어도 이 문장은 기기에서만 처리한다. 이후 질문의 앞말에도 섞지 않는다.
+            if (typed) savingsWatchDraft(question)?.let { (reserve, limit) ->
+                conversation.topic = null
+                if (!demo && onWatchDraft != null) onWatchDraft(reserve, limit)
+                else conversation.add(Turn(null, Reply("내 기록에서 자동 점검을 설정해 주세요",
+                    "이 화면에서는 저축 조건을 저장할 수 없어요."), seen, null).apply { withheld = true })
                 return
             }
             // 눌러서 보낸 추천 질문은 기기가 답할 수 있는 말이다.

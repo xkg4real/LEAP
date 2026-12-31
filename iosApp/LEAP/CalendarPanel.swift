@@ -3,12 +3,16 @@ import UIKit
 
 /// 오늘 화면 맨 위의 카드. 합계, 달 이동, 달력, 고른 날의 일정 순서다.
 struct CalendarPanel: View {
+    /// 지난 일정도 흰 카드 위에서 주황색 네모가 3:1 이상으로 보이는 농도.
+    static let pastMarkOpacity = 0.78
+
     /// 이번 달.
     let first: CalendarMonth
 
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var picked: PickedDay?
     @State private var course = Course()
     @AccessibilityFocusState private var isTitleFocused: Bool
@@ -32,7 +36,7 @@ struct CalendarPanel: View {
             .modifier(Flipping(canGoBack: month.id > 0, canGoOn: month.id < CalendarMonth.last, turn: turn))
             .accessibilityElement(children: .contain)
             // 카드의 옆 여백까지 넓혀야 한 칸이 44pt를 넘는다.
-            .padding(.horizontal, -20)
+            .padding(.horizontal, -typeSize.panelInset)
             .gridTypeSize()
             Swap(id: month.kinds.map(\.id)) {
                 if !month.kinds.isEmpty { KindNames(kinds: month.kinds).padding(.top, 8) }
@@ -126,7 +130,7 @@ struct CalendarPanel: View {
             .gridTypeSize()
         }
         // 오른쪽 화살표를 토요일 줄에 맞춘다.
-        .padding(.trailing, -20)
+        .padding(.trailing, -typeSize.panelInset)
         .swapsAtOnce()
     }
 
@@ -135,12 +139,10 @@ struct CalendarPanel: View {
         SectionBar { Swap(id: day.id) { SectionTitle(day.title).accessibilityFocused($isTitleFocused) } } action: {
             if !model.isExample {
                 // 오늘이면 결제일을 채우지 않고 묻는다.
-                Button { router.sheet = .expense(nil, on: day.isToday ? nil : day.id) } label: {
-                    Text("추가").frame(minWidth: 44, alignment: .trailing)
-                }
-                .buttonStyle(.textAction)
-                .accessibilityLabel("정기지출 추가")
-                .accessibilityIdentifier("calendar-add")
+                Button("추가") { router.sheet = .expense(nil, on: day.isToday ? nil : day.id) }
+                    .buttonStyle(.editAction)
+                    .accessibilityLabel("정기지출 추가")
+                    .accessibilityIdentifier("calendar-add")
             }
         }
         Swap(id: day.id) {
@@ -184,7 +186,7 @@ private struct Weeks: View {
     }
 }
 
-/// 오늘은 짙은 원으로, 고른 날은 파란 테두리로 구별한다. 오늘을 골랐으면 둘 다 보인다.
+/// 오늘은 파란 원으로, 고른 날은 둥근 네모 테두리로 구별한다. 오늘을 골랐으면 둘 다 보인다.
 private struct DayCell: View {
     let day: CalendarMonth.Day
     let isPicked: Bool
@@ -204,7 +206,7 @@ private struct DayCell: View {
                     .minimumScaleFactor(0.5)
                     .frame(maxWidth: .infinity)
                     .frame(height: max(32, digit * 1.45))
-                    .background { if day.isToday { Circle().fill(Palette.ink) } }
+                    .background { if day.isToday { Circle().fill(Palette.blue) } }
                 marks.padding(.horizontal, 2).frame(minHeight: dots)
             }
             .padding(.vertical, 3)
@@ -256,7 +258,7 @@ private struct Dot: View {
             }
         }
         .frame(width: 5.5, height: 5.5)
-        .opacity(isPast && contrast != .increased ? 0.7 : 1)
+        .opacity(isPast && contrast != .increased ? CalendarPanel.pastMarkOpacity : 1)
     }
 }
 

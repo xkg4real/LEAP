@@ -82,7 +82,7 @@ struct CurrencyPicker: View {
                                 .padding(.horizontal, 16)
                                 .frame(minHeight: 48)
                                 .background {
-                                    if isSelected { RoundedRectangle(cornerRadius: 16).fill(Palette.blue) } else { StepSurface(radius: 16) }
+                                    if isSelected { RoundedRectangle(cornerRadius: 20).fill(Palette.blue) } else { StepSurface(radius: 20) }
                                 }
                         }
                         .buttonStyle(.press(.row))
@@ -122,7 +122,7 @@ struct SwitchCard<Content: View>: View {
         VStack(spacing: 0) { content }
             .padding(.horizontal, isCompact ? 16 : 20)
             .padding(.vertical, 6)
-            .background { StepSurface(radius: 24) }
+            .background { StepSurface(radius: 28) }
     }
 }
 
@@ -137,10 +137,11 @@ struct PayeeLinks: View {
             SectionTitle("연결한 결제처").padding(.bottom, 6)
             Note("붙여 넣은 결제 문구에 이 이름이 있으면 \(title) 결제로 봐요. 안드로이드의 LEAP은 결제 알림에서도 찾아요.")
             ForEach(names.sorted(), id: \.self) { name in
-                HStack(spacing: 12) {
-                    Text(name).textStyle(.body).frame(maxWidth: .infinity, alignment: .leading)
+                SplitRow {
+                    Text(name).textStyle(.body)
+                } trailing: {
                     Button("연결 해제") { names.remove(name) }
-                        .buttonStyle(.textAction)
+                        .buttonStyle(.dangerAction)
                         .accessibilityLabel("\(name) 연결 해제")
                 }
             }

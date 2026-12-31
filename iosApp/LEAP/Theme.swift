@@ -73,6 +73,7 @@ final class Theme {
 /// 모드 하나의 색. 안드로이드의 `concept/Design.kt`에서 옮겼으므로 한쪽을 바꾸면 다른 쪽도 바꾼다.
 struct Tones: Sendable {
     let ink, muted, blue, onBlue, sky, onSky, mint, mintWash, amber, danger: Color
+    let dangerWash, onDangerWash, secondaryFill, disabledFill: Color
     let paper, wash, line, outline, base: Color
     let chartBlue, chartMint, chartOrange, lastMonth: Color
     let assets: [Color]
@@ -81,24 +82,29 @@ struct Tones: Sendable {
         func tone(_ glass: UInt32, _ light: UInt32, _ gray: UInt32, _ dark: UInt32) -> Color {
             Self.color(mode, glass, light, gray, dark)
         }
-        ink = tone(0x12243B, 0x191F28, 0x151E2A, 0xF4F5F7)
-        muted = tone(0x465872, 0x5F6978, 0x323E4D, 0xA7ACB8)
-        blue = tone(0x1055BF, 0x1761D3, 0x103A85, 0x75AEFF)
+        ink = tone(0x17212F, 0x191F28, 0x151E2A, 0xF4F5F7)
+        muted = tone(0x515D6F, 0x5F6978, 0x323E4D, 0xA7ACB8)
+        blue = tone(0x1C5FE2, 0x1E63EA, 0x103A85, 0x75AEFF)
         onBlue = tone(0xFFFFFF, 0xFFFFFF, 0xF2F6FF, 0x071933)
-        sky = tone(0xD6E9FF, 0xE7F0FF, 0xCEDFF8, 0x212F49)
-        onSky = tone(0x124C9E, 0x124C9E, 0x103A85, 0xABCFFF)
-        mint = tone(0x006B59, 0x00765F, 0x004D41, 0x54D9B4)
-        mintWash = tone(0xDAF6EE, 0xDAF6EE, 0xB0D7CD, 0x183D36)
-        amber = tone(0xA45C00, 0xA45C00, 0x6A3800, 0xFFBC62)
-        danger = tone(0xAE2F44, 0xC13346, 0x75162A, 0xFF7886)
+        sky = tone(0xE2EEFF, 0xEAF2FF, 0xCEDFF8, 0x212F49)
+        onSky = tone(0x1449B4, 0x1449B4, 0x103A85, 0xABCFFF)
+        mint = tone(0x00755C, 0x007A60, 0x00463B, 0x54D9B4)
+        mintWash = tone(0xD5F7EB, 0xD5F7EB, 0xB0D7CD, 0x183D36)
+        amber = tone(0xAB5B00, 0xAB5B00, 0x5F3200, 0xFFBC62)
+        danger = tone(0xC62B41, 0xCB2C42, 0x75162A, 0xFF7886)
+        dangerWash = tone(0xFBE9EC, 0xFDEDEF, 0xD9B9BF, 0x4A2328)
+        onDangerWash = tone(0xBC263B, 0xC2283E, 0x6A1024, 0xFFB3BB)
         paper = tone(0xFFFFFF, 0xFFFFFF, 0xC3CAD3, 0x1C1D21)
-        wash = tone(0xE4EDF6, 0xEFF2F6, 0xB0BAC7, 0x2B2D34)
-        line = tone(0xD4E1EE, 0xE7EAF0, 0xA0ABBA, 0x33363C)
+        wash = tone(0xEAF0F7, 0xEDF1F6, 0xB0BAC7, 0x2B2D34)
+        secondaryFill = tone(0xE2EAF3, 0xE6EBF2, 0xB0BAC7, 0x2B2D34)
+        // 꺼진 단추는 유리 효과를 빼고, 둔한 글자색도 4.5:1로 읽히는 고정색을 쓴다.
+        disabledFill = tone(0xE2E5E9, 0xDEEAF1, 0xA4B0BF, 0x373A43)
+        line = tone(0xDFE7F0, 0xE8ECF2, 0xA0ABBA, 0x33363C)
         outline = tone(0x818C99, 0x818C99, 0x536173, 0x8C929D)
-        base = tone(0xF4F8FC, 0xFFFFFF, 0xA1ABB7, 0x101114)
-        chartBlue = tone(0x267EE0, 0x267EE0, 0x0F55C0, 0x4B95F0)
-        chartMint = tone(0x00917A, 0x00917A, 0x00664F, 0x00A888)
-        chartOrange = tone(0xE65C1E, 0xE65C1E, 0xA03C06, 0xF16B2D)
+        base = tone(0xFBFCFE, 0xF5F7FB, 0xA1ABB7, 0x101114)
+        chartBlue = tone(0x2F7DF6, 0x2F7DF6, 0x0F55C0, 0x4B95F0)
+        chartMint = tone(0x00997F, 0x00997F, 0x00664F, 0x00A888)
+        chartOrange = tone(0xEC5B18, 0xEC5B18, 0xA03C06, 0xF16B2D)
         lastMonth = tone(0x838B96, 0x838B96, 0x656D79, 0x6A707B)
         // 예금, 적금, CMA, 투자, 현금, 기타의 차례다. 옆 목록의 그림과 같은 계열이고 안드로이드의 `concept/Assets.kt`와 같다.
         assets = [
@@ -134,6 +140,13 @@ enum Palette {
     static var mintWash: Color { tones.mintWash }
     static var amber: Color { tones.amber }
     static var danger: Color { tones.danger }
+    static var dangerWash: Color { tones.dangerWash }
+    static var onDangerWash: Color { tones.onDangerWash }
+    static var secondaryFill: Color { tones.secondaryFill }
+    static var disabledFill: Color { tones.disabledFill }
+
+    /// 옅은 빨강 위에서는 삭제 글자의 색을 따로 정해 명암비를 지킨다.
+    static func softText(_ color: Color) -> Color { color == danger ? onDangerWash : color }
     static var paper: Color { tones.paper }
     static var wash: Color { tones.wash }
     static var line: Color { tones.line }

@@ -17,7 +17,7 @@ struct TasksView: View {
         let sources = model.sources(of: tasks)
         Page {
             SplitRow { PageTitle("예정된 점검") } trailing: {
-                Button("점검 추가") { router.sheet = .task(.new) }.buttonStyle(.textAction)
+                Button("점검 추가") { router.sheet = .task(.new) }.buttonStyle(.editAction)
             }
             .titleLine()
             Note(
@@ -57,7 +57,7 @@ struct TasksView: View {
                 Button { showsAll.toggle() } label: {
                     Text(showsAll ? "접기" : "전체 \(checked.count)건 보기").frame(minWidth: 44, alignment: .leading)
                 }
-                .buttonStyle(.textAction)
+                .buttonStyle(.editAction)
             }
         }
     }
@@ -79,7 +79,7 @@ private struct TaskCard: View {
             SectionBar { SectionTitle(task.title) } action: {
                 // 글자가 짧아 누를 자리를 넓힌다.
                 Button { router.sheet = .task(.edit(task.id)) } label: { Text("수정").frame(minWidth: 44, alignment: .trailing) }
-                    .buttonStyle(.textAction)
+                    .buttonStyle(.editAction)
                     .accessibilityLabel("\(task.title) 점검 수정")
             }
             .padding(.bottom, 4)

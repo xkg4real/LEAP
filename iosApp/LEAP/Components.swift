@@ -23,6 +23,7 @@ struct Page<Content: View>: View {
                     .frame(maxWidth: 600)
                     .frame(maxWidth: .infinity)
                     .environment(\.scroller, proxy)
+                    .environment(\.isOnPaper, isQuiet)
                     .modifier(PageMotion(enabled: rises))
             }
         }
@@ -133,16 +134,22 @@ extension EnvironmentValues {
     @Entry var chatTurn: Int?
 }
 
+extension DynamicTypeSize {
+    /// 달력처럼 카드의 가장자리까지 쓰는 곳도 같은 여백을 뺀다.
+    var panelInset: CGFloat { isAccessibilitySize ? 16 : 20 }
+}
+
 struct Panel<Content: View>: View {
     var top: CGFloat = 20
     var bottom: CGFloat = 12
     var rises = true
     @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, typeSize.panelInset)
             .padding(.top, top)
             .padding(.bottom, bottom)
             .background { CardSurface() }
@@ -356,14 +363,23 @@ struct BlockStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let text = isPrimary ? Palette.onBlue : Palette.ink
-        let fill = isPrimary ? Palette.blue : Palette.wash
         configuration.label
             .textStyle(.item, isEnabled ? text : Palette.muted)
             .multilineTextAlignment(.center)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(isEnabled ? fill : Palette.wash, in: .rect(cornerRadius: 18))
+            .background {
+                if !isEnabled {
+                    RoundedRectangle(cornerRadius: 28, style: .circular).fill(Palette.disabledFill)
+                } else if isPrimary {
+                    PrimarySurface()
+                } else {
+                    SecondarySurface()
+                }
+            }
             .modifier(PressEffect(pressed: configuration.isPressed, kind: .button))
     }
 }
@@ -375,7 +391,33 @@ struct TextActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .textStyle(.label, color)
-            .frame(minWidth: 44, minHeight: 44)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minWidth: 48, minHeight: 48)
+            .modifier(PressEffect(pressed: configuration.isPressed, kind: .text))
+    }
+}
+
+/// 낮은 알약 아래위로 5pt씩 더 눌린다. 여러 줄이 되어도 글이 위아래에 붙지 않는다.
+struct SoftActionStyle: ButtonStyle {
+    var isDanger = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let color = isDanger ? Palette.danger : Palette.blue
+        configuration.label
+            .textStyle(.label, isEnabled ? Palette.softText(color) : Palette.muted)
+            .multilineTextAlignment(.center)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background {
+                if isEnabled { SoftSurface(color: color) }
+                else { RoundedRectangle(cornerRadius: 24).fill(Palette.disabledFill) }
+            }
+            .padding(.vertical, 5)
+            .frame(minWidth: 48, minHeight: 48)
             .modifier(PressEffect(pressed: configuration.isPressed, kind: .text))
     }
 }
@@ -387,7 +429,11 @@ extension ButtonStyle where Self == BlockStyle {
 
 extension ButtonStyle where Self == TextActionStyle {
     static var textAction: TextActionStyle { TextActionStyle() }
-    static var dangerAction: TextActionStyle { TextActionStyle(color: Palette.danger) }
+}
+
+extension ButtonStyle where Self == SoftActionStyle {
+    static var editAction: SoftActionStyle { SoftActionStyle() }
+    static var dangerAction: SoftActionStyle { SoftActionStyle(isDanger: true) }
 }
 
 // MARK: 행
@@ -466,12 +512,12 @@ struct LineItem: View {
     private var pill: some View {
         if let value {
             Text(value)
-                .textStyle(.label, valueColor)
+                .textStyle(.label, Palette.softText(valueColor))
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.horizontal, 13)
+                .padding(.horizontal, 15)
                 .padding(.vertical, 8)
-                .background { if valueColor == Palette.blue { TintSurface() } else { RoundedRectangle(cornerRadius: 12).fill(valueColor.opacity(0.12)) } }
+                .background { SoftSurface(color: valueColor) }
                 .padding(.leading, 12)
         }
     }

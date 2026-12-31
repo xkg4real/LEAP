@@ -50,7 +50,7 @@ struct CustomSpaceDetail: View {
         Panel {
             SectionTitle("어떤 항목을 모아 볼까요?")
             Note("이 공간에 목표나 입출금 일정을 연결해 보세요.")
-            Button("항목 연결하기") { router.sheet = .customSpace(id) }.buttonStyle(.textAction)
+            Button("항목 연결하기") { router.sheet = .customSpace(id) }.buttonStyle(.editAction)
         }
     }
 
@@ -60,7 +60,7 @@ struct CustomSpaceDetail: View {
             GoalLine(goal: goal)
             if !isWatched {
                 Button("점검 예약") { router.sheet = .task(.goal(goal.id)) }
-                    .buttonStyle(.textAction)
+                    .buttonStyle(.editAction)
                     .accessibilityLabel("\(goal.title) 점검 예약")
                     .padding(.top, 4)
             }
@@ -92,7 +92,7 @@ struct CustomSpaceDetail: View {
             if space.saved.isEmpty { Note("전체 자금 계획을 저장하면 당시 계산을 다시 볼 수 있어요.").padding(.top, 8) }
             ForEach(space.saved) { SavedCalculation(plan: $0, space: id) }
             if model.book.spaces.plan != nil {
-                Button("이번 달 전체 자금 계획 검토") { router.sheet = .savePlan(.space(id)) }.buttonStyle(.textAction)
+                Button("이번 달 전체 자금 계획 검토") { router.sheet = .savePlan(.space(id)) }.buttonStyle(.editAction)
             } else {
                 Note("월급과 정기지출을 등록한 뒤 계산을 저장할 수 있어요.").padding(.vertical, 8)
             }

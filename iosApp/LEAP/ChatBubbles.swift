@@ -34,7 +34,7 @@ struct SentBubble: View {
             .accessibilityLabel(text)
             .padding(.horizontal, 16)
             .padding(.vertical, 11)
-            .background(Palette.blue, in: .rect(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
+            .background(Palette.blue, in: .rect(topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 6, topTrailingRadius: 22))
             .onLongPressGesture {
                 guard let edit else { return }
                 presses += 1
@@ -111,7 +111,7 @@ private struct BubbleShape: InsettableShape {
             x: rect.minX, y: rect.minY,
             width: ChatMotion.mix(start.width, rect.width, grown), height: ChatMotion.mix(start.height, rect.height, grown)
         )
-        return UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 6, bottomTrailingRadius: 20, topTrailingRadius: 20)
+        return UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: 6, bottomTrailingRadius: 22, topTrailingRadius: 22)
             .inset(by: inset)
             .path(in: now)
     }
@@ -160,7 +160,7 @@ struct ChatPill: View {
     private final class Place { var frame = CGRect.zero }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 20)
+        let shape = RoundedRectangle(cornerRadius: 24)
         Button { action(place.frame) } label: {
             HStack(spacing: lead == nil ? 4 : 6) {
                 if let lead { Text(lead).textStyle(.note, Palette.muted) }

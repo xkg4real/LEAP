@@ -265,16 +265,17 @@ jobs:
           for screen in today notices subscriptions subscription bill; do
             shot "example-$screen" -empty -example NORMAL -screen "$screen"
           done
-          for screen in today spaces assets add-asset ask-amount ask-date edit-expense paste-result review-charged record chat-undone \
+          for screen in today goals spaces assets add-asset ask-amount ask-date edit-expense paste-result review-charged record chat-undone \
             cancel-way cancel-site cancel-guide cancel-done; do
             shot "dark-$screen" -sample $day -mode DARK -screen "$screen"
           done
-          for screen in today add-asset ask-amount chat-undone; do shot "gray-$screen" -sample $day -mode GRAY -screen "$screen"; done
-          for screen in today ask-amount; do shot "plain-$screen" -sample $day -mode LIGHT -screen "$screen"; done
+          # 오늘·목표·정기지출 편집은 네 가지 배색에서 같은 예시로 비교한다.
+          for screen in today goals edit-expense add-asset ask-amount chat-undone; do shot "gray-$screen" -sample $day -mode GRAY -screen "$screen"; done
+          for screen in today goals edit-expense ask-amount chat-undone; do shot "plain-$screen" -sample $day -mode LIGHT -screen "$screen"; done
           xcrun simctl ui "$UDID" content_size accessibility-extra-large
           shot large-empty -empty $day
           for screen in today assistant more; do shot "first-large-$screen" -empty -guide $day -screen "$screen"; done
-          for screen in today notices spaces assets reminders manual paste-result ask-amount ask-day ask-date ask-review edit-expense review-due record chat-undone \
+          for screen in today goals notices spaces assets reminders manual paste-result ask-amount ask-day ask-date ask-review edit-expense review-due record chat-undone \
             cancel-way cancel-site cancel-guide cancel-done; do
             shot "large-$screen" -sample $day -screen "$screen"
           done

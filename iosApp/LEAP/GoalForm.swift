@@ -143,7 +143,7 @@ struct PickPanel<Rows: View>: View {
             VStack(spacing: 0) { rows }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 6)
-                .background { StepSurface(radius: 24) }
+                .background { StepSurface(radius: 28) }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(item.name)
             if let hint = item.hint { Note(hint) }

@@ -157,7 +157,7 @@ private struct BackdropPicture: View {
             .radialGradient(stops(values), center: CGPoint(x: x, y: y), startRadius: 0, endRadius: radius)
         }
         context.fill(all, with: .linearGradient(
-            stops([(0, 0xFFF6_FAFF), (0.42, 0xFFDD_EBFB), (0.75, 0xFFF1_F6FC), (1, 0xFFE3_EEF8)]),
+            stops([(0, 0xFFF6_FAFF), (0.42, 0xFFDD_EBFB), (0.75, 0xFFF1_F6FC), (1, 0xFFE9_F1FA)]),
             startPoint: .zero, endPoint: CGPoint(x: 0, y: h)
         ))
         let ice = glow([(0, 0xB579_B7FF), (0.63, 0x539A_D2FF), (1, 0x009A_D2FF)], w * 1.03, h * 0.19, w * 0.83)
@@ -174,32 +174,43 @@ private struct BackdropPicture: View {
                 w * 1.23, h * -0.24, h * 0.87
             ))
         }
-        context.fill(all, with: .color(.white.opacity(0.6)))
+        context.fill(all, with: .color(.white.opacity(0.8)))
+    }
+}
+
+extension EnvironmentValues {
+    /// 배경이 카드와 같은 색인 화면에서는 카드를 구별할 수 있게 옅은 면을 쓴다.
+    @Entry var isOnPaper = false
+}
+
+// 바탕보다 작게 그린 뒤 흐린다. 반경 5의 그림자는 카드 양옆 여백 12pt 안에서 잦아든다.
+private extension RoundedRectangle {
+    func shadow(_ color: Color, inset: CGFloat = 4, blur: CGFloat = 5, y: CGFloat = 6) -> some View {
+        self.inset(by: inset).fill(color).blur(radius: blur).offset(y: y)
     }
 }
 
 /// 카드의 바탕. 유리 모드에서는 뒤의 색이 옅게 비친다.
 struct CardSurface: View {
-    var radius: CGFloat = 24
+    var radius: CGFloat = 28
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.isOnPaper) private var isOnPaper
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var isOpaque
 
-    private static let frost = gradient([(0, 0xEE), (0.46, 0xAE), (0.81, 0x94), (1, 0xBD)])
+    private static let frost = gradient([(0, 0xF7), (0.46, 0xDE), (0.81, 0xCC), (1, 0xE6)])
     private static let rim = gradient([(0, 0xFF), (0.34, 0xDB), (0.68, 0x55), (1, 0xFF)])
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius)
         let look = Theme.shared.look(scheme)
         if look != .glass || isOpaque || contrast == .increased {
-            // 바탕과 카드의 색이 다른 모드에서는 테두리를 긋지 않는다.
-            let hasLine = look == .glass || look == .light
-            shape.fill(Palette.paper)
-                .overlay { shape.strokeBorder(contrast == .increased ? Palette.outline : hasLine ? Palette.line : .clear) }
+            shape.fill(isOnPaper ? Palette.wash : Palette.paper)
+                .overlay { if contrast == .increased { shape.strokeBorder(Palette.outline) } }
         } else {
             shape.fill(Self.frost)
-                .shadow(color: Color(argb: 0x2042_6A91), radius: 5, y: 4)
+                .background { shape.shadow(Color(argb: 0x1F3A_5F8C)) }
                 .overlay { shape.strokeBorder(Self.rim) }
         }
     }
@@ -214,17 +225,85 @@ struct CardSurface: View {
 
 /// 누를 수 있는 값과 고른 것을 나타내는 하늘색 바탕.
 struct TintSurface: View {
-    var radius: CGFloat = 12
+    var radius: CGFloat = 24
+    static let bottom = Color(argb: 0xF2DC_EBFF)
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var isOpaque
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius)
-        if Theme.shared.look(scheme) != .glass {
+        if Theme.shared.look(scheme) != .glass || isOpaque || contrast == .increased {
             shape.fill(Palette.sky)
+                .overlay { if contrast == .increased { shape.strokeBorder(Palette.blue) } }
         } else {
-            shape.fill(LinearGradient(colors: [Color(argb: 0xE1E3_F3FF), Color(argb: 0xDBC1_DEFF)], startPoint: .top, endPoint: .bottom))
+            shape.fill(LinearGradient(colors: [Color(argb: 0xF2F2_F8FF), Self.bottom], startPoint: .top, endPoint: .bottom))
                 .overlay { shape.strokeBorder(LinearGradient(colors: [.white, Color(argb: 0x5274_AFF3)], startPoint: .top, endPoint: .bottom)) }
+        }
+    }
+}
+
+/// 한 줄에서는 알약이 되고 여러 줄에서는 첫 줄과 끝 줄의 양쪽에 모서리가 닿지 않는다.
+struct PrimarySurface: View {
+    var radius: CGFloat = 28
+    var lift = true
+    static let highlight = 0.06
+
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
+        shape.fill(Palette.blue)
+            .background { if lift { shape.shadow(Palette.blue.opacity(0.32)) } }
+            .overlay {
+                if contrast != .increased {
+                    shape.fill(LinearGradient(colors: [.white.opacity(Self.highlight), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    shape.strokeBorder(LinearGradient(stops: [
+                        .init(color: .white.opacity(0.5), location: 0),
+                        .init(color: .white.opacity(0.08), location: 0.45),
+                        .init(color: .white.opacity(0.14), location: 1),
+                    ], startPoint: .top, endPoint: .bottom))
+                }
+            }
+    }
+}
+
+/// 둘째 단추. 유리 화면에서는 카드보다 맑고, 다른 모드에서는 회색이다.
+struct SecondarySurface: View {
+    var radius: CGFloat = 28
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var isOpaque
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
+        if Theme.shared.look(scheme) == .glass && !isOpaque && contrast != .increased {
+            shape.fill(LinearGradient(colors: [.white, Color(argb: 0xD9F1_F6FC)], startPoint: .top, endPoint: .bottom))
+                .background { shape.shadow(Color(argb: 0x243A_5F8C), inset: 2, blur: 3, y: 3) }
+                .overlay { shape.strokeBorder(LinearGradient(colors: [.white, Color(argb: 0x66A9_C1DD)], startPoint: .top, endPoint: .bottom)) }
+        } else {
+            shape.fill(Palette.secondaryFill)
+                .overlay { if contrast == .increased { shape.strokeBorder(Palette.outline) } }
+        }
+    }
+}
+
+/// 누를 수 있는 값과 짧은 편집·삭제 단추에 쓴다. 글자는 Palette.softText로 맞춘다.
+struct SoftSurface: View {
+    let color: Color
+    var radius: CGFloat = 24
+
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        if color == Palette.blue {
+            TintSurface(radius: radius)
+        } else {
+            let shape = RoundedRectangle(cornerRadius: radius)
+            let fill = color == Palette.danger ? Palette.dangerWash : color == Palette.mint ? Palette.mintWash : Palette.wash
+            shape.fill(fill).overlay { if contrast == .increased { shape.strokeBorder(color) } }
         }
     }
 }

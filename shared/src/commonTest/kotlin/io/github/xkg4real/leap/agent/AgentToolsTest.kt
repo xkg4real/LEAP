@@ -366,6 +366,8 @@ class AgentToolsTest {
                 change("add_goal", "name" to "$name 여행", "kind" to "saving_goal", "amount" to "17000", "month" to "2027-06", "plan_ids" to JsonList(listOf("new1")))),
             propose(change("add_charge", "name" to name, "kind" to "subscription")), propose(change("record_cancel", "name" to name, "channel" to "web", "date" to "2027-01-05")),
             propose(change("add_goal", "name" to "$name 자금", "kind" to "saving_goal", "amount" to "17000", "month" to "2027-06", "plan_ids" to JsonList(listOf("p2")))),
+            "draft_budget" to JsonObject().put("views", JsonList(listOf("purchase"))).put("months", "unset")
+                .put("amounts", JsonList(listOf(JsonObject().put("field", "price").put("source", name)))).toString(),
             "report_today" to JsonObject().put("items", JsonList(listOf(JsonObject().put("title", "$name 확인").put("reason", "${name}에서 확인해요").put("open", "charges").put("idea", null)))).toString(),
             name to "{}")
     }
@@ -841,7 +843,9 @@ class AgentToolsTest {
             if (node.has("items")) check(node.child("items"))
         }
         val names = listOf("overview", "list_charges", "calendar", "list_plans", "list_assets", "list_goals", "list_tasks", "spending", "suggestions", "cancel_guide", "offer_cancel", "what_if", "calculate", "propose_changes")
-        assertEquals(names, Desk(book()).tools.specs.map { it.name })
+        val talk = Desk(book()).tools
+        assertEquals(names + "draft_budget", talk.specs.map { it.name })
+        for (spec in talk.specs) check(parseJson(spec.schema) as JsonObject)
         val daily = Desk(book(), daily = true).tools
         assertEquals(names - "offer_cancel" + "report_today", daily.specs.map { it.name })
         for (spec in daily.specs) {

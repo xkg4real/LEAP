@@ -25,8 +25,11 @@ internal data class WatchRules(
     val attention: Boolean = false,
     val adaptive: Boolean = false,
     val preference: PlanPreference? = null,
+    /** null은 동의하지 않음. 빈 목록은 동의했지만 아직 마친 달이 없는 상태다. */
+    val learning: SavingsLearning? = null,
 ) {
     val active get() = savings != null || transfers || attention
+    fun sameLearningBasis(other: WatchRules) = savings == other.savings && adaptive == other.adaptive && transfers == other.transfers
     fun validFor(state: ConceptUiState): WatchRules {
         val ids = savings?.orderedIds.orEmpty().filter { id -> state.planGoals.any { it.id == id } }
         if (savings == null || ids.isEmpty()) return WatchRules(
@@ -37,6 +40,7 @@ internal data class WatchRules(
         val current = if (until != null && until < state.currentMonth)
             remaining.copy(pauseMonth = null, medicalOnly = false, pauseAbove = null) else remaining
         return copy(savings = current, adaptive = adaptive && !current.priorityUntilFull && ids.size > 1,
+            learning = learning?.let { if (ids == savings.orderedIds) it else SavingsLearning() },
             closedMonth = closedMonth?.takeIf { it == state.currentMonth.toString() })
     }
 }
@@ -49,6 +53,8 @@ internal data class WatchState(
     val change: SavingsChange? = null,
     val delivered: Set<String> = emptySet(),
     val lastPaid: Long = 0L,
+    /** 첫 추가 납입이 확인되기 전 마지막 유효 제안. 지난달로 넘어가면 폐기한다. */
+    val offer: Long? = null,
 )
 
 internal enum class SavingsChange { LOWER, WITHDRAWN }
@@ -73,7 +79,13 @@ internal fun ConceptUiState.currentReview(
 
 /** 원장을 수정하지 않는다. 이전 달, 권한 철회, 목표 삭제 후에는 이전 추정액과 비교하지 않는다. */
 internal fun ConceptUiState.evaluateWatch(old: WatchState, journal: DetectionState, missedEvent: Boolean): WatchResult {
-    val rules = old.rules.validFor(this)
+    val valid = old.rules.validFor(this)
+    val ids = valid.savings?.orderedIds.orEmpty()
+    val sameTargets = old.rules.savings?.orderedIds == ids
+    val prior = old.month.takeIf { sameTargets && old.offer != null }?.let { YearMonth.parse(it) }
+    fun confirmedIn(period: YearMonth) = goals.filter { it.id in ids }.sumOf { it.additional[period] ?: 0L }
+    val learning = valid.learning?.advance(currentMonth, prior, old.offer, prior?.let(::confirmedIn) ?: 0L)
+    val rules = valid.copy(learning = learning)
     val month = currentMonth.toString()
     val date = LocalDate.ofEpochDay(today)
     val issues = if (rules.transfers && journal.enabled && journal.bankApps.isNotEmpty() && !missedEvent) {
@@ -85,8 +97,10 @@ internal fun ConceptUiState.evaluateWatch(old: WatchState, journal: DetectionSta
         if (issues.isNotEmpty() && result.estimate != null) {
             result.copy(note = "출금 내역을 먼저 확인해 주세요. 확인하기 전까지 추가 저축 제안을 보류해요.",
                 estimate = null, shares = result.shares.map { it.copy(amount = 0L) })
-        } else if (rules.adaptive) result.deadlineFirst(requireNotNull(rule), planGoals)
-        else result
+        } else {
+            val limited = learning?.adjust(result) ?: result
+            if (rules.adaptive) limited.deadlineFirst(requireNotNull(rule), planGoals) else limited
+        }
     }
     val amount = review?.estimate?.extra
     val compare = old.month == month && rule != null && journal.enabled && journal.includeShops && journal.sources.isNotEmpty()
@@ -108,7 +122,13 @@ internal fun ConceptUiState.evaluateWatch(old: WatchState, journal: DetectionSta
         }
     }
     val delivered = old.delivered.intersect(pending)
-    return WatchResult(review, issues, WatchState(rules, month, amount, change, delivered, paid), pending)
+    val offer = when {
+        learning == null || savingsGuard?.let { it.month == currentMonth && it.deleted } == true -> null
+        // 납입 후 현금 재확인 대기나 이번 달 점검 닫기는 납입 직전의 제안을 지우지 않는다.
+        confirmedIn(currentMonth) > 0L -> old.offer.takeIf { sameTargets && old.month == month }
+        else -> amount?.takeIf { it > 0L && paid == 0L }
+    }
+    return WatchResult(review, issues, WatchState(rules, month, amount, change, delivered, paid, offer), pending)
 }
 
 /** 이 기기에서만 유효하다. 백업에 넣지 않고 원장을 교체할 때 폐기한다. */
@@ -127,15 +147,23 @@ internal object WatchStore {
                 entry.has("medical") && entry.getBoolean("medical"), entry.has("priority") && entry.getBoolean("priority"),
                 if (entry.has("pauseMonth")) YearMonth.parse(entry.getString("pauseMonth")) else null)
         } else null
+        val learning = if (rule == null || !entry.has("learning")) null else {
+            val rows = entry.getJSONArray("learning")
+            SavingsLearning(List(rows.length()) { index ->
+                val row = rows.getJSONArray(index)
+                SavingsOutcome(YearMonth.parse(row.getString(0)), row.getLong(1), row.getLong(2))
+            })
+        }
         val rules = WatchRules(rule, entry.getBoolean("transfers"), entry.getBoolean("alerts"),
             if (entry.has("closed")) entry.getString("closed") else null, entry.optBoolean("attention"),
-            entry.optBoolean("adaptive"), PlanPreference.entries.find { it.name == entry.optString("preference") })
+            entry.optBoolean("adaptive"), PlanPreference.entries.find { it.name == entry.optString("preference") }, learning)
         val keys = entry.getJSONArray("delivered")
         return WatchState(rules, entry.getString("month"),
             if (entry.has("last")) entry.getLong("last") else null,
             if (entry.has("change")) SavingsChange.valueOf(entry.getString("change")) else null,
             (0 until keys.length()).map { keys.getString(it) }.toSet(),
-            if (entry.has("paid")) entry.getLong("paid") else 0L)
+            if (entry.has("paid")) entry.getLong("paid") else 0L,
+            if (learning != null && entry.has("offer")) entry.getLong("offer") else null)
     }
 
     @Synchronized
@@ -150,6 +178,11 @@ internal object WatchStore {
             entry.put("goal", it.goalId).put("reserve", it.reserve).put("limit", it.monthlyLimit)
                 .put("following", JSONArray(it.following)).put("floor", it.livingFloor).put("pause", it.pauseAbove)
                 .put("medical", it.medicalOnly).put("priority", it.priorityUntilFull).put("pauseMonth", it.pauseMonth?.toString())
+        }
+        rules.learning?.let { saved ->
+            val rows = JSONArray()
+            for (row in saved.outcomes) rows.put(JSONArray().put(row.month.toString()).put(row.offer).put(row.paid))
+            entry.put("learning", rows).put("offer", state.offer)
         }
         file.write(context, entry.toString())
         check(read(context) == state)

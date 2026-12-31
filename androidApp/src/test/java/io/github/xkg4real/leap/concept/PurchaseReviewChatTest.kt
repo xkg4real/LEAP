@@ -122,6 +122,33 @@ class PurchaseReviewChatTest {
         assertEquals(ledger, FollowUpStore.read(app))
     }
 
+    @Test fun aMultiScreenDraftRequiresConsentAndWithholdsTheHistoryEvenOnFailure() {
+        val message = "매달 수입 300만원과 생활비 85만원으로 6개월 예측 입력 화면을 준비해 줘"
+        rule.runOnIdle { app.secretary = helper }
+        rule.tapTab("LEAP AI")
+        enter("assistant-input", message)
+        rule.press(hasContentDescription("보내기"))
+        rule.press("다시 쓰기")
+        assertTrue(sent.isEmpty())
+        rule.onNodeWithTag("assistant-input").assertTextContains(message)
+        rule.press(hasContentDescription("보내기"))
+        rule.press("조건 정리하기")
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("입력 조건을 확인하지 못했어요").fetchSemanticsNodes().isNotEmpty() }
+        val request = sent.single()
+        assertEquals(message, request.text)
+        assertEquals(Ledger(emptyList(), emptyList()), request.book.ledger)
+        assertEquals(Share(notices = false), request.book.share)
+        assertTrue(request.before.isEmpty() && request.book.payments.isEmpty() && request.book.kept.isEmpty())
+        rule.onNodeWithText("검토를 마쳤어요").assertDoesNotExist()
+        rule.onNodeWithText("예측 조건 검토").assertDoesNotExist()
+        enter("assistant-input", "구독을 좀 정리하고 싶어")
+        rule.press(hasContentDescription("보내기"))
+        rule.waitUntil(10_000) { rule.waitForIdle(); sent.size == 2 }
+        assertTrue(sent.last().before.isEmpty())
+        assertEquals(ledger, FollowUpStore.read(app))
+        assertNull(shadowOf(rule.activity).nextStartedActivity)
+    }
+
     @Test fun failedReviewCannotRetryViaNormalChatWithTheFullBook() {
         fail = true
         rule.runOnIdle { app.secretary = helper }

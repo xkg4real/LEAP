@@ -69,10 +69,11 @@ class AgentRunner internal constructor(
 
         suspend fun ask(question: String, before: List<Said>): AgentOutcome {
             // 번호는 대화에 나온 차례로 매긴다.
-            before.forEach { if (it.mine && it.original == null) curtain.question(it.text) }
+            if (!book.draftOnly) before.forEach { if (it.mine && it.original == null) curtain.question(it.text) }
             val asked = curtain.question(question) ?: return AgentOutcome.Failed("계좌번호나 카드번호처럼 보이는 숫자가 있어 보내지 않았어요")
-            val said = before.takeLast(MAX_BEFORE).mapNotNull(::past)
+            val said = if (book.draftOnly) emptyList() else before.takeLast(MAX_BEFORE).mapNotNull(::past)
             known.said(question)
+            box.asked(question)
             val outcome = talk(asked, said)
             if (book.share.notices) return outcome
             return when (outcome) {
@@ -112,6 +113,12 @@ class AgentRunner internal constructor(
                 is AgentStep.Stopped -> return spare ?: AgentOutcome.Failed(now.reason)
                 is AgentStep.Calls -> {
                     val results = now.calls.map(::run)
+                    if (!daily && box.budget != null) {
+                        if (box.cards.isNotEmpty() || box.cancel != null || now.calls.size != 1) {
+                            return AgentOutcome.Failed("입력 조건 검토와 기록 변경을 따로 요청해 주세요.")
+                        }
+                        return answered(first, "입력할 조건을 정리했어요\n금액과 용도를 확인한 뒤 각 화면에서 고칠 수 있어요. 아직 저장한 내용은 없어요.")
+                    }
                     if (reported) return reviewed()
                     if (fixes > MAX_FIXES) return AgentOutcome.Failed(unsure)
                     val note = hurry
@@ -216,7 +223,7 @@ class AgentRunner internal constructor(
                 val (heading, body) = masked?.titled() ?: (title to detail)
                 original(curtain.given, asked, "$heading\n$body".trim(), box.maskedCards, maskedAnswer = masked != null)
             }
-            return AgentOutcome.Answered(Reply(title, detail, box.link, usesDetection = false, cards = box.cards, cancel = box.cancel), checked(), words)
+            return AgentOutcome.Answered(Reply(title, detail, box.link, usesDetection = false, cards = box.cards, cancel = box.cancel), checked(), words, box.budget)
         }
 
         private fun reviewed(): AgentOutcome {

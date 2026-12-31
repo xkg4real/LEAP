@@ -704,6 +704,20 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
             goalActionLabel = state.planGoalLabel(),
             onSavePlan = { c.open(Page.SAVE_PLAN) },
             onPurchaseDraft = { price -> c.open(Page.PURCHASE) { purchaseAmount = price } },
+            onBudget = { request, view ->
+                when (view) {
+                    io.github.xkg4real.leap.agent.BudgetView.FORECAST -> c.open(Page.FORECAST) { budget = request }
+                    io.github.xkg4real.leap.agent.BudgetView.PURCHASE -> c.open(Page.PURCHASE) {
+                        budget = request
+                        purchaseAmount = request.price
+                        purchaseLiving = request.living
+                        purchaseExtra = request.extra
+                    }
+                    io.github.xkg4real.leap.agent.BudgetView.WATCH -> c.open(Page.WATCH) {
+                        flexibleDraft = io.github.xkg4real.leap.assistant.ui.FlexibleWatchDraft(request.reserve, request.limit, request.living)
+                    }
+                }
+            },
             onFlexibleWatchDraft = { request -> c.open(Page.WATCH) { flexibleDraft = request } },
             onCompoundWatchDraft = { request -> c.open(Page.WATCH) { compoundDraft = request } },
             onWatchDraft = { reserve, cap -> c.open(Page.WATCH) { watchDraft = reserve to cap } },

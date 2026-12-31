@@ -23,6 +23,7 @@ import io.github.xkg4real.leap.automation.detectionGranted
 import io.github.xkg4real.leap.automation.PaymentListener
 import io.github.xkg4real.leap.concept.chores
 import io.github.xkg4real.leap.concept.liveState
+import io.github.xkg4real.leap.concept.SavingsLearning
 import io.github.xkg4real.leap.date.LocalDate
 import java.security.MessageDigest
 import java.time.Instant
@@ -144,8 +145,18 @@ object Reminders {
         val state = liveState(FollowUpStore.read(context))
         check(rules == rules.validFor(state))
         if (previous.rules == rules) return
-        val keep = previous.rules.savings == rules.savings && previous.rules.closedMonth == rules.closedMonth
-        WatchStore.save(context, if (keep) previous.copy(rules = rules) else WatchState(rules))
+        val sameBasis = previous.rules.sameLearningBasis(rules)
+        // 설정을 바꾸기 전 제안과 바꾼 뒤 납입을 짝짓지 않는다. 알림 설정과 월 마감은 보존한다.
+        val next = if (rules.learning != null && !sameBasis) rules.copy(learning = SavingsLearning()) else rules
+        val retainOffer = sameBasis && next.learning != null && previous.rules.learning != null
+        val keep = previous.rules.savings == next.savings && previous.rules.closedMonth == next.closedMonth &&
+            previous.rules.learning == next.learning && (next.learning == null || sameBasis)
+        WatchStore.save(context, when {
+            keep -> previous.copy(rules = next)
+            retainOffer -> WatchState(next, month = previous.month, offer = previous.offer, delivered = previous.delivered)
+            sameBasis -> WatchState(next, month = previous.month, delivered = previous.delivered)
+            else -> WatchState(next)
+        })
         revokeFinancial(context)
     }
 

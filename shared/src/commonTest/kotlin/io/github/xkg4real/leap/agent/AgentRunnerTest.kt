@@ -684,4 +684,43 @@ class AgentRunnerTest {
         assertEquals(plan.reviewKey, saved.tasks.single().ideaKey)
         assertEquals(LocalDate.of(2027, 1, 14).toEpochDay(), saved.tasks.single().dueDay)
     }
+
+    @Test fun aValidatedDraftEndsTheRequestWithoutAnExtraReplyOrRecord() {
+        val args = """{"views":["forecast"],"months":"12","amounts":[{"field":"income","source":"320만 원"}]}"""
+        val model = Model(calls("draft_budget", arguments = args))
+        val outcome = AgentRunner(model, "", Share(notices = false)) { now }.ask("월 입금 320만원으로 1년 예측 초안", book = book().questionOnly(true))
+        val answer = assertIs<AgentOutcome.Answered>(outcome)
+        assertEquals(3_200_000L, answer.budget?.income)
+        assertEquals(12, answer.budget?.months)
+        assertTrue(answer.reply.cards.isEmpty())
+        assertNull(answer.reply.cancel)
+        assertEquals(1, model.millis.size)
+    }
+
+    @Test fun refuseMixedCallsAndNeverBorrowMoneyFromPastTurns() {
+        val args = """{"views":["purchase"],"months":"unset","amounts":[{"field":"price","source":"80만 원"}]}"""
+        val mixed = Model(calls("draft_budget", "propose_changes", arguments = args))
+        assertIs<AgentOutcome.Failed>(AgentRunner(mixed, "", Share()) { now }.ask("구매 80만 원 초안", book = book().questionOnly(true)))
+        val model = Model(calls("draft_budget", arguments = args), says("얼마를 쓸까요?"))
+        val outcome = AgentRunner(model, "", Share()) { now }.ask("구매 초안", listOf(Said(true, "80만 원")), book().questionOnly(true))
+        assertNull(assertIs<AgentOutcome.Answered>(outcome).budget)
+        assertTrue(model.results.single().single().failed)
+        assertTrue(model.before.isEmpty())
+    }
+
+    @Test fun normalChatCannotOpenAnUnrequestedDraft() {
+        val args = """{"views":["purchase"],"months":"unset","amounts":[{"field":"price","source":"80만 원"}]}"""
+        val model = Model(calls("draft_budget", arguments = args), says("얼마를 쓸까요?"))
+        val answer = AgentRunner(model, "", Share()) { now }.ask("구매 80만 원")
+        assertNull(assertIs<AgentOutcome.Answered>(answer).budget)
+        assertTrue(model.results.single().single().failed)
+    }
+
+    @Test fun aQuestionOnlyBookKeepsTheMaskWithoutProvidingTheRecords() {
+        val isolated = book(shop = "별빛정신과의원").questionOnly(true)
+        assertTrue(isolated.ledger.expenses.isEmpty() && isolated.payments.isEmpty() && isolated.kept.isEmpty())
+        val model = Model(says("얼마를 쓸까요?"))
+        AgentRunner(model, "", Share()) { now }.ask("별빛정신과의원 10만 원 구매 초안", book = isolated)
+        assertFalse("별빛" in model.told.single())
+    }
 }

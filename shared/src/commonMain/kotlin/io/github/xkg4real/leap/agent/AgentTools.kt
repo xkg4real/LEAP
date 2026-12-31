@@ -167,6 +167,11 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
     override var cancel: CancelOffer? = null
         private set
 
+    private var question = ""
+    override fun asked(question: String) { this.question = question }
+    override var budget: BudgetDraft? = null
+        private set
+
     private fun tool(name: String, doing: String, about: String, vararg fields: Pair<String, JsonObject>, run: (JsonObject) -> ToolText) =
         Tool(ToolSpec(name, about, form(*fields).toString()), doing, run)
 
@@ -202,6 +207,18 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
             "expression" to text("숫자, 금액, + - * / 와 괄호로 쓴 식"),
             "assume" to text("기록에 없고 사용자가 말하지도 않은 금액을 식에 쓸 때 그 금액. 없으면 null", empty = true)) { calculation(it) },
         Tool(Proposals.spec, "바꿀 내용을 정리하고 있어요") { proposals.propose(it) },
+        if (daily) null else tool("draft_budget", "입력할 조건을 대조하고 있어요",
+            "예측·구매 점검·저축 점검의 입력 화면을 요청하면 여러 화면을 한 번에 준비해요. 조회·계산·저장·실행은 하지 않아요.",
+            "views" to list("요청한 화면만 한 번씩", choice("forecast 현금흐름 예측, purchase 구매 점검, watch 저축 자동 점검", listOf("forecast", "purchase", "watch"))),
+            "amounts" to list("이번 질문의 모든 금액을 한 번씩, 없는 항목은 생략", form(
+                "field" to choice("income 월 입금, living 월 생활비, price 일회성 구매, extra 매월 추가 지출, cash 현재 잔액, reserve 남길 돈, limit 월 저축 상한",
+                    listOf("income", "living", "price", "extra", "cash", "reserve", "limit")),
+                "source" to text("질문에서 원까지 그대로 옮긴 금액. 예: 90만 원"))),
+            "months" to choice("예측 개월 수. 미지정 또는 예측이 없으면 unset", listOf("3", "6", "12", "unset"))) {
+            require(book.draftOnly) { "입력 초안을 따로 요청해야 해요. 조건을 적고 입력 화면을 준비해 달라고 안내하세요." }
+            budget = readBudget(question, it)
+            ToolText("검토할 조건을 정리했어요.")
+        },
         if (!daily) null else tool("report_today", "오늘 할 일을 고르고 있어요", "살펴본 뒤 마지막에 한 번 불러 오늘 할 일을 정해요. 중요한 것부터 세 개까지, 할 일이 없으면 빈 목록.",
             "items" to list("오늘 할 일", form(
                 "title" to text("할 일. 20자 안팎"), "reason" to text("왜 오늘 해야 하는지 한 문장. 금액과 날짜는 조회한 값만"),

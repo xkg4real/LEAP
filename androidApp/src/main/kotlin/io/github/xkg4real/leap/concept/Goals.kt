@@ -13,6 +13,7 @@ import io.github.xkg4real.leap.assistant.Recorded
 import io.github.xkg4real.leap.automation.PaymentListener
 import io.github.xkg4real.leap.automation.DetectionState
 import io.github.xkg4real.leap.followup.currentReview
+import io.github.xkg4real.leap.followup.ReservationStatus
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.Stage
 
@@ -47,6 +48,13 @@ internal fun Goals(c: Concept) {
                     else -> "매월 추가 저축 계산"
                 }
                 LineItem("자동 점검", summary, if (rules?.active == true) "켬" else "설정", "savings", true) { c.open(Page.WATCH) }
+                val reservations = s.bankPlans.filter { it.reservation?.status?.let { status -> status != ReservationStatus.MATCHED } == true }
+                if (reservations.isNotEmpty()) {
+                    Rule()
+                    LineItem("은행 예약 확인", "기존 예약을 조회한 뒤 결과를 기록하세요.", "${reservations.size}건", "bank", true) {
+                        c.open(Page.BANK, reservations.first().id)
+                    }
+                }
                 Rule()
                 LineItem("재정 시뮬레이션", "3개월·6개월·1년 뒤 남는 돈 비교", icon = "goal") { c.open(Page.FORECAST) }
                 Rule()
@@ -146,6 +154,7 @@ internal fun Goals(c: Concept) {
                             if (checked) "확인 완료" else "미확인", icon = plan.kind.icon) {
                             c.open(Page.BANK_FORM, "plan:${plan.id}")
                         }
+                        BankHandoff(c, plan)
                     }
                     val history = goal.confirmedTotals().filterKeys { it <= s.currentMonth }.toSortedMap(reverseOrder())
                     if (history.isEmpty()) Note("아직 확인한 납입 내역이 없어요.")

@@ -2247,7 +2247,8 @@
     "offer_cancel",
     "what_if",
     "calculate",
-    "propose_changes"
+    "propose_changes",
+    "draft_budget"
    ],
    "daily": [
     "overview",
@@ -2288,7 +2289,8 @@
     "cancel_guide",
     "offer_cancel",
     "what_if",
-    "calculate"
+    "calculate",
+    "draft_budget"
    ],
    "daily": [
     "overview",

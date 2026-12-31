@@ -68,11 +68,14 @@ internal class Turn(
     var original: OriginalWords? = failed?.original,
     /** 구매 계산만 검토한 답. 일반 대화의 이력, 편집, 다시 묻기에 쓰지 않는다. */
     val purchaseOnly: Boolean = false,
+    val budget: io.github.xkg4real.leap.agent.BudgetDraft? = null,
+    val draftOnly: Boolean = false,
 ) {
     /** 몇 번째 비서와 나눈 말인지. 비서를 들고 있으면 연결을 끊은 뒤에도 키가 대화와 함께 남는다. */
     var term = 0
     /** 비밀로 보여 돌아온 말이거나 그때 함께 보낸 앞말이다. 어느 것이 까닭인지 알 수 없어 모두 다시 보내지 않는다. 그때의 감지 내역을 모르는 글도 같다. */
-    var withheld = purchaseOnly
+    val isolated get() = purchaseOnly || draftOnly
+    var withheld = isolated
     /** 확인한 기록을 펼쳤는지. */
     var open by mutableStateOf(false)
     var state by mutableStateOf(CardState.WAITING)
@@ -117,6 +120,7 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
     private var secretary: Secretary? = null
     /** 연결이나 동의가 바뀔 때마다 는다. 앞에서 나눈 말을 새 비서에게 알려 주지 않는다. */
     private var term = 0
+    internal fun currentTerm(turn: Turn) = turn.term == term
     internal var openedPlan: Any? = null
     internal var openedReview: Any? = null
     /** 캐릭터가 인사했는지. 다른 화면에 다녀오거나 휴대폰을 돌려도 처음처럼 다시 나타나지 않는다. */

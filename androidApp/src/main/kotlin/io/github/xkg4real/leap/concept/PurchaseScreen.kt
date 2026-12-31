@@ -21,11 +21,11 @@ internal fun PurchaseScreen(c: Concept) {
     val today = state.today
     val draft = c.route.draft
     val recorded = state.purchaseCash(today)
-    var cash by remember(today, recorded) { mutableStateOf(recorded?.toString().orEmpty()) }
+    var cash by remember(today, recorded) { mutableStateOf((draft.budget?.cash ?: recorded)?.toString().orEmpty()) }
     var living by remember { mutableStateOf(draft.purchaseLiving.asPurchaseInput()) }
     var amount by remember { mutableStateOf(draft.purchaseAmount.asPurchaseInput()) }
     var extra by remember { mutableStateOf(draft.purchaseExtra.asPurchaseInput()) }
-    var reserve by remember { mutableStateOf("") }
+    var reserve by remember { mutableStateOf(draft.budget?.reserve.asPurchaseInput()) }
     var delayed by remember { mutableStateOf(false) }
     val salaries = state.bankPlans.filter { it.kind == BankKind.SALARY }
     val outgoing = state.bankPlans.filter { it.kind != BankKind.SALARY && it.kind != BankKind.DEPOSIT }
@@ -46,7 +46,8 @@ internal fun PurchaseScreen(c: Concept) {
     Panel(bottom = 16) {
         Section("얼마까지 쓸 수 있을까요?")
         Gap(6)
-        Note(if (recorded == null) "오늘 확인한 현금 합계가 없어요. 지금 쓸 수 있는 잔액을 입력해 주세요."
+        Note(if (draft.budget?.cash != null) "대화에 적은 잔액이에요. 현재 금액을 확인해 주세요."
+            else if (recorded == null) "오늘 확인한 현금 합계가 없어요. 지금 쓸 수 있는 잔액을 입력해 주세요."
             else "오늘 확인한 현금 합계를 불러왔어요. 이후 입출금을 반영한 잔액으로 고쳐 주세요.")
         Gap(10)
         ForecastAmount("현재 잔액", "purchaseCash", cash) { cash = it }

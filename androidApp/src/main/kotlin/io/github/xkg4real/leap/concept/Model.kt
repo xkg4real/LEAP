@@ -50,6 +50,8 @@ import kotlinx.coroutines.withContext
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
 import io.github.xkg4real.leap.followup.withBankPlan
+import io.github.xkg4real.leap.followup.BankReservation
+import io.github.xkg4real.leap.followup.updateReservation
 import io.github.xkg4real.leap.followup.withExpense
 import io.github.xkg4real.leap.followup.withHolding
 import io.github.xkg4real.leap.followup.withRecord
@@ -556,6 +558,21 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     private fun ConceptUiState.withLedger(next: Ledger) = copy(records = next.records, expenses = next.expenses, bankPlans = next.bankPlans,
         goals = next.goals, tasks = next.tasks, spaces = next.spaces, ideaPauses = next.ideaPauses, holdings = next.holdings, savingsGuard = next.savingsGuard)
+
+    /** 은행을 열기 전과 사용자가 결과를 대조한 뒤에만 호출한다. 실제 출금 확인이나 목표 내역은 그대로 둔다. */
+    fun saveBankReservation(plan: BankPlan, next: BankReservation?, done: (BankPlan) -> Unit) {
+        if (state.demo || saving || loading || loadFailed) return
+        val book = try {
+            state.ledger().updateReservation(plan, next, java.time.LocalDate.now().toEpochDay())
+        } catch (_: IllegalArgumentException) {
+            error = "일정이나 날짜가 바뀌었어요. 은행의 기존 예약을 다시 확인해 주세요."
+            return
+        }
+        val changed = book.bankPlans.single { it.id == plan.id }
+        commit(state.copy(bankPlans = book.bankPlans), if (next == null) "은행 예약 점검 삭제" else "은행 예약 점검 기록") {
+            if (!state.demo && changed in state.bankPlans) done(changed)
+        }
+    }
 
     fun saveBankPlan(plan: BankPlan, done: (Undo) -> Unit) {
         if (plan.eventId != null && state.bankPlans.none { it.id == plan.id && it.eventId == plan.eventId }) {

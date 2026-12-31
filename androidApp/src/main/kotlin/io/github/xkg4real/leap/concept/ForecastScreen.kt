@@ -92,14 +92,15 @@ private fun ForecastEditor(c: Concept, history: ForecastHistory, busy: Boolean, 
     val withdrawals = draft.statementSpending
     val planned = state.plannedIncome()
     val saved = history.sample(next)
-    val firstIncome = if (statement == null) planned else deposits
+    val budget = draft.budget
+    val firstIncome = budget?.income ?: if (statement == null) planned else deposits
     var income by remember { mutableStateOf(firstIncome?.toString().orEmpty()) }
     var excluded by remember(statement, withdrawals) { mutableStateOf("") }
     val netFromFile = excluded.amount()?.let { remove -> withdrawals?.takeIf { it >= remove }?.minus(remove) }
-    var living by remember { mutableStateOf(saved?.planned?.toString().orEmpty()) }
-    var purchase by remember { mutableStateOf("") }
-    var additional by remember { mutableStateOf("") }
-    var months by remember { mutableIntStateOf(3) }
+    var living by remember { mutableStateOf((budget?.living ?: saved?.planned)?.toString().orEmpty()) }
+    var purchase by remember { mutableStateOf(budget?.price?.toString().orEmpty()) }
+    var additional by remember { mutableStateOf(budget?.extra?.toString().orEmpty()) }
+    var months by remember { mutableIntStateOf(budget?.months ?: 3) }
     val inputs = remember(months, income, living, purchase, additional) {
         val incoming = income.amount()
         val spending = living.amount()
@@ -120,7 +121,8 @@ private fun ForecastEditor(c: Concept, history: ForecastHistory, busy: Boolean, 
             Note("${statement.caption()} 명세서 · 입금 ${deposits?.let(::bankWon) ?: "미확인"} · 출금 ${withdrawals?.let(::bankWon) ?: "미확인"}")
             Note("입금 합계에서 내 계좌 간 이동 등 일시적인 입금을 빼 주세요. 총출금에는 이체와 정기지출도 들어 있어요.", color = ink)
         } else {
-            Note(if (planned == null) "매월 들어올 금액을 입력해 주세요." else "등록한 월급과 기타 입금을 합했어요. 직접 고쳐도 원장은 그대로예요.")
+            Note(if (budget != null) "대화에서 가져온 조건을 확인해 주세요. 비워 둔 월 입금과 생활비는 기존 기록이 있으면 채웠어요."
+                else if (planned == null) "매월 들어올 금액을 입력해 주세요." else "등록한 월급과 기타 입금을 합했어요. 직접 고쳐도 원장은 그대로예요.")
         }
         Gap(8)
         ForecastAmount("월 입금 합계", "forecastIncome", income) { income = it }
@@ -153,6 +155,7 @@ private fun ForecastEditor(c: Concept, history: ForecastHistory, busy: Boolean, 
         ForecastAmount("매월 추가 지출", "forecastExtra", additional) { additional = it }
         LineItem("구매 시점 비교", "등록한 월급일과 출금일을 기준으로 일별 잔액 보기", icon = "bank") {
             c.open(Page.PURCHASE) {
+                this.budget = budget?.takeIf { io.github.xkg4real.leap.agent.BudgetView.PURCHASE in it.views }
                 purchaseAmount = purchase.amount()
                 purchaseLiving = forecast?.living?.amount ?: living.amount()
                 purchaseExtra = additional.amount()

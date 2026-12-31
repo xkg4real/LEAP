@@ -44,6 +44,8 @@ class AgentBook(
     val hidden: List<String> = emptyList(),
     /** 보내지 않고 화면에서만 계산할 결제. 도구의 답에 넣지 않는다. */
     val kept: List<Payment> = emptyList(),
+    /** 이번 문장만 따로 검토하기로 사용자가 확인했다. 이전 대화는 전달하지 않는다. */
+    internal val draftOnly: Boolean = false,
 )
 
 /**
@@ -53,10 +55,10 @@ class AgentBook(
 internal fun AgentBook.within(share: Share): AgentBook {
     val notices = this.share.notices && share.notices
     val narrow = Share(this.share.shops && share.shops && notices, notices)
-    if (notices || demo) return if (this.share == narrow) this else AgentBook(ledger, today, payments, signals, rows, demo, narrow, hidden, kept)
+    if (notices || demo) return if (this.share == narrow) this else AgentBook(ledger, today, payments, signals, rows, demo, narrow, hidden, kept, draftOnly)
     // 앱이 아는 구독의 이름은 넣지 않는다. 신호가 있을 때만 가리면 가린 것이 신호가 있다는 뜻이 된다.
     val read = (payments + signals.map { it.payment }).shopNames()
-    return AgentBook(ledger, today, demo = false, share = narrow, hidden = (hidden + read).distinct(), kept = kept.ifEmpty { payments })
+    return AgentBook(ledger, today, demo = false, share = narrow, hidden = (hidden + read).distinct(), kept = kept.ifEmpty { payments }, draftOnly = draftOnly)
 }
 
 /** 모델에 알려 주는 도구 하나. [schema]는 두 회사가 모두 받는 JSON 형식이다. */
@@ -112,6 +114,7 @@ sealed interface AgentOutcome {
     /** 검사를 지난 답. 확인을 기다리는 제안은 [Reply.cards]에 있다. */
     data class Answered(
         val reply: Reply, val checked: List<Checked>, val original: OriginalWords? = null,
+        val budget: BudgetDraft? = null,
     ) : AgentOutcome
     /** 먼저 살펴본 결과. [items]는 세 개까지이고 할 일이 없으면 비어 있다. */
     data class Reviewed(

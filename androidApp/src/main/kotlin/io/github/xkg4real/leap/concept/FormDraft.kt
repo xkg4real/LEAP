@@ -33,6 +33,7 @@ internal class FormDraft {
     var space: SpaceDraft? = null
     var plan: SavePlanDraft? = null
     /** 원본 행 없이 시뮬레이션 입력용 월과 합계만 보관한다. */
+    var budget: io.github.xkg4real.leap.agent.BudgetDraft? = null
     var purchaseAmount: Long? = null
     var purchaseLiving: Long? = null
     var purchaseExtra: Long? = null

@@ -1,0 +1,106 @@
+package io.github.xkg4real.leap.agent
+
+import io.github.xkg4real.leap.assistant.won
+import io.github.xkg4real.leap.concept.FORECAST_MAX
+import io.github.xkg4real.leap.concept.SavingsRule
+import io.github.xkg4real.leap.json.JsonObject
+
+enum class BudgetView(val label: String, internal val fields: Set<String>) {
+    FORECAST("예측 조건 검토", setOf("income", "living", "price", "extra")),
+    PURCHASE("구매 조건 검토", setOf("cash", "living", "price", "extra", "reserve")),
+    WATCH("저축 조건 검토", setOf("limit", "living", "reserve")),
+}
+
+/** 대화에서 검토할 값만 전달한다. 저장·이체·자동 점검 동의는 담지 않는다. */
+class BudgetDraft internal constructor(
+    val views: List<BudgetView>, private val values: Map<String, Long>, val months: Int?,
+) {
+    val income get() = values["income"]
+    val living get() = values["living"]
+    val price get() = values["price"]
+    val extra get() = values["extra"]
+    val cash get() = values["cash"]
+    val reserve get() = values["reserve"]
+    val limit get() = values["limit"]
+    val summary get() = listOfNotNull(
+        months?.let { "예측 기간 ${it}개월" }, income?.let { "월 입금 " + won(it) },
+        cash?.let { "현재 잔액 " + won(it) }, living?.let { "월 생활비 " + won(it) },
+        price?.let { "일회성 구매 " + won(it) }, extra?.let { "매월 추가 지출 " + won(it) },
+        limit?.let { "월 저축 상한 " + won(it) }, reserve?.let { "남길 돈 " + won(it) },
+    ).joinToString("\n")
+}
+
+private val krw = Regex("""(?<![\d,.\-−+~])([1-9]\d{0,2}(?:,\d{3}){1,3}|0|[1-9]\d{0,11}) *(만 *)?원""")
+private val period = Regex("""(?<!\d)(?:(3|6|12) *개월|반년|1 *년|여섯 *달|세 *달|열두 *달)""")
+private val requestedPurchase = Regex("""구매 *(?:가능|시점|점검|검토|판단|조건|비교|초안|화면|입력|와|랑|도|, *저축)""")
+private val unclear = Regex("""말고|아니|취소|마세요|하지 *마|빼고|제외|중단|멈추|보류|경우|이라면|쉬어|우선|먼저|늘면|넘으면|넘을|초과|이상일|병원비|의료비|말아|(?:^|\s)안 *해|이체|송금|달러|유로|엔화|[~−±$%]|[-+]\s*\d""")
+
+private fun MatchResult.wonValue() = groupValues[1].replace(",", "").toLong() *
+    (if (groupValues[2].isBlank()) 1L else 10_000L)
+
+// 명시적으로 붙인 용도와 금액이 서로 뒤바뀐 초안은 사용자에게 보여주지 않는다.
+private val roles = mapOf(
+    "income" to "월급|수입|소득|월 *입금(?: *합계)?|들어오는 *돈",
+    "living" to "생활비|먹고 *쓰는 *돈",
+    "cash" to "잔액|보유 *현금|수중에",
+    "price" to "구매(?: *금액|가)?|가격|제품값|물건값|일시불",
+    "extra" to "추가 *지출|매달 *추가|매월 *추가",
+    "limit" to "저축 *(?:상한|한도)|월 *한도",
+    "reserve" to "남길 *돈|남겨 *둘 *돈|예비비|유보금",
+).mapValues { (_, term) -> Regex("""(?:$term) *(?:은|는|을|를|이|가|에|으로|로|:)? *(?:월|매달|매월|최대|최소)? *$""") }
+
+private fun verifyRoles(question: String, values: Map<String, Long>, retry: String) {
+    for (match in krw.findAll(question)) {
+        val before = question.substring(0, match.range.first)
+        val field = roles.entries.firstOrNull { it.value.containsMatchIn(before) }?.key ?: continue
+        require(values[field] == match.wonValue()) { retry }
+    }
+}
+
+/** 매번 마지막 사용자 문장에 있는 금액과 기간을 대조한다. 모델이 만든 숫자는 쓰지 않는다. */
+internal fun readBudget(question: String, input: JsonObject): BudgetDraft {
+    val retry = "이번 질문에 있는 금액을 원 단위로 빠짐없이 하나씩 정리해 주세요. 모호하면 사용자에게 다시 물어보세요."
+    require(input.keys == setOf("views", "amounts", "months") && !unclear.containsMatchIn(question)) { retry }
+    val views = input.list("views").strings().map { BudgetView.valueOf(it.uppercase()) }
+    require(views.isNotEmpty() && views.distinct() == views) { retry }
+    val requested = listOfNotNull(
+        BudgetView.FORECAST.takeIf { "예측" in question || "시뮬레이션" in question },
+        BudgetView.WATCH.takeIf { "저축" in question },
+        BudgetView.PURCHASE.takeIf { "구매" in question && (requestedPurchase.containsMatchIn(question) ||
+            "예측" !in question && "시뮬레이션" !in question && "저축" !in question) },
+    )
+    require(views.containsAll(requested) && views.all {
+        it in requested || (it == BudgetView.PURCHASE && "구매" in question.substringAfter("예측", ""))
+    }) { "사용자가 요청한 화면을 하나의 초안에 모두 담아 주세요." }
+    val months = when (val raw = input.string("months")) {
+        "unset" -> null
+        "3", "6", "12" -> raw.toInt()
+        else -> throw IllegalArgumentException("예측 기간을 확인해 주세요.")
+    }
+    val terms = period.findAll(question).map {
+        when (val word = it.value.replace(" ", "")) {
+            "세달" -> 3
+            "반년", "여섯달" -> 6
+            "1년", "열두달" -> 12
+            else -> word.removeSuffix("개월").toInt()
+        }
+    }.distinct().toList()
+    require(terms == listOfNotNull(months) && (months == null || BudgetView.FORECAST in views)) { "예측 기간은 3·6·12개월 중 질문에 나온 한 가지만 쓰세요." }
+    val mentioned = krw.findAll(question).map { it.wonValue() }.sorted().toList()
+    require(period.replace(krw.replace(question, " "), " ").none { it.isDigit() }) { retry }
+    val values = mutableMapOf<String, Long>()
+    for (item in input.list("amounts").objects()) {
+        require(item.keys == setOf("field", "source")) { retry }
+        val field = item.string("field")
+        require(field !in values && views.any { field in it.fields }) { retry }
+        val value = requireNotNull(krw.matchEntire(item.string("source").trim())) { retry }.wonValue()
+        val watch = BudgetView.WATCH in views && field in BudgetView.WATCH.fields
+        require(value in 0L..(if (watch) SavingsRule.MAX_AMOUNT else FORECAST_MAX)) { retry }
+        values[field] = value
+    }
+    require(values.values.sorted() == mentioned && views.all { view -> view.fields.any { it in values } }) { retry }
+    require(BudgetView.WATCH !in views || (values["limit"] ?: 0L) > 0) { "저축 상한을 물어보세요." }
+    require(BudgetView.PURCHASE !in views || (values["price"] ?: 0L) > 0) { "구매 금액을 물어보세요." }
+    verifyRoles(question, values, retry)
+    return BudgetDraft(views, values, months)
+}

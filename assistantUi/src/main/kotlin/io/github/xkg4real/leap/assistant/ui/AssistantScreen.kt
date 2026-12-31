@@ -38,6 +38,7 @@ import io.github.xkg4real.leap.agent.Noticed
 import io.github.xkg4real.leap.agent.Secretary
 import io.github.xkg4real.leap.agent.Share
 import io.github.xkg4real.leap.agent.noticed
+import io.github.xkg4real.leap.agent.questionOnly
 import io.github.xkg4real.leap.assistant.*
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Payment
@@ -128,6 +129,7 @@ fun AssistantScreen(
     onCompoundWatchDraft: ((CompoundWatchDraft) -> Unit)? = null,
     onFlexibleWatchDraft: ((FlexibleWatchDraft) -> Unit)? = null,
     onPurchaseDraft: ((Long) -> Unit)? = null,
+    onBudget: ((io.github.xkg4real.leap.agent.BudgetDraft, io.github.xkg4real.leap.agent.BudgetView) -> Unit)? = null,
     session: AssistantSession? = null,
     /** 자금 계획을 물으면서 여는 화면의 이름. 같은 이름으로는 한 번만 묻는다. */
     openPlan: String? = null,
@@ -297,18 +299,19 @@ fun AssistantScreen(
          * 비서에게 맡긴다. 기기의 답을 먼저 들고 있다가 비서가 답하지 못하면 보인다.
          * [sure]면 기기의 답을 보고도 맡긴 말이라 누가 답할지 따지지 않는다. 비서의 답은 [over]의 자리에 놓는다.
          */
-        fun entrust(question: String, previous: Topic?, sure: Boolean, over: Turn? = null, purchaseOnly: Boolean = false) {
+        fun entrust(question: String, previous: Topic?, sure: Boolean, over: Turn? = null, purchaseOnly: Boolean = false, draftOnly: Boolean = false) {
             val helper = secretary?.takeUnless { busy } ?: return
             if (purchaseOnly) {
                 if (demo || question.length > limit || !conversation.canReviewPurchase(question, helper)) return
                 conversation.dismissPurchaseReview()
             }
-            conversation.start(question, over, purchaseOnly) { mine ->
+            val isolated = purchaseOnly || draftOnly
+            conversation.start(question, over, isolated) { mine ->
                 // 다 읽기 전에는 어느 말이 가게의 이름인지 모른다. 읽은 뒤의 기록으로 묻고 답한다.
                 val waits = access == DetectionAccess.LOADING
                 if (waits) mine.doing = "감지 내역을 읽고 있어요"
-                val records = book(helper.share)?.let {
-                    if (purchaseOnly) AgentBook(Ledger(emptyList(), emptyList()), it.today, share = Share(notices = false))
+                val records = book(if (isolated) Share(notices = false) else helper.share)?.let {
+                    if (isolated) it.questionOnly(draftOnly)
                     else it
                 }
                 if (waits) {
@@ -317,7 +320,9 @@ fun AssistantScreen(
                 }
                 val now = current
                 val local = phone
-                val (device, settled) = if (purchaseOnly) ConversationReply(Reply("구매 검토를 마치지 못했어요",
+                val (device, settled) = if (draftOnly) ConversationReply(Reply("입력 조건을 확인하지 못했어요",
+                    "월 생활비와 월 입금처럼 항목마다 금액을 원으로 적어 주세요. 저장한 내용은 없어요."), null) to false
+                else if (purchaseOnly) ConversationReply(Reply("구매 검토를 마치지 못했어요",
                     "구매 시점 비교에서 계산 결과를 다시 확인해 주세요."), null) to false else withContext(Dispatchers.Default) {
                     val long = question.length > IntentModel.MAX_LENGTH
                     val found = if (long) TOO_LONG else local.respond(question, previous)
@@ -327,11 +332,11 @@ fun AssistantScreen(
                 }
                 if (settled) return@start reply(question, previous, typed = true, device, at = now)
                 if (records == null) {
-                    if (purchaseOnly) conversation.add(Turn(question, device.reply, now, null, failed = UNREAD, purchaseOnly = true))
+                    if (isolated) conversation.add(Turn(question, device.reply, now, null, failed = UNREAD, purchaseOnly = purchaseOnly, draftOnly = draftOnly))
                     else reply(question, previous, typed = true, device, failed = UNREAD, over, now)
                     return@start
                 }
-                val before = if (purchaseOnly) emptyList() else conversation.told(over, now, helper.share, records)
+                val before = if (isolated) emptyList() else conversation.told(over, now, helper.share, records)
                 mine.doing = "질문을 읽고 있어요"
                 // 다 쓴 날에는 비서가 보내지 않고 까닭만 알려 준다.
                 if (helper.spent == null) conversation.consulted = true
@@ -343,9 +348,16 @@ fun AssistantScreen(
                     null
                 }
                 if (conversation.errand !== mine) return@start
-                if (purchaseOnly) {
+                if (draftOnly) {
+                    val answer = (outcome as? AgentOutcome.Answered)?.takeIf {
+                        it.budget != null && it.reply.cards.isEmpty() && it.reply.cancel == null
+                    }
+                    conversation.add(Turn(question, answer?.let { Reply(it.reply.title, it.reply.detail) } ?: device.reply, now, null,
+                        written = answer?.let { Written(it.checked) }, failed = outcome as? AgentOutcome.Failed,
+                        budget = answer?.budget, draftOnly = true))
+                } else if (purchaseOnly) {
                     // 이 검토는 설명만 받는다. 기록 변경 제안이나 재전송 경로를 만들지 않는다.
-                    val answer = (outcome as? AgentOutcome.Answered)?.takeIf { it.reply.cards.isEmpty() && it.reply.cancel == null }
+                    val answer = (outcome as? AgentOutcome.Answered)?.takeIf { it.reply.cards.isEmpty() && it.reply.cancel == null && it.budget == null }
                     val result = answer?.reply?.let { Reply(it.title, it.detail) } ?: device.reply
                     conversation.add(Turn(question, result, now, null, written = answer?.let { Written(it.checked) },
                         failed = outcome as? AgentOutcome.Failed, purchaseOnly = true))
@@ -353,10 +365,29 @@ fun AssistantScreen(
                     val proposed = outcome.reply.cards.isNotEmpty()
                     if (proposed) history.forEach { if (it.cards.isNotEmpty() && it.state == CardState.WAITING) it.state = CardState.REPLACED }
                     conversation.topic = if (proposed) Topic.Proposed else outcome.reply.cancel?.let(Topic::Ending)
-                    conversation.add(Turn(question, outcome.reply, now, previous, typed = true, written = Written(outcome.checked), original = outcome.original), over)
+                    conversation.add(Turn(question, outcome.reply, now, previous, typed = true, written = Written(outcome.checked), original = outcome.original, budget = outcome.budget), over)
                 } else reply(question, previous, typed = true, device, failed = outcome as? AgentOutcome.Failed ?: AgentOutcome.Failed("답을 만들다가 문제가 생겼어요"), over, now)
             }
         }
+        var preparing by remember(secretary, demo, conversation.generation) { mutableStateOf<String?>(null) }
+        val request = preparing
+        if (request != null && secretary != null && !demo) AlertDialog(
+            onDismissRequest = { preparing = null; input = request },
+            title = { Text("AI로 입력 조건 정리") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(request)
+                    Spacer(Modifier.height(12.dp))
+                    Text("${secretary.provider}에 이 문장만 보내요. 이전 대화와 원장은 보내지 않아요. 금액을 검토한 뒤 직접 저장할 수 있어요.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && secretary.spent == null && request.length <= limit,
+                    onClick = { preparing = null; entrust(request, null, sure = true, draftOnly = true) }) { Text("조건 정리하기") }
+            },
+            dismissButton = { TextButton(onClick = { preparing = null; input = request }) { Text("다시 쓰기") } },
+        )
         val review = conversation.purchaseQuestion
         if (review != null && secretary != null && !demo) AlertDialog(
             onDismissRequest = conversation::dismissPurchaseReview,
@@ -419,6 +450,14 @@ fun AssistantScreen(
                     conversation.topic = null
                     if (!demo && onPurchaseDraft != null) onPurchaseDraft(price)
                     else localNote("내 기록에서 구매 시점을 비교해 주세요", "목표에서 구매 시점 비교를 열 수 있어요.")
+                    return
+                }
+                if (!demo && onBudget != null && secretary != null && secretary.spent == null &&
+                    listOf("초안", "입력화면", "조건정리", "조건채워", "조건을채워", "입력해", "화면준비").any { it in question.replace(" ", "") } &&
+                    listOf("예측", "시뮬레이션", "구매", "저축").any { it in question } &&
+                    "원" in question && question.any { it.isDigit() }) {
+                    conversation.topic = null
+                    preparing = question
                     return
                 }
                 draftProblem(question)?.let { problem ->
@@ -571,7 +610,8 @@ fun AssistantScreen(
         val blank = history.isEmpty() && awaited == null && (openPlan == null || conversation.openedPlan == openPlan) &&
             (openReview == null || daily == null || conversation.openedReview == openReview)
         val welcome = remember(engine, onRecord != null) { engine.welcome(writes = onRecord != null) }
-        val helps = if (secretary == null || spent != null) emptyList() else helps(today, spending = !samples.isNullOrEmpty())
+        val helps = if (secretary == null || spent != null) emptyList() else helps(today, spending = !samples.isNullOrEmpty()) +
+            listOfNotNull("월 입금 300만 원, 생활비 90만 원으로 6개월 예측 초안 준비해 줘".takeIf { !demo && onBudget != null })
         val fill: (String) -> Unit = {
             blocked = false
             input = it
@@ -671,8 +711,8 @@ fun AssistantScreen(
                                         val again = { if (turn != null) edit(turn) }
                                         Column(Modifier.align(Alignment.End).padding(bottom = 8.dp), horizontalAlignment = Alignment.End) {
                                             // 쓰던 글을 덮어쓰지 않는다.
-                                            Sent(question, Modifier.sending(place.sent, place.from), edit = again.takeIf { !busy && input.isEmpty() && turn?.purchaseOnly != true })
-                                            if (turn != null && !turn.purchaseOnly && turn === lastSent && !busy) EditLast(enabled = input.isEmpty(), Modifier.graphicsLayer { alpha = place.answer.pop(0) }, again)
+                                            Sent(question, Modifier.sending(place.sent, place.from), edit = again.takeIf { !busy && input.isEmpty() && turn?.isolated != true })
+                                            if (turn != null && !turn.isolated && turn === lastSent && !busy) EditLast(enabled = input.isEmpty(), Modifier.graphicsLayer { alpha = place.answer.pop(0) }, again)
                                         }
                                     }
                                     if (turn?.outdated(seen) == true) {
@@ -702,8 +742,17 @@ fun AssistantScreen(
                                             else ask(turn.readAs ?: turn.question.orEmpty(), turn.previous, turn.typed)
                                         }
                                         // 비서를 끈 뒤에는 길게 물은 말을 다시 물을 수 없다.
-                                        val askable = !turn.purchaseOnly && turn.question != null && turn.question.length <= limit
+                                        val askable = !turn.isolated && turn.question != null && turn.question.length <= limit
                                         if (written != null) Caption("AI가 만든 답")
+                                        turn.budget?.let { draft ->
+                                            Caption(draft.summary)
+                                            if (latest && !moved && !busy && !demo && secretary != null &&
+                                                onBudget != null && conversation.currentTerm(turn)) {
+                                                Pills {
+                                                    for (view in draft.views) Pill(view.label, open = true) { onBudget(draft, view) }
+                                                }
+                                            }
+                                        }
                                         if (later) Caption(heard.orEmpty(), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                                         else if (latest && tight) fewLeft(left, spent)?.let { Caption("$it.", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, strong = true) }
                                         if (written != null && written.assumed.isNotEmpty()) Caption("$ASSUMED · ${written.assumed.joinToString(", ")}")
@@ -738,9 +787,9 @@ fun AssistantScreen(
                                             } }
                                         }
                                         val question = turn.question
-                                        if (!turn.purchaseOnly && secretary != null && spent == null && latest && !busy && turn.state == CardState.WAITING && (turn.failed?.again ?: turn.mayEntrust))
+                                        if (!turn.isolated && secretary != null && spent == null && latest && !busy && turn.state == CardState.WAITING && (turn.failed?.again ?: turn.mayEntrust))
                                             Pill(if (turn.failed != null) "다시 시도" else "비서에게 맡기기", plain = true) { handOver(turn) }
-                                        if (!turn.purchaseOnly && single != null && question != null && latest && !busy && turn.provider == null && written == null && turn.state == CardState.WAITING) {
+                                        if (!turn.isolated && single != null && question != null && latest && !busy && turn.provider == null && written == null && turn.state == CardState.WAITING) {
                                             // 알아들은 말에는 링크만 두고, 누르면 보낼 문장을 편다. 편 것은 다시 접을 수 있다.
                                             val open = reread || !reply.understood
                                             val close = { reread = false; routeProblem = null }.takeIf { reply.understood }

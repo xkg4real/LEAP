@@ -47,6 +47,7 @@ internal fun WatchScreen(c: Concept) {
         c.route.draft.compoundDraft != null || c.route.draft.flexibleDraft != null) }
     if (rules.active && !editing) {
         WatchSummary(c, watch)
+        if (rules.savings != null && rules.learning != null) LearningPanel(c, watch)
         Panel {
             Section("맡긴 일", "수정") { editing = true }
             Gap(8)
@@ -232,6 +233,7 @@ private fun WatchSettings(c: Concept, original: WatchRules, back: () -> Unit) {
     }
     var priority by remember { mutableStateOf(compound != null || named == null && initial?.priorityUntilFull == true) }
     var adaptive by remember { mutableStateOf(original.adaptive && named == null && compound == null) }
+    var learn by remember { mutableStateOf(original.learning != null) }
     var reserve by remember { mutableStateOf((draft?.first ?: flexible?.reserve ?: initial?.reserve ?: compound?.let { 0L })?.toString().orEmpty()) }
     var limit by remember { mutableStateOf((draft?.second ?: flexible?.limit ?: initial?.monthlyLimit)?.toString().orEmpty()) }
     var floor by remember { mutableStateOf((compound?.living ?: flexible?.living ?: initial?.livingFloor)?.takeIf { it > 0 }?.toString().orEmpty()) }
@@ -296,6 +298,11 @@ private fun WatchSettings(c: Concept, original: WatchRules, back: () -> Unit) {
                 WatchAmount("월 추가 저축 한도", "watchLimit", limit, 1L) { limit = it }
                 Gap(8)
                 Note("모든 목표에 한도를 함께 써요. 정기 납입은 제외하고 직접 기록한 추가 납입은 차감해요.")
+                SwitchLine("납입 결과로 제안 조정",
+                    "켠 뒤 제안액과 직접 확인한 추가 납입액을 월별로 이 기기에만 보관해요. 3개월분부터 제안을 낮출 수 있어요.",
+                    learn) { learn = it }
+                if (learn) Note("지난 1년 중 최근 6개월분의 납입액 중앙값을 넘지 않게 제안해요. 목표 순서와 지출 확인 기준은 그대로예요.")
+                if (original.learning != null) Note("조정을 끄거나 저축 조건·배분 방식·출금 대조 설정을 바꾸면 이전 조정 기록은 삭제돼요.")
                 TextAction(if (advanced) "생활비·중단 조건 접기" else "생활비·중단 조건 설정", flush = true) { advanced = !advanced }
                 if (advanced) {
                     WatchAmount("최소 생활비 (선택)", "watchFloor", floor, 0L) { floor = it }
@@ -323,7 +330,8 @@ private fun WatchSettings(c: Concept, original: WatchRules, back: () -> Unit) {
     val active = savings || transfers || attention
     val next = WatchRules(rule, transfers, alerts && active, original.closedMonth?.takeIf { rule?.goalId == original.savings?.goalId },
         attention = attention, adaptive = adaptive && rule != null && rule.following.isNotEmpty() && !rule.priorityUntilFull,
-        preference = original.preference.takeIf { rule != null })
+        preference = original.preference.takeIf { rule != null },
+        learning = if (learn && rule != null) original.learning ?: SavingsLearning() else null)
     Primary(if (original.active && !active) "자동 점검 끄기" else "점검 설정 저장",
         enabled = !c.vm.saving && (active || original.active) && (!savings || rule != null)) {
         focus.clearFocus()

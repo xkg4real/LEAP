@@ -73,6 +73,7 @@ data class Ledger(
         val events = mutableSetOf<String>()
         for (plan in bankPlans) {
             require(ids.add(plan.id))
+            require(plan.reservation?.fits(plan) != false)
             plan.eventId?.let { require(it.isNotBlank() && events.add(it)) }
             plan.checkedMonth?.let { require(bankMonth.matches(it)) }
         }

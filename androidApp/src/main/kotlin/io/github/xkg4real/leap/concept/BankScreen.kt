@@ -49,7 +49,10 @@ internal fun BankHome(c: Concept) {
 @Composable
 internal fun BankScreen(c: Concept, modifier: Modifier) {
     val state = c.state
-    val plans = state.bankPlans
+    // 목표에서 미확정 예약을 열면 해당 건부터 보여 준다. 확인 직후에도 같은 줄이 제자리에 남는다.
+    val plans = remember(state.bankPlans, c.route.id) {
+        if (c.route.id.isEmpty()) state.bankPlans else state.bankPlans.sortedByDescending { it.id == c.route.id }
+    }
     val rows = c.vm.bankRows
     val access = detectionAccess(c, bank = true)
     val canRead = access != DetectionAccess.FAILED && access != DetectionAccess.LOADING
@@ -155,7 +158,7 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                                 history = true
                             }
                         }
-                        if (!done) BankHandoff(c, plan)
+                        BankHandoff(c, plan)
                     }
                 }
             }

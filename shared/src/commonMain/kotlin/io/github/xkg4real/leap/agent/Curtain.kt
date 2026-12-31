@@ -40,6 +40,13 @@ private fun AgentBook.overheard(): List<String> {
         ledger.expenses.flatMap { it.aliases + it.merchant } + hidden).distinctBy(::key).filter { it.isNotBlank() && key(it) !in recorded }
 }
 
+/** 전송할 원장·감지 내역 없이, 질문에서 숨길 상호 사전만 기기에 유지한다. */
+fun AgentBook.questionOnly(draft: Boolean = false) = AgentBook(
+    io.github.xkg4real.leap.followup.Ledger(emptyList(), emptyList()), today,
+    share = Share(notices = false), hidden = (overheard() + (payments + kept + signals.map { it.payment }).shopNames()).distinct(),
+    draftOnly = draft,
+)
+
 /** 비서와 말할 때 알림에서 읽은 것. 앞에서 나눈 말을 다시 보내도 되는지 볼 때 지금 것과 견준다. */
 data class Noticed(
     /** 결제의 번호와 금액을 섞은 수. 사용자가 이어 준 이름은 섞지 않아 기록을 고쳐도 그대로다. */

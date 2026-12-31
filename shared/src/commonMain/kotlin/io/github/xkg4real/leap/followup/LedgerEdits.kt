@@ -47,8 +47,10 @@ fun Ledger.withHolding(item: Holding): Ledger {
 fun Ledger.withoutHolding(id: String) = copy(holdings = holdings.filterNot { it.id == id }, savingsGuard = savingsGuard?.refreshed(id))
 
 /** [month]은 이번 달이다. 일정이 바뀌면 연결한 목표의 이번 달 납입액도 다시 계산한다. */
-fun Ledger.withBankPlan(plan: BankPlan, month: YearMonth) =
-    withPlans((bankPlans.filterNot { it.id == plan.id } + plan).sortedBy { it.day }, month)
+fun Ledger.withBankPlan(plan: BankPlan, month: YearMonth): Ledger {
+    val updated = plan.withExistingReservation(bankPlans.find { it.id == plan.id })
+    return withPlans((bankPlans.filterNot { it.id == plan.id } + updated).sortedBy { it.day }, month)
+}
 
 fun Ledger.withoutBankPlan(id: String, month: YearMonth) = withPlans(bankPlans.filterNot { it.id == id }, month)
 

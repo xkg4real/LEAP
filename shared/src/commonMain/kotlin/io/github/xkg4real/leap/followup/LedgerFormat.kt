@@ -23,6 +23,7 @@ import io.github.xkg4real.leap.json.parseJson
  * 이전 원장은 읽을 때 다시 쓰지 않는다. v3에서 입출금 일정, v4에서 목표, v5에서 점검·공간·제안 보류를 추가했다.
  * v6은 v5에 계정별 구독, 직접 추가한 항목, 외화를 더한 형식이다. 이 가운데 하나라도 있을 때만 v6으로 쓴다.
  * v7은 v6에 결제 주기, 무료 체험, 다른 요금에 포함된 구독, 연결한 상점 이름, 자산 금액을 더한 형식이다. 쓸 때만 v7이 된다.
+ * v8은 실제 추가 납입·환불 또는 잔액 재확인에만 쓴다. 구버전이 이 금액을 빠뜨리고 덮어쓰지 못하게 한다.
  */
 object LedgerFormat {
     /** 읽지 못하면 예외를 던진다. 부르는 쪽은 그 파일을 빈 기록으로 덮지 않는다. */
@@ -32,7 +33,7 @@ object LedgerFormat {
         if (file is JsonList) return Ledger(file.objects().map(::record), emptyList())
         val data = requireNotNull(file as? JsonObject) { "기록 파일의 형식이 달라요" }
         val version = data.int("version")
-        require(version in 2..7) { "이 버전에서 읽을 수 없는 기록이에요" }
+        require(version in 2..8) { "이 버전에서 읽을 수 없는 기록이에요" }
         val base = Ledger(
             records = data.list("records").objects().map(::record),
             expenses = data.list("expenses").objects().map(::expense),
@@ -41,13 +42,21 @@ object LedgerFormat {
         )
         if (version < 5) return base
         val pauses = data.child("ideaPauses")
-        return base.copy(
+        val ledger = base.copy(
             tasks = data.list("tasks").objects().map(::task),
             spaces = data.list("spaces").objects().map(::space),
             ideaPauses = pauses.keys.associateWith(pauses::long),
             holdings = if (data.has("assets")) data.list("assets").objects().map(::holding) else emptyList(),
+            savingsGuard = if (!data.has("savingsGuard")) null else data.child("savingsGuard").let {
+                SavingsGuard(YearMonth.parse(it.string("month")), it.boolean("deleted"), it.ids("pendingCash"))
+            },
         )
+        require(version != 8 || ledger.hasResults()) { "납입 또는 환불 내역을 확인할 수 없어요." }
+        return ledger
     }
+
+    private fun Ledger.hasResults() = savingsGuard != null || goals.any { it.additional.isNotEmpty() } ||
+        records.any { it.refund != null }
 
     fun encode(ledger: Ledger): String {
         val records = list(ledger.records, ::json)
@@ -55,6 +64,7 @@ object LedgerFormat {
         val scheduled = ledger.expenses.any { it.every != 1 || it.first != null || it.included || it.aliases.isNotEmpty() } ||
             ledger.holdings.isNotEmpty()
         val version = when {
+            ledger.hasResults() -> 8
             scheduled -> 7
             extended -> 6
             ledger.tasks.isNotEmpty() || ledger.spaces.isNotEmpty() || ledger.ideaPauses.isNotEmpty() -> 5
@@ -70,6 +80,10 @@ object LedgerFormat {
             data.put("tasks", list(ledger.tasks, ::json)).put("spaces", list(ledger.spaces, ::json))
                 .put("ideaPauses", amounts(ledger.ideaPauses))
             if (ledger.holdings.isNotEmpty()) data.put("assets", list(ledger.holdings, ::json))
+            ledger.savingsGuard?.let { guard ->
+                data.put("savingsGuard", JsonObject().put("month", guard.month.toString())
+                    .put("deleted", guard.deleted).put("pendingCash", JsonList(guard.pendingCash.toList())))
+            }
         }
         return data.toString()
     }
@@ -89,6 +103,11 @@ private fun json(record: FollowUp) = JsonObject().put("id", record.id).put("serv
     .put("remind", record.remind).put("outcome", record.outcome.name)
     .put("checked", record.checkedDay).put("checkedAt", record.checkedAtMillis)
     .put("inquiryDueDay", record.inquiryDueDay)
+    .put("refund", record.refund?.let {
+        JsonObject().put("expected", it.expected).put("currency", it.currency.name).put("due", it.dueDay)
+            .put("recorded", it.recordedDay).put("recordedAt", it.recordedAtMillis)
+            .put("confirmed", it.confirmed).put("confirmedAt", it.confirmedAtMillis)
+    })
 
 private fun record(entry: JsonObject) = FollowUp(
     id = entry.string("id"), serviceId = entry.string("service"), channel = BillingChannel.valueOf(entry.string("channel")),
@@ -96,6 +115,13 @@ private fun record(entry: JsonObject) = FollowUp(
     remind = entry.boolean("remind"), outcome = Outcome.valueOf(entry.string("outcome")),
     checkedDay = entry.longOrNull("checked"), checkedAtMillis = entry.longOrNull("checkedAt"),
     inquiryDueDay = entry.longOrNull("inquiryDueDay"),
+    refund = if (entry.has("refund")) entry.child("refund").let {
+        RefundPromise(
+            expected = it.long("expected"), currency = Currency.valueOf(it.string("currency")), dueDay = it.long("due"),
+            recordedDay = it.long("recorded"), recordedAtMillis = it.long("recordedAt"),
+            confirmed = it.long("confirmed"), confirmedAtMillis = it.longOrNull("confirmedAt"),
+        )
+    } else null,
 )
 
 private fun json(item: Expense) = JsonObject().put("id", item.id).put("name", item.name).put("amount", item.amount)
@@ -135,11 +161,13 @@ private fun bankPlan(entry: JsonObject) = BankPlan(
 private fun json(goal: Goal) = JsonObject().put("id", goal.id).put("title", goal.title).put("kind", goal.kind.name)
     .put("target", goal.target).put("start", goal.start.toString()).put("deadline", goal.deadline.toString())
     .put("planIds", JsonList(goal.planIds.toList())).put("history", months(goal.history))
+    .also { if (goal.additional.isNotEmpty()) it.put("additional", months(goal.additional)) }
 
 private fun goal(entry: JsonObject) = Goal(
     id = entry.string("id"), title = entry.string("title"), kind = GoalKind.valueOf(entry.string("kind")),
     target = entry.long("target"), start = YearMonth.parse(entry.string("start")),
     deadline = YearMonth.parse(entry.string("deadline")), planIds = entry.ids("planIds"), history = entry.months("history"),
+    additional = if (entry.has("additional")) entry.months("additional") else emptyMap(),
 )
 
 private fun json(task: CheckTask) = JsonObject().put("id", task.id).put("title", task.title)

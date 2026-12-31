@@ -48,6 +48,10 @@ internal fun DataScreen(c: Concept) {
     Note("기록은 이 휴대폰에만 암호화해 저장해요. 앱을 지우거나 휴대폰을 바꾸면 함께 사라져요." +
         outsideAi?.secretary?.let { " 비서가 찾아본 기록은 ${it.company}에 보내요." }.orEmpty())
     Gap(24)
+    if (!s.demo) {
+        LineItem("명세서 분석", "선택한 CSV 파일을 이 휴대폰에서만 읽어요.", icon = "bank") { c.open(Page.STATEMENT) }
+        Gap(12)
+    }
     Section("저장한 내용")
     Gap(8)
     val saved = s.counts(RecordCount("감지한 결제와 입출금", journal.payments.size + journal.bankEvents.size))

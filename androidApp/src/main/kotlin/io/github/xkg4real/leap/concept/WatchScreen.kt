@@ -43,7 +43,7 @@ internal fun WatchScreen(c: Concept) {
         return
     }
     val rules = watch.rules
-    var editing by remember(c.route) { mutableStateOf(c.route.draft.watchDraft != null) }
+    var editing by remember(c.route) { mutableStateOf(c.route.draft.watchDraft != null || c.route.draft.compoundDraft != null) }
     if (rules.active && !editing) {
         WatchSummary(c, watch)
         Panel {
@@ -51,6 +51,16 @@ internal fun WatchScreen(c: Concept) {
             Gap(8)
             rules.savings?.let {
                 Note("매월 ${bankWon(it.reserve)}을 남기고 최대 ${bankWon(it.monthlyLimit)}까지 추가 저축을 제안해요.", color = ink)
+                if (it.livingFloor > 0L) Note("월 생활비 최소 ${bankWon(it.livingFloor)} 확보")
+                if (it.following.isNotEmpty()) {
+                    Note(it.orderedIds.mapNotNull { id -> c.state.goals.find { g -> g.id == id }?.title }.joinToString(" → "))
+                    if (it.priorityUntilFull) Note("첫 목표는 최종 목표액까지 먼저 채워요.")
+                }
+                it.pauseAbove?.let { threshold ->
+                    val scope = if (it.medicalOnly) "병원·의원·약국 등" else "감지한 전체"
+                    val period = it.pauseMonth?.toString() ?: "매월"
+                    Note("$period · $scope 결제가 ${bankWon(threshold)}을 넘으면 제안을 쉬어요.")
+                }
                 Gap(8)
             }
             if (rules.transfers) Note("적금·CMA·이체 일정과 출금 알림을 대조해요.", color = ink)
@@ -68,6 +78,7 @@ internal fun WatchScreen(c: Concept) {
     } else key(rules) {
         WatchSettings(c, rules) {
             c.route.draft.watchDraft = null
+            c.route.draft.compoundDraft = null
             editing = false
         }
     }
@@ -83,7 +94,8 @@ private fun WatchSummary(c: Concept, watch: WatchState) {
     val goal = s.goals.find { it.id == rule?.goalId }
     if (goal != null && rule != null) {
         Panel(bottom = 18) {
-            Section("${s.month}월 · ${goal.title}", "목표 보기") { c.open(Page.GOAL_REVIEW, goal.id) }
+            if (rule.following.isEmpty()) Section("${s.month}월 · ${goal.title}", "목표 보기") { c.open(Page.GOAL_REVIEW, goal.id) }
+            else Section("${s.month}월 · 목표 ${rule.orderedIds.size}개")
             Gap(12)
             if (rules.closedMonth == s.currentMonth.toString()) {
                 Note("이번 달 점검을 마쳤어요.", color = ink)
@@ -92,7 +104,11 @@ private fun WatchSummary(c: Concept, watch: WatchState) {
             } else {
                 val review = result.review
                 val extra = review?.estimate?.extra
+                val complete = rule.orderedIds.all { id ->
+                    s.goals.find { it.id == id }?.let { s.goalProgress(it).remaining == 0L } == true
+                }
                 val title = when {
+                    complete -> "저축 목표를 달성했어요"
                     extra != null && extra > 0L -> "추가 저축 제안 ${bankWon(extra)}"
                     result.next.change == SavingsChange.WITHDRAWN -> "이전 제안을 거뒀어요"
                     review?.gap == 0L -> "추가 저축이 필요 없어요"
@@ -105,14 +121,30 @@ private fun WatchSummary(c: Concept, watch: WatchState) {
                     Note("월급 ${bankWon(it.salary)}에서 정기지출 ${bankWon(it.recurring)}, 예정 출금 ${bankWon(it.outgoing)}, 예상 생활비 ${bankWon(it.living)}, 여유자금 ${bankWon(rule.reserve)}을 뺐어요.")
                     Gap(6)
                 }
-                Note(review?.note ?: "목표 기간과 남은 금액을 확인해 주세요.")
-                if (detectionAccess(c) != DetectionAccess.READY || !c.vm.journal.includeShops) {
+                if (review != null && review.paid > 0L) Note("이번 달 추가 납입 ${bankWon(review.paid)}을 한도와 여유액에 반영했어요.")
+                if (!complete) Note(review?.note ?: "목표 기간과 남은 금액을 확인해 주세요.")
+                if (rule.following.isNotEmpty()) {
+                    rule.orderedIds.forEachIndexed { index, id ->
+                        val target = s.goals.find { it.id == id } ?: return@forEachIndexed
+                        val share = review?.shares?.find { it.goalId == id }
+                        val paid = target.additional[s.currentMonth] ?: 0L
+                        LineItem("${index + 1}순위 · ${target.title}", "추가 납입 ${bankWon(paid)}",
+                            if (extra != null && share != null) bankWon(share.amount) else "목표 보기", "savings", true) {
+                            c.open(Page.GOAL_REVIEW, id)
+                        }
+                    }
+                }
+                val guard = s.savingsGuard?.takeIf { it.month == s.currentMonth }
+                if (!complete && guard != null && guard.pendingCash.isNotEmpty()) {
+                    TextAction("현금 잔액 확인", flush = true) { c.open(Page.SPACE_DETAIL, Space.ASSET.key) }
+                } else if (!complete && guard == null && (detectionAccess(c) != DetectionAccess.READY || !c.vm.journal.includeShops)) {
                     LineItem("결제 감지 설정", "일반 결제 알림을 허용해야 계산할 수 있어요.") { c.open(Page.DETECTION_SETTINGS) }
-                } else if (s.bankPlans.none { it.kind == BankKind.SALARY } ||
-                    s.bankPlans.any { it.kind == BankKind.SALARY && !it.confirmed(s.currentMonth) }) {
+                } else if (!complete && guard == null && (s.bankPlans.none { it.kind == BankKind.SALARY } ||
+                    s.bankPlans.any { it.kind == BankKind.SALARY && !it.confirmed(s.currentMonth) })) {
                     TextAction("월급 일정 확인", flush = true) { c.open(Page.BANK) }
                 }
-                if (extra != null && extra > 0) {
+                if (extra != null && extra > 0 && rule.following.isEmpty()) {
+                    TextAction("추가 납입 기록하기", flush = true) { c.open(Page.GOAL_REVIEW, goal.id) }
                     val plan = s.bankPlans.singleOrNull { it.id in goal.planIds }
                     if (plan != null) BankHandoff(c, plan)
                     else TextAction("입출금 일정 보기", flush = true) { c.open(Page.BANK) }
@@ -151,8 +183,9 @@ private fun WatchSummary(c: Concept, watch: WatchState) {
     val due = s.records.filter { (it.inquiryDueDay ?: Long.MAX_VALUE) <= s.today }
     if (due.isNotEmpty()) {
         Panel {
-            Section("답변 확인할 문의")
-            for (item in due) LineItem(item.service.name, "문의 진행 상황 확인", icon = item.service.mark) { c.open(Page.REVIEW, item.id) }
+            Section(if (due.any { it.refund != null }) "확인할 문의와 환불" else "답변 확인할 문의")
+            for (item in due) LineItem(item.service.name, if (item.refund != null) "환불 내역 확인" else "문의 진행 상황 확인",
+                icon = item.service.mark) { c.open(Page.REVIEW, item.id) }
         }
         Gap(12)
     }
@@ -164,22 +197,49 @@ private fun WatchSettings(c: Concept, original: WatchRules, back: () -> Unit) {
     val focus = LocalFocusManager.current
     val request = rememberNotificationRequest(c)
     val draft = c.route.draft.watchDraft
-    var savings by remember { mutableStateOf(original.savings != null || draft != null) }
+    val compound = c.route.draft.compoundDraft
+    val fromChat = draft != null || compound != null
+    var savings by remember { mutableStateOf(original.savings != null || fromChat) }
     var transfers by remember { mutableStateOf(original.transfers) }
     var alerts by remember { mutableStateOf(original.alerts) }
-    var id by remember { mutableStateOf(original.savings?.goalId ?: goals.singleOrNull()?.id) }
-    var reserve by remember { mutableStateOf((draft?.first ?: original.savings?.reserve)?.toString().orEmpty()) }
-    var limit by remember { mutableStateOf((draft?.second ?: original.savings?.monthlyLimit)?.toString().orEmpty()) }
-    val goal = goals.find { it.id == id } ?: goals.singleOrNull()
+    val initial = original.validFor(c.state).savings
+    val requested = compound?.let { d ->
+        val first = goals.singleOrNull { it.title == d.first && it.target == d.target }
+        val second = goals.singleOrNull { it.title == d.second }
+        if (first != null && second != null) listOf(first.id, second.id) else emptyList()
+    }
+    var order by remember(goals.map { it.id }) {
+        mutableStateOf(requested ?: initial?.orderedIds ?: listOfNotNull(goals.singleOrNull()?.id))
+    }
+    var priority by remember { mutableStateOf(compound != null || initial?.priorityUntilFull == true) }
+    var reserve by remember { mutableStateOf((draft?.first ?: initial?.reserve ?: compound?.let { 0L })?.toString().orEmpty()) }
+    var limit by remember { mutableStateOf((draft?.second ?: initial?.monthlyLimit)?.toString().orEmpty()) }
+    var floor by remember { mutableStateOf((compound?.living ?: initial?.livingFloor)?.takeIf { it > 0 }?.toString().orEmpty()) }
+    var stop by remember { mutableStateOf((compound?.threshold ?: initial?.pauseAbove)?.toString().orEmpty()) }
+    var medical by remember { mutableStateOf(compound?.medical ?: initial?.medicalOnly ?: false) }
+    var once by remember { mutableStateOf(compound?.thisMonth ?: (initial?.pauseMonth != null)) }
+    var advanced by remember { mutableStateOf(compound != null || floor.isNotEmpty() || stop.isNotEmpty()) }
     val keep = reserve.toLongOrNull()
     val cap = limit.toLongOrNull()
-    val rule = if (savings && goal != null && keep != null && cap != null &&
-        keep in 0..SavingsRule.MAX_AMOUNT && cap in 1..SavingsRule.MAX_AMOUNT) SavingsRule(goal.id, keep, cap) else null
+    val living = floor.ifBlank { "0" }.toLongOrNull()
+    val threshold = stop.toLongOrNull()
+    val missing = goals.any { it.id !in order && c.state.goalProgress(it).remaining > 0L }
+    val validOrder = order.isNotEmpty() && !missing && order.all { id -> goals.any { it.id == id } }
+    val rule = if (savings && validOrder && keep != null && cap != null && living != null &&
+        keep in 0..SavingsRule.MAX_AMOUNT && cap in 1..SavingsRule.MAX_AMOUNT && living in 0..SavingsRule.MAX_AMOUNT &&
+        (stop.isEmpty() || threshold != null && threshold in 0..SavingsRule.MAX_AMOUNT)) {
+        SavingsRule(order.first(), keep, cap, order.drop(1), living, threshold, threshold != null && medical,
+            priority && order.size > 1, c.state.currentMonth.takeIf { once && threshold != null })
+    } else null
     Panel(bottom = 16) {
         Section("어디까지 맡길까요?")
-        if (draft != null) {
+        if (fromChat) {
             Gap(8)
             Note("대화에서 가져온 조건이에요. 저장하기 전에는 적용되지 않아요.", color = ink)
+            if (compound != null) {
+                Note("${compound.first} ${bankWon(compound.target)} 달성 후 ${compound.second} 순서예요. 월 한도를 확인해 주세요.")
+                if (requested.isNullOrEmpty()) Note("목표 이름 또는 금액이 맞지 않아요. 목표를 먼저 맞추거나 직접 새 순서를 선택해 주세요.", color = danger)
+            }
         }
         Gap(6)
         Note("결제 알림이 오면 이 기기에서 다시 계산하고 매일 오전 9시쯤 점검해요. 송금과 자동이체 변경은 직접 해요.")
@@ -189,15 +249,38 @@ private fun WatchSettings(c: Concept, original: WatchRules, back: () -> Unit) {
             if (goals.isEmpty()) {
                 LineItem("저축 목표 만들기", "목표를 정한 뒤 점검을 맡길 수 있어요.") { c.open(Page.GOAL_FORM) }
             } else {
-                if (goals.size == 1 && goal != null) Note("점검할 목표 · ${goal.title}", color = ink)
-                else for (option in goals) PickLine(option.title, "한 가지 목표만 선택해요.", option.kind.icon,
-                    option.id == id, true) { id = option.id }
+                if (goals.size == 1 && compound == null) Note("점검할 목표 · ${goals.first().title}", color = ink)
+                else {
+                    Note("먼저 채울 순서로 선택하세요. 다시 누르면 순서에서 빠져요.")
+                    for (option in goals) {
+                        val rank = order.indexOf(option.id) + 1
+                        val note = if (rank == 0) "선택 안 함" else "${rank}순위"
+                        PickLine(option.title, "$note · 목표 ${bankWon(option.target)}", option.kind.icon,
+                            rank > 0, true) { order = if (it) order + option.id else order - option.id }
+                    }
+                    if (missing) Note("진행 중인 목표를 모두 선택해 주세요.")
+                    if (order.size > 1) SwitchLine("첫 목표부터 완성", "켜면 첫 목표를 달성할 때까지 우선해요. 끄면 월 목표액까지만 순서대로 채워요.", priority) { priority = it }
+                    if (compound != null && requested.isNullOrEmpty()) TextAction("저축 목표 만들기") { c.open(Page.GOAL_FORM) }
+                }
                 Gap(12)
                 WatchAmount("남겨 둘 돈", "watchReserve", reserve, 0L) { reserve = it }
                 Gap(10)
                 WatchAmount("월 추가 저축 한도", "watchLimit", limit, 1L) { limit = it }
                 Gap(8)
-                Note("등록한 납입액은 한도에서 제외해요. 알림이 부족하거나 여러 목표가 겹치면 제안을 보류해요.")
+                Note("모든 목표에 한도를 함께 써요. 정기 납입은 제외하고 직접 기록한 추가 납입은 차감해요.")
+                TextAction(if (advanced) "생활비·중단 조건 접기" else "생활비·중단 조건 설정", flush = true) { advanced = !advanced }
+                if (advanced) {
+                    WatchAmount("최소 생활비 (선택)", "watchFloor", floor, 0L) { floor = it }
+                    Gap(8)
+                    Note("예상 생활비와 비교해 더 큰 금액을 확보해요. 남겨 둘 돈은 생활비와 별도예요.")
+                    Gap(12)
+                    WatchAmount("이 금액 초과 시 저축 쉬기 (선택)", "watchPause", stop, 0L) { stop = it }
+                    if (stop.isNotEmpty()) {
+                        SwitchLine("병원비만 합산", "가게 이름에 병원·의원·약국·치과·의료원이 있는 결제만 세요. 일부 결제가 빠질 수 있어요.", medical) { medical = it }
+                        SwitchLine("이번 달만 중단 조건 적용", "끄면 매월 같은 기준으로 확인해요.", once) { once = it }
+                        Note("허용한 앱의 이번 달 결제에서 취소를 반영한 금액만 비교해요.")
+                    }
+                }
             }
             Gap(12)
         }
@@ -218,13 +301,13 @@ private fun WatchSettings(c: Concept, original: WatchRules, back: () -> Unit) {
         }
     }
     if (original.active) TextAction("수정 취소") { back() }
-    else if (draft != null) TextAction("취소하고 대화로 돌아가기") { c.back() }
+    else if (fromChat) TextAction("취소하고 대화로 돌아가기") { c.back() }
     Gap(12)
     Note("자동 점검 설정은 이 기기에만 저장해요. 언제든 끌 수 있고 백업 복원 시에는 다시 설정해야 해요.")
 }
 
 @Composable
-private fun WatchAmount(label: String, tag: String, value: String, minimum: Long, change: (String) -> Unit) {
+internal fun WatchAmount(label: String, tag: String, value: String, minimum: Long, change: (String) -> Unit) {
     val amount = value.toLongOrNull()
     val invalid = value.isNotBlank() && (amount == null || amount !in minimum..SavingsRule.MAX_AMOUNT)
     OutlinedTextField(value, { next -> if (next.length <= 10 && next.all { it in '0'..'9' }) change(next) },

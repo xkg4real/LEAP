@@ -196,4 +196,24 @@ class WatchEngineTest {
         assertEquals(160_000L, clear.next.lastExtra)
         assertNull(linked.bankPlans.last().checkedMonth)
     }
+
+    @Test fun normalPaymentDoesNotTriggerAReductionOrResetTheMonthlyLimit() {
+        val first = evaluate()
+        val paid = book.copy(goals = listOf(goal.copy(additional = mapOf(month to 60_000L))))
+        val updated = evaluate(first.next, ledger = paid)
+        assertEquals(100_000L, updated.next.lastExtra)
+        assertEquals(60_000L, updated.next.lastPaid)
+        assertNull(updated.next.change)
+        assertTrue(updated.pending.isEmpty())
+        val later = evaluate(updated.next, data.copy(payments = data.payments + receipt(today, 30_000L)), ledger = paid)
+        assertEquals(SavingsChange.LOWER, later.next.change)
+    }
+
+    @Test fun retirementPreservesTheRemainingLimitAndExpiresOneMonthExceptions() {
+        val old = rule.copy(goalId = "ended", following = listOf(goal.id), priorityUntilFull = true,
+            pauseAbove = 100_000L, medicalOnly = true, pauseMonth = month.minusMonths(1))
+        val result = evaluate(WatchState(initial.rules.copy(savings = old)))
+        assertEquals(rule, result.next.rules.savings)
+        assertEquals(160_000L, result.next.lastExtra)
+    }
 }

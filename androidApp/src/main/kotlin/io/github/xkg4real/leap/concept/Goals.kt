@@ -46,6 +46,10 @@ internal fun Goals(c: Concept) {
                 }
                 LineItem("자동 점검", summary, if (rules?.active == true) "켬" else "설정", "savings", true) { c.open(Page.WATCH) }
                 Rule()
+                LineItem("재정 시뮬레이션", "3개월·6개월·1년 뒤 남는 돈 비교", icon = "goal") { c.open(Page.FORECAST) }
+                Rule()
+                LineItem("명세서 분석", "CSV 파일에서 월별 입금과 지출 확인", icon = "bank") { c.open(Page.STATEMENT) }
+                Rule()
             }
             LineItem("점검 일정", if (pending == 0) "다시 확인할 날짜를 정해요." else "예정 ${pending}건",
                 "관리", "task", true) { c.open(Page.TASKS) }
@@ -100,7 +104,7 @@ internal fun Goals(c: Concept) {
             Note(progress.status)
             goal.leftOut(s.currentMonth, s.expenses).let { if (it > 0) Note("다른 요금에 포함된 ${it}개는 뺐어요.") }
             if (focused && !goal.kind.cap) {
-                val counted = goal.history[s.currentMonth] ?: 0L
+                val counted = goal.confirmedTotals()[s.currentMonth] ?: 0L
                 Gap(8)
                 Note("이번 달 확인액 ${bankWon(counted)}이 반영돼 있어요. 점검을 예약해도 금액은 그대로예요.")
             }
@@ -118,7 +122,10 @@ internal fun Goals(c: Concept) {
             }
             Unfold(details) {
                 Rule()
-                if (!goal.kind.cap) GoalSavingsReview(c, goal)
+                if (!goal.kind.cap) {
+                    GoalSavingsReview(c, goal)
+                    if (!s.demo && s.currentMonth in goal.start..goal.deadline) ConfirmSaving(c, goal)
+                }
                 GoalActions(c, goal)
                 Rule()
                 if (goal.kind.cap) {
@@ -128,7 +135,7 @@ internal fun Goals(c: Concept) {
                     }
                 } else {
                     Gap(12)
-                    Note("연결한 일정에서 직접 확인한 금액만 더해요. 다른 목표와 같은 일정을 공유할 수 있어요.")
+                    Note("직접 확인한 일정과 추가 납입을 합쳐요. 같은 일정을 여러 목표에 연결하면 자동 배분을 보류해요.")
                     for (plan in s.bankPlans.filter { it.id in goal.planIds }) {
                         val checked = plan.confirmed(s.currentMonth)
                         LineItem(plan.label, "${plan.kind.title} · ${bankWon(plan.amount)}",
@@ -136,7 +143,7 @@ internal fun Goals(c: Concept) {
                             c.open(Page.BANK_FORM, "plan:${plan.id}")
                         }
                     }
-                    val history = goal.history.filterKeys { it <= s.currentMonth }.toSortedMap(reverseOrder())
+                    val history = goal.confirmedTotals().filterKeys { it <= s.currentMonth }.toSortedMap(reverseOrder())
                     if (history.isEmpty()) Note("아직 확인한 납입 내역이 없어요.")
                     for ((month, amount) in history) {
                         Note("${month.label()}  ·  ${bankWon(amount)}", Modifier.padding(vertical = 5.dp), ink)
@@ -195,7 +202,7 @@ internal fun GoalPicker(c: Concept) {
 internal fun GoalSavingsReview(c: Concept, goal: Goal, offerCheck: Boolean = true) {
     val state = c.state
     val watch = c.vm.watch.takeUnless { state.demo }
-    val rule = watch?.rules?.savings?.takeIf { it.goalId == goal.id }
+    val rule = watch?.rules?.savings?.takeIf { goal.id in it.orderedIds }
     if (!state.demo && watch == null) {
         if (c.vm.watchFailed) Note("자동 점검 설정을 읽을 수 없어 추가 저축 제안을 보류했어요.")
         return
@@ -213,19 +220,24 @@ internal fun GoalSavingsReview(c: Concept, goal: Goal, offerCheck: Boolean = tru
         remember(state, goal.id, journal, missed) { state.currentReview(goal.id, null, journal, missed) }
     } ?: return
     Gap(12)
-    if (review.gap > 0) {
-        Note("이번 달 예정액을 다 넣어도 월 목표까지 ${bankWon(review.gap)} 부족해요.", color = ink)
+    val share = review.shares.singleOrNull { it.goalId == goal.id }
+    val gap = share?.gap ?: review.gap
+    if (gap > 0) {
+        val basis = if (rule?.priorityUntilFull == true && rule.goalId == goal.id) "최종 목표" else "월 목표"
+        Note("이번 달 예정액을 다 넣어도 ${basis}까지 ${bankWon(gap)} 부족해요.", color = ink)
         Gap(4)
     }
     review.estimate?.let { estimate ->
-        if (estimate.extra > 0) {
-            Note("추가 저축 추정액 ${bankWon(estimate.extra)}", color = ink)
+        val extra = share?.amount ?: estimate.extra
+        if (extra > 0) {
+            Note("추가 저축 추정액 ${bankWon(extra)}", color = ink)
             Gap(4)
         }
         Note("월급 ${bankWon(estimate.salary)}에서 정기지출 ${bankWon(estimate.recurring)}, " +
             "저축·이체·출금 ${bankWon(estimate.outgoing)}, 예상 생활비 ${bankWon(estimate.living)}을 뺐어요.")
         Gap(4)
-        Note("생활비는 지난달 지출을 기준으로 이번 달 같은 기간에 더 쓴 만큼 늘려 잡았어요.")
+        if (review.paid > 0L) Note("이번 달 전체 추가 납입 ${bankWon(review.paid)}도 반영했어요.")
+        Note("생활비는 지난달과 이번 달 지출, 설정한 생활비 하한 중 더 큰 금액을 기준으로 해요.")
         Gap(4)
     }
     Note(review.note)
@@ -245,6 +257,37 @@ internal fun GoalSavingsReview(c: Concept, goal: Goal, offerCheck: Boolean = tru
         }
     }
     Gap(8)
+}
+
+@Composable
+private fun ConfirmSaving(c: Concept, goal: Goal) {
+    val month = c.state.currentMonth
+    val paid = goal.additional[month] ?: 0L
+    var open by remember(goal, month) { mutableStateOf(false) }
+    var value by remember(goal, month) { mutableStateOf(paid.takeIf { it > 0L }?.toString().orEmpty()) }
+    Rule()
+    LineItem("추가 납입 기록", "이번 달 일정 외 납입 누계", bankWon(paid), "savings", true) { open = !open }
+    if (open) {
+        Note("실제로 더 넣은 돈만 입력하세요. 정기 납입과 다른 목표에 적은 금액은 제외해요. 기존 누계를 바꾸며 0원을 입력하면 지워요.")
+        Gap(12)
+        val watch = c.vm.watch
+        val suggested = if (watch == null) null else watchResult(c, watch).review?.shares?.find { it.goalId == goal.id }?.amount
+        if (suggested != null && suggested > 0L && suggested + paid <= SavingsRule.MAX_AMOUNT) {
+            TextAction("제안대로 넣었다면 누계 ${bankWon(paid + suggested)} 입력", flush = true) {
+                value = (paid + suggested).toString()
+            }
+        }
+        WatchAmount("${month.monthValue}월 추가 납입 총액", "extraPaid", value, 0L) { value = it }
+        Gap(8)
+        val amount = value.toLongOrNull()
+        Primary("실제 납입액 저장", enabled = !c.vm.saving && amount != paid && amount != null && amount in 0..SavingsRule.MAX_AMOUNT) {
+            if (c.showing && amount != null) c.vm.confirmExtra(goal, month, amount) { undo ->
+                open = false
+                c.feedback("추가 납입 누계를 저장했어요.", undo)
+            }
+        }
+        TextAction("취소", flush = true) { open = false }
+    }
 }
 
 @Composable

@@ -235,6 +235,7 @@ internal fun ReviewScreen(c: Concept) {
     val stage = record.stage(c.state.today)
     var deleting by rememberSaveable(record.id) { mutableStateOf(false) }
     fun update(outcome: Outcome) {
+        if (record !in c.vm.state.records) return
         val after = c.vm.reviewResult(record, outcome)
         if (after == null) {
             c.feedback("휴대폰 날짜와 해지 신청일, 결제 예정일을 확인해 주세요.")
@@ -278,7 +279,7 @@ internal fun ReviewScreen(c: Concept) {
     } else null
     // 결과를 적으면 같은 자리에 다른 결과의 단추가 놓인다. 급하게 두 번 눌러 반대로 적히지 않게 한다.
     val tap = remember(record.id) { LastTap() }
-    Column(Modifier.fillMaxWidth().ignoreSecondTap(tap, "$stage ${lateApproval != null}")) {
+    Column(Modifier.fillMaxWidth().ignoreSecondTap(tap, "$stage ${lateApproval != null} ${record.refund != null}")) {
         when (stage) {
             Stage.DUE, Stage.UPCOMING -> {
                 val due = stage == Stage.DUE
@@ -293,9 +294,11 @@ internal fun ReviewScreen(c: Concept) {
                 Secondary("결제 내역이 있어요") { update(Outcome.CHARGED) }
             }
             Stage.CHARGED -> {
-                Inquiry(c, record)
-                Gap(10)
-                Secondary("문의가 해결됐어요") { update(Outcome.RESOLVED) }
+                if (record.refund == null) {
+                    Inquiry(c, record)
+                    Gap(10)
+                    RefundEntry(c, record) { update(Outcome.RESOLVED) }
+                } else RefundReview(c, record)
                 InquirySchedule(c, record)
             }
             Stage.NO_CHARGE, Stage.RESOLVED -> {
@@ -306,6 +309,10 @@ internal fun ReviewScreen(c: Concept) {
                     Note("기존 기록은 그대로예요. 명세서에서 결제처와 이용 기간을 다시 확인해 주세요.")
                     Gap(18)
                     Primary("다시 확인해도 청구가 없어요") { update(Outcome.NO_CHARGE) }
+                } else if (record.refund != null) {
+                    Section("약속한 환불액을 모두 확인했어요")
+                    Gap(10)
+                    RefundSummary(requireNotNull(record.refund))
                 } else {
                     Section(if (stage == Stage.NO_CHARGE) "명세서 확인을 마쳤어요" else "문의를 마쳤어요")
                     Gap(10)
@@ -528,10 +535,13 @@ private fun InquirySchedule(c: Concept, record: FollowUp) {
         if (!saved) c.feedback("기록을 저장하지 못했어요. 다시 확인해 주세요.")
     }
     Gap(20)
-    Section("문의 진행 확인")
+    Section(if (record.refund == null) "문의 진행 확인" else "환불 점검 일정")
     Gap(6)
     if (due != null) {
-        Note(if (due <= today) "문의 결과를 확인할 때예요. 아직 답변이 없으면 점검을 미룰 수 있어요."
+        Note(if (record.refund != null) {
+            if (due <= today) "환불 내역을 확인할 때예요. 아직 처리 중이면 점검을 미룰 수 있어요."
+            else "${reviewDay(due)}에 환불 내역을 다시 확인해요."
+        } else if (due <= today) "문의 결과를 확인할 때예요. 아직 답변이 없으면 점검을 미룰 수 있어요."
             else "${reviewDay(due)}에 다시 확인해요. 메일 발송 여부나 답변 내용은 읽지 않아요.")
         when {
             c.state.demo -> Note("예시 기록에는 휴대폰 알림이 오지 않아요.")
@@ -541,7 +551,10 @@ private fun InquirySchedule(c: Concept, record: FollowUp) {
         TextAction("점검 일정 지우기", flush = true) { change(record.copy(inquiryDueDay = null)) }
     } else Note("추가 결제 기록은 남아 있어요. 필요할 때 다시 확인할 수 있어요.")
     if ((due == null || due <= today) && today >= requireNotNull(record.checkedDay)) {
-        TextAction("3일 뒤 다시 확인", flush = true) { change(record.recheckInquiry(today)) }
+        val next = record.recheckInquiry(today)
+        if (next.inquiryDueDay != null) {
+            TextAction(if (next.inquiryDueDay == today + 3) "3일 뒤 다시 확인" else "환불 예정일에 다시 확인", flush = true) { change(next) }
+        }
     }
 }
 

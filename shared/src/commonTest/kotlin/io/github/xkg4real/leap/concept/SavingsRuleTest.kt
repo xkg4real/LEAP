@@ -9,6 +9,12 @@ import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.withBankPlan
+import io.github.xkg4real.leap.followup.withAdditionalSaving
+import io.github.xkg4real.leap.followup.withGoal
+import io.github.xkg4real.leap.followup.withHolding
+import io.github.xkg4real.leap.followup.withoutGoalForMonth
+import io.github.xkg4real.leap.followup.LedgerFormat
+import io.github.xkg4real.leap.followup.LedgerProblem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -106,5 +112,82 @@ class SavingsRuleTest {
         val result = assertNotNull(renewed.savingsReview(goal.id, day, data, sources, rule = rule))
         assertEquals(50_000L, result.gap)
         assertEquals(50_000L, result.estimate?.extra)
+    }
+
+    private val emergency = Goal("emergency", "비상금", GoalKind.COMBINED, 120_000, month, month.plusMonths(1))
+    private val both = ledger.copy(goals = listOf(goal, emergency))
+    private val ordered = rule.copy(following = listOf(emergency.id), monthlyLimit = 250_000L)
+
+    @Test fun distributesOnlyOnePoolInExplicitOrderAndRejectsOverlapOrOmissions() {
+        val result = review(both, ordered)
+        assertEquals(listOf(200_000L, 50_000L), result.shares.map { it.amount })
+        assertEquals(result.estimate?.extra, result.shares.sumOf { it.amount })
+        val reversed = ordered.copy(goalId = emergency.id, following = listOf(goal.id))
+        val first = both.savingsReview(emergency.id, today, payments, sources, rule = reversed)
+        assertEquals(listOf(60_000L, 190_000L), first?.shares?.map { it.amount })
+        val full = both.savingsReview(emergency.id, today, payments, sources, rule = reversed.copy(priorityUntilFull = true))
+        assertEquals(listOf(120_000L, 130_000L), full?.shares?.map { it.amount })
+        val shared = both.copy(goals = listOf(goal, emergency.copy(planIds = goal.planIds)))
+        assertNull(review(shared, ordered).estimate)
+        assertNull(review(both).estimate)
+        assertNull(ledger.savingsReview(goal.id, today, payments, sources, rule = ordered))
+        assertFailsWith<IllegalArgumentException> { ordered.copy(following = listOf(goal.id)) }
+    }
+
+    @Test fun appliesFloorAndSpendingPauseToSettledCurrentMonthOnly() {
+        assertEquals(50_000L, review(using = rule.copy(livingFloor = 600_000L)).estimate?.extra)
+        val filtered = rule.copy(pauseAbove = 200_000L, medicalOnly = true)
+        val charge = payments.last().copy(id = "clinic", shop = "동네의원", amount = 200_001L)
+        fun withCharge(data: List<Payment>, r: SavingsRule = filtered) =
+            ledger.savingsReview(goal.id, today, data, sources, rule = r)?.estimate
+        assertNotNull(withCharge(payments + charge.copy(amount = 200_000L)))
+        assertNull(withCharge(payments + charge))
+        assertNotNull(withCharge(payments + charge, filtered.copy(pauseMonth = month.minusMonths(1))))
+        assertNotNull(withCharge(payments + charge + charge.copy(id = "void", cancelled = true, atMillis = charge.atMillis + 1_000L)))
+        assertNotNull(withCharge(payments, filtered.copy(pauseAbove = 1L)))
+        assertNull(withCharge(payments, filtered.copy(pauseAbove = 1L, medicalOnly = false)))
+        assertFailsWith<IllegalArgumentException> { rule.copy(livingFloor = -1L) }
+        assertFailsWith<IllegalArgumentException> { rule.copy(pauseAbove = -1L) }
+    }
+
+    @Test fun actualTotalsRoundTripAndReduceLimitOnceEvenAfterEditingOrRetry() {
+        val saved = ledger.withAdditionalSaving(goal, month, 60_000L)
+        val updated = saved.goals.single()
+        assertEquals(60_000L, updated.progress(month, saved.bankPlans, saved.expenses).value)
+        assertEquals(140_000L, review(saved).gap)
+        assertEquals(40_000L, review(saved).estimate?.extra)
+        assertEquals(saved, saved.withAdditionalSaving(updated, month, 60_000L))
+        assertEquals(saved, LedgerFormat.decode(LedgerFormat.encode(saved)))
+        assertEquals(saved, saved.withGoal(goal, month))
+        assertEquals(ledger, saved.withAdditionalSaving(updated, month, 0L))
+        assertFailsWith<LedgerProblem> { saved.withAdditionalSaving(goal, month, 90_000L) }
+        assertFailsWith<LedgerProblem> { saved.withAdditionalSaving(updated, month, -1L) }
+        val checked = saved.withBankPlan(plan.copy(checkedMonth = month.toString()), month)
+        assertEquals(560_000L, checked.goals.single().progress(month, checked.bankPlans, checked.expenses).value)
+        assertEquals(40_000L, review(checked).estimate?.extra)
+        assertEquals(0L, review(ledger.withAdditionalSaving(goal, month, 110_000L)).estimate?.extra)
+    }
+
+    @Test fun aCompletedFirstGoalReleasesOnlyUnusedLimitAndSalaryForTheNext() {
+        val saved = both.withAdditionalSaving(goal, month, 200_000L)
+            .withBankPlan(plan.copy(checkedMonth = month.toString()), month)
+        assertEquals(listOf(0L, 50_000L), review(saved, ordered).shares.map { it.amount })
+        assertEquals(10_000L, review(saved, ordered.copy(reserve = 190_000L)).estimate?.extra)
+        val stale = Holding("wallet", AssetKind.CASH, "생활비", mapOf(month to 600_000L), today - 1)
+        val paid = ledger.withHolding(stale).withAdditionalSaving(goal, month, 10_000L)
+        assertNull(review(paid).estimate)
+        assertEquals(paid, LedgerFormat.decode(LedgerFormat.encode(paid)))
+        // 다음 월급 전에 적금 50만 원과 전기요금 80만 원이 나가므로 현금 90만 원은 부족하다.
+        val low = paid.withHolding(stale.copy(checkedDay = today, history = mapOf(month to 900_000L)))
+        assertNull(low.savingsGuard)
+        assertNull(review(low).estimate)
+        val fresh = paid.withHolding(stale.copy(checkedDay = today, history = mapOf(month to 1_800_000L)))
+        assertNotNull(review(fresh).estimate)
+        assertNotNull(fresh.savingsReview(goal.id, today + 1, payments, sources, rule = rule)?.estimate)
+        val more = fresh.withAdditionalSaving(fresh.goals.single(), month, 15_000L)
+        assertNull(review(more).estimate)
+        val deleted = saved.withoutGoalForMonth(goal.id, month)
+        assertEquals(deleted, LedgerFormat.decode(LedgerFormat.encode(deleted)))
+        assertNull(deleted.savingsReview(emergency.id, today, payments, sources, rule = rule.copy(goalId = emergency.id))?.estimate)
     }
 }

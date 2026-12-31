@@ -38,4 +38,16 @@ class WatchDraftTest {
         }
         assertNull(savingsWatchDraft(full.replace("20만 원", "0원")))
     }
+
+    @Test fun compoundRequiresAnExactPriorityAndAPauseCondition() {
+        val text = "월급이 들어오면 생활비 120만 원을 확보하고, 비상금이 500만 원이 될 때까지 여행 적금보다 비상금을 우선해. 이번 달에 병원비가 30만 원을 넘으면 저축은 쉬어."
+        assertFalse(holdsSecret(text, null))
+        val draft = CompoundWatchDraft(1_200_000, "비상금", 5_000_000, "여행 적금", 300_000, medical = true, thisMonth = true)
+        assertEquals(draft, compoundWatchDraft(text))
+        assertEquals(draft.copy(medical = false, thisMonth = false), compoundWatchDraft(text.replace("이번 달에 병원비가", "매달 결제액이")))
+        assertNull(compoundWatchDraft(text.replace("비상금을", "예금을")))
+        assertNull(compoundWatchDraft(text.replace("넘으면", "이상이면")))
+        assertNull(compoundWatchDraft(text.replace("500만", "500달러")))
+        assertNull(compoundWatchDraft("$text 바로 송금해."))
+    }
 }

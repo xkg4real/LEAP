@@ -56,6 +56,11 @@ class WatchUiTest {
         date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
         source = paymentSources.getValue(card), shop = "예시 마트")
 
+    private val emergency = Goal("safety", "비상금", GoalKind.COMBINED, 100_000, month, month.plusMonths(9))
+    private val multiple = original.copy(goals = listOf(goal, emergency))
+
+    @get:Rule(order = -1) val name = org.junit.rules.TestName()
+
     @get:Rule(order = 0)
     val storage = object : ExternalResource() {
         // Robolectric 안에서만 허용한다. 실제 기기와 금융 앱에는 연결하지 않는다.
@@ -67,7 +72,7 @@ class WatchUiTest {
         override fun before() {
             TestKeys.register()
             grant(true)
-            FollowUpStore.write(context, original)
+            FollowUpStore.write(context, if (name.methodName.startsWith("compound")) multiple else original)
             DetectionStore.update(context) {
                 DetectionState(enabled = true, sources = setOf(card), includeShops = true,
                     payments = listOf(receipt(first.minusMonths(1)), receipt(first)))
@@ -132,5 +137,44 @@ class WatchUiTest {
         assertEquals(SavingsRule(goal.id, 300_000, 200_000), WatchStore.read(context).rules.savings)
         rule.onNodeWithText("이번 달 점검 마치기").assertDoesNotExist()
         checkNoExternalAction()
+    }
+
+    @Test fun compoundChatAllocatesOnceAndOnlyManualPaymentChangesTheLedger() {
+        rule.tapTab("LEAP AI")
+        val request = "월급이 들어오면 생활비 72만 원을 확보하고, 비상금이 10만 원이 될 때까지 여행 자금보다 비상금을 우선해. 이번 달에 병원비가 30만 원을 넘으면 저축은 쉬어."
+        rule.onNodeWithTag("assistant-input").performTextReplacement(request)
+        rule.waitUntil(8_000) { rule.onAllNodes(hasContentDescription("보내기") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("보내기").performClick()
+        await("대화에서 가져온 조건")
+        rule.onNodeWithTag("watchReserve").performTextReplacement("260000")
+        rule.onNodeWithTag("watchLimit").performTextReplacement("170000")
+        assertFalse(WatchStore.read(context).rules.active)
+        assertEquals(multiple, FollowUpStore.read(context))
+        shot("compound-draft")
+        rule.press("점검 설정 저장")
+        await("1순위 · 비상금")
+        await("170,000원")
+        assertEquals(SavingsRule(emergency.id, 260_000, 170_000, listOf(goal.id), 720_000, 300_000,
+            medicalOnly = true, priorityUntilFull = true, pauseMonth = month), WatchStore.read(context).rules.savings)
+        rule.onNode(hasText("2순위 · 여행 자금") and hasText("70,000원")).assertExists()
+        assertEquals(multiple, FollowUpStore.read(context))
+        rule.onNodeWithText("1순위 · 비상금").performScrollTo()
+        shot("allocation")
+        rule.press("1순위 · 비상금")
+        rule.press("추가 납입 기록")
+        rule.press("제안대로 넣었다면 누계 100,000원 입력")
+        assertEquals(multiple, FollowUpStore.read(context))
+        rule.onNodeWithTag("extraPaid").performTextReplacement("60000")
+        rule.press("실제 납입액 저장")
+        await("이번 달 전체 추가 납입 60,000원")
+        rule.onNodeWithText("추가 납입 기록").performScrollTo()
+        shot("actual-saving")
+        val book = FollowUpStore.read(context)
+        assertEquals(multiple.copy(goals = listOf(goal, emergency.copy(additional = mapOf(month to 60_000L)))), book)
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        await("추가 저축 제안 110,000원")
+        rule.onNode(hasText("1순위 · 비상금") and hasText("40,000원")).assertExists()
+        rule.onNode(hasText("2순위 · 여행 자금") and hasText("70,000원")).assertExists()
+        assertNull(shadowOf(rule.activity).nextStartedActivity)
     }
 }

@@ -34,6 +34,7 @@ import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.LedgerProblem
+import io.github.xkg4real.leap.followup.withAdditionalSaving
 import io.github.xkg4real.leap.followup.LedgerView
 import io.github.xkg4real.leap.followup.names
 import io.github.xkg4real.leap.followup.Reminders
@@ -55,7 +56,9 @@ import io.github.xkg4real.leap.followup.withRecord
 import io.github.xkg4real.leap.followup.withoutBankPlan
 import io.github.xkg4real.leap.followup.withoutTask
 import io.github.xkg4real.leap.followup.withoutSpace
-import io.github.xkg4real.leap.followup.withoutGoal
+import io.github.xkg4real.leap.followup.withoutGoalForMonth
+import io.github.xkg4real.leap.followup.withoutHolding
+import io.github.xkg4real.leap.followup.SavingsGuard
 import io.github.xkg4real.leap.followup.withTask
 import io.github.xkg4real.leap.followup.withSpace
 import io.github.xkg4real.leap.followup.withGoal
@@ -100,6 +103,7 @@ internal data class ConceptUiState(
     override val spaces: List<CustomSpace> = emptyList(),
     override val ideaPauses: Map<String, Long> = emptyMap(),
     override val holdings: List<Holding> = emptyList(),
+    override val savingsGuard: SavingsGuard? = null,
 ) : LedgerView {
     private val date = LocalDate.ofEpochDay(today)
     private val schedule = MonthSchedule(expenses, date)
@@ -146,7 +150,7 @@ private fun exampleState(scenario: Scenario): ConceptUiState {
 /** 저장한 기록 그대로의 상태. 아침 알림도 화면과 같은 규칙으로 보려고 쓴다. */
 internal fun liveState(ledger: Ledger = Ledger(emptyList(), emptyList()), today: Long = java.time.LocalDate.now().toEpochDay()) = ConceptUiState(
     today = today, expenses = ledger.expenses, records = ledger.records, candidate = null, demo = false, sources = emptySet(),
-    bankPlans = ledger.bankPlans, goals = ledger.goals, tasks = ledger.tasks, spaces = ledger.spaces, ideaPauses = ledger.ideaPauses, holdings = ledger.holdings,
+    bankPlans = ledger.bankPlans, goals = ledger.goals, tasks = ledger.tasks, spaces = ledger.spaces, ideaPauses = ledger.ideaPauses, holdings = ledger.holdings, savingsGuard = ledger.savingsGuard,
 )
 
 /** 방금 바꾼 것을 되돌리고 됐는지 알려 준다. 그 뒤에 다른 기록이 바뀌었으면 나중에 적은 것을 지우지 않으려고 그대로 둔다. */
@@ -314,6 +318,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             val replaced = withContext(NonCancellable + Dispatchers.IO) { runCatching {
                 // 같은 ID가 있어도 복원한 목표에 이전 기기의 위임을 적용하지 않는다.
                 Reminders.configureWatch(context, null, WatchRules())
+                io.github.xkg4real.leap.followup.ForecastStore.clear(context)
                 FollowUpStore.replace(context, chosen.ledger)
             }.isSuccess }
             val found = chosen.detected
@@ -379,7 +384,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         if (next != state) state = next.copy(log = (listOf(event) + state.log).take(50))
     }
 
-    private fun ConceptUiState.ledger() = Ledger(records, expenses, bankPlans, goals, tasks, spaces, ideaPauses, holdings)
+    private fun ConceptUiState.ledger() = Ledger(records, expenses, bankPlans, goals, tasks, spaces, ideaPauses, holdings, savingsGuard)
 
     /** 두 앱이 함께 쓰는 규칙으로 고친 원장. 고칠 수 없으면 까닭을 화면에 알리고 null을 돌려준다. */
     private fun edited(change: Ledger.() -> Ledger): Ledger? = try {
@@ -471,7 +476,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     }
 
     fun deleteHolding(id: String, done: (Undo) -> Unit) =
-        change(state.ledger().copy(holdings = state.holdings.filterNot { it.id == id }), "자산 삭제", ASSET_UNDONE, done = done)
+        change(state.ledger().withoutHolding(id), "자산 삭제", ASSET_UNDONE, done = done)
 
     fun prepareCancellation(offer: CancelOffer, ready: (CheckTask?) -> Unit, failed: (String) -> Unit) {
         if (state.demo || loading || saving || loadFailed) return failed("기록을 불러온 뒤 다시 시도해 주세요.")
@@ -527,8 +532,13 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         changeGoals(edited { withGoal(goal, state.currentMonth) } ?: return, "목표 저장", done)
     }
 
+    fun confirmExtra(goal: Goal, month: io.github.xkg4real.leap.date.YearMonth, total: Long, done: (undo: () -> Unit) -> Unit) {
+        if (state.demo || state.currentMonth != month || saving) return
+        changeGoals(edited { withAdditionalSaving(goal, month, total) } ?: return, "추가 납입 기록", done)
+    }
+
     fun deleteGoal(id: String, done: (undo: () -> Unit) -> Unit) =
-        changeGoals(state.ledger().withoutGoal(id), "목표 삭제", done)
+        changeGoals(state.ledger().withoutGoalForMonth(id, state.currentMonth), "목표 삭제", done)
 
     private fun changeGoals(next: Ledger, event: String, done: (undo: () -> Unit) -> Unit) {
         val before = state
@@ -537,15 +547,15 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             done {
                 // Discard stale snackbar actions after a reload, another write or a demo switch.
                 if (state.goals === after.goals && state.demo == before.demo && state.currentMonth == before.currentMonth &&
-                    state.spaces === after.spaces && state.tasks === after.tasks) {
-                    commit(state.copy(goals = before.goals, tasks = before.tasks, spaces = before.spaces), "목표 변경 되돌리기") {}
+                    state.spaces === after.spaces && state.tasks === after.tasks && state.holdings === after.holdings) {
+                    commit(state.copy(goals = before.goals, tasks = before.tasks, spaces = before.spaces, savingsGuard = before.savingsGuard), "목표 변경 되돌리기") {}
                 }
             }
         }
     }
 
     private fun ConceptUiState.withLedger(next: Ledger) = copy(records = next.records, expenses = next.expenses, bankPlans = next.bankPlans,
-        goals = next.goals, tasks = next.tasks, spaces = next.spaces, ideaPauses = next.ideaPauses, holdings = next.holdings)
+        goals = next.goals, tasks = next.tasks, spaces = next.spaces, ideaPauses = next.ideaPauses, holdings = next.holdings, savingsGuard = next.savingsGuard)
 
     fun saveBankPlan(plan: BankPlan, done: (Undo) -> Unit) {
         if (plan.eventId != null && state.bankPlans.none { it.id == plan.id && it.eventId == plan.eventId }) {

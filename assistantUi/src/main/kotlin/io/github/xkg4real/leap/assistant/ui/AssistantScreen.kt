@@ -125,6 +125,7 @@ fun AssistantScreen(
     onSavePlan: (() -> Unit)? = null,
     /** 남겨 둘 돈과 월 한도만 채운 자동 점검 설정 화면을 연다. 저장은 그 화면에서 확인받는다. */
     onWatchDraft: ((Long, Long) -> Unit)? = null,
+    onCompoundWatchDraft: ((CompoundWatchDraft) -> Unit)? = null,
     session: AssistantSession? = null,
     /** 자금 계획을 물으면서 여는 화면의 이름. 같은 이름으로는 한 번만 묻는다. */
     openPlan: String? = null,
@@ -351,6 +352,13 @@ fun AssistantScreen(
                 return
             }
             // 비서와 대화 중이어도 이 문장은 기기에서만 처리한다. 이후 질문의 앞말에도 섞지 않는다.
+            if (typed) compoundWatchDraft(question)?.let { request ->
+                conversation.topic = null
+                if (!demo && onCompoundWatchDraft != null) onCompoundWatchDraft(request)
+                else conversation.add(Turn(null, Reply("내 기록에서 자동 점검을 설정해 주세요",
+                    "이 화면에서는 저축 조건을 저장할 수 없어요."), seen, null).apply { withheld = true })
+                return
+            }
             if (typed) savingsWatchDraft(question)?.let { (reserve, limit) ->
                 conversation.topic = null
                 if (!demo && onWatchDraft != null) onWatchDraft(reserve, limit)

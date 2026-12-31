@@ -32,7 +32,12 @@ internal class FormDraft {
     var task: TaskDraft? = null
     var space: SpaceDraft? = null
     var plan: SavePlanDraft? = null
-    /** 대화의 저축 점검 초안. 남겨 둘 돈, 월 한도 순으로 이 화면에서만 보관한다. */
+    /** 원본 행 없이 시뮬레이션 입력용 월과 합계만 보관한다. */
+    var statementMonth: String? = null
+    var statementIncome: Long? = null
+    var statementSpending: Long? = null
+    /** 대화의 저축 점검 초안. 저장 전까지 화면에만 보관한다. */
+    var compoundDraft: io.github.xkg4real.leap.assistant.ui.CompoundWatchDraft? = null
     var watchDraft: Pair<Long, Long>? = null
     var stop: StopDraft? = null
     var backup: BackupDraft? = null

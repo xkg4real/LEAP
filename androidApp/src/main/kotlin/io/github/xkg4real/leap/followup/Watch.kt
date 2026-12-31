@@ -6,6 +6,7 @@ import io.github.xkg4real.leap.automation.paymentSources
 import io.github.xkg4real.leap.automation.resolved
 import io.github.xkg4real.leap.concept.*
 import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,9 +20,14 @@ internal data class WatchRules(
 ) {
     val active get() = savings != null || transfers
     fun validFor(state: ConceptUiState): WatchRules {
-        val goal = savings?.let { rule -> state.goals.find { it.id == rule.goalId && !it.kind.cap } }
-        if (goal == null || goal.deadline < state.currentMonth) return WatchRules(transfers = transfers, alerts = transfers && alerts)
-        return copy(closedMonth = closedMonth?.takeIf { it == state.currentMonth.toString() })
+        val ids = savings?.orderedIds.orEmpty().filter { id -> state.planGoals.any { it.id == id } }
+        if (savings == null || ids.isEmpty()) return WatchRules(transfers = transfers, alerts = transfers && alerts)
+        val remaining = savings.copy(goalId = ids.first(), following = ids.drop(1),
+            priorityUntilFull = savings.priorityUntilFull && ids.first() == savings.goalId && ids.size > 1)
+        val until = remaining.pauseMonth
+        val current = if (until != null && until < state.currentMonth)
+            remaining.copy(pauseMonth = null, medicalOnly = false, pauseAbove = null) else remaining
+        return copy(savings = current, closedMonth = closedMonth?.takeIf { it == state.currentMonth.toString() })
     }
 }
 
@@ -32,6 +38,7 @@ internal data class WatchState(
     val lastExtra: Long? = null,
     val change: SavingsChange? = null,
     val delivered: Set<String> = emptySet(),
+    val lastPaid: Long = 0L,
 )
 
 internal enum class SavingsChange { LOWER, WITHDRAWN }
@@ -66,16 +73,19 @@ internal fun ConceptUiState.evaluateWatch(old: WatchState, journal: DetectionSta
     val rule = rules.savings?.takeIf { rules.closedMonth != month }
     val review = rule?.let { currentReview(it.goalId, it, journal, missedEvent) }?.let { result ->
         if (issues.isNotEmpty() && result.estimate != null) {
-            SavingsReview(result.gap, "출금 내역을 먼저 확인해 주세요. 확인하기 전까지 추가 저축 제안을 보류해요.")
+            result.copy(note = "출금 내역을 먼저 확인해 주세요. 확인하기 전까지 추가 저축 제안을 보류해요.",
+                estimate = null, shares = result.shares.map { it.copy(amount = 0L) })
         } else result
     }
     val amount = review?.estimate?.extra
     val compare = old.month == month && rule != null && journal.enabled && journal.includeShops && journal.sources.isNotEmpty()
-    val last = old.lastExtra?.takeIf { compare } ?: 0L
+    val paid = review?.paid ?: 0L
+    val newlyPaid = (paid - old.lastPaid).coerceAtLeast(0L)
+    val last = ((old.lastExtra ?: 0L) - newlyPaid).coerceAtLeast(0L)
     val change = when {
         !compare || review == null -> null
         (amount ?: 0) < last -> if ((amount ?: 0) == 0L) SavingsChange.WITHDRAWN else SavingsChange.LOWER
-        (amount ?: 0) > last -> null
+        (amount ?: 0) > last || newlyPaid > 0L -> null
         else -> old.change
     }
     val pending = buildSet {
@@ -87,7 +97,7 @@ internal fun ConceptUiState.evaluateWatch(old: WatchState, journal: DetectionSta
         }
     }
     val delivered = old.delivered.intersect(pending)
-    return WatchResult(review, issues, WatchState(rules, month, amount, change, delivered), pending)
+    return WatchResult(review, issues, WatchState(rules, month, amount, change, delivered, paid), pending)
 }
 
 /** 이 기기에서만 유효하다. 백업에 넣지 않고 원장을 교체할 때 폐기한다. */
@@ -98,14 +108,22 @@ internal object WatchStore {
     @Synchronized
     fun read(context: Context): WatchState {
         val entry = JSONObject(file.read(context) ?: return WatchState())
-        val rule = if (entry.has("goal")) SavingsRule(entry.getString("goal"), entry.getLong("reserve"), entry.getLong("limit")) else null
+        val rule = if (entry.has("goal")) {
+            val ids = if (entry.has("following")) entry.getJSONArray("following") else JSONArray()
+            SavingsRule(entry.getString("goal"), entry.getLong("reserve"), entry.getLong("limit"),
+                List(ids.length()) { ids.getString(it) }, if (entry.has("floor")) entry.getLong("floor") else 0L,
+                if (entry.has("pause")) entry.getLong("pause") else null,
+                entry.has("medical") && entry.getBoolean("medical"), entry.has("priority") && entry.getBoolean("priority"),
+                if (entry.has("pauseMonth")) YearMonth.parse(entry.getString("pauseMonth")) else null)
+        } else null
         val rules = WatchRules(rule, entry.getBoolean("transfers"), entry.getBoolean("alerts"),
             if (entry.has("closed")) entry.getString("closed") else null)
         val keys = entry.getJSONArray("delivered")
         return WatchState(rules, entry.getString("month"),
             if (entry.has("last")) entry.getLong("last") else null,
             if (entry.has("change")) SavingsChange.valueOf(entry.getString("change")) else null,
-            (0 until keys.length()).map { keys.getString(it) }.toSet())
+            (0 until keys.length()).map { keys.getString(it) }.toSet(),
+            if (entry.has("paid")) entry.getLong("paid") else 0L)
     }
 
     @Synchronized
@@ -113,9 +131,13 @@ internal object WatchStore {
         val rules = state.rules
         if (!rules.active) return clear(context)
         val entry = JSONObject().put("transfers", rules.transfers).put("alerts", rules.alerts)
-            .put("closed", rules.closedMonth).put("month", state.month).put("last", state.lastExtra)
+            .put("closed", rules.closedMonth).put("month", state.month).put("last", state.lastExtra).put("paid", state.lastPaid)
             .put("change", state.change?.name).put("delivered", JSONArray(state.delivered))
-        rules.savings?.let { entry.put("goal", it.goalId).put("reserve", it.reserve).put("limit", it.monthlyLimit) }
+        rules.savings?.let {
+            entry.put("goal", it.goalId).put("reserve", it.reserve).put("limit", it.monthlyLimit)
+                .put("following", JSONArray(it.following)).put("floor", it.livingFloor).put("pause", it.pauseAbove)
+                .put("medical", it.medicalOnly).put("priority", it.priorityUntilFull).put("pauseMonth", it.pauseMonth?.toString())
+        }
         file.write(context, entry.toString())
         check(read(context) == state)
         changes.value++

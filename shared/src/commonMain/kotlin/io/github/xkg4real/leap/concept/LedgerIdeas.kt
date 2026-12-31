@@ -202,7 +202,7 @@ fun LedgerView.ideas(
             add(Idea(Priority.LIMIT, goal.title, progress.status, "상한 확인", "goal", IdeaPage.GOAL_REVIEW, goal.id,
                 stake = if (goal.kind == GoalKind.EXPENSE_CAP) progress.value - goal.target else 0))
         } else if (!goal.kind.cap && progress.remaining > 0) {
-            val needed = goal.monthlyGap(progress, bankPlans)
+            val needed = goal.monthlyGap(progress, bankPlans, thisMonth)
             if (needed == null || needed > 0) {
                 val reason = if (needed == null) progress.status else
                     "이번 달 목표액까지 예정액 외에 ${won(needed)} 더 필요해요. 생활비와 이체 일정을 함께 살펴보세요."

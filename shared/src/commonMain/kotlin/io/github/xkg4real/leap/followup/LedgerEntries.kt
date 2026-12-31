@@ -96,7 +96,11 @@ private fun Ledger.recording(entry: Entry, today: Long, remind: Boolean, unique:
             val end = entry.maturity ?: old.maturity.takeIf { entry.kind.matures }
             val dated = old.copy(kind = entry.kind, name = entry.name, maturity = end, remind = old.remind && end != null)
             entry.amount?.let { dated.record(it, today) } ?: dated
-        })
+        }).let { updated ->
+            // 이름만 고치면 추가 납입 후의 현금 잔액을 재확인한 것이 아니다.
+            if (entry.amount == null && entry.kind == io.github.xkg4real.leap.assistant.AssetKind.CASH)
+                updated.copy(savingsGuard = savingsGuard) else updated
+        }
         is Entry.Goal -> {
             val old = entry.id?.let { id -> goals.find { it.id == id && it.kind.cap == entry.kind.cap } ?: throw LedgerProblem(CHANGED) }
             if (entry.title != old?.title && goals.any { it.title == entry.title })
@@ -130,7 +134,7 @@ private fun Ledger.recording(entry: Entry, today: Long, remind: Boolean, unique:
             Shelf.CHARGE -> found(expenses.any { it.id == entry.id }).withoutExpense(entry.id)
             Shelf.PLAN -> found(bankPlans.any { it.id == entry.id }).withoutBankPlan(entry.id, month)
             Shelf.ASSET -> withoutHolding((holdings.find { it.name == entry.id } ?: throw LedgerProblem(CHANGED)).id)
-            Shelf.GOAL -> found(goals.any { it.id == entry.id }).withoutGoal(entry.id)
+            Shelf.GOAL -> found(goals.any { it.id == entry.id }).withoutGoalForMonth(entry.id, month)
             Shelf.TASK -> found(tasks.any { it.id == entry.id }).withoutTask(entry.id)
         }
     }

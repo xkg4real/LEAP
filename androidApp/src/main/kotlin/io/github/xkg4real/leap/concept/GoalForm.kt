@@ -119,7 +119,9 @@ private fun Removal(c: Concept, draft: GoalDraft, existing: Goal) {
     Gap(12)
     TextAction("목표 삭제", danger = true, flush = true) { if (!c.vm.saving) deleting = true }
     if (deleting && c.showing) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("목표를 삭제할까요?") },
-        text = { Text("이 목표와 월별 진행 내역만 지워져요. 연결한 일정은 유지돼요.") },
+        text = { Text(if (c.state.currentMonth in existing.additional)
+            "목표와 월별 진행 내역을 지워요. 이미 넣은 돈을 다시 배정하지 않도록 이번 달에는 추가 저축 제안을 쉬어요."
+            else "이 목표와 월별 진행 내역만 지워져요. 연결한 일정은 유지돼요.") },
         confirmButton = { TextAction("삭제", danger = true) {
             deleting = false
             c.vm.deleteGoal(existing.id) { undo ->

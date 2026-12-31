@@ -30,7 +30,8 @@ extension GoalRow {
         // 따로 내지 않는 구독은 개수에서 뺐다고 알려 준다. 안드로이드와 같은 말이다.
         let leftOut = goal.leftOut(month: month, expenses: ledger.expenses)
         let note = leftOut > 0 ? "\n다른 요금에 포함된 \(leftOut)개는 뺐어요." : ""
-        let months = goal.history
+        let confirmed = goal.confirmedTotals()
+        let months = confirmed
             .filter { $0.key.monthsUntil(other: month) >= 0 }
             .sorted { $0.key.monthsUntil(other: $1.key) < 0 }
         self.init(
@@ -39,7 +40,7 @@ extension GoalRow {
             summary: "\(kind.format(value: progress.value)) / \(kind.format(value: goal.target))  ·  \(status)", isOver: isOver,
             caption: "\(kind.label) · " + (kind.cap ? "\(month.monthValue)월 등록 기준" : "\(goal.deadline.yearAndMonth)까지"),
             status: progress.status + note, countsSubscriptions: kind == .subscriptionCap,
-            confirmed: Won(goal.history[month]?.int64Value ?? 0).text,
+            confirmed: Won(confirmed[month]?.int64Value ?? 0).text,
             plans: ledger.bankPlans.filter { goal.planIds.contains($0.id) }.map {
                 GoalPlan($0, note: "\($0.kind.title) · \(Won($0.amount).text)", month: month)
             },
@@ -163,7 +164,8 @@ extension LedgerModel {
     }
 
     func deleteGoal(_ id: String) async -> GoalChange {
-        await changeGoals("목표 삭제", id: id) { $0.withoutGoal(id: id) }
+        let month = month
+        return await changeGoals("목표 삭제", id: id) { $0.withoutGoalForMonth(id: id, month: month) }
     }
 
     /// 그 뒤에 정기지출 같은 다른 기록을 고쳤어도 목표는 되돌린다.

@@ -58,7 +58,9 @@ internal fun Concept.edit(entry: Entry, saved: (Card, Undo) -> Unit) {
         is Entry.Task -> open(Page.TASK_FORM, entry.id.orEmpty())
         is Entry.Check -> open(Page.BANK_FORM, "plan:${entry.planId}")
         is Entry.Finish -> open(Page.TASK_FORM, entry.id)
-        is Entry.Stop -> open(Page.FORM, entry.service, entry.channel) { due = entry.due }
+        is Entry.Stop -> open(Page.FORM, entry.service, entry.channel) {
+            stop = StopDraft(record = null, due = entry.due, requestedDay = entry.requested)
+        }
         is Entry.Remove -> when (entry.shelf) {
             Shelf.CHARGE -> open(Page.EXPENSE, entry.id)
             Shelf.PLAN -> open(Page.BANK_FORM, "plan:${entry.id}")

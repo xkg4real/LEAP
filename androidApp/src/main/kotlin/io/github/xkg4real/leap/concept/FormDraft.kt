@@ -172,9 +172,9 @@ internal class SavePlanDraft(space: String, title: String) {
     val steps = Steps(handed = true)
 }
 
-internal class StopDraft(record: FollowUp?, due: Long?, today: Long) {
+internal class StopDraft(record: FollowUp?, due: Long?, requestedDay: Long) {
     val id = record?.id ?: UUID.randomUUID().toString()
-    val requested = mutableStateOf(record?.requestedDay ?: today)
+    val requested = mutableStateOf(record?.requestedDay ?: requestedDay)
     val due = mutableStateOf(record?.dueDay ?: due)
     val remind = mutableStateOf(record?.remind ?: false)
     val steps = Steps(record != null, due != null)

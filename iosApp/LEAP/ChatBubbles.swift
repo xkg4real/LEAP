@@ -191,9 +191,15 @@ struct ChatPill: View {
     }
 }
 
-/// 이어서 물을 만한 말. 입력란 바로 위에 한 줄로 두고 옆으로 민다.
+/// 말풍선과 별개로 확인 카드의 첫머리를 찾는다.
+struct ChatCardAnchor: Hashable {
+    let turn: Conversation.Turn.ID
+}
+
+/// 확인할 내용과 이어서 물을 만한 말. 입력란 바로 위에 한 줄로 두고 옆으로 민다.
 struct FollowUpRow: View {
     let texts: [String]
+    let review: (() -> Void)?
     let send: (String, CGRect) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -202,9 +208,10 @@ struct FollowUpRow: View {
     private let wait: Double
 
     /// `isNew`는 방금 나온 답의 것인지다. `wait`는 그 답이 늦게 나온 만큼이다.
-    init(texts: [String], isNew: Bool, wait: Double, send: @escaping (String, CGRect) -> Void) {
+    init(texts: [String], isNew: Bool, wait: Double, review: (() -> Void)?, send: @escaping (String, CGRect) -> Void) {
         self.texts = texts
         self.wait = wait
+        self.review = review
         self.send = send
         _time = State(initialValue: isNew ? 0 : ChatMotion.answerEnd)
     }
@@ -212,8 +219,13 @@ struct FollowUpRow: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
+                if let review {
+                    ChatPill(text: "내용 보기") { _ in review() }
+                        .accessibilityHint("확인 카드의 처음으로 이동해요. 기록이나 해지는 실행하지 않아요.")
+                        .popping(time)
+                }
                 ForEach(Array(texts.enumerated()), id: \.element) { order, text in
-                    ChatPill(text: text, look: .plain) { send(text, $0) }.popping(time, order)
+                    ChatPill(text: text, look: .plain) { send(text, $0) }.popping(time, order + (review == nil ? 0 : 1))
                 }
             }
             .padding(.horizontal, 14)
@@ -344,9 +356,15 @@ struct ChatLine: View {
                         .bubbleWidth()
                 }
                 if let record = turn.record {
-                    RecordCardView(turn: turn, record: record, isVisible: isVisible, again: again).popping(ready)
+                    RecordCardView(turn: turn, record: record, isVisible: isVisible, again: again)
+                        .popping(ready)
+                        .id(ChatCardAnchor(turn: turn.id))
                 }
-                if let cancel = turn.cancel { CancelCardView(id: turn.id, card: cancel, isVisible: isVisible).popping(ready) }
+                if let cancel = turn.cancel {
+                    CancelCardView(id: turn.id, card: cancel, isVisible: isVisible)
+                        .popping(ready)
+                        .id(ChatCardAnchor(turn: turn.id))
+                }
                 // 앞의 답은 지우지 않고, 그때의 기록으로 계산했다고 알린다.
                 if turn.isStale, turn.isFromLedger {
                     caption(ChatText.answerMoved)

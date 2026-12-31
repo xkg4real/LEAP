@@ -5,11 +5,14 @@ extension GoalBook {
     init(_ ledger: Ledger, today: Int64) {
         let month = YearMonth.companion.from(date: LocalDate.companion.ofEpochDay(epochDay: today))
         let days = ledger.tasks.flatMap { task in task.completedDays.map { (task: task, day: $0.int64Value) } }
+        let pending = LedgerPlanningKt.pendingTasks(ledger, today: today)
+        let planNames = pending.contains { $0.ideaKey != nil }
+            ? Dictionary(uniqueKeysWithValues: ledger.bankPlans.map { ($0.reviewKey, $0.label) }) : [:]
         self.init(
             goals: ledger.goals.map { GoalRow($0, in: ledger, month: month) },
             planGoals: LedgerPlanningKt.planGoals(ledger, month: month).map(\.id),
             planLabel: LedgerPlanningKt.planGoalLabel(ledger, month: month),
-            tasks: LedgerPlanningKt.pendingTasks(ledger, today: today).map { TaskRow($0, today: today) },
+            tasks: pending.map { TaskRow($0, today: today, month: month, planNames: planNames) },
             checked: days.sorted { $0.day > $1.day }.map {
                 CheckedTask(id: "\($0.task.id):\($0.day)", taskID: $0.task.id, title: $0.task.title, day: DateTextKt.shortDate(day: $0.day, today: today))
             },
@@ -59,13 +62,21 @@ extension GoalPlan {
 }
 
 extension TaskRow {
-    fileprivate init(_ task: CheckTask, today: Int64) {
+    fileprivate init(_ task: CheckTask, today: Int64, month: YearMonth, planNames: [String: String]) {
         let day = task.nextDue(today: today)
+        // 같은 입출금 일정은 달이 바뀌어도 제안 키가 같다. 점검일이 속한 달로 구분한다.
+        let due = YearMonth.companion.from(date: LocalDate.companion.ofEpochDay(epochDay: day))
+        let note: String?
+        if due != month, let key = task.ideaKey, let name = planNames[key] {
+            note = "‘\(name)’의 \(due.yearAndMonth) 점검이에요. 이번 달 입출금을 확인해도 이 점검은 남아요."
+        } else {
+            note = nil
+        }
         self.init(
             id: task.id, title: task.title, when: task.whenLabel(today: today), goalID: task.goalId, isDue: day <= today,
             day: DateTextKt.shortDate(day: day, today: today),
             next: task.monthly ? DateTextKt.shortDate(day: task.complete(today: today).dueDay, today: today) : nil,
-            reminds: task.remind, ideaKey: task.ideaKey
+            reminds: task.remind, ideaKey: task.ideaKey, otherMonthPlanNote: note
         )
     }
 }
@@ -209,7 +220,7 @@ extension LedgerModel {
 
     /// 점검을 만든 제안. 기록이 바뀌어 더는 하지 않는 제안은 없다.
     func sources(of tasks: [TaskRow]) -> [String: TaskSource] {
-        let keys = Set(tasks.compactMap(\.ideaKey))
+        let keys = Set(tasks.compactMap { $0.otherMonthPlanNote == nil ? $0.ideaKey : nil })
         guard !keys.isEmpty else { return [:] }
         let found = ideasForTasks.filter { keys.contains($0.key) }.compactMap { idea in TaskSource(idea, in: ledger).map { (idea.key, $0) } }
         return Dictionary(found) { first, _ in first }

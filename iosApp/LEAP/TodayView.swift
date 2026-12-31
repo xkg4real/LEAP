@@ -225,7 +225,9 @@ private struct IdeaPanel: View {
     @ViewBuilder
     private func book(_ idea: TodayBook.Idea) -> some View {
         if let task = idea.taskID {
-            Button("예약 보기") { router.open(.tasks(task)) }.accessibilityLabel("\(idea.title) 예약 보기")
+            let other = model.book.goals.tasks.first { $0.id == task && $0.otherMonthPlanNote != nil }
+            let label = other.map { "\($0.day) 점검 보기" } ?? "예약 보기"
+            Button(label) { router.open(.tasks(task)) }.accessibilityLabel("\(idea.title) \(label)")
         } else {
             Button("점검 예약") { router.sheet = .task(idea.start) }.accessibilityLabel("\(idea.title) 점검 예약")
         }

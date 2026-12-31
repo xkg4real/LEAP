@@ -149,6 +149,45 @@ final class FlowTests: XCTestCase {
         return question.exists ? question.frame.minY - 30 : app.keyboards.firstMatch.frame.minY
     }
 
+    /// 큰 글자에서는 대화 위에 처리 장소도 한 줄을 차지한다.
+    private var chatTop: CGFloat {
+        let places = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "기기에서만 처리"))
+        let bottom = places.allElementsBoundByIndex.filter(\.isHittable).map(\.frame.maxY).max() ?? 0
+        return max(app.navigationBars.firstMatch.frame.maxY, bottom)
+    }
+
+    /// 카드의 끝이 아니라 첫머리로 가야 금액부터 읽을 수 있다. 연달아 눌러도 결정하지 않는다.
+    private func reviewCard(_ status: String, _ name: String) {
+        let review = app.buttons["내용 보기"].firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout: 12))
+        XCTAssertTrue(review.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertGreaterThanOrEqual(review.frame.minY, chatTop - 1)
+        XCTAssertLessThanOrEqual(review.frame.maxY, named("assistant-input").frame.minY)
+        review.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        shot("flow-largest-\(name)-start")
+        let heading = element(status)
+        XCTAssertTrue(heading.waitForExistence(timeout: 8))
+        XCTAssertGreaterThanOrEqual(heading.frame.minY, chatTop - 1)
+        XCTAssertLessThanOrEqual(heading.frame.maxY, chatBottom + 1)
+        XCTAssertFalse(app.buttons["되돌리기"].exists)
+    }
+
+    /// 확인한 뒤 카드 안을 직접 밀어 입력란에 가리지 않은 단추를 누른다.
+    private func tapCardAction(_ label: String, _ name: String) {
+        let button = app.buttons[label].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 8))
+        for _ in 0..<8 {
+            if button.frame.maxY <= chatBottom + 1 { break }
+            app.swipeUp(velocity: .slow)
+        }
+        shot("flow-largest-\(name)-actions")
+        XCTAssertGreaterThanOrEqual(button.frame.minY, chatTop - 1)
+        XCTAssertLessThanOrEqual(button.frame.maxY, chatBottom + 1)
+        XCTAssertGreaterThanOrEqual(button.frame.height, 47.5)
+        XCTAssertTrue(button.isEnabled && button.isHittable)
+        button.tap()
+    }
+
     /// 창의 제목을 잡고 화면 아래까지 끌어내린다. 가로 화면에서 화면 전체를 쓸어내리면 알림 센터가 내려온다.
     private func pullDown(_ title: XCUIElement) {
         title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
@@ -374,6 +413,84 @@ final class FlowTests: XCTestCase {
         tap("닫기")
         tap("대화 지우기")
         XCTAssertTrue(greeting.waitForExistence(timeout: 8))
+    }
+
+    /// 월말에 첫 세 질문이 달라져도 더 보기 안에서 자산 질문을 골라 자산 화면까지 간다.
+    func testFindingTheAssetQuestionAtMonthEnd() {
+        launch("-sample", "-today", "2026-12-31", "-screen", "assistant")
+        tap("더 보기")
+        let guide = named("chat-guide")
+        XCTAssertTrue(guide.waitForExistence(timeout: 8))
+        let question = guide.buttons["내 자산 얼마야?"].firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 8))
+        for _ in 0..<4 where !question.isHittable { guide.swipeUp() }
+        XCTAssertTrue(question.isHittable)
+        question.tap()
+        XCTAssertTrue(guide.waitForNonExistence(timeout: 8))
+        expect("순자산 8,500,000원")
+        tap("자산 보기")
+        expect("월별 순자산")
+    }
+
+    /// 여행 적금의 예정 금액을 정정해도 함께 요청한 다음 납입일 점검이 최신 카드에 남아야 한다.
+    func testReviewingACorrectedSavingsPlanAndItsCheck() {
+        launch("-empty", "-example", "TRIP", "-screen", "assistant")
+        let field = named("assistant-input")
+        type("여행 적금을 70만 원으로 올리고 다음 납입일에 확인할 일도 챙겨 줘", into: field, "질문 입력란")
+        tap("보내기")
+        expect("2건을 이렇게 기록할까요?")
+        expect("700,000원")
+        type("아니 62만 원", into: field, "질문 입력란")
+        tap("보내기")
+        expect("620,000원")
+        expect("아래에서 고친 내용을 확인해 주세요")
+        tap("내용 보기")
+        shot("flow-trip-review-corrected")
+
+        // 대화에 남은 이전 카드의 점검을 잘못 세지 않는다.
+        let cards = app.descendants(matching: .any).matching(identifier: "record-card").allElementsBoundByIndex
+        guard let current = cards.last else { return XCTFail("정정한 확인 카드가 없어요") }
+        for text in ["620,000원", "입출금 일정 확인"] {
+            let row = current.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+            XCTAssertTrue(row.exists, text)
+            XCTAssertGreaterThanOrEqual(row.frame.minY, chatTop - 1, text)
+            XCTAssertLessThanOrEqual(row.frame.maxY, chatBottom + 1, text)
+        }
+        XCTAssertEqual(app.buttons.matching(identifier: "2건 기록하기").count, 1)
+        XCTAssertFalse(app.buttons["되돌리기"].exists)
+    }
+
+    /// 확인 카드가 화면보다 길어도 두 항목을 차례로 확인하고, 따로 승인한 뒤에만 저장한다.
+    func testReviewingTwoRecordsWithTheLargestText() {
+        launch("-empty", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-screen", "assistant")
+        type("넷플릭스 17000원 5일이랑 티빙 9500원 12일", into: named("assistant-input"), "질문 입력란")
+        tap("보내기")
+        reviewCard("저장 전이에요", "records")
+        let first = element("17,000원"), second = element("9,500원")
+        XCTAssertTrue(first.exists && second.exists)
+        XCTAssertLessThan(first.frame.minY, second.frame.minY)
+        XCTAssertLessThan(second.frame.minY, app.buttons["2건 기록하기"].firstMatch.frame.minY)
+        tapCardAction("2건 기록하기", "records")
+        expect("기록했어요")
+        XCTAssertFalse(app.buttons["내용 보기"].exists)
+        tap("되돌리기")
+        expect("되돌렸어요")
+    }
+
+    func testDecliningARecordWithTheLargestText() {
+        launch("-empty", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-screen", "record")
+        reviewCard("저장 전이에요", "record")
+        tapCardAction("안 할래요", "record")
+        expect("기록하지 않았어요")
+        XCTAssertFalse(app.buttons["내용 보기"].exists || app.buttons["되돌리기"].exists)
+    }
+
+    func testKeepingASubscriptionWithTheLargestText() {
+        launch("-sample", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-screen", "cancel-way")
+        reviewCard("Claude 해지할까요?", "cancel")
+        tapCardAction("그대로 두기", "cancel")
+        expect("그대로 두었어요")
+        XCTAssertFalse(app.buttons["해지하기"].exists || app.buttons["내용 보기"].exists)
     }
 
     /// 결제처를 모르면 고르게 하고, 대화에서 말했으면 그 순서를 바로 연다. 거기서 해지 기록으로 이어진다.
@@ -725,15 +842,54 @@ final class FlowTests: XCTestCase {
         expect("구독과 고정비를 적어 보세요")
     }
 
+    /// 입력란에 붙인 단추가 글자판이나 화면 아래로 밀리지 않아야 한다.
+    private func visibleAction(_ label: String, above bottom: CGFloat) {
+        let button = app.buttons[label].firstMatch
+        XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 8), label)
+        XCTAssertTrue(button.isEnabled, label)
+        XCTAssertGreaterThanOrEqual(button.frame.height, 47.5, label)
+        XCTAssertLessThanOrEqual(button.frame.maxY, bottom + 1, label)
+    }
+
     /// 가장 큰 글자에서도 답을 다 적고 저장할 수 있다.
-    func testAddingAnExpenseWithTheLargestText() {
+    func testAddingAnAssetWithTheLargestText() {
         launch("-empty", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-screen", "ask-amount")
         type("500000", into: "assetAmount")
         shot("flow-largest-amount")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        visibleAction("다음", above: app.keyboards.firstMatch.frame.minY)
+        visibleAction("바로 저장", above: app.keyboards.firstMatch.frame.minY)
         for _ in 0..<4 where !app.buttons["자산 저장"].firstMatch.exists { tap(app.buttons["건너뛰기"].exists ? "건너뛰기" : "다음") }
         shot("flow-largest-review")
+        visibleAction("자산 저장", above: app.frame.maxY)
         tap("자산 저장")
         expect("자산에 적었어요.")
+    }
+
+    /// 확인 화면의 잔액을 고친 뒤에 한 번 더 저장해야 원장에 반영된다.
+    func testEditingAnAssetWithTheLargestText() {
+        launch("-sample", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-screen", "edit-asset")
+        asks("무엇을 고칠까요?")
+        let save = app.buttons["오늘 금액으로 저장"].firstMatch
+        let amount = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "잔액")).firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 8) && amount.waitForExistence(timeout: 8))
+        for _ in 0..<5 {
+            if amount.frame.maxY <= save.frame.minY { break }
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(amount.isHittable)
+        amount.tap()
+        XCTAssertTrue(app.textFields["assetAmount"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        app.typeText("12000000")
+        shot("flow-largest-fix-asset")
+        visibleAction("바꾸기", above: app.keyboards.firstMatch.frame.minY)
+        tap("바꾸기")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        expect("12,000,000원")
+        visibleAction("오늘 금액으로 저장", above: app.frame.maxY)
+        save.tap()
+        expect("금액을 저장했어요.")
     }
 
     /// 가로 화면에서 적는 동안 입력란은 위 막대와 글자판 사이에 다 보인다. 적기 전에 돌려도, 적다가 돌려도 같다.

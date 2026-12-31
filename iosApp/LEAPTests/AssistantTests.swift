@@ -207,6 +207,57 @@ struct AssistantTests {
         #expect(!model.book.expenses.contains { $0.title == "티빙" })
     }
 
+    @Test func aCorrectedDepositAndReviewAreSavedAndUndoneTogether() async throws {
+        let model = await open(), conversation = start(model)
+        #expect(await model.save(PlanDraft(kind: "SAVINGS", label: "여행 적금", amount: "500000", day: "27")) == nil)
+        let id = try #require(model.book.plans.first?.id)
+        #expect(await model.save(GoalDraft(title: "여행", amount: "2400000")).problem == nil)
+        let before = model.ledger, goals = model.book.goals.goals
+        await conversation.ask("여행 적금을 70만 원으로 올리고 다음 납입일에 확인할 일도 챙겨 줘", model)
+        let old = try #require(conversation.turns.last)
+        #expect(old.record?.items.count == 2 && old.record?.form == nil)
+        await conversation.ask("아니 62만 원", model)
+        let revised = try #require(conversation.turns.last?.record)
+        #expect(revised.items.count == 2 && revised.items.first?.rows.contains { $0.value.contains("620,000원") } == true)
+        await conversation.record(old.id, model)
+        #expect(model.ledger == before)
+        await conversation.ask("응", model)
+        #expect(model.planDraft(id)?.amount == "620000" && model.book.goals.goals == goals)
+        let task = try #require(model.book.goals.tasks.first)
+        #expect(model.book.goals.tasks.count == 1 && task.ideaKey != nil && task.goalID == nil && task.next == nil)
+        await conversation.ask("되돌려줘", model)
+        #expect(model.ledger == before)
+    }
+
+    @Test func editingAnAmountRetiresOnlyTheEditedCard() async throws {
+        let model = await open(), conversation = start(model)
+        await conversation.ask("월급 300만원 25일", model)
+        await conversation.ask(said, model)
+        let old = try #require(conversation.turns.last)
+        conversation.edit(old)
+        conversation.question = "티빙 10,500원 매달 3일"
+        await conversation.ask(conversation.question, model)
+        #expect(conversation.turns.compactMap(\.record).map(\.state) == [.waiting, .replaced, .waiting])
+        await conversation.record(old.id, model)
+        #expect(!model.book.expenses.contains { $0.title == "티빙" })
+        await conversation.ask("응", model)
+        #expect(model.book.expenses.filter { $0.title == "티빙" }.compactMap(\.price) == ["10,500원"])
+        await conversation.ask("되돌려줘", model)
+        #expect(!model.book.expenses.contains { $0.title == "티빙" })
+    }
+
+    @Test func replayingAnOldConfirmationCannotAcceptAnotherCard() async throws {
+        let model = await open(), conversation = start(model)
+        await conversation.ask(said, model)
+        await conversation.ask("아니 10,500원", model)
+        let correction = try #require(conversation.turns.last)
+        conversation.edit(correction)
+        conversation.question = "응"
+        await conversation.ask(conversation.question, model)
+        #expect(conversation.turns.last?.title == "다시 말해 주세요")
+        #expect(!model.book.expenses.contains { $0.title == "티빙" })
+    }
+
     /// 새 기록을 되묻고 답하는 동안 앞에서 확인을 기다리던 다른 기록은 그대로 둔다.
     @Test func anotherRecordKeepsWaiting() async throws {
         let model = await open()

@@ -179,6 +179,7 @@ internal class Dictation(
         day = if (new.date != null) null else new.day ?: old.day, date = if (new.day != null) null else new.date ?: old.date,
         every = new.every ?: old.every, trial = new.trial || old.trial, fixed = old.fixed, label = new.label.ifEmpty { old.label },
         month = new.month ?: old.month, target = new.target ?: old.target, once = false,
+        requested = new.requested ?: old.requested,
     )
 
     /** 월급이나 예금을 "삼백"이나 "70씩"이라고 하면 300만 원과 70만 원이다. 카드에서 확인받는다. */
@@ -625,10 +626,26 @@ internal class Dictation(
         draft.service in IntentModel.serviceAliases -> draft.copy(deed = Deed.STOP, amount = null,
             channel = channelIn(part, draft.service) ?: records.filter { it.serviceId == draft.service }.map { it.channel }.distinct().singleOrNull() ?: BillingChannel.UNKNOWN,
             // "어제 해지했어"의 날짜는 신청일이다. 다음 결제일은 등록한 일정에서 찾거나 되묻는다.
+            requested = requestedDay(part),
             every = null, day = null, date = charges.filter { it.id == draft.target }.firstNotNullOfOrNull { it.next }?.let(LocalDate::ofEpochDay),
             month = null, options = emptyList(), fixed = false)
         draft.target != null || draft.options.isNotEmpty() -> draft.copy(deed = Deed.REMOVE)
         else -> null
+    }
+
+    /** 이미 해지했다는 말 앞에서 날짜 하나만 읽는다. 청구일이나 여러 날짜를 신청일로 추측하지 않는다. */
+    private fun requestedDay(part: String): Long? {
+        val before = part.take(stopped.find(part)?.range?.first ?: return null)
+        if (Regex("결제일|납부일|청구일|갱신일|가입일|예정일|만기일|승인일|작년|지난\\s*해").containsMatchIn(before)) return null
+        val time = timing(before, now, completed = true)
+        val date = time.date ?: return null
+        if (date > now || time.every != null) return null
+        // ‘어제 결제한 넷플릭스’와 ‘이미 결제한 넷플릭스 어제 해지했어’를 구분한다.
+        val whenSaid = time.dayAt ?: return null
+        if (Regex("결제|납부|청구|갱신|가입|예정|만기|승인").containsMatchIn(before.substring(whenSaid.last + 1))) return null
+        val other = timing(time.rest, now)
+        if (other.dayAt != null || other.monthAt != null) return null
+        return date.toEpochDay()
     }
 
     private fun wanted(part: String) = if (Regex("날짜|결제일|납부일|이체일|납입일|월급날|며칠").containsMatchIn(part)) Slot.DAY else Slot.AMOUNT
@@ -912,7 +929,8 @@ internal class Dictation(
                 draft.amount == null -> Slot.AMOUNT
                 else -> if (draft.month == null) Slot.DATE else null
             }
-            draft.target != null -> when {
+            // 포함된 구독은 따로 내던 금액과 결제일이 없어 새로 등록할 때처럼 묻는다.
+            draft.target != null && item?.included != true -> when {
                 draft.shelf == Shelf.CHARGE && draft.every != null && draft.every > 1 && draft.every != item?.every && draft.date == null -> Slot.DATE
                 draft.amount == null && draft.day == null && draft.date == null && draft.every == null && !draft.included -> draft.wants
                 else -> null
@@ -1049,8 +1067,13 @@ internal class Dictation(
         }))
         Deed.CHECK -> plans.first { it.id == draft.target }.takeIf { it.checkedMonth != thisMonth.toString() }?.let {
             Card(Entry.Check(it.id), it.label, listOf("${now.monthValue}월 ${it.day.coerceAtMost(now.lengthOfMonth())}일" to "${won(it.amount)} 확인 완료")) }
-        Deed.STOP -> Card(Entry.Stop(draft.service, draft.channel!!, today, draft.date!!.toEpochDay().coerceAtLeast(today)), draft.name, listOf(
-            "결제처" to if (draft.channel == BillingChannel.UNKNOWN) "아직 모름" else draft.channel.label, "해지 신청일" to "오늘", "확인할 날" to date(draft.date.toEpochDay().coerceAtLeast(today))))
+        Deed.STOP -> {
+            val requested = draft.requested ?: today
+            val due = draft.date!!.toEpochDay().coerceAtLeast(today)
+            Card(Entry.Stop(draft.service, draft.channel!!, requested, due), draft.name, listOf(
+                "결제처" to if (draft.channel == BillingChannel.UNKNOWN) "아직 모름" else draft.channel.label,
+                "해지 신청일" to if (requested == today) "오늘" else date(requested), "확인할 날" to date(due)))
+        }
         Deed.WRITE -> when (draft.shelf) {
             Shelf.CHARGE -> chargeCard(draft)
             Shelf.PLAN -> planCard(draft)
@@ -1090,7 +1113,7 @@ internal class Dictation(
         val first = dated?.toEpochDay()?.takeIf { every > 1 || draft.trial }
         val day = if (draft.included) null else draft.day ?: dated?.dayOfMonth
         if (old == null) return Card(
-            Entry.Charge(null, draft.service, draft.name, draft.label, draft.fixed == true, if (draft.included) 0 else draft.amount, draft.currency, day ?: 1, every, first, draft.trial),
+            Entry.Charge(null, draft.service, draft.name, draft.label, draft.fixed == true, if (draft.included) 0 else draft.amount, draft.currency, day, every, first, draft.trial),
             draft.title(), listOf("구분" to if (draft.fixed == true) "고정비" else "구독") + if (draft.included) listOf("금액" to "다른 요금에 포함")
             else listOf("금액" to draft.currency.format(draft.amount!!), "결제일" to schedule(every, day!!, dated) + if (draft.trial) " · 무료 체험 뒤" else ""))
         val amount = if (draft.included) 0L else if (draft.currency != old.currency && draft.step == 0) draft.amount
@@ -1098,13 +1121,14 @@ internal class Dictation(
             else if (draft.step == 1 && draft.amount.let { it != null && it > old.amount }) draft.amount else moved(old.amount, draft)
         val newAmount = amount?.takeIf { it != old.amount || draft.currency != old.currency }
         val newEvery = every.takeIf { it != old.every }
-        val newDay = day?.takeIf { it != old.registered || newEvery != null || first != null && first != old.next }
+        val newDay = day?.takeIf { old.included || it != old.registered || newEvery != null || first != null && first != old.next }
         if (newAmount == null && newEvery == null && newDay == null && !draft.trial) return null
         val oldDate = old.next?.let(LocalDate::ofEpochDay)
         return Card(Entry.Charge(old.id, old.service, old.name, old.label, old.fixed, newAmount, if (newAmount == null) null else draft.currency, newDay, newEvery, first, draft.trial),
             old.title, listOfNotNull(
                 newAmount?.let { "금액" to "${if (old.included) "포함" else old.price} → ${if (it == 0L) "다른 요금에 포함" else draft.currency.format(it)}" },
-                if (newDay != null || newEvery != null) "결제일" to "${schedule(old.every, old.registered, oldDate)} → ${schedule(every, newDay ?: old.registered, dated ?: oldDate)}" else null,
+                if (old.included && newDay != null) "결제일" to schedule(every, newDay, dated)
+                else if (newDay != null || newEvery != null) "결제일" to "${schedule(old.every, old.registered, oldDate)} → ${schedule(every, newDay ?: old.registered, dated ?: oldDate)}" else null,
             ))
     }
 

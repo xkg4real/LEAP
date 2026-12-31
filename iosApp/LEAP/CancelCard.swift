@@ -112,9 +112,10 @@ struct CancelCardView: View {
         if let channel = card.channel {
             VStack(alignment: .leading, spacing: 0) {
                 fact(CancelText.channel, channel.title)
-                link(CancelText.changeChannel) { $0.pick(nil) }
-                quiet(card.promise)
-                StepList(steps: card.steps, isOpen: false)
+                quiet(card.promise).padding(.top, 8)
+                StepList(steps: card.steps, isOpen: false) {
+                    link(CancelText.changeChannel) { $0.pick(nil) }
+                }
             }
             if card.asksSite { site }
         } else {
@@ -164,7 +165,7 @@ struct CancelCardView: View {
         if let problem = card.problem { quiet(problem, Palette.danger) }
         VStack(alignment: .leading, spacing: 0) {
             if card.stage == .opened, !card.opensSteps { quiet(CancelText.comeBack) }
-            StepList(steps: card.steps, isOpen: card.opensSteps)
+            StepList(steps: card.steps, isOpen: card.opensSteps) { EmptyView() }
         }
         if let request = card.request {
             // 골라서 복사하면 10분 뒤에 지워지지 않으므로 아래의 단추로만 복사하게 한다.
@@ -222,14 +223,21 @@ extension View {
 }
 
 /// 직접 누를 순서. `isOpen`이면 펴 두고 접는 단추도 없다.
-private struct StepList: View {
+private struct StepList<Actions: View>: View {
     let steps: [String]
     let isOpen: Bool
+    @ViewBuilder let actions: Actions
 
     @State private var isShown = false
 
     var body: some View {
-        if !isOpen { Button(CancelText.steps(isShown: isShown)) { isShown.toggle() }.flushButton() }
+        if !isOpen {
+            // 두 보조 단추를 나란히 놓아 아래 확인 단추까지 보인다. 큰 글자에서는 줄을 바꾼다.
+            FlowLayout(spacing: 0) {
+                actions
+                Button(CancelText.steps(isShown: isShown)) { isShown.toggle() }.flushButton()
+            }
+        }
         Unfold(isOpen: isOpen || isShown) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in

@@ -10,12 +10,20 @@ struct BackupDraft: StepDraft {
     /// 두 번 똑같이 적었다. 이때만 파일을 잠근다.
     var isSame: Bool { isLong && password == again }
 
-    /// 차례로 물을 것. 비밀번호는 넘기지 않고 규칙에 맞는지만 알려 준다.
-    var questions: [StepItem] {
+    /// 한 번 더 적는 중에는 앞부분까지 맞으면 기다린다.
+    var questions: [StepItem] { questions(differs: !password.hasPrefix(again)) }
+
+    /// 비밀번호 뒤에 글자를 더한 뒤 다시 적는 창을 닫으면 이전 답은 앞부분만 맞는다.
+    /// 확인 화면에서는 두 값이 끝까지 같아야 한다.
+    var missingConfirmation: StepItem? {
+        guard isLong, !isSame else { return nil }
+        return questions(differs: true).first(where: \.isMissing)
+    }
+
+    /// 비밀번호는 넘기지 않고 규칙에 맞는지만 알려 준다.
+    private func questions(differs: Bool) -> [StepItem] {
         BackupQuestionsKt.backupQuestions(
-            shortest: Int32(BackupFile.minPassword), chosen: isLong, matches: isSame,
-            // 앞부분이 맞는 동안에는 아직 적는 중이다.
-            differs: !password.hasPrefix(again)
+            shortest: Int32(BackupFile.minPassword), chosen: isLong, matches: isSame, differs: differs
         ).map { StepItem($0) }
     }
 

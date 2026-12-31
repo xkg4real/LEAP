@@ -141,6 +141,32 @@ class LedgerAssistantTest {
     }
 
     @Test
+    fun anIncludedSubscriptionHasNoPaymentDayOnTheCard() {
+        val answer = empty.ask("티빙 포함 등록해줘")
+        val entry = answer.editable as Entry.Charge
+        assertEquals(0L, entry.amount)
+        assertNull(entry.day)
+        assertTrue(empty.recording(listOf(entry), now, remind = true) { "new" }.expenses.single().included)
+    }
+
+    @Test
+    fun payingSeparatelyNeedsAnExplicitPaymentDay() {
+        val bundled = empty.copy(expenses = listOf(Expense("tving", "티빙", 0, 1)))
+        val assistant = LedgerAssistant(bundled, today)
+        val asked = assistant.ask("티빙 9,500원으로 바꿔줘", null)
+        assertTrue(asked.reply.cards.isEmpty() && "며칠" in asked.reply.title, asked.reply.title)
+        // 포함된 구독의 저장용 1일과 사용자가 직접 고른 1일을 구별한다.
+        for (day in listOf(1, 15)) {
+            val answer = assistant.ask("${day}일", asked.topic)
+            val entry = answer.editable as Entry.Charge
+            assertEquals(day, entry.day)
+            assertEquals("매월 ${day}일", answer.reply.cards.single().rows.toMap()["결제일"])
+            val paid = bundled.recording(listOf(entry), now, remind = true) { "new" }.expenses.single()
+            assertEquals(9_500L to day, paid.amount to paid.day)
+        }
+    }
+
+    @Test
     fun onlyRecordsThatChangeAnswersMakeThemStale() {
         val assistant = LedgerAssistant(full, today)
         assertTrue(assistant.ask("이번 달 정기지출 얼마야?", null).reply.fromLedger)

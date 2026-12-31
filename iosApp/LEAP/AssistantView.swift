@@ -204,7 +204,10 @@ struct AssistantView: View {
     /// 아직 아무 말도 하지 않았다. 다른 화면에서 물으며 들어왔으면 그 말이 나오기 전에 인사가 번쩍이지 않게 한다.
     private var isBlank: Bool { !conversation.hasStarted && (!asksPlan || hasAsked) }
     /// 캐릭터가 위 막대에 올라가 있다. 낮은 화면이나 큰 글자에서는 인사가 들어갈 자리를 남기려고 처음부터 그렇다.
-    private var isUp: Bool { !isBlank || fits == false }
+    private var isUp: Bool {
+        // 큰 글자 안내에서는 처음부터 막대에 둔다. 인사를 다시 재도 입력란 위의 자리가 바뀌지 않는다.
+        !isBlank || (guideStep != nil && isTall && typeSize.isAccessibilitySize) || fits == false
+    }
     /// 큰 글자에서는 작은 캐릭터와 처리하는 곳이 막대에 함께 들어가지 않는다.
     private var isTall: Bool { typeSize > .xLarge && sizeClass != .compact }
     /// 그래서 막대 아래에 따로 둔 줄이 지금 차지하는 높이.

@@ -7,6 +7,8 @@ struct Swap<ID: Hashable, Content: View>: View {
     let id: ID
     var from = CGSize(width: 0, height: 8)
     var spacing: CGFloat = 0
+    /// 카드 바깥의 안내선과 그림자를 남겨 둘 여백. 내용의 배치와 높이는 바꾸지 않는다.
+    var verticalMargin: CGFloat = 0
     @ViewBuilder let content: Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -21,7 +23,9 @@ struct Swap<ID: Hashable, Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         // 줄어든 높이 밖의 줄만 자르고, 옆에서 들어오는 말은 자르지 않는다.
         .padding(.horizontal, 24)
+        .padding(.vertical, verticalMargin)
         .clipped()
+        .padding(.vertical, -verticalMargin)
         .padding(.horizontal, -24)
         // `swapsAtOnce` 안에 있어도 움직이게 한다.
         .animation(reduceMotion ? nil : Feel.height, value: id)

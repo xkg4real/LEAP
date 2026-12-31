@@ -5,10 +5,14 @@ on:
   workflow_dispatch:
     inputs:
       part:
-        description: 돌릴 부분. app은 앱 빌드와 Swift 시험, core는 공용 코어 시험과 실기기용으로 묶기
+        description: app은 앱과 Swift 시험, core는 공용 시험과 실기기용 묶기, preview는 이전 실행의 화면 축소본
         type: choice
-        options: [all, app, core]
+        options: [all, app, core, preview]
         default: all
+      preview_run:
+        description: preview에서만 사용. 화면을 찍은 iOS 실행 주소의 runs/ 뒤 숫자
+        type: string
+        default: ''
       only:
         description: 이 시험만 돌리고 화면은 찍지 않기 (예 LEAPUITests/FlowTests/testTheManualOpensScreens). 여러 개는 띄어 적는다
         type: string
@@ -26,7 +30,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  preview:
+    name: 저장된 시뮬레이터 화면을 작은 파일로 받기
+    if: inputs.part == 'preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - name: 이 저장소의 iOS 화면만 가져오기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.preview_run }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "iOS 실행 번호를 적어 주세요."; exit 1; }
+          info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .path == ".github/workflows/ios.yml" and .event == "workflow_dispatch" and
+            .head_repository.full_name == $repo and .status == "completed"
+          ' <<< "$info"
+          echo "원본 $RUN_ID $(jq -r .head_sha <<< "$info")"
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -p leap-ios-app -p leap-ios-all -D original
+      - name: 원본을 두고 긴 변이 1280픽셀 이하인 사본 만들기
+        run: |
+          if ! command -v convert >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends imagemagick
+          fi
+          mkdir preview
+          find original -type f -name '*.png' -print0 | while IFS= read -r -d '' png; do
+            filename=$(basename "$png" .png)
+            convert "png:$png" -resize '1280x1280>' -strip -quality 74 "preview/$filename.jpg"
+          done
+          du -sh preview
+      - uses: actions/upload-artifact@v7
+        with:
+          name: leap-ios-preview
+          path: preview/*.jpg
+          retention-days: 3
+          if-no-files-found: error
+
   simulator:
+    if: inputs.part != 'preview'
     name: 공용 코어 시험과 아이폰 빌드
     runs-on: xcode-27
     # 전부 돌리면 한 시간쯤 걸린다. app과 core를 따로 실행하면 맥 두 대에서 동시에 돌아 빨리 끝나지만, 공용 코어를 두 번 빌드해 요금은 더 든다.
@@ -68,6 +113,15 @@ jobs:
           echo "UDID=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid"
 
+      # 맥에서 Gradle 배포본을 처음 받을 때 연결이 끊기기도 한다. 시험 자체는 재시도하지 않는다.
+      - name: Gradle 준비
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew --version; then break; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 5))
+          done
+
       - name: 공용 코어 시험 (아이폰 시뮬레이터)
         if: ${{ inputs.part != 'app' }}
         run: |
@@ -76,13 +130,14 @@ jobs:
           python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
           cases = [c for p in glob.glob("shared/build/test-results/iosSimulatorArm64Test/*.xml") for c in ET.parse(p).getroot().iter("testcase")]
+          if not cases:
+              raise SystemExit("::error::아이폰 시뮬레이터의 공용 시험 결과가 없습니다.")
           failed = [c for c in cases if c.find("failure") is not None]
           for c in failed:
               print("실패", c.get("name"), (c.find("failure").get("message") or "")[:500])
           for c in sorted(cases, key=lambda c: -float(c.get("time")))[:8]:
               print("오래 걸린 시험", c.get("name"), c.get("time"), "초")
           print("공용 코어", len(cases), "건 가운데", len(failed), "건 실패")
-          assert cases
           PY
           exit $status
 
@@ -179,8 +234,13 @@ jobs:
             local name=$1; shift
             rm -f "$ready"
             xcrun simctl launch --terminate-running-process "$UDID" "$id" "$@" > /dev/null
-            for _ in $(seq 60); do if [ -f "$ready" ]; then break; fi; sleep 0.25; done
-            echo "$name 준비 $(cat "$ready" 2> /dev/null || echo '끝나지 않음')"
+            for _ in $(seq 180); do if [ -s "$ready" ]; then break; fi; sleep 0.25; done
+            if [ ! -s "$ready" ]; then
+              echo "::error::$name 화면 준비가 45초 안에 끝나지 않았습니다"
+              xcrun simctl io "$UDID" screenshot "build/ios-screens/stuck-$name.png"
+              return 1
+            fi
+            echo "$name 준비 $(cat "$ready")"
             sleep 2.5
             xcrun simctl io "$UDID" screenshot "build/ios-screens/$name.png" 2> /dev/null
           }

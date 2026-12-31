@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.github.xkg4real.leap.agent.AgentBook
 import io.github.xkg4real.leap.agent.AgentOutcome
+import io.github.xkg4real.leap.agent.declinesBudgetDraft
 import io.github.xkg4real.leap.agent.original
 import io.github.xkg4real.leap.agent.Noticed
 import io.github.xkg4real.leap.agent.Secretary
@@ -420,6 +421,12 @@ fun AssistantScreen(
                 if (previous !is Topic.Talk && previous !is Topic.Ending && previous != Topic.Proposed) conversation.topic = null
                 return
             }
+            if (typed && declinesBudgetDraft(question)) {
+                conversation.topic = null
+                conversation.add(Turn(null, Reply("초안을 만들지 않았어요",
+                    "이 요청은 외부 AI에 보내지 않았어요."), seen, null).apply { withheld = true })
+                return
+            }
             // 비서와 대화 중이어도 이 문장은 기기에서만 처리한다. 이후 질문의 앞말에도 섞지 않는다.
             if (typed) compoundWatchDraft(question)?.let { request ->
                 conversation.topic = null
@@ -601,7 +608,13 @@ fun AssistantScreen(
             }
             // 큰 글자에서는 말풍선과 카드가 한 화면을 넘는다. 저장한 카드와 해지를 시작한 카드는 말풍선보다 아래의 단추가 보이게 끝을 맞춘다.
             val settled = last?.state == CardState.SAVED || last?.cancel?.let { it.stage != CancelStage.ASKING } == true
-            val overflow = if (!busy && settled) 0 else (shownHeight + tailPadding - scroll.viewportSize).coerceAtLeast(0)
+            // 짧은 단일 카드라면 입력 말풍선 일부보다 금액·날짜와 승인/거절 버튼을 함께 보인다.
+            // 긴 제안은 확인해야 할 첫 항목부터 읽도록 기존 위치를 유지한다.
+            val compact = last?.reply?.cards?.singleOrNull()?.let { card ->
+                last.state == CardState.WAITING && !reread && card.rows.size <= 3 &&
+                    scroll.viewportSize > 0 && shownHeight <= scroll.viewportSize + tailPadding * 6
+            } == true
+            val overflow = if (!busy && (settled || compact)) 0 else (shownHeight + tailPadding - scroll.viewportSize).coerceAtLeast(0)
             scroll.scrollTo((scroll.maxValue - overflow).coerceAtLeast(0))
             rest.cause = cause
             rest.at = scroll.value

@@ -122,6 +122,21 @@ class PurchaseReviewChatTest {
         assertEquals(ledger, FollowUpStore.read(app))
     }
 
+    @Test fun refusalStopsBeforeDraftConsentAndIsNotSharedOnTheNextQuestion() {
+        rule.runOnIdle { app.secretary = helper }
+        rule.tapTab("LEAP AI")
+        enter("assistant-input", "가전 구매 20만 원으로 6개월 예측 초안을 만들지 마")
+        rule.press(hasContentDescription("보내기"))
+        rule.onNodeWithText("초안을 만들지 않았어요").assertExists()
+        rule.onNodeWithText("조건 정리하기").assertDoesNotExist()
+        assertTrue(sent.isEmpty())
+        enter("assistant-input", "구독을 좀 정리하고 싶어")
+        rule.press(hasContentDescription("보내기"))
+        rule.waitUntil(10_000) { rule.waitForIdle(); sent.isNotEmpty() }
+        assertTrue(sent.single().before.isEmpty())
+        assertEquals(ledger, FollowUpStore.read(app))
+    }
+
     @Test fun aMultiScreenDraftRequiresConsentAndWithholdsTheHistoryEvenOnFailure() {
         val message = "매달 수입 300만원과 생활비 85만원으로 6개월 예측 입력 화면을 준비해 줘"
         rule.runOnIdle { app.secretary = helper }

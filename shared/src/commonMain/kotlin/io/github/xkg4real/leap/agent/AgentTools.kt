@@ -168,7 +168,10 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         private set
 
     private var question = ""
-    override fun asked(question: String) { this.question = question }
+    override fun asked(question: String, previous: List<Card>) {
+        this.question = question
+        proposals.request = ReviewRequest.read(question, book.ledger, previous)
+    }
     override var budget: BudgetDraft? = null
         private set
 

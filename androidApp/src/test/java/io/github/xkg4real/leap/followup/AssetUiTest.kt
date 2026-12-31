@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.followup
 
 import android.app.Application
 import android.util.AtomicFile
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import io.github.xkg4real.leap.MainActivity
@@ -115,7 +116,10 @@ class AssetUiTest {
         rule.onNodeWithText("${last.monthValue}월 말").assertExists()
 
         tap(hasText("AI에게 묻기"))
-        tap("내 자산 얼마야?")
+        // 전월 말에서 31일이 지나면 자산 확인 제안이 앞에 온다. 추천 순서에 의존하지 않는다.
+        tap("더 보기")
+        val inGuide = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle))
+        tap(hasText("내 자산 얼마야?") and inGuide)
         await(hasText("순자산 3,000,000원"))
         tap("자산 보기")
         await(hasText("월별 순자산"))

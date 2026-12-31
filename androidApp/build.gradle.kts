@@ -97,7 +97,7 @@ android {
     // 비서의 동의, 매일 살펴보기, 보낸 내역. 밖으로 보내는 두 앱만 함께 쓰고 스토어용과 디버그 앱에는 들어가지 않는다.
     for (type in listOf("preview", "online")) sourceSets.getByName(type) { kotlin.srcDir("src/outside/kotlin") }
 
-    // 기존 네이티브 엔진의 16KB 페이지 호환성을 확인하기 전까지 사진 OCR은 체험판에서만 실행한다.
+    // 사진 OCR과 한국어 모델은 체험판에만 포함한다.
     for (type in listOf("debug", "release", "online")) sourceSets.getByName(type) { kotlin.srcDir("src/noOcr/kotlin") }
 
     testOptions {
@@ -157,6 +157,21 @@ tasks.withType<KotlinJvmCompile>().configureEach {
     compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
 }
 
+// 원본 tess-two의 x86_64 라이브러리만 4KB 전용이다. 같은 태그의 소스를 16KB 정렬로
+// 다시 빌드한 파일로 조립한다. 다른 ABI와 Java API는 원본 그대로 유지한다 (ocr/README.md).
+val tessTwoOriginal = configurations.create("tessTwoOriginal") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val previewOcr by tasks.registering(Zip::class) {
+    archiveFileName.set("tess-two-9.1.0-16k.aar")
+    destinationDirectory.set(layout.buildDirectory.dir("ocr"))
+    from(tessTwoOriginal.elements.map { zipTree(it.single().asFile) }) {
+        exclude("jni/x86_64/**")
+    }
+    from(zipTree("ocr/x86_64.zip"))
+}
+
 dependencies {
     implementation(project(":shared"))
     implementation(project(":assistantUi"))
@@ -165,7 +180,8 @@ dependencies {
     "onlineImplementation"(libs.play.integrity)
     // 해지할 때 쓰는 앱 안의 브라우저. 체험판에만 들어간다.
     "previewImplementation"(libs.androidx.webkit)
-    "previewImplementation"("com.rmtheis:tess-two:9.1.0")
+    add(tessTwoOriginal.name, "com.rmtheis:tess-two:9.1.0@aar")
+    "previewImplementation"(files(previewOcr.flatMap { it.archiveFile }))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

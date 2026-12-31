@@ -112,8 +112,13 @@ jobs:
         run: ./gradlew :androidApp:bundleRelease :androidApp:assembleRelease
 
       # 체험판에만 있는 코드의 시험. 나가는 요청의 본문과 연결할 수 있는 곳, 해지 버튼을 누르는 조건을 확인한다. 실제 AI에는 연결하지 않는다.
-      - name: 체험판의 실제 AI 연결과 해지 시험
-        run: ./gradlew :androidApp:testPreviewUnitTest --tests 'io.github.xkg4real.leap.ownkey.*' --tests 'io.github.xkg4real.leap.pilot.*' --tests 'io.github.xkg4real.leap.browser.*'
+      - name: 체험판의 실제 AI 연결과 해지, OCR 시험
+        run: >-
+          ./gradlew :androidApp:testPreviewUnitTest
+          --tests 'io.github.xkg4real.leap.ownkey.*'
+          --tests 'io.github.xkg4real.leap.pilot.*'
+          --tests 'io.github.xkg4real.leap.browser.*'
+          --tests 'io.github.xkg4real.leap.concept.DocumentOcrTest'
 
       # 1.0 준비용 앱은 만들고 검사만 한다. 출시 조건을 갖출 때까지 APK를 보관하거나 배포하지 않는다.
       - name: 1.0 준비용 앱 시험과 빌드
@@ -132,6 +137,10 @@ jobs:
             exit 1
           fi
           build_tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)
+          for apk in "${preview[@]}"; do
+            "${build_tools}zipalign" -c -P 16 4 "$apk"
+            python androidApp/ocr/verify.py "$apk"
+          done
           online=(androidApp/build/outputs/apk/online/*.apk)
           test "${#online[@]}" -gt 0
           # 체험판과 1.0 준비용 앱의 권한은 스토어용 앱의 권한에 인터넷 하나를 더한 것과 정확히 같아야 합니다.

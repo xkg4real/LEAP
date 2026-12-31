@@ -38,12 +38,13 @@ fun transferReviews(
     val outgoing = rows.distinctBy { it.event }.filter { !it.event.incoming && it.event.day <= now }
     val result = mutableMapOf<String, PlanReview>()
     for (plan in plans) {
-        if (!plan.reviewableTransfer || plan.confirmed(current)) continue
+        if (!plan.reviewableTransfer) continue
         val scheduled = pending[plan.reviewKey]?.singleOrNull()?.nextDue(now)?.takeIf {
             val date = LocalDate.ofEpochDay(it)
             it <= now && date.dayOfMonth == plan.on(YearMonth.from(date))
         }
         val month = if (scheduled == null) current else YearMonth.from(LocalDate.ofEpochDay(scheduled))
+        // 이번 달 거래를 확인해도 지난달 미완료 점검은 남아 있다. 대조할 회차의 확인만 적용한다.
         if (plan.confirmed(month)) continue
         val due = month.atDay(plan.on(month)).toEpochDay()
         // 오전에 알림이 없거나 휴일로 늦어진 경우를 경고하지 않는다. 수동 일정은 점검을 신청한 경우만.

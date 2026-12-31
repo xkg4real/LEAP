@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.followup
 
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
+import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
@@ -10,12 +11,14 @@ import io.github.xkg4real.leap.automation.MissReason
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.automation.paymentSources
+import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
 import io.github.xkg4real.leap.concept.PlanReviewStatus
 import io.github.xkg4real.leap.concept.SavingsRule
 import io.github.xkg4real.leap.concept.liveState
+import io.github.xkg4real.leap.concept.reviewKey
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import org.junit.Assert.*
@@ -225,6 +228,34 @@ class WatchEngineTest {
         assertTrue(updated.pending.isEmpty())
         val later = evaluate(updated.next, data.copy(payments = data.payments + receipt(today, 30_000L)), ledger = paid)
         assertEquals(SavingsChange.LOWER, later.next.change)
+    }
+
+    @Test fun checkingThisPaymentKeepsLastMonthsWarningAndSavingsHoldUntilTheTaskIsReviewed() {
+        val bank = "com.kbstar.kbbank"
+        fun notice(id: String, date: LocalDate, amount: Long) = BankEvent(id, bank, plan.kind, amount,
+            date.toEpochDay(), date.toEpochDay() * 86_400_000L, incoming = false)
+        val basis = notice("basis", today.minusMonths(2), 300_000)
+        val prior = notice("prior", today.minusMonths(1), basis.amount)
+        val journal = data.copy(bankApps = setOf(bank), bankEvents = listOf(basis, prior, notice("now", today, plan.amount)))
+        val task = CheckTask("check", "출금 확인", prior.day, ideaKey = plan.reviewKey)
+        val linked = book.copy(bankPlans = listOf(salary, plan.copy(eventId = basis.id)), tasks = listOf(task))
+        val enabled = initial.copy(rules = initial.rules.copy(transfers = true))
+        val issue = evaluate(enabled, journal, ledger = linked)
+        assertEquals(listOf(prior), issue.exceptions.getValue(plan.id).notices)
+
+        val day = today.toEpochDay()
+        val checked = linked.recording(listOf(Entry.Check(plan.id, linked)), day, false) { error("추가 기록 없음") }
+        assertFalse(checked.canReviewPayment(checked.bankPlans.last(), task, day))
+        val waiting = evaluate(issue.delivered(), journal, ledger = checked)
+        assertEquals(issue.exceptions, waiting.exceptions)
+        assertNull(waiting.review?.estimate)
+        assertTrue(waiting.unsent().isEmpty())
+
+        val done = checked.recording(listOf(Entry.Finish(task.id, checked)), day, false) { error("추가 기록 없음") }
+        val cleared = evaluate(waiting.next, journal, ledger = done)
+        assertTrue(cleared.exceptions.isEmpty() && cleared.pending.isEmpty())
+        assertEquals(160_000L, cleared.next.lastExtra)
+        assertEquals(checked.bankPlans, done.bankPlans)
     }
 
     @Test fun retirementPreservesTheRemainingLimitAndExpiresOneMonthExceptions() {

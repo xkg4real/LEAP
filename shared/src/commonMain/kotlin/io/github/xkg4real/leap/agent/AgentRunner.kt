@@ -73,7 +73,7 @@ class AgentRunner internal constructor(
             val asked = curtain.question(question) ?: return AgentOutcome.Failed("계좌번호나 카드번호처럼 보이는 숫자가 있어 보내지 않았어요")
             val said = if (book.draftOnly) emptyList() else before.takeLast(MAX_BEFORE).mapNotNull(::past)
             known.said(question)
-            box.asked(question)
+            box.asked(question, before.lastOrNull()?.takeUnless { it.mine }?.cards.orEmpty())
             val outcome = talk(asked, said)
             if (book.share.notices) return outcome
             return when (outcome) {

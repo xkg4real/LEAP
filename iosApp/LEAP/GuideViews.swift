@@ -65,18 +65,27 @@ struct GuideCard: View {
 
     @Environment(FirstGuide.self) private var guide
     @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AccessibilityFocusState private var isTitleFocused: Bool
 
     /// 카드 위로 늘 보이게 둘 화면의 높이. 테두리를 두른 단추가 가려지면 안내가 뜻을 잃는다.
     private static let open: CGFloat = 200
 
+    private var limit: CGFloat {
+        if step.tab == .assistant, height != .compact, typeSize.isAccessibilitySize {
+            // 큰 글자에서는 안내와 대화가 서로의 높이를 바꾸지 않게 위아래로 나눈다.
+            // 처음 높이를 재기 전에도 단추 자리를 남기고, 긴 설명만 밀어 본다.
+            return max(room / 2 - 16, 160)
+        }
+        guard room > 0 else { return .infinity }
+        let kept = step.tab == .assistant ? max(Self.open, guide.chatHeight) : Self.open
+        return max(room - kept - 16, 160)
+    }
+
     var body: some View {
         // 가로 화면에서는 제목과 단추만 한 줄로 남긴다. 누를 곳은 테두리로 알 수 있다.
         let isShort = height == .compact
-        // LEAP AI에서는 카드가 가리키는 예시와 입력란이 카드 위에 붙어 있어, 큰 글자에서는 더 남긴다.
-        let kept = step.tab == .assistant ? max(Self.open, guide.chatHeight) : Self.open
-        // 카드의 바깥 여백까지 뺀다.
-        HeightCap(limit: room > 0 ? max(room - kept - 16, 160) : .infinity) {
+        HeightCap(limit: limit) {
             Group {
                 if isShort {
                     HStack(spacing: 8) {

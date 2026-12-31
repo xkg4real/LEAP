@@ -664,9 +664,13 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "1")
         // 권한을 묻는 창은 앱이 아니라 iOS가 띄운다.
         XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.waitForExistence(timeout: 2))
-        goBack()
+        // 여기서는 돌아온 뒤의 요약을 확인한다. 가장자리 밀기는 입력과 목표 화면에서 따로 시험한다.
+        let back = app.navigationBars["결제 알림"].buttons["BackButton"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 8))
+        back.tap()
         expect("내 정보와 설정")
         expect("아침 살펴보기를 켰어요")
+        shot("flow-morning-enabled")
     }
 
     func testBackingUpAndErasing() {
@@ -854,13 +858,16 @@ final class FlowTests: XCTestCase {
         expect("말로 묻고 기록해요")
         let field = named("assistant-input")
         XCTAssertTrue(field.waitForExistence(timeout: 8))
+        XCTAssertTrue(named("openers").waitForExistence(timeout: 8))
         let skip = app.buttons["건너뛰기"].firstMatch
         XCTAssertTrue(skip.isHittable)
+        XCTAssertLessThanOrEqual(field.frame.maxY, skip.frame.minY)
         shot("flow-large-chat-guide")
         skip.tap()
         XCTAssertTrue(skip.waitForNonExistence(timeout: 8))
         type("이번 달 정기지출 얼마야?", into: field, "질문 입력란")
         XCTAssertTrue(app.buttons["보내기"].firstMatch.isEnabled)
+        shot("flow-large-chat-typing")
     }
 
     /// 가로로 돌리면 카드가 한 줄로 줄고 단추는 그대로 눌린다. 보이지 않는 설명은 제목에 이어 읽는다.

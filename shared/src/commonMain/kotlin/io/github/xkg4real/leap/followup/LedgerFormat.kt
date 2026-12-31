@@ -143,11 +143,17 @@ private fun goal(entry: JsonObject) = Goal(
 private fun json(task: CheckTask) = JsonObject().put("id", task.id).put("title", task.title)
     .put("dueDay", task.dueDay).put("monthly", task.monthly).put("remind", task.remind).put("goalId", task.goalId)
     .put("anchorDay", task.anchorDay).put("completedDays", JsonList(task.completedDays)).put("ideaKey", task.ideaKey)
+    // 구버전은 부가 정보를 무시하고 일반 확인할 일로만 읽는다. 어떤 버전도 이 표식으로 해지를 실행하지 않는다.
+    .put("cancelCheck", task.cancelCheck?.let { JsonObject().put("charge", it.chargeId).put("service", it.serviceId)
+        .put("channel", it.channel.name).put("next", it.nextBill) })
 
 private fun task(entry: JsonObject) = CheckTask(
     id = entry.string("id"), title = entry.string("title"), dueDay = entry.long("dueDay"),
     monthly = entry.boolean("monthly"), remind = entry.boolean("remind"), goalId = entry.stringOrNull("goalId"),
     anchorDay = entry.int("anchorDay"), completedDays = entry.list("completedDays").longs(), ideaKey = entry.stringOrNull("ideaKey"),
+    cancelCheck = if (!entry.has("cancelCheck")) null else entry.child("cancelCheck").let {
+        CancelCheck(it.string("charge"), it.string("service"), BillingChannel.valueOf(it.string("channel")), it.long("next"))
+    },
 )
 
 private fun json(space: CustomSpace) = JsonObject().put("id", space.id).put("title", space.title)

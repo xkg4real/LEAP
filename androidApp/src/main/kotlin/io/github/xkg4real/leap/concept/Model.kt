@@ -26,6 +26,10 @@ import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.entry.ASSET_UNDONE
 import io.github.xkg4real.leap.entry.EXPENSE_UNDONE
 import io.github.xkg4real.leap.entry.PLAN_UNDONE
+import io.github.xkg4real.leap.cancel.CancelOffer
+import io.github.xkg4real.leap.followup.cancelCheckpoint
+import io.github.xkg4real.leap.followup.resolveCancellation
+import io.github.xkg4real.leap.followup.reviewPayment
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
@@ -425,6 +429,44 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     fun deleteHolding(id: String, done: (Undo) -> Unit) =
         change(state.ledger().copy(holdings = state.holdings.filterNot { it.id == id }), "자산 삭제", ASSET_UNDONE, done = done)
+
+    fun prepareCancellation(offer: CancelOffer, ready: (CheckTask?) -> Unit, failed: (String) -> Unit) {
+        if (state.demo || loading || saving || loadFailed) return failed("기록을 불러온 뒤 다시 시도해 주세요.")
+        val ledger = state.ledger()
+        val task = try {
+            ledger.cancelCheckpoint(offer, state.today, UUID.randomUUID().toString())
+        } catch (e: LedgerProblem) {
+            return failed(e.message)
+        } ?: return ready(null)
+        val next = ledger.withTask(task, false, state.today, "")
+        commit(state.withLedger(next), "해지 결과 점검 준비", failed = {
+            failed("점검을 저장하지 못해 해지를 시작하지 않았어요.")
+        }) { ready(task) }
+    }
+
+    fun resolveCancellation(task: CheckTask, done: (Recorded) -> Unit) {
+        val next = try {
+            state.ledger().resolveCancellation(task, state.today, state.reminders, UUID.randomUUID().toString())
+        } catch (e: LedgerProblem) {
+            return done(Recorded.Failed(e.message))
+        }
+        change(next, "해지 신청 기록", "해지 기록 되돌리기", failed = {
+            done(Recorded.Failed("기록을 저장하지 못했어요. 점검 일정에서 다시 확인해 주세요."))
+        }) { done(Recorded.Done(it)) }
+    }
+
+    fun dismissCancellation(task: CheckTask) {
+        if (task.cancelCheck != null && task in state.tasks) deleteTask(task.id) {}
+    }
+
+    fun reviewPayment(plan: BankPlan, task: CheckTask, day: Long, done: (Undo) -> Unit) {
+        if (state.today != day) {
+            error = "날짜가 바뀌었어요. 점검일을 다시 확인해 주세요."
+            return
+        }
+        val next = edited { reviewPayment(plan, task, day) } ?: return
+        change(next, "이번 달 거래와 점검 확인", "거래와 점검 확인 되돌리기", done = done)
+    }
 
     fun saveTask(task: CheckTask, savePlan: Boolean = false, done: () -> Unit) {
         val next = edited { withTask(task, savePlan, state.today, UUID.randomUUID().toString()) } ?: return

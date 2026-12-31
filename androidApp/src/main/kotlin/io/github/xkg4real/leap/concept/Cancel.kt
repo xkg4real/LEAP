@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import io.github.xkg4real.leap.assistant.ui.CancelTracking
 import androidx.core.net.toUri
 import io.github.xkg4real.leap.assistant.ui.CancelHands
 import io.github.xkg4real.leap.assistant.ui.CancelHost
@@ -25,6 +27,7 @@ internal val cancelBrowser: CancelBrowser? @Composable get() = LocalContext.curr
 @Composable
 internal fun Concept.cancelHost(): CancelHost {
     val context = LocalContext.current
+    val view = LocalView.current
     val pilot = cancelPilot
     val browser = cancelBrowser
     val helped = outsideAi?.secretary != null
@@ -47,7 +50,13 @@ internal fun Concept.cancelHost(): CancelHost {
                 SiteRule.UNKNOWN -> "약관을 확인하지 못한 사이트예요. 화면만 열고 버튼은 직접 눌러 주세요."
                 null -> null
             }
-        }, example = example, busy = { pilot?.state is PilotState.Running || nav.browsing != null })
+        }, example = example, busy = { pilot?.state is PilotState.Running || nav.browsing != null },
+        tracking = if (example) null else CancelTracking({ offer, ready, failed ->
+            vm.prepareCancellation(offer, { task ->
+                if (showing && view.isAttachedToWindow && view.hasWindowFocus() && !vm.state.demo) ready(task)
+                else failed("화면을 떠나 해지를 시작하지 않았어요. 점검 일정을 확인해 주세요.")
+            }, failed)
+        }, vm::resolveCancellation, vm::dismissCancellation))
 }
 
 /** 그 구독의 브라우저가 열려 있거나 방금 닫혔는지. 그사이 연결이 끊겨도 결과를 카드에 알린다. */

@@ -65,6 +65,14 @@ private fun LedgerView.touched(entry: Entry): List<Any> = when (entry) {
 
 private fun Ledger.recording(entry: Entry, today: Long, remind: Boolean, unique: () -> String, made: MutableMap<String, String>): Ledger {
     val month = YearMonth.from(LocalDate.ofEpochDay(today))
+    val taskId = when (entry) {
+        is Entry.Finish -> entry.id
+        is Entry.Task -> entry.id
+        is Entry.Remove -> entry.id.takeIf { entry.shelf == Shelf.TASK }
+        else -> null
+    }
+    if (taskId != null && tasks.any { it.id == taskId && it.cancelCheck != null })
+        throw LedgerProblem("점검 일정에서 먼저 해지 결과를 확인해 주세요.")
     return when (entry) {
         is Entry.Charge -> withExpense(if (entry.id == null) newExpense(entry, unique) else changedExpense(entry, today))
         is Entry.Plan -> {

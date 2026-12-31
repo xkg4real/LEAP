@@ -202,16 +202,10 @@ fun LedgerView.ideas(
             add(Idea(Priority.LIMIT, goal.title, progress.status, "상한 확인", "goal", IdeaPage.GOAL_REVIEW, goal.id,
                 stake = if (goal.kind == GoalKind.EXPENSE_CAP) progress.value - goal.target else 0))
         } else if (!goal.kind.cap && progress.remaining > 0) {
-            // Compare the opening target with the entire plan, including already checked items.
-            val scheduled = bankPlans.filter { it.id in goal.planIds && goal.kind.accepts(it) }.sumOf { it.amount }
-            val needed = progress.monthly?.minus(scheduled)
+            val needed = goal.monthlyGap(progress, bankPlans)
             if (needed == null || needed > 0) {
-                val left = budget?.unallocated
-                val reason = if (needed == null) progress.status else "이번 달 예정액 외에 ${won(needed)} 더 필요해요" + when {
-                    left == null || left <= 0 -> ""
-                    left >= needed -> ". 계획에서 남는 ${won(left)}으로 채울 수 있어요"
-                    else -> ". 계획에서 남는 돈은 ${won(left)}이라 기한을 늘리는 것도 살펴보세요"
-                }
+                val reason = if (needed == null) progress.status else
+                    "이번 달 목표액까지 예정액 외에 ${won(needed)} 더 필요해요. 생활비와 이체 일정을 함께 살펴보세요."
                 add(Idea(Priority.PLAN, goal.title, reason, "계획 검토", "goal", IdeaPage.GOAL_REVIEW, goal.id))
             }
         }

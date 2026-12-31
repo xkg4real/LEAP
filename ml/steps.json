@@ -1,5 +1,5 @@
 {
- "edition": "57f79fb3",
+ "edition": "22c24747",
  "talks": [
   {
    "name": "묻고 조회하고 고쳐 쓴다",
@@ -7,7 +7,7 @@
     {
      "request": {
       "kind": "chat",
-      "edition": "57f79fb3",
+      "edition": "22c24747",
       "today": "2026-12-29",
       "demo": false,
       "shops": false,
@@ -151,7 +151,7 @@
     {
      "request": {
       "kind": "daily",
-      "edition": "57f79fb3",
+      "edition": "22c24747",
       "today": "2026-12-29",
       "demo": false,
       "shops": false,
@@ -201,7 +201,7 @@
     {
      "request": {
       "kind": "chat",
-      "edition": "57f79fb3",
+      "edition": "22c24747",
       "today": "2026-12-29",
       "demo": true,
       "shops": true,
@@ -221,7 +221,7 @@
     {
      "request": {
       "kind": "chat",
-      "edition": "57f79fb3",
+      "edition": "22c24747",
       "today": "2026-12-29",
       "demo": false,
       "shops": false,
@@ -241,7 +241,7 @@
     {
      "request": {
       "kind": "chat",
-      "edition": "57f79fb3",
+      "edition": "22c24747",
       "today": "2026-12-29",
       "demo": false,
       "shops": false,

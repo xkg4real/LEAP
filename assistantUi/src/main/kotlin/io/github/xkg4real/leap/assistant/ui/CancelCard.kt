@@ -62,8 +62,16 @@ import io.github.xkg4real.leap.cancel.renewed
 import io.github.xkg4real.leap.cancel.requestText
 import io.github.xkg4real.leap.cancel.siteIn
 import io.github.xkg4real.leap.cancel.statusLabel
+import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.BillingChannel
+
+/** 외부 화면을 열기 전 결과 확인용 점검을 보관한다. 승인이나 실행 권한은 보관하지 않는다. */
+class CancelTracking(
+    val prepare: (CancelOffer, ready: (CheckTask?) -> Unit, failed: (String) -> Unit) -> Unit,
+    val resolve: (CheckTask, (Recorded) -> Unit) -> Unit,
+    val dismiss: (CheckTask) -> Unit,
+)
 
 /** 해지 카드가 앱에 부탁하는 일. */
 class CancelHost(
@@ -80,6 +88,7 @@ class CancelHost(
     val example: Boolean = false,
     /** 다른 구독이라도 맡겨 둔 해지가 돌고 있는지. */
     val busy: () -> Boolean = { false },
+    val tracking: CancelTracking? = null,
 )
 
 /** 버튼을 대신 누르는 기능의 지금 모습. 앱이 그 기능의 상태를 읽어 채운다. */
@@ -114,6 +123,7 @@ class CancelHands(
 @Stable
 class CancelFlow(offer: CancelOffer) {
     private var offer by mutableStateOf(offer)
+    private var checkpoint: CheckTask? = null
     var stage by mutableStateOf(CancelStage.ASKING)
         private set
     private var channel by mutableStateOf(offer.channel)
@@ -145,6 +155,7 @@ class CancelFlow(offer: CancelOffer) {
 
     /** 고른 결제처를 담은 구독. */
     val picked get() = offer.chosen(channel, site)
+    internal val tracked get() = checkpoint != null
 
     fun pick(chosen: BillingChannel?) {
         if (stage != CancelStage.ASKING) return
@@ -202,6 +213,24 @@ class CancelFlow(offer: CancelOffer) {
         }
         val hands = able.takeUnless { byHand }
         if (hands != null && !hands.ready) return hands.consent()
+        val tracking = host.tracking
+        if (tracking == null || host.example) return launch(host, hands, sent)
+        // 저장이 끝나기 전의 두 번째 탭, 뒤늦은 응답, 다른 카드와의 경합을 차단한다.
+        stage = CancelStage.SAVING
+        tracking.prepare(picked, { task ->
+            if (stage != CancelStage.SAVING) return@prepare
+            checkpoint = task
+            if (host.busy()) {
+                stage = CancelStage.ASKING
+                problem = "진행 중인 해지 결과를 점검 일정에서 확인해 주세요."
+            } else launch(host, hands, sent)
+        }, { reason ->
+            stage = CancelStage.ASKING
+            problem = reason
+        })
+    }
+
+    private fun launch(host: CancelHost, hands: CancelHands?, sent: () -> Unit) {
         if (hands != null && hands.start()) {
             stage = CancelStage.PRESSING
             if (hands.sends) sent()
@@ -221,6 +250,7 @@ class CancelFlow(offer: CancelOffer) {
     fun follow(hands: CancelHands, today: LocalDate, host: CancelHost) {
         if (stage != CancelStage.PRESSING || !hands.seen && !hands.declined && hands.stopped == null) return
         if (hands.declined) {
+            dismiss(host)
             stage = CancelStage.ASKING
             return hands.clear()
         }
@@ -240,7 +270,7 @@ class CancelFlow(offer: CancelOffer) {
         problem = null
         val made = picked.record(today) ?: return host.ask(picked, until) { card, undo -> recorded(card.entry, undo) }
         stage = CancelStage.SAVING
-        host.record(listOf(made)) { result ->
+        val saved: (Recorded) -> Unit = { result ->
             when (result) {
                 is Recorded.Done -> recorded(made, result.undo)
                 is Recorded.Failed -> {
@@ -249,6 +279,14 @@ class CancelFlow(offer: CancelOffer) {
                 }
             }
         }
+        val task = checkpoint
+        if (task == null) host.record(listOf(made), saved)
+        else host.tracking?.resolve?.invoke(task, saved) ?: saved(Recorded.Failed("점검 일정에서 해지 결과를 확인해 주세요."))
+    }
+
+    private fun dismiss(host: CancelHost) {
+        checkpoint?.let { host.tracking?.dismiss?.invoke(it) }
+        checkpoint = null
     }
 
     private fun recorded(made: Entry, back: ((Boolean) -> Unit) -> Unit) {
@@ -259,8 +297,9 @@ class CancelFlow(offer: CancelOffer) {
     }
 
     /** ‘아직이에요’. 화면을 다시 열 수 있다. */
-    fun later() {
+    fun later(host: CancelHost? = null) {
         if (stage != CancelStage.OPENED && stage != CancelStage.CHECKING) return
+        if (host != null) dismiss(host)
         problem = null
         confirmed = false
         until = null
@@ -400,6 +439,7 @@ private fun Checking(flow: CancelFlow, offer: CancelOffer, way: CancelWay, today
     val problem = flow.problem
     if (problem != null) Trouble(problem)
     if (flow.confirmed) Quiet("화면에서 해지됐다는 글을 확인했어요.")
+    if (flow.tracked) Quiet("결과가 불확실하면 나중에 점검 일정에서 확인할 수 있어요.")
     val request = way.requestText(failed = problem != null)
     val onlySteps = way.opensSteps(failed = problem != null)
     Column {
@@ -413,7 +453,9 @@ private fun Checking(flow: CancelFlow, offer: CancelOffer, way: CancelWay, today
     if (offer.record(today) == null) Quiet(CancelText.ASKS_DAY)
     Twins {
         PressButton({ flow.finish(today, host) }, Modifier.heightIn(min = 48.dp), enabled) { Text(CancelText.FINISHED) }
-        PressButton(flow::later, Modifier.heightIn(min = 48.dp), enabled, Look.LINE) { Text(CancelText.NOT_YET) }
+        PressButton({ flow.later(host) }, Modifier.heightIn(min = 48.dp), enabled, Look.LINE) {
+            Text(if (flow.tracked) "신청 안 했어요" else CancelText.NOT_YET)
+        }
     }
 }
 

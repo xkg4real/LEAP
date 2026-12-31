@@ -8,6 +8,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.assistant.DetectionAccess
+import io.github.xkg4real.leap.assistant.Recorded
+import io.github.xkg4real.leap.automation.paymentSources
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.Stage
 
@@ -101,6 +104,7 @@ internal fun Goals(c: Concept) {
             }
             Unfold(details) {
                 Rule()
+                if (!goal.kind.cap) GoalSavingsReview(c, goal)
                 GoalActions(c, goal)
                 Rule()
                 if (goal.kind.cap) {
@@ -171,6 +175,54 @@ internal fun GoalPicker(c: Concept) {
         Gap(12)
     }
     TextAction("다른 목표 만들기", flush = true) { c.open(Page.GOAL_FORM, PLAN_DRAFT) }
+}
+
+@Composable
+internal fun GoalSavingsReview(c: Concept, goal: Goal, offerCheck: Boolean = true) {
+    val state = c.state
+    val journal = c.vm.journal
+    val ready = !state.demo && detectionAccess(c) == DetectionAccess.READY && journal.includeShops
+    val payments = if (ready) c.vm.payments else emptyList()
+    val review = remember(state, goal.id, journal, ready, payments) {
+        val sources = if (ready) journal.sources.mapNotNull(paymentSources::get).toSet() else emptySet()
+        val month = state.currentMonth
+        val months = setOf(month.toString(), month.minusMonths(1).toString())
+        val missed = ready && journal.misses.any { it.source in journal.sources && it.month in months && it.count > 0 }
+        state.savingsReview(goal.id, state.today, payments, sources, missed)
+    } ?: return
+    Gap(12)
+    if (review.gap > 0) {
+        Note("이번 달 예정액을 다 넣어도 월 목표까지 ${bankWon(review.gap)} 부족해요.", color = ink)
+        Gap(4)
+    }
+    review.estimate?.let { estimate ->
+        if (estimate.extra > 0) {
+            Note("추가 저축 추정액 ${bankWon(estimate.extra)}", color = ink)
+            Gap(4)
+        }
+        Note("월급 ${bankWon(estimate.salary)}에서 정기지출 ${bankWon(estimate.recurring)}, " +
+            "저축·이체·출금 ${bankWon(estimate.outgoing)}, 예상 생활비 ${bankWon(estimate.living)}을 뺐어요.")
+        Gap(4)
+        Note("생활비는 지난달 지출을 기준으로 이번 달 같은 기간에 더 쓴 만큼 늘려 잡았어요.")
+        Gap(4)
+    }
+    Note(review.note)
+    if (offerCheck) state.monthlySavingCheck(goal)?.let { check ->
+        Gap(12)
+        val first = date(requireNotNull(check.due), state.today)
+        Note("${first}부터 매월 저축액을 확인해요. 점검은 직접 끌 때까지 반복돼요.")
+        TextAction("매월 ${check.day}일 저축 점검 예약", flush = true) {
+            if (c.showing && !c.vm.saving && c.vm.state == state) c.vm.record(listOf(check)) { saved ->
+                when (saved) {
+                    is Recorded.Done -> c.done("매월 점검을 예약했어요. 이체는 실행하지 않아요.") {
+                        saved.undo { if (!it) c.vm.error = "기록이 바뀌어 되돌리지 못했어요." }
+                    }
+                    is Recorded.Failed -> c.vm.error = saved.reason
+                }
+            }
+        }
+    }
+    Gap(8)
 }
 
 @Composable

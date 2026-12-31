@@ -31,6 +31,8 @@ import io.github.xkg4real.leap.assistant.ui.CancelCard
 import io.github.xkg4real.leap.assistant.ui.CancelFlow
 import io.github.xkg4real.leap.assistant.ui.CancelHands
 import io.github.xkg4real.leap.assistant.ui.CancelHost
+import io.github.xkg4real.leap.assistant.ui.CancelTracking
+import io.github.xkg4real.leap.followup.CancelCheck
 import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.cancel.CancelStage
 import io.github.xkg4real.leap.cancel.CancelWay
@@ -82,6 +84,7 @@ class CancelCardTest {
     /** 카드의 구독이 아닌 다른 해지가 돌고 있는지. */
     private var busy = false
     private val browser = Browser()
+    private var tracking: CancelTracking? = null
 
     /** 화면의 글을 밖으로 보내며 진행하고, 마지막에 해지하지 않기로 할 수 있는 방법. */
     private class Browser {
@@ -110,7 +113,7 @@ class CancelCardTest {
         val host = CancelHost({ opened += it; opens }, { about, until, done -> asked += about; days += until; saved = done }, { entries, done ->
             recorded += entries
             done(problem?.let { Recorded.Failed(it) } ?: Recorded.Done(undo))
-        }, { browser.hands() ?: pilot.hands(it) { consents++ } }, example = example, busy = { busy })
+        }, { browser.hands() ?: pilot.hands(it) { consents++ } }, example = example, busy = { busy }, tracking = tracking)
         rule.runOnUiThread {
             rule.activity.setContent {
                 ConceptTheme(DisplayMode.LIGHT) {
@@ -530,5 +533,59 @@ class CancelCardTest {
         app.checkActivities(true)
         assertFalse(rule.activity.openCancel(page))
         assertFalse(rule.activity.openCancel(mail))
+    }
+
+    @Test fun trackedLaunchWaitsForStorageAndReturningDoesNotCompleteIt() {
+        val marker = CheckTask("ticket", "구독 해지 결과 확인", today,
+            cancelCheck = CancelCheck("n", "netflix", BillingChannel.WEB, due))
+        lateinit var ready: (CheckTask?) -> Unit
+        var resolved = 0
+        var prepared = 0
+        tracking = CancelTracking({ _, next, _ -> prepared++; ready = next }, { task, done ->
+            assertEquals(marker, task)
+            resolved++
+            done(Recorded.Done(undo))
+        }, { error("완료한 해지의 표식을 따로 지우지 않는다") })
+        val flow = show(netflix.copy(channel = BillingChannel.WEB))
+        tap("해지하기")
+        assertEquals(CancelStage.SAVING, flow.stage)
+        assertTrue(opened.isEmpty())
+        rule.runOnUiThread { ready(marker); ready(marker) }
+        rule.waitForIdle()
+        assertEquals(1, prepared)
+        assertEquals(1, opened.size)
+        leaveAndReturn()
+        assertEquals(0, resolved)
+        sees("점검 일정에서 확인")
+        tap("마쳤어요")
+        assertEquals(1, resolved)
+        assertTrue(recorded.isEmpty())
+        assertEquals(CancelStage.RECORDED, flow.stage)
+    }
+
+    @Test fun failedCheckpointNeverOpensAnExternalScreen() {
+        tracking = CancelTracking({ _, _, fail -> fail("중복 요청을 확인해 주세요.") },
+            { _, _ -> error("기록 금지") }, { error("지우기 금지") })
+        val flow = show(netflix.copy(channel = BillingChannel.WEB))
+        tap("해지하기")
+        sees("중복 요청을 확인해 주세요.")
+        assertEquals(CancelStage.ASKING, flow.stage)
+        assertTrue(opened.isEmpty())
+    }
+
+    @Test fun explicitlyNotSubmittedReleasesOnlyTheCheck() {
+        val marker = CheckTask("ticket", "구독 해지 결과 확인", today,
+            cancelCheck = CancelCheck("n", "netflix", BillingChannel.WEB, due))
+        val removed = mutableListOf<CheckTask>()
+        tracking = CancelTracking({ _, next, _ -> next(marker) },
+            { _, _ -> error("기록 금지") }, { removed += it })
+        val flow = show(netflix.copy(channel = BillingChannel.WEB))
+        tap("해지하기")
+        leaveAndReturn()
+        assertTrue(removed.isEmpty())
+        tap("신청 안 했어요")
+        assertEquals(listOf(marker), removed)
+        assertTrue(recorded.isEmpty())
+        assertEquals(CancelStage.ASKING, flow.stage)
     }
 }

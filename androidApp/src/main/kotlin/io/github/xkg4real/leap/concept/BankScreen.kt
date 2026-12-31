@@ -145,6 +145,7 @@ internal fun BankScreen(c: Concept, modifier: Modifier) {
                             onlyRepeats = false
                             history = true
                         }
+                        if (!done) BankHandoff(c, plan)
                     }
                 }
             }

@@ -1,6 +1,8 @@
 package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.date.LocalDate
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -79,5 +81,24 @@ class PlanningTest {
         assertEquals(state.goals, vm.state.goals)
         assertEquals(state.bankPlans, vm.state.bankPlans)
         assertEquals(state.total, vm.state.total)
+    }
+
+    @Test fun monthlyReviewNeedsOneLinkedPlanAndWillNotDuplicateOrSkipAFebruaryEnd() {
+        val today = LocalDate.of(2028, 2, 10).toEpochDay()
+        val plan = BankPlan("one", BankKind.SAVINGS, "여행 적금", 500_000, 31)
+        val month = io.github.xkg4real.leap.date.YearMonth.from(LocalDate.ofEpochDay(today))
+        val goal = Goal("g", "여행", GoalKind.SAVINGS, 3_000_000, month, month.plusMonths(2), setOf(plan.id))
+        val s = state.copy(today = today, goals = listOf(goal), bankPlans = listOf(plan), tasks = emptyList())
+        val check = requireNotNull(s.monthlySavingCheck(goal))
+        assertEquals(31, check.day)
+        assertEquals(plan.id, check.planId)
+        assertEquals(goal.id, check.goalId)
+        assertEquals(LocalDate.of(2028, 2, 29).toEpochDay(), check.due)
+        val checked = s.copy(bankPlans = listOf(plan.copy(checkedMonth = month.toString())))
+        assertEquals(LocalDate.of(2028, 3, 31).toEpochDay(), checked.monthlySavingCheck(goal)?.due)
+        val two = goal.copy(planIds = setOf(plan.id, "two"))
+        assertNull(s.copy(goals = listOf(two), bankPlans = listOf(plan, plan.copy(id = "two"))).monthlySavingCheck(two))
+        assertNull(s.copy(tasks = listOf(task.copy(ideaKey = plan.reviewKey, goalId = null))).monthlySavingCheck(goal))
+        assertNull(s.copy(tasks = listOf(task.copy(goalId = goal.id))).monthlySavingCheck(goal))
     }
 }

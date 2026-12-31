@@ -49,7 +49,7 @@ internal class BrowserDesk : CancelDesk {
     override suspend fun handOver(why: HandOver, note: String?) = ask(when (why) {
         HandOver.LOGIN -> Turn.User("로그인해 주세요", "비밀번호는 이 사이트에 직접 넣어요. 그동안 비서는 화면을 보지 않아요. 마치면 이어서 맡겨 주세요.", note, secret = true)
         HandOver.VERIFY -> Turn.User("본인 확인을 해 주세요", "인증번호나 사람 확인은 비서가 대신하지 않아요. 그동안 비서는 화면을 보지 않아요.", note, secret = true)
-        HandOver.CHOICE -> Turn.User("직접 골라 주세요", "할인이나 일시중지를 고르면 해지되지 않을 수 있어요. 고른 뒤에 이어서 맡겨 주세요.", note)
+        HandOver.CHOICE -> Turn.User("직접 골라 주세요", "필수 해지 사유는 직접 골라 주세요. 할인이나 일시중지를 고르면 해지되지 않을 수 있어요.", note)
         HandOver.LOST -> Turn.User("길을 찾지 못했어요", "해지하는 화면까지 직접 가면 그다음부터 이어서 할 수 있어요.", note)
     })
 

@@ -107,6 +107,8 @@ fun Ledger.withoutSpace(id: String) = copy(spaces = spaces.filterNot { it.id == 
 fun Ledger.withTask(task: CheckTask, savePlan: Boolean, today: Long, spaceId: String): Ledger {
     if (task.goalId != null && goals.none { it.id == task.goalId }) throw LedgerProblem("연결할 목표가 없어졌어요. 목록을 다시 확인해 주세요.")
     val previous = tasks.firstOrNull { it.id == task.id }
+    if (previous?.cancelCheck != null || task.cancelCheck != null && (previous != null || tasks.any { it.cancelCheck?.chargeId == task.cancelCheck.chargeId }))
+        throw LedgerProblem("점검 일정에서 먼저 해지 결과를 확인해 주세요.")
     val completing = previous != null && previous != task && previous.complete(today) == task
     if (!completing && !task.done && tasks.any { old ->
         old.id != task.id && !old.done && (

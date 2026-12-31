@@ -190,16 +190,49 @@ class CancelErrandTest {
         assertTrue("링크 \"요금제 변경\" (막힘)" in told && "링크 \"회원 탈퇴\" (막힘)" in told)
     }
 
-    @Test fun aSurveyIsAnsweredWithOnePlainChoice() {
+    @Test fun aRequiredSurveyCanOnlyBeAnsweredByThePerson() {
         val site = Site("account" to account, "cancel" to Screen("https://www.video.example/cancel", "HEADING 해지하는 이유를 알려 주세요", "RADIO [ ] 요금제를 변경하려고요", "RADIO [ ] 자주 이용하지 않아요 > picked", "BUTTON 다음 (꺼짐)"),
             "picked" to Screen("https://www.video.example/cancel", "HEADING 해지하는 이유를 알려 주세요", "RADIO [v] 자주 이용하지 않아요", "BUTTON 다음 > sure"),
             "sure" to Screen("https://www.video.example/cancel", "HEADING 마지막으로 확인해 주세요", "TEXT 정말 해지하시겠습니까?", "BUTTON 아니요 > account", "BUTTON 네 > done"), "done" to done)
         val model = Model(look, press("멤버십 해지"), press("다음"), press("자주 이용하지 않아요"), press("다음"), press("네"), finish("cancelled", "해지가 완료되었어요."))
-        val desk = Desk(site)
+        val desk = Desk(site, take = { why, _ -> site.go("picked"); why == HandOver.CHOICE })
         assertEquals(BrowseEnd.Cancelled("해지가 완료되었어요", null), run(model, site, desk))
-        assertEquals(listOf("멤버십 해지", "자주 이용하지 않아요", "다음", "네"), site.pressed)
+        assertEquals(listOf(HandOver.CHOICE), desk.handed.map { it.first })
+        assertEquals(listOf("멤버십 해지", "다음", "네"), site.pressed)
         assertEquals(1, desk.asked.size)
         assertEquals(listOf("지금은 누를 수 없는 단추예요. 먼저 골라야 할 것이 있는지 보세요."), model.failures())
+    }
+
+    @Test fun anOptionalSurveyCanBeSkippedWithoutInventingAReason() {
+        val site = Site("account" to account, "cancel" to Screen("https://www.video.example/survey", "HEADING 해지 사유를 알려주세요",
+            "BUTTON 너무 비싸요 > shop", "BUTTON 한 달 건너뛰기 > shop", "BUTTON 설문 건너뛰기 > done"), "shop" to shop, "done" to done)
+        val desk = Desk(site)
+        val model = Model(look, press("멤버십 해지"), press("너무 비싸요"), press("한 달 건너뛰기"), press("설문 건너뛰기"), finish("cancelled", "해지가 완료되었어요"))
+        assertIs<BrowseEnd.Cancelled>(run(model, site, desk))
+        assertTrue(desk.handed.isEmpty())
+        assertEquals(1, desk.asked.size)
+        assertEquals(2, model.failures().size)
+        assertEquals(listOf("멤버십 해지", "설문 건너뛰기"), site.pressed)
+    }
+
+    @Test fun anExplicitNoAnswerCanAdvanceAnEnglishSurvey() {
+        val url = "https://www.video.example/survey"
+        val site = Site("account" to account, "cancel" to Screen(url, "HEADING Why are you cancelling?", "RADIO [ ] Too expensive > shop",
+            "RADIO [ ] Prefer not to say > skip"), "skip" to Screen(url, "HEADING Why are you cancelling?", "RADIO [v] Prefer not to say", "BUTTON Next > done"), "done" to done)
+        val desk = Desk(site)
+        val model = Model(look, press("멤버십 해지"), press("Prefer not to say"), press("Next"), finish("cancelled", "해지가 완료되었어요"))
+        assertIs<BrowseEnd.Cancelled>(run(model, site, desk))
+        assertTrue(desk.handed.isEmpty())
+        assertEquals(listOf("멤버십 해지", "Prefer not to say", "Next"), site.pressed)
+    }
+
+    @Test fun aPreselectedReasonIsNotThePersonsAnswer() {
+        val site = Site("account" to account, "cancel" to Screen("https://www.video.example/why", "HEADING 왜 해지하시나요?",
+            "RADIO [v] 자주 보지 않아요", "BUTTON 다음 > done"), "done" to done)
+        val desk = Desk(site)
+        assertIs<BrowseEnd.Stopped>(run(Model(look, press("멤버십 해지"), press("다음")), site, desk))
+        assertEquals(listOf(HandOver.CHOICE), desk.handed.map { it.first })
+        assertEquals(listOf("멤버십 해지"), site.pressed)
     }
 
     @Test fun discountsAndPausesAreNotTaken() {
@@ -393,7 +426,7 @@ class CancelErrandTest {
 
     @Test fun aClockOnThePageIsNotAnotherSubscription() {
         val site = Site("list" to Screen("https://www.video.example/list", "HEADING 달빛영상 이용권", "BUTTON 이용권 해지 > why"),
-            "why" to Screen("https://www.video.example/why", "HEADING 왜 해지하시나요?", "RADIO [v] 자주 보지 않아요", "TEXT 설문이 0MM:SS 뒤에 닫혀요", "BUTTON 다음 > done", "TEXT 도움말", "TEXT 문의", tall = 5), "done" to done)
+            "why" to Screen("https://www.video.example/why", "HEADING 왜 해지하시나요?", "RADIO [v] 응답 안 함", "TEXT 설문이 0MM:SS 뒤에 닫혀요", "BUTTON 다음 > done", "TEXT 도움말", "TEXT 문의", tall = 5), "done" to done)
         var seconds = 175
         val driver = object : PageDriver by site {
             override suspend fun look() = site.look().let { view ->
@@ -567,6 +600,35 @@ class CancelErrandTest {
         val site = Site("account" to account)
         assertEquals(BrowseEnd.Declined, run(Model(look, press("멤버십 해지")), site, Desk(site, yes = { false })))
         assertTrue(site.pressed.isEmpty())
+    }
+
+    @Test fun aSuccessfulPressWithoutAChangedScreenIsNeverRepeated() {
+        val site = Site("cancel" to Screen("https://www.video.example/cancel", "HEADING 멤버십 해지", "BUTTON 해지 확정"))
+        val desk = Desk(site)
+        val model = Model(look, press("해지 확정"), look, press("해지 확정"))
+        assertTrue("신청 결과" in assertIs<BrowseEnd.Stopped>(run(model, site, desk)).reason)
+        assertEquals(listOf("해지 확정"), site.pressed)
+        assertEquals(1, desk.asked.size)
+    }
+
+    @Test fun anAnswerArrivingDuringARetryCanStillBeVerified() {
+        val site = Site("cancel" to Screen("https://www.video.example/cancel", "BUTTON 해지하기"), "done" to done)
+        val desk = Desk(site)
+        val model = Model(look, press("해지하기"), { site.go("done"); press("해지하기")(it) }, finish("cancelled", "해지가 완료되었어요"))
+        assertIs<BrowseEnd.Cancelled>(run(model, site, desk))
+        assertEquals(listOf("해지하기"), site.pressed)
+        assertTrue(model.failures().single().contains("다시 누르지 않았어요"))
+    }
+
+    @Test fun theSameButtonOnASeparateConfirmationStepWorks() {
+        val url = "https://www.video.example/cancel"
+        val site = Site("start" to Screen(url, "HEADING 멤버십", "BUTTON 해지하기 > confirm"),
+            "confirm" to Screen(url, "HEADING 정말 해지하시겠어요?", "BUTTON 해지하기 > done"), "done" to done)
+        val desk = Desk(site)
+        val model = Model(look, press("해지하기"), press("해지하기"), finish("cancelled", "해지가 완료되었어요"))
+        assertIs<BrowseEnd.Cancelled>(run(model, site, desk))
+        assertEquals(listOf("해지하기", "해지하기"), site.pressed)
+        assertEquals(1, desk.asked.size)
     }
 
     @Test fun theSameButtonThreeTimesIsLost() {

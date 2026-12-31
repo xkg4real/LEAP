@@ -9,7 +9,7 @@ extension EnvironmentValues {
 
 extension View {
     /// 처음 안내가 `name`을 말하는 동안 파란 테두리를 두른다. 단추 바깥에 그려 파란 단추에서도 보이고, 움직이지 않는다.
-    func guided(_ name: String, radius: CGFloat = 18, across: CGFloat = 4, along: CGFloat = 4) -> some View {
+    func guided(_ name: String, radius: CGFloat = 28, across: CGFloat = 4, along: CGFloat = 4) -> some View {
         modifier(GuideRing(name: name, radius: radius, across: across, along: along))
     }
 
@@ -17,7 +17,7 @@ extension View {
     func guidedRow(_ name: String) -> some View { guided(name, radius: 10, across: 8, along: -2) }
 
     /// 바탕이 없는 글자 단추.
-    func guidedText(_ name: String) -> some View { guided(name, radius: 14, across: 8, along: -4) }
+    func guidedText(_ name: String) -> some View { guided(name, radius: 20, across: 3, along: -3) }
 }
 
 private struct GuideRing: ViewModifier {
@@ -169,12 +169,11 @@ struct GuideCard: View {
         Button(step.isLast ? "시작하기" : "다음", action: advance).buttonStyle(GuideButtonStyle()).fixedSize()
     }
 
-    /// 뒤에서 밀리는 글이 비치지 않게 카드의 바탕 아래를 한 번 더 칠한다. 어두운 화면에서도 뒤의 카드와 구분되게 테두리를 긋는다.
+    /// 뒤에서 밀리는 글이 비치지 않게 카드의 바탕 아래를 한 번 더 칠한다. 스크롤 중에도 안내 문구를 읽을 수 있다.
     private var surface: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 24).fill(Palette.paper).shadow(color: .black.opacity(0.14), radius: 8, y: 3)
+            RoundedRectangle(cornerRadius: 28).fill(Palette.paper).shadow(color: .black.opacity(0.14), radius: 8, y: 3)
             CardSurface()
-            RoundedRectangle(cornerRadius: 24).strokeBorder(Palette.line)
         }
     }
 }
@@ -185,8 +184,8 @@ private struct GuideButtonStyle: ButtonStyle {
         configuration.label
             .textStyle(.label, Palette.onBlue)
             .padding(.horizontal, 20)
-            .frame(minHeight: 44)
-            .background(Palette.blue, in: .rect(cornerRadius: 16))
+            .frame(minHeight: 48)
+            .background { PrimarySurface(radius: 24, lift: false) }
             .modifier(PressEffect(pressed: configuration.isPressed, kind: .button))
     }
 }

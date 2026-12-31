@@ -93,10 +93,10 @@ object PaymentParser {
     private fun withoutTradeName(text: String, shop: String?): String =
         shop?.takeIf(MerchantName::isMisleading)?.let { text.replace(it, "가게") } ?: text
 
-    private fun spaced(text: String, shop: String?): String {
+    private fun spaced(text: String, shop: String?, known: Boolean): String {
         val named = withoutTradeName(text, shop)
         // 등록할 수 있는 정기지출은 매달 같은 금액이어야 하므로 할부를 그대로 거부한다.
-        val plain = if (known(text).isEmpty()) instalment.replace(named, " ") else named
+        val plain = if (!known) instalment.replace(named, " ") else named
         // 저장할 수 있는 상호일 때만 예외를 둔다. "스타벅스승인대기"는 상태 문구로 본다.
         val name = MerchantName.labelled(plain).second?.takeIf { MerchantName.safe(it, labelled = true) != null }
         val marked = if (name == null) plain else plain.replaceFirst(name, usualInNames.fold(name) { value, term -> value.replace(term, " ") })
@@ -105,8 +105,8 @@ object PaymentParser {
 
     /** 이름이 적힌 구독과 고정비. "MICROSOFT*365"처럼 별표로 이은 청구 이름도 같은 이름이다. */
     private fun known(text: String): Set<String> {
-        val joined = text.replace('*', ' ')
-        return merchants.filterValues { names -> names.any { MerchantName.mentions(text, it) || MerchantName.mentions(joined, it) } }.keys
+        val joined = if ('*' in text) text.replace('*', ' ') else null
+        return merchants.filterValues { names -> names.any { MerchantName.mentions(text, it) || joined != null && MerchantName.mentions(joined, it) } }.keys
     }
 
     private fun statusWords(spaced: String) = refundLabel.replace(spaced.compact(), "$1")
@@ -124,7 +124,8 @@ object PaymentParser {
         val text = prepare(raw) ?: return null
         if (text.hasSeveralTransactions() || text.hasOneTimeCode() || apiUsage.containsMatchIn(text)) return null
         val found = MerchantName.find(text)
-        val spaced = spaced(text, found)
+        val matches = known(text)
+        val spaced = spaced(text, found, matches.isNotEmpty())
         val spoken = statusWords(spaced)
         val partial = partialReversal.containsMatchIn(spoken)
         // 원래 결제액이 먼저 적힌 알림에서는 어느 금액을 돌려받았는지 알 수 없다.
@@ -133,7 +134,6 @@ object PaymentParser {
         val foreign = text.isForeign()
         if (excluded.any { spaced.says(it, words) && !(foreign && it == "외화") }) return null
         val cancelled = isReversal(text, words, partial) ?: return null
-        val matches = known(text)
         if (matches.size > 1 || (matches.isEmpty() && !includeShops)) return null
         val shop = found.takeIf { matches.isEmpty() || includeShops }
         // 구독에는 지점이 없다. "멜론 빙수 강남점"은 구독 이름이 들어간 가게다.
@@ -204,11 +204,12 @@ object PaymentParser {
         val text = prepare(raw) ?: return null
         if (apiUsage.containsMatchIn(text) || text.hasOneTimeCode()) return null
         val found = MerchantName.find(text)
-        val spaced = spaced(text, found)
+        val matches = known(text)
+        val spaced = spaced(text, found, matches.isNotEmpty())
         val words = statusWords(spaced)
         if (notCompleted.any { spaced.says(it, words) }) return null
         val reversed = "취소" in words || "환불" in words
-        val known = known(text).size
+        val known = matches.size
         // 상점을 모를 때는 카드 승인만 센다. 계좌 출금은 결제가 아닐 수 있다.
         if (known == 0 && (!includeShops || !reversed && !isPaid(text, words))) return null
         if (!reversed && approvals.none { it in words } && !isPaid(text, words) && !debited.containsMatchIn(text)) return null

@@ -362,7 +362,7 @@ struct ReminderNotice: View {
         VStack(alignment: .leading, spacing: 0) {
             if let problem {
                 Note(problem).padding(.top, 12)
-                action.buttonStyle(.textAction)
+                action.buttonStyle(.editAction)
             }
         }
         .onChange(of: problem) { if let problem { AccessibilityNotification.Announcement(problem).post() } }

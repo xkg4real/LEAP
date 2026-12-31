@@ -8,18 +8,16 @@ struct RootView: View {
     @Environment(Conversation.self) private var conversation
     @Environment(FirstGuide.self) private var guide
     @Environment(\.scenePhase) private var scenePhase
-    @State private var cover = PrivacyCover()
 
     var body: some View {
         content
             .modifier(ReminderHost())
             .modifier(LaunchScene(isReady: model.phase != .loading))
+            .background { PrivacyCover(phase: scenePhase, askingPermission: reminders.isAsking) }
             .tint(Palette.blue)
             .onAppear { Theme.shared.applyToWindows() }
             .task { await start() }
             .onChange(of: scenePhase) { _, phase in
-                // 알림을 허용할지 묻는 창이 떠도 활성 상태를 벗어난다. 그때는 적던 화면을 가리지 않는다.
-                cover.isShown = phase == .background || phase == .inactive && !reminders.isAsking
                 if phase == .active {
                     reload()
                     conversation.comeBack()
@@ -259,32 +257,5 @@ private struct SpokenSheet: View {
         case .asset(let draft): AssetForm(draft, isHanded: true)
         case .followUp(let draft): FollowUpForm(draft)
         }
-    }
-}
-
-/// 앱 전환 화면에 금액이 남지 않게 가린다. 입력 화면까지 덮으려고 창을 따로 띄운다.
-@MainActor
-private final class PrivacyCover {
-    private var window: UIWindow?
-
-    var isShown = false {
-        didSet {
-            guard isShown != oldValue else { return }
-            window?.isHidden = true
-            window = isShown ? makeWindow() : nil
-        }
-    }
-
-    private func makeWindow() -> UIWindow? {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return nil }
-        let window = UIWindow(windowScene: scene)
-        window.windowLevel = .alert + 1
-        window.isUserInteractionEnabled = false
-        window.overrideUserInterfaceStyle = Theme.shared.style
-        window.rootViewController = UIHostingController(rootView: Backdrop()
-            .overlay { BrandTitle() }
-            .accessibilityHidden(true))
-        window.isHidden = false
-        return window
     }
 }

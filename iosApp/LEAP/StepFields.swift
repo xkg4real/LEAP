@@ -5,7 +5,7 @@ import UIKit
 
 /// 누를 수 있는 면. 유리 화면에서는 카드와 같은 유리이고, 다른 화면에서는 바탕과 구별되는 옅은 면이다.
 struct StepSurface: View {
-    var radius: CGFloat = 18
+    var radius: CGFloat = 22
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -80,7 +80,7 @@ struct ChoiceTiles<Value: Hashable & Sendable>: View {
 
     private func tile(_ choice: StepChoice<Value>, isSelected: Bool) -> some View {
         let isSmall = columns > 2
-        let radius: CGFloat = isSmall ? 18 : 22
+        let radius: CGFloat = isSmall ? 22 : 26
         return Button { pick(choice.value) } label: {
             Group {
                 if isCompact {
@@ -336,7 +336,7 @@ struct SecretField: View {
             LineInput(kind: .secret(isShown: isShown), item: item, title: title, text: $text, id: id, limit: BackupFile.maxPassword)
             AnswerNote(problem: item.problem, reading: nil, hint: item.hint)
             // 가린 칸에는 한글 자판이 나오지 않을 수 있다. 한글 비밀번호는 보이게 해야 적으므로 비어 있어도 둔다.
-            Button(isShown ? "비밀번호 가리기" : "비밀번호 보기") { isShown.toggle() }.buttonStyle(.textAction).padding(.top, -10)
+            Button(isShown ? "비밀번호 가리기" : "비밀번호 보기") { isShown.toggle() }.buttonStyle(.editAction)
         }
     }
 }

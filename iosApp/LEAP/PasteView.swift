@@ -91,7 +91,7 @@ struct PasteView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(isWriting ? Palette.blue : Palette.outline, lineWidth: isWriting ? 2 : 1) }
+        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(isWriting ? Palette.blue : Palette.outline, lineWidth: isWriting ? 2 : 1) }
         .contentShape(.rect)
         .onTapGesture { isWriting = true }
     }

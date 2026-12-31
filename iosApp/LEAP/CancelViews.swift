@@ -296,7 +296,7 @@ struct ReviewView: View {
                     ForEach(record.expenses) { ExclusionChoice(expense: $0, problem: $problem) }
                 }
                 if record.checked != nil {
-                    Button("확인 전으로 되돌리기") { review(.undo) }.buttonStyle(.textAction)
+                    Button("확인 전으로 되돌리기") { review(.undo) }.buttonStyle(.editAction)
                 }
                 details(record)
             }
@@ -321,13 +321,15 @@ struct ReviewView: View {
     }
 
     private func status(_ record: RecordRow) -> some View {
-        HStack(spacing: 5) {
-            if record.stage == .noCharge || record.stage == .resolved { Symbol(.done, 17, record.stage.tone) }
-            Note(record.status, record.stage.tone)
+        let tone = record.stage.tone
+        let text = Palette.softText(tone)
+        return HStack(spacing: 5) {
+            if record.stage == .noCharge || record.stage == .resolved { Symbol(.done, 17, text) }
+            Note(record.status, text)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 3)
-        .background(record.stage.tone.opacity(0.11), in: .rect(cornerRadius: 12))
+        .background { SoftSurface(color: tone, radius: 12) }
     }
 
     @ViewBuilder
@@ -364,7 +366,7 @@ struct ReviewView: View {
                 Button("날짜 및 알림 수정") {
                     if isInSheet { router.steps.append(.followUp(id)) } else { router.sheet = .followUp(id) }
                 }
-                .buttonStyle(.textAction)
+                .buttonStyle(.editAction)
             }
             Rule().padding(.top, 12)
             Button {
@@ -453,15 +455,15 @@ private struct ExclusionChoice: View {
             Note(expense.note).padding(.top, 6).padding(.bottom, 10)
             if let exclusion = expense.exclusion {
                 Note(exclusion)
-                Button("일정 다시 포함") { exclude(false, "정기지출 일정과 기존 알림 설정을 복원했어요.") }.buttonStyle(.textAction)
+                Button("일정 다시 포함") { exclude(false, "정기지출 일정과 기존 알림 설정을 복원했어요.") }.buttonStyle(.editAction)
             } else if isKept {
                 Note("일정과 알림 설정을 유지해요.")
-                Button("다시 선택") { isKept = false }.buttonStyle(.textAction)
+                Button("다시 선택") { isKept = false }.buttonStyle(.editAction)
             } else {
                 Note("제외하면 다음 달부터 LEAP의 합계와 결제일 알림에서 빠져요. 이번 달 일정과 실제 구독은 그대로예요.")
                     .padding(.bottom, 12)
                 Button("다음 달부터 제외") { exclude(true, "다음 달부터 \(expense.title) 일정을 제외해요.") }.buttonStyle(.secondary)
-                Button { isKept = true } label: { Text("유지").frame(minWidth: 44, alignment: .leading) }.buttonStyle(.textAction)
+                Button("유지") { isKept = true }.buttonStyle(.editAction)
             }
         }
     }

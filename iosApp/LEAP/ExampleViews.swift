@@ -231,7 +231,7 @@ struct BillDetail: View {
                 if let bank = bill.bank {
                     LineItem(title: bank, note: "자동이체 · 예시 출금 계좌", mark: KindMark.bank.rawValue, ending: .none)
                         .padding(.horizontal, 14)
-                        .background(Palette.wash, in: .rect(cornerRadius: 20))
+                        .background(Palette.wash, in: .rect(cornerRadius: 24))
                         .padding(.top, 6)
                 }
                 SectionTitle("월별 비교").padding(.top, 12)

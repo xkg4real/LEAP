@@ -5,7 +5,7 @@ struct ChatCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 20)
+        let shape = RoundedRectangle(cornerRadius: 24)
         VStack(alignment: .leading, spacing: 0) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.paper, in: shape)
@@ -25,15 +25,22 @@ struct ChatButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .circular)
         configuration.label
-            .textStyle(.body, isEnabled ? text : Palette.ink.opacity(0.38), .semibold)
+            .textStyle(.body, isEnabled ? text : Palette.muted, .semibold)
             .multilineTextAlignment(.center)
             .padding(.horizontal, side)
             .padding(.vertical, 8)
-            .frame(minHeight: 48)
-            .background(fill, in: .capsule)
+            .frame(minWidth: 48, minHeight: 48)
+            .background {
+                if look == .filled && isEnabled {
+                    PrimarySurface(radius: 24, lift: false)
+                } else if look == .filled || look == .tonal {
+                    shape.fill(isEnabled ? Palette.mintWash : Palette.disabledFill)
+                }
+            }
             .overlay {
-                if look == .outlined { ChatBorder(shape: Capsule(), color: Palette.blue.opacity(isEnabled ? 0.5 : 0.2), strong: Palette.blue) }
+                if look == .outlined { ChatBorder(shape: shape, color: Palette.blue.opacity(isEnabled ? 0.5 : 0.2), strong: Palette.blue) }
             }
             .modifier(PressEffect(pressed: configuration.isPressed, kind: look == .plain ? .text : .button))
     }
@@ -43,14 +50,6 @@ struct ChatButtonStyle: ButtonStyle {
         case .filled: Palette.onBlue
         case .tonal: Palette.ink
         case .outlined, .plain: Palette.blue
-        }
-    }
-
-    private var fill: Color {
-        switch look {
-        case .filled: isEnabled ? Palette.blue : Palette.ink.opacity(0.12)
-        case .tonal: isEnabled ? Palette.mintWash : Palette.ink.opacity(0.12)
-        case .outlined, .plain: .clear
         }
     }
 }
@@ -101,12 +100,12 @@ struct CardBand: View {
     }
 
     /// 띠의 바탕, 그림, 글의 색.
-    private var tones: (Color, Color, Color) {
+    var tones: (fill: Color, mark: Color, ink: Color) {
         switch sign {
         case .wait: (Palette.sky, Palette.onSky, Palette.onSky)
         case .done: (Palette.mintWash, Palette.mint, Palette.mint)
         case .undone, .none: (Palette.wash, Palette.muted, Palette.ink)
-        case .failed: (Palette.danger.opacity(0.12), Palette.danger, Palette.danger)
+        case .failed: (Palette.dangerWash, Palette.onDangerWash, Palette.onDangerWash)
         }
     }
 }
@@ -128,8 +127,6 @@ private struct StatusMark: View {
                 lines.stroke(color, style: pen)
             } else {
                 Circle().fill(color).padding(size / 24)
-                // 실패한 띠의 바탕은 비치는 색이라 카드의 색을 먼저 깐다.
-                lines.stroke(Palette.paper, style: pen)
                 lines.stroke(band, style: pen)
             }
         }
@@ -173,6 +170,9 @@ private struct StatusLines: Shape {
 
 /// 저장할 내용을 모두 보여 주고 한 번 확인받는다. 저장한 뒤에는 같은 자리에서 되돌릴 수 있고, 되돌리면 내용에 취소선을 긋는다.
 struct RecordCardView: View {
+    /// 되돌리거나 거절한 내용도 밝은 카드에서 4.5:1 이상으로 읽혀야 한다.
+    static let fadedOpacity = 0.92
+
     let turn: Conversation.Turn
     let record: Conversation.RecordCard
     /// 같은 대화가 다른 탭에도 열려 있을 수 있어 보고 있는 화면에서만 떨린다.
@@ -184,6 +184,7 @@ struct RecordCardView: View {
     @Environment(Router.self) private var router
     @Environment(Reminders.self) private var reminders
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
     /// 취소선을 그은 정도.
     @State private var strike: Double
 
@@ -230,7 +231,8 @@ struct RecordCardView: View {
 
     private func entry(_ item: Conversation.RecordCard.Item) -> some View {
         let isFaded = [.undone, .declined, .replaced].contains(record.state)
-        let dim = Palette.muted.opacity(isFaded ? 0.88 : 1), strong = isFaded ? dim : Palette.ink
+        let dim = Palette.muted.opacity(isFaded && contrast != .increased ? Self.fadedOpacity : 1)
+        let strong = isFaded ? dim : Palette.ink
         return VStack(alignment: .leading, spacing: 6) {
             Struck(text: item.title, line: strike).textStyle(.item, strong)
             ForEach(item.rows) { row in

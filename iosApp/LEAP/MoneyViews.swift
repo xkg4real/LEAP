@@ -254,7 +254,7 @@ struct BankView: View {
                         router.reset()
                         Task { await model.resumeLive() }
                     }
-                    .buttonStyle(.textAction)
+                    .buttonStyle(.editAction)
                     // 한 줄에 다 적고, 아주 큰 글자에서만 줄을 바꾼다.
                     .layoutPriority(1)
                 }
@@ -299,7 +299,7 @@ struct BankView: View {
         let checked = count - book.planTotal.left
         return Panel(bottom: 20) {
             SectionBar { SectionTitle("\(book.month.number)월 확인  \(checked) / \(count)건") } action: {
-                Button("일정 추가") { router.sheet = .plan(nil) }.buttonStyle(.textAction)
+                Button("일정 추가") { router.sheet = .plan(nil) }.buttonStyle(.editAction)
             }
             SplitBar(
                 first: (Int64(checked), Palette.mint), second: (Int64(count - checked), Palette.wash), place: .bank,
@@ -398,7 +398,7 @@ struct AssetSpace: View {
         Panel(bottom: 8) {
             SectionBar { SectionTitle("적어 둔 자산") } action: {
                 Button { router.sheet = .asset(nil) } label: { Text("추가").frame(minWidth: 44, alignment: .trailing) }
-                    .buttonStyle(.textAction)
+                    .buttonStyle(.editAction)
                     .accessibilityLabel("자산 추가")
             }
             .padding(.bottom, 6)

@@ -68,7 +68,7 @@ struct SpacesView: View {
                     isOn: Binding { item.isShown } set: { _ in change(order, to: order.toggling(item.id)) }
                 )
                 if item.isShown {
-                    HStack(spacing: 24) {
+                    FlowLayout {
                         Button(item.isPinned ? "고정 해제" : "맨 앞에 고정") { change(order, to: order.pinning(item.id, !item.isPinned)) }
                             .accessibilityLabel(item.title + (item.isPinned ? " 고정 해제" : " 고정"))
                             // 음성 명령은 화면에 보이는 말로 단추를 찾는다.
@@ -78,7 +78,7 @@ struct SpacesView: View {
                                 .accessibilityLabel("\(item.title) 위로")
                         }
                     }
-                    .buttonStyle(.textAction)
+                    .buttonStyle(.editAction)
                 }
             }
         }
@@ -104,8 +104,8 @@ struct TitleRow: View {
 
     var body: some View {
         SplitRow { PageTitle(title) } trailing: {
-            Button(action: perform) { Text(action).frame(minWidth: 44, alignment: .trailing) }
-                .buttonStyle(.textAction)
+            Button(action, action: perform)
+                .buttonStyle(.editAction)
                 .fixedSize()
         }
         .titleLine()
@@ -166,7 +166,7 @@ private struct SpaceTile: View {
                 .accessibilityElement(children: .combine)
         }
         .buttonStyle(.press(wide ? .card : .row))
-        .guided(space.title, radius: 24, across: 3, along: 3)
+        .guided(space.title, radius: 28, across: 3, along: 3)
         .modifier(RisingCard())
     }
 }
@@ -230,7 +230,7 @@ private struct CustomSpaces: View {
                 Button { router.open(.customSpace(space.id)) } label: { LineItem(title: space.title, note: space.note, mark: KindMark.space.rawValue) }
                     .buttonStyle(.press)
             }
-            Button("새로운 공간 만들기") { router.sheet = .customSpace(nil) }.buttonStyle(.textAction)
+            Button("새로운 공간 만들기") { router.sheet = .customSpace(nil) }.buttonStyle(.editAction)
         }
         let others = model.book.goals.goals.filter { goal in !spaces.contains { $0.goals.contains(goal.id) } }
         if !others.isEmpty {

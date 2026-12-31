@@ -24,7 +24,7 @@ struct GoalsView: View {
         let goals = book.goals.goals.filter { $0.id == first } + book.goals.goals.filter { $0.id != first }
         return Page {
             SplitRow { PageTitle("나의 목표") } trailing: {
-                Button("목표 만들기") { router.sheet = .goal(nil) }.buttonStyle(.textAction).guidedText("목표 만들기")
+                Button("목표 만들기") { router.sheet = .goal(nil) }.buttonStyle(.editAction).guidedText("목표 만들기")
             }
             .titleLine()
             ExampleNote()
@@ -83,7 +83,7 @@ private struct MonthlyChecks: View {
                     .buttonStyle(.press)
                 }
                 if records.count > Self.limit {
-                    Button("구독 점검 전체 보기") { router.showSubscriptions(records: true) }.buttonStyle(.textAction)
+                    Button("구독 점검 전체 보기") { router.showSubscriptions(records: true) }.buttonStyle(.editAction)
                 }
                 ForEach(plans.prefix(Self.limit)) { plan in
                     Button { router.sheet = .plan(plan.id) } label: {
@@ -92,7 +92,7 @@ private struct MonthlyChecks: View {
                     .buttonStyle(.press)
                 }
                 if plans.count > Self.limit {
-                    Button("입출금 일정 전체 보기") { router.open(.bank) }.buttonStyle(.textAction)
+                    Button("입출금 일정 전체 보기") { router.open(.bank) }.buttonStyle(.editAction)
                 }
             }
         }
@@ -116,8 +116,8 @@ private struct GoalCard: View {
                 if !typeSize.isAccessibilitySize { Mark(name: goal.mark) }
                 VStack(alignment: .leading, spacing: 0) {
                     SectionBar { SectionTitle(goal.title) } action: {
-                        Button { router.sheet = .goal(goal.id) } label: { Text("수정").frame(minWidth: 44, alignment: .trailing) }
-                            .buttonStyle(.textAction)
+                        Button("수정") { router.sheet = .goal(goal.id) }
+                            .buttonStyle(.editAction)
                             .accessibilityLabel("\(goal.title) 목표 수정")
                     }
                     Note(goal.caption)
@@ -134,13 +134,11 @@ private struct GoalCard: View {
                     router.sheet = .plan(nil, kind: kind)
                 }
             }
-            SplitRow {
+            InlineActions {
                 Button(isOpen ? "내역 닫기" : "진행 내역") { isOpen.toggle() }
-                    .buttonStyle(.textAction)
                     .accessibilityLabel("\(goal.title) \(isOpen ? "내역 닫기" : "진행 내역")")
             } trailing: {
                 Button("AI에게 묻기") { router.open(.assistant) }
-                    .buttonStyle(.textAction)
                     .accessibilityLabel("\(goal.title)에 대해 AI에게 묻기")
             }
             .padding(.top, 6)
@@ -164,7 +162,7 @@ private struct GoalCard: View {
             row("다음 점검 예약", "확인할 날짜를 직접 정해요.", mark: KindMark.task.rawValue) { router.openGoalCheck(goal.id, model.book) }
         }
         if !goal.isCap, model.book.spaces.plan != nil {
-            Button("전체 자금 계획 보관") { router.sheet = .savePlan(.goal(goal.id)) }.buttonStyle(.textAction)
+            Button("전체 자금 계획 보관") { router.sheet = .savePlan(.goal(goal.id)) }.buttonStyle(.editAction)
         }
     }
 
@@ -209,7 +207,7 @@ struct GoalBar: View {
                     ChangingLength(value: goal.progress, place: .goal(goal.id, location)) { progress in
                         GeometryReader { box in
                             RoundedRectangle(cornerRadius: 5)
-                                .fill(goal.isOver ? Palette.danger : goal.isCap ? Palette.blue : Palette.mint)
+                                .fill(goal.isOver ? Palette.danger : goal.isCap ? Palette.chartBlue : Palette.chartMint)
                                 .frame(width: box.size.width * progress)
                         }
                     }
@@ -270,7 +268,7 @@ struct GoalPicker: View {
                 .modifier(RisingCard())
             }
             Button("다른 목표 만들기") { router.sheet = .goal(nil, forPlan: true) }
-                .buttonStyle(.textAction)
+                .buttonStyle(.editAction)
                 .padding(.horizontal, 8)
         }
         .barTitle("검토할 목표")

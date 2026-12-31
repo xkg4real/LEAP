@@ -588,7 +588,7 @@ private struct StepCard<Row: View>: View {
         }
         .padding(.horizontal, isCompact ? 16 : 20)
         .padding(.vertical, 6)
-        .background { StepSurface(radius: 24) }
+        .background { StepSurface(radius: 28) }
     }
 }
 

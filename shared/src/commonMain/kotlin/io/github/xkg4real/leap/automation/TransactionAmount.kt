@@ -4,7 +4,8 @@ import io.github.xkg4real.leap.collect.RawNotification
 import io.github.xkg4real.leap.extract.AmountCandidate
 import io.github.xkg4real.leap.extract.AmountExtractor
 
-private val horizontalSpace = Regex("[ \t\u00A0\u202F]+")
+// 공백 한 칸은 그대로다. 탭과 특수 공백, 이어진 공백만 바꾼다.
+private val horizontalSpace = Regex("[ \t\u00A0\u202F]{2,}|[\t\u00A0\u202F]")
 private val timeBeforeWon = Regex(" (?=원[가-힣])(?<=[0-9]:[0-9]{2} )")
 private val multipleTransactions = Regex("(?:외 *1|[2-9]|[0-9]{2}) *건")
 internal val nonReceiptTerms = listOf(

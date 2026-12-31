@@ -22,7 +22,7 @@ struct GoalTests {
         #expect(trip.summary == "800,000원 / 1,250,000원  ·  64% 달성" && trip.progress == 0.64 && !trip.isOver && !trip.isCap)
         #expect(trip.caption == "통합 저축 · 2027년 3월까지")
         #expect(trip.status == "남은 450,000원 · 이번 달 포함 4개월\n월초 기준 월 목표 312,500원")
-        #expect(trip.confirmed == "800,000원" && trip.missingPlan == nil)
+        #expect(trip.confirmed == "800,000원" && !trip.hasAdditional && trip.missingPlan == nil)
         #expect(trip.plans.map(\.note) == ["적금 · 500,000원", "CMA · 300,000원"] && trip.plans.allSatisfy(\.isChecked))
         #expect(trip.mark == "together" && trip.plans.map(\.mark) == ["savings", "cma"])
         #expect(trip.months.map(\.title) == ["2026년 12월"] && trip.months.map(\.price) == ["800,000원"])
@@ -45,6 +45,64 @@ struct GoalTests {
         #expect(goal?.summary == "500,000원 / 1,000,000원  ·  50% 달성" && goal?.confirmed == "500,000원" && goal?.months.count == 1)
         #expect(goal?.plans.first?.isChecked == true && goal?.plans.first?.mark == "savings" && model.book.goals.openPlans.isEmpty)
         #expect(await open().book == model.book)
+    }
+
+    /// 다른 기기에서 확인한 추가 납입과 은행 예약 대조 기록이 함께 있는 원장.
+    private func openWithAdditionalSaving(history: Int = 500_000) async throws -> LedgerModel {
+        let file = LedgerFile(folder: folder)
+        let model = LedgerModel(file: file)
+        let month = model.monthKey
+        let data = """
+        {
+          "version":9,"records":[],"expenses":[],"tasks":[],"spaces":[],"ideaPauses":{},
+          "bankPlans":[{"id":"plan","kind":"SAVINGS","label":"여행 적금","amount":500000,"day":1,
+            "remind":false,"checkedMonth":"\(month)",
+            "reservation":{"amount":500000,"first":20454,"started":20454,"status":"UNKNOWN"}}],
+          "goals":[{"id":"trip","title":"여행","kind":"SAVINGS","target":1000000,
+            "start":"\(month)","deadline":"\(month)","planIds":["plan"],
+            "history":{"\(month)":\(history)},"additional":{"\(month)":50000}}]
+        }
+        """
+        try await file.overwrite(Data(data.utf8))
+        await model.reload()
+        return model
+    }
+
+    @Test func currentConfirmationAndHistoryUseTheSameAmountsAsProgress() async throws {
+        let model = try await openWithAdditionalSaving(history: 400_000)
+        let trip = try #require(model.book.goals.goals.first)
+        #expect(trip.summary == "550,000원 / 1,000,000원  ·  55% 달성")
+        #expect(trip.hasAdditional && trip.confirmed == "550,000원" && trip.months.map(\.price) == ["550,000원"])
+    }
+
+    @Test func checkingAPlanPreservesAdditionalSavingsAndTheReservation() async throws {
+        let model = try await openWithAdditionalSaving()
+        let before = model.ledger
+        var plan = try #require(model.planDraft("plan"))
+        plan.isChecked = false
+        #expect(await model.save(plan) == nil)
+        let trip = try #require(model.book.goals.goals.first)
+        #expect(trip.confirmed == "50,000원" && trip.months.map(\.price) == ["50,000원"])
+        plan.isChecked = true
+        #expect(await model.save(plan) == nil)
+        #expect(await open().ledger == before)
+    }
+
+    @Test func undoingAPaidGoalRestoresItsBalanceCheckUnlessAssetsChanged() async throws {
+        let model = try await openWithAdditionalSaving()
+        let before = model.ledger
+        let removed = await model.deleteGoal("trip")
+        let undo = try #require(removed.undo)
+        #expect(await undo() == nil)
+        #expect(await open().ledger == before)
+
+        let again = await model.deleteGoal("trip")
+        let late = try #require(again.undo)
+        #expect(await model.save(AssetDraft(kind: "CASH", name: "생활비", amount: "590000")) == nil)
+        let latest = model.ledger
+        #expect(await late() != nil)
+        #expect(model.book.goals.goals.isEmpty && model.ledger == latest)
+        #expect(await open().ledger == latest)
     }
 
     @Test func checksTheGoalFormWithTheSharedRules() async throws {

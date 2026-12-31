@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.automation
 
+import io.github.xkg4real.leap.followup.BankReservation
+
 enum class BankKind(val title: String) {
     SALARY("월급"), SAVINGS("적금"), CMA("CMA"), TRANSFER("정기이체"), DEPOSIT("기타 입금"), WITHDRAWAL("기타 출금"),
 }
@@ -33,6 +35,7 @@ data class BankPlan(
     val remind: Boolean = false,
     val eventId: String? = null,
     val checkedMonth: String? = null,
+    val reservation: BankReservation? = null,
 ) {
     init {
         require(id.isNotBlank())

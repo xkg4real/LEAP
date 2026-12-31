@@ -83,7 +83,7 @@ internal class KeptReview(context: Context) {
     private companion object {
         /** 비서가 오늘 할 일에 붙일 수 있는 화면. */
         val screens = listOf(AssistantLink.Monthly, AssistantLink.Subscriptions, AssistantLink.Fixed, AssistantLink.BankPlans, AssistantLink.Assets,
-            AssistantLink.Goals, AssistantLink.Records, AssistantLink.Compare, AssistantLink.Insights).associateBy { it.toString() }
+            AssistantLink.Goals, AssistantLink.Tasks, AssistantLink.Records, AssistantLink.Compare, AssistantLink.Insights).associateBy { it.toString() }
     }
 }
 

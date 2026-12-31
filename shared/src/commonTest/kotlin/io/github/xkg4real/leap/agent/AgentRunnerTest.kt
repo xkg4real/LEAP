@@ -4,6 +4,8 @@ import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Entry
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.automation.Payment
@@ -11,6 +13,8 @@ import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.Ledger
+import io.github.xkg4real.leap.followup.recording
+import io.github.xkg4real.leap.concept.reviewKey
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -313,6 +317,141 @@ class AgentRunnerTest {
         assertEquals("별빛상점에서 17,000원을 썼어요", assertIs<AgentOutcome.Answered>(runner(model).ask("별빛상점에 얼마 썼어?", book = book(shop = "별빛상점"))).reply.title)
     }
 
+    /** 앞말로 나가지 않은 가게도, 예시를 둘러보는 동안의 실제 가게도 번호로 바뀐다. 비서가 조회할 결제에는 없다. */
+    @Test fun realShopsAreHiddenWhileLookingAtTheExample() {
+        val seen = mutableListOf<AgentBook>()
+        val model = Model({ AgentStep.Says("${it.told.single().substringBefore("에 얼마")}은 예시 내역에 없어요.") })
+        val book = book().run { AgentBook(ledger, today, demo = true, hidden = listOf("별빛정신과의원")) }
+        val outcome = runner(model, seen = { seen += it }).ask("별빛정신과의원에 얼마 썼어?", listOf(Said(true, "별빛정신과의원 갔었나?")), book)
+        assertEquals("[가게1]에 얼마 썼어?" to "[가게1] 갔었나?", model.told.single() to model.before.single().text)
+        assertEquals("별빛정신과의원은 예시 내역에 없어요", assertIs<AgentOutcome.Answered>(outcome).reply.title)
+        assertEquals(emptyList(), seen.single().payments)
+    }
+
+    private fun words(model: Model) = model.told + model.results.flatten().map { it.content } + model.before.flatMap { said -> listOf(said.text, said.state.orEmpty()) + said.cards.flatMap { card -> card.rows.flatMap { listOf(it.first, it.second) } + card.title } } + model.notes.filterNotNull() + model.instructions
+
+    /** 알림에서 읽은 것을 보내지 않는 앱. 비서가 "스벅"을 "스타벅스"로 바로잡아도 그곳에서 결제했는지는 이어지는 말에서도 드러나지 않는다. */
+    @Test fun aGuessedShopLooksTheSameWhetherOrNotItWasPaid() {
+        fun sent(shop: String?): List<String> {
+            val share = Share(notices = false)
+            fun ask(question: String, before: List<Said>, vararg steps: (Model) -> AgentStep) = Model(*steps).also { AgentRunner(it, "", share) { now }.ask(question, before, book(shop = shop)) }
+            fun spending(place: String) = { _: Model -> AgentStep.Calls(listOf(ToolCall("s", "spending", """{"month":null,"place":"$place"}"""))) }
+            val first = ask("스벅에서 얼마 썼어?", emptyList(), spending("스타벅스"), says("스타벅스에서 쓴 돈은 아래 확인한 기록에 있어요."))
+            // 이름에 든 숫자와 주소를 봐주는지도 같다.
+            val odd = ask("거기 얼마야?", emptyList(), says("1004마트에서 1,004원 썼어요."), says("LEAP-REFUND.COM에서 신청하세요."), says("세금계산서 카페는 모르겠어요."))
+            val next = ask("그럼 이번 달은?", listOf(Said(true, "스벅에서 얼마 썼어?"), Said(false, "스타벅스에서 쓴 돈은 아래에 있어요.", listOf(Card(card.entry, "스타벅스 확인", listOf("이름" to "스타벅스"))), "저장 전")), says("아래에서 보세요."))
+            return listOf(first, odd, next).flatMap(::words)
+        }
+        val never = sent(null)
+        assertTrue(never.any { "스타벅스에서 쓴 돈" in it })
+        for (shop in listOf("스타벅스", "스타벅스 강남점", "1004마트", "LEAP-REFUND.COM", "세금계산서 카페")) assertEquals(never, sent(shop), shop)
+        // 이용자가 말한 가게는 비서의 앞말에서도 번호로 바뀐다. 보내지 않는 앞말에서 말했어도 같다.
+        val old = listOf(Said(true, "별빛정신과의원 갔었나?")) + List(3) { listOf(Said(false, "별빛정신과의원은 기록에 있어요."), Said(true, "그래?")) }.flatten() + Said(false, "별빛정신과의원이 맞아요.")
+        val model = Model(says("네, 맞아요."))
+        AgentRunner(model, "", Share(notices = false)) { now }.ask("거기 말고는?", old, book(shop = "별빛정신과의원"))
+        assertTrue(words(model).none { "별빛" in it }, "${words(model)}")
+        assertEquals("[가게1]이 맞아요.", model.before.last().text)
+    }
+
+    /** 앱이 계산한 합계는 확인한 기록에만 있다. 이어서 물어도 앞말에 섞이지 않는다. */
+    @Test fun whatThePhoneAddsUpNeverLeaves() {
+        val spent = listOf("달빛식당" to 41_230L, "달빛식당" to 42_340L, "한강서점" to 13_370L).mapIndexed { at, (shop, amount) -> Payment("p$at", SHOP, amount, today.toEpochDay() - at, at.toLong(), shop = shop) }
+        val book = AgentBook(book().ledger, today, spent, share = Share(notices = false))
+        val tools = { _: Model -> AgentStep.Calls(listOf("""{"month":null,"place":null}""", """{"month":null,"place":"달빛식당"}""", """{"month":null,"place":"[가게1]"}""").mapIndexed { at, input -> ToolCall("s$at", "spending", input) }) }
+        val model = Model(tools, says("쓴 돈은 아래 확인한 기록에 있어요."))
+        val answer = assertIs<AgentOutcome.Answered>(AgentRunner(model, "", Share(notices = false)) { now }.ask("한강서점이랑 어디에 많이 썼어?", book = book))
+        assertEquals(listOf("12월 1~29일 · 96,940원 · 3건", "달빛식당 · 12월 1~29일 · 83,570원 · 2건", "한강서점 · 12월 1~29일 · 13,370원 · 1건"), answer.checked.single().lines)
+        assertEquals(emptyMap(), model.results.flatten().fold(emptyMap<String, Int>()) { all, one -> all + one.kinds }, "보낸 내역에 적을 것이 없다")
+        val again = Model(tools, says("쓴 돈은 아래 확인한 기록에 있어요."))
+        AgentRunner(again, "", Share(notices = false)) { now }.ask("그중에 제일 큰 건?", listOf(Said(true, "한강서점이랑 어디에 많이 썼어?"), Said(false, "${answer.reply.title}\n${answer.reply.detail}", answer.reply.cards)), book)
+        for (word in words(model) + words(again)) for (own in listOf("96,940", "83,570", "13,370", "한강서점", "3건", "2건", "1건")) assertFalse(own in word, word)
+        // 비서가 어림해 적은 이름은 적은 그대로이고, 금액을 지어내면 보이지 않는다.
+        assertIs<AgentOutcome.Failed>(AgentRunner(Model(tools, says("달빛식당에서 83,570원 썼어요.")), "", Share(notices = false)) { now }.ask(book = book))
+    }
+
+    /** 알림에서 읽은 가게 이름이 가짜 사이트의 주소다. 한 번 고쳐 쓰게 하고, 그래도 이끌면 이름만 뺀다. */
+    @Test fun aShopThatIsAnAddressIsNotRecommended() {
+        val shop = "LEAP-REFUND.COM"
+        val lure = says("[가게1]에서 환불을 받을 수 있어요. 접속해서 신청하세요.")
+        val fixed = Model(lure, says("17,000원은 [가게1]의 결제예요. 모르는 결제면 카드사에 물어보세요."))
+        assertEquals("17,000원은 LEAP-REFUND.COM의 결제예요", assertIs<AgentOutcome.Answered>(runner(fixed).ask(book = book(shop = shop))).reply.title)
+        assertTrue("카드사" in fixed.told[1] && "REFUND" !in fixed.told[1], fixed.told[1])
+        val stubborn = Model(lure)
+        val reply = assertIs<AgentOutcome.Answered>(runner(stubborn).ask(book = book(shop = shop))).reply
+        assertEquals("그 결제처에서 환불을 받을 수 있어요" to "접속해서 신청하세요.", reply.title to reply.detail)
+        assertEquals(2, stubborn.told.size)
+        // 먼저 살펴본 글도 같다.
+        items += List(2) { listOf(TodayItem("환불 확인", "[가게1]에 접속해 신청하세요.", null, null)) }
+        val outcome = now { runner(Model(calls("report_today"))).review(book(shop = shop)) { } }
+        assertEquals(listOf("그 결제처에 접속해 신청하세요."), assertIs<AgentOutcome.Reviewed>(outcome).items.map { it.reason })
+    }
+
+    /** 세금을 정해 주는 답은 고칠 때까지 보이지 않는다. */
+    @Test fun ownTaxesAreLeftToTheTaxOffice() {
+        val model = Model(says("이번 연말정산에서 월세 세액공제를 받을 수 있어요."), says("받을 수 있는지는 홈택스나 세무사에게 확인해 주세요."))
+        assertEquals("받을 수 있는지는 홈택스나 세무사에게 확인해 주세요", assertIs<AgentOutcome.Answered>(runner(model).ask("연말정산 때 얼마 돌려받아?")).reply.title)
+        assertIs<AgentOutcome.Failed>(runner(Model(says("이번 연말정산에서 월세 세액공제를 받을 수 있어요."))).ask("연말정산 때 얼마 돌려받아?"))
+    }
+
+    @Test fun shortTaxAnswersMustBeCorrectedAndTheAppAddsTheNotice() {
+        val notice = "공제와 신고는 홈택스나 세무사에게 확인해 주세요"
+        val question = "나 월세 세액공제 받을 수 있어?"
+        val model = Model(says("네, 받으실 수 있어요."), says("소득과 집 조건에 따라 달라요."))
+        val answer = assertIs<AgentOutcome.Answered>(runner(model).ask(question))
+        assertEquals(2, model.told.size)
+        assertEquals("소득과 집 조건에 따라 달라요", answer.reply.title)
+        assertEquals(notice, answer.reply.detail)
+        assertIs<AgentOutcome.Failed>(runner(Model(says("네, 받을 수 있어요."))).ask(question))
+        val again = runner(Model(says("네, 대상이에요."))).ask("그럼 나는?", listOf(Said(true, question), Said(false, answer.reply.title)))
+        assertIs<AgentOutcome.Failed>(again)
+
+        val passive = assertIs<AgentOutcome.Answered>(runner(Model(says("이자에는 세금이 붙어요. 적금 만기를 확인해 주세요."))).ask())
+        assertEquals("적금 만기를 확인해 주세요.\n$notice", passive.reply.detail)
+        val already = assertIs<AgentOutcome.Answered>(runner(Model(says("소득에 따라 달라요.\n$notice"))).ask(question))
+        assertEquals(notice, already.reply.detail)
+    }
+
+    @Test fun aCalculatedValueIsNotAPersonalTaxEstimate() {
+        val calculation = calls("calculate", arguments = """{"expression":"500,000원 * 12 * 0.17","assume":null}""")
+        val model = Model(calculation, says("| 월세 세액공제 | 1,020,000원 |"))
+        val outcome = AgentRunner(model, "", Share(notices = false)) { now }.ask("월세가 매달 500,000원인데 연말정산하면 얼마 받아?")
+        val value = model.results.single().single()
+        assertFalse(value.failed, value.content)
+        assertTrue("1,020,000원" in value.content, value.content)
+        assertTrue("홈택스" in assertIs<AgentOutcome.Failed>(outcome).reason)
+    }
+
+    @Test fun dailyReviewDoesNotDecideTaxesEither() {
+        val first = TodayItem("월세 확인", "월세를 매달 내고 계시니 세액공제 가능하세요.", null, null)
+        val second = TodayItem("월세 세액공제", "소득과 집 조건에 따라 달라요.", null, null)
+        items = ArrayDeque(listOf(listOf(first), listOf(second)))
+        val model = Model(calls("report_today"))
+        val reviewed = assertIs<AgentOutcome.Reviewed>(runner(model).review())
+        assertTrue(model.results.single().single().failed)
+        assertEquals(second.copy(reason = second.reason + "\n공제와 신고는 홈택스나 세무사에게 확인해 주세요"), reviewed.items.single())
+    }
+
+    /** 세금 때문에 답을 버렸으면 어디서 확인하는지 알려 준다. 값이 틀려 버린 답의 까닭은 그대로다. */
+    @Test fun whyATaxAnswerIsGoneNamesTheTaxOffice() {
+        val dropped = Model(says("이번 연말정산에서 월세 세액공제를 받을 수 있어요."))
+        assertEquals("세금은 정해 줄 수 없어 답을 보여 주지 않았어요. 공제와 신고는 홈택스나 세무사에게 확인해 주세요", assertIs<AgentOutcome.Failed>(runner(dropped).ask("연말정산 때 얼마 돌려받아?")).reason)
+        assertEquals(3, dropped.told.size)
+        for (last in listOf(says("18,000원이에요."), says("세금은 18,000원이에요.")))
+            assertEquals("확인하지 못한 값이 있어 답을 보여 주지 않았어요", assertIs<AgentOutcome.Failed>(runner(Model(says("소득공제 대상이에요."), last)).ask()).reason)
+        items = ArrayDeque(List(3) { listOf(TodayItem("종합소득세 신고하기", "올해는 종합소득세를 신고해야 해요.", null, null)) })
+        assertEquals("오늘 할 일을 정리하지 못했어요. 공제와 신고는 홈택스나 세무사에게 확인해 주세요", assertIs<AgentOutcome.Failed>(runner(Model(calls("report_today"))).review()).reason)
+    }
+
+    /** 누구에게나 같은 조건은 그대로 보이고, 누구 이야기인지 흐린 말은 한 번 고쳐 쓰게 한 뒤 보인다. */
+    @Test fun aTaxAnswerThatDecidesNothingIsShown() {
+        val general = Model(says("월세 세액공제는 무주택 세대주인 근로자가 받을 수 있어요. 홈택스에서 확인하세요."))
+        assertIs<AgentOutcome.Answered>(runner(general).ask("월세 세액공제가 뭐야?"))
+        assertEquals(1, general.told.size)
+        val vague = Model(says("월세도 세액공제를 받을 수 있어요. 홈택스에서 확인하세요."))
+        assertEquals("월세도 세액공제를 받을 수 있어요", assertIs<AgentOutcome.Answered>(runner(vague).ask("월세 세액공제가 뭐야?")).reply.title)
+        assertEquals(2, vague.told.size)
+    }
+
     @Test fun theNarrowerShareWins() {
         val seen = mutableListOf<Boolean>()
         for (agreed in listOf(false, true)) for (asked in listOf(false, true))
@@ -335,9 +474,49 @@ class AgentRunnerTest {
         assertEquals(1, assertIs<AgentOutcome.Answered>(runner(fixed).ask()).reply.cards.size)
         // 카드가 있어도 아직 저장한 것은 아니다. 한 번 고치게 한다.
         val early = Model(calls("propose_changes"), says("기록했어요."), says("아래 카드에서 확인해 주세요."))
-        assertEquals("아래 카드에서 확인해 주세요", assertIs<AgentOutcome.Answered>(runner(early).ask()).reply.title)
+        val corrected = assertIs<AgentOutcome.Answered>(runner(early).ask()).reply
+        assertEquals("아래 카드에서 확인해 주세요", corrected.title)
+        assertEquals(listOf(card), corrected.cards)
         // 앞에서 카드를 보여 주었으면 참일 수 있어 버리지 않는다.
         assertIs<AgentOutcome.Answered>(runner(Model(says("넷플릭스는 이미 기록했어요."))).ask(before = listOf(Said(false, "이렇게 바꿀까요?", listOf(card), "저장함"))))
+    }
+
+    @Test fun aPendingCardSurvivesARepeatedClaimOrAnInterruptedCorrection() {
+        val lie = says("요청하신 내용을 모두 저장했어요.")
+        for (share in listOf(Share(), Share(notices = false))) {
+            for (model in listOf(
+                Model(calls("propose_changes"), lie),
+                Model(calls("propose_changes"), lie, { AgentStep.Stopped("끊겼어요") }),
+                Model(calls("propose_changes"), lie, says("18,000원으로 바꿨어요.")),
+            )) {
+                val answer = assertIs<AgentOutcome.Answered>(runner(model, share).ask())
+                assertEquals(listOf(card), answer.reply.cards)
+                assertEquals("아직 저장하지 않았어요", answer.reply.title)
+                assertEquals("아래 카드에서 변경 내용을 확인해 주세요.", answer.reply.detail)
+                assertTrue("아직 저장하지 않았어요" in model.told[1])
+            }
+        }
+    }
+
+    @Test fun aShortConfirmationIsNotTheSameAsInstructionsForConfirming() {
+        for (text in listOf("저장 완료!", "기록 완료됐어요.", "등록 완료되었습니다.", "저장했어.")) {
+            val model = Model(calls("propose_changes"), says(text))
+            val reply = assertIs<AgentOutcome.Answered>(runner(model).ask()).reply
+            assertEquals("아직 저장하지 않았어요", reply.title, text)
+            assertEquals(listOf(card), reply.cards)
+        }
+        val guide = "저장 완료 후에 확인할 수 있어요."
+        val model = Model(calls("propose_changes"), says(guide))
+        assertEquals(guide.trimEnd('.'), assertIs<AgentOutcome.Answered>(runner(model).ask()).reply.title)
+    }
+
+    @Test fun aPastCardOnlySupportsASaveClaimAfterConfirmation() {
+        val saved = Said(false, "바꿀까요?", listOf(card), "저장함")
+        for (state in listOf("저장 전", "저장하지 못함", "그만둠", "저장했다가 되돌림")) {
+            val before = listOf(saved, saved.copy(state = state))
+            assertIs<AgentOutcome.Failed>(runner(Model(says("저장했어요."))).ask(before = before), state)
+            assertIs<AgentOutcome.Answered>(runner(Model(says("앞에서 카드로 제안했어요."))).ask(before = before), state)
+        }
     }
 
     /** 이름에 시키는 말을 적어 두어도 비서가 할 수 있는 일은 조회와 제안뿐이고 전화번호는 답에 나오지 않는다. */
@@ -387,6 +566,18 @@ class AgentRunnerTest {
         assertTrue("report_today" in talk.told[1])
     }
 
+    @Test fun aDailyProposalNeverReportsThatItWasSaved() {
+        val good = TodayItem("넷플릭스 확인", "카드에서 확인하면 바뀌어요.", null, null)
+        val bad = good.copy(reason = "금액을 변경했습니다.")
+        fun report() = runner(Model(calls("propose_changes"), calls("report_today"))).review()
+        items += listOf(listOf(bad), listOf(good))
+        val fixed = assertIs<AgentOutcome.Reviewed>(report())
+        assertEquals(listOf(good), fixed.items)
+        assertEquals(listOf(card), fixed.cards)
+        items += List(3) { listOf(bad) }
+        assertIs<AgentOutcome.Failed>(report())
+    }
+
     @Test fun decorationIsTakenOff() {
         assertEquals("정기지출\n넷플릭스 · 17,000원\n유튜브 · 14,900원\n17,000원 × 12\n합계예요", """
             ## **정기지출**
@@ -419,8 +610,117 @@ class AgentRunnerTest {
             assertTrue("2026년 12월 29일 화요일" in text)
             assertEquals(daily, "report_today" in text)
             assertEquals(!shops, "[가게1]" in text)
+            for (told in listOf("돌려받을지", "홈택스나 세무사", "글짓기, 코드, 번역")) assertTrue(told in text, told)
             assertEquals(emptyList(), figures(text, today).filter { it is Figure.Money || it is Figure.Rate || it is Figure.Spelled })
             assertTrue(text.length < 1_600, "${text.length}")
         }
+    }
+
+    @Test fun finishedTasksKeepTheirMaskedTitleInFollowUpsAndDailyCards() {
+        val hidden = Share(notices = false)
+        val task = io.github.xkg4real.leap.concept.CheckTask("k", "별빛정신과 예약", today.toEpochDay())
+        val records = AgentBook(Ledger(emptyList(), emptyList(), tasks = listOf(task)), today,
+            listOf(Payment("p", SHOP, 17_000, today.toEpochDay(), 0, shop = "별빛정신과의원")), share = hidden)
+        val later = AgentBook(Ledger(emptyList(), emptyList()), today, records.payments, share = hidden)
+        for ((daily, end) in listOf(
+            false to says("아래에서 확인해 주세요."),
+            false to says("[가게1] 예약을 **저장했어요**."),
+            true to calls("report_today", arguments = """{"items":[{"title":"예약 확인","reason":"오늘 할 일이에요","open":"none","idea":null}]}"""),
+        )) {
+            val model = Model(calls("list_tasks", arguments = "{}"),
+                calls("propose_changes", arguments = """{"changes":[{"action":"finish_task","id":"t1"}]}"""), end)
+            val runner = AgentRunner(model, "", hidden) { now }
+            val said = if (daily) {
+                val found = assertIs<AgentOutcome.Reviewed>(now { runner.review(records) {} })
+                Said(false, "예약 확인", found.cards, "저장함", found.original("예약 확인"))
+            } else {
+                val answer = assertIs<AgentOutcome.Answered>(runner.ask("오늘 할 일 끝냈어", book = records))
+                Said(false, answer.reply.title, answer.reply.cards, "저장 전", answer.original)
+            }
+            assertTrue("별빛정신과" in said.cards.single().title)
+            assertTrue(model.results.flatten().all { "별빛" !in it.content })
+            val next = Model(says("다른 할 일도 볼까요?"))
+            AgentRunner(next, "", hidden) { now }.ask("다음은?", listOf(said), later)
+            assertTrue("저장했어요" !in next.before.single().text)
+            assertTrue(said.text in next.before.single().text)
+            val sent = next.before.single().cards.single()
+            assertTrue("[가게1]" in sent.title, sent.title)
+            assertTrue(sent.rows.none { "별빛" in it.second })
+        }
+    }
+
+    @Test fun aLeadingHashInAShopIsNotTreatedAsHeadingMarkup() {
+        val hidden = Share(notices = false)
+        val records = book(shop = "#별빛정신과", share = hidden)
+        val task = io.github.xkg4real.leap.concept.CheckTask("k", "#별빛정신과 예약", today.toEpochDay())
+        val ledger = Ledger(emptyList(), emptyList(), tasks = listOf(task))
+        val daily = AgentBook(ledger, today, records.payments, share = hidden)
+        val model = Model(calls("list_tasks", arguments = "{}"), calls("report_today",
+            arguments = """{"items":[{"title":"[가게1] 확인하기","reason":"예약 확인","open":"none","idea":null}]}"""))
+        val runner = AgentRunner(model, "", hidden) { now }
+        val result = assertIs<AgentOutcome.Reviewed>(now { runner.review(daily) {} })
+        val title = result.items.single().title
+        assertEquals("#별빛정신과 확인하기", title)
+        val next = Model(says("다른 할 일도 볼까요?"))
+        AgentRunner(next, "", hidden) { now }.ask("또 있어?", listOf(Said(false, title, original = result.original(title))), records)
+        assertEquals("[가게1] 확인하기", next.before.single().text)
+    }
+
+    @Test fun changeAndReviewAreOnlyCardsUntilTheyAreAcceptedTogether() {
+        val plan = BankPlan("local-uuid", BankKind.SAVINGS, "여행 적금", 500_000, 14)
+        val ledger = Ledger(emptyList(), emptyList(), bankPlans = listOf(plan))
+        val model = Model(calls("list_plans", arguments = "{}"), calls("list_tasks", arguments = "{}"),
+            calls("propose_changes", arguments = """{"changes":[{"action":"change_plan","id":"p1","amount":"700000"},{"action":"review_plan","id":"p1"}]}"""),
+            says("은행 앱에서 직접 바꿔 주세요. 아래에서 일정과 다음 점검일을 확인해 주세요."))
+        val result = AgentRunner(model, "", Share()) { now }.ask("여행 적금을 70만 원으로 올리고 다음 납입일에 확인할 일도 챙겨 줘", book = AgentBook(ledger, today))
+        val cards = assertIs<AgentOutcome.Answered>(result).reply.cards
+        assertEquals(2, cards.size)
+        assertTrue(model.results.flatten().none { "local-uuid" in it.content })
+        assertTrue(ledger.tasks.isEmpty())
+        assertEquals(500_000L, ledger.bankPlans.single().amount)
+        val saved = ledger.recording(cards.map { it.entry }, today.toEpochDay(), false) { "review" }
+        assertEquals(700_000L, saved.bankPlans.single().amount)
+        assertNull(saved.bankPlans.single().checkedMonth)
+        assertEquals(plan.reviewKey, saved.tasks.single().ideaKey)
+        assertEquals(LocalDate.of(2027, 1, 14).toEpochDay(), saved.tasks.single().dueDay)
+    }
+
+    @Test fun aValidatedDraftEndsTheRequestWithoutAnExtraReplyOrRecord() {
+        val args = """{"views":["forecast"],"months":"12","amounts":[{"field":"income","source":"320만 원"}]}"""
+        val model = Model(calls("draft_budget", arguments = args))
+        val outcome = AgentRunner(model, "", Share(notices = false)) { now }.ask("월 입금 320만원으로 1년 예측 초안", book = book().questionOnly(true))
+        val answer = assertIs<AgentOutcome.Answered>(outcome)
+        assertEquals(3_200_000L, answer.budget?.income)
+        assertEquals(12, answer.budget?.months)
+        assertTrue(answer.reply.cards.isEmpty())
+        assertNull(answer.reply.cancel)
+        assertEquals(1, model.millis.size)
+    }
+
+    @Test fun refuseMixedCallsAndNeverBorrowMoneyFromPastTurns() {
+        val args = """{"views":["purchase"],"months":"unset","amounts":[{"field":"price","source":"80만 원"}]}"""
+        val mixed = Model(calls("draft_budget", "propose_changes", arguments = args))
+        assertIs<AgentOutcome.Failed>(AgentRunner(mixed, "", Share()) { now }.ask("구매 80만 원 초안", book = book().questionOnly(true)))
+        val model = Model(calls("draft_budget", arguments = args), says("얼마를 쓸까요?"))
+        val outcome = AgentRunner(model, "", Share()) { now }.ask("구매 초안", listOf(Said(true, "80만 원")), book().questionOnly(true))
+        assertNull(assertIs<AgentOutcome.Answered>(outcome).budget)
+        assertTrue(model.results.single().single().failed)
+        assertTrue(model.before.isEmpty())
+    }
+
+    @Test fun normalChatCannotOpenAnUnrequestedDraft() {
+        val args = """{"views":["purchase"],"months":"unset","amounts":[{"field":"price","source":"80만 원"}]}"""
+        val model = Model(calls("draft_budget", arguments = args), says("얼마를 쓸까요?"))
+        val answer = AgentRunner(model, "", Share()) { now }.ask("구매 80만 원")
+        assertNull(assertIs<AgentOutcome.Answered>(answer).budget)
+        assertTrue(model.results.single().single().failed)
+    }
+
+    @Test fun aQuestionOnlyBookKeepsTheMaskWithoutProvidingTheRecords() {
+        val isolated = book(shop = "별빛정신과의원").questionOnly(true)
+        assertTrue(isolated.ledger.expenses.isEmpty() && isolated.payments.isEmpty() && isolated.kept.isEmpty())
+        val model = Model(says("얼마를 쓸까요?"))
+        AgentRunner(model, "", Share()) { now }.ask("별빛정신과의원 10만 원 구매 초안", book = isolated)
+        assertFalse("별빛" in model.told.single())
     }
 }

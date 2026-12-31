@@ -174,7 +174,10 @@ private struct GoalCard: View {
 
     @ViewBuilder
     private var savings: some View {
-        Note("연결한 일정에서 직접 확인한 금액만 더해요. 다른 목표와 같은 일정을 공유할 수 있어요.").padding(.top, 12)
+        Note(goal.hasAdditional
+             ? "연결한 일정에서 확인한 금액과 따로 기록한 추가 납입액을 더해요. 다른 목표와 같은 일정을 공유할 수 있어요."
+             : "연결한 일정에서 직접 확인한 금액만 더해요. 다른 목표와 같은 일정을 공유할 수 있어요.")
+            .padding(.top, 12)
         ForEach(goal.plans) { plan in
             row(plan.title, plan.note, value: plan.isChecked ? "확인 완료" : "미확인", mark: plan.mark) {
                 router.sheet = .plan(plan.id)

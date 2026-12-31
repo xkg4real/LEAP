@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.assistant.won
 import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
@@ -39,7 +40,7 @@ data class Idea(
         Priority.PLAN -> 5
     }
     // Stable across refreshes. A reminder needs neither the original message nor the amount.
-    val key get() = nameUuid("$page:$priority:$id")
+    val key get() = ideaKey(page, priority, id)
     /** 이 제안을 목표 점검으로 예약할 때의 목표. */
     val goalId get() = id.takeIf { page == IdeaPage.GOAL_REVIEW }
     /** 점검으로 예약할 때 처음 적어 주는 이름. 금액이나 결제처 이름은 넣지 않는다. */
@@ -53,6 +54,11 @@ data class Idea(
         else -> "결제 내역 확인"
     }
 }
+
+private fun ideaKey(page: IdeaPage, priority: Priority, id: String) = nameUuid("$page:$priority:$id")
+
+/** 오늘 제안이 합쳐지거나 사라진 뒤에도 같은 일정으로 돌아온다. */
+val BankPlan.reviewKey get() = ideaKey(IdeaPage.BANK_FORM, Priority.DUE, "plan:$id")
 
 /** [idea]를 이미 예약한 점검. */
 fun LedgerView.scheduledFor(idea: Idea): CheckTask? = tasks.firstOrNull {
@@ -196,16 +202,10 @@ fun LedgerView.ideas(
             add(Idea(Priority.LIMIT, goal.title, progress.status, "상한 확인", "goal", IdeaPage.GOAL_REVIEW, goal.id,
                 stake = if (goal.kind == GoalKind.EXPENSE_CAP) progress.value - goal.target else 0))
         } else if (!goal.kind.cap && progress.remaining > 0) {
-            // Compare the opening target with the entire plan, including already checked items.
-            val scheduled = bankPlans.filter { it.id in goal.planIds && goal.kind.accepts(it) }.sumOf { it.amount }
-            val needed = progress.monthly?.minus(scheduled)
+            val needed = goal.monthlyGap(progress, bankPlans, thisMonth)
             if (needed == null || needed > 0) {
-                val left = budget?.unallocated
-                val reason = if (needed == null) progress.status else "이번 달 예정액 외에 ${won(needed)} 더 필요해요" + when {
-                    left == null || left <= 0 -> ""
-                    left >= needed -> ". 계획에서 남는 ${won(left)}으로 채울 수 있어요"
-                    else -> ". 계획에서 남는 돈은 ${won(left)}이라 기한을 늘리는 것도 살펴보세요"
-                }
+                val reason = if (needed == null) progress.status else
+                    "이번 달 목표액까지 예정액 외에 ${won(needed)} 더 필요해요. 생활비와 이체 일정을 함께 살펴보세요."
                 add(Idea(Priority.PLAN, goal.title, reason, "계획 검토", "goal", IdeaPage.GOAL_REVIEW, goal.id))
             }
         }

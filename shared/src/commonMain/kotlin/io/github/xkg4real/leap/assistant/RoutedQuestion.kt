@@ -56,6 +56,8 @@ sealed interface Offer {
     data object Private : Offer
     /** 다 가리지 못한 말이다. */
     data object Unmasked : Offer
+    /** 감지 내역을 읽지 못해 어느 말이 가게의 이름인지 모른다. */
+    data object Unread : Offer
 }
 
 sealed interface RouteResult {

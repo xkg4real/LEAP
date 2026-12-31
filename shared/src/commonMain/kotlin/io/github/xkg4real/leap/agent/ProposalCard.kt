@@ -11,11 +11,14 @@ import io.github.xkg4real.leap.assistant.won
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.CheckTask
+import io.github.xkg4real.leap.concept.confirmed
+import io.github.xkg4real.leap.concept.reviewKey
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.date.fullDate
 import io.github.xkg4real.leap.followup.Ledger
 
@@ -33,10 +36,15 @@ internal fun proposalCard(entry: Entry, before: Ledger, after: Ledger, today: Lo
     }
     val (title, rows) = when (entry) {
         is Entry.Charge -> written({ it.expenses }, { it.title }) { old, new -> charge(old, new, today) }
-        is Entry.Plan -> written({ it.bankPlans }, { it.called(before.bankPlans) }) { old, new -> plan(old, new) + unlinked(new.id, before, after) }
+        is Entry.Plan -> written({ it.bankPlans }, { it.called(before.bankPlans) }) { old, new ->
+            val recheck = old?.confirmed(YearMonth.from(today)) == true && new.checkedMonth == null
+            plan(old, new) + listOfNotNull(("이번 달 확인" to "변경 후 다시 확인").takeIf { recheck }) + unlinked(new.id, before, after)
+        }
         is Entry.Asset -> written({ it.holdings }, { it.name }) { old, new -> asset(old, new, entry.amount != null) }
         is Entry.Goal -> written({ it.goals }, { it.title }) { old, new -> goal(old, new, after.bankPlans) }
-        is Entry.Task -> written({ it.tasks }, { it.title }) { old, new -> task(old, new, after.goals, now) }
+        is Entry.Task -> written({ it.tasks }, { it.title }) { old, new ->
+            task(old, new, after.goals, now)
+        }
         is Entry.Check -> written({ it.bankPlans }, { it.called(before.bankPlans) }) { _, plan ->
             listOf("${today.monthValue}월 ${minOf(plan.day, today.lengthOfMonth())}일" to "${won(plan.amount)} 확인 완료") }
         is Entry.Finish -> written({ it.tasks }, { it.title }) { _, task ->
@@ -45,7 +53,18 @@ internal fun proposalCard(entry: Entry, before: Ledger, after: Ledger, today: Lo
             listOf("결제처" to record.channel.label, "해지 신청일" to "오늘", "확인할 날" to fullDate(record.dueDay)) }
         is Entry.Remove -> removed(entry, before, today).let { (title, what) -> title + REMOVED to listOf("지우기" to what) + unlinked(entry.id, before, after) }
     } ?: return null
-    return if (rows.isEmpty()) null else Card(entry, title, rows)
+    if (rows.isEmpty()) return null
+    // 같은 날 점검이 둘이면 수정·삭제·완료 전에도 어느 일정인지 구별할 수 있어야 한다.
+    val review = when (entry) {
+        is Entry.Task -> after.tasks.firstOrNull { it.id == entry.id }
+            ?: after.tasks.singleOrNull { fresh -> before.tasks.none { it.id == fresh.id } }
+        is Entry.Finish -> before.tasks.firstOrNull { it.id == entry.id }
+        is Entry.Remove -> before.tasks.firstOrNull { entry.shelf == Shelf.TASK && it.id == entry.id }
+        else -> null
+    }
+    val plan = review?.ideaKey?.let { key -> before.bankPlans.singleOrNull { it.reviewKey == key } }
+    val source = plan?.let { "확인할 일정" to "${it.called(before.bankPlans)} · ${won(it.amount)}" }
+    return Card(entry, title, rows + listOfNotNull(source))
 }
 
 /** 일정을 지우거나 모으지 않는 종류로 바꾸면 연결이 풀리는 목표. */

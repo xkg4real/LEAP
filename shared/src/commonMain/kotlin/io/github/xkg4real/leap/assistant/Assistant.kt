@@ -35,6 +35,7 @@ sealed interface AssistantLink {
     data object AddExpense : AssistantLink
     data object BankPlans : AssistantLink
     data object Goals : AssistantLink
+    data object Tasks : AssistantLink
     data class Goal(val goalId: String) : AssistantLink
     /** 오늘 화면의 제안을 연다. */
     data class Suggestion(val id: String, val title: String) : AssistantLink
@@ -195,6 +196,8 @@ class Assistant(
     internal val secretary: String? = null,
     /** 비서에게 물은 말이 LEAP 서버를 거친다. */
     internal val relayed: Boolean = false,
+    /** 감지 내역을 아직 읽지 못해 문장에서 가릴 이름을 모른다. */
+    private val unread: Boolean = access == DetectionAccess.LOADING || access == DetectionAccess.FAILED,
 ) {
     internal val goals = goals.filterNot { PrivateInput.mayContainSecret(it.title) }
     internal val names = OwnNames(samples.orEmpty())
@@ -221,7 +224,7 @@ class Assistant(
     fun maySend(question: String, reach: Reach = Reach.RECORDS): Boolean {
         val text = IntentModel.compactQuery(question)
         // 금액을 말한 문장은 뜻을 몰라도 내보내지 않는다.
-        return reach.covers(demo) && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
+        return !unread && reach.covers(demo) && samples != null && question.length <= IntentModel.MAX_LENGTH && !PrivateInput.mayContainSecret(question) &&
             question.lowercase().money().isEmpty() && !dictation.holdsPrivate(question) && !misspelled(question) &&
             (names.spoken + (plans.map { it.label } + assets.map { it.name }).map(IntentModel::compactQuery)).none { it.isNotEmpty() && it in text }
     }
@@ -231,15 +234,17 @@ class Assistant(
      * [maySend]처럼 통로가 맡는 대화인지 확인하고, 보여 준 뒤 한 번씩 허락받는 절차는 화면이 맡는다.
      */
     fun mask(sentence: String, reach: Reach = Reach.RECORDS): MaskedSentence? =
-        if (!reach.covers(demo) || samples == null || sentence.length > IntentModel.MAX_LENGTH || mayHoldSecret(sentence)) null else dictation.mask(sentence)
+        if (unread || !reach.covers(demo) || samples == null || sentence.length > IntentModel.MAX_LENGTH || mayHoldSecret(sentence)) null else dictation.mask(sentence)
 
     /**
      * [said]에서 [router]에 맡길 수 있는 것. 기록도 맡는 통로에서는 묻는 말에 가릴 것이 하나라도 있으면 보내지 않는다.
      * 되묻는 말에 답한 것([answering])은 앞에서 말한 기록에 딸린 말이라 기록으로 따로 맡기지 않는다.
      */
     fun offer(said: String, router: QuestionRouter, answering: Boolean = false): Offer {
+        if (!router.reach.covers(demo) || samples == null) return Offer.None
+        if (unread) return Offer.Unread
         val plain = maySend(said, router.reach)
-        if (!router.reach.covers(demo) || samples == null || !router.takesRecords) return if (plain) Offer.Question else Offer.None
+        if (!router.takesRecords) return if (plain) Offer.Question else Offer.None
         val masked = mask(said, router.reach) ?: return if (answering) Offer.None else Offer.Unmasked
         return when {
             plain && !masked.hides -> Offer.Question

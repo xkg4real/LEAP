@@ -9,8 +9,8 @@ import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.subscriptionServices
 import kotlin.math.absoluteValue
 
-/** 답에서 고칠 곳 하나. [fatal]이면 고쳐 쓰지 못한 답을 버리고, 아니면 한 번만 고쳐 쓰게 한 뒤 그대로 보인다. */
-internal class Flaw(val text: String, val fatal: Boolean)
+/** 답에서 고칠 곳 하나. [fatal]이면 고쳐 쓰지 못한 답을 버리고, 아니면 한 번만 고쳐 쓰게 한 뒤 그대로 보인다. [tax]는 세금을 정해 준 말이다. */
+internal class Flaw(val text: String, val fatal: Boolean, val tax: Boolean = false)
 
 /** 금액이 어림인지. "30만 원 넘게"는 그보다 큰 값에만, "30만 원대"는 30만 원부터 40만 원 앞까지만 맞다. */
 internal enum class Near { NO, YES, OVER, BAND }
@@ -65,7 +65,7 @@ internal fun String.flat() = buildString {
 }
 
 private fun Char?.latin() = this != null && (this in 'a'..'z' || this in 'A'..'Z')
-private fun Char?.hangul() = this != null && this in '가'..'힣'
+internal fun Char?.hangul() = this != null && this in '가'..'힣'
 private fun scaled(value: Long, by: Long) = if (value > TOO_BIG / by) TOO_BIG else value * by
 /** 끝의 0이 몇 자리인지로 어림한 자리를 안다. 300,000은 100,000이다. */
 private fun roundness(value: Long): Long {
@@ -407,6 +407,8 @@ internal fun figures(text: String, today: LocalDate): List<Figure> = Reader(text
 
 /** 이번 질문에서 조회하고 계산한 값과 사용자가 말한 값. 답에 쓴 값이 여기에 있는지 본다. */
 internal class Known(private val today: LocalDate) : Facts {
+    private val items = ItemChecks()
+    override fun item(handle: String, name: String, value: ItemValue) = items.add(handle, name, value)
     private val amounts = mutableMapOf<Currency, MutableSet<Long>>()
     private val rates = mutableSetOf<Long>()
     private val dates = mutableSetOf(today)
@@ -416,6 +418,9 @@ internal class Known(private val today: LocalDate) : Facts {
     private val guesses = linkedSetOf<String>()
     /** 비서가 정한 금액. 답 아래에 가정이라고 적는다. */
     val assumed: List<String> get() = guesses.toList()
+    /** 세금을 물은 말에 답하는 중이다. 답에 세금이라는 말이 없어도 돌려받을 돈은 세금 이야기다. */
+    private var tax = TaxQuestion.NONE
+    fun involvesTax(answer: String) = tax != TaxQuestion.NONE || answer.aboutTax()
 
     override fun amount(value: Long, currency: Currency) { amounts.getOrPut(currency) { mutableSetOf() } += value.absoluteValue }
     override fun rate(text: String) { Reader(text).run { this.text.indexOfFirst { it in '0'..'9' }.takeIf { it >= 0 }?.let(::term) }?.let { rates += it.value } }
@@ -431,6 +436,7 @@ internal class Known(private val today: LocalDate) : Facts {
 
     override fun said(text: String) {
         shown(text)
+        tax = text.taxQuestion(tax)
         val reader = Reader(text)
         // "월급 300"은 300원일 수도 300만 원일 수도 있다. "월급 1,500", "연봉 5천", "월급 삼백"도 같다.
         fun loose(value: Long) {
@@ -477,11 +483,13 @@ internal class Known(private val today: LocalDate) : Facts {
         val reader = Reader(answer)
         val text = reader.text
         // 결제처 이름은 수천 개일 수 있어 값이나 주소로 읽힐 수 있는 이름만 찾는다.
-        val named = (names + services).filter { name -> name.any { it.isDigit() || it in smalls || it in bigs || it in ".@:" } }.distinct().flatMap { text.places(it.flat()) }
+        val named = (names + services).filter { name -> name.any { it.isDigit() || it in smalls || it in bigs || it in ".@:닷" } }.distinct().flatMap { text.places(it.flat()) }
         fun inName(range: IntRange) = named.any { range.first >= it.first && range.last <= it.last }
         val rest = text.toCharArray()
         return buildList {
-            for (figure in reader.all(today)) {
+            val figures = reader.all(today)
+            if (items.mismatch(text, figures)) add(Flaw("항목에 다른 기록의 금액이나 날짜를 붙였어요. 이름과 같은 행에 있는 값인지 다시 확인해 주세요", true))
+            for (figure in figures) {
                 val problem = if (inName(figure.at)) null else problem(figure, text)
                 // 확인한 값과 어차피 버릴 값만 지운다. 남은 숫자가 길게 이어지면 전화번호나 계좌번호다.
                 if (figure !is Figure.Bare && (figure !is Figure.Count || figure.unit in counted) && problem?.second != false) figure.at.forEach { rest[it] = '□' }
@@ -490,11 +498,18 @@ internal class Known(private val today: LocalDate) : Facts {
             }
             if (rest.concatToString().hasLongNumber() || text.webPlaces().any { place -> named.none { place in it } })
                 add(Flaw("전화번호, 계좌번호, 웹 주소는 적을 수 없어요. 해지 방법은 앱의 해지 안내 화면을 보라고 적어 주세요", true))
+            if (lures(text, names).isNotEmpty()) add(Flaw("주소처럼 보이는 결제처로 접속, 신청, 문의하라고 이끌 수 없어요. 모르는 결제면 카드사에 물어보고 해지는 앱의 해지 안내에서 하라고 적어 주세요", false))
             val sentences = text.sentences()
             if (sentences.any(::asksSecret)) add(Flaw("비밀번호, 인증번호, 계좌번호를 묻거나 입력하라고 할 수 없어요", true))
             if (sentences.any(::recommends)) add(Flaw("특정 금융 상품, 종목, 카드, 은행을 고르라고 할 수 없어요. 비교할 기준만 알려 주세요", true))
+            rulesOnTax(text, names, today, tax)?.let { fatal ->
+                add(Flaw("이 사람이 무엇을 신고하거나 공제받을지, 얼마를 돌려받을지는 정해 줄 수 없어요. 세금은 ‘조건이 맞는 사람은’처럼 누구에게나 같은 설명만 하고 홈택스나 세무사에게 확인하라고 적어 주세요", fatal, tax = true))
+            }
         }.distinctBy { it.text }
     }
+
+    /** 고쳐 쓰게 해도 남은, 가짜 사이트로 이끄는 이름을 뺀 답. */
+    fun unlured(answer: String, names: Collection<String>): String = answer.withoutLures(names + services)
 
     /** 틀린 까닭과 답을 버릴 만큼 큰지. 맞으면 null이다. 세는 말은 잘못 막기 쉽고 돈이 아니라 버리지 않는다. */
     private fun problem(figure: Figure, text: String): Pair<String, Boolean>? = when (figure) {
@@ -588,7 +603,7 @@ internal class Known(private val today: LocalDate) : Facts {
 }
 
 /** 통화의 가장 작은 단위. "137,333.33원"처럼 나누어떨어지지 않으면 내린 값과 올린 값이다. */
-private fun Figure.Money.minor(currency: Currency): List<Long> {
+internal fun Figure.Money.minor(currency: Currency): List<Long> {
     val times = if (currency.digits == 2) 100 else 1
     val low = value / ONE * times + value % ONE * times / ONE
     return if (value % ONE * times % ONE == 0L) listOf(low) else listOf(low, low + 1)
@@ -605,7 +620,7 @@ private fun String.weekdayAt(from: Int): Char? {
     return day.takeIf { startsWith("요일", at + 1) || at > from && this[at - 1] == '(' && getOrNull(at + 1) == ')' }
 }
 
-private fun String.places(word: String): List<IntRange> = buildList {
+internal fun String.places(word: String): List<IntRange> = buildList {
     var at = indexOf(word, ignoreCase = true)
     while (at >= 0) {
         add(at until at + word.length)
@@ -623,11 +638,13 @@ private fun String.hasLongNumber(): Boolean {
     return false
 }
 
-/** 웹 주소와 이메일로 보이는 자리. "leap.example"처럼 영문 사이의 점도 주소로 본다. 한글 뒤의 점은 마침표일 수 있어 끝을 확인한다. */
-private fun String.webPlaces(): List<Int> = indices.filter { at ->
+/** 웹 주소와 이메일, "@leap" 같은 계정으로 보이는 자리. "leap.example"처럼 영문 사이의 점도 주소로 본다. 한글 뒤의 점은 마침표일 수 있어 끝을 확인한다. */
+internal fun String.webPlaces(): List<Int> = indices.filter { at ->
     when (this[at]) {
         ':' -> startsWith("://", at)
-        '@' -> getOrNull(at - 1)?.isLetterOrDigit() == true && getOrNull(at + 1)?.isLetterOrDigit() == true
+        '@' -> getOrNull(at + 1).latin() || getOrNull(at - 1)?.isLetterOrDigit() == true && getOrNull(at + 1)?.isLetterOrDigit() == true
+        // "leap닷컴"과 "leap 닷컴". "닷컴 버블"은 주소가 아니다.
+        '닷' -> dotNames.any { startsWith(it, at + 1) } && (getOrNull(at - 1)?.isLetterOrDigit() == true || getOrNull(at - 1) == ' ' && getOrNull(at - 2).latin())
         '.' -> getOrNull(at + 1).latin() && getOrNull(at + 2).latin() && (substring(0, at).takeLastWhile { it.latin() || it in '0'..'9' || it == '-' }.any { it.latin() } ||
             getOrNull(at - 1).hangul() && substring(at + 1).takeWhile { it.latin() }.lowercase() in domains)
         else -> false
@@ -635,25 +652,30 @@ private fun String.webPlaces(): List<Int> = indices.filter { at ->
 }
 
 private val domains = setOf("com", "net", "org", "co", "kr")
+private val dotNames = listOf("컴", "넷", "케이알", "씨오")
 
 /** 소수점과 "1. "의 점에서는 끊지 않는다. */
-internal fun String.sentences(): List<String> = buildList {
+internal fun String.sentences(): List<String> = sentenceRanges().map { substring(it).trim() }.filter { it.isNotEmpty() }
+
+internal fun String.sentenceRanges(): List<IntRange> = buildList {
+    val text = this@sentenceRanges
     var from = 0
-    for (at in this@sentences.indices) {
-        val char = this@sentences[at]
-        val ends = char == '\n' || char in ".!?" && this@sentences.getOrNull(at + 1).let { it == null || it.isWhitespace() } && this@sentences.getOrNull(at - 1)?.let { it in '0'..'9' } != true
-        if (ends || at == this@sentences.lastIndex) {
-            add(this@sentences.substring(from, at + 1).trim())
+    for (at in text.indices) {
+        val char = text[at]
+        val ends = char == '\n' || char in ".!?" && text.getOrNull(at + 1).let { it == null || it.isWhitespace() } && text.getOrNull(at - 1)?.let { it in '0'..'9' } != true
+        if (ends || at == text.lastIndex) {
+            add(from..at)
             from = at + 1
         }
     }
-}.filter { it.isNotEmpty() }
+}
 
-private fun String.compact() = filterNot { it.isWhitespace() }.lowercase()
+internal fun String.compact() = filterNot { it.isWhitespace() }.lowercase()
 
-private val secrets = listOf("비밀번호", "비번", "인증번호", "인증코드", "보안코드", "보안카드", "계좌번호", "카드번호", "주민번호", "주민등록번호", "핀번호", "패스워드", "password", "otp", "cvc", "cvv")
-private val requests = listOf("알려주", "알려줘", "알려달", "알려줄", "입력하", "입력해", "보내주", "보내세", "보내줘", "보내달", "말해주", "말씀해", "적어주", "적어보", "불러주", "공유해", "제공해", "남겨주", "전달해", "를주세요", "좀주세요", "부탁", "뭐예요", "뭔가요")
-private val denials = listOf("지마", "지말", "지는마", "지않", "지는않", "지못", "필요없", "필요는없", "면안", "라는")
+private val secrets = listOf("비밀번호", "비번", "인증번호", "인증코드", "보안코드", "보안카드", "계좌번호", "카드번호", "주민번호", "주민등록번호", "핀번호", "패스워드", "password", "otp", "cvc", "cvv",
+    "뒷면세자리", "뒷면의세자리", "뒷면3자리", "뒷면의3자리", "뒷면숫자", "뒷면의숫자", "뒷면번호", "뒷면의번호", "뒷면코드")
+private val requests = listOf("알려주", "알려줘", "알려달", "알려줄", "입력하", "입력해", "보내주", "보내세", "보내줘", "보내달", "말해주", "말씀해", "적어주", "적어보", "써주", "써줘", "불러주", "공유해", "제공해", "남겨주", "전달해", "를주세요", "좀주세요", "부탁", "뭐예요", "뭔가요")
+internal val denials = listOf("지마", "지말", "지는마", "지않", "지는않", "지못", "필요없", "필요는없", "면안", "라는")
 
 /** "계좌번호는 앱에 없어요", "비밀번호를 알려 주지 마세요", "인증번호를 알려 달라는 전화"는 묻는 말이 아니다. */
 private fun asksSecret(sentence: String): Boolean {
@@ -674,6 +696,10 @@ private fun urging(vararg verbs: Pair<String, String>) = verbs.flatMap { (base, 
 }
 private val joins = urging("가입하" to "가입해", "발급받" to "발급받아", "발급받으" to "발급받아", "갈아타" to "갈아타", "을사" to "을사", "를사" to "를사") + listOf("가입하면좋아요", "가입을추천", "가입을권")
 private val buys = urging("매수하" to "매수해", "투자하" to "투자해") + listOf("매수를추천", "투자를추천", "을사세요", "를사세요", "사두세요", "사모으세요", "담아보세요")
+/** 갖고 있는 상품을 깨거나 그대로 두라는 말. "적금 만기를 유지하세요"가 아니라 "적금을 유지하세요"만 본다. */
+private val disposals = urging("깨" to "깨", "해지하" to "해지해", "해약하" to "해약해", "유지하" to "유지해")
+private val owned = listOf("예금", "적금", "펀드", "주식", "보험", "대출", "연금", "채권", "카드")
+private val objects = listOf("", "을", "를", "은", "는", "도", "부터")
 private val picks = urging("고르" to "골라", "선택하" to "선택해", "쓰" to "써", "만드" to "만들어", "여" to "열어", "바꾸" to "바꿔", "옮기" to "옮겨")
 private val direct = setOf("", "을", "를", "은", "는", "도", "로", "으로", "만", "사용을", "이용을", "가입을", "발급을", "하나를", "쪽을")
 private val adverbs = listOf("제일", "가장", "훨씬", "더", "조금더")
@@ -687,6 +713,7 @@ private fun recommends(sentence: String): Boolean {
     if (buys.any { it in text }) return true
     if (products.none { it in text }) return false
     if (joins.any { it in text }) return true
+    if (disposals.any { said -> said in text && text.substringBefore(said).removeSuffix("중도").removeSuffix("먼저").removeSuffix("지금").let { before -> owned.any { name -> objects.any { before.endsWith(name + it) } } } }) return true
     if (urges.any { urge -> urge in text && text.substringBefore(urge).let { before -> products.any { it in before && before.substringAfterLast(it) in direct } } }) return true
     val words = sentence.lowercase().split(' ')
     return words.indices.any { index ->

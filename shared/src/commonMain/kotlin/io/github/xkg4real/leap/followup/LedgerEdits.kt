@@ -1,6 +1,7 @@
 package io.github.xkg4real.leap.followup
 
 import io.github.xkg4real.leap.assistant.won
+import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.concept.CheckTask
 import io.github.xkg4real.leap.concept.CustomSpace
@@ -39,14 +40,17 @@ fun Ledger.withHolding(item: Holding): Ledger {
     val others = holdings.filterNot { it.id == item.id }
     if (others.any { it.name == item.name }) throw LedgerProblem("같은 이름의 자산이 있어요. 구분할 이름을 붙여 주세요.")
     if (others.size >= MAX_HOLDINGS) throw LedgerProblem("자산은 ${MAX_HOLDINGS}개까지 적을 수 있어요.")
-    return copy(holdings = (others + item).sortedWith(compareBy({ it.kind }, { -it.amount })))
+    return copy(holdings = (others + item).sortedWith(compareBy({ it.kind }, { -it.amount })),
+        savingsGuard = savingsGuard?.refreshed(item.id))
 }
 
-fun Ledger.withoutHolding(id: String) = copy(holdings = holdings.filterNot { it.id == id })
+fun Ledger.withoutHolding(id: String) = copy(holdings = holdings.filterNot { it.id == id }, savingsGuard = savingsGuard?.refreshed(id))
 
 /** [month]은 이번 달이다. 일정이 바뀌면 연결한 목표의 이번 달 납입액도 다시 계산한다. */
-fun Ledger.withBankPlan(plan: BankPlan, month: YearMonth) =
-    withPlans((bankPlans.filterNot { it.id == plan.id } + plan).sortedBy { it.day }, month)
+fun Ledger.withBankPlan(plan: BankPlan, month: YearMonth): Ledger {
+    val updated = plan.withExistingReservation(bankPlans.find { it.id == plan.id })
+    return withPlans((bankPlans.filterNot { it.id == plan.id } + updated).sortedBy { it.day }, month)
+}
 
 fun Ledger.withoutBankPlan(id: String, month: YearMonth) = withPlans(bankPlans.filterNot { it.id == id }, month)
 
@@ -75,24 +79,56 @@ fun Ledger.withoutRecord(id: String) = copy(records = records.filterNot { it.id 
 @Throws(Exception::class)
 fun Ledger.withGoal(goal: Goal, month: YearMonth): Ledger {
     val old = goals.find { it.id == goal.id }
-    if (goal.start != (old?.start ?: month) || old != null && (old.kind != goal.kind || old.history.keys.any { it > goal.deadline })) {
+    if (goal.start != (old?.start ?: month) || old != null && (old.kind != goal.kind || (old.history.keys + old.additional.keys).any { it > goal.deadline })) {
         throw LedgerProblem("기간과 기존 납입 기록을 확인해 주세요.")
     }
-    val updated = goal.copy(history = old?.history.orEmpty()).reconcile(month, bankPlans)
+    val updated = goal.copy(history = old?.history.orEmpty(), additional = old?.additional.orEmpty()).reconcile(month, bankPlans)
     return copy(goals = if (old == null) listOf(updated) + goals else goals.map { if (it.id == goal.id) updated else it })
 }
 
+/** 덧셈이 아닌 월 누계 교체다. 이전 화면에서 재시도해도 같은 납입을 두 번 더하지 않는다. */
+fun Ledger.withAdditionalSaving(expected: Goal, month: YearMonth, total: Long): Ledger {
+    val goal = goals.singleOrNull { it.id == expected.id }
+    if (goal == null || goal != expected || goal.kind.cap || month !in goal.start..goal.deadline ||
+        total !in 0L..io.github.xkg4real.leap.concept.SavingsRule.MAX_AMOUNT) {
+        throw LedgerProblem("목표와 납입액을 다시 확인해 주세요.")
+    }
+    val amounts = if (total == 0L) goal.additional - month else goal.additional + (month to total)
+    val updated = goal.copy(additional = amounts).reconcile(month, bankPlans)
+    val previous = savingsGuard?.takeIf { it.month == month }
+    val pending = if (total > (goal.additional[month] ?: 0L)) {
+        holdings.filter { it.kind == AssetKind.CASH }.mapTo(mutableSetOf()) { it.id }
+    } else previous?.pendingCash.orEmpty()
+    val next = goals.map { if (it.id == goal.id) updated else it }
+    val guard = when {
+        previous?.deleted == true -> previous
+        pending.isEmpty() || next.none { month in it.additional } -> null
+        else -> SavingsGuard(month, false, pending)
+    }
+    return copy(goals = next, savingsGuard = guard)
+}
+
 /** 목표만 지우고 연결은 푼다. 보관한 계산과 예약한 점검은 사용자의 것이므로 남긴다. */
-fun Ledger.withoutGoal(id: String) = copy(
+fun Ledger.withoutGoal(id: String): Ledger = withoutGoalForMonth(id, goals.find { it.id == id }?.additional?.keys?.maxOrNull())
+
+fun Ledger.withoutGoalForMonth(id: String, month: YearMonth?) = copy(
+    savingsGuard = if (month != null && goals.any { it.id == id && month in it.additional }) {
+        SavingsGuard(month, true, emptySet())
+    } else savingsGuard,
     goals = goals.filterNot { it.id == id },
     tasks = tasks.map { if (it.goalId == id) it.copy(goalId = null) else it },
     spaces = spaces.map { it.copy(goalIds = it.goalIds - id) },
 )
 
 /** 목표를 바꾸기 [before]로 되돌린다. [after] 뒤에 목표나 점검, 공간을 또 고쳤다면 그 내용을 덮지 않고 null을 돌려준다. */
-fun Ledger.undoingGoals(before: Ledger, after: Ledger): Ledger? =
-    if (goals != after.goals || tasks != after.tasks || spaces != after.spaces || bankPlans != after.bankPlans) null
-    else copy(goals = before.goals, tasks = before.tasks, spaces = before.spaces)
+fun Ledger.undoingGoals(before: Ledger, after: Ledger): Ledger? {
+    if (goals != after.goals || tasks != after.tasks || spaces != after.spaces || bankPlans != after.bankPlans) return null
+    // 추가 납입이 있는 목표를 지우면 잔액 확인 상태도 바뀐다. 그사이 자산을 고쳤다면 이전 상태를 다시 쓸 수 없다.
+    val guardChanged = before.savingsGuard != after.savingsGuard
+    if (guardChanged && (savingsGuard != after.savingsGuard || holdings != after.holdings || holdings != before.holdings)) return null
+    return copy(goals = before.goals, tasks = before.tasks, spaces = before.spaces,
+        savingsGuard = if (guardChanged) before.savingsGuard else savingsGuard)
+}
 
 @Throws(Exception::class)
 fun Ledger.withSpace(space: CustomSpace): Ledger {
@@ -107,6 +143,8 @@ fun Ledger.withoutSpace(id: String) = copy(spaces = spaces.filterNot { it.id == 
 fun Ledger.withTask(task: CheckTask, savePlan: Boolean, today: Long, spaceId: String): Ledger {
     if (task.goalId != null && goals.none { it.id == task.goalId }) throw LedgerProblem("연결할 목표가 없어졌어요. 목록을 다시 확인해 주세요.")
     val previous = tasks.firstOrNull { it.id == task.id }
+    if (previous?.cancelCheck != null || task.cancelCheck != null && (previous != null || tasks.any { it.cancelCheck?.chargeId == task.cancelCheck.chargeId }))
+        throw LedgerProblem("점검 일정에서 먼저 해지 결과를 확인해 주세요.")
     val completing = previous != null && previous != task && previous.complete(today) == task
     if (!completing && !task.done && tasks.any { old ->
         old.id != task.id && !old.done && (

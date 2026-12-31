@@ -10,17 +10,24 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.AnnotatedString
+import androidx.lifecycle.ViewModelProvider
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.DetectionState
 import io.github.xkg4real.leap.automation.DetectionStore
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
+import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.Expense
+import io.github.xkg4real.leap.concept.Goal
+import io.github.xkg4real.leap.concept.GoalKind
 import io.github.xkg4real.leap.concept.GuideStore
 import io.github.xkg4real.leap.concept.Holding
+import io.github.xkg4real.leap.concept.Undo
+import io.github.xkg4real.leap.concept.saved
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.YearMonth
 import org.junit.After
@@ -134,6 +141,51 @@ class BackupUiTest {
 
     @get:Rule(order = 1)
     val rule = createAndroidComposeRule<MainActivity>()
+
+    /** 아이폰에서 추가 납입을 기록한 백업. 은행 예약 대조가 있으면 v9, 없으면 v8이다. */
+    @Test fun restoredSavingsKeepCashChecksAcrossDeletesAndUndo() {
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[ConceptModel::class.java] }
+        rule.waitUntil(8_000) { rule.waitForIdle(); !model.loading }
+        val month = model.state.currentMonth
+        val day = model.state.today
+        val goal = Goal("trip", "여행", GoalKind.COMBINED, 1_000_000, month)
+        val cash = Holding("wallet", AssetKind.CASH, "생활비", mapOf(month to 300_000L), day)
+        val savings = Ledger(emptyList(), emptyList(), goals = listOf(goal), holdings = listOf(cash))
+            .withAdditionalSaving(goal, month, 50_000)
+        val plan = BankPlan("plan", BankKind.SAVINGS, "여행 적금", 100_000, model.state.dayOfMonth,
+            reservation = BankReservation(100_000, day, day))
+        for (original in listOf(savings, savings.copy(bankPlans = listOf(plan)))) {
+            rule.runOnIdle { model.restore(Backup(1, original)) {} }
+            rule.waitUntil(8_000) { rule.waitForIdle(); !model.saving && !model.loading }
+            assertEquals(SavingsGuard(month, false, setOf(cash.id)), model.state.savingsGuard)
+            rule.runOnIdle { model.error = null }
+
+            lateinit var undoCash: Undo
+            rule.runOnIdle { model.deleteHolding(cash.id) { undoCash = it } }
+            rule.saved(model)
+            assertEquals(original.withoutHolding(cash.id), FollowUpStore.read(context))
+            rule.runOnIdle { undoCash { assertTrue(it) } }
+            rule.saved(model)
+            assertEquals(original, FollowUpStore.read(context))
+
+            lateinit var undoGoal: () -> Unit
+            rule.runOnIdle { model.deleteGoal(goal.id) { undoGoal = it } }
+            rule.saved(model)
+            assertEquals(SavingsGuard(month, true, emptySet()), FollowUpStore.read(context).savingsGuard)
+            rule.runOnIdle { undoGoal() }
+            rule.saved(model)
+            assertEquals(original, FollowUpStore.read(context))
+
+            // 자산이 사라진 뒤 예전 되돌리기를 눌러도 다시 확인할 자산으로 불러오지 않는다.
+            rule.runOnIdle { model.deleteGoal(goal.id) { undoGoal = it } }
+            rule.saved(model)
+            rule.runOnIdle { model.deleteHolding(cash.id) {} }
+            rule.saved(model)
+            rule.runOnIdle { undoGoal() }
+            rule.saved(model)
+            assertEquals(original.withoutGoalForMonth(goal.id, month).withoutHolding(cash.id), FollowUpStore.read(context))
+        }
+    }
 
     private fun await(text: String) {
         rule.waitUntil(8_000) { rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }

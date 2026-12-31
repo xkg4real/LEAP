@@ -10,6 +10,8 @@ import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.concept.CYCLES
 import io.github.xkg4real.leap.concept.CheckTask
+import io.github.xkg4real.leap.concept.confirmed
+import io.github.xkg4real.leap.concept.reviewKey
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
@@ -35,7 +37,7 @@ import io.github.xkg4real.leap.json.JsonObject
  */
 internal class ProposedChange(
     val number: Int, private val json: JsonObject, private val asked: Ledger, private val today: LocalDate,
-    private val handles: Handles, private val facts: Facts, private val curtain: Curtain,
+    private val handles: Handles, private val facts: Facts, private val curtain: Curtain, private val reveal: (String) -> String,
 ) {
     /** 고칠 항목과 까닭. */
     val problems = mutableListOf<Pair<String, String>>()
@@ -74,7 +76,7 @@ internal class ProposedChange(
         verb == "confirm" -> 2
         action == "change_goal" -> 3
         action == "add_goal" -> 4
-        what == "task" -> 5
+        what == "task" || action == "review_plan" -> 5
         else -> 1
     }
 
@@ -96,6 +98,7 @@ internal class ProposedChange(
             "add_goal" -> goal(null, ledger, keys)
             "change_goal" -> found(HandleKind.GOAL, asked.goals) { it.id }?.let { goal(it, ledger, keys) }
             "remove_goal" -> found(HandleKind.GOAL, asked.goals) { it.id }?.let { Entry.Remove(Shelf.GOAL, it.id, asked) }
+            "review_plan" -> found(HandleKind.PLAN, ledger.bankPlans) { it.id }?.let { review(it, ledger) }
             "add_task" -> task(null)
             "change_task" -> found(HandleKind.TASK, asked.tasks) { it.id }?.let(::task)
             "finish_task" -> found(HandleKind.TASK, asked.tasks) { it.id }?.let { Entry.Finish(it.id, asked) }
@@ -155,7 +158,7 @@ internal class ProposedChange(
 
     /** 새 이름이나 구분할 이름. 번호가 있으면 번호를 믿으므로 지금 이름([now])을 다시 적은 것은 이름을 바꾸라는 말이 아니다. */
     private fun renamed(field: String, said: String?, vararg now: String): String? {
-        val name = said?.let(curtain::reveal)?.takeIf { it !in now && now.none { old -> curtain.name(old) == said } } ?: return null
+        val name = said?.let(reveal)?.takeIf { it !in now && now.none { old -> curtain.name(old) == said } } ?: return null
         if (masks.any { it in name }) no(field, "가려진 이름이에요. 이름이 그대로면 null로 적고, 새 이름이면 사용자에게 물어봐 주세요.")
         if (name.any { it.isISOControl() }) no(field, "한 줄로 적어 주세요.")
         return name
@@ -307,6 +310,20 @@ internal class ProposedChange(
         else Entry.Goal(called ?: old.title, value ?: old.target, month, id = old.id, kind = sort, linked = links, basis = asked)
     }
 
+    /** 변경 후의 일정으로만 계산한다. 모델이 대상이나 금액을 별도 문장으로 지정하지 못한다. */
+    private fun review(plan: BankPlan, ledger: Ledger): Entry? {
+        for (field in json.keys) {
+            if (field !in setOf("action", "id", "monthly") && json.hasValue(field)) no(field, "review_plan에는 id와 monthly만 적어 주세요.")
+        }
+        if (ledger.tasks.any { !it.done && it.ideaKey == plan.reviewKey }) return nothing("id", "이미 이 일정의 점검이 있어요. list_tasks에서 확인해 주세요.")
+        val due = if (plan.confirmed(thisMonth)) {
+            val month = thisMonth.plusMonths(1)
+            month.atDay(minOf(plan.day, month.lengthOfMonth()))
+        } else next(plan.day)
+        val repeats = monthly == true
+        return Entry.Task(null, "입출금 일정 확인", due.toEpochDay(), repeats, day = plan.day.takeIf { repeats }, basis = asked, planId = plan.id)
+    }
+
     private fun task(old: CheckTask?): Entry {
         only("day", "date")
         val repeats = monthly ?: (old?.monthly == true)
@@ -332,7 +349,7 @@ internal class ProposedChange(
     private fun stop(): Entry? {
         val item = if (id == null) null else found(HandleKind.CHARGE, asked.expenses) { it.id } ?: return null
         if (item == null && name == null) return nothing("name", "해지한 서비스의 이름이나 번호를 적어 주세요.")
-        val service = subscriptionServices.find { it.id == (item?.service ?: name?.let(curtain::reveal)?.let(::option)?.service) }
+        val service = subscriptionServices.find { it.id == (item?.service ?: name?.let(reveal)?.let(::option)?.service) }
             ?: return nothing("name", "해지 안내에 없는 서비스라 해지 기록으로 적을 수 없어요. 다음 결제일에 청구되지 않았는지 확인할 일을 add_task로 적어 주세요.")
         val ways = channels.filterValues { way -> service.routes.any { it.channel == way } }
         val way = ways[channel] ?: nothing("channel", "${ways.keys.joinToString(", ")} 가운데 결제한 곳을 적어 주세요. 모르면 사용자에게 물어봐 주세요.")
@@ -350,7 +367,7 @@ internal class ProposedChange(
             "invest" to AssetKind.INVEST, "cash" to AssetKind.CASH, "other" to AssetKind.OTHER, "loan" to AssetKind.LOAN)
         val goalKinds = mapOf("saving_goal" to GoalKind.COMBINED, "expense_cap" to GoalKind.EXPENSE_CAP, "subscription_cap" to GoalKind.SUBSCRIPTION_CAP)
         val channels = mapOf("web" to BillingChannel.WEB, "apple" to BillingChannel.APPLE, "google_play" to BillingChannel.GOOGLE_PLAY, "partner" to BillingChannel.PARTNER)
-        val actions = listOf("add_charge", "change_charge", "remove_charge", "add_plan", "change_plan", "remove_plan", "confirm_plan",
+        val actions = listOf("add_charge", "change_charge", "remove_charge", "add_plan", "change_plan", "remove_plan", "confirm_plan", "review_plan",
             "add_asset", "change_asset", "remove_asset", "add_goal", "change_goal", "remove_goal", "add_task", "change_task", "finish_task", "remove_task", "record_cancel")
 
         private val sources = mapOf(HandleKind.CHARGE to "list_charges", HandleKind.PLAN to "list_plans", HandleKind.ASSET to "list_assets",

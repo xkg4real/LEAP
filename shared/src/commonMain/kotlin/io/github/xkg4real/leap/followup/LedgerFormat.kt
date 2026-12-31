@@ -23,6 +23,8 @@ import io.github.xkg4real.leap.json.parseJson
  * 이전 원장은 읽을 때 다시 쓰지 않는다. v3에서 입출금 일정, v4에서 목표, v5에서 점검·공간·제안 보류를 추가했다.
  * v6은 v5에 계정별 구독, 직접 추가한 항목, 외화를 더한 형식이다. 이 가운데 하나라도 있을 때만 v6으로 쓴다.
  * v7은 v6에 결제 주기, 무료 체험, 다른 요금에 포함된 구독, 연결한 상점 이름, 자산 금액을 더한 형식이다. 쓸 때만 v7이 된다.
+ * v8은 실제 추가 납입·환불 또는 잔액 재확인에만 쓴다. 구버전이 이 금액을 빠뜨리고 덮어쓰지 못하게 한다.
+ * v9는 사용자가 은행의 기존 예약 대조를 시작한 경우에만 쓴다.
  */
 object LedgerFormat {
     /** 읽지 못하면 예외를 던진다. 부르는 쪽은 그 파일을 빈 기록으로 덮지 않는다. */
@@ -32,22 +34,31 @@ object LedgerFormat {
         if (file is JsonList) return Ledger(file.objects().map(::record), emptyList())
         val data = requireNotNull(file as? JsonObject) { "기록 파일의 형식이 달라요" }
         val version = data.int("version")
-        require(version in 2..7) { "이 버전에서 읽을 수 없는 기록이에요" }
+        require(version in 2..9) { "이 버전에서 읽을 수 없는 기록이에요" }
         val base = Ledger(
             records = data.list("records").objects().map(::record),
             expenses = data.list("expenses").objects().map(::expense),
             bankPlans = if (version >= 3) data.list("bankPlans").objects().map(::bankPlan) else emptyList(),
             goals = if (version >= 4) data.list("goals").objects().map(::goal) else emptyList(),
         )
+        require((version == 9) == base.bankPlans.any { it.reservation != null }) { "은행 예약 점검 기록을 확인할 수 없어요." }
         if (version < 5) return base
         val pauses = data.child("ideaPauses")
-        return base.copy(
+        val ledger = base.copy(
             tasks = data.list("tasks").objects().map(::task),
             spaces = data.list("spaces").objects().map(::space),
             ideaPauses = pauses.keys.associateWith(pauses::long),
             holdings = if (data.has("assets")) data.list("assets").objects().map(::holding) else emptyList(),
+            savingsGuard = if (!data.has("savingsGuard")) null else data.child("savingsGuard").let {
+                SavingsGuard(YearMonth.parse(it.string("month")), it.boolean("deleted"), it.ids("pendingCash"))
+            },
         )
+        require(version != 8 || ledger.hasResults()) { "납입 또는 환불 내역을 확인할 수 없어요." }
+        return ledger
     }
+
+    private fun Ledger.hasResults() = savingsGuard != null || goals.any { it.additional.isNotEmpty() } ||
+        records.any { it.refund != null }
 
     fun encode(ledger: Ledger): String {
         val records = list(ledger.records, ::json)
@@ -55,6 +66,8 @@ object LedgerFormat {
         val scheduled = ledger.expenses.any { it.every != 1 || it.first != null || it.included || it.aliases.isNotEmpty() } ||
             ledger.holdings.isNotEmpty()
         val version = when {
+            ledger.bankPlans.any { it.reservation != null } -> 9
+            ledger.hasResults() -> 8
             scheduled -> 7
             extended -> 6
             ledger.tasks.isNotEmpty() || ledger.spaces.isNotEmpty() || ledger.ideaPauses.isNotEmpty() -> 5
@@ -70,6 +83,10 @@ object LedgerFormat {
             data.put("tasks", list(ledger.tasks, ::json)).put("spaces", list(ledger.spaces, ::json))
                 .put("ideaPauses", amounts(ledger.ideaPauses))
             if (ledger.holdings.isNotEmpty()) data.put("assets", list(ledger.holdings, ::json))
+            ledger.savingsGuard?.let { guard ->
+                data.put("savingsGuard", JsonObject().put("month", guard.month.toString())
+                    .put("deleted", guard.deleted).put("pendingCash", JsonList(guard.pendingCash.toList())))
+            }
         }
         return data.toString()
     }
@@ -88,12 +105,26 @@ private fun json(record: FollowUp) = JsonObject().put("id", record.id).put("serv
     .put("channel", record.channel.name).put("requested", record.requestedDay).put("due", record.dueDay)
     .put("remind", record.remind).put("outcome", record.outcome.name)
     .put("checked", record.checkedDay).put("checkedAt", record.checkedAtMillis)
+    .put("inquiryDueDay", record.inquiryDueDay)
+    .put("refund", record.refund?.let {
+        JsonObject().put("expected", it.expected).put("currency", it.currency.name).put("due", it.dueDay)
+            .put("recorded", it.recordedDay).put("recordedAt", it.recordedAtMillis)
+            .put("confirmed", it.confirmed).put("confirmedAt", it.confirmedAtMillis)
+    })
 
 private fun record(entry: JsonObject) = FollowUp(
     id = entry.string("id"), serviceId = entry.string("service"), channel = BillingChannel.valueOf(entry.string("channel")),
     requestedDay = entry.long("requested"), dueDay = entry.long("due"),
     remind = entry.boolean("remind"), outcome = Outcome.valueOf(entry.string("outcome")),
     checkedDay = entry.longOrNull("checked"), checkedAtMillis = entry.longOrNull("checkedAt"),
+    inquiryDueDay = entry.longOrNull("inquiryDueDay"),
+    refund = if (entry.has("refund")) entry.child("refund").let {
+        RefundPromise(
+            expected = it.long("expected"), currency = Currency.valueOf(it.string("currency")), dueDay = it.long("due"),
+            recordedDay = it.long("recorded"), recordedAtMillis = it.long("recordedAt"),
+            confirmed = it.long("confirmed"), confirmedAtMillis = it.longOrNull("confirmedAt"),
+        )
+    } else null,
 )
 
 private fun json(item: Expense) = JsonObject().put("id", item.id).put("name", item.name).put("amount", item.amount)
@@ -123,31 +154,47 @@ private fun expense(entry: JsonObject): Expense {
 private fun json(plan: BankPlan) = JsonObject().put("id", plan.id).put("kind", plan.kind.name).put("label", plan.label)
     .put("amount", plan.amount).put("day", plan.day).put("remind", plan.remind)
     .put("eventId", plan.eventId).put("checkedMonth", plan.checkedMonth)
+    .put("reservation", plan.reservation?.let {
+        JsonObject().put("amount", it.amount).put("first", it.firstDay).put("started", it.startedDay)
+            .put("status", it.status.name).put("reviewed", it.reviewedDay)
+    })
 
 private fun bankPlan(entry: JsonObject) = BankPlan(
     id = entry.string("id"), kind = BankKind.valueOf(entry.string("kind")), label = entry.string("label"),
     amount = entry.long("amount"), day = entry.int("day"), remind = entry.boolean("remind"),
     eventId = entry.stringOrNull("eventId"), checkedMonth = entry.stringOrNull("checkedMonth"),
+    reservation = if (entry.has("reservation")) entry.child("reservation").let {
+        BankReservation(it.long("amount"), it.long("first"), it.long("started"),
+            ReservationStatus.valueOf(it.string("status")), it.longOrNull("reviewed"))
+    } else null,
 )
 
 private fun json(goal: Goal) = JsonObject().put("id", goal.id).put("title", goal.title).put("kind", goal.kind.name)
     .put("target", goal.target).put("start", goal.start.toString()).put("deadline", goal.deadline.toString())
     .put("planIds", JsonList(goal.planIds.toList())).put("history", months(goal.history))
+    .also { if (goal.additional.isNotEmpty()) it.put("additional", months(goal.additional)) }
 
 private fun goal(entry: JsonObject) = Goal(
     id = entry.string("id"), title = entry.string("title"), kind = GoalKind.valueOf(entry.string("kind")),
     target = entry.long("target"), start = YearMonth.parse(entry.string("start")),
     deadline = YearMonth.parse(entry.string("deadline")), planIds = entry.ids("planIds"), history = entry.months("history"),
+    additional = if (entry.has("additional")) entry.months("additional") else emptyMap(),
 )
 
 private fun json(task: CheckTask) = JsonObject().put("id", task.id).put("title", task.title)
     .put("dueDay", task.dueDay).put("monthly", task.monthly).put("remind", task.remind).put("goalId", task.goalId)
     .put("anchorDay", task.anchorDay).put("completedDays", JsonList(task.completedDays)).put("ideaKey", task.ideaKey)
+    // 구버전은 부가 정보를 무시하고 일반 확인할 일로만 읽는다. 어떤 버전도 이 표식으로 해지를 실행하지 않는다.
+    .put("cancelCheck", task.cancelCheck?.let { JsonObject().put("charge", it.chargeId).put("service", it.serviceId)
+        .put("channel", it.channel.name).put("next", it.nextBill) })
 
 private fun task(entry: JsonObject) = CheckTask(
     id = entry.string("id"), title = entry.string("title"), dueDay = entry.long("dueDay"),
     monthly = entry.boolean("monthly"), remind = entry.boolean("remind"), goalId = entry.stringOrNull("goalId"),
     anchorDay = entry.int("anchorDay"), completedDays = entry.list("completedDays").longs(), ideaKey = entry.stringOrNull("ideaKey"),
+    cancelCheck = if (!entry.has("cancelCheck")) null else entry.child("cancelCheck").let {
+        CancelCheck(it.string("charge"), it.string("service"), BillingChannel.valueOf(it.string("channel")), it.long("next"))
+    },
 )
 
 private fun json(space: CustomSpace) = JsonObject().put("id", space.id).put("title", space.title)

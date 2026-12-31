@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.concept
 import io.github.xkg4real.leap.assistant.PrivateInput
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.followup.CancelCheck
 
 /** A review is independent of any transfer or confirmed payment. Only explicit reviews enter history. */
 data class CheckTask(
@@ -15,11 +16,16 @@ data class CheckTask(
     val anchorDay: Int = LocalDate.ofEpochDay(dueDay).dayOfMonth,
     val completedDays: List<Long> = emptyList(),
     val ideaKey: String? = null,
+    val cancelCheck: CancelCheck? = null,
 ) {
     init {
         require(id.isNotBlank() && validTaskTitle(title))
         require(goalId == null || goalId.isNotBlank())
         require(ideaKey == null || ideaKey.isNotBlank() && ':' !in ideaKey)
+        if (cancelCheck != null) {
+            require(!monthly && !remind && goalId == null && ideaKey == null && completedDays.isEmpty())
+            require(dueDay <= cancelCheck.nextBill)
+        }
         require(anchorDay in 1..31)
         val first = LocalDate.ofEpochDay(dueDay)
         require(!monthly || first.dayOfMonth == minOf(first.lengthOfMonth(), anchorDay))
@@ -51,7 +57,7 @@ data class CheckTask(
     }
 
     fun complete(today: Long): CheckTask {
-        if (done || today < dueDay) return this
+        if (cancelCheck != null || done || today < dueDay) return this
         return copy(
             dueDay = if (monthly) nextAfter(today) else dueDay,
             completedDays = (listOf(today) + completedDays).take(120),

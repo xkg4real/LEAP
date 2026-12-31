@@ -56,7 +56,12 @@ internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?, 
     val label = mutableStateOf(plan?.label?.takeUnless { it == plan.kind.title }.orEmpty())
     val amount = mutableStateOf((plan?.amount ?: event?.amount)?.toString().orEmpty())
     val day = mutableStateOf((plan?.day ?: event?.let { LocalDate.ofEpochDay(it.day).dayOfMonth })?.toString().orEmpty())
-    val checkedMonth = mutableStateOf(plan?.checkedMonth)
+    // 확인 당시의 금액과 날짜가 달라지면 입력 경로(직접 입력, 말로 적기, 칩)와 상관없이 다시 확인한다.
+    private data class Checked(val month: String, val kind: BankKind, val amount: Long?, val day: Int?)
+    private val checked = mutableStateOf(plan?.checkedMonth?.let { Checked(it, plan.kind, plan.amount, plan.day) })
+    private fun current(month: String) = Checked(month, kind.value, amount.value.toLongOrNull(), day.value.toIntOrNull())
+    fun confirmed(month: String) = checked.value == current(month)
+    fun confirm(month: String, on: Boolean) { checked.value = if (on) current(month) else null }
     val remind = mutableStateOf(plan?.remind ?: false)
     val deleting = mutableStateOf(false)
     val steps = Steps(plan != null, handed || event != null, if (preset != null) setOf("kind") else emptySet())

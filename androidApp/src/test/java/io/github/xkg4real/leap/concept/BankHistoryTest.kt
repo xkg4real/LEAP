@@ -121,6 +121,25 @@ class BankHistoryTest {
         assertNull(hint(pay("2027-02-23"), salary))
     }
 
+    @Test fun changedSavingsScheduleCanBeReviewedWithoutConfirmingOrExposingHiddenNotices() {
+        val model = ConceptModel().apply { reset(Scenario.BANK) }
+        val (november, december) = model.bankEvents.filter { it.kind == SAVINGS }.sortedBy { it.day }
+        val saved = plan.copy(day = 16, eventId = november.id)
+        fun reviews() = planReviews(model.bankRows, model.state.bankPlans, io.github.xkg4real.leap.date.LocalDate.ofEpochDay(model.state.today))
+        model.saveBankPlan(saved) {}
+        assertTrue(reviews().isEmpty())
+        val raised = saved.copy(amount = 700_000L)
+        model.saveBankPlan(raised) {}
+        assertEquals(listOf(december), reviews()[raised.id]?.notices)
+        model.hideBank(december)
+        assertTrue(reviews().isEmpty())
+        model.restoreBanks()
+        assertEquals(listOf(december), reviews()[raised.id]?.notices)
+        assertEquals(listOf(raised), model.state.bankPlans)
+        model.saveBankPlan(raised.copy(checkedMonth = model.state.currentMonth.toString())) {}
+        assertTrue(reviews().isEmpty())
+    }
+
     @Test fun monthEndChecksResetWithoutChangingTheContractDayOrExpenseTotals() {
         val checked = plan.copy(checkedMonth = "2028-02", remind = true)
         val feb = ConceptUiState(today = day("2028-02-29"), demo = false, bankPlans = listOf(checked),
@@ -137,5 +156,26 @@ class BankHistoryTest {
         assertEquals(15_000, march.paid)
         assertEquals(0, march.planned)
         assertEquals(0, march.bills)
+    }
+
+    @Test fun aHandedOffAmountAndEveryLaterEditRequireTheUsersOwnCheck() {
+        val old = BankPlan("p", SAVINGS, "여행", 500_000, 14, checkedMonth = "2026-12")
+        val draft = BankDraft(old, null, old.kind, handed = true)
+        assertTrue(draft.confirmed("2026-12"))
+        draft.label.value = "여행 적금"
+        assertTrue(draft.confirmed("2026-12"))
+        draft.amount.value = "700000"
+        assertFalse(draft.confirmed("2026-12"))
+        draft.confirm("2026-12", true)
+        assertTrue(draft.confirmed("2026-12"))
+        assertFalse(draft.confirmed("2027-01"))
+        draft.day.value = "15"
+        assertFalse(draft.confirmed("2026-12"))
+        draft.confirm("2026-12", true)
+        draft.kind.value = TRANSFER
+        assertFalse(draft.confirmed("2026-12"))
+        draft.confirm("2026-12", false)
+        draft.kind.value = SAVINGS
+        assertFalse(draft.confirmed("2026-12"))
     }
 }

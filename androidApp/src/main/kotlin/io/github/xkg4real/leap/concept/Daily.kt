@@ -78,12 +78,15 @@ internal fun DailyPanel(c: Concept) {
         else if (found != null) {
             Note("AI가 만든 답")
             if (found.items.isNotEmpty()) Gap(6)
-            val ideas = c.vm.ideas(includePaused = true)
+            val ideas = c.vm.ideas()
+            val offered = mutableSetOf<String>()
             for (item in found.items) {
                 // 아래 카드에서 뺀 제안은 여기에서라도 열 수 있어야 한다.
-                val link = item.link ?: item.ideaKey?.let { AssistantLink.Suggestion(it, item.title) }
-                LineItem(item.title, item.reason, icon = ideas.find { it.key == item.ideaKey }?.let(c.state::icon) ?: "task",
+                val idea = ideas.find { it.key == item.ideaKey }
+                val link = item.link ?: idea?.let { AssistantLink.Suggestion(it.key, it.title) }
+                LineItem(item.title, item.reason, icon = idea?.let(c.state::icon) ?: "task",
                     onClick = link?.let { { c.open(it) } })
+                if (idea != null && offered.add(idea.key)) IdeaCheckAction(c, idea)
             }
             if (found.cards.isNotEmpty()) TextAction("정리할 것 보기", flush = true) { c.open(Page.ASSISTANT, OPEN_REVIEW) }
         } else {

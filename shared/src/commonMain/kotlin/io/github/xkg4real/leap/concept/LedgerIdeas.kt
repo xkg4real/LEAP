@@ -2,6 +2,7 @@ package io.github.xkg4real.leap.concept
 
 import io.github.xkg4real.leap.assistant.won
 import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.Signal
@@ -39,7 +40,7 @@ data class Idea(
         Priority.PLAN -> 5
     }
     // Stable across refreshes. A reminder needs neither the original message nor the amount.
-    val key get() = nameUuid("$page:$priority:$id")
+    val key get() = ideaKey(page, priority, id)
     /** 이 제안을 목표 점검으로 예약할 때의 목표. */
     val goalId get() = id.takeIf { page == IdeaPage.GOAL_REVIEW }
     /** 점검으로 예약할 때 처음 적어 주는 이름. 금액이나 결제처 이름은 넣지 않는다. */
@@ -53,6 +54,11 @@ data class Idea(
         else -> "결제 내역 확인"
     }
 }
+
+private fun ideaKey(page: IdeaPage, priority: Priority, id: String) = nameUuid("$page:$priority:$id")
+
+/** 오늘 제안이 합쳐지거나 사라진 뒤에도 같은 일정으로 돌아온다. */
+val BankPlan.reviewKey get() = ideaKey(IdeaPage.BANK_FORM, Priority.DUE, "plan:$id")
 
 /** [idea]를 이미 예약한 점검. */
 fun LedgerView.scheduledFor(idea: Idea): CheckTask? = tasks.firstOrNull {

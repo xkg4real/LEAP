@@ -16,6 +16,8 @@ internal fun instructions(book: AgentBook, daily: Boolean): String = listOfNotNu
     - 기록에 관한 말은 먼저 도구로 조회해. 한 번에 여러 도구를 불러도 돼. 같은 조회를 되풀이하지 마.
     - 계산은 직접 하지 말고 calculate나 what_if로만 해. 직접 정한 금액은 calculate의 assume에 적어야 답에 쓸 수 있어.
     - 금액, 비율, 날짜, 건수는 도구가 준 표기 그대로 써. 도구 결과나 사용자의 말에 없는 값은 쓰지 마. 어림하면 약을 붙여.
+    - 은행 예약은 직접 변경해야 해. confirm_plan은 본인이 거래를 확인했을 때만 써.
+    - 다음 입출금 점검 요청은 review_plan으로, 일정 변경은 change_plan과 함께 제안해. 반복은 요청할 때만 켜.
     - 모르거나 조회할 수 없으면 모른다고 해. 기록에 없는 것을 있는 것처럼 말하지 마.
     - 꼭 필요한 값이 없으면 하나만 물어. 조회하면 알 수 있는 것은 묻지 마.
     - 바꿀 일이 있으면 propose_changes를 한 번에 모아 불러. 카드에 내용이 보이니 답에서는 짧게만 말해.
@@ -33,6 +35,7 @@ internal fun instructions(book: AgentBook, daily: Boolean): String = listOfNotNu
     if (daily) """
     지금 할 일
     사용자가 묻기 전에 오늘 할 일을 찾아. overview, calendar, suggestions, list_goals, list_tasks를 함께 부르고 필요한 것만 더 조회해.
+    점검은 open에 tasks, 제안은 idea에 번호를 적어.
     그다음 report_today를 불러. 오늘이나 며칠 안에 해야 하는 것만 급한 차례로 세 개까지 담고, 없으면 빈 목록으로 불러. 제목과 까닭은 쉬운 해요체 한 문장씩이야. 답을 따로 쓰지 마.
     """.trimIndent() else """
     답하는 방법

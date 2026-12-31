@@ -10,6 +10,8 @@ import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.concept.CYCLES
 import io.github.xkg4real.leap.concept.CheckTask
+import io.github.xkg4real.leap.concept.confirmed
+import io.github.xkg4real.leap.concept.reviewKey
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
@@ -74,7 +76,7 @@ internal class ProposedChange(
         verb == "confirm" -> 2
         action == "change_goal" -> 3
         action == "add_goal" -> 4
-        what == "task" -> 5
+        what == "task" || action == "review_plan" -> 5
         else -> 1
     }
 
@@ -96,6 +98,7 @@ internal class ProposedChange(
             "add_goal" -> goal(null, ledger, keys)
             "change_goal" -> found(HandleKind.GOAL, asked.goals) { it.id }?.let { goal(it, ledger, keys) }
             "remove_goal" -> found(HandleKind.GOAL, asked.goals) { it.id }?.let { Entry.Remove(Shelf.GOAL, it.id, asked) }
+            "review_plan" -> found(HandleKind.PLAN, ledger.bankPlans) { it.id }?.let { review(it, ledger) }
             "add_task" -> task(null)
             "change_task" -> found(HandleKind.TASK, asked.tasks) { it.id }?.let(::task)
             "finish_task" -> found(HandleKind.TASK, asked.tasks) { it.id }?.let { Entry.Finish(it.id, asked) }
@@ -307,6 +310,20 @@ internal class ProposedChange(
         else Entry.Goal(called ?: old.title, value ?: old.target, month, id = old.id, kind = sort, linked = links, basis = asked)
     }
 
+    /** 변경 후의 일정으로만 계산한다. 모델이 대상이나 금액을 별도 문장으로 지정하지 못한다. */
+    private fun review(plan: BankPlan, ledger: Ledger): Entry? {
+        for (field in json.keys) {
+            if (field !in setOf("action", "id", "monthly") && json.hasValue(field)) no(field, "review_plan에는 id와 monthly만 적어 주세요.")
+        }
+        if (ledger.tasks.any { !it.done && it.ideaKey == plan.reviewKey }) return nothing("id", "이미 이 일정의 점검이 있어요. list_tasks에서 확인해 주세요.")
+        val due = if (plan.confirmed(thisMonth)) {
+            val month = thisMonth.plusMonths(1)
+            month.atDay(minOf(plan.day, month.lengthOfMonth()))
+        } else next(plan.day)
+        val repeats = monthly == true
+        return Entry.Task(null, "입출금 일정 확인", due.toEpochDay(), repeats, day = plan.day.takeIf { repeats }, basis = asked, planId = plan.id)
+    }
+
     private fun task(old: CheckTask?): Entry {
         only("day", "date")
         val repeats = monthly ?: (old?.monthly == true)
@@ -350,7 +367,7 @@ internal class ProposedChange(
             "invest" to AssetKind.INVEST, "cash" to AssetKind.CASH, "other" to AssetKind.OTHER, "loan" to AssetKind.LOAN)
         val goalKinds = mapOf("saving_goal" to GoalKind.COMBINED, "expense_cap" to GoalKind.EXPENSE_CAP, "subscription_cap" to GoalKind.SUBSCRIPTION_CAP)
         val channels = mapOf("web" to BillingChannel.WEB, "apple" to BillingChannel.APPLE, "google_play" to BillingChannel.GOOGLE_PLAY, "partner" to BillingChannel.PARTNER)
-        val actions = listOf("add_charge", "change_charge", "remove_charge", "add_plan", "change_plan", "remove_plan", "confirm_plan",
+        val actions = listOf("add_charge", "change_charge", "remove_charge", "add_plan", "change_plan", "remove_plan", "confirm_plan", "review_plan",
             "add_asset", "change_asset", "remove_asset", "add_goal", "change_goal", "remove_goal", "add_task", "change_task", "finish_task", "remove_task", "record_cancel")
 
         private val sources = mapOf(HandleKind.CHARGE to "list_charges", HandleKind.PLAN to "list_plans", HandleKind.ASSET to "list_assets",

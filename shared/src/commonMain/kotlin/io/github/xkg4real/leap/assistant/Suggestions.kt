@@ -170,6 +170,7 @@ val AssistantLink.label get() = when (this) {
     AssistantLink.Records -> "내 기록 보기"
     AssistantLink.Monthly -> "정기지출 보기"
     AssistantLink.AddExpense -> "정기지출 추가하기"
+    AssistantLink.Tasks -> "할 일 보기"
     is AssistantLink.CheckSchedule -> "점검 일정 열기"
     AssistantLink.BankPlans -> "입출금 일정 보기"
     AssistantLink.Goals, is AssistantLink.Goal -> "목표 보기"

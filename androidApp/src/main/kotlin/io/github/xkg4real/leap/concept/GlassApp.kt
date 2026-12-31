@@ -285,6 +285,7 @@ internal fun Concept.open(link: AssistantLink) {
         AssistantLink.Fixed -> open(Page.FIXED)
         AssistantLink.BankPlans -> open(Page.BANK)
         AssistantLink.Goals -> open(Page.GOALS)
+        AssistantLink.Tasks -> open(Page.TASKS)
         AssistantLink.Assets -> open(Page.SPACE_DETAIL, Space.ASSET.key)
         AssistantLink.Compare -> open(Page.COMPARE)
         AssistantLink.Monthly -> open(Page.MONEY)

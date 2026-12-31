@@ -58,7 +58,7 @@ internal fun BankForm(c: Concept) {
             "label" -> q.toStep(readyNow(q.key, ::facts), { draft.label.value = "" }, holds = listOf(draft.label)) { asking ->
                 NameField(draft.label.value, { if (it.length <= 24) draft.label.value = it }, q.name, "bankLabel", asking, q.placeholder, q.problem, q.hint)
             }
-            "checked" -> q.toSwitch(draft.checkedMonth.value == month) { draft.checkedMonth.value = if (it) month else null }
+            "checked" -> q.toSwitch(draft.confirmed(month)) { draft.confirm(month, it) }
             "askAlarm" -> q.toStep(skip = { draft.remind.value = false }, onAction = {
                 draft.remind.value = true
                 if (c.state.reminders) requestPermission()
@@ -72,7 +72,7 @@ internal fun BankForm(c: Concept) {
 
     StepFlow(c, draft.steps, ::questions, Saving(if (existing == null) "일정 저장" else "수정 저장", { input().ready }) {
         val plan = input().plan(existing?.id ?: UUID.randomUUID().toString(), draft.remind.value, existing?.eventId ?: event?.id,
-            draft.checkedMonth.value.takeIf { it == month })
+            month.takeIf { draft.confirmed(it) })
         if (plan != null) c.vm.saveBankPlan(plan) { undo ->
             c.finish(savedPlan(plan.label, existing == null), undo, plan.card(existing))
         }
@@ -85,6 +85,9 @@ internal fun BankForm(c: Concept) {
                 event != null -> "알림에서 찾은 금액과 날짜예요. 매월 반복되는지 확인하고 수정하세요."
                 else -> "매월 예정 금액을 기록해요. 실제 이체는 은행 앱에서 진행하세요."
             })
+            if (existing?.checkedMonth == month && !draft.confirmed(month)) {
+                Hint("저장하면 이번 달 확인 표시가 해제돼요. 실제 거래와 일치할 때만 다시 확인해 주세요.")
+            }
             if (event != null) SavedIsSent(c)
             if (match != null && existing != null) Match(c, match.event, existing)
             if (c.state.demo) Hint("예시에만 반영돼요. 실제 알림을 보내지 않아요.", color = blue)

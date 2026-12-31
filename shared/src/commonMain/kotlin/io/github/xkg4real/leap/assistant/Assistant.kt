@@ -35,6 +35,7 @@ sealed interface AssistantLink {
     data object AddExpense : AssistantLink
     data object BankPlans : AssistantLink
     data object Goals : AssistantLink
+    data object Tasks : AssistantLink
     data class Goal(val goalId: String) : AssistantLink
     /** 오늘 화면의 제안을 연다. */
     data class Suggestion(val id: String, val title: String) : AssistantLink

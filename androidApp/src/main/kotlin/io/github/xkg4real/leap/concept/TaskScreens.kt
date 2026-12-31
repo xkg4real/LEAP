@@ -5,6 +5,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.xkg4real.leap.assistant.won
+import io.github.xkg4real.leap.automation.BankPlan
 
 internal fun ConceptUiState.pendingTasks() = pendingTasks(today)
 
@@ -59,7 +61,8 @@ internal fun Tasks(c: Concept) {
     val sources = if (pending.any { it.ideaKey != null }) {
         c.vm.ideas(includePaused = true).associateBy { it.key }
     } else emptyMap()
-    for (task in pending) key(task.id) { PendingTask(c, task, sources[task.ideaKey]) }
+    val plans = if (pending.any { it.ideaKey != null }) s.bankPlans.associateBy { it.reviewKey } else emptyMap()
+    for (task in pending) key(task.id) { PendingTask(c, task, sources[task.ideaKey], plans[task.ideaKey]) }
     if (history.isNotEmpty()) {
         Panel {
             Section("지난 점검")
@@ -78,7 +81,7 @@ internal fun Tasks(c: Concept) {
 }
 
 @Composable
-private fun PendingTask(c: Concept, task: CheckTask, source: Idea?) {
+private fun PendingTask(c: Concept, task: CheckTask, source: Idea?, plan: BankPlan?) {
     val s = c.state
     var confirming by remember(task) { mutableStateOf(false) }
     Panel(bottom = 16) {
@@ -94,7 +97,12 @@ private fun PendingTask(c: Concept, task: CheckTask, source: Idea?) {
         })
         val goal = s.goals.find { it.id == task.goalId }
         if (goal != null) LineItem(goal.title, "연결한 목표 보기", icon = goal.kind.icon) { c.open(Page.GOALS, goal.id) }
-        if (source != null) {
+        if (plan != null) {
+            LineItem(plan.label, "매월 ${plan.day}일 · 예정액 ${won(plan.amount)}", "일정 확인", icon = "bank", accent = true) {
+                c.open(Page.BANK_FORM, "plan:${plan.id}")
+            }
+            Note("은행 앱에서 실제 거래를 확인해 주세요. 검토 완료는 점검 기록에만 남아요.")
+        } else if (source != null) {
             LineItem(source.title, source.reason, source.action, c.state.icon(source), accent = true) {
                 c.open(source.route, source.id)
             }

@@ -4,6 +4,8 @@ import io.github.xkg4real.leap.assistant.AssistantLink
 import io.github.xkg4real.leap.assistant.CUSTOM_SERVICE
 import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Entry
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.automation.Payment
@@ -11,6 +13,8 @@ import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.followup.Ledger
+import io.github.xkg4real.leap.followup.recording
+import io.github.xkg4real.leap.concept.reviewKey
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -660,5 +664,24 @@ class AgentRunnerTest {
         val next = Model(says("다른 할 일도 볼까요?"))
         AgentRunner(next, "", hidden) { now }.ask("또 있어?", listOf(Said(false, title, original = result.original(title))), records)
         assertEquals("[가게1] 확인하기", next.before.single().text)
+    }
+
+    @Test fun changeAndReviewAreOnlyCardsUntilTheyAreAcceptedTogether() {
+        val plan = BankPlan("local-uuid", BankKind.SAVINGS, "여행 적금", 500_000, 14)
+        val ledger = Ledger(emptyList(), emptyList(), bankPlans = listOf(plan))
+        val model = Model(calls("list_plans", arguments = "{}"), calls("list_tasks", arguments = "{}"),
+            calls("propose_changes", arguments = """{"changes":[{"action":"change_plan","id":"p1","amount":"700000"},{"action":"review_plan","id":"p1"}]}"""),
+            says("은행 앱에서 직접 바꿔 주세요. 아래에서 일정과 다음 점검일을 확인해 주세요."))
+        val result = AgentRunner(model, "", Share()) { now }.ask("여행 적금을 70만 원으로 올리고 다음 납입일에 확인할 일도 챙겨 줘", book = AgentBook(ledger, today))
+        val cards = assertIs<AgentOutcome.Answered>(result).reply.cards
+        assertEquals(2, cards.size)
+        assertTrue(model.results.flatten().none { "local-uuid" in it.content })
+        assertTrue(ledger.tasks.isEmpty())
+        assertEquals(500_000L, ledger.bankPlans.single().amount)
+        val saved = ledger.recording(cards.map { it.entry }, today.toEpochDay(), false) { "review" }
+        assertEquals(700_000L, saved.bankPlans.single().amount)
+        assertNull(saved.bankPlans.single().checkedMonth)
+        assertEquals(plan.reviewKey, saved.tasks.single().ideaKey)
+        assertEquals(LocalDate.of(2027, 1, 14).toEpochDay(), saved.tasks.single().dueDay)
     }
 }

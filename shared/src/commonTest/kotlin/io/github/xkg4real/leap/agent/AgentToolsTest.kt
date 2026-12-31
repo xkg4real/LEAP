@@ -49,6 +49,7 @@ import io.github.xkg4real.leap.followup.subscriptionServices
 import io.github.xkg4real.leap.json.JsonList
 import io.github.xkg4real.leap.json.JsonObject
 import io.github.xkg4real.leap.json.parseJson
+import io.github.xkg4real.leap.concept.reviewKey
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -886,5 +887,23 @@ class AgentToolsTest {
             """{"title":"","reason":"나","open":"none","idea":null}""", """{"title":"가","reason":"나","open":"none","idea":"i99"}""")) desk.refused("report_today", """{"items":[$items]}""")
         assertFalse(desk.run("report_today", """{"items":[]}""").failed)
         assertEquals(emptyList(), desk.tools.today)
+    }
+
+    @Test
+    fun openScheduledTasksFromDailyReviewOrAConversationWithoutStartingANewTask() {
+        val linked = CheckTask("private-task", "여행 확인", now + 3, ideaKey = plans[1].reviewKey)
+        val current = book(ledger = ledger.copy(tasks = listOf(linked), records = emptyList()))
+        val chat = Desk(current)
+        val content = chat.ask("list_tasks")
+        assertEquals(AssistantLink.Tasks, chat.tools.link)
+        assertEquals("p2", content.list("tasks").objects().single().string("plan"))
+        assertFalse(content.toString().contains("private-task"))
+        assertFalse(content.toString().contains(plans[1].reviewKey))
+        val daily = Desk(current, daily = true)
+        assertFalse(daily.run("report_today", """{"items":[{"title":"여행 확인","reason":"점검일이에요","open":"tasks","idea":null}]}""").failed)
+        assertEquals(AssistantLink.Tasks, daily.tools.today?.single()?.link)
+        val empty = Desk(book(ledger = ledger.copy(records = emptyList(), tasks = emptyList())))
+        empty.ask("list_tasks")
+        assertNull(empty.tools.link)
     }
 }

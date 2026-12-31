@@ -152,7 +152,7 @@ online  online/GateBrain.kt    LEAP 서버로 한 걸음씩 보낸다. 네트워
 | `list_plans` | 없음 | 월급, 적금, 이체 일정과 이번 달 확인 여부, 이어진 목표 |
 | `list_assets` | 없음 | 자산과 대출, 확인한 날, 만기, 순자산과 지난달 대비, 비중 |
 | `list_goals` | 없음 | 목표, 모은 금액, 남은 금액, 기한, 달마다 필요한 금액, 상한 목표의 현재 값 |
-| `list_tasks` | 없음 | 확인할 일과 해지 신청 기록. 날짜, 반복, 단계 |
+| `list_tasks` | 없음 | 확인할 일과 해지 신청 기록. 날짜, 반복, 단계. 점검할 입출금 일정이 남아 있으면 이 대화에서 쓰는 번호를 `plan`에 담는다 |
 | `spending` | month(이번 달, 지난달), place | 결제의 종류별, 업종별 합계와 같은 날짜까지의 지난달 비교. 비교할 수 없으면 까닭. place를 넣으면 그 결제처의 합계. 선택 항목을 켰으면 결제처별 합계와 결제 목록도 준다 |
 | `suggestions` | 없음 | 앱의 규칙이 찾은 제안과 이유. 선택 항목을 끈 사람에게는 결제 신호와 급여 추정을 종류별 건수로만 준다 |
 | `cancel_guide` | service | 결제처별 공식 해지 단계와 챙길 점. 주소는 주지 않는다. ‘[가게1]’처럼 가린 이름으로 물으면 어느 서비스든 같은 순서만 준다. 앱이 답에 해지 안내 화면을 여는 단추를 붙인다 |
@@ -160,7 +160,7 @@ online  online/GateBrain.kt    LEAP 서버로 한 걸음씩 보낸다. 네트워
 | `what_if` | remove(번호 목록), more_saving, more_spending, goal, target, deadline | 앞과 뒤의 이번 달 합계, 월평균, 1년에 줄어드는 금액, 이미 나가 아낄 수 없는 금액, 남는 돈, 달마다 필요한 금액과 모자란 금액 |
 | `calculate` | expression, assume | 사칙연산 결과 |
 | `propose_changes` | changes 목록 | 확인 카드로 보일 내용 또는 고칠 점. 저장하지 않는다 |
-| `report_today` | items(세 개까지) | 매일 살펴보기에서만 쓴다. 오늘 할 일의 제목, 까닭, 여는 화면, 다룬 제안의 번호 |
+| `report_today` | items(세 개까지) | 매일 살펴보기에서만 쓴다. 오늘 할 일의 제목, 까닭, 여는 화면, 다룬 제안의 번호. `open`에 `tasks`를 적으면 확인할 일 목록을 연다 |
 
 ### what_if의 정의
 
@@ -181,6 +181,7 @@ online  online/GateBrain.kt    LEAP 서버로 한 걸음씩 보낸다. 네트워
 |---|---|---|
 | add_charge, change_charge, remove_charge | 정기지출 | Charge, Remove(CHARGE) |
 | add_plan, change_plan, remove_plan, confirm_plan | 월급, 적금, 이체 일정 | Plan, Remove(PLAN), Check |
+| review_plan | 기존 입출금 일정의 다음 예정일에 확인할 일 추가 | Task |
 | add_asset, change_asset, remove_asset | 자산, 대출 | Asset, Remove(ASSET) |
 | add_goal, change_goal, remove_goal | 모으는 목표, 지출과 구독 수의 상한 | Goal, Remove(GOAL) |
 | add_task, change_task, finish_task, remove_task | 확인할 일 | Task, Finish, Remove(TASK) |
@@ -195,6 +196,15 @@ online  online/GateBrain.kt    LEAP 서버로 한 걸음씩 보낸다. 네트워
 - 한 질문에 제안은 하나다. 다시 부르면 앞의 제안을 바꾼다.
 - 카드의 글은 앱이 Entry로 쓴다. 모델이 쓴 글로 카드를 만들지 않는다.
 - 지우는 카드는 제목에 ‘삭제’를 적는다. 추가와 삭제가 섞이면 단추에도 적는다. 확인 한 번에 모두 저장하고 되돌리기 한 번에 모두 되돌린다.
+
+### 입출금 일정과 다음 점검
+
+“여행 적금을 70만 원으로 올리고 다음 납입일에 확인할 일도 챙겨 줘”라고 하면 `list_plans`로 대상을 찾고 `change_plan`과 `review_plan`을 한 제안에 담을 수 있다. 확인 전에는 두 기록 모두 그대로다. 은행 예약을 바꾸려면 은행에서 따로 처리해야 한다.
+
+- `review_plan`은 기존 일정의 `id`와 선택 항목 `monthly`만 받는다. 앱이 제안 안의 변경을 반영한 뒤 오늘을 포함한 다음 예정일을 계산한다. 이번 달을 이미 확인한 상태라면 다음 달부터다. 매월 31일은 짧은 달에만 말일로 조정한다.
+- 종류, 금액, 예정일이 바뀌면 기존 확인 표시를 지운다. 이름만 바꾼 경우에는 유지한다. 변경은 LEAP에 바로 적용되므로 이번 달 목표에 반영된 금액도 다시 확인해야 할 수 있다.
+- 같은 일정에 끝내지 않은 점검이 있으면 중복으로 만들지 않는다. 확인 전에 연결한 일정이 바뀌면 새로 제안받아야 한다. 이미 저장한 점검 날짜는 이후의 일정 변경에 따라 자동으로 이동하지 않는다.
+- Android의 확인할 일에서 **일정 확인**으로 연결된 기록을 연다. 점검을 끝내도 입출금 자체의 이번 달 확인은 변경되지 않는다. 알림과 실제 거래가 다를 수 있어 [입출금 화면](banking.md)에서도 확인은 사용자에게 맡긴다.
 
 ## 답 검사
 

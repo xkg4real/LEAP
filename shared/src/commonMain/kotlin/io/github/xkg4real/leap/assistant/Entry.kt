@@ -54,6 +54,8 @@ sealed interface Entry {
         /** 매달 며칠인지. 말일 할 일을 2월 28일부터 시작할 때처럼 [due]만으로 알 수 없을 때 있다. */
         val day: Int? = null,
         override val basis: LedgerView? = null,
+        /** 기존 입출금 일정의 다음 회차를 확인하는 점검. */
+        val planId: String? = null,
     ) : Entry
     /** 이번 달 일정을 직접 확인했다는 표시. */
     data class Check(val planId: String, override val basis: LedgerView? = null) : Entry

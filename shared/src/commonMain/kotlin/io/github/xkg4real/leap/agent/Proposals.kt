@@ -126,9 +126,9 @@ internal class Proposals(private val book: AgentBook, private val handles: Handl
             val fields = linkedMapOf(
                 "action" to """{"type":"string","enum":[${quoted(ProposedChange.actions)}],"description":"add는 새로 적기, change는 고치기, remove는 지우기예요. """ +
                     "charge는 정기지출, plan은 월급·적금·이체 일정, asset은 자산과 대출, goal은 목표, task는 확인할 일이에요. " +
-                    """confirm_plan은 이번 달에 들어오거나 나간 것을 확인했다는 표시, finish_task는 할 일을 끝냈다는 표시, record_cancel은 사용자가 이미 해지를 신청했다는 기록이에요."}""",
+                    """review_plan은 기존 일정의 다음 예정일에 확인할 일 만들기(id와 monthly만 사용), confirm_plan은 이번 달에 들어오거나 나간 것을 확인했다는 표시, finish_task는 할 일을 끝냈다는 표시, record_cancel은 사용자가 이미 해지를 신청했다는 기록이에요."}""",
                 "id" to field("string", "고치거나 지울 기록의 번호. list 도구가 준 c1, p1, a1, g1, t1이에요. 새로 적을 때는 null이에요. " +
-                    "add_task를 목표에 이으려면 그 목표의 번호를, record_cancel에는 등록한 정기지출의 번호를 적어요."),
+                    "review_plan에는 list_plans의 번호를, add_task를 목표에 이으려면 그 목표의 번호를, record_cancel에는 등록한 정기지출의 번호를 적어요."),
                 "key" to field("string", "add_plan에만 써요. 같은 제안의 목표가 이 일정을 가리키게 new1처럼 적어요."),
                 "name" to field("string", "새로 적을 이름. 고칠 때는 이름을 바꿀 때만 적어요. record_cancel에는 서비스 이름을 적어요."),
                 "label" to field("string", "정기지출에만 써요. 같은 서비스를 두 계정으로 쓸 때 구분할 이름이에요. 예: 회사"),

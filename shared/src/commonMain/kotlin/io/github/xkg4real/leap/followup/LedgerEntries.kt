@@ -11,6 +11,7 @@ import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
 import io.github.xkg4real.leap.concept.Holding
 import io.github.xkg4real.leap.concept.context
+import io.github.xkg4real.leap.concept.reviewKey
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.entry.TaskInput
@@ -31,6 +32,12 @@ fun Ledger.recording(entries: List<Entry>, today: Long, remind: Boolean, unique:
     throw LedgerProblem("적을 수 없는 값이 있어요. ‘화면에서 고치기’로 확인해 주세요.")
 }
 
+private fun LedgerView.reviewAndSource(id: String?): List<Any> {
+    val reviews = tasks.filter { it.id == id }
+    val key = reviews.singleOrNull()?.ideaKey ?: return reviews
+    return reviews + bankPlans.filter { it.reviewKey == key }
+}
+
 /** [entry]가 고치거나 잇는 기록. */
 private fun LedgerView.touched(entry: Entry): List<Any> = when (entry) {
     is Entry.Charge -> expenses.filter { it.id == entry.id }
@@ -40,16 +47,19 @@ private fun LedgerView.touched(entry: Entry): List<Any> = when (entry) {
     is Entry.Goal -> (entry.linked ?: entry.planIds).let { ids ->
         goals.filter { goal -> goal.id == entry.id || goal.planIds.any { it in ids } } + bankPlans.filter { it.id in ids }
     }
-    is Entry.Task -> tasks.filter { it.id == entry.id }
+    is Entry.Task -> if (entry.planId == null) reviewAndSource(entry.id) else {
+        val plans = bankPlans.filter { it.id == entry.planId }
+        plans + tasks.filter { task -> !task.done && plans.any { it.reviewKey == task.ideaKey } }
+    }
     is Entry.Check -> bankPlans.filter { it.id == entry.planId }
-    is Entry.Finish -> tasks.filter { it.id == entry.id }
+    is Entry.Finish -> reviewAndSource(entry.id)
     is Entry.Stop -> emptyList()
     is Entry.Remove -> when (entry.shelf) {
         Shelf.CHARGE -> expenses.filter { it.id == entry.id }
         Shelf.PLAN -> bankPlans.filter { it.id == entry.id }
         Shelf.ASSET -> holdings.filter { it.name == entry.id }
         Shelf.GOAL -> goals.filter { it.id == entry.id }
-        Shelf.TASK -> tasks.filter { it.id == entry.id }
+        Shelf.TASK -> reviewAndSource(entry.id)
     }
 }
 
@@ -59,8 +69,17 @@ private fun Ledger.recording(entry: Entry, today: Long, remind: Boolean, unique:
         is Entry.Charge -> withExpense(if (entry.id == null) newExpense(entry, unique) else changedExpense(entry, today))
         is Entry.Plan -> {
             val old = entry.id?.let { id -> bankPlans.find { it.id == id } ?: throw LedgerProblem(CHANGED) }
-            withBankPlan(old?.copy(kind = entry.kind, label = entry.rename ?: old.label, amount = entry.amount ?: old.amount, day = entry.day ?: old.day)
-                ?: BankPlan(unique().also { id -> entry.key?.let { made[it] = id } }, entry.kind, entry.label, requireNotNull(entry.amount), requireNotNull(entry.day)), month)
+            val plan = if (old == null) {
+                BankPlan(unique().also { id -> entry.key?.let { made[it] = id } }, entry.kind, entry.label, requireNotNull(entry.amount), requireNotNull(entry.day))
+            } else {
+                // 이전 금액의 확인을 새 금액에 옮기지 않는다. 같은 제안의 명시적인 Check는 변경 후 적용한다.
+                val amount = entry.amount ?: old.amount
+                val day = entry.day ?: old.day
+                val same = old.kind == entry.kind && old.amount == amount && old.day == day
+                old.copy(kind = entry.kind, label = entry.rename ?: old.label, amount = amount, day = day,
+                    checkedMonth = old.checkedMonth.takeIf { same })
+            }
+            withBankPlan(plan, month)
         }
         is Entry.Asset -> withHolding(if (entry.before == null) {
             Holding(unique(), entry.kind, entry.name, mapOf(month to requireNotNull(entry.amount)), today, entry.maturity)
@@ -82,7 +101,8 @@ private fun Ledger.recording(entry: Entry, today: Long, remind: Boolean, unique:
             val old = entry.id?.let { id -> tasks.find { it.id == id } ?: throw LedgerProblem(CHANGED) }
             val input = TaskInput(entry.title ?: old?.title.orEmpty(), entry.due ?: requireNotNull(old).nextDue(today), entry.monthly ?: (old?.monthly == true), old, today)
             input.dateProblem?.let { throw LedgerProblem(it) }
-            val task = requireNotNull(input.task(old?.id ?: unique(), old?.remind ?: remind, entry.goalId ?: old?.goalId, old?.ideaKey))
+            val source = entry.planId?.let { id -> bankPlans.singleOrNull { it.id == id }?.reviewKey ?: throw LedgerProblem(CHANGED) }
+            val task = requireNotNull(input.task(old?.id ?: unique(), old?.remind ?: remind, entry.goalId ?: old?.goalId, source ?: old?.ideaKey))
             withTask(if (entry.day == null) task else task.copy(anchorDay = entry.day), savePlan = false, today, spaceId = "")
         }
         is Entry.Check -> {

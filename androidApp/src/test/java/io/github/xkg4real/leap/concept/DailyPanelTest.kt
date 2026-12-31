@@ -137,6 +137,58 @@ class DailyPanelTest {
         rule.onNodeWithText("LEAP의 제안").assertExists()
     }
 
+    @Test fun aDailyIdeaOpensOneReviewDraftThenReusesTheSavedTask() {
+        val item = TodayItem("비서가 붙인 이름", "사흘 뒤 결제 예정이에요", null, key)
+        look { today = AgentOutcome.Reviewed(listOf(item, item.copy(title = "같은 제안을 한 번 더")), emptyList(), emptyList()) }
+        val idea = ledger.ideas(today.toEpochDay()).single()
+        rule.onAllNodesWithText("점검 예약").assertCountEquals(1)
+        rule.onNodeWithContentDescription("${idea.title} 점검 예약").assertExists()
+        tap("점검 예약")
+        assertEquals(Page.TASK_FORM to idea.taskRoute, nav.current.run { page to id })
+        assertTrue(FollowUpStore.read(app).tasks.isEmpty())
+        tap("점검 저장")
+        rule.waitUntil(8_000) { rule.onAllNodesWithText("예약 보기").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        val saved = FollowUpStore.read(app)
+        val task = saved.tasks.single()
+        assertEquals(idea.taskTitle, task.title)
+        assertEquals(key, task.ideaKey)
+        assertEquals(today.plusDays(1).toEpochDay(), task.dueDay)
+        assertFalse(task.remind || task.monthly || task.done)
+        rule.onNodeWithText("점검 예약").assertDoesNotExist()
+        // 저장 안내가 사라진 다음, 돌아온 화면의 단추 전체를 보이게 하고 다시 누른다.
+        assertEquals(Page.HOME, nav.current.page)
+        rule.mainClock.advanceTimeBy(5_000)
+        rule.onNodeWithContentDescription("${idea.title} 예약 보기")
+            .performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        rule.waitForIdle()
+        assertEquals(Page.TASKS to task.id, nav.current.run { page to id })
+        assertEquals(saved, FollowUpStore.read(app))
+    }
+
+    @Test fun aDailyTasksLinkOpensTheListWithoutStartingANewDraft() {
+        val item = TodayItem("점검 목록 확인하기", "예정된 점검을 살펴보세요", AssistantLink.Tasks, null)
+        look { today = AgentOutcome.Reviewed(listOf(item), emptyList(), emptyList()) }
+        tap(item.title)
+        assertEquals(Page.TASKS to "", nav.current.run { page to id })
+        assertNull(nav.current.draft.task)
+        rule.onNodeWithText("예정된 점검이 없어요").assertExists()
+        assertTrue(FollowUpStore.read(app).tasks.isEmpty())
+    }
+
+    @Test fun aMissingOrPausedIdeaCannotScheduleAReviewFromTheDailyReport() {
+        val missing = TodayItem("지난 제안", "더 이상 없는 제안", null, "missing")
+        look { today = AgentOutcome.Reviewed(listOf(missing, missing.copy(title = "결제 확인", ideaKey = key)), emptyList(), emptyList()) }
+        rule.onAllNodesWithText("점검 예약").assertCountEquals(1)
+        rule.onNode(hasText("지난 제안") and hasClickAction()).assertDoesNotExist()
+        rule.runOnIdle { model.pauseIdea(key) {} }
+        rule.waitUntil(8_000) { rule.onAllNodesWithText("오늘 숨긴 제안 다시 보기").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        rule.onNodeWithText("점검 예약").assertDoesNotExist()
+        rule.onNodeWithText("예약 보기").assertDoesNotExist()
+        assertTrue(FollowUpStore.read(app).tasks.isEmpty())
+    }
+
     @Test fun lookingFailingAndHavingNothingToDoEachSayOneThing() {
         val daily = look { doing = "정기지출을 확인하고 있어요" }
         rule.onNodeWithText("오늘 할 일을 먼저 살펴보고 있어요").assertExists()

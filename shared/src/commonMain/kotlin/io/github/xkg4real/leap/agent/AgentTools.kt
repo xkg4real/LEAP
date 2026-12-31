@@ -43,6 +43,7 @@ import io.github.xkg4real.leap.concept.nextPayment
 import io.github.xkg4real.leap.concept.on
 import io.github.xkg4real.leap.concept.past
 import io.github.xkg4real.leap.concept.pendingTasks
+import io.github.xkg4real.leap.concept.reviewKey
 import io.github.xkg4real.leap.concept.planSnapshot
 import io.github.xkg4real.leap.concept.progress
 import io.github.xkg4real.leap.concept.shares
@@ -109,10 +110,10 @@ private val signalNames = mapOf(
 )
 
 private const val FROM_IDEA = "suggestion"
-/** `report_today`에서 고를 수 있는 화면. 할 일 목록을 여는 [AssistantLink]는 없어서 넣지 않았다. */
+/** `report_today`에서 고를 수 있는 화면. 앱 안의 정해진 경로만 허용한다. */
 private val screens = mapOf(
     "charges" to AssistantLink.Monthly, "subscriptions" to AssistantLink.Subscriptions, "fixed" to AssistantLink.Fixed, "plans" to AssistantLink.BankPlans,
-    "assets" to AssistantLink.Assets, "goals" to AssistantLink.Goals, "cancellations" to AssistantLink.Records, "compare" to AssistantLink.Compare,
+    "assets" to AssistantLink.Assets, "goals" to AssistantLink.Goals, "tasks" to AssistantLink.Tasks, "cancellations" to AssistantLink.Records, "compare" to AssistantLink.Compare,
     "payment_signals" to AssistantLink.Insights, FROM_IDEA to null, "none" to null,
 )
 
@@ -401,10 +402,12 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
     private fun tasks(): ToolText {
         val waiting = ledger.pendingTasks(now)
         val records = ledger.records.forReview(now)
+        val plansByKey = if (waiting.any { it.ideaKey != null }) ledger.bankPlans.associateBy { it.reviewKey } else emptyMap()
         val tasks = waiting.map { task ->
             val row = JsonObject().put("id", handles.of(HandleKind.TASK, task.id)).put("name", curtain.name(task.title)).on("due", task.nextDue(now))
                 .put("repeat", if (task.monthly) "매월 ${task.anchorDay}일".also { facts.monthDay(task.anchorDay) } else "한 번")
             task.goalId?.let { row.put("goal", handles.of(HandleKind.GOAL, it)) }
+            plansByKey[task.ideaKey]?.let { row.put("plan", handles.of(HandleKind.PLAN, it.id)) }
             Row(TASKS, row)
         }
         val cancellations = records.map { record ->
@@ -415,7 +418,7 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         }
         look("할 일과 해지 기록", waiting.map { "${it.title} · ${shortDate(it.nextDue(now), now)}" } + records.map { "${it.service.name} 해지 · ${it.stage(now).label} · ${shortDate(it.dueDay, now)}" },
             when (records.size) {
-                0 -> waiting.firstNotNullOfOrNull { it.goalId }?.let { AssistantLink.CheckSchedule(it) }
+                0 -> AssistantLink.Tasks.takeIf { waiting.isNotEmpty() }
                 1 -> AssistantLink.Review(records.single().id)
                 else -> AssistantLink.Records
             })

@@ -34,6 +34,23 @@ internal val ConceptModel.readable get() = if (!state.demo && (detection.failed 
 /** 앱에 보이는 모든 제안. */
 internal fun ConceptModel.ideas(includePaused: Boolean = false) = state.ideas(signals, bankRows, includePaused, readable)
 
+/** 두 제안 목록 모두 앱이 만든 제목과 연결 대상만 점검 입력 화면에 넘긴다. */
+@Composable
+internal fun IdeaCheckAction(c: Concept, idea: Idea) {
+    val label = if (c.state.scheduledFor(idea) == null) "점검 예약" else "예약 보기"
+    TextAction(label, accessibilityLabel = "${idea.title} $label", flush = true) {
+        // 표시한 뒤 감지 내역이나 점검이 바뀌었을 수 있다.
+        val current = c.vm.ideas().find { it.key == idea.key }
+        if (current == null) {
+            c.feedback("이미 처리했거나 숨긴 제안이에요")
+        } else {
+            val task = c.state.scheduledFor(current)
+            if (task == null) c.open(Page.TASK_FORM, current.taskRoute)
+            else c.open(Page.TASKS, task.id)
+        }
+    }
+}
+
 @Composable
 internal fun IdeaPanel(c: Concept) {
     // 비서가 먼저 살펴보고 고른 제안은 바로 위의 카드에 있다.
@@ -56,16 +73,11 @@ internal fun IdeaPanel(c: Concept) {
                 c.open(idea.route, idea.id)
             }
             Unfold(manage) {
-                val task = c.state.scheduledFor(idea)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextAction("오늘은 숨기기", accessibilityLabel = "${idea.title} 오늘은 숨기기", flush = true) {
                         c.vm.pauseIdea(idea.key) { c.feedback("내일 다시 제안할게요.") }
                     }
-                    if (task == null) TextAction("점검 예약", accessibilityLabel = "${idea.title} 점검 예약", flush = true) {
-                        c.open(Page.TASK_FORM, idea.taskRoute)
-                    } else TextAction("예약 보기", accessibilityLabel = "${idea.title} 예약 보기", flush = true) {
-                        c.open(Page.TASKS, task.id)
-                    }
+                    IdeaCheckAction(c, idea)
                 }
             }
         } }

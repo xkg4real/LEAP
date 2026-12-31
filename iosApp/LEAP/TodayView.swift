@@ -357,17 +357,31 @@ private struct FirstDay<Bank: View>: View {
     @ViewBuilder let bank: Bank
 
     @Environment(Router.self) private var router
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.guideStep) private var guide
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    @ViewBuilder private var actions: some View {
+        Button("정기지출 추가") { router.sheet = .expense(nil) }.buttonStyle(.primary).guided("정기지출 추가")
+        Button("해지 방법 찾기") { router.sheet = .cancel(nil) }.buttonStyle(.secondary).guided("해지 방법 찾기")
+    }
 
     var body: some View {
+        let shortGuide = height == .compact && guide != nil
         Panel(bottom: 20) {
+            // 가로 화면의 안내 막대가 두 번째 단추를 덮지 않도록 두 단추부터 보여 준다.
+            if shortGuide {
+                if typeSize.isAccessibilitySize {
+                    VStack(spacing: 10) { actions }.padding(.bottom, 20)
+                } else {
+                    HStack(spacing: 12) { actions }.padding(.bottom, 20)
+                }
+            }
             Headline("구독과 고정비를\n한곳에서 관리해요", day: day)
             Note("넷플릭스나 통신비 하나만 적어 보세요. 다음 결제일을 달력에서 알려드려요.")
                 .padding(.top, 12)
-                .padding(.bottom, 20)
-            // 처음 안내가 말하는 두 단추다. 밀지 않아도 보이는 곳에 함께 둔다.
-            VStack(spacing: 10) {
-                Button("정기지출 추가") { router.sheet = .expense(nil) }.buttonStyle(.primary).guided("정기지출 추가")
-                Button("해지 방법 찾기") { router.sheet = .cancel(nil) }.buttonStyle(.secondary).guided("해지 방법 찾기")
+            if !shortGuide {
+                VStack(spacing: 10) { actions }.padding(.top, 20)
             }
         }
         bank

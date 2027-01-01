@@ -100,6 +100,7 @@ enum DebugStart {
         let start = ContinuousClock.now
         defer { try? Data("\(ContinuousClock.now - start)".utf8).write(to: ready) }
         if has("-sample") { await fill(model) }
+        if has("-empty"), has("-bundle") { await fillBundle(model) }
         if has("-salary") {
             let problem = await model.save(PlanDraft(kind: "SALARY", amount: "3000000", day: "25"))
             precondition(problem == nil, "월급을 저장하지 못했어요: \(problem ?? "")")
@@ -225,6 +226,23 @@ enum DebugStart {
     private static func show(_ stage: RecordRow.Stage, _ model: LedgerModel, _ router: Router) {
         guard let record = model.book.records.first(where: { $0.stage == stage }) else { return }
         router.open(.record(record.id))
+    }
+
+    /// 안드로이드 LiveLadderTest의 합성 원장. 질문에 없는 월급·통신비·여행 목표도 둔다.
+    static func fillBundle(_ model: LedgerModel) async {
+        var problems: [String?] = []
+        for plan in [
+            PlanDraft(kind: "SAVINGS", label: "여행 적금", amount: "500000", day: "14"),
+            PlanDraft(kind: "CMA", label: "비상금", amount: "200000", day: "8"),
+            PlanDraft(kind: "SAVINGS", label: "주택 적금", amount: "300000", day: "17"),
+            PlanDraft(kind: "TRANSFER", label: "월세", amount: "600000", day: "11"),
+            PlanDraft(kind: "SAVINGS", label: "교육 적금", amount: "100000", day: "21"),
+            PlanDraft(kind: "TRANSFER", label: "가족 용돈", amount: "150000", day: "24"),
+            PlanDraft(kind: "SALARY", amount: "3100000", day: "25"),
+        ] { problems.append(await model.save(plan)) }
+        problems.append(await model.save(ExpenseDraft(service: "custom", name: "통신비", isFixed: true, amount: "55000", day: "19")))
+        problems.append(await model.save(GoalDraft(title: "여행", amount: "2400000", months: "7")).problem)
+        precondition(problems.allSatisfy { $0 == nil }, "여러 일정의 예시를 저장하지 못했어요.")
     }
 
     private static func fill(_ model: LedgerModel) async {

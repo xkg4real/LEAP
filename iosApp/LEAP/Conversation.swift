@@ -20,6 +20,8 @@ final class Conversation {
         var draft: Draft?
         /// 이번 달 자금 계획을 물었을 때의 계산.
         var plan: PlanValues?
+        /// 확인이나 저장 기능이 없는 계산용 초안.
+        var budget: ChatBudget?
         var action: Action?
         /// 화면을 여는 단추에 적는 말.
         var actionTitle = ""
@@ -500,6 +502,7 @@ final class Conversation {
         turn.readAs = reply.readAs
         turn.draft = reply.inquiry.map { Draft(original: $0.original, polished: $0.polished) }
         turn.plan = reply.plan.map { PlanValues($0) }
+        turn.budget = answer.budget.map { ChatBudget($0) }
         turn.action = Action(answer)
         turn.actionTitle = answer.linkLabel ?? ""
         turn.choices = reply.choices

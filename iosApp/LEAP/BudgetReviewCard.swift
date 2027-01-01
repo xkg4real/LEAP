@@ -91,7 +91,10 @@ private struct BudgetReviewSheet: View {
             Text(field.title).textStyle(.body)
         } trailing: {
             HStack(spacing: 4) {
-                TextField(optional ? "0" : "금액", text: $draft.amounts[field, default: ""])
+                TextField(optional ? "0" : "금액", text: Binding(
+                    get: { draft.amounts[field] ?? "" },
+                    set: { draft.amounts[field] = $0 }
+                ))
                     .textStyle(.item, Palette.blue)
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)

@@ -138,8 +138,9 @@ internal class ReviewRequest private constructor(
         private val edit = Regex("바꾸|바꿔|변경|수정|정정|올려|올리|내려|내리|조정|고쳐")
         private val qualifier = Regex("(의)?(일정|금액|일정의금액|일정금액)?(은|는|을|를|만|이|가|도)?$")
         // 기기만으로 대상을 고를 때 ‘부모님 여행 적금’을 ‘여행 적금’으로 줄여 읽지 않는다.
-        private val introduction = Regex("(?:leap(?:의|에)?|내|기존|등록한|등록된|원장만고칠게|일정금액만|다음과같이|" +
+        private val introduction = Regex("(?:leap(?:의|에)?|내|기존|일정중|등록한|등록된|원장만고칠게|일정금액만|다음과같이|" +
             "바꿔줘|변경해줘|고쳐줘|매월내는|매달내는|그리고|및|또|와|과|방금제안한|앞서제안한)*")
+        private val correctionIntro = Regex("(?:아까|방금|앞서)(?:제안한|말한)?금액(?:을|만)?정정할게")
         private val previousName = Regex("(?:방금|앞서)(?:제안한|말한)?(?:적금|일정)?(?:금액|납입액)(?:을|만)?")
 
         private fun correction(key: String) = "점검" in key && ("정정" in key || "방금" in key || "앞서" in key)
@@ -175,8 +176,14 @@ internal class ReviewRequest private constructor(
                 }
                 val longest = matches.maxOfOrNull { it.second.length }
                 val selected = matches.filter { it.second.length == longest }
-                if (onDevice && selected.size == 1 && !introduction.matches(prefix.substringBeforeLast(selected.single().second)))
-                    return null
+                if (onDevice && selected.size == 1) {
+                    val (item, name) = selected.single()
+                    val lead = prefix.substringBeforeLast(name)
+                    if (!introduction.matches(lead) && !(correction && item.plan && item.id in prior && correctionIntro.matches(lead)))
+                        return null
+                    // ‘관리비 송금 68만 원’처럼 금액 앞의 등록된 일정 이름에서만 ‘송금’을 허용한다.
+                    if ("송금" in name && (!item.plan || name == "송금")) return null
+                }
                 val target = when {
                     selected.isNotEmpty() -> selected.singleOrNull()?.first
                     prefix == "에서" || prefix == "부터" -> last
@@ -200,6 +207,7 @@ internal class ReviewRequest private constructor(
             }
             val plans = amounts.keys.filter { it.plan }.map { it.id }.toSet()
             val suffix = IntentModel.compactQuery(question.substring(end))
+            if (onDevice && "송금" in suffix) return null
             // 1회와 매월을 섞은 문장은 각 일정 이름부터 다음 이름 직전까지 따로 읽는다.
             val named = names.filter { (t, name) -> t.plan && name.isNotEmpty() && name in suffix }
                 .map { (t, name) -> Triple(suffix.indexOf(name), name.length, t.id) }

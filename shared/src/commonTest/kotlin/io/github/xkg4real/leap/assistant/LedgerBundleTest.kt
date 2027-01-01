@@ -97,6 +97,40 @@ class LedgerBundleTest {
         }
     }
 
+    @Test fun aTransferInsideARegisteredNameIsNotATransferInstruction() {
+        val labels = listOf("이사 적금", "예비 자금", "보증금 적금", "관리비 송금", "연수 적금", "부모님 용돈")
+        val originals = plans.mapIndexed { i, plan -> plan.copy(label = labels[i]) }
+        val book = initial.copy(bankPlans = (originals + salary).sortedBy { it.day })
+        val changes = listOf(79, 23, 37, 68, 13, 19).mapIndexed { i, n -> originals[i].copy(amount = n * 10_000L) }
+        for (count in listOf(3, 6)) {
+            val selected = changes.take(count)
+            val amounts = selected.reversed().joinToString(", ") { "${it.label} ${it.amount}원" }
+            val question = "기존 일정 중 $amounts 으로 금액을 수정해 줘. 날짜는 원래대로 두고 다음 예정일 입출금 점검을 각 일정에 한 번씩 연결해서 같이 보여 줘."
+            val answer = book.ask(question)
+            assertEquals(count * 2, answer.reply.cards.size)
+            val saved = book.save(answer)
+            assertEquals((selected + originals.drop(count) + salary).sortedBy { it.day }, saved.bankPlans)
+            assertEquals(selected.map { it.reviewKey }.toSet(), saved.tasks.map { it.ideaKey }.toSet())
+            assertTrue(saved.tasks.none { it.monthly || it.goalId != null })
+            for (extra in listOf("송금도 해 줘", "실제 송금 요청", "대신 이체해 줘"))
+                assertTrue(book.ask("$question $extra").reply.cards.isEmpty(), extra)
+            assertTrue(book.ask(question.replace("이사 적금", "송금 이사 적금")).reply.cards.isEmpty())
+        }
+    }
+
+    @Test fun aCorrectionCanNameThePreviousPlanAfterAnIntroductorySentence() {
+        val moving = trip.copy(label = "이사 적금")
+        val assistant = LedgerAssistant(initial.copy(bankPlans = listOf(moving)), today)
+        val first = assistant.ask("이사 적금을 79만 원으로 올려 줘. 그 일정의 다음 납입일에 출금 확인 점검도 한 번만 걸어 줘. 두 건 같이 보여 줘.", null)
+        val correction = "아까 금액을 정정할게. 이사 적금은 64만 원이 맞아. 점검은 그대로 두고 다시 두 건 같이 보여 줘."
+        val answer = assistant.ask(correction, first.topic)
+        assertEquals(Act.REVISE, answer.act)
+        assertEquals(2, answer.reply.cards.size)
+        assertEquals(640_000L, (answer.reply.cards.first().entry as Entry.Plan).amount)
+        assertEquals(first.reply.cards.last().entry, answer.reply.cards.last().entry)
+        assertTrue(assistant.ask(correction.replace("이사 적금", "부모님 이사 적금"), first.topic).reply.cards.isEmpty())
+    }
+
     @Test fun mixedEditsOnlyScheduleTheNamedDeposit() {
         val answer = initial.ask("LEAP 원장만 고칠게. 월급은 330만 원, 매월 내는 통신비는 48,000원, 여행 적금은 70만 원으로 각각 바꿔 줘. " +
             "여행 적금 일정에 연결된 다음 납입일 출금 확인 점검 한 번도 추가해서 총 네 건을 한꺼번에 제안해 줘. 날짜는 그대로 둬.")

@@ -31,7 +31,7 @@ private fun Assistant.distinguishBalance(question: String, answer: ConversationR
 
 private val bundleCorrection = Regex("정정|방금|앞서")
 private val nextReview = Regex("다음(?:예정일|납입일|이체일|출금일|입금일|회차)")
-private val outsideBundle = Regex("취소|해지|삭제|지워|송금|이름변경|경우|라면|만원씩더|하지말고|점검없이|점검은빼|[0-9]+일|달러|유로|엔화|퍼센트")
+private val outsideBundle = Regex("취소|해지|삭제|지워|이름변경|경우|라면|만원씩더|하지말고|점검없이|점검은빼|[0-9]+일|달러|유로|엔화|퍼센트")
 private val correctionStart = Regex("^(아니야|아니|다시|정정)")
 private val implicitAmount = Regex("(적금|일정)?(금액|납입액)?(만|을|은)?")
 private val correctionEnd = Regex("(으로|로)?(바꿔|고쳐|정정해|해)?(줘|주세요)?")

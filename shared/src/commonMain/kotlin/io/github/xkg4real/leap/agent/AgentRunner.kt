@@ -73,8 +73,10 @@ class AgentRunner internal constructor(
             val asked = curtain.question(question) ?: return AgentOutcome.Failed("계좌번호나 카드번호처럼 보이는 숫자가 있어 보내지 않았어요")
             val said = if (book.draftOnly) emptyList() else before.takeLast(MAX_BEFORE).mapNotNull(::past)
             known.said(question)
-            box.asked(question, before.lastOrNull()?.takeUnless { it.mine }?.cards.orEmpty())
-            val outcome = talk(asked, said)
+            box.asked(question, before.lastOrNull()?.takeIf { !it.mine && it.state == "저장 전" }?.cards.orEmpty())
+            val batch = if (brain is ScopedAgentBrain && !book.draftOnly && asked == question)
+                box.amountBatch(question, before.lastOrNull()) else null
+            val outcome = batch?.let { reviewAmounts(asked, it) } ?: talk(asked, said)
             if (book.share.notices) return outcome
             return when (outcome) {
                 is AgentOutcome.Answered -> outcome
@@ -104,14 +106,34 @@ class AgentRunner internal constructor(
 
         private fun learn(card: Card) = card.rows.forEach { (_, value) -> known.shown(value) }
 
+        /**
+         * 한 번만 문장을 해석한다. 검증에 실패하면 같은 시간·호출 한도 안에서 기존 대화로 돌아간다.
+         * 통신 중단이나 동의 철회는 재시도하지 않는다. 카드와 원장 검사는 두 경로가 공유한다.
+         */
+        private suspend fun reviewAmounts(first: String, batch: AmountBatch): AgentOutcome? {
+            val step = send { millis ->
+                brain.open(AmountBatch.instruction, listOf(AmountBatch.spec), emptyList(), false).say(first, millis)
+            }
+            if (step is AgentStep.Stopped) return AgentOutcome.Failed(step.reason)
+            val call = (step as? AgentStep.Calls)?.calls?.singleOrNull() ?: return null
+            val proposal = batch.proposal(call) ?: return null
+            if (run(proposal).failed || box.cards.isEmpty()) return null
+            return answered(first, "금액 변경과 점검을 함께 확인해 주세요\n아직 저장하지 않았어요. 카드를 승인하면 LEAP에만 기록돼요. 은행 예약은 직접 변경해 주세요.")
+        }
+
         private suspend fun talk(first: String, before: List<Said>): AgentOutcome {
             lateinit var chat: AgentChat
-            var step = send { millis -> brain.open(instructions(book, daily), box.specs, before, daily).also { chat = it }.say(first, millis) }
+            val draft = book.draftOnly && !daily && brain is ScopedAgentBrain
+            val specs = if (draft) box.specs.filter { it.name == "draft_budget" } else box.specs
+            var step = send { millis -> brain.open(instructions(book, daily), specs, before, daily).also { chat = it }.say(first, millis) }
             // 다시 쓰다가 연결이 끊겨도 보여 줄 수 있는 답만 남긴다.
             var spare: AgentOutcome? = null
             while (true) step = when (val now = step) {
                 is AgentStep.Stopped -> return spare ?: AgentOutcome.Failed(now.reason)
                 is AgentStep.Calls -> {
+                    if (draft && now.calls.singleOrNull()?.name != "draft_budget") {
+                        return AgentOutcome.Failed("입력 조건만 따로 요청해 주세요.")
+                    }
                     val results = now.calls.map(::run)
                     if (!daily && box.budget != null) {
                         if (box.cards.isNotEmpty() || box.cancel != null || now.calls.size != 1) {

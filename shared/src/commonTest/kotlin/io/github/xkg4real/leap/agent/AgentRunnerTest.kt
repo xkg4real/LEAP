@@ -115,6 +115,133 @@ class AgentRunnerTest {
     private fun AgentRunner.ask(question: String = "이번 달 얼마야?", before: List<Said> = emptyList(), book: AgentBook = book()) = now { ask(question, before, book) { watched += it } }
     private fun AgentRunner.review() = now { review(book()) { watched += it } }
 
+    private class Scoped(val model: Model) : ScopedAgentBrain {
+        val specs = mutableListOf<List<ToolSpec>>()
+        override fun open(instructions: String, tools: List<ToolSpec>, before: List<Said>, daily: Boolean): AgentChat {
+            specs += tools
+            return model.open(instructions, tools, before, daily)
+        }
+    }
+
+    private val trip = BankPlan("local-id", BankKind.SAVINGS, "연수 적금", 500_000, 14)
+    private val batchBook = AgentBook(Ledger(emptyList(), listOf(charge), bankPlans = listOf(trip)), today)
+    private val request = "연수 적금을 71만 원으로 올리고 다음 납입일 출금 확인 점검을 한 번만 추가해 줘."
+    private val valid = """{"roles":["once"]}"""
+
+    @Test fun oneCallAndNoHistoryOrLedgerDisclosureForAnExactAmountBatch() {
+        val brain = Scoped(Model(calls("review_amounts", arguments = valid)))
+        val runner = AgentRunner(brain, "", Share(notices = false)) { now }
+        val outcome = runner.ask(request, listOf(Said(true, "구독은 얼마야?")), batchBook)
+        val reply = assertIs<AgentOutcome.Answered>(outcome).reply
+        assertEquals("review_amounts", brain.specs.single().single().name)
+        assertTrue(brain.model.before.isEmpty())
+        assertEquals(listOf(request), brain.model.told)
+        assertTrue(brain.model.results.isEmpty())
+        val instructions = brain.model.instructions + brain.specs.single().single().schema
+        for (hidden in listOf("구독은 얼마야", "연수 적금", "local-id", "넷플릭스", "500000")) assertFalse(hidden in instructions)
+        assertEquals(2, reply.cards.size)
+        val plan = assertIs<Entry.Plan>(reply.cards.first().entry)
+        assertEquals(710000L, plan.amount)
+        val task = assertIs<Entry.Task>(reply.cards.last().entry)
+        assertEquals(trip.id, task.planId)
+        assertEquals(false, task.monthly)
+        assertEquals(LocalDate.of(2027, 1, 14).toEpochDay(), task.due)
+        assertEquals(500000L, batchBook.ledger.bankPlans.single().amount)
+        assertTrue(batchBook.ledger.tasks.isEmpty())
+    }
+
+    @Test fun badBatchIsDiscardedAsAWholeAndStandardToolsCanRecover() {
+        val retry = """{"changes":[{"action":"change_plan","id":"p1","amount":"710000"},{"action":"review_plan","id":"p1"}]}"""
+        for (invalid in listOf("""{"roles":[]}""", """{"roles":["once","once"]}""",
+            valid.replace("once", "monthly"), valid.replace("once", "keep"), valid.replace("once", "amount"),
+            """{"roles":["once"],"amount":720000}""", "{}", "{")) {
+            val brain = Scoped(Model(calls("review_amounts", arguments = invalid),
+                calls("propose_changes", arguments = retry), says("내용을 확인해 주세요.")))
+            val answer = AgentRunner(brain, "", Share()) { now }.ask(request, book = batchBook)
+            assertEquals(2, brain.specs.size, invalid)
+            assertTrue(brain.specs.last().any { it.name == "propose_changes" })
+            assertEquals(2, assertIs<AgentOutcome.Answered>(answer).reply.cards.size)
+            assertEquals(3, brain.model.millis.size)
+        }
+    }
+
+    @Test fun maskedAmbiguousConditionalOrMixedRequestsDoNotSkipTheFullConversation() {
+        val ambiguous = AgentBook(Ledger(emptyList(), emptyList(), listOf(trip, trip.copy(id = "second"))), today)
+        val masked = AgentBook(batchBook.ledger, today, hidden = listOf("비공개점"))
+        for ((q, book) in listOf(request to ambiguous, ("비공개점 " + request) to masked,
+            request + " 남는 돈도 계산해 줘" to batchBook, request + " 은행에서 실행해 줘" to batchBook,
+            request + " 변경하지 마" to batchBook, request + " 총 3건" to batchBook)) {
+            val brain = Scoped(Model(says("조건을 확인해 주세요.")))
+            AgentRunner(brain, "", Share(notices = false)) { now }.ask(q, book = book)
+            assertTrue(brain.specs.single().any { it.name == "propose_changes" }, q)
+        }
+    }
+
+    @Test fun correctionKeepsOnlyAPendingCheckAndDoesNotForwardThePriorConversation() {
+        val runner = AgentRunner(Scoped(Model(calls("review_amounts", arguments = valid))), "", Share()) { now }
+        val first = assertIs<AgentOutcome.Answered>(runner.ask(request, book = batchBook))
+        val q = "방금 금액은 64만 원으로 정정해 줘. 점검은 유지해 줘."
+        val edits = """{"roles":["keep"]}"""
+        val brain = Scoped(Model(calls("review_amounts", arguments = edits)))
+        val prior = Said(false, "이전 제안", first.reply.cards, "저장 전")
+        val answer = AgentRunner(brain, "", Share()) { now }.ask(q, listOf(prior), batchBook)
+        val cards = assertIs<AgentOutcome.Answered>(answer).reply.cards
+        assertTrue(brain.model.before.isEmpty())
+        assertEquals(640000L, assertIs<Entry.Plan>(cards.first().entry).amount)
+        assertEquals(trip.id, assertIs<Entry.Task>(cards.last().entry).planId)
+        for (state in listOf("그만둠", "저장함", "되돌림", null)) {
+            val other = Scoped(Model(says("어떤 일정인가요?")))
+            AgentRunner(other, "", Share()) { now }.ask(q, listOf(prior.copy(state = state)), batchBook)
+            assertTrue(other.specs.single().any { it.name == "propose_changes" })
+        }
+    }
+
+    @Test fun correctingOnlyTheAmountCannotUndoAPreviouslyProposedDayOrRename() {
+        val plan = Entry.Plan(trip.id, trip.kind, trip.label, 710000L, 21, rename = "새 이름", basis = batchBook.ledger)
+        val check = Entry.Task(null, "입출금 일정 확인", LocalDate.of(2027, 1, 21).toEpochDay(), false, planId = trip.id)
+        val prior = Said(false, "확인해 주세요", listOf(Card(plan, "적금", emptyList()), Card(check, "점검", emptyList())), "저장 전")
+        val q = "방금 금액만 64만 원으로 정정해 줘. 점검은 그대로 유지해 줘."
+        val scope = requireNotNull(ReviewRequest.read(q, batchBook.ledger, prior.cards))
+        assertNull(scope.batch(q, prior, Handles(batchBook.ledger)))
+        val amended = plan.copy(amount = 640000L)
+        assertNull(scope.problem(listOf(amended, check)))
+        assertTrue(scope.problem(listOf(amended.copy(day = null), check)) != null)
+        assertTrue(scope.problem(listOf(amended.copy(rename = null), check)) != null)
+    }
+
+    @Test fun oldValuesAndRecurringPaymentsHaveSeparateRoles() {
+        val q = "넷플릭스 가족 18,000원, 연수 적금 50만 원에서 71만 원으로 바꿔 줘. 연수 적금 일정에 매월 출금 점검도 추가해 줘."
+        val request = requireNotNull(ReviewRequest.read(q, batchBook.ledger, emptyList()))
+        val batch = requireNotNull(request.batch(q, null, Handles(batchBook.ledger)))
+        fun from(roles: String) = batch.proposal(ToolCall("a", "review_amounts", """{"roles":[${roles}]}"""))
+        assertNull(from(""""old","amount","monthly""""))
+        assertNull(from(""""amount","old","once""""))
+        val change = requireNotNull(from(""""amount","old","monthly""""))
+        assertTrue("18000" in change.arguments && "710000" in change.arguments && "500000" !in change.arguments)
+        val notMatching = q.replace("50만", "40만")
+        assertNull(ReviewRequest.read(notMatching, batchBook.ledger, emptyList())?.batch(notMatching, null, Handles(batchBook.ledger)))
+    }
+
+    @Test fun noFallbackOnConnectionFailureAndNoParallelSideEffects() {
+        val stopped = Scoped(Model({ AgentStep.Stopped("연결 해제") }))
+        assertIs<AgentOutcome.Failed>(AgentRunner(stopped, "", Share()) { now }.ask(request, book = batchBook))
+        assertEquals(1, stopped.model.millis.size)
+        val mixed = Scoped(Model(calls("review_amounts", "offer_cancel", arguments = valid), says("조건을 확인해 주세요.")))
+        val outcome = AgentRunner(mixed, "", Share()) { now }.ask(request, book = batchBook)
+        val reply = assertIs<AgentOutcome.Answered>(outcome).reply
+        assertTrue(reply.cards.isEmpty())
+        assertNull(reply.cancel)
+        assertTrue(mixed.model.results.isEmpty())
+    }
+
+    @Test fun aQuestionOnlyDraftHasExactlyOneAllowedTool() {
+        val brain = Scoped(Model(calls("list_charges", arguments = "{}")))
+        val answer = AgentRunner(brain, "", Share()) { now }.ask("구매 50만 원 초안", book = batchBook.questionOnly(true))
+        assertIs<AgentOutcome.Failed>(answer)
+        assertEquals(listOf("draft_budget"), brain.specs.single().map { it.name })
+        assertEquals(1, brain.model.millis.size)
+    }
+
     @Test fun oneStepQuestion() {
         val model = Model(calls("list_charges"), says("이번 달 정기지출은 17,000원이에요. 1월 5일에 나가요."))
         val outcome = assertIs<AgentOutcome.Answered>(runner(model).ask())

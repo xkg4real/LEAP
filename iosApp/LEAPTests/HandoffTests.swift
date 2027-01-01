@@ -100,7 +100,10 @@ struct HandoffTests {
                 #expect(reopened.book.goals.goals == goals)
                 try checkSaved(reopened, seed: seed, expected: expected)
                 await chat.undo(turn.id, model)
-                #expect(chat.turns.last?.record?.state == .undone)
+                // 끝에는 결과 안내가 따로 붙으므로 승인한 카드의 번호로 다시 찾는다.
+                let restored = try #require(chat.turns.first { $0.id == turn.id }?.record)
+                #expect(restored.state == .undone && !restored.canUndo && restored.problem == nil)
+                #expect(chat.turns.last?.id != turn.id && chat.turns.last?.record == nil)
                 await reopened.reload()
                 #expect(reopened.ledger == before && model.ledger == before)
             } else {

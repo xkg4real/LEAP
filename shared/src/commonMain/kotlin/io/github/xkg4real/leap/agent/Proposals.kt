@@ -8,12 +8,14 @@ import io.github.xkg4real.leap.followup.LedgerProblem
 import io.github.xkg4real.leap.followup.recording
 import io.github.xkg4real.leap.json.JsonObject
 
-private const val MAX_CHANGES = 12
+internal const val MAX_CHANGES = 12
 /** 할 일의 제목에 적을 수 있는 길이. */
 private const val MAX_TITLE = 32
 
 /** 비서가 정리하자고 한 변경. 확인 카드를 만들 뿐이고 저장하지 않는다. */
 internal class Proposals(private val book: AgentBook, private val handles: Handles, private val facts: Facts, private val curtain: Curtain) {
+    var request: ReviewRequest? = null
+
     var cards: List<Card> = emptyList()
         private set
 
@@ -75,6 +77,8 @@ internal class Proposals(private val book: AgentBook, private val handles: Handl
 
         val problems = changes.flatMap { change -> change.problems.map { (field, reason) -> "${change.number}번째 ${change.action}${if (field.isEmpty()) "" else "의 $field"}: $reason" } }
         if (problems.isNotEmpty()) return Draft(emptyList(), problems)
+        // 원문과 다른 변경은 묶음 전체를 거절한다. 내부 이름과 식별자는 교정 안내에 넣지 않는다.
+        request?.problem(ready.map { it.second.entry })?.let { return wrong(it) }
         facts.learn(asked, ledger, book.today)
         facts.count(ready.size.toLong())
         return Draft(ready.map { it.second })

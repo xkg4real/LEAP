@@ -460,6 +460,138 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["되돌리기"].exists)
     }
 
+    /// 합성 원장 basic의 적금과 생활비를 석 달 치 빼면 구매에 쓸 수 있는 돈은 456,789원이다.
+    func testComparingPurchaseDatesWithoutSendingAQuestion() {
+        launch("-empty", "-basic", "-today", "2027-01-01", "-screen", "assistant")
+        func open() {
+            let row = named("openers"), button = app.buttons["구매 시점 비교"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 8))
+            for _ in 0..<4 where !button.isHittable { row.swipeLeft() }
+            XCTAssertTrue(button.isHittable)
+            button.tap()
+            expect("‘현재 잔액’에 금액을 적어 주세요.")
+        }
+        open()
+        let values = [("cash", "3,456,789"), ("living", "500,000"), ("price", "400,000")]
+        for (name, amount) in values {
+            type(amount.replacingOccurrences(of: ",", with: ""), into: "budget-" + name)
+        }
+        tap("입력 완료")
+        for (name, amount) in values {
+            XCTAssertEqual(app.textFields["budget-" + name].firstMatch.value as? String, amount)
+        }
+        expect("첫 구매 후보일 2027년 1월 1일")
+        expect("오늘 구매에 쓸 수 있는 예상 금액은 456,789원")
+        shot("flow-budget-direct")
+        tap("닫기")
+        XCTAssertTrue(app.buttons["닫기"].firstMatch.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["대화 지우기"].exists || app.buttons["되돌리기"].exists)
+        open()
+        XCTAssertFalse(element("456,789원").exists)
+        tap("닫기")
+    }
+
+    /// 한 질문의 예측·구매·저축 조건이 각각 올바른 칸으로 전달되고, 시트에서만 바뀐다.
+    func testReviewingThreeBudgetDraftsWithoutSaving() {
+        launch("-empty", "-today", "2026-12-20", "-screen", "assistant")
+        let request = "현재 잔액 240만 원, 월 입금 310만 원, 생활비 95만 원, 가전 구매 80만 원, 매월 추가 지출 7만 원, 남길 돈 35만 원, 저축 상한 20만 원으로 6개월 예측과 구매 점검, 저축 자동 점검 입력 화면을 세 개 모두 준비해 줘."
+        type(request, into: named("assistant-input"), "질문 입력란")
+        tap("보내기")
+
+        func open(_ title: String, _ values: [(String, String)]) {
+            let button = app.buttons[title].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 12), title)
+            for _ in 0..<6 {
+                if button.frame.maxY > chatBottom + 1 { app.swipeUp(velocity: .slow) }
+                else if button.frame.minY < chatTop - 1 { app.swipeDown(velocity: .slow) }
+                else { break }
+            }
+            XCTAssertTrue(button.isHittable && button.isEnabled, title)
+            if title == "예측 조건 검토" { shot("flow-budget-review") }
+            button.tap()
+            XCTAssertTrue(app.navigationBars[title].firstMatch.waitForExistence(timeout: 8), title)
+            for (name, amount) in values {
+                let field = app.textFields["budget-\(name)"].firstMatch
+                XCTAssertTrue(field.waitForExistence(timeout: 8), name)
+                XCTAssertEqual(field.value as? String, amount, name)
+            }
+        }
+
+        func close() {
+            let button = app.buttons["닫기"].firstMatch
+            XCTAssertTrue(button.isHittable)
+            button.tap()
+            XCTAssertTrue(button.waitForNonExistence(timeout: 8))
+        }
+
+        let living = ("living", "950,000"), price = ("price", "800,000")
+        let extra = ("extra", "70,000"), reserve = ("reserve", "350,000")
+        let savings = [("limit", "200,000"), living, reserve]
+        open("예측 조건 검토", [("income", "3,100,000"), living, price, extra])
+        expect("6개월 예상 순유입")
+        shot("flow-budget-forecast")
+        close()
+        open("구매 조건 검토", [("cash", "2,400,000"), living, price, extra, reserve])
+        shot("flow-budget-purchase")
+        close()
+        open("저축 조건 검토", savings)
+        shot("flow-budget-savings")
+        let limit = app.textFields["budget-limit"].firstMatch
+        type("1", into: limit, "월 저축 상한")
+        tap("입력 완료")
+        let edited = (limit.value as? String)?.replacingOccurrences(of: ",", with: "")
+        XCTAssertEqual(edited?.count, 7)
+        XCTAssertEqual(edited?.replacingOccurrences(of: "1", with: ""), "200000")
+        shot("flow-budget-edited")
+        close()
+        open("저축 조건 검토", savings)
+        expect("월 저축 상한 200,000원")
+        close()
+        XCTAssertFalse(app.buttons["기록하기"].exists || app.buttons["되돌리기"].exists)
+    }
+
+    /// 여섯 금액을 바꾸고 다음 회차 점검을 각각 연결해도 승인 단추는 하나여야 한다.
+    func testReviewingTwelveChangesWithOneApproval() {
+        launch("-empty", "-bundle", "-today", "2026-12-20", "-screen", "assistant")
+        let list = "여행 적금 70만 원, 비상금 25만 원, 주택 적금 35만 원, 월세 65만 원, 교육 적금 12만 원, 가족 용돈 18만 원"
+        let request = "LEAP의 기존 일정 금액만 다음과 같이 바꿔 줘. \(list). 날짜는 유지하고 각 일정에 연결된 다음 예정일 입출금 확인 점검을 일정마다 한 번씩 추가해 줘. 금액 변경 6건과 연결 점검 6건, 모두 12건을 한 번에 검토할게."
+        type(request, into: named("assistant-input"), "질문 입력란")
+        tap("보내기")
+        tap("내용 보기")
+        let card = named("record-card")
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        let rows = card.descendants(matching: .any)
+        let names = ["여행 적금", "비상금", "주택 적금", "월세", "교육 적금", "가족 용돈"]
+        let changes = names.map { rows.matching(NSPredicate(format: "label BEGINSWITH %@", $0)).firstMatch }
+        let checks = names.map { rows.matching(NSPredicate(format: "label CONTAINS %@", "확인할 일정 \($0)")).firstMatch }
+        let items = changes + checks
+        XCTAssertTrue(items.allSatisfy(\.exists))
+        for (first, next) in zip(items, items.dropFirst()) {
+            XCTAssertLessThan(first.frame.minY, next.frame.minY)
+        }
+        XCTAssertGreaterThanOrEqual(items[0].frame.minY, chatTop - 1)
+        XCTAssertLessThanOrEqual(items[0].frame.maxY, chatBottom + 1)
+        shot("flow-bundle-start")
+        let buttons = app.buttons.matching(identifier: "12건 기록하기")
+        XCTAssertEqual(buttons.count, 1)
+        let save = buttons.firstMatch
+        for _ in 0..<10 {
+            if save.frame.maxY <= chatBottom + 1 { break }
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertGreaterThanOrEqual(items[11].frame.minY, chatTop - 1)
+        XCTAssertLessThan(items[11].frame.minY, save.frame.minY)
+        XCTAssertLessThanOrEqual(save.frame.maxY, chatBottom + 1)
+        XCTAssertTrue(save.isHittable && save.isEnabled)
+        XCTAssertFalse(app.buttons["되돌리기"].exists)
+        shot("flow-bundle-confirm")
+        save.tap()
+        expect("기록했어요")
+        XCTAssertFalse(save.exists)
+        tap("되돌리기")
+        expect("되돌렸어요")
+    }
+
     /// 확인 카드가 화면보다 길어도 두 항목을 차례로 확인하고, 따로 승인한 뒤에만 저장한다.
     func testReviewingTwoRecordsWithTheLargestText() {
         launch("-empty", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-screen", "assistant")

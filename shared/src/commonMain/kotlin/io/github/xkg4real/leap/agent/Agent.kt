@@ -98,6 +98,9 @@ fun interface AgentBrain {
     fun open(instructions: String, tools: List<ToolSpec>, before: List<Said>, daily: Boolean): AgentChat
 }
 
+/** open에서 받은 도구와 지침을 요청별로 적용할 수 있는 연결. 고정 규격을 쓰는 서버 연결과 구분한다. */
+interface ScopedAgentBrain : AgentBrain
+
 /** 비서가 하고 있는 일을 화면에 알린다. */
 fun interface AgentWatch {
     /** "정기지출을 확인하고 있어요"처럼 앱이 쓴 한 줄. 모델이 쓴 글을 넣지 않는다. */

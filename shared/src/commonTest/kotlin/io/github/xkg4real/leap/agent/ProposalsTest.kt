@@ -91,6 +91,63 @@ class ProposalsTest {
         assertEquals(mapOf("제안" to changes.size), result.kinds)
         cards
     }
+    @Test fun validateBoundPlanChangesAsOneRequest() {
+        fun attempt(question: String, vararg changes: JsonObject, previous: List<Card> = emptyList()) = proposals().run {
+            request = ReviewRequest.read(question, ledger, previous)
+            val result = with(*changes)
+            if (result.failed) assertTrue(cards.isEmpty())
+            result
+        }
+        val change = change("change_plan", "id" to "p2", "amount" to "700000")
+        val review = change("review_plan", "id" to "p2")
+        val together = "여행 적금을 50만 원에서 70만 원으로 바꾸고 다음 납입일 출금 확인 점검을 한 번만 추가해 줘. 두 건 함께 제안해 줘."
+        val extra = change("change_goal", "id" to "g1", "plan_ids" to emptyList<String>())
+        val other = change("review_plan", "id" to "p1")
+        val again = change("review_plan", "id" to "p2", "monthly" to true)
+        val wrong = change("change_plan", "id" to "p2", "amount" to "600000")
+        val shifted = change("change_plan", "id" to "p2", "day" to 8, "amount" to "700000")
+        val correct = attempt(together, change, review)
+        assertTrue(!correct.failed, correct.content)
+        assertTrue(attempt(together, change, review, extra).failed)
+        assertTrue(attempt(together.substringBefore("두 건"), change, review, extra).failed)
+        assertTrue(attempt(together, change, other).failed)
+        assertTrue(attempt(together, change, again).failed)
+        assertTrue(attempt(together, change).failed)
+        assertTrue(attempt(together, wrong, review).failed)
+        assertTrue(attempt(together, shifted, review).failed)
+        val noCheck = "여행 적금을 70만 원으로 바꾸고 출금 점검은 추가하지 마."
+        assertTrue(!attempt(noCheck, change).failed)
+        assertTrue(attempt(noCheck, change, review).failed)
+        assertTrue(attempt("여행 적금 변경 여부만 알려줘. LEAP에는 기록하지 마.", change).failed)
+        assertTrue(!attempt("여행 적금을 70만 원으로 바꾸고 다음 납입일 출금 점검 한 건을 추가해 줘.", change, review).failed)
+        val mixed = "여행 적금 70만 원, CMA 60만 원으로 변경하고 여행 적금은 매월 점검, CMA는 출금 점검 한 번만."
+        val cma = change("change_plan", "id" to "p3", "amount" to "600000")
+        val once = change("review_plan", "id" to "p3")
+        val monthly = change("review_plan", "id" to "p3", "monthly" to true)
+        assertTrue(!attempt(mixed, change, cma, again, once).failed)
+        assertTrue(attempt(mixed, change, cma, again, monthly).failed)
+        assertTrue(attempt(mixed, change, cma, review, once).failed)
+        val previous = cards(change, review)
+        val correction = "방금 제안한 금액을 70만 원에서 60만 원으로 정정해 줘. 같이 요청한 점검은 그대로 유지해서 최종 두 건을 다시 제안해 줘."
+        val corrected = attempt(correction, wrong, review, previous = previous)
+        assertTrue(!corrected.failed, corrected.content)
+        assertTrue(attempt(correction, change, review, previous = previous).failed)
+    }
+
+    @Test fun severalPlanPairsKeepEachAmountAndTarget() {
+        val question = "여행 적금 60만 원, CMA 70만 원으로 바꿔 줘. 각 일정에 입출금 점검을 한 번씩 추가해 줘. 모두 4건이야."
+        fun propose(saving: String, cma: String) = proposals().run {
+            request = ReviewRequest.read(question, ledger, emptyList())
+            with(change("change_plan", "id" to "p2", "amount" to saving),
+                change("review_plan", "id" to "p2"),
+                change("change_plan", "id" to "p3", "amount" to cma),
+                change("review_plan", "id" to "p3"))
+        }
+        val right = propose("600000", "700000")
+        assertTrue(!right.failed, right.content)
+        assertTrue(propose("700000", "600000").failed)
+    }
+
     private fun save(cards: List<Card>, from: Ledger = ledger): Ledger {
         var made = 0
         return from.recording(cards.map { it.entry }, now, remind = true) { "id-${made++}" }

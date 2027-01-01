@@ -116,10 +116,13 @@ struct BackdropFade: View {
             let place = area.frame(in: .global)
             // 그림은 화면 위부터 그려 이 자리 밖까지 나간다. 잘라 보여도 누름은 받으므로, 이 자리만 한 색이 대신 받는다.
             Palette.base.overlay(alignment: .topLeading) {
-                BackdropPicture(isQuiet: false)
-                    .frame(width: place.width, height: place.maxY)
-                    .offset(y: -place.minY)
-                    .allowsHitTesting(false)
+                // 시트와 글자판이 드나들 때 전역 좌표가 화면 밖이면 바탕색만 남긴다.
+                if place.width.isFinite, place.width > 0, place.minY.isFinite, place.maxY.isFinite, place.maxY > 0 {
+                    BackdropPicture(isQuiet: false)
+                        .frame(width: place.width, height: place.maxY)
+                        .offset(y: -place.minY)
+                        .allowsHitTesting(false)
+                }
             }
         }
         .mask {

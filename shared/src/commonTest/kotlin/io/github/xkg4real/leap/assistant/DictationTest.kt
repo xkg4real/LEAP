@@ -10,6 +10,23 @@ import kotlin.test.*
 
 /** 말한 기록은 확인 카드로만 보여 준다. 말하지 않은 값은 지어내지 않고 되묻는다. */
 class DictationTest {
+    @Test fun aPlanReviewCannotTurnIntoASimilarlyNamedGoalEdit() {
+        val today = LocalDate.of(2026, 12, 31)
+        val goal = GoalView("trip", "여행", "", target = 2_400_000, deadline = YearMonth.of(2027, 6))
+        val plan = BankPlan("saving", BankKind.SAVINGS, "여행 적금", 500_000, 14)
+        val device = Assistant(emptyList(), today.toEpochDay(), emptyList(), demo = false,
+            bankPlans = listOf(plan), goals = listOf(goal))
+        for (text in listOf(
+            "기존 일정만 바꿔줘. 여행 적금 70만 원, 교육 적금 80만 원. 각 일정에 연결된 다음 출금 확인 점검을 일정마다 한 번씩 추가해 줘.",
+            "여행 적금을 70만 원으로 바꾸고 다음 납입일에 확인할 일도 챙겨 줘",
+            "여행 적금 70만 원으로 바꿔줘. 점검도 한 번 추가해 줘.",
+        )) assertTrue(device.respond(text, null).reply.cards.isEmpty(), text)
+        val simple = device.respond("여행 적금 70만 원으로 바꿔줘", null).reply.cards
+        assertTrue(simple.none { it.entry is Entry.Goal })
+        val explicit = device.respond("여행 목표 금액을 80만 원으로 바꿔줘", null)
+        assertEquals(800_000L, assertIs<Entry.Goal>(explicit.reply.cards.single().entry).target)
+    }
+
     private val now = LocalDate.of(2026, 12, 26)
     private val netflix = SampleCharge("n", "넷플릭스", 13_500, 5, false, 13_500, service = "netflix", next = LocalDate.of(2027, 1, 5).toEpochDay())
     private val full = Assistant(emptyList(), now.toEpochDay(), listOf(netflix,

@@ -22,7 +22,7 @@ sealed class Topic(val label: String, vararg val suggestions: String) {
     data class Talk internal constructor(
         internal val drafts: List<Draft>, internal val slot: Slot?,
         /** 금액을 고쳐 말해도 한꺼번에 요청한 다음 회차 점검을 빠뜨리지 않는다. */
-        internal val reviewPlanId: String? = null,
+        internal val reviewCards: List<Card> = emptyList(),
     ) : Topic("기록")
     data object Recorded : Topic("기록", "되돌려줘", FIRST_QUESTION)
     /** 비서가 만든 제안이 확인을 기다린다. */

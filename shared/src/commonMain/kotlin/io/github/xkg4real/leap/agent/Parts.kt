@@ -33,7 +33,8 @@ internal class ToolText(val content: String, val failed: Boolean = false, val ki
 /** 도구 묶음. 한 질문에 하나를 만들고 버린다. */
 internal interface Toolbox {
     val budget: BudgetDraft? get() = null
-    fun asked(question: String) {}
+    fun amountBatch(question: String, previous: Said?): AmountBatch? = null
+    fun asked(question: String, previous: List<Card> = emptyList()) {}
     val specs: List<ToolSpec>
     /** 모르는 도구나 잘못된 인자도 던지지 않고 까닭을 돌려준다. */
     fun run(call: ToolCall): ToolResult

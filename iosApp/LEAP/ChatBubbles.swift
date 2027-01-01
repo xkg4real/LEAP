@@ -348,6 +348,7 @@ struct ChatLine: View {
         return VStack(alignment: .leading, spacing: 0) {
             Group {
                 if let plan = turn.plan { PlanCard(plan: plan, limits: turn.detail).popping(ready) }
+                if let budget = turn.budget { BudgetReviewCard(draft: budget).popping(ready) }
                 if let draft = turn.draft { DraftCard(draft: draft).popping(ready) }
                 // 자금 계획은 카드에 갈 곳이 있어 화면을 여는 단추를 따로 두지 않는다.
                 if let action = turn.action, turn.plan == nil {

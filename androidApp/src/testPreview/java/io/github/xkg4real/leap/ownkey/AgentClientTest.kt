@@ -2,13 +2,20 @@ package io.github.xkg4real.leap.ownkey
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import io.github.xkg4real.leap.agent.AgentBook
 import io.github.xkg4real.leap.agent.AgentChat
+import io.github.xkg4real.leap.agent.AgentOutcome
+import io.github.xkg4real.leap.agent.AgentRunner
 import io.github.xkg4real.leap.agent.AgentStep
 import io.github.xkg4real.leap.agent.Said
 import io.github.xkg4real.leap.agent.ToolResult
 import io.github.xkg4real.leap.agent.ToolSpec
 import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Entry
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.TestKeys
 import io.github.xkg4real.leap.outside.SentLog
 import io.github.xkg4real.leap.outside.SentResult
@@ -151,6 +158,31 @@ class AgentClientTest {
 
     private fun assertJson(name: String, expected: String, actual: Any) =
         assertEquals(name, (if (expected.startsWith("[")) JSONArray(expected) else JSONObject(expected)).toString(), actual.toString())
+
+    @Test fun aValidatedBatchUsesOneRequestAndDoesNotExposeTheBookOrHistory() = each { company ->
+        val json = """{"roles":["once"]}"""
+        val server = Scripted(company.calls(Triple("single", "review_amounts", json)))
+        val line = connected(company, server).line!!
+        val agent = AgentRunner(AgentClient(line, sent), line.provider, line.share) { 0L }
+        val plan = BankPlan("private-plan-id", BankKind.SAVINGS, "교육 적금", 310000, 19)
+        val other = BankPlan("other", BankKind.TRANSFER, "다른 이체", 230000, 3)
+        val book = AgentBook(Ledger(emptyList(), emptyList(), listOf(plan, other)), LocalDate.of(2027, 2, 20))
+        val question = "교육 적금을 37만 원으로 바꾸고 다음 출금일 점검을 한 번만 추가해 줘."
+        val answer = agent.ask(question, listOf(Said(true, "이전 대화")), book) {} as AgentOutcome.Answered
+        assertEquals(2, answer.reply.cards.size)
+        assertEquals(370000L, (answer.reply.cards.first().entry as Entry.Plan).amount)
+        val task = answer.reply.cards.last().entry as Entry.Task
+        assertEquals(plan.id, task.planId)
+        assertEquals(LocalDate.of(2027, 3, 19).toEpochDay(), task.due)
+        val request = server.sent.single()
+        val tools = request.body.getJSONArray("tools")
+        assertEquals(1, tools.length())
+        assertEquals("review_amounts", tools.getJSONObject(0).getString("name"))
+        assertTrue(question in request.text)
+        for (hidden in listOf("private-plan-id", "이전 대화", "다른 이체", "310000", "310,000")) assertFalse(hidden in request.text)
+        assertEquals(1, log().single().requests)
+        assertEquals(SentResult.ANSWERED, log().single().result)
+    }
 
     @Test fun twoRoundsOfToolsSendBackExactlyWhatWasReceived() = each { company ->
         val first = company.calls(Triple("a1", "overview", "{}"))

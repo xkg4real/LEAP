@@ -15,8 +15,51 @@ internal class ReviewRequest private constructor(
     private val reviews: Map<String, Boolean>,
     private val count: Int?,
     private val ambiguous: Boolean,
+    private val priorEdits: Map<String, Entry.Plan> = emptyMap(),
+    private val oldAmounts: Map<Target, Long> = emptyMap(),
 ) {
     private data class Target(val id: String, val plan: Boolean)
+
+    /** 금액 변경과 그 일정의 점검만 있는 요청. 이름·금액·점검 주기를 모델의 독립적인 해석과 대조한다. */
+    fun batch(question: String, previous: Said?, handles: Handles): AmountBatch? {
+        val size = amounts.size + reviews.size
+        if (ambiguous || reviews.isEmpty() || size > MAX_CHANGES || count != null && size != count) return null
+        if (reviews.keys.any { Target(it, true) !in amounts }) return null
+        val key = IntentModel.compactQuery(question)
+        val money = question.money()
+        if (money.any { !it.sure || it.currency != Currency.KRW } || money.size != amounts.size + oldAmounts.size) return null
+        if (!AmountBatch.onlyUpdates(key)) return null
+        val correction = correction(key)
+        if (correction) {
+            if (previous == null || previous.mine || previous.state != "저장 전" || previous.cards.size != 2 || size != 2) return null
+            val plan = previous.cards.map { it.entry }.filterIsInstance<Entry.Plan>().singleOrNull() ?: return null
+            val task = previous.cards.map { it.entry }.filterIsInstance<Entry.Task>().singleOrNull() ?: return null
+            if (plan.id != reviews.keys.single() || task.planId != plan.id || task.monthly != reviews[plan.id]) return null
+            val original = book.bankPlans.singleOrNull { it.id == plan.id } ?: return null
+            if (plan.amount == null || plan.rename != null || plan.kind != original.kind || plan.label != original.label ||
+                plan.day != null && plan.day != original.day || plan.basis?.bankPlans?.singleOrNull { it.id == plan.id } != original) return null
+            if ("유지" !in key && "그대로" !in key) return null
+            // 생략한 이름은 바로 앞의 단일 제안을 명시적으로 가리킬 때만 허용한다.
+            val named = IntentModel.compactQuery(original.label) in key
+            if (!named && !refersToPrior.containsMatchIn(key)) return null
+        }
+        val rows = amounts.map { (target, amount) ->
+            val name = if (target.plan) book.bankPlans.singleOrNull { it.id == target.id }?.label
+                else book.expenses.singleOrNull { it.id == target.id && it.currency == Currency.KRW }?.title
+            if (name.isNullOrBlank()) return null
+            val field = if (target.plan) HandleKind.PLAN else HandleKind.CHARGE
+            val handle = handles.of(field, target.id)
+            val monthly = if (target.plan) reviews[target.id] else null
+            val old = oldAmounts[target]
+            if (old != null) {
+                val original = if (target.plan) priorEdits[target.id]?.amount ?: book.bankPlans.single { it.id == target.id }.amount
+                    else book.expenses.single { it.id == target.id }.amount
+                if (original != old) return null
+            }
+            AmountBatch.Row(handle, amount, monthly, target.plan, old != null)
+        }
+        return AmountBatch(rows, correction)
+    }
 
     fun problem(entries: List<Entry>): String? {
         if (ambiguous) return "대상이나 금액을 하나로 정할 수 없어요. 변경하지 말고 어떤 일정인지 물어보세요."
@@ -26,7 +69,11 @@ internal class ReviewRequest private constructor(
         for (entry in entries) when (entry) {
             is Entry.Plan -> {
                 val plan = book.bankPlans.find { it.id == entry.id } ?: return EXTRA
-                if (entry.rename != null || entry.kind != plan.kind || entry.day != null && entry.day != plan.day) return EXTRA
+                val previous = priorEdits[plan.id]
+                if (entry.rename != previous?.rename || entry.kind != (previous?.kind ?: plan.kind) ||
+                    (entry.day ?: plan.day) != (previous?.day ?: plan.day)) {
+                    return if (previous == null) EXTRA else "금액을 정정할 때 앞서 제안한 이름, 종류, 날짜는 유지해 주세요."
+                }
                 changed[Target(plan.id, true)] = entry.amount ?: return EXTRA
             }
             is Entry.Charge -> {
@@ -50,6 +97,7 @@ internal class ReviewRequest private constructor(
     companion object {
         private const val PAIR = "점검할 일정마다 같은 id로 review_plan을 한 번씩 넣어 주세요. 반복은 요청한 경우에만 켜 주세요."
         private const val EXTRA = "요청하지 않은 변경이 있어요. 금액과 해당 일정의 review_plan만 제안하세요. 목표를 연결하거나 날짜와 이름을 바꾸지 마세요."
+        private val refersToPrior = Regex("^(방금|앞서|아까)(제안한|말한|요청한|의)?(적금|일정)?(의)?금액(은|을|만|을다시)?[0-9]")
         private val repeating = Regex("(매달|매월|월마다|반복).{0,9}(점검|확인)|(점검|확인).{0,5}(매달|매월|월마다|반복해)")
         private val skip = Regex("점검.{0,10}(없이|빼|생략|제외|하지마|하지말|필요없|말고)|점검.{0,3}안(해|만들)")
         private val once = Regex("한번만|일회성|이번만|이번달만|반복하지")
@@ -60,10 +108,12 @@ internal class ReviewRequest private constructor(
         private val edit = Regex("바꾸|바꿔|변경|수정|정정|올려|올리|내려|내리|조정|고쳐")
         private val qualifier = Regex("(의)?(일정|금액|일정의금액|일정금액)?(은|는|을|를|만|이|가|도)?$")
 
+        private fun correction(key: String) = "점검" in key && ("정정" in key || "방금" in key || "앞서" in key)
+
         fun read(question: String, book: LedgerView, previous: List<Card>): ReviewRequest? {
             val key = IntentModel.compactQuery(question)
             if (noEdits.containsMatchIn(key)) return ReviewRequest(book, emptyMap(), emptyMap(), null, true)
-            val correction = "점검" in key && ("정정" in key || "방금" in key || "앞서" in key)
+            val correction = correction(key)
             if (!requestsPlanReview(question) && !correction || !edit.containsMatchIn(key)) return null
             // 목표 편집·일자 변경이 명시된 경우는 금액만 바꾸는 요청과 다르다.
             if (goalEdit.containsMatchIn(key) && !Regex("목표.{0,15}(하지마|말고|그대로|건드리지)").containsMatchIn(key) ||
@@ -74,7 +124,9 @@ internal class ReviewRequest private constructor(
             val wanted = total.find(key)?.groupValues?.get(1)?.let { it.toIntOrNull() ?: numbers.indexOf(it) }
             val names = book.bankPlans.map { Target(it.id, true) to IntentModel.compactQuery(it.label) } +
                 book.expenses.map { Target(it.id, false) to IntentModel.compactQuery(it.title) }
-            val amounts = mutableMapOf<Target, Long>()
+            // 입력 순서를 보존한다. 'A원에서 B원'은 기존 금액과 새 금액을 각각 한 자리로 센다.
+            val amounts = linkedMapOf<Target, Long>()
+            val oldAmounts = mutableMapOf<Target, Long>()
             val prior = previous.mapNotNull { (it.entry as? Entry.Task)?.let { task ->
                 task.planId?.let { id -> id to (task.monthly == true) }
             } }.toMap()
@@ -96,7 +148,10 @@ internal class ReviewRequest private constructor(
                     else -> null
                 }
                 if (target == null || target in amounts && (target != last || prefix !in setOf("에서", "부터"))) ambiguous = true
-                else amounts[target] = m.amount
+                else {
+                    amounts[target]?.let { oldAmounts[target] = it }
+                    amounts[target] = m.amount
+                }
                 last = target
                 end = m.range.last + 1
             }
@@ -131,7 +186,11 @@ internal class ReviewRequest private constructor(
                     else -> false
                 }
             }
-            return ReviewRequest(book, amounts, reviews, wanted, ambiguous || plans.isEmpty())
+            val priorEdits = if (!correction) emptyMap() else previous.mapNotNull { card ->
+                val edit = card.entry as? Entry.Plan ?: return@mapNotNull null
+                edit.id?.let { it to edit }
+            }.toMap()
+            return ReviewRequest(book, amounts, reviews, wanted, ambiguous || plans.isEmpty(), priorEdits, oldAmounts)
         }
     }
 }

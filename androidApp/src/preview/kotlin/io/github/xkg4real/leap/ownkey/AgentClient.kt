@@ -1,6 +1,6 @@
 package io.github.xkg4real.leap.ownkey
 
-import io.github.xkg4real.leap.agent.AgentBrain
+import io.github.xkg4real.leap.agent.ScopedAgentBrain
 import io.github.xkg4real.leap.agent.AgentChat
 import io.github.xkg4real.leap.agent.AgentStep
 import io.github.xkg4real.leap.agent.Said
@@ -72,7 +72,7 @@ internal class AgentClient(
     private val line: AgentLine, private val sent: SentLog, private val now: () -> Long = System::currentTimeMillis,
     /** 보낸 내역에 질문 대신 적을 제목. 앱이 시킨 일에 쓴다. */
     private val title: String? = null,
-) : AgentBrain {
+) : ScopedAgentBrain {
     override fun open(instructions: String, tools: List<ToolSpec>, before: List<Said>, daily: Boolean): AgentChat = Talk(instructions, tools, before, daily)
 
     private inner class Talk(private val instructions: String, tools: List<ToolSpec>, before: List<Said>, private val daily: Boolean) : AgentChat {

@@ -172,6 +172,9 @@ internal class AgentTools(private val book: AgentBook, private val handles: Hand
         this.question = question
         proposals.request = ReviewRequest.read(question, book.ledger, previous)
     }
+    override fun amountBatch(question: String, previous: Said?): AmountBatch? =
+        proposals.request?.batch(question, previous, handles)
+
     override var budget: BudgetDraft? = null
         private set
 

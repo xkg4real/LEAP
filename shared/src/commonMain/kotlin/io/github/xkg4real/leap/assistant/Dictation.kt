@@ -12,7 +12,8 @@ import io.github.xkg4real.leap.date.YearMonth
 /** 기기에서 단순 금액 변경으로 축약할 수 없는 일정 점검 요청. 조사와 어순에 의존하지 않는다. */
 internal fun requestsPlanReview(question: String): Boolean {
     val key = IntentModel.compactQuery(question)
-    return ("점검" in key && ("일정" in key || "출금" in key || "입금" in key || "납입" in key || "이체" in key)) ||
+    return ("점검" in key && ("일정" in key || "출금" in key || "입금" in key || "납입" in key || "이체" in key ||
+            "적금" in key || "추가" in key || "예약" in key)) ||
         ("확인" in key && ("납입일" in key || "이체일" in key || "출금일" in key) &&
             ("추가" in key || "챙겨" in key || "예약" in key || "할일" in key))
 }

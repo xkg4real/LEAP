@@ -1,0 +1,137 @@
+package io.github.xkg4real.leap.agent
+
+import io.github.xkg4real.leap.assistant.Card
+import io.github.xkg4real.leap.assistant.Entry
+import io.github.xkg4real.leap.assistant.IntentModel
+import io.github.xkg4real.leap.assistant.money
+import io.github.xkg4real.leap.assistant.requestsPlanReview
+import io.github.xkg4real.leap.automation.Currency
+import io.github.xkg4real.leap.followup.LedgerView
+
+/** 요청한 금액 변경과 일정 점검의 범위. 검증 전용이며 모델이 틀린 값을 내도 대신 저장하거나 고쳐 쓰지 않는다. */
+internal class ReviewRequest private constructor(
+    private val book: LedgerView,
+    private val amounts: Map<Target, Long>,
+    private val reviews: Map<String, Boolean>,
+    private val count: Int?,
+    private val ambiguous: Boolean,
+) {
+    private data class Target(val id: String, val plan: Boolean)
+
+    fun problem(entries: List<Entry>): String? {
+        if (ambiguous) return "대상이나 금액을 하나로 정할 수 없어요. 변경하지 말고 어떤 일정인지 물어보세요."
+        if (count != null && entries.size != count) return "요청한 총 건수와 달라요. 일정 변경과 점검을 각각 한 건으로 세고 요청하지 않은 변경을 빼 주세요."
+        val changed = mutableMapOf<Target, Long>()
+        val checked = mutableSetOf<String>()
+        for (entry in entries) when (entry) {
+            is Entry.Plan -> {
+                val plan = book.bankPlans.find { it.id == entry.id } ?: return EXTRA
+                if (entry.rename != null || entry.kind != plan.kind || entry.day != null && entry.day != plan.day) return EXTRA
+                changed[Target(plan.id, true)] = entry.amount ?: return EXTRA
+            }
+            is Entry.Charge -> {
+                val charge = book.expenses.find { it.id == entry.id } ?: return EXTRA
+                if (entry.rename != null || entry.refixed != null || entry.label.isNotEmpty() && entry.label != charge.label ||
+                    entry.first != null || entry.every != null || entry.trial || entry.currency != charge.currency ||
+                    entry.day != null && entry.day != charge.day) return EXTRA
+                changed[Target(charge.id, false)] = entry.amount ?: return EXTRA
+            }
+            is Entry.Task -> {
+                val id = entry.planId ?: return PAIR
+                if (!checked.add(id) || reviews[id] != entry.monthly) return PAIR
+            }
+            else -> return EXTRA
+        }
+        if (changed != amounts) return "금액 변경의 대상이나 새 금액이 질문과 달라요. 각 이름 옆의 새 금액을 대조하고 전체를 다시 제안해 주세요."
+        if (checked != reviews.keys) return PAIR
+        return null
+    }
+
+    companion object {
+        private const val PAIR = "점검할 일정마다 같은 id로 review_plan을 한 번씩 넣어 주세요. 반복은 요청한 경우에만 켜 주세요."
+        private const val EXTRA = "요청하지 않은 변경이 있어요. 금액과 해당 일정의 review_plan만 제안하세요. 목표를 연결하거나 날짜와 이름을 바꾸지 마세요."
+        private val repeating = Regex("(매달|매월|월마다|반복).{0,9}(점검|확인)|(점검|확인).{0,5}(매달|매월|월마다|반복해)")
+        private val skip = Regex("점검.{0,10}(없이|빼|생략|제외|하지마|하지말|필요없|말고)|점검.{0,3}안(해|만들)")
+        private val once = Regex("한번만|일회성|이번만|이번달만|반복하지")
+        private val total = Regex("(?:총|모두|합쳐서|합계|최종)([0-9]+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열두|열한|열)건")
+        private val noEdits = Regex("(기록|저장|변경|수정)(은|을|도)?하지(마|말)|기록에남기지(마|말)")
+        private val numbers = listOf("", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "열한", "열두")
+        private val goalEdit = Regex("목표(에도?|와|도|를|까지|로|금액|액)?.{0,8}(연결해|이어줘|추가해|바꿔|수정해|변경해)")
+        private val edit = Regex("바꾸|바꿔|변경|수정|정정|올려|올리|내려|내리|조정|고쳐")
+        private val qualifier = Regex("(의)?(일정|금액|일정의금액|일정금액)?(은|는|을|를|만|이|가|도)?$")
+
+        fun read(question: String, book: LedgerView, previous: List<Card>): ReviewRequest? {
+            val key = IntentModel.compactQuery(question)
+            if (noEdits.containsMatchIn(key)) return ReviewRequest(book, emptyMap(), emptyMap(), null, true)
+            val correction = "점검" in key && ("정정" in key || "방금" in key || "앞서" in key)
+            if (!requestsPlanReview(question) && !correction || !edit.containsMatchIn(key)) return null
+            // 목표 편집·일자 변경이 명시된 경우는 금액만 바꾸는 요청과 다르다.
+            if (goalEdit.containsMatchIn(key) && !Regex("목표.{0,15}(하지마|말고|그대로|건드리지)").containsMatchIn(key) ||
+                Regex("[0-9]+일(로|에바|로변경)").containsMatchIn(key)) return null
+            val money = question.money().filter { it.sure && it.currency == Currency.KRW }
+            if (money.isEmpty()) return null
+            // "점검 한 건"은 부분 수량이며 전체 건수로 해석하지 않는다.
+            val wanted = total.find(key)?.groupValues?.get(1)?.let { it.toIntOrNull() ?: numbers.indexOf(it) }
+            val names = book.bankPlans.map { Target(it.id, true) to IntentModel.compactQuery(it.label) } +
+                book.expenses.map { Target(it.id, false) to IntentModel.compactQuery(it.title) }
+            val amounts = mutableMapOf<Target, Long>()
+            val prior = previous.mapNotNull { (it.entry as? Entry.Task)?.let { task ->
+                task.planId?.let { id -> id to (task.monthly == true) }
+            } }.toMap()
+            var last: Target? = null
+            var end = 0
+            var ambiguous = false
+            for (m in money) {
+                val prefix = IntentModel.compactQuery(question.substring(end, m.range.first))
+                val matches = names.filter { (_, name) ->
+                    val at = prefix.lastIndexOf(name)
+                    name.isNotEmpty() && at >= 0 && qualifier.matches(prefix.substring(at + name.length))
+                }
+                val longest = matches.maxOfOrNull { it.second.length }
+                val selected = matches.filter { it.second.length == longest }
+                val target = when {
+                    selected.isNotEmpty() -> selected.singleOrNull()?.first
+                    prefix == "에서" || prefix == "부터" -> last
+                    correction && prior.size == 1 -> Target(prior.keys.single(), true)
+                    else -> null
+                }
+                if (target == null || target in amounts && (target != last || prefix !in setOf("에서", "부터"))) ambiguous = true
+                else amounts[target] = m.amount
+                last = target
+                end = m.range.last + 1
+            }
+            val plans = amounts.keys.filter { it.plan }.map { it.id }.toSet()
+            val suffix = IntentModel.compactQuery(question.substring(end))
+            // 1회와 매월을 섞은 문장은 각 일정 이름부터 다음 이름 직전까지 따로 읽는다.
+            val named = names.filter { (t, name) -> t.plan && name.isNotEmpty() && name in suffix }
+                .map { (t, name) -> Triple(suffix.indexOf(name), name.length, t.id) }
+                .sortedWith(compareBy({ it.first }, { -it.second }))
+            val sections = mutableListOf<Triple<Int, Int, String>>()
+            for (match in named) {
+                val priorMatch = sections.lastOrNull()
+                if (priorMatch == null || match.first >= priorMatch.first + priorMatch.second) sections += match
+            }
+            val perPlan = sections.mapIndexed { i, match ->
+                match.third to suffix.substring(match.first + match.second, sections.getOrNull(i + 1)?.first ?: suffix.length)
+            }.toMap()
+            val targets = when {
+                correction && prior.isNotEmpty() -> prior.keys
+                "각일정" in key || "일정마다" in key || "각각점검" in key -> plans
+                perPlan.isNotEmpty() -> perPlan.keys
+                else -> plans
+            }
+            val reviews = mutableMapOf<String, Boolean>()
+            for (id in targets) {
+                val part = perPlan[id] ?: suffix
+                if (skip.containsMatchIn(part)) continue
+                reviews[id] = when {
+                    once.containsMatchIn(part) -> false
+                    repeating.containsMatchIn(part) -> true
+                    correction -> prior[id] == true
+                    else -> false
+                }
+            }
+            return ReviewRequest(book, amounts, reviews, wanted, ambiguous || plans.isEmpty())
+        }
+    }
+}

@@ -104,8 +104,9 @@ fun LedgerView.savingsReview(
             return hold("이번 달 $scope 합계가 ${won(spent)}으로 ${won(rule.pauseAbove)}을 넘어 저축 제안을 쉬어요.")
         }
     }
-    val last = before.outsideSchedule(charges, previous)
-    val recent = now.outsideSchedule(charges, month)
+    // 이번 달부터 제외한 일정도 지난달에는 정기지출일 수 있다. 결제한 달마다 청구 여부를 판단한다.
+    val last = before.outsideSchedule(expenses, previous)
+    val recent = now.outsideSchedule(expenses, month)
     if (last.none { it.merchantId == SHOP } || recent.none { it.merchantId == SHOP }) return hold(partial)
 
     // 지난달 한 달치보다 적게 잡지 않고, 이번 달에 벌써 더 썼으면 그 차이만큼 늘린다.
@@ -165,12 +166,12 @@ private fun LedgerView.cashAfterCommitments(date: LocalDate, livingLeft: Long, m
     return cash.sumOf { it.amount } - bills - pending - livingLeft - earlyBills - earlyPlans - earlyLiving
 }
 
-/** 결제처와 금액이 일치하는 정기지출은 그 달에 한 건만 제외한다. 더 나온 건이나 미등록 구독은 남긴다. */
-private fun List<Payment>.outsideSchedule(charges: List<Expense>, month: YearMonth): List<Payment> {
-    val scheduled = charges.filter { it.billedIn(month) }.map { it.contract(month) }.toMutableList()
+/** 결제처와 통화, 금액이 일치하는 정기지출은 그 달에 한 건만 제외한다. 더 나온 건이나 미등록 구독은 남긴다. */
+private fun List<Payment>.outsideSchedule(expenses: List<Expense>, month: YearMonth): List<Payment> {
+    val scheduled = expenses.filter { it.billedIn(month) }.map { it.contract(month) }.toMutableList()
     return filter { payment ->
         val match = scheduled.indexOfFirst {
-            it.merchantId == payment.merchantId && it.amount == payment.amount &&
+            it.merchantId == payment.merchantId && it.currency == payment.currency && it.amount == payment.amount &&
                 (it.merchantId != SHOP || sameShop(it.shop.orEmpty(), payment.shop))
         }
         if (match >= 0) scheduled.removeAt(match)

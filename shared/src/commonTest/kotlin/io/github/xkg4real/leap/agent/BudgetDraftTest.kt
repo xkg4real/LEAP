@@ -68,6 +68,43 @@ class BudgetDraftTest {
         assertEquals(2, read("$request 및 구매 점검 입력 화면", both).views.size)
     }
 
+    @Test fun bindAmountsOnEitherSideOfTheirRolesWithoutConsumingTheNextLabel() {
+        val swapped = raw.replace("living", "temp").replace("limit", "living").replace("temp", "limit")
+        for (values in listOf(
+            "생활비 80만 원 구매 금액 20만 원 저축 한도 10만 원",
+            "80만 원은 생활비 20만 원은 구매 금액 10만 원은 저축 한도",
+            "80만 원 생활비, 가격 20만 원, 10만 원은 저축 상한",
+        )) {
+            val text = "$values. 6개월 예측·구매·저축 초안"
+            assertEquals(800_000L, read(text).living)
+            refused(text, swapped)
+        }
+    }
+
+    @Test fun purchaseAsAnInputDoesNotRequestAViewButPurchaseInAListDoes() {
+        val pair = raw.replace(",\"purchase\"", "")
+        for (forms in listOf("예측, 구매 및 저축", "예측과 저축 및 구매", "예측·구매·저축", "예측, 구매, 저축")) {
+            val text = "생활비 80만 원, 가격 20만 원, 저축 상한 10만 원으로 6개월 $forms 초안"
+            assertEquals(BudgetView.entries, read(text).views)
+            refused(text, pair)
+        }
+        for (item in listOf("가전 구매", "가전 구매도", "가전 구매 금액은")) {
+            val text = "6개월 예측과 저축 초안에 생활비 80만 원, $item 20만 원, 저축 한도 10만 원을 반영해 줘"
+            assertEquals(listOf(BudgetView.FORECAST, BudgetView.WATCH), read(text, pair).views)
+            refused(text)
+        }
+    }
+
+    @Test fun cancellingTheRequestStopsItOnDeviceAndAtTheToolBoundary() {
+        assertFalse(declinesBudgetDraft("$question 만들어 줘"))
+        assertFalse(declinesBudgetDraft("현재 저축 조건을 알려줘. 송금하지 마."))
+        for (refusal in listOf("만들지 마", "만들지마세요", "작성하지 말아 줘", "안 만들래", "필요 없어", "취소")) {
+            val text = "$question $refusal"
+            assertTrue(declinesBudgetDraft(text))
+            refused(text)
+        }
+    }
+
     @Test fun noDefaultsForAmountsThatWereNotRequested() {
         val input = """{"views":["watch"],"amounts":[{"field":"limit","source":"120000원"}],"months":"unset"}"""
         val draft = read("저축 상한 12만 원 초안", input)

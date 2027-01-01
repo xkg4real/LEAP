@@ -460,6 +460,37 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["되돌리기"].exists)
     }
 
+    /// 합성 원장 basic의 적금과 생활비를 석 달 치 빼면 구매에 쓸 수 있는 돈은 456,789원이다.
+    func testComparingPurchaseDatesWithoutSendingAQuestion() {
+        launch("-empty", "-basic", "-today", "2027-01-01", "-screen", "assistant")
+        func open() {
+            let row = named("openers"), button = app.buttons["구매 시점 비교"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 8))
+            for _ in 0..<4 where !button.isHittable { row.swipeLeft() }
+            XCTAssertTrue(button.isHittable)
+            button.tap()
+            expect("‘현재 잔액’에 금액을 적어 주세요.")
+        }
+        open()
+        let values = [("cash", "3,456,789"), ("living", "500,000"), ("price", "400,000")]
+        for (name, amount) in values {
+            type(amount.replacingOccurrences(of: ",", with: ""), into: "budget-" + name)
+        }
+        tap("입력 완료")
+        for (name, amount) in values {
+            XCTAssertEqual(app.textFields["budget-" + name].firstMatch.value as? String, amount)
+        }
+        expect("첫 구매 후보일 2027년 1월 1일")
+        expect("오늘 구매에 쓸 수 있는 예상 금액은 456,789원")
+        shot("flow-budget-direct")
+        tap("닫기")
+        XCTAssertTrue(app.buttons["닫기"].firstMatch.waitForNonExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["대화 지우기"].exists || app.buttons["되돌리기"].exists)
+        open()
+        XCTAssertFalse(element("456,789원").exists)
+        tap("닫기")
+    }
+
     /// 한 질문의 예측·구매·저축 조건이 각각 올바른 칸으로 전달되고, 시트에서만 바뀐다.
     func testReviewingThreeBudgetDraftsWithoutSaving() {
         launch("-empty", "-today", "2026-12-20", "-screen", "assistant")

@@ -1,5 +1,19 @@
 import SwiftUI
 
+/// 첫 화면에서 바로 금액을 넣어 본다. 질문이나 답을 대화에 남기지 않는다.
+struct PurchaseReviewPill: View {
+    @State private var isOpen = false
+
+    var body: some View {
+        ChatPill(text: "구매 시점 비교", look: .open) { _ in isOpen = true }
+            .accessibilityLabel("구매 시점 비교")
+            .accessibilityHint("잔액과 생활비, 구매 금액을 적어 구매할 수 있는 날을 확인해요.")
+            .sheet(isPresented: $isOpen) {
+                BudgetReviewSheet(page: .purchase, draft: ChatBudget(blank: .purchase))
+            }
+    }
+}
+
 /// 입력 조건은 실행할 수 있는 기록 카드와 분리한다. 시트를 닫으면 고쳐 본 조건은 버린다.
 struct BudgetReviewCard: View {
     let draft: ChatBudget

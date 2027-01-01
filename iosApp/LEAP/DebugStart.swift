@@ -101,6 +101,10 @@ enum DebugStart {
         defer { try? Data("\(ContinuousClock.now - start)".utf8).write(to: ready) }
         if has("-sample") { await fill(model) }
         if has("-empty"), has("-bundle") { await fillBundle(model) }
+        if has("-empty"), has("-basic") {
+            let problem = await model.save(PlanDraft(kind: "SAVINGS", label: "여행 적금", amount: "500000", day: "14"))
+            precondition(problem == nil, "여행 적금을 저장하지 못했어요.")
+        }
         if has("-salary") {
             let problem = await model.save(PlanDraft(kind: "SALARY", amount: "3000000", day: "25"))
             precondition(problem == nil, "월급을 저장하지 못했어요: \(problem ?? "")")

@@ -290,6 +290,7 @@ struct OpenerRow: View {
                             .guided(example, radius: 20, across: 0, along: 0)
                     }
                     ForEach(asks, id: \.self) { ask in ChatPill(text: ask, look: .plain) { send(ask, $0) }.disabled(isHeld) }
+                    PurchaseReviewPill().disabled(isHeld)
                 }
                 .padding(.leading, 14)
                 .padding(.trailing, 8)

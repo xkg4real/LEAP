@@ -43,6 +43,13 @@ struct ChatBudget: Equatable, Sendable {
     var months: Int
     var amounts: [Field: String]
 
+    /// 대화를 거치지 않고 열 때에는 원장이나 이전 검토에서 금액을 가져오지 않는다.
+    init(blank page: Page) {
+        pages = [page]
+        months = 0
+        amounts = [:]
+    }
+
     init(_ draft: BudgetDraft) {
         pages = draft.views.compactMap { Page(rawValue: $0.name) }
         months = Int(draft.months?.int32Value ?? 0)

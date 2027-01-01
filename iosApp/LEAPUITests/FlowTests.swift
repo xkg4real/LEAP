@@ -493,21 +493,25 @@ final class FlowTests: XCTestCase {
             XCTAssertTrue(button.waitForNonExistence(timeout: 8))
         }
 
-        let living = ("living", "950000"), price = ("price", "800000")
-        let extra = ("extra", "70000"), reserve = ("reserve", "350000")
-        let savings = [("limit", "200000"), living, reserve]
-        open("예측 조건 검토", [("income", "3100000"), living, price, extra])
+        let living = ("living", "950,000"), price = ("price", "800,000")
+        let extra = ("extra", "70,000"), reserve = ("reserve", "350,000")
+        let savings = [("limit", "200,000"), living, reserve]
+        open("예측 조건 검토", [("income", "3,100,000"), living, price, extra])
         expect("6개월 예상 순유입")
         shot("flow-budget-forecast")
         close()
-        open("구매 조건 검토", [("cash", "2400000"), living, price, extra, reserve])
+        open("구매 조건 검토", [("cash", "2,400,000"), living, price, extra, reserve])
         shot("flow-budget-purchase")
         close()
         open("저축 조건 검토", savings)
         shot("flow-budget-savings")
         let limit = app.textFields["budget-limit"].firstMatch
         type("1", into: limit, "월 저축 상한")
-        XCTAssertNotEqual(limit.value as? String, "200000")
+        tap("입력 완료")
+        let edited = (limit.value as? String)?.replacingOccurrences(of: ",", with: "")
+        XCTAssertEqual(edited?.count, 7)
+        XCTAssertEqual(edited?.replacingOccurrences(of: "1", with: ""), "200000")
+        shot("flow-budget-edited")
         close()
         open("저축 조건 검토", savings)
         expect("월 저축 상한 200,000원")

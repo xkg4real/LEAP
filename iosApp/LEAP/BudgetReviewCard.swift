@@ -78,8 +78,11 @@ private struct BudgetReviewSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } }
-                ToolbarItem(placement: .keyboard) {
-                    Button("입력 완료") { focused = nil }
+                if focused != nil {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("입력 완료", systemImage: "keyboard.chevron.compact.down") { focused = nil }
+                            .labelStyle(.iconOnly)
+                    }
                 }
             }
         }
@@ -92,10 +95,13 @@ private struct BudgetReviewSheet: View {
         } trailing: {
             HStack(spacing: 4) {
                 TextField(optional ? "0" : "금액", text: Binding(
-                    get: { draft.amounts[field] ?? "" },
-                    set: { draft.amounts[field] = $0 }
+                    get: {
+                        let raw = draft.amounts[field] ?? ""
+                        return focused == field ? raw : AmountText.grouped(raw)
+                    },
+                    set: { draft.amounts[field] = AmountText.typed($0) }
                 ))
-                    .textStyle(.item, Palette.blue)
+                    .typeface(.item, Palette.blue)
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
                     .frame(minWidth: 110, minHeight: 48)

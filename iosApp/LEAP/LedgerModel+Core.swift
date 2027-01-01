@@ -180,6 +180,11 @@ extension LedgerModel {
         BankPlanInput(kind: kind(draft), label: draft.label, amountText: number(draft.amount), dayText: draft.day)
     }
 
+    /// 대화로 저장할 때와 같이 종류, 금액, 날짜가 같아야 이전 확인을 유지한다.
+    private func sameTerms(_ draft: PlanDraft, as plan: BankPlan) -> Bool {
+        plan.kind == kind(draft) && plan.amount == Int64(number(draft.amount)) && plan.day == Int32(draft.day)
+    }
+
     /// 입출금 일정 하나를 적으며 차례로 물을 것. `reminders`는 전체 알림을 켰는지다.
     func questions(_ draft: PlanDraft, reminders: Bool) -> [StepItem] {
         _ = book
@@ -194,8 +199,7 @@ extension LedgerModel {
         let label = draft.label.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasReservation = old?.reservation != nil
         let clearsReservation = old.map { plan in
-            hasReservation && (plan.kind != kind || plan.label != (label.isEmpty ? kind.title : label)
-                || plan.amount != Int64(number(draft.amount)) || plan.day != Int32(draft.day))
+            hasReservation && (!sameTerms(draft, as: plan) || plan.label != (label.isEmpty ? kind.title : label))
         } ?? false
         return PlanCheck(
             mark: kind.icon,
@@ -217,9 +221,18 @@ extension LedgerModel {
 
     func save(_ draft: PlanDraft) async -> String? {
         let existing = ledger.bankPlans.first { $0.id == draft.id }
+        // 스위치를 끄면 이번 달 확인만 취소한다. 지난달 확인은 알림이나 이름을 고쳐도 남긴다.
+        let checked: String?
+        if draft.isChecked {
+            checked = monthKey
+        } else if let existing, let previous = existing.checkedMonth, previous < monthKey, sameTerms(draft, as: existing) {
+            checked = previous
+        } else {
+            checked = nil
+        }
         let plan = input(draft).plan(
             id: existing?.id ?? UUID().uuidString.lowercased(), remind: draft.reminds,
-            eventId: existing?.eventId, checkedMonth: draft.isChecked ? monthKey : nil
+            eventId: existing?.eventId, checkedMonth: checked
         )
         guard let plan else { return Self.incomplete }
         let month = month
@@ -362,6 +375,14 @@ extension LedgerModel {
         if let id = entry.id {
             guard let old = expenseDraft(id) else { return nil }
             draft = old
+            // 체험 중에는 매월 며칠인지보다 첫 결제일을 먼저 쓴다. 카드에서 일자만 바꿔도
+            // 바로 기록할 때와 같은 날짜를 보여 주고, 정할 수 없는 날이면 다시 묻는다.
+            if old.isTrial, entry.day != nil || entry.every != nil {
+                let preview = try? ledger.recording(entries: [entry], today: today, remind: old.reminds, unique: { id })
+                let changed = preview?.expenses.first { $0.id == id }
+                draft.next = changed?.first?.int64Value
+                draft.isTrial = changed?.trial ?? old.isTrial
+            }
         }
         if let amount = entry.amount?.int64Value {
             let currency = entry.currency ?? .krw
@@ -378,7 +399,8 @@ extension LedgerModel {
     }
 
     private func planDraft(_ entry: EntryPlan) -> PlanDraft? {
-        guard var draft = planDraft(entry.id, kind: entry.kind.name) else { return nil }
+        guard var draft = planDraft(entry.id) else { return nil }
+        draft.kind = entry.kind.name
         if entry.id == nil { draft.label = entry.label == entry.kind.title ? "" : entry.label }
         if let amount = entry.amount { draft.amount = "\(amount.int64Value)" }
         if let day = entry.day { draft.day = "\(day.int32Value)" }

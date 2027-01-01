@@ -246,6 +246,45 @@ struct GoalTests {
         #expect(router[path: .spaces] == [.customSpace("trip"), .goals("trip"), .goals("car")])
     }
 
+    /// 같은 입출금 일정이라도 다른 달의 점검에서 이번 달 납입을 확인하도록 안내하지 않는다.
+    @Test(arguments: [-12, -1, 0, 1])
+    func showsThePaymentActionOnlyForTheReviewMonth(_ offset: Int) async throws {
+        let due = MonthPage.holding(LocalDay.today).moved(by: offset)
+        // BANK_FORM:DUE:plan:s에서 만든 키는 매달 같다.
+        let key = "c745f087-cf22-35f0-be7c-195df02bc7c7"
+        let data = """
+        {"version":7,"records":[],"expenses":[],"spaces":[],"ideaPauses":{},"goals":[],
+         "bankPlans":[{"id":"s","kind":"SAVINGS","label":"여행 적금","amount":500000,"day":1,"remind":false}],
+         "tasks":[{"id":"t","title":"입출금 일정 확인","dueDay":\(due.first),"monthly":false,"remind":false,
+                   "anchorDay":1,"completedDays":[],"ideaKey":"\(key)"}]}
+        """
+        try await LedgerFile(folder: folder).overwrite(Data(data.utf8))
+        let model = await open()
+        let task = try #require(model.book.goals.tasks.first)
+        #expect(task.isDue == (offset <= 0))
+        #expect(model.book.board.ideas.contains { $0.id == key && $0.taskID == task.id })
+        let source = model.sources(of: [task])[key]
+        if offset == 0 {
+            #expect(source?.place == .sheet(.plan("s")) && task.otherMonthPlanNote == nil)
+        } else {
+            let month = "\(due.year)년 \(due.month)월"
+            #expect(source == nil)
+            #expect(task.otherMonthPlanNote?.contains("‘여행 적금’의 \(month) 점검") == true)
+        }
+
+        var plan = try #require(model.planDraft("s"))
+        plan.isChecked = true
+        try #require(await model.save(plan) == nil)
+        let saved = await open()
+        #expect(saved.book.goals.tasks == [task] && saved.book.goals.checked.isEmpty)
+        #expect(saved.sources(of: [task])[key] == nil)
+        if offset < 0 {
+            #expect(await saved.completeTask(task.id) == nil)
+            #expect(saved.book.goals.tasks.isEmpty && saved.book.goals.checked.map(\.taskID) == ["t"])
+            #expect(saved.planDraft("s")?.isChecked == true)
+        }
+    }
+
     /// 저장한 제안의 이름은 안드로이드와 같아야 한다. `ASSISTANT:PLAN:open-plan`에서 만든 값이다.
     @Test func findsTheSuggestionThatMadeACheck() async throws {
         let model = await open(example: "TRIP")

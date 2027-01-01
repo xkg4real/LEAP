@@ -52,6 +52,7 @@ struct ChatGuide: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(start == .privacy ? ChatText.privacyTitle : ChatText.moreTitle)
+        .accessibilityIdentifier("chat-guide")
         .presentationDragIndicator(.visible)
         // 가로 화면에서 기본대로 화면을 다 덮으면 쓸어내려 닫을 수 없다.
         .presentationCompactAdaptation(.none)

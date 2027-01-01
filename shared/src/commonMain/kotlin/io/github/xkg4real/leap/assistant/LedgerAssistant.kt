@@ -40,7 +40,7 @@ data class LedgerAnswer(
 }
 
 /** 직접 적은 기록만으로 답하는 창구. 결제 알림을 읽지 않는 아이폰 앱이 쓴다. 답은 이 앱에 없는 화면으로 보내지 않는다. */
-class LedgerAssistant(private val ledger: Ledger, today: LocalDate, private val demo: Boolean = false) {
+class LedgerAssistant(private val ledger: Ledger, private val today: LocalDate, private val demo: Boolean = false) {
     private val day = today.toEpochDay()
     private val engine = Assistant(
         ledger.records, day, MonthSchedule(ledger.expenses, today).charges, demo, access = DetectionAccess.NONE,
@@ -54,7 +54,11 @@ class LedgerAssistant(private val ledger: Ledger, today: LocalDate, private val 
     private val facts = ledger.run { listOf(records, expenses, bankPlans, holdings, goals) }
 
     fun ask(question: String, previous: Topic?): LedgerAnswer {
-        val answer = engine.respond(question, previous)
+        val answer = engine.ledgerReply(question, previous, ledger, today)
+        if (answer.reply.cards.any { it.entry is Entry.Check } && outsideCheckMonth(question, today)) {
+            return answered(question, Reply("이번 달 입출금만 확인할 수 있어요",
+                "다른 달의 내역은 이번 달 확인으로 기록하지 않아요. 입출금 일정에서 확인해 주세요.", AssistantLink.BankPlans), null)
+        }
         return answered(question, answer.reply, answer.topic, answer.act)
     }
 

@@ -70,6 +70,8 @@ struct TaskRow: Identifiable, Equatable, Sendable {
     let reminds: Bool
     /// 제안에서 만든 점검이면 그 제안.
     let ideaKey: String?
+    /// 다른 달에 예약한 점검에는 이번 달 입출금 확인 단추 대신 안내를 보여 준다.
+    let otherMonthPlanNote: String?
 }
 
 /// 검토를 마친 날 하나.

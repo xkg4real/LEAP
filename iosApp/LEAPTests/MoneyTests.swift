@@ -77,6 +77,77 @@ struct MoneyTests {
         #expect(await open().planDraft(id)?.isChecked == true)
     }
 
+    /// 이번 달 스위치가 꺼져 있어도 이전 달에 확인한 표시가 원장에 남아 있다.
+    @Test(arguments: ["kind", "amount", "day", "checked"])
+    func keepsAnEarlierConfirmationOnlyForTheSamePlan(_ edit: String) async throws {
+        let last = MonthPage.holding(LocalDay.today).moved(by: -1)
+        let previous = String(format: "%04d-%02d", last.year, last.month)
+        let data = """
+        {"version":3,"records":[],"expenses":[],
+         "bankPlans":[{"id":"s","kind":"SAVINGS","label":"여행 적금","amount":500000,"day":14,
+                       "remind":false,"checkedMonth":"\(previous)"}]}
+        """
+        let file = LedgerFile(folder: folder)
+        try await file.overwrite(Data(data.utf8))
+        func checkedMonth() async throws -> String? {
+            let raw = try await file.read()
+            let object = try JSONSerialization.jsonObject(with: #require(raw)) as? [String: Any]
+            let plans = try #require(object?["bankPlans"] as? [[String: Any]])
+            let plan = try #require(plans.first)
+            return plan["checkedMonth"] as? String
+        }
+
+        let model = await open()
+        var draft = try #require(model.planDraft("s"))
+        #expect(!draft.isChecked)
+        draft.reminds = true
+        try #require(await model.save(draft) == nil)
+        #expect(try await checkedMonth() == previous)
+        let reopened = await open()
+        draft = try #require(reopened.planDraft("s"))
+        #expect(!draft.isChecked && draft.reminds)
+        draft.label = "휴가 적금"
+        draft.amount = "500,000"
+        try #require(await reopened.save(draft) == nil)
+        #expect(try await checkedMonth() == previous)
+
+        switch edit {
+        case "kind": draft.kind = "TRANSFER"
+        case "amount": draft.amount = "600000"
+        case "day": draft.day = "17"
+        default: draft.isChecked = true
+        }
+        try #require(await reopened.save(draft) == nil)
+        if draft.isChecked {
+            #expect(try await checkedMonth() == reopened.monthKey)
+            draft.isChecked = false
+            try #require(await reopened.save(draft) == nil)
+        }
+        #expect(try await checkedMonth() == nil)
+    }
+
+    @Test(arguments: ["여행 적금 70만 원으로 바꿔줘", "여행 적금 날짜를 19일로 바꿔줘"])
+    func changingACheckedPlanInChatAndInItsFormRequiresTheSameRecheck(_ question: String) async throws {
+        let model = await open()
+        let plan = PlanDraft(kind: "SAVINGS", label: "여행 적금", amount: "500000", day: "14", isChecked: true, reminds: true)
+        try #require(await model.save(plan) == nil)
+        let chat = Conversation(pause: .zero)
+        await chat.ask(question, model)
+        let turn = try #require(chat.turns.last)
+        guard case .plan(let draft) = turn.record?.form else {
+            Issue.record("대화에서 기존 입출금 일정을 고칠 수 있어야 해요.")
+            return
+        }
+        let id = try #require(draft.id)
+        #expect(!draft.isChecked && draft.reminds && model.planDraft(id)?.isChecked == true)
+        await chat.record(turn.id, model)
+        #expect(model.planDraft(id) == draft)
+        await chat.undo(turn.id, model)
+        #expect(model.planDraft(id)?.isChecked == true)
+        try #require(await model.save(draft) == nil)
+        #expect(await open().planDraft(id) == draft)
+    }
+
     @Test func planCardsSayWhetherThisMonthWasChecked() async throws {
         let model = await open()
         let day = model.book.month.day

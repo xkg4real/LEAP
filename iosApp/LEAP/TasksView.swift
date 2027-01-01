@@ -89,7 +89,9 @@ private struct TaskCard: View {
                 Button { router.open(.goals(goal.id)) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: goal.mark) }
                     .buttonStyle(.press)
             }
-            if let source {
+            if let note = task.otherMonthPlanNote {
+                Note(note)
+            } else if let source {
                 Button { router.open(source.place) } label: {
                     LineItem(title: source.title, note: source.reason, value: source.action, mark: source.mark, ending: .pill(Palette.blue))
                 }

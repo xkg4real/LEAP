@@ -32,7 +32,10 @@ private fun Assistant.distinguishBalance(question: String, answer: ConversationR
 private val bundleCorrection = Regex("정정|방금|앞서")
 private val nextReview = Regex("다음(?:예정일|납입일|이체일|출금일|입금일|회차)")
 private val outsideBundle = Regex("취소|해지|삭제|지워|송금|이름변경|경우|라면|만원씩더|하지말고|점검없이|점검은빼|[0-9]+일|달러|유로|엔화|퍼센트")
-private val shortCorrection = Regex("(아니|아니야|다시|정정)?(으로|로)?(바꿔|고쳐|정정해)?(줘|주세요)?")
+private val correctionStart = Regex("^(아니야|아니|다시|정정)")
+private val implicitAmount = Regex("(적금|일정)?(금액|납입액)?(만|을|은)?")
+private val correctionEnd = Regex("(으로|로)?(바꿔|고쳐|정정해|해)?(줘|주세요)?")
+private val bankCommand = Regex("(은행|계좌|자동이체|이체|결제|송금).{0,6}(실행|진행|보내|이체해|이체도해|대신해)")
 
 /** 모델과 통신하지 않는 앱도 원문의 금액과 점검을 빠짐없이 대조한다. */
 internal fun Assistant.ledgerReply(question: String, previous: Topic?, ledger: Ledger, today: LocalDate): ConversationReply {
@@ -49,6 +52,10 @@ internal fun Assistant.ledgerReply(question: String, previous: Topic?, ledger: L
     val entries: List<Entry>
     val revising: Boolean
     if (correction || requestsPlanReview(question)) {
+        // ‘일정마다’의 ‘마다’는 뒤에 따로 요청한 송금을 정기 일정으로 바꾸는 근거가 아니다.
+        dictation.moneyMove(question, allowSchedule = false)?.let { return ConversationReply(it, null) }
+        if (bankCommand.containsMatchIn(key)) return ConversationReply(
+            Reply("이체는 은행 앱에서 직접 해 주세요", "LEAP의 기록은 바꾸지 않았어요. 금액과 다음 점검만 따로 요청해 주세요."), null)
         val figures = question.money().filter { it.sure }
         if (figures.isEmpty()) return respond(question, if (prior.isEmpty()) previous else null).takeIf { it.reply.cards.isEmpty() } ?: clarify()
         if (figures.any { it.currency != Currency.KRW } || outsideBundle.containsMatchIn(key) || '%' in question ||
@@ -59,15 +66,13 @@ internal fun Assistant.ledgerReply(question: String, previous: Topic?, ledger: L
         revising = correction
     } else if (prior.isNotEmpty()) {
         // ‘아니 62만 원’은 바꿀 항목이 하나일 때만 그 항목을 정정한다.
-        val figure = question.money().singleOrNull()
-        val short = figure != null && shortCorrection.matches(IntentModel.compactQuery(question.removeRange(figure.range)))
-        if (!short && !key.startsWith("아니") && !key.startsWith("정정")) {
-            return respond(question, null)
-        }
-        if (figure == null || !figure.sure || figure.currency != Currency.KRW || figure.amount <= 0L) return clarify()
-        val prefix = IntentModel.compactQuery(question.substring(0, figure.range.first)).removePrefix("아니").removePrefix("정정")
+        val figure = question.money().singleOrNull() ?: return if (correctionStart.containsMatchIn(key)) clarify() else respond(question, null)
+        val prefix = IntentModel.compactQuery(question.substring(0, figure.range.first)).replaceFirst(correctionStart, "")
         val suffix = IntentModel.compactQuery(question.substring(figure.range.last + 1))
-        if (!shortCorrection.matches(suffix) || short && prior.size != 2) return clarify()
+        val short = implicitAmount.matches(prefix)
+        if (!short && !correctionStart.containsMatchIn(key)) return respond(question, null)
+        if (!figure.sure || figure.currency != Currency.KRW || figure.amount <= 0L ||
+            !correctionEnd.matches(suffix) || short && prior.size != 2) return clarify()
         val change = prior.map { it.entry }.filterIsInstance<Entry.Plan>().singleOrNull {
             val name = IntentModel.compactQuery(it.label)
             short || prefix in listOf(name, name + "은", name + "는", name + "만")

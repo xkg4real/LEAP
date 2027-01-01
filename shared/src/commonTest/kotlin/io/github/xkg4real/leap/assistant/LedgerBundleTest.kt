@@ -144,6 +144,21 @@ class LedgerBundleTest {
         assertTrue(assistant.ask("아니 부모님 비상금 26만 원", original.topic).reply.cards.isEmpty())
     }
 
+    @Test fun correctingOnlyTheAmountNeverDropsThePaymentDayOrReview() {
+        val assistant = LedgerAssistant(initial, today)
+        val dateChange = assistant.ask("여행 적금 70만 원 19일로 바꿔줘", null)
+        val entry = assistant.ask("아니 62만 원", dateChange.topic).editable as Entry.Plan
+        assertEquals(19, entry.day)
+        assertEquals(620_000L, entry.amount)
+        val first = assistant.ask(request(changed.take(1)), null)
+        for (message in listOf("다시 금액만 62만 원으로 정정해 줘", "62만원으로 해줘", "아니 적금 금액만 62만원으로 바꿔줘")) {
+            checkBundle(assistant.ask(message, first.topic), listOf(trip.copy(amount = 620_000)))
+        }
+        for (extra in listOf("실제로 이체해 줘", "자동이체도 실행해 줘", "대신 송금해 줘")) {
+            assertTrue(initial.ask(request(changed.take(1)) + extra).reply.cards.isEmpty())
+        }
+    }
+
     @Test fun onePendingReviewBlocksTheWholeBundleEvenIfAddedAfterTheQuestion() {
         val question = request(changed)
         val answer = initial.ask(question)

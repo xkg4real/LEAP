@@ -1175,12 +1175,12 @@ internal class Dictation(
             until?.let { "만기" to (old.maturity?.let { day -> "${date(day)} → " } ?: "") + date(it) }))
     }
 
-    private fun moneyMove(text: String): Reply? {
+    fun moneyMove(text: String, allowSchedule: Boolean = true): Reply? {
         if (trade.containsMatchIn(text)) return Reply("투자 종목은 추천하거나 대신 사고팔지 않아요",
             "이번 달에 남는 돈이나 적어 둔 투자 금액은 알려드릴 수 있어요.", choices = listOf(PLAN_QUESTION, ASSET_QUESTION))
         if (!move.containsMatchIn(text)) return null
         // 매달 보내는 돈이면 일정으로 적을 수 있다. 실제로 보내지는 않는다고 카드에 적는다.
-        if (monthly.containsMatchIn(text) && text.money().isNotEmpty()) return null
+        if (allowSchedule && monthly.containsMatchIn(text) && text.money().isNotEmpty()) return null
         return Reply("돈을 보내거나 결제하는 일은 대신하지 않아요",
             "은행이나 결제처 앱에서 직접 해 주세요. 매달 보내는 돈이면 ‘매달 5일 용돈 30만원’처럼 말해 주세요. 일정으로 적어 드려요.")
     }

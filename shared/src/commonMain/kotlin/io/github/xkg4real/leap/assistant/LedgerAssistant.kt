@@ -1,5 +1,9 @@
 package io.github.xkg4real.leap.assistant
 
+import io.github.xkg4real.leap.agent.BudgetDraft
+import io.github.xkg4real.leap.agent.asksForBudgetDraft
+import io.github.xkg4real.leap.agent.declinesBudgetDraft
+import io.github.xkg4real.leap.agent.localBudgetDraft
 import io.github.xkg4real.leap.cancel.CancelOffer
 import io.github.xkg4real.leap.cancel.renewed
 import io.github.xkg4real.leap.concept.MonthSchedule
@@ -31,6 +35,8 @@ data class LedgerAnswer(
     val act: Act?,
     /** 해지 방법을 물을 때 이미 말한 결제처. 있으면 다시 고르지 않고 그 순서를 연다. */
     val channel: BillingChannel?,
+    /** 기기에서 읽은 이번 질문의 입력 조건. 확인 카드·원장 저장과 별개다. */
+    val budget: BudgetDraft? = null,
 ) {
     val fromLedger get() = reply.fromLedger
     /** 확인 카드의 단추에 적는 말. */
@@ -54,6 +60,12 @@ class LedgerAssistant(private val ledger: Ledger, private val today: LocalDate, 
     private val facts = ledger.run { listOf(records, expenses, bankPlans, holdings, goals) }
 
     fun ask(question: String, previous: Topic?): LedgerAnswer {
+        if (question.length <= MAX_LENGTH && asksForBudgetDraft(question) && !holdsSecret(question, previous)) {
+            if (declinesBudgetDraft(question)) return answered(question, Reply("초안을 만들지 않았어요", "기록은 바뀌지 않았어요."), null)
+            val draft = localBudgetDraft(question) ?: return answered(question,
+                Reply("입력 조건을 다시 알려주세요", "금액마다 용도와 원 단위를 적어 주세요. 예측 기간은 3개월, 6개월, 12개월 중 하나를 선택할 수 있어요. 기록 변경은 따로 요청해 주세요."), null)
+            return answered(question, Reply("입력 조건을 확인해 주세요", draft.summary), null).copy(budget = draft)
+        }
         val answer = engine.ledgerReply(question, previous, ledger, today)
         if (answer.reply.cards.any { it.entry is Entry.Check } && outsideCheckMonth(question, today)) {
             return answered(question, Reply("이번 달 입출금만 확인할 수 있어요",

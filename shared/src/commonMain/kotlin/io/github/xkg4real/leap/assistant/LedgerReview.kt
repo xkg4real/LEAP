@@ -1,20 +1,12 @@
 package io.github.xkg4real.leap.assistant
 
+import io.github.xkg4real.leap.agent.ReviewRequest
 import io.github.xkg4real.leap.agent.proposalCard
 import io.github.xkg4real.leap.automation.Currency
-import io.github.xkg4real.leap.concept.confirmed
-import io.github.xkg4real.leap.concept.on
-import io.github.xkg4real.leap.concept.reviewKey
 import io.github.xkg4real.leap.date.LocalDate
-import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.LedgerProblem
 import io.github.xkg4real.leap.followup.recording
-
-private val changeThenReview = Regex(
-    "(?:으로|로)?(?:올리고|내리고|바꾸고|변경하고|수정하고|바꿔주고)" +
-        "다음(?:납입일|이체일|출금일)에?(?:확인할일|점검|확인)(?:도|을|를)?(?:챙겨|추가해|예약해|만들어)(?:줘|주세요)?",
-)
 
 private val changeAmount = Regex("(?:으로|로)?(?:바꿔|수정해|변경해|올려|내려)(?:줘|주세요)?")
 
@@ -37,60 +29,84 @@ private fun Assistant.distinguishBalance(question: String, answer: ConversationR
         "지금 모은 돈은 ‘잔액’, 매달 넣을 돈은 ‘납입액’이라고 구분해서 다시 말해 주세요."), null)
 }
 
-/** 기기에서 두 요청을 모두 알아본 경우만 한 번에 확인받는다. 일정마다 점검은 하나만 둔다. */
+private val bundleCorrection = Regex("정정|방금|앞서")
+private val nextReview = Regex("다음(?:예정일|납입일|이체일|출금일|입금일|회차)")
+private val outsideBundle = Regex("취소|해지|삭제|지워|송금|이름변경|경우|라면|만원씩더|하지말고|점검없이|점검은빼|[0-9]+일|달러|유로|엔화|퍼센트")
+private val shortCorrection = Regex("(아니|아니야|다시|정정)?(으로|로)?(바꿔|고쳐|정정해)?(줘|주세요)?")
+
+/** 모델과 통신하지 않는 앱도 원문의 금액과 점검을 빠짐없이 대조한다. */
 internal fun Assistant.ledgerReply(question: String, previous: Topic?, ledger: Ledger, today: LocalDate): ConversationReply {
     if (question.length > IntentModel.MAX_LENGTH || holdsSecret(question, previous)) return respond(question, previous)
-    fun clarify() = ConversationReply(Reply("일정과 점검을 다시 확인해 주세요",
-        "일정 하나의 이름과 금액, 다음 점검을 함께 말해 주세요. 예를 들어 ‘여행 적금을 70만 원으로 바꾸고 다음 납입일에 점검도 예약해 줘’처럼요.",
-        AssistantLink.BankPlans), null)
+    ledger.readOnlyReply(question)?.let { return it }
+    val prior = (previous as? Topic.Talk)?.reviewCards.orEmpty()
+    if (prior.isNotEmpty()) dictation.decide(question)?.let { return it }
 
-    val id: String
-    val answer: ConversationReply
-    if (requestsPlanReview(question)) {
-        val figures = question.money()
-        // ‘다음 점검 일정 예약해 줘’처럼 금액을 말하지 않은 경우에는 원래의 점검 화면을 연다.
-        if (figures.isEmpty()) return respond(question, previous).takeIf { it.reply.cards.isEmpty() } ?: clarify()
-        val money = figures.singleOrNull()?.takeIf { it.sure && it.currency == Currency.KRW } ?: return clarify()
-        val tail = IntentModel.compactQuery(question.substring(money.range.last + 1))
-        if (!changeThenReview.matches(tail)) return clarify()
-        val name = IntentModel.compactQuery(question.substring(0, money.range.first))
-        val plan = ledger.bankPlans.singleOrNull {
-            val label = IntentModel.compactQuery(it.label)
-            label.isNotEmpty() && name.startsWith(label) && name.removePrefix(label) in listOf("", "을", "를", "은", "는")
+    val key = IntentModel.compactQuery(question)
+    val correction = prior.isNotEmpty() && "점검" in key && bundleCorrection.containsMatchIn(key)
+    fun clarify() = ConversationReply(Reply("일정과 점검을 다시 확인해 주세요",
+        "각 일정의 정확한 이름과 바꿀 금액, 다음에 점검할 일정을 말해 주세요. 기존 점검과 겹치거나 일부만 알아들으면 기록하지 않아요.",
+        AssistantLink.BankPlans), null)
+    val entries: List<Entry>
+    val revising: Boolean
+    if (correction || requestsPlanReview(question)) {
+        val figures = question.money().filter { it.sure }
+        if (figures.isEmpty()) return respond(question, if (prior.isEmpty()) previous else null).takeIf { it.reply.cards.isEmpty() } ?: clarify()
+        if (figures.any { it.currency != Currency.KRW } || outsideBundle.containsMatchIn(key) || '%' in question ||
+            !correction && !nextReview.containsMatchIn(key)) return clarify()
+        val request = ReviewRequest.read(question, ledger, prior, onDevice = true) ?: return clarify()
+        entries = request.deviceEntries(today) ?: return clarify()
+        if (correction && !sameTargets(prior, entries)) return clarify()
+        revising = correction
+    } else if (prior.isNotEmpty()) {
+        // ‘아니 62만 원’은 바꿀 항목이 하나일 때만 그 항목을 정정한다.
+        val figure = question.money().singleOrNull()
+        val short = figure != null && shortCorrection.matches(IntentModel.compactQuery(question.removeRange(figure.range)))
+        if (!short && !key.startsWith("아니") && !key.startsWith("정정")) {
+            return respond(question, null)
+        }
+        if (figure == null || !figure.sure || figure.currency != Currency.KRW || figure.amount <= 0L) return clarify()
+        val prefix = IntentModel.compactQuery(question.substring(0, figure.range.first)).removePrefix("아니").removePrefix("정정")
+        val suffix = IntentModel.compactQuery(question.substring(figure.range.last + 1))
+        if (!shortCorrection.matches(suffix) || short && prior.size != 2) return clarify()
+        val change = prior.map { it.entry }.filterIsInstance<Entry.Plan>().singleOrNull {
+            val name = IntentModel.compactQuery(it.label)
+            short || prefix in listOf(name, name + "은", name + "는", name + "만")
         } ?: return clarify()
-        id = plan.id
-        // 같은 이름으로 적은 자산 잔액도 있을 수 있다. 납입일을 지정한 요청은 찾은 일정에만 적용한다.
-        answer = dictation.present(listOf(Draft(Shelf.PLAN, plan.label, target = id, bank = plan.kind, amount = money.amount)))
+        entries = prior.map { if (it.entry == change) change.copy(amount = figure.amount) else it.entry }
+        revising = true
     } else {
-        answer = respond(question, previous)
-        id = (previous as? Topic.Talk)?.reviewPlanId ?: return distinguishBalance(question, answer, ledger)
-        if (answer.act != Act.REVISE) return answer
+        return distinguishBalance(question, respond(question, previous), ledger)
     }
 
-    val talk = answer.topic as? Topic.Talk ?: return clarify()
-    val change = answer.reply.cards.singleOrNull()?.entry as? Entry.Plan ?: return clarify()
-    if (change.id != id || change.amount == null || change.day != null) return clarify()
-    val plan = ledger.bankPlans.singleOrNull { it.id == id } ?: return clarify()
-    if (ledger.tasks.any { !it.done && it.ideaKey == plan.reviewKey }) return ConversationReply(
-        Reply("이미 이 일정에 점검이 있어요", "금액도 바꾸지 않았어요. 기존 점검을 확인해 주세요.", AssistantLink.Tasks), null)
-
-    val current = YearMonth.from(today)
-    val month = if (plan.confirmed(current) || plan.on(current) < today.dayOfMonth) current.plusMonths(1) else current
-    val due = month.atDay(plan.on(month)).toEpochDay()
-    val review = Entry.Task(null, "입출금 일정 확인", due, false, basis = ledger, planId = id)
-    // 저장과 같은 규칙으로 두 건을 미리 적용한다. 화면에는 적용 전후에 실제로 달라지는 값만 쓴다.
-    val entries = listOf(change, review)
-    val after = try {
-        ledger.recording(entries, today.toEpochDay(), false) {
-            generateSequence(1) { it + 1 }.map { "preview-$it" }.first { key -> ledger.tasks.none { it.id == key } }
+    val cards = mutableListOf<Card>()
+    var before = ledger
+    try {
+        // 원장을 통째로 바꾸기 전에 저장과 같은 검사를 한다. 점검에는 바로 앞에서 바뀐 금액이 보인다.
+        for (i in entries.indices) {
+            var serial = 0
+            val after = ledger.recording(entries.take(i + 1), today.toEpochDay(), false) {
+                var id: String
+                do { id = "preview-" + serial++ } while (ledger.tasks.any { it.id == id })
+                id
+            }
+            cards += proposalCard(entries[i], before, after, today) ?: return clarify()
+            before = after
         }
     } catch (problem: LedgerProblem) {
         return ConversationReply(Reply("일정과 점검을 기록할 수 없어요", problem.message, AssistantLink.BankPlans), null)
     }
-    // 점검의 ‘확인할 일정’에도 바뀐 금액이 보여야 한다.
-    val changed = after.copy(tasks = ledger.tasks)
-    val cards = listOf(proposalCard(change, ledger, changed, today) ?: return clarify(),
-        proposalCard(review, changed, after, today) ?: return clarify())
-    return ConversationReply(Reply("2건을 이렇게 기록할까요?", "예정 금액과 다음 점검 한 번을 함께 기록해요. 실제 이체는 은행 앱에서 변경해 주세요.",
-        cards = cards), talk.copy(reviewPlanId = id), answer.act)
+    val title = cards.size.toString() + "건을 이렇게 기록할까요?"
+    val detail = "금액 변경과 다음 점검을 함께 기록해요. 실제 이체는 은행 앱에서 변경해 주세요."
+    return ConversationReply(Reply(title, detail, cards = cards), Topic.Talk(emptyList(), null, reviewCards = cards),
+        Act.REVISE.takeIf { revising })
+}
+
+private fun sameTargets(prior: List<Card>, entries: List<Entry>): Boolean {
+    fun target(entry: Entry) = when (entry) {
+        is Entry.Plan -> "plan" to entry.id
+        is Entry.Charge -> "charge" to entry.id
+        is Entry.Task -> "review" to entry.planId
+        else -> null
+    }
+    return prior.size == entries.size && prior.map { target(it.entry) }.toSet() == entries.map(::target).toSet()
 }

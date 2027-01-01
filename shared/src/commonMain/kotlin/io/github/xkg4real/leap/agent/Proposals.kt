@@ -8,7 +8,7 @@ import io.github.xkg4real.leap.followup.LedgerProblem
 import io.github.xkg4real.leap.followup.recording
 import io.github.xkg4real.leap.json.JsonObject
 
-private const val MAX_CHANGES = 12
+internal const val MAX_CHANGES = 12
 /** 할 일의 제목에 적을 수 있는 길이. */
 private const val MAX_TITLE = 32
 

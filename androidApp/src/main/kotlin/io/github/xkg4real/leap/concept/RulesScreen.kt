@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import io.github.xkg4real.leap.device.DeviceAi
+import io.github.xkg4real.leap.device.DeviceExplanation
 import io.github.xkg4real.leap.rules.MoneyRules
 import io.github.xkg4real.leap.rules.RuleRow
 import kotlinx.coroutines.launch
@@ -32,38 +33,48 @@ internal fun RulesScreen(c: Concept) {
     }
     val raw = report.raw
     val ready = !controller.busy && !c.vm.loading && !c.vm.saving && !c.vm.loadFailed && c.showing
-    var text by c.route.draft.ruleText
+    var input by c.route.draft.ruleInput
     val editor = remember { BringIntoViewRequester() }
     val editorScope = rememberCoroutineScope()
     var examples by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var deleting by remember(report) { mutableStateOf<RuleRow?>(null) }
-    val preview = remember(text, raw) { MoneyRules.preview(raw, text.trim()) }
+    fun updateInput(next: String) {
+        status = ""
+        input = RuleInput(next, input.text)
+    }
+    val reviewed = input
+    val preview = remember(reviewed, raw) { MoneyRules.preview(raw, reviewed.text.trim()) }
     Panel {
         Section("조건을 정해 주세요")
         Gap(8)
         Note("앱을 열거나 기록이 바뀔 때 기기에서 점검해요. 결과는 이 화면에만 남고 돈은 이동하지 않아요.")
         Gap(12)
-        OutlinedTextField(text, {
-            if (it.length <= 160) { text = it; status = "" }
-            else status = "160자 이내로 적어 주세요."
-        }, Modifier.fillMaxWidth().bringIntoViewRequester(editor).testTag("rule-input"), enabled = ready,
+        OutlinedTextField(reviewed.text, { if (it != input.text) updateInput(it) },
+            Modifier.fillMaxWidth().bringIntoViewRequester(editor).testTag("rule-input"), enabled = ready, isError = reviewed.tooLong,
             label = { Text("알림 조건") }, placeholder = { Text(MoneyRules.examples.first()) }, maxLines = 4)
-        if (text.isNotBlank()) {
+        if (reviewed.tooLong) {
+            Gap(8)
+            Note("긴 문장은 반영되지 않았어요. 160자 이내로 다시 적어 주세요.", live, MaterialTheme.colorScheme.error)
+        } else if (reviewed.text.isNotBlank()) {
             Gap(8)
             Note(preview.message, live, if (preview.canAdd) ink else MaterialTheme.colorScheme.error)
         }
         if (status.isNotBlank()) Note(status, live, ink)
         TextAction(if (examples) "예시 접기" else "예시 5개 보기", flush = true) { examples = !examples }
         if (examples) for (sample in MoneyRules.examples) {
-            LineItem(sample, icon = "task") { text = sample; examples = false; status = "" }
+            LineItem(sample, icon = "task") { updateInput(sample); examples = false }
         }
         Gap(8)
-        Primary("조건 확인하고 추가", ready && preview.canAdd) {
-            val sentence = text.trim()
-            controller.edit(raw, { MoneyRules.approve(it, sentence) }) {
-                text = ""
-                status = "추가했어요. 아래에서 조건별 결과를 확인하세요."
+        Primary("조건 확인하고 추가", ready && !reviewed.tooLong && preview.canAdd) {
+            if (input !== reviewed) return@Primary
+            controller.edit(raw, { MoneyRules.approve(it, reviewed.text.trim()) }) {
+                if (input === reviewed) {
+                    input = RuleInput()
+                    status = "추가했어요. 아래에서 조건별 결과를 확인하세요."
+                } else {
+                    status = "앞서 확인한 규칙을 추가했어요. 지금 입력한 조건은 그대로 남겨 뒀어요."
+                }
             }
         }
     }
@@ -97,9 +108,8 @@ internal fun RulesScreen(c: Concept) {
             Note("눌러서 내용을 확인한 뒤 직접 추가해 주세요.")
             for (item in report.suggestions) {
                 LineItem(item.text, item.reason) {
-                    text = item.text
+                    updateInput(item.text)
                     editorScope.launch { editor.bringIntoView() }
-                    status = ""
                     examples = false
                 }
             }
@@ -115,24 +125,7 @@ internal fun RulesScreen(c: Concept) {
     }
     if (DeviceAi.enabled) {
         Gap(12)
-        Panel {
-            Section("기기 내 AI 시험")
-            Note("‘잔액이 30만 원 미만’ 예시만 사용해요. 내 기록과 입력한 문장은 보내지 않아요.")
-            val scope = rememberCoroutineScope()
-            var running by remember { mutableStateOf(false) }
-            var result by remember { mutableStateOf("") }
-            if (result.isNotEmpty()) Note(result, live, ink)
-            Gap(8)
-            Primary(if (running) "기기 확인 중" else "예시 설명 확인", !running) {
-                running = true
-                scope.launch {
-                    try {
-                        val answer = DeviceAi.explainRule()
-                        result = (if (answer.generated) "기기 내 AI가 고른 설명\n" else "기본 설명\n") + answer.message
-                    } finally { running = false }
-                }
-            }
-        }
+        RuleExplanationPanel(DeviceAi::explainRule)
     }
     deleting?.let { row ->
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text("규칙을 삭제할까요?") },
@@ -142,5 +135,29 @@ internal fun RulesScreen(c: Concept) {
                 deleting = null
                 controller.edit(raw, { MoneyRules.remove(it, row.id) }) { status = "규칙과 실행 기록을 삭제했어요." }
             }) { Text("삭제", color = MaterialTheme.colorScheme.error) } })
+    }
+}
+
+@Composable
+internal fun RuleExplanationPanel(explain: suspend () -> DeviceExplanation) {
+    Panel {
+        Section("기기 내 AI 시험")
+        Note("‘잔액이 30만 원 미만’ 예시만 사용해요. 내 기록과 입력한 문장은 보내지 않아요.")
+        val scope = rememberCoroutineScope()
+        var running by remember { mutableStateOf(false) }
+        var result by remember { mutableStateOf("") }
+        if (result.isNotEmpty()) Note(result, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, ink)
+        Gap(8)
+        Primary(if (running) "기기 확인 중" else "예시 설명 확인", !running) {
+            if (running) return@Primary
+            result = ""
+            running = true
+            scope.launch {
+                try {
+                    val answer = explain()
+                    result = (if (answer.generated) "기기 내 AI가 고른 설명\n" else "기본 설명\n") + answer.message
+                } finally { running = false }
+            }
+        }
     }
 }

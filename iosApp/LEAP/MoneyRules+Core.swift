@@ -16,10 +16,13 @@ struct RuleBoard {
     }
 
     struct Draft {
+        fileprivate let id = UUID()
         let text: String
         let message: String
         let canAdd: Bool
         fileprivate let source: UUID
+
+        func belongs(to board: RuleBoard) -> Bool { source == board.revision }
     }
 
     enum Change {
@@ -67,13 +70,20 @@ struct RuleBoard {
         return Draft(text: text, message: result.message, canAdd: result.canAdd && error.isEmpty, source: revision)
     }
 
+    /// 저장 도중 다시 검토한 조건은 같은 문장이라도 새 초안이다. 최신 규칙과 대조하고 추가하려면 다시 승인을 받는다.
+    func afterSaving(_ change: Change, input: String, draft: Draft?) -> (input: String, draft: Draft?) {
+        guard let draft, draft.text == input else { return (input, nil) }
+        if case .add(let saved) = change, saved.id == draft.id { return ("", nil) }
+        return (input, preview(input))
+    }
+
     /// 입력과 확인 이후에 상태가 달라지거나 같은 규칙이 생기면 다시 검토해야 한다.
     func applying(_ change: Change) -> String? {
         guard error.isEmpty else { return nil }
         let next: String
         switch change {
         case .add(let draft):
-            guard draft.source == revision, draft.canAdd, preview(draft.text).canAdd else { return nil }
+            guard draft.belongs(to: self), draft.canAdd, preview(draft.text).canAdd else { return nil }
             next = MoneyRules.shared.approve(raw: raw, text: draft.text)
         case .remove(let item):
             guard item.source == revision, items.contains(where: { $0.id == item.id && $0.title == item.title }) else { return nil }

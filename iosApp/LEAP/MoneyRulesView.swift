@@ -60,13 +60,17 @@ struct MoneyRulesView: View {
             removing = nil
             hint = nil
             isLooking = false
-            if draft != nil {
-                draft = nil
+            if let draft, !draft.belongs(to: model.rules) {
+                self.draft = nil
                 message = "점검 내용을 다시 읽었어요. 조건을 확인한 뒤 추가해 주세요."
             }
         }
         .onChange(of: model.run) {
             input = ""
+            draft = nil
+            removing = nil
+            hint = nil
+            isLooking = false
             message = ""
             usesModel = false
         }
@@ -186,18 +190,22 @@ struct MoneyRulesView: View {
     }
 
     private func change(_ change: RuleBoard.Change) {
+        let generation = model.run
         Task {
-            if let problem = await model.changeRule(change) {
+            guard generation == model.run else { return }
+            let problem = await model.changeRule(change)
+            guard generation == model.run, !Task.isCancelled else { return }
+            if let problem {
                 router.say(problem)
                 return
             }
+            let updated = model.rules.afterSaving(change, input: input, draft: draft)
+            if input != updated.input { input = updated.input }
+            draft = updated.draft
             switch change {
             case .add:
-                input = ""
-                draft = nil
                 router.say("자동 점검을 추가했어요", isDone: true)
             case .remove:
-                draft = nil
                 router.say("규칙과 실행 기록을 지웠어요")
             }
         }

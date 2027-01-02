@@ -718,7 +718,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
                     }
                 }
             },
-            onRuleDraft = { request -> c.open(Page.RULES) { ruleText.value = request } },
+            onRuleDraft = { request -> c.open(Page.RULES) { ruleInput.value = RuleInput(request) } },
             onFlexibleWatchDraft = { request -> c.open(Page.WATCH) { flexibleDraft = request } },
             onCompoundWatchDraft = { request -> c.open(Page.WATCH) { compoundDraft = request } },
             onWatchDraft = { reserve, cap -> c.open(Page.WATCH) { watchDraft = reserve to cap } },

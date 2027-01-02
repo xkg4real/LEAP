@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.util.AtomicFile
+import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -17,13 +18,19 @@ import io.github.xkg4real.leap.automation.Payment
 import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.automation.listenerComponent
 import io.github.xkg4real.leap.automation.paymentSources
+import io.github.xkg4real.leap.concept.ConceptTheme
+import io.github.xkg4real.leap.concept.DisplayMode
 import io.github.xkg4real.leap.concept.Expense
 import io.github.xkg4real.leap.concept.Goal
 import io.github.xkg4real.leap.concept.GoalKind
+import io.github.xkg4real.leap.concept.RuleExplanationPanel
+import io.github.xkg4real.leap.concept.RuleVault
 import io.github.xkg4real.leap.concept.SavingsRule
 import io.github.xkg4real.leap.concept.press
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.device.DeviceExplanation
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -111,6 +118,83 @@ class WatchUiTest {
     private fun checkNoExternalAction() {
         assertEquals(original, FollowUpStore.read(context))
         assertNull(shadowOf(rule.activity).nextStartedActivity)
+    }
+
+    @Test fun rejectedReplacementCannotApproveThePreviousRuleEvenAfterRecreation() {
+        rule.tapTab("목표")
+        rule.press("자동화 규칙")
+        await("조건 확인하고 추가")
+        rule.onNodeWithTag("rule-input").performTextReplacement("잔액이 30만 원 미만이면 알려줘")
+        rule.onNodeWithText("조건 확인하고 추가").assertIsEnabled()
+        rule.onNodeWithTag("rule-input").performTextReplacement("가".repeat(161))
+        await("160자 이내")
+        rule.onNodeWithText("조건 확인하고 추가").assertIsNotEnabled()
+        rule.activityRule.scenario.recreate()
+        await("160자 이내")
+        rule.onNodeWithText("조건 확인하고 추가").assertIsNotEnabled()
+        assertFalse(File(context.noBackupFilesDir, "money-rules.v1").exists())
+        rule.onNodeWithTag("rule-input").performTextReplacement("구독 결제 3일 전에 알려줘".padEnd(160))
+        rule.onNodeWithText("160자 이내", substring = true).assertDoesNotExist()
+        rule.press("조건 확인하고 추가")
+        await("점검 중인 규칙 1개")
+        rule.onNodeWithContentDescription("구독 결제 3일 전 규칙 삭제").assertExists()
+        rule.onNodeWithContentDescription("입출금·현금 잔액 300,000원 미만 규칙 삭제").assertDoesNotExist()
+        checkNoExternalAction()
+    }
+
+    @Test fun selectingAnotherExampleWhileSavingPreservesTheNewDraftWithoutApprovingIt() {
+        selectWhileSaving("월급일 2일 전에 알려줘")
+        rule.onNodeWithText("조건 확인하고 추가").assertIsEnabled()
+        rule.onNodeWithContentDescription("월급일 2일 전 규칙 삭제").assertDoesNotExist()
+    }
+
+    @Test fun selectingTheSameExampleWhileSavingStillCreatesANewDraft() {
+        selectWhileSaving("구독 결제 3일 전에 알려줘")
+        await("같은 조건이 이미 있어요")
+        rule.onNodeWithText("조건 확인하고 추가").assertIsNotEnabled()
+    }
+
+    private fun selectWhileSaving(next: String) {
+        rule.tapTab("목표")
+        rule.press("자동화 규칙")
+        await("조건 확인하고 추가")
+        rule.onNodeWithTag("rule-input").performTextReplacement("구독 결제 3일 전에 알려줘")
+        // 파일 쓰기를 지연해 승인 요청과 완료 사이에 다음 예시를 선택한다.
+        synchronized(RuleVault) {
+            rule.press("조건 확인하고 추가")
+            rule.onNodeWithText("조건 확인하고 추가").assertIsNotEnabled()
+            rule.press("예시 5개 보기")
+            rule.press(next)
+            rule.onNodeWithTag("rule-input").assertTextContains(next)
+        }
+        await("점검 중인 규칙 1개")
+        rule.onNodeWithTag("rule-input").assertTextContains(next)
+        rule.onNodeWithContentDescription("구독 결제 3일 전 규칙 삭제").assertExists()
+        checkNoExternalAction()
+    }
+
+    @Test fun newDeviceCheckHidesThePreviousResultUntilTheNextAnswerArrives() {
+        val second = CompletableDeferred<DeviceExplanation>()
+        var calls = 0
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                ConceptTheme(DisplayMode.LIGHT) {
+                    RuleExplanationPanel {
+                        if (++calls == 1) DeviceExplanation("첫 번째 설명", generated = true)
+                        else second.await()
+                    }
+                }
+            }
+        }
+        rule.press("예시 설명 확인")
+        await("기기 내 AI가 고른 설명")
+        rule.press("예시 설명 확인")
+        rule.onNodeWithText("기기 확인 중").assertIsNotEnabled()
+        rule.onNodeWithText("기기 내 AI가 고른 설명", substring = true).assertDoesNotExist()
+        second.complete(DeviceExplanation("두 번째 설명", generated = false))
+        await("기본 설명\n두 번째 설명")
+        rule.onNodeWithText("예시 설명 확인").assertIsEnabled()
+        assertEquals(2, calls)
     }
 
     @Test fun localRuleRequiresApprovalAndRemainsIdempotentAcrossReopen() {

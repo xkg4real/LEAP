@@ -46,6 +46,44 @@ struct MoneyRulesTests {
         #expect(try await file.readRules() == saved)
     }
 
+    @Test func savingClearsOnlyTheApprovedDraftAndKeepsEditsMadeDuringTheWrite() async throws {
+        let model = await open()
+        let submitted = model.rules.preview(text)
+        let repeated = model.rules.preview(text)
+        let next = model.rules.preview("월급일 2일 전에 알려줘")
+        let change = RuleBoard.Change.add(submitted)
+        #expect(await model.changeRule(change) == nil)
+        let board = model.rules
+        let saved = board.afterSaving(change, input: text, draft: submitted)
+        #expect(saved.input.isEmpty && saved.draft == nil)
+        let typing = board.afterSaving(change, input: "잔액이 30", draft: submitted)
+        #expect(typing.input == "잔액이 30" && typing.draft == nil)
+        let rechecked = board.afterSaving(change, input: text, draft: repeated)
+        #expect(rechecked.input == text)
+        #expect(rechecked.draft?.canAdd == false)
+        let example = board.afterSaving(change, input: next.text, draft: next)
+        #expect(example.input == next.text)
+        let refreshed = try #require(example.draft)
+        #expect(!next.belongs(to: board) && refreshed.belongs(to: board))
+        #expect(refreshed.canAdd)
+        #expect(board.items.count == 1)
+        #expect(try await file.readRules() == board.raw)
+    }
+
+    @Test func removingARuleKeepsTheEditorsDraftAndRechecksDuplicates() async throws {
+        let model = await open()
+        #expect(await model.changeRule(.add(model.rules.preview(text))) == nil)
+        let duplicate = model.rules.preview(text)
+        #expect(!duplicate.canAdd)
+        let item = try #require(model.rules.items.first)
+        let change = RuleBoard.Change.remove(item)
+        #expect(await model.changeRule(change) == nil)
+        let updated = model.rules.afterSaving(change, input: text, draft: duplicate)
+        #expect(updated.input == text)
+        #expect(updated.draft?.canAdd == true)
+        #expect(try await file.readRules().isEmpty)
+    }
+
     @Test func corruptRulesDoNotPreventReadingOrSavingTheLedger() async throws {
         let store = file
         let initial = try await store.ruleSnapshot(ledger: nil)

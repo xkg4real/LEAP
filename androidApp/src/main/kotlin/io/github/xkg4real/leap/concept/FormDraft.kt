@@ -43,7 +43,7 @@ internal class FormDraft {
     /** 대화의 저축 점검 초안. 저장 전까지 화면에만 보관한다. */
     var flexibleDraft: io.github.xkg4real.leap.assistant.ui.FlexibleWatchDraft? = null
     var compoundDraft: io.github.xkg4real.leap.assistant.ui.CompoundWatchDraft? = null
-    val ruleText = mutableStateOf("")
+    val ruleInput = mutableStateOf(RuleInput())
     var watchDraft: Pair<Long, Long>? = null
     var stop: StopDraft? = null
     var backup: BackupDraft? = null
@@ -52,6 +52,12 @@ internal class FormDraft {
     /** 대화의 확인 카드에서 열었으면, 화면에서 저장한 내용과 되돌리기를 그 카드에 넘긴다. */
     var chat: ((Card, Undo) -> Unit)? = null
     val receipts = mutableStateOf(ReceiptFilter())
+}
+
+/** 같은 예시를 다시 골라도 새 편집이다. 긴 붙여넣기는 보관하지 않고 회전 뒤에도 승인을 막는다. */
+internal class RuleInput(next: String = "", previous: String = "") {
+    val tooLong = next.length > 160
+    val text = if (tooLong) previous else next
 }
 
 /** 비밀번호는 이 화면이 떠 있는 동안 메모리에만 둔다. */

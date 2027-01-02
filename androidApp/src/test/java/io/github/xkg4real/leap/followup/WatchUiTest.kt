@@ -82,6 +82,7 @@ class WatchUiTest {
         override fun after() {
             try {
                 grant(false)
+                AtomicFile(File(context.noBackupFilesDir, "money-rules.v1")).delete()
                 WatchStore.clear(context)
                 DetectionStore.clear(context)
                 AtomicFile(File(context.noBackupFilesDir, "follow-ups.v1")).delete()
@@ -110,6 +111,38 @@ class WatchUiTest {
     private fun checkNoExternalAction() {
         assertEquals(original, FollowUpStore.read(context))
         assertNull(shadowOf(rule.activity).nextStartedActivity)
+    }
+
+    @Test fun localRuleRequiresApprovalAndRemainsIdempotentAcrossReopen() {
+        val file = File(context.noBackupFilesDir, "money-rules.v1")
+        rule.tapTab("목표")
+        rule.press("자동화 규칙")
+        await("조건 확인하고 추가")
+        val command = "매월 정기지출이 50만 원을 넘으면 알려줘"
+        rule.onNodeWithTag("rule-input").performTextReplacement(command)
+        assertFalse(file.exists())
+        rule.press("조건 확인하고 추가")
+        await("점검 중인 규칙 1개")
+        await("그달 등록한 원화 청구 예정액")
+        assertTrue(file.exists())
+        assertFalse(file.readBytes().decodeToString().contains("500000"))
+        val first = file.readBytes()
+        rule.onNodeWithTag("rule-input").performTextReplacement("정기지출이 500,001원 이상이면 알려줘")
+        await("같은 조건이 이미 있어요")
+        rule.onNodeWithText("조건 확인하고 추가").assertIsNotEnabled()
+        rule.activityRule.scenario.recreate()
+        rule.tapTab("목표")
+        rule.press("자동화 규칙")
+        await("그달 등록한 원화 청구 예정액")
+        assertArrayEquals(first, file.readBytes())
+        rule.press(hasContentDescription("매월 원화 정기지출 500,000원 초과 규칙 삭제"))
+        rule.press("취소")
+        assertTrue(file.exists())
+        rule.press(hasContentDescription("매월 원화 정기지출 500,000원 초과 규칙 삭제"))
+        rule.press("삭제")
+        await("규칙과 실행 기록을 삭제했어요.")
+        assertFalse(file.exists())
+        checkNoExternalAction()
     }
 
     @Test fun monthlySavingsShowsARealEstimateAndClosesOnlyThisMonthsReview() {

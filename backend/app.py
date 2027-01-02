@@ -26,7 +26,7 @@ from ml import routing, vendors
 from . import assistant
 from .integrity import NotReachable
 from .leaks import plain
-from .limits import Ledger, Tally, date_of, micros, resets_in
+from .limits import Ledger, Tally, Usage, date_of, micros, resets_in, usable
 from .sessions import COMPANIES, TTL, Refused, Session, Sessions
 
 MAX_BODY = 24 * 1024  # A Play Integrity token is several kilobytes. A question is far smaller.
@@ -239,11 +239,22 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
                     refusals.add(logging.WARNING, "monthly cap reached")
                 break
             actual = reserved
+            usage = Usage(day, "route", model.key, started=n == 0)
             try:
                 answer, seconds = ask(model, key, routing.PROMPT, question, routing.SCHEMA, user=session.ids[model.company])
-                actual = micros(model.cost(answer.tokens_in, answer.tokens_out))
+                if usable((answer.tokens_in, answer.tokens_out)):
+                    usage.tokens = (answer.tokens_in, 0, 0, answer.tokens_out)
+                    usage.usd = model.cost(answer.tokens_in, answer.tokens_out)
+                    actual = micros(usage.usd)
+                try:
+                    found = routing.parse(answer.text)
+                except (ValueError, TypeError):
+                    log.warning("route failed model=%s reason=format", model.key)
+                    continue
+                usage.answered = True
             except vendors.VendorError as error:
                 # Count the most it can cost when the vendor may have charged for the failed request.
+                usage.unbilled = not error.billed
                 actual = reserved if error.billed else 0
                 log.warning("route failed model=%s reason=%s", model.key, error)
                 if error.declined:  # The next company does not hear these words.
@@ -251,12 +262,7 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
                     break
                 continue
             finally:
-                ledger.settle(month, reserved, actual)
-            try:
-                found = routing.parse(answer.text)
-            except (ValueError, TypeError):
-                log.warning("route failed model=%s reason=format", model.key)
-                continue
+                ledger.settle(month, reserved, actual, usage)
             log.info("route ok model=%s ms=%d", model.key, seconds * 1000)
             return JSONResponse(dict(zip(routing.FIELDS, found)))
         return problem(503, "unavailable")

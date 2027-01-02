@@ -341,6 +341,23 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
         assertEquals(QUESTION, request.getString("say"))
     }
 
+    @Test fun clearDraftAndRuleStayOnDeviceWhileTheNextAnalysisUsesOnlyItsQuestion() {
+        backend.says("먼저 정기지출을 살펴보세요")
+        rule.tapTab("LEAP AI")
+        rule.await("내 기록 · 외부 전송 켜짐")
+        ask("월 입금 320만 원으로 1년 예측 초안")
+        rule.await("기기에서 초안을 준비했어요")
+        rule.await("월 입금 3,200,000원")
+        assertTrue(backend.sent.isEmpty())
+        ask(QUESTION)
+        rule.await("먼저 정기지출을 살펴보세요")
+        assertFalse(backend.bodies.single().has("before"))
+        ask("구독 결제 3일 전에 알려줘")
+        rule.await("조건 확인하고 추가")
+        assertEquals(1, backend.bodies.size)
+        assertEquals(listOf(netflix, gym), FollowUpStore.read(app).expenses)
+    }
+
     @Test fun typedDraftUsesOnlyOneQuestionWithoutAnotherPromptOrSaving() {
         val draft = """{"views":["forecast"],"months":"12","amounts":[{"field":"income","source":"320만 원"}]}"""
         backend.says("먼저 정기지출을 살펴보세요").calls(Triple("d", "draft_budget", draft)).says("예산을 확인해 보세요")
@@ -348,7 +365,7 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
         rule.await("내 기록 · 외부 전송 켜짐")
         ask(QUESTION)
         rule.await("먼저 정기지출을 살펴보세요")
-        val question = "월 입금 320만 원으로 1년 예측 초안"
+        val question = "매달 버는 돈 320만 원으로 1년 예측 초안"
         ask(question)
         rule.await("월 입금 3,200,000원")
         rule.onNodeWithText("조건 정리하기").assertDoesNotExist()

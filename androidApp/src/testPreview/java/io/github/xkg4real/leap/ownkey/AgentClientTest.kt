@@ -198,6 +198,10 @@ class AgentClientTest {
         val three = chat.answer(listOf(ToolResult("b1", "spending", "달을 읽지 못했어요", failed = true), ToolResult("b2", "overview", "합계", kinds = mapOf("정기지출" to 1, "결제 합계" to 2))), "이제 답해 주세요", 60_000)
         assertEquals("이번 달은 17,000원이에요.", (three as AgentStep.Says).text)
 
+        assertEquals(3, connection.spending.getValue(WorkKind.ASSIST).calls)
+        assertEquals(1, connection.spending.getValue(WorkKind.CHECK).calls)
+        assertEquals(connection.cost, connection.spending.values.sumOf { it.usd }, 1e-10)
+        assertEquals(connection.unpriced, connection.spending.values.sumOf { it.unknown })
         assertEquals(3, server.sent.size)
         val template = JSONObject(File("../ml/requests.json").readText()).getJSONArray("models").objects().first { it.getString("id") == company.id }.getJSONArray("agent").getJSONObject(0).getJSONObject("body")
         val schemas = TOOLS.map { JSONObject(it.schema).toString() }

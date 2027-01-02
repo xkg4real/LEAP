@@ -98,6 +98,10 @@ class MoneyRulesTest {
         }
         val pending = ledger.copy(savingsGuard = SavingsGuard(month, false, setOf(cash.id)))
         assertTrue(MoneyRules.evaluate(raw, pending, today).history.isEmpty())
+        val deleted = ledger.copy(savingsGuard = SavingsGuard(month, true, emptySet()))
+        val skipped = MoneyRules.evaluate(raw, deleted, today)
+        assertTrue(skipped.history.isEmpty())
+        assertTrue("목표를 지워" in skipped.rules.single().detail)
         val exact = ledger.copy(holdings = listOf(cash.record(300_000, today)))
         assertTrue(MoneyRules.evaluate(raw, exact, today).history.isEmpty())
         assertEquals(1, MoneyRules.evaluate(saved("잔액 30만원 이하일 때 알려줘"), exact, today).history.size)
@@ -130,8 +134,11 @@ class MoneyRulesTest {
             subscription.copy(id = "past", excludedFrom = month),
         )
         assertTrue(MoneyRules.evaluate(raw, empty.copy(expenses = ignored), today).history.isEmpty())
-        val ledger = empty.copy(expenses = ignored + subscription + subscription.copy(id = "other", day = 29))
+        val privateBill = subscription.copy(id = "other", day = 29, service = "custom", merchant = "비공개 결제처", aliases = setOf("개인 상호"))
+        val ledger = empty.copy(expenses = ignored + subscription + privateBill)
         val report = MoneyRules.evaluate(raw, ledger, today)
+        val visible = report.raw + report.rules.single().detail + report.history.single()
+        for (secret in listOf(privateBill.merchant, privateBill.name, privateBill.aliases.single())) assertFalse(secret in visible)
         assertTrue("2건" in report.rules.single().detail)
         assertTrue("2월 29일" in report.history.single())
         assertEquals(report.raw, MoneyRules.evaluate(report.raw, ledger, today).raw)

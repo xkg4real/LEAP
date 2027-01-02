@@ -74,6 +74,13 @@ android {
             // 서버 주소를 넣은 빌드에서는 이 앱의 방침을 보지 않으므로 서명하지 않는다.
             signingConfig = uploadKey.takeIf { leapServer.isEmpty() }
         }
+        // 기기 내 예제 전용 시험판. 통신·수집 코드와 분리하고 기존 APK에 ML Kit를 포함하지 않는다.
+        create("nano") {
+            applicationIdSuffix = ".nano"
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            matchingFallbacks += "release"
+        }
         // 1.0 준비용. 출시 조건을 갖출 때까지 CI가 빌드와 검사만 하고 APK를 배포하지 않는다 (docs/ai-gate.md).
         // 서버 주소를 넣으면 Play에 올릴 정식 앱이다. 업로드 키로 서명하고, 이름은 서버의 LEAP_PACKAGE와 같아야 한다.
         create("online") {
@@ -98,7 +105,8 @@ android {
     for (type in listOf("preview", "online")) sourceSets.getByName(type) { kotlin.srcDir("src/outside/kotlin") }
 
     // 사진 OCR과 한국어 모델은 체험판에만 포함한다.
-    for (type in listOf("debug", "release", "online")) sourceSets.getByName(type) { kotlin.srcDir("src/noOcr/kotlin") }
+    for (type in listOf("debug", "release", "online", "nano")) sourceSets.getByName(type) { kotlin.srcDir("src/noOcr/kotlin") }
+    for (type in listOf("debug", "release", "online", "preview")) sourceSets.getByName(type) { kotlin.srcDir("src/noNano/kotlin") }
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -140,9 +148,9 @@ androidComponents {
     }
 }
 
-// 체험판과 online은 디버그가 아닌 빌드지만 각자의 통신 코드를 시험한다.
+// 디버그가 아닌 세 시험판의 전용 기능도 단위 시험한다.
 androidComponents {
-    for (type in listOf("preview", "online")) beforeVariants(selector().withBuildType(type)) { variant ->
+    for (type in listOf("preview", "online", "nano")) beforeVariants(selector().withBuildType(type)) { variant ->
         variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
     }
 }
@@ -175,6 +183,7 @@ val previewOcr by tasks.registering(Zip::class) {
 dependencies {
     implementation(project(":shared"))
     implementation(project(":assistantUi"))
+    "nanoImplementation"(libs.mlkit.genai.prompt)
     // 밖으로 나가는 코드는 online 빌드에만 들어간다. CI가 다른 APK에 없는지 확인한다.
     "onlineImplementation"(project(":aiGate"))
     "onlineImplementation"(libs.play.integrity)

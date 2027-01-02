@@ -302,6 +302,13 @@ private fun StuckKey(connection: OwnKeyConnection, busy: Boolean, run: (suspend 
 private fun Usage(connection: OwnKeyConnection, links: KeyLinks) {
     val unknown = if (connection.unpriced > 0) " · ${connection.unpriced}번은 요금을 알 수 없음" else ""
     LineItem("지금까지 쓴 요금", "앱을 켠 뒤 ${connection.requests}번 · 정가로 계산한 값$unknown", value = "약 ${dollars(connection.cost)}")
+    for ((kind, amount) in connection.spending) {
+        val missing = if (amount.unknown > 0) " · 미확인 ${amount.unknown}회" else ""
+        val value = if (amount.unknown == amount.calls) "미확인"
+            else "약 " + String.format(java.util.Locale.US, "$%.6f", amount.usd)
+        LineItem(kind.label, "외부 호출 ${amount.calls}회$missing", value = value)
+    }
+    Note("응답에 포함된 실제 사용량에 공개 단가를 적용했어요. 확인된 금액만 합산하며 청구서와 다를 수 있어요. 기기 처리에는 API 요금이 없어요.")
     LineItem(SENT_TITLE, "언제, 어디로 보냈는지 확인") { links.sent() }
 }
 

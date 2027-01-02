@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, FailFast, Field
 from ml import agent, vendors, wire
 
 from .leaks import leaks, unfold
-from .limits import Ledger, Tally, date_of, micros, resets_in, today
+from .limits import Ledger, Tally, Usage, date_of, micros, resets_in, today, usable
 from .seal import Seal
 from .sessions import Session
 
@@ -263,7 +263,7 @@ class Assistant:
                 break
             talk |= {"id": secrets.token_hex(12), "engine": engine, "tokens": None, "messages": wire.opening(wire.WIRES[engine], before, say)}
             try:
-                done = self._call(talk, talk["messages"], session, day, end)
+                done = self._call(talk, talk["messages"], session, day, end, started_task=n == 0)
             except Refusal as refusal:
                 spent, last = spent or refusal.spent, refusal
                 if not refusal.vendor:
@@ -320,7 +320,7 @@ class Assistant:
     def _model(engine: str, kind: str) -> vendors.Agent:
         return vendors.AGENTS[engine][PAGES[engine] if kind == "cancel" else 0]
 
-    def _call(self, talk: dict, added: list[dict], session: Session, day: str, end: float) -> tuple[wire.Step, list[dict]]:
+    def _call(self, talk: dict, added: list[dict], session: Session, day: str, end: float, started_task: bool = False) -> tuple[wire.Step, list[dict]]:
         """Ask the vendor once. The most it can cost is set aside before and replaced by the real cost after."""
         install = session.install
         (vendor, key), model, edition = self._engines[talk["engine"]], self._model(talk["engine"], talk["kind"]), self._editions[talk["edition"]]
@@ -344,21 +344,34 @@ class Assistant:
             if limit != "day":
                 self.refusals.add(logging.WARNING, {"month": "agent monthly cap reached", "everyone": "agent daily cap of everyone reached", "fresh": "agent daily cap of new installs reached"}[limit])
             raise Refusal(503, "monthly_limit") if limit == "month" else Refusal(429, "daily_cost")
+        usage = Usage(day, talk["kind"], model.key, started_task)
         started = self._clock()
         try:
             data = wire.ask(vendor, key, request, seconds=end - started, send=self._send)
             used = wire.used(vendor, data)
-            actual = micros(model.cost(*used)) if used else held
-            talk["tokens"] = sum(used) if used else None
+            # OpenAI reports total input including both cache counts. Negative or inconsistent usage cannot be priced.
+            reported = (data.get("usage") or {}).get("input_tokens") if used else None
+            if usable(used) and type(reported) is int and (vendor.key != "luna" or sum(used[:3]) == reported):
+                usage.tokens = used
+                usage.usd = model.cost(*used)
+                actual = micros(usage.usd)
+            talk["tokens"] = sum(used) if usage.tokens else None
             done = wire.read(vendor, data)
+            # The first candidate only. A requested correction belongs to the same task. The phone verifies and approves separately.
+            step = done[0]
+            terminal = {"chat": {"draft_budget", "review_amounts"}, "daily": {"report_today"}, "cancel": {"finish"}}[talk["kind"]]
+            final = (talk["kind"] == "chat" and step.says) or (len(step.calls) == 1 and step.calls[0]["name"] in terminal)
+            if final and not talk.get("answered"):
+                talk["answered"] = usage.answered = True
         except vendors.VendorError as error:
+            usage.unbilled = not error.billed and not usage.tokens
             actual = actual if error.billed else 0
             if not error.declined:
                 log.warning("agent failed model=%s step=%d reason=%s", model.key, talk["step"] + 1, error)
                 raise Refusal(503, "busy" if error.busy else "unavailable", spent=error.billed or error.refused, vendor=True) from None
             done = wire.Step(stopped="refused"), []  # The same as a refusal in an answer, so the next company does not hear these words either.
         finally:
-            self._ledger.release(install, day, held, actual)
+            self._ledger.release(install, day, held, actual, usage)
         if done[0].stopped == "refused":
             self._ledger.decline(install, day)
         log.info("agent %s model=%s step=%d ms=%d", done[0].stopped or "ok", model.key, talk["step"] + 1, (self._clock() - started) * 1000)

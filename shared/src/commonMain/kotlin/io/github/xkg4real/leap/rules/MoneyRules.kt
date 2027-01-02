@@ -5,7 +5,7 @@ import io.github.xkg4real.leap.assistant.won
 import io.github.xkg4real.leap.automation.BankKind
 import io.github.xkg4real.leap.automation.Currency
 import io.github.xkg4real.leap.concept.confirmed
-import io.github.xkg4real.leap.concept.needsCashRefresh
+import io.github.xkg4real.leap.concept.purchaseCash
 import io.github.xkg4real.leap.concept.on
 import io.github.xkg4real.leap.concept.wonTotal
 import io.github.xkg4real.leap.date.LocalDate
@@ -93,12 +93,11 @@ private fun LedgerView.check(condition: Condition, date: LocalDate): Check {
     val month = YearMonth.from(date)
     when (condition.topic) {
         Topic.CASH -> {
-            val cash = holdings.filter { it.kind == AssetKind.CASH }
-            if (cash.isEmpty()) return Check("자산에 입출금·현금 잔액을 등록하면 점검해요.")
-            if (needsCashRefresh(today) || savingsGuard?.let { it.month == month && it.pendingCash.isNotEmpty() } == true) {
-                return Check("오늘 남은 입출금·현금 잔액을 모두 확인해 주세요.")
-            }
-            val total = cash.sumOf { it.amount }
+            if (holdings.none { it.kind == AssetKind.CASH }) return Check("자산에 입출금·현금 잔액을 등록하면 점검해요.")
+            val total = purchaseCash(today) ?: return Check(
+                if (savingsGuard?.let { it.month == month && it.deleted } == true) "추가 납입을 기록한 목표를 지워 이번 달 잔액 점검을 쉬어요."
+                else "오늘 남은 입출금·현금 잔액을 모두 확인해 주세요.",
+            )
             return Check("오늘 확인한 잔액은 ${won(total)}이에요.", total < condition.boundary)
         }
         Topic.BILLS -> {

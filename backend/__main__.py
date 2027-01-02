@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import sys
 import time
 import uuid
@@ -26,7 +27,7 @@ from ml import agent, vendors
 from .app import create_app
 from .assistant import FRESH, PAGES, Assistant
 from .integrity import GoogleAccess, PlayIntegrity
-from .limits import KST, Ledger, Tally, date_of, talking, today
+from .limits import COST_DAYS, KST, Ledger, Tally, cost_report, date_of, talking, today
 from .sessions import COMPANIES, Refused, Sessions, digest
 
 NAMES = {"openai": "OpenAI", "anthropic": "Anthropic"}  # As leap.provider writes them, which the user reads and consents to.
@@ -321,6 +322,7 @@ class Grouped(logging.Filter):
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m backend")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--costs", action="store_true", help=f"최근 {COST_DAYS}일간 업무와 모델별 호출 수, 토큰, 사용료를 JSON으로 조회")
     mode.add_argument("--mock", action="store_true", help="내 컴퓨터에서만 고정된 답으로 시험")
     mode.add_argument("--block", metavar="번호", help="AI 회사가 알려 준 번호의 이용자를 막음")
     mode.add_argument("--unblock", metavar="번호", help="막은 이용자를 풂")
@@ -336,6 +338,14 @@ def main(argv=None) -> int:
         parser.error("--agent는 --try와 함께 씁니다.")
     if options.days is not None and (options.block is None or not 1 <= options.days <= MAX_DAYS):
         parser.error(f"--days는 --block과 함께 1부터 {MAX_DAYS}까지 씁니다.")
+    if options.costs:
+        try:
+            records = cost_report(os.environ.get("LEAP_DATABASE", ""), time.time())
+        except (OSError, sqlite3.Error):
+            print("LEAP_DATABASE에서 업무별 집계를 읽지 못했습니다. 파일 경로와 서버 버전을 확인하세요.", file=sys.stderr)
+            return 2
+        print(json.dumps({"timezone": "Asia/Seoul", "days": COST_DAYS, "rows": records}, indent=2))
+        return 0
     if options.block is not None:
         return switch_user(os.environ.get("LEAP_DATABASE", ""), options.block, options.days or MAX_DAYS, time.time())
     if options.unblock is not None:

@@ -4,7 +4,10 @@ import math
 import sqlite3
 import threading
 from collections import Counter
+from contextlib import closing
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 KST = timezone(timedelta(hours=9))
 REFUSALS = 3  # What a vendor would not answer. After so many in one day an install gets nothing more until the next.
@@ -13,6 +16,53 @@ log = logging.getLogger("leap.backend")
 
 def micros(usd: float) -> int:
     return math.ceil(usd * 1_000_000)
+
+
+COST_DAYS = 30
+# Only fixed keys and counters are persisted. In particular there is no install, question, conversation id, tool name or request timestamp.
+_COST_VALUES = ("calls", "started", "answered", "metered", "unknown", "unbilled", "fresh", "cache_read", "cache_write", "output", "known_nanos", "unknown_ceiling_micros")
+_COST_COLUMNS = ", ".join(_COST_VALUES)
+_COST_INCREMENT = ", ".join(f"{key} = {key} + excluded.{key}" for key in _COST_VALUES)
+
+
+def usable(tokens) -> bool:
+    """Reject booleans, negative values, all-zero placeholders and counts that cannot fit even the largest allowed body."""
+    return bool(tokens) and all(type(n) is int and 0 <= n <= 10_000_000 for n in tokens) and any(tokens)
+
+
+@dataclass
+class Usage:
+    day: str
+    task: str
+    model: str
+    started: bool
+    answered: bool = False
+    tokens: tuple[int, int, int, int] | None = None
+    unbilled: bool = False
+    usd: float = 0.0
+
+    def add(self, db, reserved: int):
+        # The budget rounds up each call. Keep the sub-micro-dollar prices for reporting separately.
+        known = self.tokens is not None
+        unknown = not known and not self.unbilled
+        fields = (1, self.started, self.answered, known, unknown, self.unbilled, *(self.tokens or (0, 0, 0, 0)),
+                  round(self.usd * 1_000_000_000) if known else 0, reserved if unknown else 0)
+        db.execute(f"INSERT INTO task_usage (day, task, model, {_COST_COLUMNS}) VALUES (?, ?, ?, {', '.join('?' for _ in fields)}) "
+                   f"ON CONFLICT (day, task, model) DO UPDATE SET {_COST_INCREMENT}", (self.day, self.task, self.model, *fields))
+
+
+def _first_cost_day(now: float) -> str:
+    return (today(now).date() - timedelta(days=COST_DAYS - 1)).isoformat()
+
+
+def cost_report(database: str, now: float) -> list[dict]:
+    """Only the operator can read this. No HTTP route and no creation or migration of a missing file."""
+    with closing(sqlite3.connect(Path(database).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        rows = db.execute(f"SELECT day, task, model, {_COST_COLUMNS} FROM task_usage WHERE day BETWEEN ? AND ? ORDER BY day, task, model",
+                          (_first_cost_day(now), date_of(now)))
+        return [dict(row, known_usd=row["known_nanos"] / 1_000_000_000,
+                     unknown_ceiling_usd=row["unknown_ceiling_micros"] / 1_000_000) for row in rows]
 
 
 class Ledger:
@@ -24,6 +74,8 @@ class Ledger:
         self._db.execute("CREATE TABLE IF NOT EXISTS calls (day TEXT, install TEXT, n INTEGER, PRIMARY KEY (day, install))")
         # `micros` is spent. `held` is set aside for the calls that are on their way.
         self._db.execute("CREATE TABLE IF NOT EXISTS spend (month TEXT PRIMARY KEY, micros INTEGER NOT NULL DEFAULT 0, held INTEGER NOT NULL DEFAULT 0)")
+        counters = ", ".join(f"{name} INTEGER NOT NULL" for name in _COST_VALUES)
+        self._db.execute(f"CREATE TABLE IF NOT EXISTS task_usage (day TEXT, task TEXT, model TEXT, {counters}, PRIMARY KEY (day, task, model))")
         # The assistant counts apart from /v1/route: questions, the daily look and cost of one install, and the last step of a talk. `refused` is
         # for both, and `fresh` tells that the install was new on this day.
         self._db.execute("CREATE TABLE IF NOT EXISTS days (day TEXT, install TEXT, asked INTEGER NOT NULL DEFAULT 0, looked INTEGER NOT NULL DEFAULT 0, refused INTEGER NOT NULL DEFAULT 0, "
@@ -49,6 +101,7 @@ class Ledger:
         def work(db):
             for table in ("calls", "days"):
                 db.execute(f"DELETE FROM {table} WHERE day < ?", (date_of(now),))
+            db.execute("DELETE FROM task_usage WHERE day < ?", (_first_cost_day(now),))
             db.execute("DELETE FROM talks WHERE until < ?", (now,))
             db.execute("DELETE FROM blocked WHERE until <= ?", (date_of(now),))
         self._write(work)
@@ -97,8 +150,12 @@ class Ledger:
             return way
         return self._write(work)
 
-    def settle(self, month: str, reserved: int, actual: int):
-        self._write(lambda db: db.execute("UPDATE spend SET held = held - ?, micros = micros + ? WHERE month = ?", (reserved, actual, month)))
+    def settle(self, month: str, reserved: int, actual: int, usage: Usage | None = None):
+        def work(db):
+            db.execute("UPDATE spend SET held = held - ?, micros = micros + ? WHERE month = ?", (reserved, actual, month))
+            if usage:
+                usage.add(db, reserved)
+        self._write(work)
 
     def spent(self, month: str) -> int:
         return self._sum("spend WHERE month = ?", month)[0]
@@ -145,10 +202,12 @@ class Ledger:
             return way
         return self._write(work)
 
-    def release(self, install: str, day: str, held: int, actual: int):
+    def release(self, install: str, day: str, held: int, actual: int, usage: Usage | None = None):
         def work(db):
             db.execute("UPDATE days SET held = held - ?, micros = micros + ? WHERE day = ? AND install = ?", (held, actual, day, install))
             db.execute("UPDATE spend SET held = held - ?, micros = micros + ? WHERE month = ?", (held, actual, talking(day)))
+            if usage:
+                usage.add(db, held)
         self._write(work)
 
     def begin(self, talk: str, until: float):

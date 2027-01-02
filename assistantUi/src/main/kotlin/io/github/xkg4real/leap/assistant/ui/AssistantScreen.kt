@@ -127,6 +127,7 @@ fun AssistantScreen(
     goalActionLabel: String = "목표 설정",
     onSavePlan: (() -> Unit)? = null,
     /** 남겨 둘 돈과 월 한도만 채운 자동 점검 설정 화면을 연다. 저장은 그 화면에서 확인받는다. */
+    onRuleDraft: ((String) -> Unit)? = null,
     onWatchDraft: ((Long, Long) -> Unit)? = null,
     onCompoundWatchDraft: ((CompoundWatchDraft) -> Unit)? = null,
     onFlexibleWatchDraft: ((FlexibleWatchDraft) -> Unit)? = null,
@@ -430,6 +431,13 @@ fun AssistantScreen(
                 return
             }
             // 비서와 대화 중이어도 이 문장은 기기에서만 처리한다. 이후 질문의 앞말에도 섞지 않는다.
+            if (typed && io.github.xkg4real.leap.assistant.ruleRequest(question)) {
+                conversation.topic = null
+                if (!demo && onRuleDraft != null && question.length <= 160) onRuleDraft(question)
+                else conversation.add(Turn(null, Reply("규칙을 저장하지 않았어요",
+                    "내 기록의 목표 → 자동화 규칙에서 조건 하나를 160자 이내로 적어 주세요."), seen, null).apply { withheld = true })
+                return
+            }
             if (typed) compoundWatchDraft(question)?.let { request ->
                 conversation.topic = null
                 if (!demo && onCompoundWatchDraft != null) onCompoundWatchDraft(request)
@@ -459,6 +467,13 @@ fun AssistantScreen(
                     conversation.topic = null
                     if (!demo && onPurchaseDraft != null) onPurchaseDraft(price)
                     else localNote("내 기록에서 구매 시점을 비교해 주세요", "목표에서 구매 시점 비교를 열 수 있어요.")
+                    return
+                }
+                if (!demo && onBudget != null) io.github.xkg4real.leap.assistant.deviceBudget(question)?.let { draft ->
+                    conversation.topic = null
+                    conversation.add(Turn(null, Reply("기기에서 초안을 준비했어요",
+                        "입력값을 확인해 주세요. 아직 저장하지 않았어요."), seen, null,
+                        budget = draft, draftOnly = true, localDraft = true))
                     return
                 }
                 if (!demo && onBudget != null && secretary != null && secretary.spent == null &&
@@ -770,8 +785,8 @@ fun AssistantScreen(
                                         if (written != null) Caption("AI가 만든 답")
                                         turn.budget?.let { draft ->
                                             Caption(draft.summary)
-                                            if (latest && !moved && !busy && !demo && secretary != null &&
-                                                onBudget != null && conversation.currentTerm(turn)) {
+                                            if (latest && !moved && !busy && !demo && onBudget != null &&
+                                                (turn.localDraft || (secretary != null && conversation.currentTerm(turn)))) {
                                                 Pills {
                                                     for (view in draft.views) Pill(view.label, open = true) { onBudget(draft, view) }
                                                 }

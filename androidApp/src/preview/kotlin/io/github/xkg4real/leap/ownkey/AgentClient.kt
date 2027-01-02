@@ -77,6 +77,12 @@ internal class AgentClient(
 
     private inner class Talk(private val instructions: String, tools: List<ToolSpec>, before: List<Said>, private val daily: Boolean) : AgentChat {
         private val wire = line.vendor.wire
+        private val kind = when {
+            daily -> WorkKind.REVIEW
+            title != null -> WorkKind.CANCEL
+            tools.singleOrNull()?.name == "draft_budget" -> WorkKind.DRAFT
+            else -> WorkKind.ASSIST
+        }
         private val tools = wire.tools(tools)
         /** 주고받은 것 전부. 뒤에 붙이기만 한다. 앞을 고치면 회사가 요청을 거절하고, 캐시를 다시 쓰느라 요금도 더 든다. */
         private val messages = JSONArray()
@@ -122,7 +128,7 @@ internal class AgentClient(
                 line.check()
                 if (!onDisk { note.write(question, if (again) emptyMap() else kinds) }) return AgentStep.Stopped(SentTalk.NOT_NOTED)
                 try {
-                    val reply = line.send(body, left().coerceAtLeast(1))
+                    val reply = line.send(body, left().coerceAtLeast(1), kind)
                     val step = wire.step(reply.json)
                     if (step !is AgentStep.Stopped) {
                         wire.received(reply.json).objects().forEach(messages::put)

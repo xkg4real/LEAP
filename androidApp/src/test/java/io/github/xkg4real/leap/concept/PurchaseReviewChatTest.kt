@@ -138,7 +138,7 @@ class PurchaseReviewChatTest {
     }
 
     @Test fun aMultiScreenDraftRequiresConsentAndWithholdsTheHistoryEvenOnFailure() {
-        val message = "매달 수입 300만원과 생활비 85만원으로 6개월 예측 입력 화면을 준비해 줘"
+        val message = "매달 버는 돈 300만원과 쓰는 돈 85만원으로 6개월 예측 입력 화면을 준비해 줘"
         rule.runOnIdle { app.secretary = helper }
         rule.tapTab("LEAP AI")
         enter("assistant-input", message)

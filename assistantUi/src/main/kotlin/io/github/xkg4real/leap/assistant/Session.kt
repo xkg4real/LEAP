@@ -70,6 +70,7 @@ internal class Turn(
     val purchaseOnly: Boolean = false,
     val budget: io.github.xkg4real.leap.agent.BudgetDraft? = null,
     val draftOnly: Boolean = false,
+    val localDraft: Boolean = false,
 ) {
     /** 몇 번째 비서와 나눈 말인지. 비서를 들고 있으면 연결을 끊은 뒤에도 키가 대화와 함께 남는다. */
     var term = 0

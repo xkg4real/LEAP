@@ -34,7 +34,7 @@ internal interface AgentLine {
     /** 같은 동의와 키로 꼼꼼한 모델을 쓰는 길. */
     fun careful(): AgentLine
     fun check()
-    suspend fun send(body: ByteArray, millis: Long): AgentReply
+    suspend fun send(body: ByteArray, millis: Long, kind: WorkKind = WorkKind.ASSIST): AgentReply
 }
 
 /**
@@ -67,6 +67,9 @@ internal class OwnKeyConnection(
     /** The key was forgotten because nobody came back in time. */
     var expired by mutableStateOf(false)
         private set
+    var spending by mutableStateOf<Map<WorkKind, TaskSpend>>(emptyMap())
+        private set
+
     var requests by mutableIntStateOf(0)
         private set
     /** 답이 늦거나 끊겨서 요금을 알 수 없는 요청의 수. */
@@ -104,7 +107,7 @@ internal class OwnKeyConnection(
 
         override fun check() = passes.check(mine)
 
-        override suspend fun send(body: ByteArray, millis: Long): AgentReply = passes.send(mine) { counted(AgentReply::cost) { post().send(vendor, agent, key, body, millis) } }
+        override suspend fun send(body: ByteArray, millis: Long, kind: WorkKind): AgentReply = passes.send(mine) { counted(kind, AgentReply::cost) { post().send(vendor, agent, key, body, millis) } }
     }
 
     /** 열어 둔 길을 닫고 돌던 요청을 끊는다. 이미 보낸 것은 되돌릴 수 없다. */
@@ -142,7 +145,7 @@ internal class OwnKeyConnection(
         revoke()
         access = null
         expired = false
-        val answer = counted({ it.cost }) { client().ask(model, key, CHECK_QUESTION) }
+        val answer = counted(WorkKind.CHECK, { it.cost }) { client().ask(model, key, CHECK_QUESTION) }
         withContext(NonCancellable) {
             access = Access(model, key)
             check = answer
@@ -234,12 +237,12 @@ internal class OwnKeyConnection(
 
     private suspend fun <T> onDisk(work: () -> T): Result<T> = withContext(NonCancellable + Dispatchers.IO) { runCatching(work) }
 
-    suspend fun ask(question: String) = connected().let { counted({ it.cost }) { client().ask(it.model, it.key, question) } }
-    suspend fun record(masked: String): VendorAnswer<List<RecordCode>> = connected().let { counted({ it.cost }) { client().record(it.model, it.key, masked) } }
+    suspend fun ask(question: String) = connected().let { counted(WorkKind.CLASSIFY, { it.cost }) { client().ask(it.model, it.key, question) } }
+    suspend fun record(masked: String): VendorAnswer<List<RecordCode>> = connected().let { counted(WorkKind.RECORD, { it.cost }) { client().record(it.model, it.key, masked) } }
 
     private fun connected() = access ?: throw VendorException("연결이 끊겼어요. 내 정보의 ‘실제 AI 연결’에서 키를 다시 넣어 주세요.")
 
-    private suspend fun <T> counted(price: (T) -> Double?, send: suspend () -> T): T {
+    private suspend fun <T> counted(kind: WorkKind, price: (T) -> Double?, send: suspend () -> T): T {
         var paid: Double? = null
         return try {
             send().also { paid = price(it) }
@@ -249,7 +252,8 @@ internal class OwnKeyConnection(
         } finally {
             synchronized(this) {
                 requests++
-                val known = paid
+                val known = paid?.takeIf { it.isFinite() && it >= 0.0 }
+                spending = spending + (kind to (spending[kind] ?: TaskSpend()).record(known))
                 if (known == null) unpriced++ else cost += known
             }
         }

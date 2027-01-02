@@ -257,9 +257,12 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     var watchAllowed by mutableStateOf(false)
         private set
 
+    val automation by lazy { app?.let { RuleController(it, this, viewModelScope) } }
+
     init {
         if (app != null) {
             load()
+            automation
             viewModelScope.launch {
                 WatchStore.changes.collect {
                     watch = withContext(Dispatchers.IO) { runCatching { WatchStore.read(app) }.getOrNull() }
@@ -320,6 +323,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             val replaced = withContext(NonCancellable + Dispatchers.IO) { runCatching {
                 // 같은 ID가 있어도 복원한 목표에 이전 기기의 위임을 적용하지 않는다.
                 Reminders.configureWatch(context, null, WatchRules())
+                RuleVault.clear(context)
                 io.github.xkg4real.leap.followup.ForecastStore.clear(context)
                 FollowUpStore.replace(context, chosen.ledger)
             }.isSuccess }

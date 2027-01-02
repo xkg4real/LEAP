@@ -78,10 +78,10 @@ struct MoneyRulesView: View {
                     .onChange(of: input) {
                         if draft?.text != input { draft = nil; hint = nil; message = ""; isLooking = false }
                     }
-                if input.utf16.count > 120 { Note("조건을 120자 이내로 적어 주세요.") }
+                if input.utf16.count > RuleBoard.maxInput { Note("조건을 \(RuleBoard.maxInput)자 이내로 적어 주세요.") }
                 Button("조건 확인하기") { review(input) }
                     .buttonStyle(.secondary)
-                    .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || input.utf16.count > 120 || isLooking)
+                    .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || input.utf16.count > RuleBoard.maxInput || isLooking)
                     .accessibilityIdentifier("rule.preview")
                 if let draft, draft.text == input {
                     Text(draft.message).textStyle(.body).accessibilityFocused($readsPreview)

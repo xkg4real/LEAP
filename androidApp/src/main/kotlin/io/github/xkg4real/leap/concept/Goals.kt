@@ -37,6 +37,10 @@ internal fun Goals(c: Concept) {
         val pending = s.tasks.count { !it.done }
         Panel(top = 8, bottom = 8) {
             if (!s.demo) {
+                val report = c.vm.automation?.report
+                LineItem("자동화 규칙", report?.history?.firstOrNull() ?: "잔액이나 결제일을 한 문장으로 점검해요.",
+                    report?.rules?.size?.takeIf { it > 0 }?.let { "${it}개" } ?: "만들기", "task", true) { c.open(Page.RULES) }
+                Rule()
                 val rules = c.vm.watch?.rules
                 val summary = when {
                     c.vm.watchFailed -> "설정 확인 필요"

@@ -34,13 +34,14 @@ struct RuleBoard {
     var error = ""
 
     static var examples: [String] { MoneyRules.shared.examples }
+    static let maxInput = 160
 
     static func recognizes(_ text: String) -> Bool {
         MoneyRules.shared.preview(raw: "", text: text).canAdd
     }
 
     static func canSuggest(_ text: String) -> Bool {
-        !text.isEmpty && text.utf16.count <= 120 && !recognizes(text)
+        !text.isEmpty && text.utf16.count <= maxInput && !recognizes(text)
             && !ConversationKt.holdsSecret(asked: text, topic: nil)
     }
 

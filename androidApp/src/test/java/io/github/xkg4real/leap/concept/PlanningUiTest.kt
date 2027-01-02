@@ -45,6 +45,8 @@ class PlanningUiTest {
         rule.onNodeWithText("− 96,000원").assertExists()
         tap("가족 여행 목표 검토")
         rule.onNodeWithText("64% 달성", substring = true).assertExists()
+        rule.onNodeWithText("이번 달 등록한 일정으로 월 목표액을 채울 수 있어요.").assertExists()
+        rule.onNodeWithText("추가 저축 추정액", substring = true).assertDoesNotExist()
         tap("다음 점검 예약")
         rule.onNodeWithText("자금 계획도 공간에 보관").assertIsOff()
         tap("매월 반복")

@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -30,10 +31,12 @@ class MainActivity : ComponentActivity() {
     }
     private val navigation by viewModels<Navigation>()
     private var resumeCount by mutableIntStateOf(0)
+    /** Android 12L까지만 쓴다. 뒤로 가 있는 동안 최근 앱의 그림을 가린다. */
+    private var away = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Keep financial details out of the Android recent-apps thumbnail.
+        // Keep financial details out of the Android recent-apps thumbnail. Older versions are covered in onPause.
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         if (savedInstanceState == null) handleNotification(intent)
         val launch = Opening.begin(this, fresh = savedInstanceState == null, urgent = navigation.pendingReminder != null,
@@ -98,6 +101,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNotification(intent: Intent) {
         when (intent.action) {
+            Reminders.SHOW_WATCH -> navigation.pendingReminder = ReminderTarget.Watch
             Reminders.SHOW_TODAY -> navigation.pendingReminder = ReminderTarget.Today
             Reminders.SHOW_FOLLOW_UPS -> navigation.pendingReminder =
                 ReminderTarget.FollowUps(intent.getStringExtra(Reminders.EXTRA_RECORD_ID))
@@ -110,8 +114,30 @@ class MainActivity : ComponentActivity() {
         handleNotification(intent)
     }
 
+    override fun onPause() {
+        super.onPause()
+        if (Build.VERSION.SDK_INT < 33) cover(true)
+    }
+
     override fun onResume() {
         super.onResume()
+        if (away) cover(false)
         resumeCount++
     }
+
+    private fun cover(on: Boolean) {
+        away = on
+        onWindowAttributesChanged(window.attributes)
+    }
+
+    /**
+     * 늘 가리면 본인이 남기려는 캡처도 되지 않아 떠나 있는 동안만 가린다.
+     * 시스템에 넘기는 사본에만 켜고 [getWindow]의 속성은 그대로 둔다. 체험판의 적는 화면은 그 속성을 보고 자기가 켤지, 끌지를 정하므로
+     * 거기에 켜면 떠나 있는 동안 뜬 화면이 이미 가려진 줄 알고 켜지 않는다.
+     */
+    override fun onWindowAttributesChanged(params: WindowManager.LayoutParams) = super.onWindowAttributesChanged(
+        if (!away) params else WindowManager.LayoutParams().apply {
+            copyFrom(params)
+            flags = flags or WindowManager.LayoutParams.FLAG_SECURE
+        })
 }

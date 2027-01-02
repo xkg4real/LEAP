@@ -3,7 +3,6 @@ package io.github.xkg4real.leap.concept
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Modifier
@@ -22,7 +21,7 @@ private fun FormQuestion.toName(title: MutableState<String>, ready: () -> Boolea
 /** 여럿을 고르는 질문. [items]의 값은 기록의 식별자다. */
 private fun FormQuestion.toLinks(items: List<Choice<String>>, chosen: MutableState<Set<String>>) =
     toStep(skip = { chosen.value = emptySet() }, holds = listOf(chosen)) { asking ->
-        Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = 20.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().stepSurface(cardShape).padding(horizontal = 20.dp, vertical = 6.dp)) {
             for (item in items) PickLine(item.label, item.note.orEmpty(), item.icon.orEmpty(), item.value in chosen.value, asking.enabled) {
                 chosen.value = if (it) chosen.value + item.value else chosen.value - item.value
             }

@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
+import androidx.core.content.edit
 import io.github.xkg4real.leap.BuildConfig
 import io.github.xkg4real.leap.gate.AiGate
 import io.github.xkg4real.leap.outside.DailyReview
@@ -37,7 +38,7 @@ internal open class OnlineApplication : Application(), OutsideAi {
     protected open fun way(): Way? {
         if (BuildConfig.LEAP_SERVER.isEmpty()) return null
         val play = PlayAttest(this, BuildConfig.LEAP_CLOUD_PROJECT)
-        return Way(BuildConfig.LEAP_PROVIDER, AiGate(BuildConfig.LEAP_SERVER, { installId(this) }, play::token), play::prepare)
+        return Way(BuildConfig.LEAP_PROVIDER, AiGate(BuildConfig.LEAP_SERVER, vendors(BuildConfig.LEAP_PROVIDER), { installId(this) }, play::token, { since(this) }, { keepSince(this, it) }), play::prepare)
     }
     private val way by lazy(::way)
     override val sent by lazy { SentLog(this) }
@@ -62,6 +63,7 @@ internal open class OnlineApplication : Application(), OutsideAi {
     override val setup by lazy {
         desk?.let { desk ->
             object : SecretarySetup {
+                override val notices get() = desk.terms.notices
                 @Composable override fun Screen(links: SetupLinks) = SecretaryScreen(desk, links)
             }
         }
@@ -85,6 +87,9 @@ internal open class OnlineApplication : Application(), OutsideAi {
     private companion object { const val GONE = "비서가 꺼져 있어요. 내 정보의 ‘비서’에서 다시 켜 주세요." }
 }
 
+/** 동의 글에 적힌 회사를 서버가 아는 이름으로 바꾼다. "OpenAI, Anthropic"이면 openai와 anthropic이다. 서버는 이 회사만 부른다. */
+internal fun vendors(provider: String) = provider.split(", ").map(String::lowercase)
+
 /** 저장하지 못하면 다음에 다시 묻는다. */
 @SuppressLint("UseKtx")
 internal fun agreement(context: Context): Agreement {
@@ -101,3 +106,10 @@ internal fun installId(context: Context): String {
         check(saved.edit().putString("install", it).commit())
     }
 }
+
+/**
+ * 처음 쓴 날을 서버가 서명해 맡긴 글. 서버는 저장하지 않고 세션을 열 때 돌려받는다.
+ * 설치 번호에 묶여 있어 같은 파일에 두고 함께 지워진다. 없거나 저장하지 못하면 서버가 오늘 처음 온 설치로 볼 뿐이다.
+ */
+internal fun since(context: Context): String? = context.getSharedPreferences("outside", Context.MODE_PRIVATE).getString("since", null)
+internal fun keepSince(context: Context, text: String) = context.getSharedPreferences("outside", Context.MODE_PRIVATE).edit { putString("since", text) }

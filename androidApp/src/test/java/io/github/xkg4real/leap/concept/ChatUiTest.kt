@@ -86,6 +86,20 @@ class ChatUiTest {
         await("기록했어요")
     }
 
+    @Test
+    @Config(qualifiers = "ko-rKR-w384dp-h683dp-xhdpi")
+    fun compactRecordKeepsTheWholeApprovalButtonInView() {
+        ask("넷플릭스 17,000원 매달 5일")
+        await("저장 전이에요")
+        val approve = rule.onNode(hasClickAction() and hasText("기록하기"))
+        val full = approve.getUnclippedBoundsInRoot()
+        val visible = approve.getBoundsInRoot()
+        assertTrue("승인 버튼이 일부 가려졌어요. $visible / $full", visible.bottom - visible.top >= full.bottom - full.top - 1.dp)
+        assertTrue(visible.bottom - visible.top >= 47.dp)
+        assertTrue(visible.bottom <= rule.onNodeWithTag("assistant-input").getUnclippedBoundsInRoot().top)
+        assertTrue(undos == 0)
+    }
+
     private fun finishUndo(done: Boolean) {
         rule.runOnUiThread { undoing!!(done) }
         rule.waitForIdle()

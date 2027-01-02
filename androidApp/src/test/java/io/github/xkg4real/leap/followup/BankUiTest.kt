@@ -2,8 +2,10 @@ package io.github.xkg4real.leap.followup
 
 import android.app.Application
 import android.util.AtomicFile
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import io.github.xkg4real.leap.MainActivity
@@ -226,6 +228,17 @@ class BankUiTest {
         tapInFeed(hasText("매월 일정") and hasClickAction())
         rule.onNodeWithTag("bank-feed").performScrollToNode(hasTestTag("bank-plan-${saved.id}"))
         rule.onNodeWithTag("bank-plan-${saved.id}").assertIsDisplayed()
+    }
+
+    /** 글자를 키워도 금액이 숫자 가운데에서 끊기지 않는다. 자릿수를 잘못 읽게 하기 때문이다. */
+    @Test @Config(fontScale = 2f, qualifiers = "ko-rKR-w320dp-h780dp-xhdpi") fun anAmountStaysOnOneLineWithLargeText() {
+        openBank()
+        tapInFeed(hasText("예시 입출금 보기") and hasClickAction())
+        val amount = hasText("300,000원")
+        rule.onNodeWithTag("bank-feed").performScrollToNode(amount)
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onAllNodes(amount).onFirst().fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        assertEquals(1, layouts.single().lineCount)
     }
 
     @Test fun sampleCmaPairCanBeComparedWithLastMonthWithoutChangingTheLiveLedger() {

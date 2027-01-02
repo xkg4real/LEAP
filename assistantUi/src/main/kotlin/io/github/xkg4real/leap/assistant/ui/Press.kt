@@ -3,6 +3,8 @@ package io.github.xkg4real.leap.assistant.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.Interaction
@@ -21,13 +23,18 @@ import androidx.compose.material3.RippleDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -36,6 +43,7 @@ import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -225,10 +233,20 @@ fun PressButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boo
     padding: PaddingValues = ButtonDefaults.ContentPadding, shape: Shape = ButtonDefaults.shape, content: @Composable RowScope.() -> Unit) {
     val source = remember { MutableInteractionSource() }
     val primary = MaterialTheme.colorScheme.primary
-    Button(onClick, modifier.pressScale(source, Pressed.BUTTON), enabled, shape, colors = when (look) {
-        Look.FILL -> ButtonDefaults.buttonColors()
+    Button(onClick, modifier.pressScale(source, Pressed.BUTTON).then(if (look == Look.FILL) Modifier.jelly(shape, primary, enabled) else Modifier), enabled, shape, colors = when (look) {
+        Look.FILL -> jellyColors()
         Look.SOFT -> ButtonDefaults.filledTonalButtonColors()
         Look.LINE -> ButtonDefaults.outlinedButtonColors(contentColor = primary)
     }, border = if (look == Look.LINE) BorderStroke(1.dp, primary.copy(alpha = if (enabled) .5f else .2f)) else null,
-        elevation = if (look == Look.FILL) ButtonDefaults.buttonElevation() else null, contentPadding = padding, interactionSource = source, content = content)
+        elevation = null, contentPadding = padding, interactionSource = source, content = content)
 }
+
+/** 색이 있는 단추의 면. 위쪽이 조금 밝고 테두리가 빛을 받아 젤리처럼 보인다. 글자는 [color]와 견주어 읽혀야 한다. [lift]는 단추의 색이 바탕에 번진다. */
+fun Modifier.jelly(shape: Shape, color: Color, enabled: Boolean = true, lift: Boolean = false): Modifier = if (!enabled) this else
+    (if (lift) dropShadow(shape, Shadow(radius = 16.dp, spread = (-4).dp, color = color.copy(alpha = .32f), offset = DpOffset(0.dp, 6.dp))) else this)
+        .background(Brush.verticalGradient(listOf(lerp(color, Color.White, .06f), color)), shape)
+        .border(1.dp, Brush.verticalGradient(0f to Color.White.copy(alpha = .5f), .45f to Color.White.copy(alpha = .08f), 1f to Color.White.copy(alpha = .14f)), shape)
+
+/** [jelly]를 깐 단추의 색. 면은 [jelly]가 칠한다. */
+@Composable
+fun jellyColors() = ButtonDefaults.buttonColors(containerColor = Color.Transparent)

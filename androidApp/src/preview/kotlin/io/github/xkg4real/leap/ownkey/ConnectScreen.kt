@@ -109,7 +109,7 @@ internal fun Connect(connection: OwnKeyConnection, models: List<VendorModel>, li
 private fun Promise(company: String) = Panel(bottom = 20) {
     Section("한 문장씩, 가려서 보내요")
     Gap(14)
-    Column(Modifier.fillMaxWidth().background(wash, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) {}) {
+    Column(Modifier.fillMaxWidth().background(wash, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) {}) {
         Note("내가 한 말")
         Text(EXAMPLE, color = ink, style = MaterialTheme.typography.titleMedium)
         Gap(10)
@@ -222,7 +222,7 @@ private fun Key(
         }
     }
     Gap(10)
-    Hint("AI를 쓸 때 내는 비밀번호 같은 글자예요. ${if (model.company == "OpenAI") "ChatGPT" else "Claude"} 구독과는 별도이고, 충전한 돈에서 쓴 만큼 빠져요.")
+    Hint("AI를 쓸 때 내는 비밀번호 같은 글자예요. ${if (model.company == "OpenAI") "ChatGPT" else "Claude"} 구독과는 별도이고, 충전한 돈에서 쓴 만큼 빠져요.${surcharge(model.company)}")
     Gap(20)
     Panel(bottom = 16) {
         val write: (String) -> Unit = {
@@ -271,7 +271,7 @@ private fun KeyField(value: String, model: VendorModel, enabled: Boolean, mistak
     placeholder = { Text("${model.prefix}로 시작하는 키") },
     // 키는 길고 뜻이 없는 글자라 손으로 적는 사람이 거의 없다.
     trailingIcon = if (value.isEmpty()) ({ Box(Modifier.padding(end = 4.dp)) { TextAction("붙여넣기", accessibilityLabel = "복사한 키 붙여넣기") { paste() } } }) else null,
-    textStyle = MaterialTheme.typography.titleMedium, shape = RoundedCornerShape(16.dp),
+    textStyle = MaterialTheme.typography.titleMedium, shape = RoundedCornerShape(20.dp),
     colors = TextFieldDefaults.colors(
         focusedContainerColor = wash, unfocusedContainerColor = wash, disabledContainerColor = wash, errorContainerColor = wash,
         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent, errorIndicatorColor = Color.Transparent,
@@ -302,6 +302,13 @@ private fun StuckKey(connection: OwnKeyConnection, busy: Boolean, run: (suspend 
 private fun Usage(connection: OwnKeyConnection, links: KeyLinks) {
     val unknown = if (connection.unpriced > 0) " · ${connection.unpriced}번은 요금을 알 수 없음" else ""
     LineItem("지금까지 쓴 요금", "앱을 켠 뒤 ${connection.requests}번 · 정가로 계산한 값$unknown", value = "약 ${dollars(connection.cost)}")
+    for ((kind, amount) in connection.spending) {
+        val missing = if (amount.unknown > 0) " · 미확인 ${amount.unknown}회" else ""
+        val value = if (amount.unknown == amount.calls) "미확인"
+            else "약 " + String.format(java.util.Locale.US, "$%.6f", amount.usd)
+        LineItem(kind.label, "외부 호출 ${amount.calls}회$missing", value = value)
+    }
+    Note("응답에 포함된 실제 사용량에 공개 단가를 적용했어요. 확인된 금액만 합산하며 청구서와 다를 수 있어요. 기기 처리에는 API 요금이 없어요.")
     LineItem(SENT_TITLE, "언제, 어디로 보냈는지 확인") { links.sent() }
 }
 

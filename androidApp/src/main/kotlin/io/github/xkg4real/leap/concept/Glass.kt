@@ -20,8 +20,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 
 internal val LocalGlass = staticCompositionLocalOf { false }
-private val fieldBase = Color(0xFFE3EEF8)
-private val whiteWash = Color.White.copy(alpha = .60f)
+private val fieldBase = Color(0xFFE9F1FA)
+private val whiteWash = Color.White.copy(alpha = .80f)
 internal val glassBase = whiteWash.compositeOver(fieldBase)
 
 /**
@@ -81,17 +81,17 @@ internal fun Modifier.plainBackground(color: Color, above: Int, below: Int) = dr
 }
 
 private val frost = Brush.linearGradient(
-    0f to Color(0xEEFFFFFF), .46f to Color(0xAEFFFFFF),
-    .81f to Color(0x94FFFFFF), 1f to Color(0xBDFFFFFF),
+    0f to Color(0xF7FFFFFF), .46f to Color(0xDEFFFFFF),
+    .81f to Color(0xCCFFFFFF), 1f to Color(0xE6FFFFFF),
 )
 private val rim = Brush.linearGradient(
     0f to Color.White, .34f to Color(0xDBFFFFFF), .68f to Color(0x55FFFFFF), 1f to Color.White,
 )
 private val cardShadow = Shadow(
-    radius = 10.dp, spread = (-2).dp, color = Color(0x20426A91), offset = DpOffset(0.dp, 4.dp),
+    radius = 15.dp, spread = (-4).dp, color = Color(0x1F3A5F8C), offset = DpOffset(0.dp, 6.dp),
 )
 private val dockShadow = Shadow(
-    radius = 12.dp, color = Color(0x29406391), offset = DpOffset(0.dp, 3.dp),
+    radius = 16.dp, spread = (-3).dp, color = Color(0x2E3A5F8C), offset = DpOffset(0.dp, 6.dp),
 )
 
 internal fun Modifier.glassSurface(shape: Shape, dock: Boolean = false): Modifier =
@@ -100,8 +100,18 @@ internal fun Modifier.glassSurface(shape: Shape, dock: Boolean = false): Modifie
         .background(frost)
         .border(if (dock) 1.5.dp else 1.dp, rim, shape)
 
-private val tint = Brush.verticalGradient(listOf(Color(0xE1E3F3FF), Color(0xDBC1DEFF)))
+/** 고른 탭과 작은 단추의 색. 아래로 갈수록 짙고, 가장 짙은 곳에서도 파란 글자가 읽혀야 한다. */
+internal val glassTint = listOf(Color(0xF2F2F8FF), Color(0xF2DCEBFF))
+private val tint = Brush.verticalGradient(glassTint)
 private val tintEdge = Brush.verticalGradient(listOf(Color.White, Color(0x5274AFF3)))
 
 internal fun Modifier.glassSelection(shape: Shape): Modifier =
     background(tint, shape).border(1.dp, tintEdge, shape)
+
+private val clear = Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xD9F1F6FC)))
+private val clearEdge = Brush.verticalGradient(listOf(Color.White, Color(0x66A9C1DD)))
+private val buttonShadow = Shadow(radius = 10.dp, spread = (-2).dp, color = Color(0x243A5F8C), offset = DpOffset(0.dp, 3.dp))
+
+/** 유리 화면의 두 번째 단추. 색이 없는 맑은 유리다. */
+internal fun Modifier.glassButton(shape: Shape): Modifier =
+    dropShadow(shape, buttonShadow).background(clear, shape).border(1.dp, clearEdge, shape)

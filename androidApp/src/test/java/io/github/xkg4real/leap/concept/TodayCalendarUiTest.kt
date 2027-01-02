@@ -165,7 +165,9 @@ class TodayCalendarUiTest {
         rule.waitForIdle()
         fun ink(title: String): Int {
             val shot = rule.onNodeWithText(title).captureToImage().asAndroidBitmap()
-            return (0 until shot.height).sumOf { y -> (0 until shot.width / 2).sumOf { x -> (200 - android.graphics.Color.red(shot.getPixel(x, y))).coerceAtLeast(0) } }
+            // 카드의 밝기와 견준다. 흐린 글자도 카드보다 어두우면 보이는 글자다.
+            val card = android.graphics.Color.red(shot.getPixel(0, 0)) - 8
+            return (0 until shot.height).sumOf { y -> (0 until shot.width / 2).sumOf { x -> (card - android.graphics.Color.red(shot.getPixel(x, y))).coerceAtLeast(0) } }
         }
         val before = ink("12월 25일 결제가 1건 있어요")
         rule.mainClock.autoAdvance = false
@@ -176,7 +178,7 @@ class TodayCalendarUiTest {
             rule.waitForIdle()
             ink("12월 26일은 나갈 돈이 없어요")
         }
-        assertTrue("$before $inks", inks.all { it > before / 3 })
+        assertTrue("$before $inks", inks.all { it > before * .4 })
     }
 
     /** 떠나는 일정은 눌리지 않지만, 그 위에서 시작한 밀기는 화면이 바로 받는다. */

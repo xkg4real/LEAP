@@ -18,7 +18,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -34,7 +33,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.xkg4real.leap.assistant.*
 
-internal val cardShape = RoundedCornerShape(20.dp)
+internal val cardShape = RoundedCornerShape(24.dp)
 
 /** 상태 띠의 색이 바뀌는 동안 취소선도 함께 그어진다. */
 private const val STRIKE = 260
@@ -58,7 +57,7 @@ private fun status(state: CardState): Status {
         CardState.SAVED -> Status(Mark.DONE, colors.secondaryContainer, colors.secondary, colors.secondary)
         CardState.UNDONE -> quiet(Mark.UNDONE)
         CardState.DECLINED, CardState.REPLACED -> quiet(Mark.NONE)
-        CardState.FAILED -> Status(Mark.FAILED, colors.error.copy(alpha = .12f).compositeOver(colors.surface), colors.error, colors.error)
+        CardState.FAILED -> Status(Mark.FAILED, colors.errorContainer, colors.onErrorContainer, colors.onErrorContainer)
     }
 }
 
@@ -135,8 +134,8 @@ internal fun RecordCard(
                     }
                 }
             }
-            // 카드만 보아도 누가 제안했는지 알 수 있게 한다.
-            turn.written?.let { Text("AI가 만든 답 · ${it.by.company}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant) }
+            // 답이 화면 밖에 있어도 AI의 제안임을 알 수 있게 한다.
+            if (turn.written != null) Text("AI가 만든 답", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             when (turn.state) {
                 CardState.WAITING, CardState.SAVING -> if (waiting && moved) {
                     Text(CARD_MOVED, Modifier.semantics { liveRegion = LiveRegionMode.Polite },

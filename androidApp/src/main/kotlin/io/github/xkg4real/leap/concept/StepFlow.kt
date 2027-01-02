@@ -154,7 +154,7 @@ private fun Ask(
         if (past.key == question.key || !steps.passed(past) || past.answer == null) continue
         key(past.key) {
             Column(Modifier.fillMaxWidth().popIn(lively, from = -40)) {
-                val shape = RoundedCornerShape(18.dp)
+                val shape = RoundedCornerShape(22.dp)
                 val source = remember { MutableInteractionSource() }
                 AnswerLine(past, Modifier.pressScale(source, Pressed.CARD).stepSurface(shape).clickable(source, ripple(), onClickLabel = "고치기", role = Role.Button) { steps.goTo(past) }
                     .padding(horizontal = 18.dp)) {
@@ -198,7 +198,7 @@ private fun Review(
     LandOn(heading, null)
     top()
     Gap(20)
-    Column(Modifier.fillMaxWidth().popIn(lively).stepSurface(RoundedCornerShape(24.dp)).padding(vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().popIn(lively).stepSurface(cardShape).padding(vertical = 6.dp)) {
         val side = Modifier.padding(horizontal = if (compact) 16.dp else 20.dp)
         Row(side.fillMaxWidth().heightIn(min = 68.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Mark(icon, 42)

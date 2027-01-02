@@ -1,6 +1,6 @@
 package io.github.xkg4real.leap.ownkey
 
-import io.github.xkg4real.leap.agent.AgentBrain
+import io.github.xkg4real.leap.agent.ScopedAgentBrain
 import io.github.xkg4real.leap.agent.AgentChat
 import io.github.xkg4real.leap.agent.AgentStep
 import io.github.xkg4real.leap.agent.Said
@@ -47,6 +47,23 @@ internal class AgentModel(json: JSONObject) {
 /** 회사가 알려 준 토큰 수. [fresh]는 캐시에서 읽지도, 캐시에 쓰지도 않은 입력이다. */
 internal class Used(val fresh: Int, val read: Int, val written: Int, val out: Int)
 
+/** getInt/optInt는 문자열·소수를 바꾸거나 큰 수를 잘라 낸다. 사용량은 원래 정수인 값만 인정한다. */
+private fun JSONObject.tokens(field: String, optional: Boolean = false): Int? {
+    if (optional && !has(field)) return 0
+    return when (val value = opt(field)) {
+        is Int -> value.takeIf { it in 0..10_000_000 }
+        is Long -> value.takeIf { it in 0L..10_000_000L }?.toInt()
+        else -> null
+    }
+}
+
+/** 연결 확인·분류·기록 해석은 기본 모델, 비서 작업은 사용자가 고른 모델의 캐시 단가를 쓴다. */
+internal fun VendorModel.measuredCost(json: JSONObject, agent: AgentModel = agents.first()): Double? {
+    val used = json.optJSONObject("usage")?.let(wire::used) ?: return null
+    if (used.fresh + used.read + used.written + used.out == 0) return null
+    return agent.cost(used)
+}
+
 /** [cost]가 null이면 회사가 사용량을 알려 주지 않은 것이다. */
 internal class AgentReply(val json: JSONObject, val cost: Double?)
 
@@ -58,7 +75,7 @@ internal class AgentPost(private val https: Https = Https()) {
         if (reply.large) throw VendorException("답이 너무 길어 받지 못했어요. 요금은 나갔을 수 있어요.", billed = true)
         try {
             val json = JSONObject(reply.body ?: throw VendorException(STRANGE, billed = true))
-            AgentReply(json, json.optJSONObject("usage")?.let(model.wire::used)?.let(agent::cost))
+            AgentReply(json, model.measuredCost(json, agent))
         } catch (_: JSONException) {
             throw VendorException(STRANGE, billed = true)
         }
@@ -72,11 +89,17 @@ internal class AgentClient(
     private val line: AgentLine, private val sent: SentLog, private val now: () -> Long = System::currentTimeMillis,
     /** 보낸 내역에 질문 대신 적을 제목. 앱이 시킨 일에 쓴다. */
     private val title: String? = null,
-) : AgentBrain {
+) : ScopedAgentBrain {
     override fun open(instructions: String, tools: List<ToolSpec>, before: List<Said>, daily: Boolean): AgentChat = Talk(instructions, tools, before, daily)
 
     private inner class Talk(private val instructions: String, tools: List<ToolSpec>, before: List<Said>, private val daily: Boolean) : AgentChat {
         private val wire = line.vendor.wire
+        private val kind = when {
+            daily -> WorkKind.REVIEW
+            title != null -> WorkKind.CANCEL
+            tools.singleOrNull()?.name == "draft_budget" -> WorkKind.DRAFT
+            else -> WorkKind.ASSIST
+        }
         private val tools = wire.tools(tools)
         /** 주고받은 것 전부. 뒤에 붙이기만 한다. 앞을 고치면 회사가 요청을 거절하고, 캐시를 다시 쓰느라 요금도 더 든다. */
         private val messages = JSONArray()
@@ -122,7 +145,7 @@ internal class AgentClient(
                 line.check()
                 if (!onDisk { note.write(question, if (again) emptyMap() else kinds) }) return AgentStep.Stopped(SentTalk.NOT_NOTED)
                 try {
-                    val reply = line.send(body, left().coerceAtLeast(1))
+                    val reply = line.send(body, left().coerceAtLeast(1), kind)
                     val step = wire.step(reply.json)
                     if (step !is AgentStep.Stopped) {
                         wire.received(reply.json).objects().forEach(messages::put)
@@ -220,8 +243,15 @@ private data object MessagesWire : Wire {
 
     override fun received(json: JSONObject) = JSONArray().put(turn("assistant", json.getJSONArray("content")))
 
-    override fun used(usage: JSONObject) = if (!usage.has("input_tokens") || !usage.has("output_tokens")) null else
-        Used(usage.getInt("input_tokens"), usage.optInt("cache_read_input_tokens"), usage.optInt("cache_creation_input_tokens"), usage.getInt("output_tokens"))
+    override fun used(usage: JSONObject): Used? {
+        // input_tokens는 캐시에서 읽거나 쓴 양을 제외한 새 입력이다.
+        return Used(
+            usage.tokens("input_tokens") ?: return null,
+            usage.tokens("cache_read_input_tokens", optional = true) ?: return null,
+            usage.tokens("cache_creation_input_tokens", optional = true) ?: return null,
+            usage.tokens("output_tokens") ?: return null,
+        )
+    }
 }
 
 /** OpenAI Responses. */
@@ -253,11 +283,15 @@ private data object ResponsesWire : Wire {
     override fun received(json: JSONObject): JSONArray = json.getJSONArray("output")
 
     override fun used(usage: JSONObject): Used? {
-        if (!usage.has("input_tokens") || !usage.has("output_tokens")) return null
         // 여기서는 캐시에서 읽고 쓴 것까지 모두 더한 수를 입력으로 센다.
+        val input = usage.tokens("input_tokens") ?: return null
+        val output = usage.tokens("output_tokens") ?: return null
+        if (usage.has("total_tokens") && usage.tokens("total_tokens") != input + output) return null
         val details = usage.optJSONObject("input_tokens_details")
-        val read = details?.optInt("cached_tokens") ?: 0
-        val written = details?.optInt("cache_write_tokens") ?: 0
-        return Used((usage.getInt("input_tokens") - read - written).coerceAtLeast(0), read, written, usage.getInt("output_tokens"))
+        if (details == null) return if (usage.has("input_tokens_details")) null else Used(input, 0, 0, output)
+        val read = details.tokens("cached_tokens", optional = true) ?: return null
+        val written = details.tokens("cache_write_tokens", optional = true) ?: return null
+        if (read + written > input) return null
+        return Used(input - read - written, read, written, output)
     }
 }

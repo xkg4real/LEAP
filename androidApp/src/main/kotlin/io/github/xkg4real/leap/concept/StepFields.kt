@@ -76,7 +76,7 @@ internal fun <T> ChoiceTiles(options: List<Choice<T>>, selected: T?, asking: Ask
 
 @Composable
 private fun Tile(option: Choice<*>, chosen: Boolean, small: Boolean, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(if (small) 18.dp else 22.dp)
+    val shape = RoundedCornerShape(if (small) 22.dp else 26.dp)
     val source = remember { MutableInteractionSource() }
     val edge = if (chosen) Modifier.border(2.dp, blue, shape) else Modifier
     val surface = modifier.pressScale(source).stepSurface(shape).then(edge)
@@ -301,7 +301,7 @@ internal fun List<AmountChip>.adding(amount: MutableState<String>, currency: Cur
 
 private val CIRCLE = RoundedCornerShape(50)
 
-private class AmountText(private val unit: String) : VisualTransformation {
+internal class AmountText(private val unit: String) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
         if (raw.isEmpty()) return TransformedText(text, OffsetMapping.Identity)

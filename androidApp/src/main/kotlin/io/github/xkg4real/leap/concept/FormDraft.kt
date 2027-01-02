@@ -32,6 +32,19 @@ internal class FormDraft {
     var task: TaskDraft? = null
     var space: SpaceDraft? = null
     var plan: SavePlanDraft? = null
+    /** 원본 행 없이 시뮬레이션 입력용 월과 합계만 보관한다. */
+    var budget: io.github.xkg4real.leap.agent.BudgetDraft? = null
+    var purchaseAmount: Long? = null
+    var purchaseLiving: Long? = null
+    var purchaseExtra: Long? = null
+    var statementMonth: String? = null
+    var statementIncome: Long? = null
+    var statementSpending: Long? = null
+    /** 대화의 저축 점검 초안. 저장 전까지 화면에만 보관한다. */
+    var flexibleDraft: io.github.xkg4real.leap.assistant.ui.FlexibleWatchDraft? = null
+    var compoundDraft: io.github.xkg4real.leap.assistant.ui.CompoundWatchDraft? = null
+    val ruleInput = mutableStateOf(RuleInput())
+    var watchDraft: Pair<Long, Long>? = null
     var stop: StopDraft? = null
     var backup: BackupDraft? = null
     /** 대화에서 읽은 다음 결제일. */
@@ -39,6 +52,12 @@ internal class FormDraft {
     /** 대화의 확인 카드에서 열었으면, 화면에서 저장한 내용과 되돌리기를 그 카드에 넘긴다. */
     var chat: ((Card, Undo) -> Unit)? = null
     val receipts = mutableStateOf(ReceiptFilter())
+}
+
+/** 같은 예시를 다시 골라도 새 편집이다. 긴 붙여넣기는 보관하지 않고 회전 뒤에도 승인을 막는다. */
+internal class RuleInput(next: String = "", previous: String = "") {
+    val tooLong = next.length > 160
+    val text = if (tooLong) previous else next
 }
 
 /** 비밀번호는 이 화면이 떠 있는 동안 메모리에만 둔다. */
@@ -56,7 +75,12 @@ internal class BankDraft(plan: BankPlan?, event: BankEvent?, preset: BankKind?, 
     val label = mutableStateOf(plan?.label?.takeUnless { it == plan.kind.title }.orEmpty())
     val amount = mutableStateOf((plan?.amount ?: event?.amount)?.toString().orEmpty())
     val day = mutableStateOf((plan?.day ?: event?.let { LocalDate.ofEpochDay(it.day).dayOfMonth })?.toString().orEmpty())
-    val checkedMonth = mutableStateOf(plan?.checkedMonth)
+    // 확인 당시의 금액과 날짜가 달라지면 입력 경로(직접 입력, 말로 적기, 칩)와 상관없이 다시 확인한다.
+    private data class Checked(val month: String, val kind: BankKind, val amount: Long?, val day: Int?)
+    private val checked = mutableStateOf(plan?.checkedMonth?.let { Checked(it, plan.kind, plan.amount, plan.day) })
+    private fun current(month: String) = Checked(month, kind.value, amount.value.toLongOrNull(), day.value.toIntOrNull())
+    fun confirmed(month: String) = checked.value == current(month)
+    fun confirm(month: String, on: Boolean) { checked.value = if (on) current(month) else null }
     val remind = mutableStateOf(plan?.remind ?: false)
     val deleting = mutableStateOf(false)
     val steps = Steps(plan != null, handed || event != null, if (preset != null) setOf("kind") else emptySet())
@@ -97,7 +121,7 @@ internal class ExpenseDraft(
         item == null -> MovedDates.fresh(paidEvery, paidDay)
         else -> MovedDates.of(item, paidEvery, paidDay, today)
     })
-    val day = mutableStateOf(moved.value?.filled?.day ?: item?.day?.toString().orEmpty())
+    val day = mutableStateOf(moved.value?.filled?.day ?: item?.takeUnless { it.included }?.day?.toString().orEmpty())
     val every = mutableStateOf(paidEvery ?: item?.every ?: 1)
     // A charge for an included subscription means it is paid separately now.
     val included = mutableStateOf(item?.included == true && payment == null)

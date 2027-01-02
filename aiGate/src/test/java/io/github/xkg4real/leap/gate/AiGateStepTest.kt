@@ -70,7 +70,7 @@ class AiGateStepTest {
 
     private var port: (String) -> Int = { server.address.port }
     private val attested = AtomicInteger()
-    private fun gate(rest: Long = 1, attest: (String) -> String = { "proof" }) = AiGate("https://api.example.com", { "0f8fad5b-d9cb-469f-a165-70867728950e" }, { attested.incrementAndGet(); attest(it) }, { time },
+    private fun gate(rest: Long = 1, attest: (String) -> String = { "proof" }) = AiGate("https://api.example.com", listOf("openai"), { "0f8fad5b-d9cb-469f-a165-70867728950e" }, { attested.incrementAndGet(); attest(it) }, { null }, {}, { time },
         { URL("http://127.0.0.1:${port(it.path)}${it.path}").openConnection() as HttpURLConnection }, rest)
 
     private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
@@ -231,6 +231,22 @@ class AiGateStepTest {
         }
     }
 
+    /** 넘친 스택은 Exception이 아니다. 답의 글과 도구 인자에 든 괄호는 겹친 것이 아니므로 그대로 받는다. */
+    @Test fun aReplyNestedTooDeepIsNotUsedAndBracketsInTheTextAre() {
+        for (deep in listOf("[", "{\"a\":")) for (status in listOf(200 to StepFailure.STRANGE, 503 to StepFailure.UNAVAILABLE)) {
+            replies.clear()
+            answer(status.first, deep.repeat(if (status.first == 200) 60_000 else 300))
+            assertEquals("$deep $status", status.second, why(gate().ask()))
+        }
+        val many = "[{".repeat(20_000)
+        replies.clear()
+        answer(200, JSONObject().put("state", "s").put("says", many).put("left", 1).put("resets_in", 60).toString())
+        assertEquals(many, (gate().ask() as StepReply.Says).text)
+        replies.clear()
+        answer(200, JSONObject().put("state", "s").put("calls", JSONArray(listOf(JSONObject().put("id", "a").put("name", "overview").put("arguments", many)))).put("left", 1).put("resets_in", 60).toString())
+        assertEquals(many, (gate().ask() as StepReply.Calls).calls.single().arguments)
+    }
+
     @Test fun anAnswerThatNeverComesIsNotAskedForAgain() {
         val held = CountDownLatch(1)
         replies += { held.await(10, TimeUnit.SECONDS) }
@@ -275,19 +291,26 @@ class AiGateStepTest {
         assertTrue(asked.isEmpty())
     }
 
-    /** 답을 받지 못할 질문을 보내면 횟수와 비용만 나간다. 새로 받은 세션은 남아 있어 다시 물으면 바로 보낸다. */
+    /**
+     * 답을 받지 못할 질문을 보내면 횟수와 비용만 나간다. 새로 받은 세션은 남아 있어 다시 물으면 바로 보낸다.
+     * 정상 앱 확인만으로 시간이 다 갔으면 세션도 열지 않는다. 확인은 준비가 끝나 있어 다시 물으면 금방 된다.
+     */
     @Test fun whenTheSessionTookAllTheTimeTheQuestionStaysOnThePhone() {
         answer(200, good)
         for ((took, count) in listOf(40_000L to 1, 40_001L to 0, 57_000L to 0, 61_000L to 0)) {
             requests.clear()
-            val gate = gate { time += took; "proof" }
+            var slow = true
+            val before = attested.get()
+            val gate = gate { if (slow) time += took; slow = false; "proof" }
             val asked = mutableListOf<Long>()
             val reply = gate.ask(call = StepCall { asked += time; true })
             assertEquals("$took", count, this.asked.size)
             assertEquals("보내지 않았으면 내역에 적으라고도 하지 않는다", count, asked.size)
             if (count == 0) assertEquals(StepFailure.SLOW, why(reply)) else assertTrue(reply is StepReply.Says)
+            assertEquals("$took", if (took < 60_000) 1 else 0, opened)
             assertTrue(gate.ask() is StepReply.Says)
             assertEquals(1, opened)
+            assertEquals("$took", if (took < 60_000) 1 else 2, attested.get() - before)
         }
         // 세션을 거절당해 새로 받을 때도 같다.
         requests.clear()

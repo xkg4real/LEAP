@@ -34,6 +34,7 @@ enum Screen: Hashable, Sendable {
     /// 하고 싶은 일마다 누를 곳을 알려 주는 사용법. 해지 안내인 `guide`와 다르다.
     case manual
     case reminders, log, scenarios, data, privacy, policy
+    case moneyRules(String)
     case perks, perksInfo, benefit
     case licenses, license(String)
     /// 예시에만 있는 구독과 고정비의 상세.

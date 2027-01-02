@@ -18,7 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # 저장소에 다시 쓰지 않으므로 깃 토큰을 폴더에 남기지 않는다.
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v5
         with:
@@ -46,7 +49,7 @@ jobs:
           files=$(docker run --rm --entrypoint sh leap-server -c "find /app -type f -not -name '*.pyc' | LC_ALL=C sort | tr '\n' ' '")
           echo "$files"
           for name in __init__ __main__ app assistant integrity leaks limits seal sessions; do echo "/app/backend/$name.py"; done > expected
-          printf '%s\n' /app/backend/requirements.txt /app/ml/agent.py /app/ml/routing.py /app/ml/vendors.py /app/ml/wire.py >> expected
+          printf '%s\n' /app/backend/requirements.lock /app/ml/agent.py /app/ml/routing.py /app/ml/vendors.py /app/ml/wire.py >> expected
           # 지금의 지침과 도구 목록, 그리고 이미 나간 앱이 쓰는 판.
           for file in ml/agent.json ml/agent.*.json; do if [ -f "$file" ]; then echo "/app/$file"; fi; done >> expected
           test "$files" = "$(LC_ALL=C sort expected | tr '\n' ' ')"
@@ -62,11 +65,14 @@ jobs:
           done
           docker stop leap-mock
           test "${ok:-0}" = 1
-          docker run --rm -e LEAP_DOMAIN=example.com -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
-          cp deploy/server.env.example deploy/server.env
-          echo '{}' > deploy/google.json
-          LEAP_DOMAIN=example.com docker compose -f deploy/compose.yaml config -q
-          rm deploy/server.env deploy/google.json
+          # compose.yaml을 그대로 띄운다. 멈춘 동안의 기록에 이용자의 IP 주소가 없는지도 본다. 키와 비밀 값은 지어낸 것이다.
+          sh deploy/test_stack.sh
+      # 실제 Caddy로 느린 연결과 끊긴 연결을 보고, 감시 스크립트, 잠금 파일, 키 모양의 값이 저장소에 있는지 확인한다.
+      - name: 배포 파일 시험
+        run: python -m unittest discover -s deploy -v
+      # 고친 판이 나온 취약점이 있으면 실패한다. Dependabot은 잠금 파일을 읽지 못해 여기서 본다.
+      - name: 서버 꾸러미의 취약점 조회
+        run: python deploy/audit.py
       # 공개하지 않는다. 방침의 모든 문장이 페이지에 있는지, 빈칸이 있으면 공개용으로 만들지 않는지 확인한다.
       - name: 개인정보 처리방침 페이지 시험
         run: python -m unittest discover -s web -v
@@ -106,8 +112,17 @@ jobs:
         run: ./gradlew :androidApp:bundleRelease :androidApp:assembleRelease
 
       # 체험판에만 있는 코드의 시험. 나가는 요청의 본문과 연결할 수 있는 곳, 해지 버튼을 누르는 조건을 확인한다. 실제 AI에는 연결하지 않는다.
-      - name: 체험판의 실제 AI 연결과 해지 시험
-        run: ./gradlew :androidApp:testPreviewUnitTest --tests 'io.github.xkg4real.leap.ownkey.*' --tests 'io.github.xkg4real.leap.pilot.*' --tests 'io.github.xkg4real.leap.browser.*'
+      - name: 체험판의 실제 AI 연결과 해지, OCR 시험
+        run: >-
+          ./gradlew :androidApp:testPreviewUnitTest
+          --tests 'io.github.xkg4real.leap.ownkey.*'
+          --tests 'io.github.xkg4real.leap.pilot.*'
+          --tests 'io.github.xkg4real.leap.browser.*'
+          --tests 'io.github.xkg4real.leap.concept.DocumentOcrTest'
+
+      # SDK가 없는 네 가지 기존 앱의 검사는 그대로 둔다. Nano는 실기기 추론과 별개로 검사한다.
+      - name: 기기 AI 시험판 빌드와 오프라인 대체 동작
+        run: ./gradlew :androidApp:assembleNano :androidApp:testNanoUnitTest --tests 'io.github.xkg4real.leap.device.*'
 
       # 1.0 준비용 앱은 만들고 검사만 한다. 출시 조건을 갖출 때까지 APK를 보관하거나 배포하지 않는다.
       - name: 1.0 준비용 앱 시험과 빌드
@@ -126,10 +141,16 @@ jobs:
             exit 1
           fi
           build_tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)
-          # 체험판의 권한은 스토어용 앱의 권한에 인터넷 하나를 더한 것과 정확히 같아야 합니다.
-          rights() { "${build_tools}aapt2" dump permissions "$1" | sed 's/io[.]github[.]xkg4real[.]leap[.]preview/io.github.xkg4real.leap/g' | LC_ALL=C sort; }
-          internet="uses-permission: name='android.permission.INTERNET'"
           for apk in "${preview[@]}"; do
+            "${build_tools}zipalign" -c -P 16 4 "$apk"
+            python androidApp/ocr/verify.py "$apk"
+          done
+          online=(androidApp/build/outputs/apk/online/*.apk)
+          test "${#online[@]}" -gt 0
+          # 체험판과 1.0 준비용 앱의 권한은 스토어용 앱의 권한에 인터넷 하나를 더한 것과 정확히 같아야 합니다.
+          rights() { "${build_tools}aapt2" dump permissions "$1" | sed -E 's/io[.]github[.]xkg4real[.]leap[.](preview|online)/io.github.xkg4real.leap/g' | LC_ALL=C sort; }
+          internet="uses-permission: name='android.permission.INTERNET'"
+          for apk in "${preview[@]}" "${online[@]}"; do
             diff <(rights "$apk") <({ rights "${release[0]}"; echo "$internet"; } | LC_ALL=C sort)
           done
           "${build_tools}aapt2" dump permissions "${release[0]}" | grep -Fxq "package: io.github.xkg4real.leap"
@@ -147,7 +168,7 @@ jobs:
               exit 1
             fi
           done
-          for apk in "${debug[@]}" "${preview[@]}" "${release[@]}"; do
+          for apk in "${debug[@]}" "${preview[@]}" "${release[@]}" "${online[@]}"; do
             manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
             if grep -Fq 'com.google.android.apps.aicore' <<< "$manifest"; then
               echo "::error::앱에 AICore 연결이 남아 있습니다: $apk"
@@ -196,8 +217,6 @@ jobs:
           CONFIG
           done
           # 1.0 준비용 앱도 인터넷을 씁니다. 암호화하지 않은 통신을 막고, 다른 앱과 섞이지 않게 이름을 확인합니다.
-          online=(androidApp/build/outputs/apk/online/*.apk)
-          test "${#online[@]}" -gt 0
           for apk in "${online[@]}"; do
             permissions=$("${build_tools}aapt2" dump permissions "$apk")
             manifest=$("${build_tools}aapt2" dump xmltree "$apk" --file AndroidManifest.xml)
@@ -209,6 +228,21 @@ jobs:
               echo "::error::1.0 준비용 앱이 디버그 가능 상태입니다: $apk"
               exit 1
             fi
+            # 이 설정이 있으면 위의 usesCleartextTraffic=false가 무시됩니다. 없으면 시스템 인증서만 믿습니다.
+            if grep -Fq 'android:networkSecurityConfig' <<< "$manifest"; then
+              echo "::error::1.0 준비용 앱에 네트워크 보안 설정이 들어 있습니다: $apk"
+              exit 1
+            fi
+            # 다른 앱이 부를 수 있는 것은 첫 화면과, 시스템과 adb만 부르는 프로필 설치 도구뿐이어야 합니다.
+            python3 - "$apk" 3<<< "$manifest" <<'PYTHON'
+          import os, re, sys
+          manifest = os.fdopen(3).read()
+          parts = re.findall(r'^ *E: (?:activity|activity-alias|service|receiver|provider)\b.*?(?=^ *E:|\Z)', manifest, re.M | re.S)
+          opened = {re.search(r'android:name\(\w+\)="([^"]+)"', part)[1] for part in parts
+                    if (exported := re.search(r'android:exported\(\w+\)=(.*)', part)) and not re.search(r'false|0x0\b', exported[1])}
+          if len(parts) < 5 or opened != {'io.github.xkg4real.leap.MainActivity', 'androidx.profileinstaller.ProfileInstallReceiver'}:
+              sys.exit(f"::error::다른 앱이 부를 수 있는 컴포넌트가 달라졌습니다. {sys.argv[1]} {len(parts)}개 가운데 {sorted(opened)}")
+          PYTHON
           done
           # 사용자용 앱에는 자동 감지 리스너만 허용하며 문자 권한과 수집 시험 도구를 허용하지 않습니다.
           for apk in "${preview[@]}" "${release[@]}" "${online[@]}"; do

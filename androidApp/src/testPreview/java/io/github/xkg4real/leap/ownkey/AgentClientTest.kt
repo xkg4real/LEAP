@@ -2,13 +2,20 @@ package io.github.xkg4real.leap.ownkey
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import io.github.xkg4real.leap.agent.AgentBook
 import io.github.xkg4real.leap.agent.AgentChat
+import io.github.xkg4real.leap.agent.AgentOutcome
+import io.github.xkg4real.leap.agent.AgentRunner
 import io.github.xkg4real.leap.agent.AgentStep
 import io.github.xkg4real.leap.agent.Said
 import io.github.xkg4real.leap.agent.ToolResult
 import io.github.xkg4real.leap.agent.ToolSpec
 import io.github.xkg4real.leap.assistant.Card
 import io.github.xkg4real.leap.assistant.Entry
+import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.automation.BankPlan
+import io.github.xkg4real.leap.date.LocalDate
+import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.TestKeys
 import io.github.xkg4real.leap.outside.SentLog
 import io.github.xkg4real.leap.outside.SentResult
@@ -152,6 +159,31 @@ class AgentClientTest {
     private fun assertJson(name: String, expected: String, actual: Any) =
         assertEquals(name, (if (expected.startsWith("[")) JSONArray(expected) else JSONObject(expected)).toString(), actual.toString())
 
+    @Test fun aValidatedBatchUsesOneRequestAndDoesNotExposeTheBookOrHistory() = each { company ->
+        val json = """{"roles":["once"]}"""
+        val server = Scripted(company.calls(Triple("single", "review_amounts", json)))
+        val line = connected(company, server).line!!
+        val agent = AgentRunner(AgentClient(line, sent), line.provider, line.share) { 0L }
+        val plan = BankPlan("private-plan-id", BankKind.SAVINGS, "교육 적금", 310000, 19)
+        val other = BankPlan("other", BankKind.TRANSFER, "다른 이체", 230000, 3)
+        val book = AgentBook(Ledger(emptyList(), emptyList(), listOf(plan, other)), LocalDate.of(2027, 2, 20))
+        val question = "교육 적금을 37만 원으로 바꾸고 다음 출금일 점검을 한 번만 추가해 줘."
+        val answer = agent.ask(question, listOf(Said(true, "이전 대화")), book) {} as AgentOutcome.Answered
+        assertEquals(2, answer.reply.cards.size)
+        assertEquals(370000L, (answer.reply.cards.first().entry as Entry.Plan).amount)
+        val task = answer.reply.cards.last().entry as Entry.Task
+        assertEquals(plan.id, task.planId)
+        assertEquals(LocalDate.of(2027, 3, 19).toEpochDay(), task.due)
+        val request = server.sent.single()
+        val tools = request.body.getJSONArray("tools")
+        assertEquals(1, tools.length())
+        assertEquals("review_amounts", tools.getJSONObject(0).getString("name"))
+        assertTrue(question in request.text)
+        for (hidden in listOf("private-plan-id", "이전 대화", "다른 이체", "310000", "310,000")) assertFalse(hidden in request.text)
+        assertEquals(1, log().single().requests)
+        assertEquals(SentResult.ANSWERED, log().single().result)
+    }
+
     @Test fun twoRoundsOfToolsSendBackExactlyWhatWasReceived() = each { company ->
         val first = company.calls(Triple("a1", "overview", "{}"))
         val second = company.calls(Triple("b1", "spending", """{"month":"2026-12","place":null}"""), Triple("b2", "overview", "{}"))
@@ -166,6 +198,10 @@ class AgentClientTest {
         val three = chat.answer(listOf(ToolResult("b1", "spending", "달을 읽지 못했어요", failed = true), ToolResult("b2", "overview", "합계", kinds = mapOf("정기지출" to 1, "결제 합계" to 2))), "이제 답해 주세요", 60_000)
         assertEquals("이번 달은 17,000원이에요.", (three as AgentStep.Says).text)
 
+        assertEquals(3, connection.spending.getValue(WorkKind.ASSIST).calls)
+        assertEquals(1, connection.spending.getValue(WorkKind.CHECK).calls)
+        assertEquals(connection.cost, connection.spending.values.sumOf { it.usd }, 1e-10)
+        assertEquals(connection.unpriced, connection.spending.values.sumOf { it.unknown })
         assertEquals(3, server.sent.size)
         val template = JSONObject(File("../ml/requests.json").readText()).getJSONArray("models").objects().first { it.getString("id") == company.id }.getJSONArray("agent").getJSONObject(0).getJSONObject("body")
         val schemas = TOOLS.map { JSONObject(it.schema).toString() }
@@ -378,13 +414,44 @@ class AgentClientTest {
         assertEquals(0, log().size)
     }
 
+    @Test fun invalidTokenCountsNeverBecomeAChargeOrAFreeCall() = each { company ->
+        fun usage() = JSONObject().put("input_tokens", 10).put("output_tokens", 2)
+        val invalid = mutableListOf(
+            usage().put("input_tokens", true),
+            usage().put("input_tokens", 9_000_000_000L),
+            usage().put("input_tokens", 0).put("output_tokens", 0),
+            usage().put("output_tokens", "5"),
+            usage().put("output_tokens", -1),
+            usage().put("output_tokens", 2.5),
+        )
+        if (company == Company.OPENAI) {
+            invalid.add(usage().put("total_tokens", 13))
+            invalid.add(usage().put("input_tokens_details", "invalid"))
+            invalid.add(usage().put("input_tokens_details", JSONObject().put("cached_tokens", 8).put("cache_write_tokens", 3)))
+            invalid.add(usage().put("input_tokens_details", JSONObject().put("cached_tokens", -1)))
+        } else {
+            invalid.add(usage().put("cache_read_input_tokens", -1))
+            invalid.add(usage().put("cache_creation_input_tokens", false))
+        }
+        val replies = invalid.map { JSONObject(company.says("답")).put("usage", it).toString() }
+        val connection = connected(company, Scripted(*replies.toTypedArray()))
+        val before = connection.cost
+        val chat = connection.chat()
+        repeat(replies.size) { assertEquals("답", (chat.say("질문", 60_000) as AgentStep.Says).text) }
+        assertEquals(before, connection.cost, 1e-12)
+        assertEquals(invalid.size, connection.unpriced)
+        assertEquals(invalid.size, connection.spending.getValue(WorkKind.ASSIST).unknown)
+    }
+
     /** 두 회사가 입력을 세는 방법은 달라도 새로 읽은 1,000, 캐시에 쓴 2,000, 캐시에서 읽은 4,000, 답 300은 같은 값이다. */
     @Test fun thePriceCountsTheCacheTheWayEachCompanyDoes() = each { company ->
+        // Anthropic은 미국에서만 처리하게 해서 모든 단가가 1.1배다.
+        val region = if (company == Company.ANTHROPIC) 1.1 else 1.0
         val connection = connected(company, Scripted(company.says("답"), company.says("답").replace("\"usage\"", "\"unused\"")))
         val before = connection.cost
         val chat = connection.chat()
         chat.say("질문", 60_000)
-        assertEquals((1_000 * 0.10 + 2_000 * 0.125 + 4_000 * 0.01 + 300 * 0.50) / 1e6, connection.cost - before, 1e-12)
+        assertEquals((1_000 * 0.10 + 2_000 * 0.125 + 4_000 * 0.01 + 300 * 0.50) * region / 1e6, connection.cost - before, 1e-12)
         assertEquals(0, connection.unpriced)
         chat.say("질문", 60_000)
         assertEquals("사용량을 알려 주지 않으면 0원으로 두지 않고 모른다고 센다", 1, connection.unpriced)
@@ -392,14 +459,14 @@ class AgentClientTest {
         val careful = connected(company, Scripted(company.says("답"))) { it.copy(careful = true) }
         val start = careful.cost
         careful.chat().say("질문", 60_000)
-        assertEquals((1_000 * 2.0 + 2_000 * 2.5 + 4_000 * 0.10 + 300 * 10.0) / 1e6, careful.cost - start, 1e-12)
+        assertEquals((1_000 * 2.0 + 2_000 * 2.5 + 4_000 * 0.10 + 300 * 10.0) * region / 1e6, careful.cost - start, 1e-12)
         assertTrue(careful.line!!.provider.endsWith(company.model.agents[1].name))
 
         // 아주 긴 요청은 통째로 비싼 값을 받는다.
         val (over, input, output) = if (company == Company.ANTHROPIC) Triple(100_000, 5.0, 5.0) else Triple(272_000, 2.0, 1.5)
         val agent = company.model.agents[0]
-        assertEquals(over * 0.10 / 1e6, agent.cost(Used(over, 0, 0, 0)), 1e-12)
-        assertEquals(((over - 9) * 0.10 * input + 10 * 0.01 * input + 100 * 0.50 * output) / 1e6, agent.cost(Used(over - 9, 10, 0, 100)), 1e-12)
-        if (company == Company.ANTHROPIC) assertEquals(2.0, company.model.agents[1].cost(Used(1_000_000, 0, 0, 0)), 1e-9)
+        assertEquals(over * 0.10 * region / 1e6, agent.cost(Used(over, 0, 0, 0)), 1e-12)
+        assertEquals(((over - 9) * 0.10 * input + 10 * 0.01 * input + 100 * 0.50 * output) * region / 1e6, agent.cost(Used(over - 9, 10, 0, 100)), 1e-12)
+        if (company == Company.ANTHROPIC) assertEquals(2.2, company.model.agents[1].cost(Used(1_000_000, 0, 0, 0)), 1e-9)
     }
 }

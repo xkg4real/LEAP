@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -82,7 +83,7 @@ internal enum class Page(val label: String, val icon: String = "") {
     HOME("오늘", "home"), SPACES("공간", "subs"), ASSISTANT("LEAP AI", "chat"),
     GOALS("목표", "goal"), MORE("내 정보", "more"),
     SPACE_DETAIL("공간 상세"), GOAL_FORM("목표 설정"), GOAL_REVIEW("목표 검토"), GOAL_PICKER("검토할 목표"),
-    TASKS("점검 일정"), TASK_FORM("점검 설정"),
+    RULES("자동화 규칙"), WATCH("자동 점검"), FORECAST("재정 시뮬레이션"), PURCHASE("구매 시점 비교"), STATEMENT("명세서 분석"), TASKS("점검 일정"), TASK_FORM("점검 설정"),
     CUSTOM_SPACE("맞춤 공간"), SPACE_FORM("공간 설정"), SAVE_PLAN("자금 계획 보관"),
     SUBS("구독"), FIXED("고정비"), BANK("입출금"), PERKS("혜택"),
     BANK_FORM("입출금 일정"), ASSET_FORM("자산 금액"), BANK_SETTINGS("입출금 감지 설정"),
@@ -116,6 +117,7 @@ internal data class Route(
 }
 
 internal sealed interface ReminderTarget {
+    data object Watch : ReminderTarget
     data object Today : ReminderTarget
     data object Activity : ReminderTarget
     data class FollowUps(val recordId: String?) : ReminderTarget
@@ -162,6 +164,10 @@ internal class Navigation : ViewModel() {
             if (keepForm) stack = stack + Route(Page.HOME, visit = ++visit) else select(Page.HOME)
             return
         }
+        if (target is ReminderTarget.Watch) {
+            if (current.page != Page.WATCH) push(Page.WATCH, "", null)
+            return
+        }
         if (target is ReminderTarget.Activity) {
             if (current.page != Page.ACTIVITY) push(Page.ACTIVITY, "", null)
             return
@@ -169,7 +175,9 @@ internal class Navigation : ViewModel() {
         val state = model.state
         val recordId = (target as ReminderTarget.FollowUps).recordId
         val item = state.records.find {
-            it.id == recordId && it.remind && state.reminders && it.stage(state.today) == Stage.DUE
+            it.id == recordId && it.remind && state.reminders &&
+                (it.stage(state.today) == Stage.DUE || (it.inquiryDueDay ?: Long.MAX_VALUE) <= state.today ||
+                    (it.outcome == io.github.xkg4real.leap.followup.Outcome.CHARGED && it.refund != null && it.inquiryDueDay != null))
         }
         if (!keepForm) focusSubscription("records")
         if (item != null) push(Page.REVIEW, item.id, null)
@@ -653,7 +661,7 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
         .onFocusChanged { writing = it.hasFocus }
     val grouped = route.page.tab != null || route.page in setOf(
         Page.PERKS, Page.AI_CONNECT, Page.SECRETARY, Page.MONEY, Page.COMPARE, Page.RECEIPTS, Page.INSIGHTS, Page.DETECTION_SETTINGS, Page.BANK_SETTINGS,
-        Page.CANCEL_CONSENT, Page.BROWSER_CONSENT, Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN, Page.PASTE, Page.HELP,
+        Page.CANCEL_CONSENT, Page.BROWSER_CONSENT, Page.GOAL_PICKER, Page.GOAL_REVIEW, Page.RULES, Page.WATCH, Page.FORECAST, Page.PURCHASE, Page.STATEMENT, Page.TASKS, Page.CUSTOM_SPACE, Page.SAVE_PLAN, Page.PASTE, Page.HELP,
     )
     // 한 번에 하나씩 묻는 화면은 바탕이 달라도 글의 왼쪽 끝이 같다.
     val narrow = grouped && route.page != Page.SAVE_PLAN
@@ -679,8 +687,10 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
             lapsed = outside?.lapsed == true,
             secretary = outside?.secretary,
             book = c.vm::book,
+            noticed = c.vm.noticed,
+            unread = c.vm.detection.unread,
             daily = daily?.today,
-            dailyBy = daily?.provider.orEmpty(),
+            dailyNoticed = daily?.noticed,
             openPlan = route.key.takeIf { route.id == OPEN_PLAN },
             openReview = route.key.takeIf { route.id == OPEN_REVIEW },
             session = c.assistant,
@@ -693,6 +703,25 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
             onGoal = c::openPlanGoal,
             goalActionLabel = state.planGoalLabel(),
             onSavePlan = { c.open(Page.SAVE_PLAN) },
+            onPurchaseDraft = { price -> c.open(Page.PURCHASE) { purchaseAmount = price } },
+            onBudget = { request, view ->
+                when (view) {
+                    io.github.xkg4real.leap.agent.BudgetView.FORECAST -> c.open(Page.FORECAST) { budget = request }
+                    io.github.xkg4real.leap.agent.BudgetView.PURCHASE -> c.open(Page.PURCHASE) {
+                        budget = request
+                        purchaseAmount = request.price
+                        purchaseLiving = request.living
+                        purchaseExtra = request.extra
+                    }
+                    io.github.xkg4real.leap.agent.BudgetView.WATCH -> c.open(Page.WATCH) {
+                        flexibleDraft = io.github.xkg4real.leap.assistant.ui.FlexibleWatchDraft(request.reserve, request.limit, request.living)
+                    }
+                }
+            },
+            onRuleDraft = { request -> c.open(Page.RULES) { ruleInput.value = RuleInput(request) } },
+            onFlexibleWatchDraft = { request -> c.open(Page.WATCH) { flexibleDraft = request } },
+            onCompoundWatchDraft = { request -> c.open(Page.WATCH) { compoundDraft = request } },
+            onWatchDraft = { reserve, cap -> c.open(Page.WATCH) { watchDraft = reserve to cap } },
             records = state.records,
             today = state.today,
             onBack = c::back,
@@ -734,13 +763,18 @@ private fun PageBody(c: Concept, active: Boolean, room: (Int) -> Int, modifier: 
             // 하나씩 묻는 화면은 질문이 스스로 튀어나온다.
             .then(if (route.page.asks) Modifier else Modifier.risingWhole())
             .padding(horizontal = if (narrow) 12.dp else 24.dp)) {
-            CompositionLocalProvider(LocalAction provides slot) {
+            CompositionLocalProvider(LocalAction provides slot, LocalGround provides if (grouped) backdrop else paper) {
                 when (route.page) {
                     Page.HOME -> Home(c)
                     Page.SPACES -> Spaces(c)
                     Page.SPACE_DETAIL -> SpaceDetail(c)
                     Page.GOALS, Page.GOAL_REVIEW -> Goals(c)
                     Page.GOAL_PICKER -> GoalPicker(c)
+                    Page.RULES -> RulesScreen(c)
+                    Page.WATCH -> WatchScreen(c)
+                    Page.FORECAST -> ForecastScreen(c)
+                    Page.PURCHASE -> PurchaseScreen(c)
+                    Page.STATEMENT -> StatementScreen(c)
                     Page.TASKS -> Tasks(c)
                     Page.CUSTOM_SPACE -> CustomSpaceDetail(c)
                     Page.DATA -> DataScreen(c)
@@ -808,7 +842,7 @@ private fun AppBar(c: Concept) {
                     letterSpacing = (-.55).sp, maxLines = 1)
             }
             if (!c.state.demo && page !in setOf(Page.MORE, Page.SPACE_DETAIL, Page.SPACES, Page.GOALS)) {
-                PressText(onClick = { c.open(Page.ASSISTANT) }) {
+                SoftAction({ c.open(Page.ASSISTANT) }, Modifier, if (LocalGlass.current) Modifier.glassButton(softShape) else Modifier.background(sky, softShape)) {
                     Symbol("chat", 19, blue)
                     Gap(5)
                     Text(if (compact) "AI" else "AI에게 묻기", style = MaterialTheme.typography.bodySmall,
@@ -860,7 +894,7 @@ private fun TabBar(nav: Navigation, activeTab: Page, modifier: Modifier = Modifi
     val end = move.animateFloat({ tween(if (targetState > initialState) 200 else 300, easing = settle) }, label = "End") { weights.take(it + 1).sum() }
     val glass = LocalGlass.current
     val bar = if (glass) Modifier.glassSurface(CircleShape, dock = true)
-        else Modifier.shadow(7.dp, CircleShape).background(paper).border(1.dp, line, CircleShape)
+        else Modifier.shadow(9.dp, CircleShape, spotColor = Color(0x40203A5C), ambientColor = Color(0x30203A5C)).background(paper)
     val selection = if (glass) Modifier.glassSelection(CircleShape) else Modifier.background(sky, CircleShape)
     Box(modifier.fillMaxWidth().padding(horizontal = if (narrow) 6.dp else 14.dp)
         .padding(top = 6.dp, bottom = 8.dp).then(bar).padding(5.dp)) {

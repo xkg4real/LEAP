@@ -15,8 +15,10 @@ val onlinePolicy = rootProject.file("docs/privacy-policy-1.0.md")
 if (leapServer.isNotEmpty()) {
     require(Regex("https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?").matches(leapServer)) { "leap.server는 경로 없는 https 주소여야 합니다." }
     require(leapProject.toLongOrNull()?.let { it > 0 } == true) { "leap.project에 Google Cloud 프로젝트 번호를 넣으세요." }
-    // 동의 화면과 답에 그대로 나온다. 서버가 쓰는 회사가 하나라도 빠지면 동의받지 않은 곳에 보내는 것이 된다.
-    require(leapProvider.matches(Regex("[A-Za-z가-힣 ]{2,40}(, [A-Za-z가-힣 ]{2,40})*"))) { "leap.provider에 서버의 LEAP_MODELS와 LEAP_AGENT_MODELS가 쓰는 회사를 모두 넣으세요. 둘이면 ‘OpenAI, Anthropic’처럼 적습니다." }
+    // 동의 화면과 답에 그대로 나오고, 서버에는 이 회사만 부르라고 보낸다. 오타가 있으면 없는 회사에 동의를 받고 문의처도 빠진다.
+    require(leapProvider in listOf("OpenAI", "Anthropic", "OpenAI, Anthropic", "Anthropic, OpenAI")) { "leap.provider에 서버의 LEAP_MODELS와 LEAP_AGENT_MODELS가 쓰는 회사를 모두 넣으세요. OpenAI와 Anthropic만 쓸 수 있고, 둘이면 ‘OpenAI, Anthropic’처럼 적습니다." }
+    // 시험용 키는 암호가 알려져 있다. 그 키로 서명한 앱이 나가면 덮어 설치되는 가짜 앱을 만들어 휴대폰의 기록을 읽을 수 있다.
+    require(!System.getenv("LEAP_UPLOAD_KEYSTORE").isNullOrBlank()) { "서버에 연결된 앱은 시험용 키로 서명할 수 없습니다. LEAP_UPLOAD_KEYSTORE에 업로드 키를 넣으세요 (docs/release.md)." }
     require("【" !in onlinePolicy.readText()) { "1.0 처리방침에 빈칸이 남아 있어 서버에 연결된 앱을 만들 수 없습니다: docs/privacy-policy-1.0.md" }
 }
 
@@ -29,8 +31,8 @@ android {
         applicationId = "io.github.xkg4real.leap"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
-        versionCode = 27
-        versionName = "0.12.1"
+        versionCode = 28
+        versionName = "0.13.0"
     }
 
     signingConfigs {
@@ -53,8 +55,8 @@ android {
     // 값이 없으면 서명하지 않은 파일이 나온다. CI는 서명하지 않은 채로 만들어 검사만 한다.
     val uploadKey = System.getenv("LEAP_UPLOAD_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { path ->
         fun secret(name: String) = requireNotNull(System.getenv(name)?.takeIf { it.isNotEmpty() }) { "$name 환경 변수가 필요합니다." }
-        val blank = listOf("docs/privacy-policy.md").filter { "【" in rootProject.file(it).readText() }
-        require(blank.isEmpty()) { "처리방침에 빈칸이 남아 있어 스토어에 올릴 파일을 서명할 수 없습니다: $blank" }
+        // 서버 주소를 넣었으면 서명하는 것은 정식 앱이고, 그 방침(privacy-policy-1.0.md)은 위에서 이미 봤다.
+        require(leapServer.isNotEmpty() || "【" !in rootProject.file("docs/privacy-policy.md").readText()) { "처리방침에 빈칸이 남아 있어 스토어에 올릴 파일을 서명할 수 없습니다: docs/privacy-policy.md" }
         signingConfigs.create("upload") {
             storeFile = file(path)
             storePassword = secret("LEAP_UPLOAD_STORE_PASSWORD")
@@ -69,12 +71,21 @@ android {
         // 코드를 줄이면 시험한 체험판과 다른 코드가 나가므로 실기기로 확인하기 전에는 켜지 않는다.
         release {
             isMinifyEnabled = false
-            signingConfig = uploadKey
+            // 서버 주소를 넣은 빌드에서는 이 앱의 방침을 보지 않으므로 서명하지 않는다.
+            signingConfig = uploadKey.takeIf { leapServer.isEmpty() }
+        }
+        // 기기 내 예제 전용 시험판. 통신·수집 코드와 분리하고 기존 APK에 ML Kit를 포함하지 않는다.
+        create("nano") {
+            applicationIdSuffix = ".nano"
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            matchingFallbacks += "release"
         }
         // 1.0 준비용. 출시 조건을 갖출 때까지 CI가 빌드와 검사만 하고 APK를 배포하지 않는다 (docs/ai-gate.md).
+        // 서버 주소를 넣으면 Play에 올릴 정식 앱이다. 업로드 키로 서명하고, 이름은 서버의 LEAP_PACKAGE와 같아야 한다.
         create("online") {
-            applicationIdSuffix = ".online"
-            signingConfig = signingConfigs.getByName("debug")
+            if (leapServer.isEmpty()) applicationIdSuffix = ".online"
+            signingConfig = if (leapServer.isEmpty()) signingConfigs.getByName("debug") else uploadKey
             isDebuggable = false
             matchingFallbacks += "release"
             buildConfigField("String", "LEAP_SERVER", "\"$leapServer\"")
@@ -92,6 +103,10 @@ android {
 
     // 비서의 동의, 매일 살펴보기, 보낸 내역. 밖으로 보내는 두 앱만 함께 쓰고 스토어용과 디버그 앱에는 들어가지 않는다.
     for (type in listOf("preview", "online")) sourceSets.getByName(type) { kotlin.srcDir("src/outside/kotlin") }
+
+    // 사진 OCR과 한국어 모델은 체험판에만 포함한다.
+    for (type in listOf("debug", "release", "online", "nano")) sourceSets.getByName(type) { kotlin.srcDir("src/noOcr/kotlin") }
+    for (type in listOf("debug", "release", "online", "preview")) sourceSets.getByName(type) { kotlin.srcDir("src/noNano/kotlin") }
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -133,9 +148,9 @@ androidComponents {
     }
 }
 
-// 체험판과 online은 디버그가 아닌 빌드지만 각자의 통신 코드를 시험한다.
+// 디버그가 아닌 세 시험판의 전용 기능도 단위 시험한다.
 androidComponents {
-    for (type in listOf("preview", "online")) beforeVariants(selector().withBuildType(type)) { variant ->
+    for (type in listOf("preview", "online", "nano")) beforeVariants(selector().withBuildType(type)) { variant ->
         variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
     }
 }
@@ -150,14 +165,32 @@ tasks.withType<KotlinJvmCompile>().configureEach {
     compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
 }
 
+// 원본 tess-two의 x86_64 라이브러리만 4KB 전용이다. 같은 태그의 소스를 16KB 정렬로
+// 다시 빌드한 파일로 조립한다. 다른 ABI와 Java API는 원본 그대로 유지한다 (ocr/README.md).
+val tessTwoOriginal = configurations.create("tessTwoOriginal") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val previewOcr by tasks.registering(Zip::class) {
+    archiveFileName.set("tess-two-9.1.0-16k.aar")
+    destinationDirectory.set(layout.buildDirectory.dir("ocr"))
+    from(tessTwoOriginal.elements.map { zipTree(it.single().asFile) }) {
+        exclude("jni/x86_64/**")
+    }
+    from(zipTree("ocr/x86_64.zip"))
+}
+
 dependencies {
     implementation(project(":shared"))
     implementation(project(":assistantUi"))
+    "nanoImplementation"(libs.mlkit.genai.prompt)
     // 밖으로 나가는 코드는 online 빌드에만 들어간다. CI가 다른 APK에 없는지 확인한다.
     "onlineImplementation"(project(":aiGate"))
     "onlineImplementation"(libs.play.integrity)
     // 해지할 때 쓰는 앱 안의 브라우저. 체험판에만 들어간다.
     "previewImplementation"(libs.androidx.webkit)
+    add(tessTwoOriginal.name, "com.rmtheis:tess-two:9.1.0@aar")
+    "previewImplementation"(files(previewOcr.flatMap { it.archiveFile }))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

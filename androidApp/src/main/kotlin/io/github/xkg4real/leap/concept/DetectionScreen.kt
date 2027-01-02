@@ -444,9 +444,10 @@ internal fun DetectionSettings(c: Concept) {
         Gap(8)
         Box(Modifier.padding(horizontal = 12.dp)) { TextAction("감지 내역 삭제", danger = true, flush = true) { confirm = true } }
     }
+    val looked = outsideAi?.daily != null
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, containerColor = paper,
         title = { Section("감지 내역을 삭제할까요?") },
-        text = { Note("자동 감지를 끄고 결제와 입출금의 앱 선택 및 감지 내역을 모두 지워요. 직접 저장한 일정과 해지 기록은 유지돼요. 휴대폰의 알림 접근 권한은 설정에서 해제할 수 있어요.") },
+        text = { Note("자동 감지를 끄고 결제와 입출금의 앱 선택 및 감지 내역을 모두 지워요. 직접 저장한 일정과 해지 기록은 유지돼요. ${if (looked) "비서가 오늘 먼저 살펴본 글도 함께 지워요. " else ""}휴대폰의 알림 접근 권한은 설정에서 해제할 수 있어요.") },
         confirmButton = { TextAction("삭제", danger = true) { confirm = false; control.clear() } },
         dismissButton = { TextAction("취소") { confirm = false } })
     Gap(20)

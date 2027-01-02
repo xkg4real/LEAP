@@ -1,5 +1,7 @@
 package io.github.xkg4real.leap.concept
 
+import io.github.xkg4real.leap.agent.Share
+import io.github.xkg4real.leap.agent.noticed
 import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.assistant.Recorded
 import androidx.compose.runtime.derivedStateOf
@@ -24,14 +26,21 @@ import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.entry.ASSET_UNDONE
 import io.github.xkg4real.leap.entry.EXPENSE_UNDONE
 import io.github.xkg4real.leap.entry.PLAN_UNDONE
+import io.github.xkg4real.leap.cancel.CancelOffer
+import io.github.xkg4real.leap.followup.cancelCheckpoint
+import io.github.xkg4real.leap.followup.resolveCancellation
+import io.github.xkg4real.leap.followup.reviewPayment
 import io.github.xkg4real.leap.followup.Backup
 import io.github.xkg4real.leap.followup.FollowUpStore
 import io.github.xkg4real.leap.followup.Ledger
 import io.github.xkg4real.leap.followup.LedgerProblem
+import io.github.xkg4real.leap.followup.withAdditionalSaving
 import io.github.xkg4real.leap.followup.LedgerView
-import io.github.xkg4real.leap.followup.SavingsGuard
 import io.github.xkg4real.leap.followup.names
 import io.github.xkg4real.leap.followup.Reminders
+import io.github.xkg4real.leap.followup.WatchStore
+import io.github.xkg4real.leap.followup.WatchRules
+import io.github.xkg4real.leap.followup.WatchState
 import io.github.xkg4real.leap.guide.GuideProgress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +50,8 @@ import kotlinx.coroutines.withContext
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Outcome
 import io.github.xkg4real.leap.followup.withBankPlan
+import io.github.xkg4real.leap.followup.BankReservation
+import io.github.xkg4real.leap.followup.updateReservation
 import io.github.xkg4real.leap.followup.withExpense
 import io.github.xkg4real.leap.followup.withHolding
 import io.github.xkg4real.leap.followup.withRecord
@@ -49,6 +60,7 @@ import io.github.xkg4real.leap.followup.withoutTask
 import io.github.xkg4real.leap.followup.withoutSpace
 import io.github.xkg4real.leap.followup.withoutGoalForMonth
 import io.github.xkg4real.leap.followup.withoutHolding
+import io.github.xkg4real.leap.followup.SavingsGuard
 import io.github.xkg4real.leap.followup.withTask
 import io.github.xkg4real.leap.followup.withSpace
 import io.github.xkg4real.leap.followup.withGoal
@@ -140,8 +152,7 @@ private fun exampleState(scenario: Scenario): ConceptUiState {
 /** 저장한 기록 그대로의 상태. 아침 알림도 화면과 같은 규칙으로 보려고 쓴다. */
 internal fun liveState(ledger: Ledger = Ledger(emptyList(), emptyList()), today: Long = java.time.LocalDate.now().toEpochDay()) = ConceptUiState(
     today = today, expenses = ledger.expenses, records = ledger.records, candidate = null, demo = false, sources = emptySet(),
-    bankPlans = ledger.bankPlans, goals = ledger.goals, tasks = ledger.tasks, spaces = ledger.spaces, ideaPauses = ledger.ideaPauses, holdings = ledger.holdings,
-    savingsGuard = ledger.savingsGuard,
+    bankPlans = ledger.bankPlans, goals = ledger.goals, tasks = ledger.tasks, spaces = ledger.spaces, ideaPauses = ledger.ideaPauses, holdings = ledger.holdings, savingsGuard = ledger.savingsGuard,
 )
 
 /** 방금 바꾼 것을 되돌리고 됐는지 알려 준다. 그 뒤에 다른 기록이 바뀌었으면 나중에 적은 것을 지우지 않으려고 그대로 둔다. */
@@ -172,6 +183,9 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     private var liveNames = emptyList<String>()
     private val shops by derivedStateOf { detection.data.payments.shopNames() }
     val names get() = state.names() + liveNames + shops
+    /** 예시의 결제에는 없거나 감지가 멈춰 조회하지 않는 실제 결제처. 비서가 조회하지는 않고, 밖으로 나가는 글에서 가리기만 한다. */
+    val veiled get() = if (state.demo || detection.failed) shops else emptyList()
+    val noticed by derivedStateOf { bookNow(Share()).noticed() }
     private var syncVersion = 0
 
     /** 처음 안내. 기록이 있는지 알기 전에는 띄우지 않는다. */
@@ -236,7 +250,45 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         else detection.restore()
     }
 
-    init { if (app != null) load() }
+    var watch by mutableStateOf<WatchState?>(null)
+        private set
+    var watchFailed by mutableStateOf(false)
+        private set
+    var watchAllowed by mutableStateOf(false)
+        private set
+
+    val automation by lazy { app?.let { RuleController(it, this, viewModelScope) } }
+
+    init {
+        if (app != null) {
+            load()
+            automation
+            viewModelScope.launch {
+                WatchStore.changes.collect {
+                    watch = withContext(Dispatchers.IO) { runCatching { WatchStore.read(app) }.getOrNull() }
+                    watchFailed = watch == null
+                }
+            }
+        }
+    }
+
+    fun saveWatch(expected: WatchRules?, next: WatchRules, done: () -> Unit) {
+        val context = app ?: return
+        if (state.demo || loading || saving || loadFailed) return
+        saving = true
+        viewModelScope.launch {
+            val ok = withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { Reminders.configureWatch(context, expected, next) }.isSuccess
+            }
+            saving = false
+            if (!ok) {
+                error = "점검 설정을 저장하지 못했어요. 최신 설정과 기기 저장 공간을 확인해 주세요."
+                return@launch
+            }
+            syncReminders()
+            done()
+        }
+    }
 
     fun load() {
         val context = app ?: return
@@ -268,7 +320,12 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         if (state.demo || loading || saving) return
         saving = true
         viewModelScope.launch {
-            val replaced = withContext(NonCancellable + Dispatchers.IO) { runCatching { FollowUpStore.replace(context, chosen.ledger) }.isSuccess }
+            val replaced = withContext(NonCancellable + Dispatchers.IO) { runCatching {
+                // 같은 ID가 있어도 복원한 목표에 이전 기기의 위임을 적용하지 않는다.
+                Reminders.configureWatch(context, null, WatchRules())
+                io.github.xkg4real.leap.followup.ForecastStore.clear(context)
+                RuleVault.restore(context, chosen.ledger)
+            }.isSuccess }
             val found = chosen.detected
             val merged = !replaced || found == null || withContext(NonCancellable + Dispatchers.IO) {
                 runCatching {
@@ -282,7 +339,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             error = when {
                 !replaced -> "백업을 되살리지 못했어요. 기기 잠금과 저장 공간을 확인한 뒤 다시 시도해 주세요. 백업 파일은 그대로 있어요."
                 !merged -> "직접 적은 기록은 되살렸지만 감지한 결제 내역은 합치지 못했어요. 감지 설정을 확인한 뒤 다시 시도해 주세요."
-                else -> "백업에서 되살렸어요. 결제 자동 감지와 알림은 이 휴대폰에서 직접 켜야 해요."
+                else -> "백업에서 되살렸어요. 자동 점검은 다시 설정해 주세요. 결제 자동 감지와 알림은 이 휴대폰에서 직접 켜야 해요."
             }
             if (replaced) {
                 // 쓰던 기록을 되살린 사람에게는 처음 안내가 필요 없다. 기록을 열지 못해 안내를 읽기 전이어도 남긴다.
@@ -290,6 +347,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                 guide = GuideProgress.done
                 GuideStore.save(context, guide)
                 backup.reset()
+                automation?.retry()
                 done()
             }
             load()
@@ -311,6 +369,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
         if (loading || loadFailed) return
         notificationAllowed = Reminders.allowed(context)
         morningAllowed = Reminders.morningAllowed(context)
+        watchAllowed = Reminders.watchAllowed(context)
         // 예시를 둘러보는 동안에는 내 할 일이 화면에 없다.
         val seen = !state.demo
         val version = ++syncVersion
@@ -425,6 +484,44 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     fun deleteHolding(id: String, done: (Undo) -> Unit) =
         change(state.ledger().withoutHolding(id), "자산 삭제", ASSET_UNDONE, done = done)
 
+    fun prepareCancellation(offer: CancelOffer, ready: (CheckTask?) -> Unit, failed: (String) -> Unit) {
+        if (state.demo || loading || saving || loadFailed) return failed("기록을 불러온 뒤 다시 시도해 주세요.")
+        val ledger = state.ledger()
+        val task = try {
+            ledger.cancelCheckpoint(offer, state.today, UUID.randomUUID().toString())
+        } catch (e: LedgerProblem) {
+            return failed(e.message)
+        } ?: return ready(null)
+        val next = ledger.withTask(task, false, state.today, "")
+        commit(state.withLedger(next), "해지 결과 점검 준비", failed = {
+            failed("점검을 저장하지 못해 해지를 시작하지 않았어요.")
+        }) { ready(task) }
+    }
+
+    fun resolveCancellation(task: CheckTask, done: (Recorded) -> Unit) {
+        val next = try {
+            state.ledger().resolveCancellation(task, state.today, state.reminders, UUID.randomUUID().toString())
+        } catch (e: LedgerProblem) {
+            return done(Recorded.Failed(e.message))
+        }
+        change(next, "해지 신청 기록", "해지 기록 되돌리기", failed = {
+            done(Recorded.Failed("기록을 저장하지 못했어요. 점검 일정에서 다시 확인해 주세요."))
+        }) { done(Recorded.Done(it)) }
+    }
+
+    fun dismissCancellation(task: CheckTask) {
+        if (task.cancelCheck != null && task in state.tasks) deleteTask(task.id) {}
+    }
+
+    fun reviewPayment(plan: BankPlan, task: CheckTask, day: Long, done: (Undo) -> Unit) {
+        if (state.today != day) {
+            error = "날짜가 바뀌었어요. 점검일을 다시 확인해 주세요."
+            return
+        }
+        val next = edited { reviewPayment(plan, task, day) } ?: return
+        change(next, "이번 달 거래와 점검 확인", "거래와 점검 확인 되돌리기", done = done)
+    }
+
     fun saveTask(task: CheckTask, savePlan: Boolean = false, done: () -> Unit) {
         val next = edited { withTask(task, savePlan, state.today, UUID.randomUUID().toString()) } ?: return
         commit(state.withLedger(next), if (savePlan) "점검과 자금 계획 저장" else "점검 저장", done = done)
@@ -439,6 +536,11 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
 
     fun saveGoal(goal: Goal, done: (undo: () -> Unit) -> Unit) {
         changeGoals(edited { withGoal(goal, state.currentMonth) } ?: return, "목표 저장", done)
+    }
+
+    fun confirmExtra(goal: Goal, month: io.github.xkg4real.leap.date.YearMonth, total: Long, done: (undo: () -> Unit) -> Unit) {
+        if (state.demo || state.currentMonth != month || saving) return
+        changeGoals(edited { withAdditionalSaving(goal, month, total) } ?: return, "추가 납입 기록", done)
     }
 
     fun deleteGoal(id: String, done: (undo: () -> Unit) -> Unit) =
@@ -459,8 +561,22 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
     }
 
     private fun ConceptUiState.withLedger(next: Ledger) = copy(records = next.records, expenses = next.expenses, bankPlans = next.bankPlans,
-        goals = next.goals, tasks = next.tasks, spaces = next.spaces, ideaPauses = next.ideaPauses, holdings = next.holdings,
-        savingsGuard = next.savingsGuard)
+        goals = next.goals, tasks = next.tasks, spaces = next.spaces, ideaPauses = next.ideaPauses, holdings = next.holdings, savingsGuard = next.savingsGuard)
+
+    /** 은행을 열기 전과 사용자가 결과를 대조한 뒤에만 호출한다. 실제 출금 확인이나 목표 내역은 그대로 둔다. */
+    fun saveBankReservation(plan: BankPlan, next: BankReservation?, done: (BankPlan) -> Unit) {
+        if (state.demo || saving || loading || loadFailed) return
+        val book = try {
+            state.ledger().updateReservation(plan, next, java.time.LocalDate.now().toEpochDay())
+        } catch (_: IllegalArgumentException) {
+            error = "일정이나 날짜가 바뀌었어요. 은행의 기존 예약을 다시 확인해 주세요."
+            return
+        }
+        val changed = book.bankPlans.single { it.id == plan.id }
+        commit(state.copy(bankPlans = book.bankPlans), if (next == null) "은행 예약 점검 삭제" else "은행 예약 점검 기록") {
+            if (!state.demo && changed in state.bankPlans) done(changed)
+        }
+    }
 
     fun saveBankPlan(plan: BankPlan, done: (Undo) -> Unit) {
         if (plan.eventId != null && state.bankPlans.none { it.id == plan.id && it.eventId == plan.eventId }) {

@@ -34,7 +34,6 @@ class Wire:
     results: Callable[[list[dict], str | None], list[dict]]
     step: Callable[[dict], Step]
     received: Callable[[dict], list[dict]]
-    used: Callable[[dict], tuple[int, int, int, int]]  # The arguments of Agent.cost.
 
 
 def dumps(value) -> str:
@@ -98,10 +97,6 @@ def _claude_step(data):
     raise ValueError
 
 
-def _claude_used(usage):
-    return usage["input_tokens"], usage.get("cache_read_input_tokens") or 0, usage.get("cache_creation_input_tokens") or 0, usage["output_tokens"]
-
-
 def _openai_tools(specs):
     return [{"type": "function", "name": spec["name"], "description": spec["description"], "parameters": spec["schema"], "strict": True}
             for spec in specs]
@@ -118,8 +113,8 @@ def _openai_results(results, note):
 
 def _openai_step(data):
     if data["status"] != "completed":
-        reason = (data.get("incomplete_details") or {}).get("reason")
-        if reason not in ("max_output_tokens", "content_filter"):
+        reason = vendors.openai_reason(data)
+        if reason != "max_output_tokens" and not vendors.declines(reason):
             raise ValueError
         return Step(stopped="cut" if reason == "max_output_tokens" else "refused")
     # A commentary message tells what the model is doing. It is not the answer.
@@ -132,16 +127,10 @@ def _openai_step(data):
     return _says("".join(part["text"] for part in parts if part["type"] == "output_text"))
 
 
-def _openai_used(usage):
-    details = usage.get("input_tokens_details") or {}
-    read, written = details.get("cached_tokens") or 0, details.get("cache_write_tokens") or 0
-    return max(usage["input_tokens"] - read - written, 0), read, written, usage["output_tokens"]
-
-
 WIRES = {
-    "luna": Wire(_openai_tools, _openai_message, _openai_results, _openai_step, lambda data: data["output"], _openai_used),
+    "luna": Wire(_openai_tools, _openai_message, _openai_results, _openai_step, lambda data: data["output"]),
     "haiku": Wire(_claude_tools, _claude_message, _claude_results, _claude_step,
-                  lambda data: [{"role": "assistant", "content": data["content"]}], _claude_used),
+                  lambda data: [{"role": "assistant", "content": data["content"]}]),
 }
 
 
@@ -169,9 +158,10 @@ def opening(wire: Wire, before: list[dict], say: str) -> list[dict]:
     return messages + [wire.message(True, aside + [say])]
 
 
-def body(agent: vendors.Agent, instructions: str, tools: list[dict], messages: list[dict]) -> dict:
+def body(agent: vendors.Agent, instructions: str, tools: list[dict], messages: list[dict], user: dict | None = None) -> dict:
+    """[user] is the vendor's field for the number of the person who asks. The trial app has none: its key is the user's own."""
     blanks = {"{{instructions}}": instructions, "{{tools}}": tools, "{{messages}}": messages}
-    return {name: blanks.get(value, value) if isinstance(value, str) else value for name, value in agent.body.items()}
+    return {**(user or {}), **{name: blanks.get(value, value) if isinstance(value, str) else value for name, value in agent.body.items()}}
 
 
 def ask(model: vendors.Model, key: str, body: bytes, *, seconds: float, send=vendors.https) -> dict:
@@ -183,13 +173,14 @@ def ask(model: vendors.Model, key: str, body: bytes, *, seconds: float, send=ven
         code = vendors.error_code(error)
         error.close()
         busy = error.code >= 500 or error.code == 429 and code != "insufficient_quota"
-        raise vendors.VendorError(f"HTTP {error.code}" + (f" [{code}]" if code else ""), busy=busy, refused=error.code in (400, 413, 422)) from None
+        raise vendors.VendorError(f"HTTP {error.code}" + (f" [{code}]" if code else ""), busy=busy, refused=error.code in (400, 403, 413, 422),
+                                  declined=error.code == 400 and vendors.declines(code)) from None
     except urllib.error.URLError as error:  # The request was not sent in full, unless it was slow.
         late = isinstance(error.reason, TimeoutError)
         raise vendors.VendorError("시간 초과" if late else "연결 실패", billed=late, busy=not late) from None
     except (OSError, http.client.HTTPException) as error:  # The vendor had the whole request and may have answered it.
         raise vendors.VendorError("시간 초과" if isinstance(error, TimeoutError) else "연결 끊김", billed=True) from None
-    except ValueError:
+    except (ValueError, RecursionError):
         raise strange() from None
     if not isinstance(data, dict):
         raise strange()
@@ -202,11 +193,7 @@ def strange() -> vendors.VendorError:
 
 def used(model: vendors.Model, data: dict) -> tuple[int, int, int, int] | None:
     """Tokens in the order of Agent.cost, or None when the reply does not tell."""
-    try:
-        tokens = WIRES[model.key].used(data["usage"])
-        return tokens if all(isinstance(count, int) and count >= 0 for count in tokens) else None
-    except (KeyError, TypeError, AttributeError):
-        return None
+    return vendors.usage_of(model.key, data.get("usage"))
 
 
 def read(model: vendors.Model, data: dict) -> tuple[Step, list[dict]]:
@@ -217,5 +204,5 @@ def read(model: vendors.Model, data: dict) -> tuple[Step, list[dict]]:
         items = [] if step.stopped else wire.received(data)
         dumps([step.calls, step.says, items]).encode()  # Half of a character pair cannot be sent on.
         return step, items
-    except (KeyError, TypeError, AttributeError, ValueError):
+    except (KeyError, TypeError, AttributeError, ValueError, RecursionError):
         raise strange() from None

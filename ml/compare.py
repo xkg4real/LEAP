@@ -101,8 +101,10 @@ class Row:
     route: tuple[str, str, str] | None
     error: str = ""
     seconds: float | None = None
-    tokens_in: int = 0
-    tokens_out: int = 0
+    tokens_in: int | None = 0
+    tokens_out: int | None = 0
+    cache_read: int = 0
+    cache_write: int = 0
 
     @property
     def verdict(self):
@@ -131,7 +133,7 @@ class Budget:
 def ceiling(model, question: str) -> float:
     # UTF-8 bytes are more than any tokenizer produces for this text. 1,000 covers schema overhead.
     size = len((PROMPT + question + json.dumps(SCHEMA)).encode())
-    return model.cost(size + 1000, vendors.MAX_OUTPUT)
+    return model.ceiling(size + 1000)
 
 
 def run(model, key: str, cases: list[Case], budget: Budget, ask=vendors.ask, tick=lambda done: None) -> list[Row]:
@@ -155,12 +157,13 @@ def run(model, key: str, cases: list[Case], budget: Budget, ask=vendors.ask, tic
                 stopped = str(error)
             rows.append(Row(case, None, str(error)))
             continue
-        budget.settle(reserved, model.cost(answer.tokens_in, answer.tokens_out))
+        if answer.tokens is not None:
+            budget.settle(reserved, model.cost(answer.tokens_in, answer.tokens_out, answer.cache_read, answer.cache_write))
         try:
             route, problem = parse(answer.text), ""
         except (ValueError, TypeError):
             route, problem = None, "허용하지 않은 형식"
-        rows.append(Row(case, route, problem, seconds, answer.tokens_in, answer.tokens_out))
+        rows.append(Row(case, route, problem, seconds, answer.tokens_in, answer.tokens_out, answer.cache_read, answer.cache_write))
     return rows
 
 
@@ -229,11 +232,12 @@ class Score:
     @classmethod
     def of(cls, name, rows, model=None):
         done = [r for r in rows if r.seconds is not None]
-        spent = sum(model.cost(r.tokens_in, r.tokens_out) for r in done) if model else 0.0
+        measured = model and done and all(r.tokens_in is not None and r.tokens_out is not None for r in done)
+        spent = sum(model.cost(r.tokens_in, r.tokens_out, r.cache_read, r.cache_write) for r in done) if measured else None
         times = [r.seconds for r in done]
         return cls(name, Counter(r.verdict for r in rows), len(rows), sum(bool(r.error) for r in rows),
                    median(times) if times else None, percentile(times, .95) if times else None,
-                   spent / len(done) if model and done else None,
+                   spent / len(done) if spent is not None else None,
                    sum(r.verdict == CORRECT for r in rows if not declines(r.case.route)),
                    sum(not declines(r.case.route) for r in rows))
 
@@ -303,7 +307,7 @@ def report(results: dict, device, split: str, mock: bool, spent: float, when: da
     models, names = vendors.MODELS, titles(results, mock)
     everything, results = results, {key: rows for key, rows in results.items() if answered(rows)}
     scores = [Score.of(names[key], rows, models[key]) for key, rows in results.items()]
-    order = lambda s: (s.counts[WRONG], -s.counts[CORRECT], s.each or 0)
+    order = lambda s: (s.counts[WRONG], -s.counts[CORRECT], s.each if s.each is not None else math.inf)
     alone = sorted(scores, key=order)
     if device:
         alone.append(Score.of("기기 내 분류 (현재)", device))
@@ -367,6 +371,7 @@ def save(folder: Path, results: dict, text: str, images: dict[str, str]):
                 file.write(json.dumps({
                     "model": key, "id": r.case.id, "expected": r.case.route, "actual": r.route, "verdict": r.verdict,
                     "error": r.error, "seconds": r.seconds, "tokens_in": r.tokens_in, "tokens_out": r.tokens_out,
+                    "cache_read": r.cache_read, "cache_write": r.cache_write,
                 }, ensure_ascii=False) + "\n")
     (folder / "report.md").write_text(text, encoding="utf-8", newline="\n")
     for name, image in images.items():

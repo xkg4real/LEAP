@@ -3,13 +3,27 @@ package io.github.xkg4real.leap.concept
 import android.app.Application
 import android.util.AtomicFile
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.assistant.AssetKind
@@ -49,8 +63,6 @@ class LegibilityUiTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     @Test fun everyChartColourStandsOutFromItsCard() {
-        // 화이트 글래스의 카드는 뒤가 비쳐서 가장 어두운 자리가 이 색이다. 화면을 그려 읽은 값이다.
-        val glassCard = Color(0xFFEBF2F9)
         val weak = mutableListOf<String>()
         rule.runOnUiThread {
             rule.activity.setContent {
@@ -64,6 +76,54 @@ class LegibilityUiTest {
         }
         rule.waitForIdle()
         assertEquals(emptyList<String>(), weak.distinct())
+    }
+
+    /** 글자는 놓이는 면마다 4.5:1을 지킨다. 유리 단추는 가장 짙은 아래쪽, 큰 단추는 가장 밝은 위쪽에서 잰다. */
+    @Test fun everyWordStandsOutFromWhatItLiesOn() {
+        val weak = mutableListOf<String>()
+        rule.runOnUiThread {
+            rule.activity.setContent {
+                for (mode in DisplayMode.entries) ConceptTheme(mode) {
+                    val card = if (mode == DisplayMode.GLASS) glassCard else paper
+                    val soft = if (mode == DisplayMode.GLASS) glassTint.last().compositeOver(card) else sky
+                    val pairs = listOf(card, backdrop, wash).flatMap { listOf(ink to it, muted to it) } +
+                        listOf(blue, mint, amber, danger).flatMap { listOf(it to card, it to backdrop) } +
+                        listOf(blue to soft, danger to wash,
+                            MaterialTheme.colorScheme.onPrimary to lerp(blue, Color.White, .06f))
+                    // 옅은 면을 깐 단추와 띠
+                    val tiles = listOf(blue, mint, danger, muted).map { softly(it) }.map { (tile, word) -> word to tile }
+                    (pairs + tiles).forEachIndexed { order, (word, under) -> contrast(word, under).let { if (it < 4.5f) weak += "$mode ${order}번째 %.2f".format(it) } }
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), weak.distinct())
+    }
+
+    /** 화이트 글래스의 카드는 뒤가 비쳐서 가장 어두운 자리가 이 색이다. 화면을 그려 읽은 값이다. */
+    private val glassCard = Color(0xFFF7F9FC)
+
+    /** 흰 바탕의 화면에 놓은 흰 카드도 보인다. 꺼진 둘째 단추는 켜진 것과 다르게 보인다. */
+    @Test fun cardsAndDisabledButtonsCanBeToldApart() {
+        var mode by mutableStateOf(DisplayMode.LIGHT)
+        rule.runOnUiThread {
+            rule.activity.setContent { ConceptTheme(mode) { CompositionLocalProvider(LocalGround provides paper) {
+                Column(Modifier.background(paper).padding(20.dp)) {
+                    Box(Modifier.testTag("card")) { Panel { Gap(40) } }
+                    Box(Modifier.testTag("on")) { Secondary("켜짐") { } }
+                    Box(Modifier.testTag("off")) { Secondary("꺼짐", enabled = false) { } }
+                }
+            } } }
+        }
+        for (each in DisplayMode.entries.filter { it != DisplayMode.SYSTEM }) {
+            mode = each
+            rule.waitForIdle()
+            fun face(tag: String) = rule.onNodeWithTag(tag).captureToImage().asAndroidBitmap().let { it.getPixel(it.width / 2, it.height / 5) }
+            fun page() = rule.onNodeWithTag("card").captureToImage().asAndroidBitmap().getPixel(0, 0)
+            fun apart(a: Int, b: Int) = listOf(16, 8, 0).maxOf { kotlin.math.abs((a shr it and 255) - (b shr it and 255)) }
+            if (each != DisplayMode.GLASS) assertTrue("$each 카드", apart(face("card"), page()) >= 8)
+            assertTrue("$each 꺼진 단추", apart(face("on"), face("off")) >= 8)
+        }
     }
 
     private fun contrast(colour: Color, card: Color): Float {

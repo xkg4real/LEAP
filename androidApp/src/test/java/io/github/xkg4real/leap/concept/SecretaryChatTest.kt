@@ -17,13 +17,16 @@ import io.github.xkg4real.leap.agent.AgentBook
 import io.github.xkg4real.leap.agent.AgentOutcome
 import io.github.xkg4real.leap.agent.AgentWatch
 import io.github.xkg4real.leap.agent.Checked
+import io.github.xkg4real.leap.agent.Noticed
 import io.github.xkg4real.leap.agent.Said
 import io.github.xkg4real.leap.agent.Secretary
 import io.github.xkg4real.leap.agent.Share
 import io.github.xkg4real.leap.agent.TodayItem
+import io.github.xkg4real.leap.agent.noticed
 import io.github.xkg4real.leap.assistant.*
 import io.github.xkg4real.leap.assistant.ui.AssistantScreen
 import io.github.xkg4real.leap.automation.Payment
+import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.followup.BillingChannel
 import io.github.xkg4real.leap.followup.FollowUp
 import io.github.xkg4real.leap.followup.Ledger
@@ -75,7 +78,12 @@ class SecretaryChatTest {
     private var records by mutableStateOf(emptyList<FollowUp>())
     private var tasks by mutableStateOf(emptyList<CheckTask>())
     private var receipts by mutableStateOf(emptyList<Payment>())
+    private var access by mutableStateOf(DetectionAccess.READY)
+    /** 감지 내역을 읽는 일. 다 읽기 전에는 끝나지 않고, 읽지 못하면 거짓이다. */
+    private var read = CompletableDeferred(true)
     private var daily by mutableStateOf<AgentOutcome.Reviewed?>(null)
+    /** 먼저 살펴볼 때 알림에서 읽은 것. */
+    private var dailyNoticed by mutableStateOf<Noticed?>(null)
     private var plan by mutableStateOf<String?>(null)
     /** 저장한 묶음. 되돌리면 빠진다. */
     private val saved = mutableListOf<List<Entry>>()
@@ -84,8 +92,8 @@ class SecretaryChatTest {
         rule.runOnUiThread {
             rule.activity.setContent {
                 if (open) AssistantScreen(records, today, {}, {}, session = session, demo = false, secretary = secretary, router = router, tasks = tasks,
-                    book = { AgentBook(Ledger(records, emptyList(), tasks = tasks), io.github.xkg4real.leap.date.LocalDate.ofEpochDay(today), share = it) },
-                    samples = listOf(SampleCharge("trial", "시험구독", 9_900, 5, false, 0, CUSTOM_SERVICE)), receipts = receipts, daily = daily, dailyBy = "Anthropic · Claude Haiku 5.5",
+                    book = { if (read.await()) AgentBook(Ledger(records, emptyList(), tasks = tasks), io.github.xkg4real.leap.date.LocalDate.ofEpochDay(today), receipts, share = it) else null }, access = access,
+                    samples = listOf(SampleCharge("trial", "시험구독", 9_900, 5, false, 0, CUSTOM_SERVICE)), receipts = receipts, daily = daily, dailyNoticed = dailyNoticed,
                     openPlan = plan, onRecord = { entries, done ->
                         saved += entries
                         done(Recorded.Done { back -> saved -= entries; back(true) })
@@ -241,11 +249,12 @@ class SecretaryChatTest {
         fake.says("구독 한 개에 9,900원이 나가요", "시험구독이에요.", checked = listOf(Checked("정기지출", listOf("시험구독 9,900원 매달 5일")), Checked("이번 달 요약", listOf("합계 9,900원")),
             Checked("비서가 정한 가정", listOf("340,000원"))))
         show()
-        rule.onNodeWithText("내 기록 · Anthropic에 보내요").assertExists()
+        rule.onNodeWithText("내 기록 · 외부 전송 켜짐").assertExists()
         ask(fee)
         await("구독 한 개에 9,900원이 나가요")
         gone(feeOnPhone)
-        rule.onNodeWithText("AI가 만든 답 · Anthropic · Claude Haiku 5.5").assertExists()
+        rule.onNodeWithText("AI가 만든 답").assertExists()
+        noProviderInChat()
         for (single in listOf("이 문장 보내기", "외부 AI로 읽기", "비서에게 맡기기", "보내기를 누를 때만", "기기에서만 처리")) gone(single)
         assertNotSame("도구 계산은 화면을 멈추지 않는다", Looper.getMainLooper().thread, fake.asked.single().thread)
         // 비서가 고른 금액은 확인한 기록이 아니라서 펼치지 않아도 보인다.
@@ -285,6 +294,69 @@ class SecretaryChatTest {
         fold(2).performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("합계 9,900원", substring = true).assertIsDisplayed()
+    }
+
+    // ---- 알림에서 읽은 가게의 이름 ----
+
+    private fun paid(shop: String) = Payment("p-$shop", SHOP, 23_400, today - 1, 0, shop = shop)
+
+    /** 지운 뒤에는 어느 말이 가게의 이름인지 모른다. 그 이름이 든 앞말을 함께 보내지 않는다. */
+    @Test fun wordsAboutErasedPaymentsAreNotSentAgain() {
+        receipts = listOf(paid("별빛의원"))
+        fake.says("별빛의원에 가장 많이 갔어요")
+        fake.says("그렇게 하면 돼요")
+        fake.says("다음 달도 같아요")
+        show()
+        ask("제일 많이 간 곳은 어디였을까?")
+        await("별빛의원에 가장 많이 갔어요")
+        rule.runOnIdle { receipts = emptyList() }
+        ask("그럼 뭐부터 줄이면 좋을까?")
+        await("그렇게 하면 돼요")
+        assertEquals(emptyList<Said>(), fake.asked.last().before)
+        // 지운 뒤에 나눈 말은 다시 이어진다.
+        ask("다음 달에는 어떨까?")
+        await("다음 달도 같아요")
+        assertEquals(listOf("그럼 뭐부터 줄이면 좋을까?", "그렇게 하면 돼요"), fake.asked.last().before.map { it.text })
+    }
+
+    /** 앱을 막 켰을 때는 감지 내역을 아직 읽는 중이다. 다 읽은 뒤의 기록으로 묻는다. */
+    @Test fun aQuestionWaitsUntilTheDetectionsAreRead() {
+        read = CompletableDeferred()
+        access = DetectionAccess.LOADING
+        fake.says("23,400원을 썼어요")
+        fake.says("그대로예요")
+        show()
+        send("별빛의원에 얼마나 쓴 거지?")
+        await("감지 내역을 읽고 있어요")
+        assertTrue(fake.asked.isEmpty())
+        rule.runOnIdle {
+            receipts = listOf(paid("별빛의원"))
+            access = DetectionAccess.READY
+            read.complete(true)
+        }
+        await("23,400원을 썼어요")
+        assertEquals(listOf("별빛의원"), fake.asked.single().book.payments.map { it.shop })
+        ask("그 뒤로도 그럴까?")
+        await("그대로예요")
+        assertEquals("읽은 뒤에 한 답이라 이어진다", 2, fake.asked.last().before.size)
+    }
+
+    @Test fun ifTheDetectionsCannotBeReadThePhoneAnswersAndTellsWhy() {
+        read = CompletableDeferred(false)
+        access = DetectionAccess.FAILED
+        show()
+        ask(fee)
+        await("비서가 답하지 못해 앱이 답했어요. 감지 내역을 읽지 못해 결제한 곳의 이름을 가릴 수 없어서 보내지 않았어요. 감지 설정에서 다시 읽어 주세요.")
+        rule.onNodeWithText(feeOnPhone, substring = true).assertExists()
+        assertTrue(fake.asked.isEmpty())
+        gone("외부 AI에 보냈어요")
+        // 다시 읽은 뒤에는 그 자리에서 다시 맡길 수 있다.
+        read = CompletableDeferred(true)
+        rule.runOnIdle { access = DetectionAccess.READY }
+        fake.says("구독 한 개에 9,900원이 나가요")
+        tap("다시 시도")
+        await("구독 한 개에 9,900원이 나가요")
+        assertEquals(1, fake.asked.size)
     }
 
     // ---- 멈추기, 늦은 답, 화면을 떠나기 ----
@@ -625,13 +697,22 @@ class SecretaryChatTest {
         assertEquals(emptyList<Said>() to true, next.asked.single().let { it.before to it.book.share.shops })
     }
 
+    private fun noProviderInChat() {
+        for (name in listOf("Anthropic", "Claude")) {
+            rule.onNodeWithText(name, substring = true, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithContentDescription(name, substring = true, useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
     // ---- 첫 화면 ----
 
     /** 비서가 할 수 있는 일의 예는 고쳐 쓰게 입력란에 넣는다. 기기가 먼저 받아 적는 말을 권하지 않는다. */
     @Test fun theFirstScreenSuggestsWhatTheSecretaryCanDo() {
         show()
         rule.onNode(serving).assertIsDisplayed()
-        rule.onNodeWithText("비서가 찾은 기록은 Anthropic에 보내고", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("내 기록 · 외부 전송 켜짐").assertIsDisplayed()
+        rule.onNodeWithText("전송 내역은 이 기기에 최대 90일 남아요. 계좌·카드번호는 적지 마세요.").assertIsDisplayed()
+        noProviderInChat()
         val helps = listOf("이번 달 여유 있게 쓰려면 뭘 줄이면 좋을까?", "5월까지 200만 원을 모으려면 뭘 바꾸면 좋을까?")
         for (help in helps) {
             rule.onNode(hasText(help) and hasClickAction()).performScrollTo().performClick()
@@ -646,7 +727,7 @@ class SecretaryChatTest {
         assertEquals(helps, fake.asked.map { it.question })
         rule.onNodeWithText("더 보기").performClick()
         rule.waitForIdle()
-        for (words in listOf("비서에게 맡기기", "비서에게 물으면 질문, 앞에서 비서와 나눈 말, 비서가 찾은 기록을 Anthropic에 보내요.")) rule.onNodeWithText(words, substring = true).assertExists()
+        for (words in listOf("비서에게 맡기기", "비서에게 물으면 질문, 비서를 켠 뒤 나눈 앞의 대화, 비서가 찾은 기록을 Anthropic에 보내요.")) rule.onNodeWithText(words, substring = true).assertExists()
         gone("보내기를 누를 때만")
     }
 
@@ -659,13 +740,44 @@ class SecretaryChatTest {
         assertFalse(session.started)
         tap("오늘 할 일 1가지를 찾았어요")
         rule.onNodeWithText("시험구독 결제가 나흘 뒤예요", substring = true).assertExists()
-        for (part in listOf("AI가 만든 답 · Anthropic · Claude Haiku 5.5", "확인한 기록 1가지", "정기지출 보기")) rule.onNodeWithText(part).assertExists()
+        rule.onAllNodesWithText("AI가 만든 답").assertCountEquals(2) // 오늘의 답과 제안 카드
+        noProviderInChat()
+        for (part in listOf("확인한 기록 1가지", "정기지출 보기")) rule.onNodeWithText(part).assertExists()
         ask("응")
         await("기록했어요")
         assertEquals(1 to 0, saved.size to fake.asked.size)
         // 살펴볼 때 기록은 이미 나갔다. 비서를 꺼도 기기에서만 처리했다고 적지 않는다.
         rule.runOnUiThread { secretary = null }
         rule.onNodeWithText("내 기록 · 외부 AI에 보냈어요").assertExists()
+    }
+
+    /** 아침에 살펴본 글의 합계와 지금 합계를 빼면 그 사이의 결제 한 건이 나온다. 합계를 보내지 않는 앱에는 뺄 것이 없다. */
+    @Test fun theMorningTotalsAreNotToldAfterAnotherPayment() {
+        receipts = listOf(paid("별빛의원"), paid("달빛책방"))
+        daily = AgentOutcome.Reviewed(listOf(TodayItem("이번 달에 46,800원을 썼어요", "지난달보다 많아요.", AssistantLink.Monthly, null)), emptyList(), emptyList())
+        dailyNoticed = AgentBook(Ledger(records, emptyList()), io.github.xkg4real.leap.date.LocalDate.ofEpochDay(today), receipts).noticed()
+        show()
+        fun before(helper: Fake): List<String> {
+            rule.runOnUiThread { secretary = helper }
+            rule.waitForIdle()
+            if (session.started) rule.onNodeWithContentDescription("대화 지우기").performClick()
+            rule.waitForIdle()
+            tap("오늘 할 일 1가지를 찾았어요")
+            helper.says("그렇게 하면 돼요")
+            ask("그럼 뭐부터 줄이면 좋을까?")
+            await("그렇게 하면 돼요")
+            return helper.asked.last().before.map { it.text }
+        }
+        val told = listOf("오늘 할 일 1가지를 찾았어요\n이번 달에 46,800원을 썼어요\n지난달보다 많아요.")
+        assertEquals("그 뒤로 달라진 것이 없으면 이어 묻는다", told, before(Fake()))
+        rule.runOnIdle { receipts = receipts + paid("새봄약국") }
+        assertEquals(emptyList<String>(), before(Fake()))
+        assertEquals(told, before(Fake(share = Share(notices = false))))
+        assertEquals(told, before(Fake(share = Share(shops = true))))
+        // 앱을 고치기 전에 살펴본 글처럼 그때 무엇을 보았는지 모른다.
+        rule.runOnIdle { dailyNoticed = null }
+        assertEquals(emptyList<String>(), before(Fake()))
+        assertEquals(told, before(Fake(share = Share(shops = true))))
     }
 
     /** 비서가 없으면 새로 받는 것이 있어도 화면이 그대로이고, 직접 적은 말도 기기가 답한다. */

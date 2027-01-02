@@ -777,21 +777,21 @@
       "cache_read_input_tokens": 4000,
       "output_tokens": 300
      },
-     0.00054
+     0.000594
     ],
     [
      {
       "input_tokens": 100001,
       "output_tokens": 10
      },
-     0.0500255
+     0.05502805
     ],
     [
      {
       "input_tokens": 100000,
       "output_tokens": 10
      },
-     0.010005
+     0.0110055
     ],
     [
      {
@@ -808,6 +808,7 @@
    ],
    "request": {
     "model": "claude-haiku-5-5",
+    "inference_geo": "us",
     "max_tokens": 16000,
     "output_config": {
      "effort": "medium"

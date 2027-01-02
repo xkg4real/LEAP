@@ -11,6 +11,12 @@ struct NoticesView: View {
         let tasks = model.book.goals.tasks.filter(\.isDue)
         Page(isQuiet: true) {
             PageTitle("결제 알림").padding(.vertical, 8)
+            if !model.isExample, let entry = model.rules.history.first {
+                Button { router.open(.moneyRules("")) } label: {
+                    LineItem(title: "최근 자동 점검", note: entry, mark: KindMark.task.rawValue)
+                }
+                .buttonStyle(.press)
+            }
             if !tasks.isEmpty {
                 Panel {
                     SectionTitle("확인할 점검 일정")

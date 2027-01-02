@@ -20,8 +20,6 @@ internal class VendorModel(json: JSONObject) {
     val company: String = json.getString("company")
     val url: String = json.getString("url")
     val prefix: String = json.getString("prefix")
-    private val priceIn = json.getDouble("price_in")
-    private val priceOut = json.getDouble("price_out")
     private val headers = json.getJSONObject("headers")
     private val body = json.getJSONObject("body")
     private val recordBody = json.getJSONObject("record_body")
@@ -30,8 +28,6 @@ internal class VendorModel(json: JSONObject) {
 
     init { require(url.startsWith("https://")) }
 
-    /** USD, from the list price per million tokens. The bill of the vendor is what counts. */
-    fun cost(tokensIn: Int, tokensOut: Int) = (tokensIn * priceIn + tokensOut * priceOut) / 1e6
     fun headers(key: String) = headers.keys().asSequence().associateWith { headers.getString(it).replace("{{key}}", key) }
     fun body(question: String): ByteArray = body.filled(mapOf("{{question}}" to question))
     fun recordBody(masked: String): ByteArray = recordBody.filled(mapOf("{{question}}" to masked))
@@ -178,7 +174,7 @@ internal fun failure(company: String, name: String, reply: HttpsReply): VendorEx
 }
 
 /** [value] is null when the reply does not follow the agreed form. It was billed all the same. */
-internal class VendorAnswer<out T>(val value: T?, val cost: Double, val millis: Long)
+internal class VendorAnswer<out T>(val value: T?, val cost: Double?, val millis: Long)
 
 /** One explicit request, never repeated, with the user's own key and one sentence that was shown first or came with the app. */
 internal class VendorClient(
@@ -216,9 +212,8 @@ internal class VendorClient(
             }
             else -> throw IllegalArgumentException()
         }
-        val usage = json.getJSONObject("usage")
-        return VendorAnswer(parse(parts.joinToString("") { it.getString("text") }),
-            model.cost(usage.getInt("input_tokens"), usage.getInt("output_tokens")), millis)
+        // 유효한 답을 받았지만 사용량만 불분명할 때는 답을 유지하고 비용을 미확인으로 남긴다.
+        return VendorAnswer(parse(parts.joinToString("") { it.getString("text") }), model.measuredCost(json), millis)
     }
 
     private companion object {

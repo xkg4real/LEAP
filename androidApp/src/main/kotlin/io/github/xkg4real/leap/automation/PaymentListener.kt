@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import io.github.xkg4real.leap.followup.Reminders
 import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import kotlinx.coroutines.CoroutineScope
@@ -48,17 +49,21 @@ class PaymentListener : NotificationListenerService() {
                     }
                 } catch (_: Exception) {
                     // Never log the event or a parser error containing user text.
-                    missed.value = true
+                    markMissed()
                 }
             }
         }
+    }
+
+    private fun markMissed() {
+        if (missed.compareAndSet(false, true)) worker.launch { Reminders.onFinancialChange(applicationContext) }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (DetectionStore.pauseRequested || sbn == null || !isDetectionSource(sbn.packageName) || sbn.isOngoing ||
             sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
         ) return
-        if (queue.trySend(sbn).isFailure) missed.value = true
+        if (queue.trySend(sbn).isFailure) markMissed()
     }
 
     override fun onListenerDisconnected() {
@@ -67,9 +72,9 @@ class PaymentListener : NotificationListenerService() {
             try {
                 requestRebind(listenerComponent(this))
             } catch (_: RuntimeException) {
-                missed.value = true
+                markMissed()
             }
-        }
+        } else Reminders.revokeFinancial(applicationContext)
     }
 
     override fun onDestroy() {

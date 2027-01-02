@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.outside
 import androidx.compose.runtime.Composable
 import io.github.xkg4real.leap.agent.AgentBook
 import io.github.xkg4real.leap.agent.AgentOutcome
+import io.github.xkg4real.leap.agent.Noticed
 import io.github.xkg4real.leap.agent.Secretary
 import io.github.xkg4real.leap.assistant.QuestionRouter
 import io.github.xkg4real.leap.assistant.RouteResult
@@ -28,6 +29,8 @@ internal interface OutsideAi {
 }
 
 internal interface SecretarySetup {
+    /** 알림에서 읽은 것도 보내는 앱인지. */
+    val notices: Boolean
     @Composable fun Screen(links: SetupLinks)
 }
 
@@ -51,6 +54,8 @@ internal interface DailyReview {
     val provider: String
     /** 오늘 살펴본 결과. 아직이거나 실패했으면 null이다. */
     val today: AgentOutcome.Reviewed?
+    /** [today]를 살펴볼 때 알림에서 읽은 것. */
+    val noticed: Noticed? get() = null
     /** 지금 살펴보는 중이면 하고 있는 일 한 줄. */
     val doing: String?
     /** 오늘 살펴보지 못한 까닭. */
@@ -61,6 +66,8 @@ internal interface DailyReview {
     suspend fun open(book: AgentBook)
     /** ‘다시 살펴보기’를 눌렀을 때. */
     suspend fun again(book: AgentBook)
+    /** 오늘 살펴본 글을 지운다. 감지 내역을 지울 때 부르고, 화면의 스레드가 아니어도 된다. 지우지 못하면 예외를 던진다. */
+    fun forget()
 }
 
 /** 사용자의 API 키로 AI 회사에 바로 보내는 앱의 Application만 구현한다. 지금은 체험판뿐이다. */

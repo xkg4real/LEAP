@@ -5,11 +5,14 @@ import androidx.lifecycle.Lifecycle
 import io.github.xkg4real.leap.automation.Currency
 import android.app.Application
 import android.content.Intent
+import android.graphics.Bitmap
 import android.util.AtomicFile
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.xkg4real.leap.BuildConfig
 import io.github.xkg4real.leap.MainActivity
 import io.github.xkg4real.leap.concept.ConceptModel
 import io.github.xkg4real.leap.concept.DisplayMode
@@ -23,6 +26,7 @@ import io.github.xkg4real.leap.concept.save
 import io.github.xkg4real.leap.concept.tapTab
 import io.github.xkg4real.leap.concept.uncover
 import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.date.fullDate
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -141,6 +145,73 @@ class FollowUpUiTest {
         rule.onNodeWithText("결제처 찾기").assertExists()
         rule.onNodeWithText("해지 신청 기록하기").assertDoesNotExist()
         assertTrue(ledger().records.isEmpty())
+    }
+
+    @Test fun inquiryScheduleCanBeDismissedOrRestartedWithoutResolving() {
+        saveDueToday()
+        tap("결제 내역이 있어요")
+        await("점검 일정 지우기")
+        val charged = ledger().records.single()
+        assertEquals(requireNotNull(charged.checkedDay) + 3, charged.inquiryDueDay)
+        rule.onNodeWithText("메일 초안 검토").assertDoesNotExist()
+        tap("점검 일정 지우기")
+        await("3일 뒤 다시 확인")
+        assertEquals(charged.copy(inquiryDueDay = null), ledger().records.single())
+        tap("3일 뒤 다시 확인")
+        await("점검 일정 지우기")
+        assertEquals(charged, ledger().records.single())
+        tap("문의가 해결됐어요")
+        await("문의 해결")
+        assertEquals(null, ledger().records.single().inquiryDueDay)
+    }
+
+    @Test fun refundNeedsExplicitCumulativeConfirmationEvenWithoutDetection() {
+        saveDueToday()
+        tap("결제 내역이 있어요")
+        await("환불 약속 기록하기")
+        tap("환불 약속 기록하기")
+        val due = LocalDate.now().plusDays(5)
+        rule.onNodeWithTag("refund-expected").performScrollTo().performTextReplacement("10000")
+        rule.onNodeWithTag("refund-expected").assertTextContains("10000")
+        // 아래쪽에 살짝 걸쳐 보이는 달력은 토스트와 겹칠 수 있다. 달력 전체를 먼저 올린다.
+        rule.onNodeWithTag("refund-due").performScrollTo()
+        rule.waitForIdle()
+        rule.pickDate(due)
+        rule.onNodeWithContentDescription(fullDate(due.toEpochDay())).assertIsSelected()
+        tap("환불 약속 저장")
+        await("환불 누계 직접 입력")
+        val waiting = ledger().records.single()
+        assertEquals(due.toEpochDay(), waiting.inquiryDueDay)
+        assertEquals(10_000L, waiting.refund?.remaining)
+        rule.onNodeWithText("문의가 해결됐어요").assertDoesNotExist()
+        tap("환불 누계 직접 입력")
+        rule.onNodeWithTag("refund-total").performTextReplacement("3000")
+        assertEquals(waiting, ledger().records.single())
+        tap("명세서 확인 완료")
+        await("확인한 환불 누계를 기록했어요.")
+        val partial = ledger().records.single()
+        assertEquals(7_000L, partial.refund?.remaining)
+        assertEquals(Outcome.CHARGED, partial.outcome)
+        if (System.getenv("LEAP_ACTION_SHOTS") == "1") {
+            rule.onNodeWithText("추가 결제 확인").performScrollTo()
+            rule.onAllNodesWithTag("toast").fetchSemanticsNodes().singleOrNull()?.let {
+                rule.onNodeWithTag("toast").performTouchInput { swipeDown() }
+            }
+            rule.waitForIdle()
+            val image = rule.onRoot().captureToImage().asAndroidBitmap()
+            val folder = File("build/action-shots").apply { mkdirs() }
+            assertTrue(File(folder, "refund.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) })
+        }
+        tap("환불 누계 직접 입력")
+        rule.onNodeWithTag("refund-total").performTextReplacement("3000")
+        rule.onNodeWithText("명세서 확인 완료").assertIsNotEnabled()
+        rule.onNodeWithTag("refund-total").performTextReplacement("10000")
+        tap("명세서 확인 완료")
+        await("약속한 환불액을 모두 확인했어요")
+        val resolved = ledger().records.single()
+        assertEquals(Outcome.RESOLVED, resolved.outcome)
+        assertEquals(0L, resolved.refund?.remaining)
+        assertEquals(null, resolved.inquiryDueDay)
     }
 
     @Test fun assistantUsesSavedRecordAndReturnsToOriginatingTab() {
@@ -619,8 +690,14 @@ class FollowUpUiTest {
         await("결제 알림")
         back()
         rule.tapTab("내 정보")
-        tap("수집 시험")
-        rule.onNodeWithText("LEAP 수집 시험").assertExists()
+        if (BuildConfig.BUILD_TYPE == "debug") {
+            tap("수집 시험")
+            rule.onNodeWithText("LEAP 수집 시험").assertExists()
+        } else {
+            rule.onNode(bottomTab("내 정보")).assertIsSelected()
+            rule.onNodeWithText("수집 시험").assertDoesNotExist()
+            rule.onNodeWithText("LEAP 수집 시험").assertDoesNotExist()
+        }
     }
 
     @Test

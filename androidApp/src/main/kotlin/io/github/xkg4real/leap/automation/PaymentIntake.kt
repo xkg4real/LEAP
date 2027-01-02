@@ -9,6 +9,7 @@ import io.github.xkg4real.leap.collect.Platform
 import io.github.xkg4real.leap.collect.RawNotification
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
+import io.github.xkg4real.leap.followup.Reminders
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
@@ -84,6 +85,8 @@ internal object PaymentIntake {
     fun accept(context: Context, source: String, canRead: () -> Boolean, read: () -> RawNotification): Boolean {
         if (!isDetectionSource(source) || DetectionStore.pauseRequested) return false
         var added = false
+        var missed = false
+        var newPayment: String? = null
         DetectionStore.update(context) { snapshot ->
             val cards = source in paymentSources && source in snapshot.sources
             val bank = source in bankSources && source in snapshot.bankApps
@@ -117,14 +120,18 @@ internal object PaymentIntake {
                 else {
                     val reason = if (cards) PaymentParser.missed(raw, snapshot.includeShops) else null
                     if (reason == null || !countOnce(id)) return@update snapshot
+                    missed = true
                     snapshot.missed(monthOf(day), source, reason)
                 }
             }
             val next = updated.retained(today)
             if (DetectionStore.pauseRequested) return@update snapshot
-            added = next.payments.any { it.id == id } || next.bankEvents.any { it.id == id }
+            newPayment = payment?.id?.takeIf { next.payments.any { item -> item.id == id } }
+            added = newPayment != null || next.bankEvents.any { it.id == id }
             next
         }
+        // 저장 잠금을 놓은 뒤에만 원장을 연다. 분류하지 못한 결제도 이전 제안을 거둘 수 있다.
+        if (added || missed) Reminders.onFinancialChange(context, newPayment)
         return added
     }
 

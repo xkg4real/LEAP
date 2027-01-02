@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.browser
 import android.content.Context
 import io.github.xkg4real.leap.outside.LockedFile
 import io.github.xkg4real.leap.ownkey.ConsentTerms
+import io.github.xkg4real.leap.ownkey.surcharge
 import org.json.JSONObject
 
 /** 해지 화면을 보내는 데 받는 동의의 글 전부. 동의하면 이대로 남기므로, 한 글자라도 고치면 다시 묻는다. */
@@ -27,7 +28,7 @@ internal class BrowserTerms(company: String) {
         "쓰는 목적" to "고른 구독 하나를 해지하는 데만 써요.",
     )
     val rest = listOf(
-        "요금은 본인 키로 나가요" to "한 번 해지하는 데 AI를 여러 번 불러요." + if (company == "OpenAI") " 이 일에는 속이는 글에 덜 넘어가도록 늘 꼼꼼한 모델을 써서 요금이 더 들어요." else "",
+        "요금은 본인 키로 나가요" to "한 번 해지하는 데 AI를 여러 번 불러요." + if (company == "OpenAI") " 이 일에는 속이는 글에 덜 넘어가도록 늘 꼼꼼한 모델을 써서 요금이 더 들어요." else surcharge(company),
         "동의하지 않아도 괜찮아요" to "해지 화면을 열어 드리는 것과 다른 기능은 그대로예요. 동의한 뒤에도 내 정보의 ‘실제 AI 연결’에서 ‘해지 화면 동의 거두기’를 누르면 그만 보내요. 비서 동의를 거두거나 연결을 끊어도 함께 지워져요. 이미 보낸 것은 되돌릴 수 없어요.",
     )
 

@@ -11,7 +11,7 @@ APP = [path for path in (ROOT / "iosApp/LEAP").rglob("*") if path.is_file() and 
 SOURCES = {path.name: path.read_text(encoding="utf-8") for path in APP if path.suffix == ".swift"}
 
 # 지금 쓰는 전부다. 새 것이 필요하면 스스로 통신하지 않는지 확인한 뒤 더한다.
-IMPORTS = {"SwiftUI", "UIKit", "Foundation", "Observation", "Shared", "UniformTypeIdentifiers", "UserNotifications", "CoreText", "CryptoKit", "CommonCrypto"}
+IMPORTS = {"SwiftUI", "UIKit", "Foundation", "FoundationModels", "Observation", "Shared", "UniformTypeIdentifiers", "UserNotifications", "CoreText", "CryptoKit", "CommonCrypto"}
 # 위의 프레임워크에 든 통신 코드. 주소를 iOS에 넘기는 openURL은 브라우저나 메일 앱이 여는 것이라 막지 않는다.
 NETWORK = re.compile(
     r"URL(Session|Request|Connection|Download|Protocol)|AsyncImage|resourceBytes|socket|CF(Read|Write)?Stream|CFHTTP|CFHost|getStreamsToHost|getaddrinfo|ubiquit"
@@ -35,6 +35,14 @@ def imports(source):
 
 class OfflineTest(unittest.TestCase):
     """iOS에는 인터넷 권한이 없다. 통신하지 않는다는 약속은 통신하는 코드가 없다는 것으로만 지킨다."""
+
+    def test_model_route_is_limited_to_device_examples(self):
+        local = "LocalRuleHelp.swift"
+        self.assertEqual([local], [name for name, source in SOURCES.items() if "FoundationModels" in imports(source)])
+        source = SOURCES[local]
+        self.assertIn("SystemLanguageModel.default.availability", source)
+        self.assertIn("example(for: output.content, in: choices)", source)
+        self.assertNotRegex(source, r"\b(Ledger|LedgerModel|LedgerFile|URL)\b")
 
     def test_the_app_has_no_code_that_connects(self):
         self.assertGreater(len(SOURCES), 50)

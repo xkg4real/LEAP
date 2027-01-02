@@ -3,7 +3,6 @@ package io.github.xkg4real.leap.concept
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,7 +92,7 @@ private fun goalQuestions(c: Concept, draft: GoalDraft, existing: Goal?, fromPla
                 Chips(GoalQuestions.monthChips.map { chip -> Chip(chip.label, chip.spoken) { draft.months.value = GoalQuestions.monthsAdded(draft.months.value, chip.size) } }, asking)
             }
             "plans" -> q.toStep(skip = { draft.plans.value = emptySet() }, holds = listOf(draft.plans)) { asking ->
-                Column(Modifier.fillMaxWidth().stepSurface(RoundedCornerShape(24.dp)).padding(horizontal = 20.dp, vertical = 6.dp)) {
+                Column(Modifier.fillMaxWidth().stepSurface(cardShape).padding(horizontal = 20.dp, vertical = 6.dp)) {
                     for (plan in plans.filter(kind::accepts)) PickLine(plan.label, "${plan.kind.title} · 매월 ${bankWon(plan.amount)}", plan.kind.icon,
                         plan.id in draft.plans.value, asking.enabled) {
                         draft.plans.value = if (it) draft.plans.value + plan.id else draft.plans.value - plan.id
@@ -120,7 +119,9 @@ private fun Removal(c: Concept, draft: GoalDraft, existing: Goal) {
     Gap(12)
     TextAction("목표 삭제", danger = true, flush = true) { if (!c.vm.saving) deleting = true }
     if (deleting && c.showing) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("목표를 삭제할까요?") },
-        text = { Text("이 목표와 월별 진행 내역만 지워져요. 연결한 일정은 유지돼요.") },
+        text = { Text(if (c.state.currentMonth in existing.additional)
+            "목표와 월별 진행 내역을 지워요. 이미 넣은 돈을 다시 배정하지 않도록 이번 달에는 추가 저축 제안을 쉬어요."
+            else "이 목표와 월별 진행 내역만 지워져요. 연결한 일정은 유지돼요.") },
         confirmButton = { TextAction("삭제", danger = true) {
             deleting = false
             c.vm.deleteGoal(existing.id) { undo ->

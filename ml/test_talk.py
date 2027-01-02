@@ -73,10 +73,36 @@ class WireTest(unittest.TestCase):
             self.assertEqual(expected, self.failure(reply), repr(reply))
 
     def test_only_a_request_that_the_vendor_would_never_take_is_refused(self):
-        for code, refused in ((400, True), (413, True), (422, True), (401, False), (403, False), (404, False), (429, False), (500, False), (529, False)):
+        for code, refused in ((400, True), (403, True), (413, True), (422, True), (401, False), (404, False), (429, False), (500, False), (529, False)):
             with self.assertRaises(vendors.VendorError) as caught:
                 wire.ask(LUNA, "k", b"{}", seconds=1, send=mock.Mock(side_effect=urllib.error.HTTPError("https://example.invalid", code, "", {}, io.BytesIO(b"{}"))))
             self.assertEqual(refused, caught.exception.refused, code)
+
+    def test_words_that_a_vendor_will_not_answer_are_told_from_a_request_it_does_not_take(self):
+        def declined(code, body):
+            error = urllib.error.HTTPError("https://example.invalid", code, "", {}, io.BytesIO(json.dumps({"error": body}).encode()))
+            with self.assertRaises(vendors.VendorError) as caught:
+                wire.ask(LUNA, "k", b"{}", seconds=1, send=mock.Mock(side_effect=error))
+            return caught.exception.declined
+        self.assertTrue(declined(400, {"code": "invalid_prompt", "type": "invalid_request_error"}))
+        self.assertTrue(declined(400, {"code": "content_policy_violation"}))
+        for code, body in ((400, {"type": "invalid_request_error"}), (400, {}), (403, {"code": "invalid_prompt"}), (429, {"code": "invalid_prompt"})):
+            self.assertFalse(declined(code, body), body)
+        # The same can come as a reply that failed.
+        failed = {"status": "failed", "error": {"code": "invalid_prompt", "message": "x"}, "incomplete_details": None, "output": []}
+        self.assertEqual("refused", wire.read(LUNA, failed)[0].stopped)
+        with self.assertRaises(vendors.VendorError):
+            wire.read(LUNA, {**failed, "error": {"code": "server_error"}})
+
+    def test_the_number_of_a_user_goes_where_each_vendor_looks_for_it(self):
+        for model, field in ((LUNA, {"safety_identifier": "n"}), (HAIKU, {"metadata": {"user_id": "n"}})):
+            one = vendors.AGENTS[model.key][0]
+            plain = wire.body(one, "지침", [], [])
+            self.assertEqual({**plain, **field}, wire.body(one, "지침", [], [], model.user("n")))
+            self.assertNotIn(next(iter(field)), plain)
+
+    def test_a_reply_nested_without_end_is_only_a_strange_one(self):
+        self.assertEqual((False, True), self.failure(b"[" * 200_000))
 
     def test_half_of_a_character_is_not_passed_on(self):
         reply = {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": "\ud83d"}]}]}

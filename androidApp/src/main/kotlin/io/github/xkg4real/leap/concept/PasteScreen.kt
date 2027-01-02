@@ -60,7 +60,7 @@ internal fun PasteScreen(c: Concept) {
         OutlinedTextField(text, { text = it.take(MAX_PASTE); empty = false },
             Modifier.fillMaxWidth().heightIn(min = 112.dp).testTag("paste-text"),
             label = { Text("결제 문구") }, placeholder = { Text("예: 넷플릭스 17,000원 승인 12/05 09:12") },
-            textStyle = MaterialTheme.typography.bodyLarge, shape = RoundedCornerShape(16.dp), maxLines = 8)
+            textStyle = MaterialTheme.typography.bodyLarge, shape = RoundedCornerShape(20.dp), maxLines = 8)
     }
     if (read == null) return
     Gap(12)

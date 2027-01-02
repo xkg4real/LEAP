@@ -25,6 +25,9 @@ struct MoreView: View {
                 if !model.isExample { row("사용법", "하고 싶은 일마다 누를 곳", .guide, to: .manual).guidedRow("사용법") }
                 row("체험 시나리오", example ?? "예시 내역으로 둘러보기", .sample, to: .scenarios).guidedRow("체험 시나리오")
                 row("AI에게 묻기", "구독료와 다음 결제일 확인", .chat, to: .assistant)
+                if !model.isExample {
+                    row("자동 점검", "잔액과 결제일 알림, AI 처리 내역", .task, to: .moneyRules(""))
+                }
                 row("혜택", "예시로만 체험할 수 있어요", .gift, to: model.isExample ? .perks : .perksInfo)
                 row("활동 기록", nil, .history, to: .log)
             }
@@ -110,6 +113,7 @@ struct PrivacyView: View {
                 } else {
                     section("저장한 내역은 이 기기에서만 사용해요", "직접 입력한 정기지출과 입출금 일정, 자산, 목표와 해지 기록, 점검, 공간과 보관한 계획은 이 아이폰에만 저장해요. 휴대폰에 암호를 설정했다면 잠근 동안에는 기록 파일을 열 수 없어요. 계좌를 연결하거나 실제 결제를 조회하지 않아요.")
                     section("다른 앱의 알림은 읽지 않아요", "결제 알림, 문자와 메일을 스스로 읽지 않아요.")
+                    section("자동 점검은 이 아이폰에서만 해요", "승인한 조건과 최근 실행일은 규칙을 지우면 함께 사라져요. 예시 찾기를 켜면 문장을 해석하지 못할 때 아이폰의 AI가 입력문과 예시만 보고 하나를 골라요. 외부 AI에는 보내지 않아요.")
                     section("붙여 넣은 결제 문구는 저장하지 않아요", "결제처와 금액, 날짜와 주기를 읽는 데만 쓰고, 확인해서 저장한 항목만 남겨요. 클립보드는 붙여 넣기 단추를 누를 때만 읽어요.")
                     section("AI 대화는 저장하지 않아요", "기기에서 질문의 주제를 이어서 해석해요. 직접 보관한 계산 요약과 기준일은 공간에서 지울 수 있어요. 문의 초안은 정해진 두 문안 중에서 선택해요. 복사한 초안과 해지 요청 문구는 이 아이폰의 클립보드에만 두고 10분 뒤에 지워요.")
                     VStack(alignment: .leading, spacing: 0) {

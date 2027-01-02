@@ -228,9 +228,8 @@ private fun Words(greeting: Greeting, host: Host) {
     }
 }
 
-/** 첫 화면과 대화의 맨 위에 늘 남기는 안내. [company]는 비서의 회사다. 비서에게 물으면 보내는 것과 보낸 내역이 남는다는 것을 말한다. */
-internal fun privacy(outside: Boolean, company: String?) = if (company == null) chatNote(outside) else
-    "대화는 저장하지 않아요. 물은 말과 비서가 찾은 기록은 ${company}에 보내고, 보낸 내역은 이 휴대폰에 90일까지 적어 둬요. 계좌·카드번호는 적지 마세요."
+/** 받는 회사와 전송 범위는 머리글을 누르면 나오는 [GuideSheet]에서 안내한다. */
+internal const val TRANSFER_NOTE = "전송 내역은 이 기기에 최대 90일 남아요. 계좌·카드번호는 적지 마세요."
 
 /**
  * 비서에게 맡길 말의 예. 누르면 고쳐 쓰게 입력란에 넣는다. 바로 보내는 추천 질문은 기기가 답하기 때문이다.
@@ -290,7 +289,9 @@ internal fun GuideSheet(from: Guided, hold: String?, welcome: Welcome, helps: Li
         Words(PRIVACY_TEXT)
         if (company != null) {
             Spacer(Modifier.height(8.dp))
-            Words("비서에게 물으면 질문, 앞에서 비서와 나눈 말, 비서가 찾은 기록을 ${company}에 보내요. 물은 말과 보낸 기록의 종류는 이 휴대폰에 90일까지 적어 두고, ${if (relayed) "LEAP 서버는 저장하지 않아요" else "받은 회사는 그 회사의 정책대로 보관해요"}. " +
+            val historyNote = if (relayed) "복합 업무는 자동으로 보내요. 기기에서만 답한 질문은 앞의 대화에서 빼요."
+                else "앱이 답한 질문도 포함하지만 앱의 답 본문은 보내지 않아요."
+            Words("비서에게 물으면 질문, 비서를 켠 뒤 나눈 앞의 대화, 비서가 찾은 기록을 ${company}에 보내요. $historyNote 물은 말과 보낸 기록의 종류는 이 휴대폰에 90일까지 적어 두고, ${if (relayed) "LEAP 서버는 질문과 기록, 답을 저장하지 않아요" else "받은 회사는 그 회사의 정책대로 보관해요"}. " +
                 "적어 둔 내역은 내 정보의 ‘개인정보 보호’에서 보고 지울 수 있어요. 비서를 끄려면 내 정보의 ‘${if (relayed) "비서" else "실제 AI 연결"}’에서 동의를 거두면 돼요.")
         } else if (outside) {
             Spacer(Modifier.height(8.dp))

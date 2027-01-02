@@ -368,8 +368,12 @@ final class FlowTests: XCTestCase {
 
     func testAskingAQuestion() {
         launch("-sample", "-screen", "assistant")
-        let field = named("assistant-input"), greeting = named("greeting")
-        for name in ["greeting", "privacy-note", "openers"] { XCTAssertTrue(named(name).waitForExistence(timeout: 8), "\(name)이 없어요") }
+        // 첫 실행 때 원장과 접근성 트리가 준비되기 전에는 인사 검사부터 시작하지 않는다.
+        let field = app.textFields["assistant-input"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 25), "첫 질문 입력란이 준비되지 않았어요")
+        let greeting = app.staticTexts["greeting"].firstMatch
+        XCTAssertTrue(greeting.waitForExistence(timeout: 8), "greeting이 없어요")
+        for name in ["privacy-note", "openers"] { XCTAssertTrue(named(name).waitForExistence(timeout: 8), "\(name)이 없어요") }
         // 덜어 낸 것은 한 번만 누르면 나온다. 예를 고르면 입력란에 들어간다.
         tap("더 보기")
         expect("읽은 내용을 먼저 보여 드리고, 확인한 것만 기록해요.")
@@ -489,6 +493,32 @@ final class FlowTests: XCTestCase {
         open()
         XCTAssertFalse(element("456,789원").exists)
         tap("닫기")
+    }
+
+    /// 대화에서 조건을 보냈을 때는 아직 저장하지 않는다. 큰 글자에서도 확인과 삭제가 가능하다.
+    func testRuleApprovalAndRemoval() {
+        launch("-empty", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL", "-screen", "assistant")
+        type("구독 결제 3일 전에 알려줘", into: named("assistant-input"), "질문 입력란")
+        tap("보내기")
+        expect("어떤 때 알려드릴까요?")
+        XCTAssertFalse(element("점검 중인 조건").exists)
+        shot("flow-rule-preview")
+        tap("rule.approve")
+        expect("점검 중인 조건")
+        tap(row: "규칙 지우기")
+        let cancel = app.alerts.buttons["취소"].firstMatch
+        let erase = app.alerts.buttons["함께 지우기"].firstMatch
+        XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertTrue(erase.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        shot("flow-rule-confirm")
+        cancel.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 8))
+        expect("점검 중인 조건")
+        shot("flow-rule-kept")
+        tap(row: "규칙 지우기")
+        XCTAssertTrue(erase.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        erase.tap()
+        XCTAssertTrue(element("점검 중인 조건").waitForNonExistence(timeout: 8))
     }
 
     /// 한 질문의 예측·구매·저축 조건이 각각 올바른 칸으로 전달되고, 시트에서만 바뀐다.

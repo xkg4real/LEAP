@@ -116,7 +116,7 @@ class AssetUiTest {
         rule.onNodeWithText("${last.monthValue}월 말").assertExists()
 
         tap(hasText("AI에게 묻기"))
-        // 31일에는 지난달 말에 확인한 대출을 다시 살펴보라는 제안이 앞서서 첫 세 질문이 달라진다.
+        // 전월 말에서 31일이 지나면 자산 확인 제안이 앞에 온다. 추천 순서에 의존하지 않는다.
         tap("더 보기")
         val inGuide = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle))
         tap(hasText("내 자산 얼마야?") and inGuide)

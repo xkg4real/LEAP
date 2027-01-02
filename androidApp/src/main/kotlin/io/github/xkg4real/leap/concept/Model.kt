@@ -323,9 +323,8 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
             val replaced = withContext(NonCancellable + Dispatchers.IO) { runCatching {
                 // 같은 ID가 있어도 복원한 목표에 이전 기기의 위임을 적용하지 않는다.
                 Reminders.configureWatch(context, null, WatchRules())
-                RuleVault.clear(context)
                 io.github.xkg4real.leap.followup.ForecastStore.clear(context)
-                FollowUpStore.replace(context, chosen.ledger)
+                RuleVault.restore(context, chosen.ledger)
             }.isSuccess }
             val found = chosen.detected
             val merged = !replaced || found == null || withContext(NonCancellable + Dispatchers.IO) {
@@ -348,6 +347,7 @@ internal class ConceptModel(private val app: Application? = null) : ViewModel() 
                 guide = GuideProgress.done
                 GuideStore.save(context, guide)
                 backup.reset()
+                automation?.retry()
                 done()
             }
             load()

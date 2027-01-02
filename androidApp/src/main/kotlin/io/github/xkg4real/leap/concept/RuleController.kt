@@ -12,10 +12,29 @@ import kotlinx.coroutines.*
 /** 원장과 다른 Android Keystore 키. 과거 화면이 다른 창에서 바꾼 규칙을 덮어쓰지 않게 한다. */
 internal object RuleVault {
     private val file = PrivateFile("money-rules.v1", "leap.money.rules.v1")
-    @Synchronized fun clear(app: Application) = file.delete(app)
+    @Volatile var generation = 0L
+        private set
+
+    /** 비운 규칙을 이전 화면에서 되살리지 않는다. 실패해도 원장이 바뀌지 않았음을 확인한 경우에만 복구한다. */
+    @Synchronized
+    fun restore(app: Application, next: Ledger) = synchronized(FollowUpStore) {
+        val before = runCatching { FollowUpStore.read(app) }.getOrNull()
+        val rules = runCatching { file.read(app) }.getOrNull()
+        generation++
+        file.delete(app)
+        try {
+            FollowUpStore.replace(app, next)
+        } catch (failure: Exception) {
+            if (before != null && rules != null && runCatching { FollowUpStore.read(app) }.getOrNull() == before) {
+                file.write(app, rules)
+            }
+            throw failure
+        }
+    }
 
     @Synchronized
-    fun evaluate(app: Application, state: ConceptUiState, expected: String?, change: (String) -> String): RuleReport {
+    fun evaluate(app: Application, state: ConceptUiState, expected: String?, version: Long, change: (String) -> String): RuleReport {
+        check(version == generation)
         val old = file.read(app).orEmpty()
         check(expected == null || old == expected)
         val next = change(old)
@@ -41,6 +60,7 @@ internal class RuleController(private val app: Application, private val vm: Conc
         private set
     var message by mutableStateOf("")
         private set
+    private var version = RuleVault.generation
     private var refresh by mutableIntStateOf(0)
     private fun current() = vm.state.takeUnless { it.demo || vm.loading || vm.loadFailed || vm.saving }
     fun retry() { refresh++ }
@@ -49,10 +69,12 @@ internal class RuleController(private val app: Application, private val vm: Conc
         scope.launch {
             snapshotFlow { current() to refresh }.collect { (state, revision) ->
                 if (state == null || busy) return@collect
+                val epoch = RuleVault.generation
                 val result = withContext(Dispatchers.IO) {
-                    runCatching { RuleVault.evaluate(app, state, null) { it } }.getOrNull()
+                    runCatching { RuleVault.evaluate(app, state, null, epoch) { it } }.getOrNull()
                 }
                 if (current() == state && refresh == revision && !busy) {
+                    version = epoch
                     report = result
                     message = result?.error ?: "규칙을 불러오지 못했어요. 기기 잠금과 저장 공간을 확인해 주세요."
                 }
@@ -63,10 +85,11 @@ internal class RuleController(private val app: Application, private val vm: Conc
     fun edit(expected: String, transform: (String) -> String, done: () -> Unit) {
         val state = current() ?: return
         if (busy || report?.raw != expected) return
+        val epoch = version
         busy = true
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { RuleVault.evaluate(app, state, expected, transform) }.getOrNull()
+                runCatching { RuleVault.evaluate(app, state, expected, epoch, transform) }.getOrNull()
             }
             busy = false
             if (result == null || result.error.isNotEmpty() || result.raw == expected || current() != state) {

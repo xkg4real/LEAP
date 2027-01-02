@@ -12,6 +12,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.ViewModelProvider
 import io.github.xkg4real.leap.MainActivity
+import io.github.xkg4real.leap.concept.RuleVault
+import io.github.xkg4real.leap.concept.liveState
+import io.github.xkg4real.leap.rules.MoneyRules
 import io.github.xkg4real.leap.assistant.AssetKind
 import io.github.xkg4real.leap.automation.BankEvent
 import io.github.xkg4real.leap.automation.BankKind
@@ -54,7 +57,7 @@ private val kept = Ledger(emptyList(), listOf(Expense("netflix", "넷플릭스",
 private fun payment(id: String, shop: String, daysAgo: Long) = Payment(id, SHOP, 4_500, today.toEpochDay() - daysAgo,
     System.currentTimeMillis() - daysAgo * 86_400_000, false, shop = shop)
 private val event = BankEvent("salary", "com.kakaobank.channel", BankKind.SALARY, 3_000_000, today.toEpochDay() - 3, 1, incoming = true)
-private fun Application.clearFiles() = listOf("follow-ups.v1", "detection.v1", "detection.allowed").forEach { File(noBackupFilesDir, it).delete() }
+private fun Application.clearFiles() = listOf("follow-ups.v1", "money-rules.v1", "detection.v1", "detection.allowed").forEach { File(noBackupFilesDir, it).delete() }
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 35], application = Application::class)
@@ -109,6 +112,22 @@ class BackupTest {
         assertNull(opened.detected)
         assertEquals(listOf(Expense("netflix", "넷플릭스", 13_500, 12)), opened.ledger.expenses)
         assertEquals(listOf(Holding("safe", AssetKind.SAVINGS, "비상금", mapOf(YearMonth.of(2026, 12) to 3_000_000L), 20_813)), opened.ledger.holdings)
+    }
+
+    @Test fun restoringTheSameBookRevokesStaleApprovalsAndClearsRuleHistory() {
+        val book = Ledger(emptyList(), listOf(Expense("rent", "월세", 900_000, 1, fixed = true)))
+        FollowUpStore.write(context, book)
+        val version = RuleVault.generation
+        val state = liveState(book)
+        val add = { raw: String -> MoneyRules.approve(raw, "매월 정기지출이 50만 원을 넘으면 알려줘") }
+        val first = RuleVault.evaluate(context, state, "", version, add)
+        assertEquals(1, first.history.size)
+        assertThrows(IllegalStateException::class.java) { RuleVault.evaluate(context, state, "", version, add) }
+        RuleVault.restore(context, book)
+        assertThrows(IllegalStateException::class.java) { RuleVault.evaluate(context, state, "", version, add) }
+        val restored = RuleVault.evaluate(context, state, null, RuleVault.generation) { it }
+        assertTrue(restored.rules.isEmpty() && restored.history.isEmpty())
+        assertEquals(book, FollowUpStore.read(context))
     }
 
     @Test fun replacingWorksEvenWhenTheOldFileCannotBeOpened() {

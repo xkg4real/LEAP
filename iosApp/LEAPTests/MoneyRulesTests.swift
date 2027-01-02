@@ -48,7 +48,8 @@ struct MoneyRulesTests {
 
     @Test func corruptRulesDoNotPreventReadingOrSavingTheLedger() async throws {
         let store = file
-        try await store.writeRules("invalid", replacing: "", ledger: nil)
+        let initial = try await store.ruleSnapshot(ledger: nil)
+        _ = try await store.writeRules("invalid", replacing: initial, ledger: nil)
         let model = await open()
         #expect(model.phase == .ready)
         #expect(!model.rules.error.isEmpty)
@@ -58,6 +59,64 @@ struct MoneyRulesTests {
         #expect(await model.replaceEverything(with: LedgerModel.empty))
         #expect(try await store.readRules().isEmpty)
         #expect(model.rules.error.isEmpty)
+    }
+
+    @Test func approvalBelongsToOneScreenAndCannotSurviveAnIdenticalRestore() async throws {
+        let first = await open()
+        #expect(await first.replaceEverything(with: LedgerModel.empty))
+        let previous = try await file.read()
+        let draft = first.rules.preview(text)
+        let other = await open()
+        #expect(await other.changeRule(.add(draft)) != nil)
+        let pending = other.rules.preview(text)
+        #expect(await other.replaceEverything(with: LedgerModel.empty))
+        #expect(try await file.read() == previous)
+        #expect(await other.changeRule(.add(pending)) != nil)
+        // 아직 새로고침하지 않은 다른 창도 디스크에 저장된 세대를 확인해야 한다.
+        #expect(await first.changeRule(.add(draft)) != nil)
+        #expect(try await file.readRules().isEmpty)
+        #expect(await other.changeRule(.add(other.rules.preview(text))) == nil)
+    }
+
+    @Test func anOldDeleteNeverRemovesARecreatedRuleInEitherWindow() async throws {
+        let first = await open()
+        #expect(await first.changeRule(.add(first.rules.preview(text))) == nil)
+        let second = await open()
+        let localItem = try #require(first.rules.items.first)
+        let otherItem = try #require(second.rules.items.first)
+        let before = try await file.readRules()
+        #expect(await first.changeRule(.remove(otherItem)) != nil)
+        #expect(await first.changeRule(.remove(localItem)) == nil)
+        #expect(await first.changeRule(.add(first.rules.preview(text))) == nil)
+        #expect(try await file.readRules() == before)
+        #expect(await first.changeRule(.remove(localItem)) != nil)
+        #expect(await second.changeRule(.remove(otherItem)) != nil)
+        #expect(try await file.readRules() == before)
+    }
+
+    @Test func twoWritersCannotBothCommitTheSameVersion() async throws {
+        let first = file
+        let second = file
+        let model = await open()
+        let old = try await first.ruleSnapshot(ledger: nil)
+        let a = try #require(model.rules.applying(.add(model.rules.preview(text))))
+        let b = try #require(model.rules.applying(.add(model.rules.preview("월급일 2일 전에 알려줘"))))
+        async let writeA = try? first.writeRules(a, replacing: old, ledger: nil)
+        async let writeB = try? second.writeRules(b, replacing: old, ledger: nil)
+        let winners = await [writeA, writeB]
+        let saved = try await first.readRules()
+        #expect(winners.compactMap { $0?.raw } == [saved])
+    }
+
+    @Test func legacyRuleFilesStayReadableAcrossTheirFirstChange() async throws {
+        let original = await open()
+        let old = try #require(original.rules.applying(.add(original.rules.preview(text))))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(old.utf8).write(to: folder.appending(path: "rules.txt"))
+        let reopened = await open()
+        let item = try #require(reopened.rules.items.first)
+        #expect(await reopened.changeRule(.remove(item)) == nil)
+        #expect(try await file.readRules().isEmpty)
     }
 
     @Test func examplesAndErasureDoNotRetainRealRules() async throws {

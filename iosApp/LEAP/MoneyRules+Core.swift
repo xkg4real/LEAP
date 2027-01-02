@@ -7,6 +7,7 @@ struct RuleBoard {
         let id: String
         let title: String
         let detail: String
+        fileprivate let source: UUID
     }
 
     struct Suggestion {
@@ -18,7 +19,7 @@ struct RuleBoard {
         let text: String
         let message: String
         let canAdd: Bool
-        fileprivate let source: String
+        fileprivate let source: UUID
     }
 
     enum Change {
@@ -26,6 +27,8 @@ struct RuleBoard {
         case remove(Item)
     }
 
+    /// 이 화면에서 본 목록에 대한 확인만 허용한다. 다른 창·복원 전 화면의 동의는 가져오지 않는다.
+    let revision = UUID()
     private(set) var raw = ""
     private(set) var items: [Item] = []
     private(set) var history: [String] = []
@@ -52,7 +55,8 @@ struct RuleBoard {
         self.raw = report.raw
         error = report.error
         guard error.isEmpty else { return }
-        items = report.rules.map { Item(id: $0.id, title: $0.title, detail: $0.detail) }
+        let source = revision
+        items = report.rules.map { Item(id: $0.id, title: $0.title, detail: $0.detail, source: source) }
         history = report.history
         suggestions = report.suggestions.map { Suggestion(text: $0.text, reason: $0.reason) }
         payday = PaydayPlanner.shared.review(ledger: ledger, today: today, living: 0, delay: 0).summary
@@ -60,7 +64,7 @@ struct RuleBoard {
 
     func preview(_ text: String) -> Draft {
         let result = MoneyRules.shared.preview(raw: raw, text: text)
-        return Draft(text: text, message: result.message, canAdd: result.canAdd && error.isEmpty, source: raw)
+        return Draft(text: text, message: result.message, canAdd: result.canAdd && error.isEmpty, source: revision)
     }
 
     /// 입력과 확인 이후에 상태가 달라지거나 같은 규칙이 생기면 다시 검토해야 한다.
@@ -69,10 +73,10 @@ struct RuleBoard {
         let next: String
         switch change {
         case .add(let draft):
-            guard draft.source == raw, draft.canAdd, preview(draft.text).canAdd else { return nil }
+            guard draft.source == revision, draft.canAdd, preview(draft.text).canAdd else { return nil }
             next = MoneyRules.shared.approve(raw: raw, text: draft.text)
         case .remove(let item):
-            guard items.contains(where: { $0.id == item.id && $0.title == item.title }) else { return nil }
+            guard item.source == revision, items.contains(where: { $0.id == item.id && $0.title == item.title }) else { return nil }
             next = MoneyRules.shared.remove(raw: raw, id: item.id)
         }
         return next == raw ? nil : next

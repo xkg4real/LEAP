@@ -56,6 +56,7 @@ final class LedgerModel {
 
     @ObservationIgnored private(set) var lastChange: Change?
     @ObservationIgnored private var ruleLoad = 0
+    @ObservationIgnored private var ruleSnapshot: LedgerFile.RuleSnapshot?
     @ObservationIgnored private(set) var ledger = LedgerModel.empty
     @ObservationIgnored private var saved: Data?
     @ObservationIgnored private let file: LedgerFile
@@ -131,25 +132,28 @@ final class LedgerModel {
         let request = ruleLoad
         let generation = run
         do {
-            let raw = try await file.readRules()
+            var snapshot = try await file.ruleSnapshot(ledger: saved)
             guard request == ruleLoad, generation == run, phase == .ready else { return }
             let start = ContinuousClock.now
-            let result = RuleBoard(raw: raw, ledger: ledger, today: today)
+            let result = RuleBoard(raw: snapshot.raw, ledger: ledger, today: today)
             if result.error.isEmpty { measure("규칙과 급여일 점검", since: start) }
-            if result.error.isEmpty, result.raw != raw {
-                try await file.writeRules(result.raw, replacing: raw, ledger: saved)
+            if result.error.isEmpty, result.raw != snapshot.raw {
+                snapshot = try await file.writeRules(result.raw, replacing: snapshot, ledger: saved)
             }
             guard request == ruleLoad, generation == run, phase == .ready else { return }
+            ruleSnapshot = snapshot
             rules = result
         } catch {
             guard request == ruleLoad, generation == run, phase == .ready else { return }
+            ruleSnapshot = nil
             rules = RuleBoard()
             rules.error = "규칙을 갱신하지 못했어요. 기기 잠금과 저장 공간을 확인한 뒤 다시 열어 주세요."
         }
     }
 
     func changeRule(_ change: RuleBoard.Change) async -> String? {
-        guard phase == .ready, !isSaving, !isExample, let next = rules.applying(change) else {
+        guard phase == .ready, !isSaving, !isExample, let previous = ruleSnapshot,
+              previous.raw == rules.raw, let next = rules.applying(change) else {
             return "지금은 적용할 수 없어요. 규칙을 다시 확인해 주세요."
         }
         let result = RuleBoard(raw: next, ledger: ledger, today: today)
@@ -158,7 +162,7 @@ final class LedgerModel {
         isSaving = true
         defer { isSaving = false }
         do {
-            try await file.writeRules(result.raw, replacing: rules.raw, ledger: saved)
+            ruleSnapshot = try await file.writeRules(result.raw, replacing: previous, ledger: saved)
         } catch LedgerFile.Problem.changed {
             Task { await reload() }
             return "다른 곳에서 기록이 바뀌었어요. 새로 불러온 규칙을 확인해 주세요."
@@ -197,6 +201,8 @@ final class LedgerModel {
         run += 1
         events = []
         localWork = []
+        ruleSnapshot = nil
+        rules = RuleBoard()
         phase = .ready
         refresh()
         await refreshRules()
@@ -228,6 +234,7 @@ final class LedgerModel {
         run += 1
         events = []
         rules = RuleBoard()
+        ruleSnapshot = nil
         localWork = []
         exampleReminders = true
         exampleMorning = false

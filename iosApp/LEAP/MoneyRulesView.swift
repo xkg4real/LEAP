@@ -56,6 +56,20 @@ struct MoneyRulesView: View {
         .onAppear {
             if draft == nil, !input.isEmpty, RuleBoard.recognizes(input) { review(input) }
         }
+        .onChange(of: model.rules.revision) {
+            removing = nil
+            hint = nil
+            isLooking = false
+            if draft != nil {
+                draft = nil
+                message = "점검 내용을 다시 읽었어요. 조건을 확인한 뒤 추가해 주세요."
+            }
+        }
+        .onChange(of: model.run) {
+            input = ""
+            message = ""
+            usesModel = false
+        }
         .confirmationDialog("규칙과 실행 기록을 지울까요?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }
         ), titleVisibility: .visible, presenting: removing) { item in

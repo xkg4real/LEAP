@@ -21,4 +21,10 @@ struct PaymentReaderTests {
     @Test func ignoresEmptyNotification() {
         #expect(PaymentReader.read(app: Example.app, title: nil, body: nil) == nil)
     }
+
+    @Test(arguments: ["MICROSOFT*365 12,500원 승인", "MICROSOFT\t365\u{202F}12,500원\u{00A0} \t승인"])
+    func readsMerchantWithSeparator(_ body: String) {
+        let result = PaymentReader.read(app: Example.app, title: nil, body: body)
+        #expect(result == Reading(merchant: "Microsoft 365", price: "12,500원", kind: .paid))
+    }
 }

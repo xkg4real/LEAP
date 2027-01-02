@@ -124,7 +124,7 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
         let here = trail.current(shown.items)
         let question = shown.items.first { $0.key == here }
         let canGoBack = trail.canGoBack(shown.items)
-        Page(isQuiet: isQuiet, side: 20, top: 0) {
+        Page(isQuiet: isQuiet, side: 20, top: 0, rises: false) {
             VStack(alignment: .leading, spacing: 0) {
                 // 화면의 위 여백. 맨 위로 되돌릴 때 이 여백까지 보인다.
                 Color.clear.frame(height: 6).id(StartAtTop.id)
@@ -206,7 +206,7 @@ struct StepFlow<Draft: StepDraft, Answer: View, Row: View, Top: View, More: View
                             .padding(.horizontal, 18)
                             .background { StepSurface() }
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.press(.card))
                     .accessibilityHint("답을 고쳐요")
                     .popIn(!reduceMotion, from: -40)
                 }
@@ -588,7 +588,7 @@ private struct StepCard<Row: View>: View {
         }
         .padding(.horizontal, isCompact ? 16 : 20)
         .padding(.vertical, 6)
-        .background { StepSurface(radius: 24) }
+        .background { StepSurface(radius: 28) }
     }
 }
 

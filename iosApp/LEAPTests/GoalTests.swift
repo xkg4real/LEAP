@@ -22,7 +22,7 @@ struct GoalTests {
         #expect(trip.summary == "800,000원 / 1,250,000원  ·  64% 달성" && trip.progress == 0.64 && !trip.isOver && !trip.isCap)
         #expect(trip.caption == "통합 저축 · 2027년 3월까지")
         #expect(trip.status == "남은 450,000원 · 이번 달 포함 4개월\n월초 기준 월 목표 312,500원")
-        #expect(trip.confirmed == "800,000원" && trip.missingPlan == nil)
+        #expect(trip.confirmed == "800,000원" && !trip.hasAdditional && trip.missingPlan == nil)
         #expect(trip.plans.map(\.note) == ["적금 · 500,000원", "CMA · 300,000원"] && trip.plans.allSatisfy(\.isChecked))
         #expect(trip.mark == "together" && trip.plans.map(\.mark) == ["savings", "cma"])
         #expect(trip.months.map(\.title) == ["2026년 12월"] && trip.months.map(\.price) == ["800,000원"])
@@ -45,6 +45,64 @@ struct GoalTests {
         #expect(goal?.summary == "500,000원 / 1,000,000원  ·  50% 달성" && goal?.confirmed == "500,000원" && goal?.months.count == 1)
         #expect(goal?.plans.first?.isChecked == true && goal?.plans.first?.mark == "savings" && model.book.goals.openPlans.isEmpty)
         #expect(await open().book == model.book)
+    }
+
+    /// 다른 기기에서 확인한 추가 납입과 은행 예약 대조 기록이 함께 있는 원장.
+    private func openWithAdditionalSaving(history: Int = 500_000) async throws -> LedgerModel {
+        let file = LedgerFile(folder: folder)
+        let model = LedgerModel(file: file)
+        let month = model.monthKey
+        let data = """
+        {
+          "version":9,"records":[],"expenses":[],"tasks":[],"spaces":[],"ideaPauses":{},
+          "bankPlans":[{"id":"plan","kind":"SAVINGS","label":"여행 적금","amount":500000,"day":1,
+            "remind":false,"checkedMonth":"\(month)",
+            "reservation":{"amount":500000,"first":20454,"started":20454,"status":"UNKNOWN"}}],
+          "goals":[{"id":"trip","title":"여행","kind":"SAVINGS","target":1000000,
+            "start":"\(month)","deadline":"\(month)","planIds":["plan"],
+            "history":{"\(month)":\(history)},"additional":{"\(month)":50000}}]
+        }
+        """
+        try await file.overwrite(Data(data.utf8))
+        await model.reload()
+        return model
+    }
+
+    @Test func currentConfirmationAndHistoryUseTheSameAmountsAsProgress() async throws {
+        let model = try await openWithAdditionalSaving(history: 400_000)
+        let trip = try #require(model.book.goals.goals.first)
+        #expect(trip.summary == "550,000원 / 1,000,000원  ·  55% 달성")
+        #expect(trip.hasAdditional && trip.confirmed == "550,000원" && trip.months.map(\.price) == ["550,000원"])
+    }
+
+    @Test func checkingAPlanPreservesAdditionalSavingsAndTheReservation() async throws {
+        let model = try await openWithAdditionalSaving()
+        let before = model.ledger
+        var plan = try #require(model.planDraft("plan"))
+        plan.isChecked = false
+        #expect(await model.save(plan) == nil)
+        let trip = try #require(model.book.goals.goals.first)
+        #expect(trip.confirmed == "50,000원" && trip.months.map(\.price) == ["50,000원"])
+        plan.isChecked = true
+        #expect(await model.save(plan) == nil)
+        #expect(await open().ledger == before)
+    }
+
+    @Test func undoingAPaidGoalRestoresItsBalanceCheckUnlessAssetsChanged() async throws {
+        let model = try await openWithAdditionalSaving()
+        let before = model.ledger
+        let removed = await model.deleteGoal("trip")
+        let undo = try #require(removed.undo)
+        #expect(await undo() == nil)
+        #expect(await open().ledger == before)
+
+        let again = await model.deleteGoal("trip")
+        let late = try #require(again.undo)
+        #expect(await model.save(AssetDraft(kind: "CASH", name: "생활비", amount: "590000")) == nil)
+        let latest = model.ledger
+        #expect(await late() != nil)
+        #expect(model.book.goals.goals.isEmpty && model.ledger == latest)
+        #expect(await open().ledger == latest)
     }
 
     @Test func checksTheGoalFormWithTheSharedRules() async throws {
@@ -186,6 +244,45 @@ struct GoalTests {
         router.open(.goal("car"))
         router.close(.goal("car"))
         #expect(router[path: .spaces] == [.customSpace("trip"), .goals("trip"), .goals("car")])
+    }
+
+    /// 같은 입출금 일정이라도 다른 달의 점검에서 이번 달 납입을 확인하도록 안내하지 않는다.
+    @Test(arguments: [-12, -1, 0, 1])
+    func showsThePaymentActionOnlyForTheReviewMonth(_ offset: Int) async throws {
+        let due = MonthPage.holding(LocalDay.today).moved(by: offset)
+        // BANK_FORM:DUE:plan:s에서 만든 키는 매달 같다.
+        let key = "c745f087-cf22-35f0-be7c-195df02bc7c7"
+        let data = """
+        {"version":7,"records":[],"expenses":[],"spaces":[],"ideaPauses":{},"goals":[],
+         "bankPlans":[{"id":"s","kind":"SAVINGS","label":"여행 적금","amount":500000,"day":1,"remind":false}],
+         "tasks":[{"id":"t","title":"입출금 일정 확인","dueDay":\(due.first),"monthly":false,"remind":false,
+                   "anchorDay":1,"completedDays":[],"ideaKey":"\(key)"}]}
+        """
+        try await LedgerFile(folder: folder).overwrite(Data(data.utf8))
+        let model = await open()
+        let task = try #require(model.book.goals.tasks.first)
+        #expect(task.isDue == (offset <= 0))
+        #expect(model.book.board.ideas.contains { $0.id == key && $0.taskID == task.id })
+        let source = model.sources(of: [task])[key]
+        if offset == 0 {
+            #expect(source?.place == .sheet(.plan("s")) && task.otherMonthPlanNote == nil)
+        } else {
+            let month = "\(due.year)년 \(due.month)월"
+            #expect(source == nil)
+            #expect(task.otherMonthPlanNote?.contains("‘여행 적금’의 \(month) 점검") == true)
+        }
+
+        var plan = try #require(model.planDraft("s"))
+        plan.isChecked = true
+        try #require(await model.save(plan) == nil)
+        let saved = await open()
+        #expect(saved.book.goals.tasks == [task] && saved.book.goals.checked.isEmpty)
+        #expect(saved.sources(of: [task])[key] == nil)
+        if offset < 0 {
+            #expect(await saved.completeTask(task.id) == nil)
+            #expect(saved.book.goals.tasks.isEmpty && saved.book.goals.checked.map(\.taskID) == ["t"])
+            #expect(saved.planDraft("s")?.isChecked == true)
+        }
     }
 
     /// 저장한 제안의 이름은 안드로이드와 같아야 한다. `ASSISTANT:PLAN:open-plan`에서 만든 값이다.

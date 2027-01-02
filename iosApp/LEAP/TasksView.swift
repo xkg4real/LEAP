@@ -17,7 +17,7 @@ struct TasksView: View {
         let sources = model.sources(of: tasks)
         Page {
             SplitRow { PageTitle("예정된 점검") } trailing: {
-                Button("점검 추가") { router.sheet = .task(.new) }.buttonStyle(.textAction)
+                Button("점검 추가") { router.sheet = .task(.new) }.buttonStyle(.editAction)
             }
             .titleLine()
             Note(
@@ -39,20 +39,25 @@ struct TasksView: View {
         .barTitle("점검 일정")
     }
 
+    private func historyRow(_ item: CheckedTask) -> some View {
+        Button { router.sheet = .task(.edit(item.taskID)) } label: {
+            LineItem(title: item.title, note: "\(item.day) · 검토 완료", mark: KindMark.check.rawValue)
+        }
+        .buttonStyle(.press)
+    }
+
     private func history(_ checked: [CheckedTask]) -> some View {
         Panel {
             SectionTitle("지난 점검").padding(.bottom, 4)
-            ForEach(showsAll ? checked : Array(checked.prefix(Self.limit))) { item in
-                Button { router.sheet = .task(.edit(item.taskID)) } label: {
-                    LineItem(title: item.title, note: "\(item.day) · 검토 완료", mark: KindMark.check.rawValue)
-                }
-                .buttonStyle(.press)
+            ForEach(checked.prefix(Self.limit), content: historyRow)
+            Unfold(isOpen: showsAll) {
+                ForEach(checked.dropFirst(Self.limit), content: historyRow)
             }
             if checked.count > Self.limit {
                 Button { showsAll.toggle() } label: {
                     Text(showsAll ? "접기" : "전체 \(checked.count)건 보기").frame(minWidth: 44, alignment: .leading)
                 }
-                .buttonStyle(.textAction)
+                .buttonStyle(.editAction)
             }
         }
     }
@@ -74,7 +79,7 @@ private struct TaskCard: View {
             SectionBar { SectionTitle(task.title) } action: {
                 // 글자가 짧아 누를 자리를 넓힌다.
                 Button { router.sheet = .task(.edit(task.id)) } label: { Text("수정").frame(minWidth: 44, alignment: .trailing) }
-                    .buttonStyle(.textAction)
+                    .buttonStyle(.editAction)
                     .accessibilityLabel("\(task.title) 점검 수정")
             }
             .padding(.bottom, 4)
@@ -84,7 +89,9 @@ private struct TaskCard: View {
                 Button { router.open(.goals(goal.id)) } label: { LineItem(title: goal.title, note: "연결한 목표 보기", mark: goal.mark) }
                     .buttonStyle(.press)
             }
-            if let source {
+            if let note = task.otherMonthPlanNote {
+                Note(note)
+            } else if let source {
                 Button { router.open(source.place) } label: {
                     LineItem(title: source.title, note: source.reason, value: source.action, mark: source.mark, ending: .pill(Palette.blue))
                 }

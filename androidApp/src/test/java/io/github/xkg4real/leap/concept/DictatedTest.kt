@@ -5,12 +5,25 @@ import io.github.xkg4real.leap.assistant.Entry
 import io.github.xkg4real.leap.assistant.Recorded
 import io.github.xkg4real.leap.assistant.Shelf
 import io.github.xkg4real.leap.automation.BankKind
+import io.github.xkg4real.leap.followup.BillingChannel
 import org.junit.Assert.*
 import org.junit.Test
 
 /** 읽은 말을 저장하는 규칙은 `shared`의 LedgerEntriesTest가 확인한다. */
 class DictatedTest {
     private fun new(name: String) = Entry.Charge(null, CUSTOM_SERVICE, name, amount = 9_900, day = 3)
+
+    @Test fun theCancellationFormKeepsBothDatesFromTheCard() {
+        val vm = ConceptModel()
+        val nav = Navigation()
+        val page = Concept(vm, nav.current, nav, false, null) {}
+        val entry = Entry.Stop("netflix", BillingChannel.WEB, vm.state.today - 1, vm.state.today + 6)
+        page.edit(entry) { _, _ -> }
+        val form = checkNotNull(nav.current.draft.stop)
+        assertEquals(entry.requested, form.requested.value)
+        assertEquals(entry.due, form.due.value)
+        assertTrue(form.steps.handed)
+    }
 
     @Test fun undoWorksOnlyUntilSomethingElseChanges() {
         val vm = ConceptModel()

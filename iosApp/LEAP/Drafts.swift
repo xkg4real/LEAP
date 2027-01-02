@@ -177,10 +177,13 @@ struct ExpenseCheck: Equatable, Sendable {
 
 struct PlanDraft: Hashable, Sendable {
     var id: String?
-    var kind = "SALARY"
+    // 다른 금액이나 날짜로 고친 일정에는 이전 확인을 이어 쓰지 않는다.
+    var kind = "SALARY" { didSet { if oldValue != kind { isChecked = false } } }
     var label = ""
-    var amount = ""
-    var day = ""
+    var amount = "" {
+        didSet { if AmountText.typed(oldValue) != AmountText.typed(amount) { isChecked = false } }
+    }
+    var day = "" { didSet { if oldValue != day { isChecked = false } } }
     var isChecked = false
     var reminds = false
 }
@@ -204,6 +207,8 @@ struct PlanCheck: Equatable, Sendable {
     let isMonthEnd: Bool
     /// 이번 달이 기간 안에 있는 목표에 연결했다.
     let isLinked: Bool
+    let hasReservation: Bool
+    let clearsReservation: Bool
     /// 저장한 뒤에 알리는 말.
     let message: String
     let isReady: Bool

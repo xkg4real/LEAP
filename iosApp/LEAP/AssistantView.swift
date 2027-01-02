@@ -104,7 +104,7 @@ struct AssistantView: View {
                     Button { openGuide(from: .privacy) } label: {
                         PlaceLine().multilineTextAlignment(.center).padding(.horizontal, 14).frame(minHeight: 44)
                     }
-                    .buttonStyle(.press)
+                    .buttonStyle(.press(.text))
                     .accessibilityHint(ChatText.openPrivacy)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { placeHeight = $0 }
                 }
@@ -113,7 +113,7 @@ struct AssistantView: View {
                 VStack(spacing: 0) {
                     SnackBar()
                     // 가로 화면에 글자판이 올라오면 사이트 칸과 입력란이 함께 들어갈 자리가 없다.
-                    if !(conversation.isNamingSite && sizeClass == .compact) { composer }
+                    if !(conversation.isNamingSite && sizeClass == .compact) { composer(proxy) }
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
@@ -127,7 +127,10 @@ struct AssistantView: View {
                 start()
             }
             .onChange(of: tail) { old, tail in
-                guard tail.last != old.last || tail.isWaiting != old.isWaiting else { return }
+                // 카드를 직접 찾아간 뒤에도 저장 결과와 해지 절차의 다음 단추는 보여 준다.
+                let saved = tail.states.last != old.states.last && conversation.turns.last?.record?.state == .saved
+                let continued = tail.stages.last != old.stages.last && conversation.turns.last?.cancel?.stage != .saving
+                guard tail.last != old.last || tail.isWaiting != old.isWaiting || saved || continued else { return }
                 hasMoved = false
                 follow(proxy)
             }
@@ -204,7 +207,10 @@ struct AssistantView: View {
     /// 아직 아무 말도 하지 않았다. 다른 화면에서 물으며 들어왔으면 그 말이 나오기 전에 인사가 번쩍이지 않게 한다.
     private var isBlank: Bool { !conversation.hasStarted && (!asksPlan || hasAsked) }
     /// 캐릭터가 위 막대에 올라가 있다. 낮은 화면이나 큰 글자에서는 인사가 들어갈 자리를 남기려고 처음부터 그렇다.
-    private var isUp: Bool { !isBlank || fits == false }
+    private var isUp: Bool {
+        // 큰 글자 안내에서는 처음부터 막대에 둔다. 인사를 다시 재도 입력란 위의 자리가 바뀌지 않는다.
+        !isBlank || (guideStep != nil && isTall && typeSize.isAccessibilitySize) || fits == false
+    }
     /// 큰 글자에서는 작은 캐릭터와 처리하는 곳이 막대에 함께 들어가지 않는다.
     private var isTall: Bool { typeSize > .xLarge && sizeClass != .compact }
     /// 그래서 막대 아래에 따로 둔 줄이 지금 차지하는 높이.
@@ -263,11 +269,11 @@ struct AssistantView: View {
 
     // MARK: 입력란
 
-    private var composer: some View {
+    private func composer(_ proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // 자리가 모자라면 입력란부터 지키고 위의 한 줄을 비운다. 반올림 때문에 비우지 않게 반 점을 봐준다.
             // 가로 화면에서 글자판이 올라오면 늘 모자라다. 줄을 두면 입력란이 글자판 뒤로 밀린다.
-            if needed <= height + 0.5, !(isAsking && sizeClass == .compact) { row }
+            if needed <= height + 0.5, !(isAsking && sizeClass == .compact) { row(proxy) }
             VStack(alignment: .leading, spacing: 0) {
                 if let problem = conversation.problem { Text(problem).textStyle(.caption, Palette.danger).padding(.horizontal, 20) }
                 field
@@ -282,19 +288,34 @@ struct AssistantView: View {
     }
 
     @ViewBuilder
-    private var row: some View {
+    private func row(_ proxy: ScrollViewProxy) -> some View {
         if isBlank, let welcome = conversation.welcome {
             openers(welcome)
         } else if isBlank || conversation.isWaiting {
             Color.clear.frame(height: rowHeight)
-        } else if let last = conversation.turns.last, conversation.question.isEmpty, !conversation.related.isEmpty {
-            FollowUpRow(
-                texts: conversation.related, isNew: isVisible && last.id >= firstNew && last.id != lastPopped,
-                wait: last.question == nil ? ChatMotion.afterUndo : 0, send: ask
-            )
-            .onAppear { lastPopped = last.id }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
-            .id(last.id)
+        } else if let last = conversation.turns.last, conversation.question.isEmpty {
+            let texts = conversation.related, review = reviewAction(last, using: proxy)
+            if review != nil || !texts.isEmpty {
+                FollowUpRow(
+                    texts: texts, isNew: isVisible && last.id >= firstNew && last.id != lastPopped,
+                    wait: last.question == nil ? ChatMotion.afterUndo : 0, review: review, send: ask
+                )
+                .onAppear { lastPopped = last.id }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
+                .id(last.id)
+            }
+        }
+    }
+
+    /// 긴 답에서 확인 카드가 화면 밖으로 밀려도 첫 항목부터 읽을 수 있게 한다.
+    /// 여러 번 눌러도 카드 안의 기록·해지 단추를 대신 누르지 않는다.
+    private func reviewAction(_ turn: Conversation.Turn, using proxy: ScrollViewProxy) -> (() -> Void)? {
+        guard !isAsking, !conversation.isNamingSite,
+              turn.record?.state == .waiting && !turn.isStale || turn.cancel?.stage == .asking,
+              typeSize.isAccessibilitySize || (turn.record?.items.count ?? 0) > 1 || room.isLong(turn.id) else { return nil }
+        return {
+            hasMoved = true
+            withAnimation(motion) { proxy.scrollTo(ChatCardAnchor(turn: turn.id), anchor: .top) }
         }
     }
 
@@ -316,7 +337,7 @@ struct AssistantView: View {
     private var field: some View {
         @Bindable var conversation = conversation
         return HStack(alignment: .bottom, spacing: 0) {
-            TextField("질문", text: $conversation.question, prompt: Text(ChatText.inputHint).foregroundStyle(Palette.muted), axis: .vertical)
+            TextField("질문", text: $conversation.question, prompt: Text(typeSize.isAccessibilitySize ? "질문 또는 기록" : ChatText.inputHint).foregroundStyle(Palette.muted), axis: .vertical)
                 .typeface(.body)
                 // 가로 화면의 큰 글자로 여러 줄이 되면 앞줄이 위 막대에 가린다. 한 줄만 두고 안에서 민다.
                 .lineLimit(1...(sizeClass == .compact && typeSize.isAccessibilitySize ? 1 : 4))
@@ -344,7 +365,7 @@ struct AssistantView: View {
                     .background(conversation.canSend ? Palette.blue : Palette.sky, in: .circle)
                     .frame(minWidth: 48, minHeight: 48)
             }
-            .buttonStyle(.press)
+            .buttonStyle(.press(.icon))
             .accessibilityLabel("보내기")
             .disabled(!conversation.canSend)
         }
@@ -373,6 +394,8 @@ struct AssistantView: View {
         var last: Conversation.Turn.ID?
         var line: CGFloat = 0
         var view: CGFloat = 0
+
+        func isLong(_ id: Conversation.Turn.ID) -> Bool { last == id && line + 18 > view }
     }
 
     /// 대화의 높이를 바꾸는 것. 바뀌면 앞의 말들이 새 자리로 미끄러진다.
@@ -398,7 +421,7 @@ struct AssistantView: View {
         guard let last = conversation.lines.last, !conversation.isNamingSite else { return }
         // 저장한 카드와 해지를 시작한 카드는 말풍선보다 아래의 단추가 보이게 끝을 맞춘다.
         let isStarted = last.turn?.cancel.map { $0.stage != .asking } ?? (last.turn?.record?.state == .saved)
-        let isLong = room.last == last.id && room.line + 18 > room.view && !isStarted
+        let isLong = room.isLong(last.id) && !isStarted
         withAnimation(isVisible && last.id >= firstNew ? motion : nil) {
             if isLong {
                 proxy.scrollTo(last.id, anchor: .top)

@@ -19,7 +19,11 @@ sealed class Topic(val label: String, vararg val suggestions: String) {
     data class Ending(val offer: CancelOffer) : Topic(offer.name, *(if (offer.serviceId == null) emptyArray() else arrayOf("해지 방법은?")))
     /** 확인을 기다리거나 빠진 값을 되묻는 기록. */
     @ConsistentCopyVisibility
-    data class Talk internal constructor(internal val drafts: List<Draft>, internal val slot: Slot?) : Topic("기록")
+    data class Talk internal constructor(
+        internal val drafts: List<Draft>, internal val slot: Slot?,
+        /** 금액을 고쳐 말해도 한꺼번에 요청한 다음 회차 점검을 빠뜨리지 않는다. */
+        internal val reviewCards: List<Card> = emptyList(),
+    ) : Topic("기록")
     data object Recorded : Topic("기록", "되돌려줘", FIRST_QUESTION)
     /** 비서가 만든 제안이 확인을 기다린다. */
     data object Proposed : Topic("제안")

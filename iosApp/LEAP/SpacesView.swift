@@ -19,12 +19,14 @@ struct SpacesView: View {
         let order = SpaceOrder(layout)
         Page {
             TitleRow(title: "나의 공간", action: router.isEditingSpaces ? "완료" : "편집") { router.isEditingSpaces.toggle() }
-            if router.isEditingSpaces {
-                editor(order)
-            } else {
-                SpaceTiles(items: order.items.filter(\.isShown))
-                Panel(top: 8, bottom: 8) { shortcuts }
-                CustomSpaces()
+            Swap(id: router.isEditingSpaces, spacing: 12, verticalMargin: 6) {
+                if router.isEditingSpaces {
+                    editor(order)
+                } else {
+                    SpaceTiles(items: order.items.filter(\.isShown))
+                    Panel(top: 8, bottom: 8) { shortcuts }
+                    CustomSpaces()
+                }
             }
         }
         .brandBar()
@@ -51,7 +53,7 @@ struct SpacesView: View {
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.press(.row))
             }
         }
     }
@@ -66,7 +68,7 @@ struct SpacesView: View {
                     isOn: Binding { item.isShown } set: { _ in change(order, to: order.toggling(item.id)) }
                 )
                 if item.isShown {
-                    HStack(spacing: 24) {
+                    FlowLayout {
                         Button(item.isPinned ? "고정 해제" : "맨 앞에 고정") { change(order, to: order.pinning(item.id, !item.isPinned)) }
                             .accessibilityLabel(item.title + (item.isPinned ? " 고정 해제" : " 고정"))
                             // 음성 명령은 화면에 보이는 말로 단추를 찾는다.
@@ -76,7 +78,7 @@ struct SpacesView: View {
                                 .accessibilityLabel("\(item.title) 위로")
                         }
                     }
-                    .buttonStyle(.textAction)
+                    .buttonStyle(.editAction)
                 }
             }
         }
@@ -102,8 +104,8 @@ struct TitleRow: View {
 
     var body: some View {
         SplitRow { PageTitle(title) } trailing: {
-            Button(action: perform) { Text(action).frame(minWidth: 44, alignment: .trailing) }
-                .buttonStyle(.textAction)
+            Button(action, action: perform)
+                .buttonStyle(.editAction)
                 .fixedSize()
         }
         .titleLine()
@@ -141,13 +143,16 @@ private struct SpaceTiles: View {
 
     @ViewBuilder
     private func tile(_ item: SpaceOrder.Item) -> some View {
-        if let space = model.book.spaces.presets.first(where: { $0.id == item.id }) { SpaceTile(space: space, isPinned: item.isPinned) }
+        if let space = model.book.spaces.presets.first(where: { $0.id == item.id }) {
+            SpaceTile(space: space, isPinned: item.isPinned, wide: typeSize > .large || isNarrow)
+        }
     }
 }
 
 private struct SpaceTile: View {
     let space: SpaceRow
     let isPinned: Bool
+    let wide: Bool
 
     @Environment(Router.self) private var router
 
@@ -160,8 +165,9 @@ private struct SpaceTile: View {
                 .background { CardSurface() }
                 .accessibilityElement(children: .combine)
         }
-        .buttonStyle(.press)
-        .guided(space.title, radius: 24, across: 3, along: 3)
+        .buttonStyle(.press(wide ? .card : .row))
+        .guided(space.title, radius: 28, across: 3, along: 3)
+        .modifier(RisingCard())
     }
 }
 
@@ -187,17 +193,22 @@ private struct SpaceAmount: View {
                 }
             }
             .padding(.bottom, 14)
-            price(space.amount)
-            FlowLayout(spacing: 4) { ForEach(space.foreign, id: \.self) { price("+ \($0)", 0.8) } }
+            let place = ValuePlace.space(space.id, detail: isDetail)
+            price(space.amount, at: place)
+            FlowLayout(spacing: 4) {
+                ForEach(space.foreign.indices, id: \.self) { index in
+                    price("+ \(space.foreign[index])", at: .foreign(place, index), scale: 0.8)
+                }
+            }
             Note(isDetail ? space.hint : space.caption(isPinned: isPinned)).padding(.top, 2)
         }
         .multilineTextAlignment(.leading)
     }
 
     /// `textStyle`에 없는 크기라 글꼴만 따로 정한다.
-    private func price(_ text: String, _ scale: CGFloat = 1) -> some View {
+    private func price(_ text: String, at place: ValuePlace, scale: CGFloat = 1) -> some View {
         let size: CGFloat = isDetail ? 26 : 18
-        return Text(text)
+        return RollingAmount(text: text, place: place)
             .font(.custom(Pretendard.bold.face, size: size * scale, relativeTo: isDetail ? .title : .headline).monospacedDigit())
             .textStyle(isDetail ? .title : .item)
             .lineLimit(1)
@@ -219,7 +230,7 @@ private struct CustomSpaces: View {
                 Button { router.open(.customSpace(space.id)) } label: { LineItem(title: space.title, note: space.note, mark: KindMark.space.rawValue) }
                     .buttonStyle(.press)
             }
-            Button("새로운 공간 만들기") { router.sheet = .customSpace(nil) }.buttonStyle(.textAction)
+            Button("새로운 공간 만들기") { router.sheet = .customSpace(nil) }.buttonStyle(.editAction)
         }
         let others = model.book.goals.goals.filter { goal in !spaces.contains { $0.goals.contains(goal.id) } }
         if !others.isEmpty {
@@ -241,7 +252,7 @@ struct GoalLine: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { router.open(.goals(goal.id)) } label: { LineItem(title: goal.title, note: goal.kind, mark: goal.mark) }
                 .buttonStyle(.press)
-            GoalBar(goal: goal)
+            GoalBar(goal: goal, location: .space)
         }
     }
 }
@@ -307,11 +318,15 @@ struct SpaceDetail: View {
     private func add(_ space: SpaceRow) -> some View {
         if key == "asset" {
             // 적어 둔 자산이 없으면 위의 카드에 "첫 자산 적기"가 있다.
-            if !model.book.assets.isEmpty { Button("자산 추가") { router.sheet = .asset(nil) }.buttonStyle(.primary) }
+            if !model.book.assets.isEmpty {
+                Button("자산 추가") { router.sheet = .asset(nil) }.buttonStyle(.primary)
+                    .accessibilityIdentifier("space-add-asset")
+            }
         } else if let kind = space.planKind {
             Button("\(space.title) 일정 추가") { router.sheet = .plan(nil, kind: kind) }.buttonStyle(.primary)
         } else if !model.isExample {
             Button("정기지출 추가") { router.sheet = .expense(nil) }.buttonStyle(.primary)
+                .accessibilityIdentifier("space-add-expense")
         }
     }
 

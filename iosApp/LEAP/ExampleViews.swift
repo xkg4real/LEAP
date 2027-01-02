@@ -180,11 +180,11 @@ struct SubscriptionDetail: View {
     var body: some View {
         Group {
             if let item = model.exampleSubscription(id) {
-                Page(isQuiet: true) {
+                Page(isQuiet: true, rises: false) {
                     VStack(alignment: .leading, spacing: 8) {
                         Mark(name: item.mark, size: 52).padding(.bottom, 6)
                         PageTitle(item.title)
-                        HeroAmount(text: item.price)
+                        HeroAmount(text: item.price, place: .subscription(id))
                         Note(item.note)
                     }
                     Rule().padding(.vertical, 12)
@@ -225,13 +225,13 @@ struct BillDetail: View {
                         PageTitle(bill.title)
                     }
                     .padding(.bottom, 6)
-                    HeroAmount(text: bill.current.amount.text)
+                    HeroAmount(text: bill.current.amount.text, place: .bill(id))
                     Note(bill.changeNote, bill.change > 0 ? Palette.danger : bill.change < 0 ? Palette.mint : Palette.muted)
                 }
                 if let bank = bill.bank {
                     LineItem(title: bank, note: "자동이체 · 예시 출금 계좌", mark: KindMark.bank.rawValue, ending: .none)
                         .padding(.horizontal, 14)
-                        .background(Palette.wash, in: .rect(cornerRadius: 20))
+                        .background(Palette.wash, in: .rect(cornerRadius: 24))
                         .padding(.top, 6)
                 }
                 SectionTitle("월별 비교").padding(.top, 12)
@@ -274,8 +274,10 @@ private struct BillComparison: View {
                         RoundedRectangle(cornerRadius: 4)
                             .fill(month.id == months.last?.id ? Palette.blue : Palette.muted)
                             .frame(width: box.size.width * CGFloat(Double(month.amount.amount) / scale))
+                            .growingBar()
                     }
                     .frame(height: 8)
+                    .watchChart()
                     .background(Palette.wash, in: .rect(cornerRadius: 4))
                     .accessibilityHidden(true)
                 }

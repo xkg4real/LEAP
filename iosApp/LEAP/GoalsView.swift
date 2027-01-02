@@ -24,7 +24,7 @@ struct GoalsView: View {
         let goals = book.goals.goals.filter { $0.id == first } + book.goals.goals.filter { $0.id != first }
         return Page {
             SplitRow { PageTitle("나의 목표") } trailing: {
-                Button("목표 만들기") { router.sheet = .goal(nil) }.buttonStyle(.textAction).guidedText("목표 만들기")
+                Button("목표 만들기") { router.sheet = .goal(nil) }.buttonStyle(.editAction).guidedText("목표 만들기")
             }
             .titleLine()
             ExampleNote()
@@ -83,7 +83,7 @@ private struct MonthlyChecks: View {
                     .buttonStyle(.press)
                 }
                 if records.count > Self.limit {
-                    Button("구독 점검 전체 보기") { router.showSubscriptions(records: true) }.buttonStyle(.textAction)
+                    Button("구독 점검 전체 보기") { router.showSubscriptions(records: true) }.buttonStyle(.editAction)
                 }
                 ForEach(plans.prefix(Self.limit)) { plan in
                     Button { router.sheet = .plan(plan.id) } label: {
@@ -92,7 +92,7 @@ private struct MonthlyChecks: View {
                     .buttonStyle(.press)
                 }
                 if plans.count > Self.limit {
-                    Button("입출금 일정 전체 보기") { router.open(.bank) }.buttonStyle(.textAction)
+                    Button("입출금 일정 전체 보기") { router.open(.bank) }.buttonStyle(.editAction)
                 }
             }
         }
@@ -116,15 +116,15 @@ private struct GoalCard: View {
                 if !typeSize.isAccessibilitySize { Mark(name: goal.mark) }
                 VStack(alignment: .leading, spacing: 0) {
                     SectionBar { SectionTitle(goal.title) } action: {
-                        Button { router.sheet = .goal(goal.id) } label: { Text("수정").frame(minWidth: 44, alignment: .trailing) }
-                            .buttonStyle(.textAction)
+                        Button("수정") { router.sheet = .goal(goal.id) }
+                            .buttonStyle(.editAction)
                             .accessibilityLabel("\(goal.title) 목표 수정")
                     }
                     Note(goal.caption)
                 }
             }
             .padding(.bottom, 14)
-            GoalBar(goal: goal).padding(.bottom, 10)
+            GoalBar(goal: goal, location: isReview ? .review : .goals).padding(.bottom, 10)
             Note(goal.status)
             if isReview, !goal.isCap {
                 Note("이번 달 확인액 \(goal.confirmed)이 반영돼 있어요. 점검을 예약해도 금액은 그대로예요.").padding(.top, 8)
@@ -134,17 +134,15 @@ private struct GoalCard: View {
                     router.sheet = .plan(nil, kind: kind)
                 }
             }
-            SplitRow {
+            InlineActions {
                 Button(isOpen ? "내역 닫기" : "진행 내역") { isOpen.toggle() }
-                    .buttonStyle(.textAction)
                     .accessibilityLabel("\(goal.title) \(isOpen ? "내역 닫기" : "진행 내역")")
             } trailing: {
                 Button("AI에게 묻기") { router.open(.assistant) }
-                    .buttonStyle(.textAction)
                     .accessibilityLabel("\(goal.title)에 대해 AI에게 묻기")
             }
             .padding(.top, 6)
-            if isOpen {
+            Unfold(isOpen: isOpen) {
                 Rule()
                 actions
                 Rule()
@@ -164,7 +162,7 @@ private struct GoalCard: View {
             row("다음 점검 예약", "확인할 날짜를 직접 정해요.", mark: KindMark.task.rawValue) { router.openGoalCheck(goal.id, model.book) }
         }
         if !goal.isCap, model.book.spaces.plan != nil {
-            Button("전체 자금 계획 보관") { router.sheet = .savePlan(.goal(goal.id)) }.buttonStyle(.textAction)
+            Button("전체 자금 계획 보관") { router.sheet = .savePlan(.goal(goal.id)) }.buttonStyle(.editAction)
         }
     }
 
@@ -176,7 +174,10 @@ private struct GoalCard: View {
 
     @ViewBuilder
     private var savings: some View {
-        Note("연결한 일정에서 직접 확인한 금액만 더해요. 다른 목표와 같은 일정을 공유할 수 있어요.").padding(.top, 12)
+        Note(goal.hasAdditional
+             ? "연결한 일정에서 확인한 금액과 따로 기록한 추가 납입액을 더해요. 다른 목표와 같은 일정을 공유할 수 있어요."
+             : "연결한 일정에서 직접 확인한 금액만 더해요. 다른 목표와 같은 일정을 공유할 수 있어요.")
+            .padding(.top, 12)
         ForEach(goal.plans) { plan in
             row(plan.title, plan.note, value: plan.isChecked ? "확인 완료" : "미확인", mark: plan.mark) {
                 router.sheet = .plan(plan.id)
@@ -198,8 +199,7 @@ private struct GoalCard: View {
 /// 목표를 얼마나 채웠는지 보여 주는 막대와 글. 글이 같은 내용을 말하므로 화면 읽기에서는 막대를 건너뛴다.
 struct GoalBar: View {
     let goal: GoalRow
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let location: ValuePlace.GoalLocation
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -207,14 +207,15 @@ struct GoalBar: View {
             Palette.wash
                 .frame(height: 9)
                 .overlay(alignment: .leading) {
-                    GeometryReader { box in
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(goal.isOver ? Palette.danger : goal.isCap ? Palette.blue : Palette.mint)
-                            .frame(width: box.size.width * goal.progress)
+                    ChangingLength(value: goal.progress, place: .goal(goal.id, location)) { progress in
+                        GeometryReader { box in
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(goal.isOver ? Palette.danger : goal.isCap ? Palette.chartBlue : Palette.chartMint)
+                                .frame(width: box.size.width * progress)
+                        }
                     }
                 }
                 .clipShape(.rect(cornerRadius: 5))
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.26), value: goal.progress)
                 .accessibilityHidden(true)
         }
         // 단추 안의 글은 여러 줄이 되면 가운데로 모인다.
@@ -261,15 +262,16 @@ struct GoalPicker: View {
             .padding(.bottom, 4)
             ForEach(book.goals.filter { book.planGoals.contains($0.id) }) { goal in
                 Button { router.open(.goal(goal.id)) } label: {
-                    Panel {
+                    Panel(rises: false) {
                         LineItem(title: goal.title, note: goal.kind, mark: goal.mark)
-                        GoalBar(goal: goal)
+                        GoalBar(goal: goal, location: .picker)
                     }
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.press(.card))
+                .modifier(RisingCard())
             }
             Button("다른 목표 만들기") { router.sheet = .goal(nil, forPlan: true) }
-                .buttonStyle(.textAction)
+                .buttonStyle(.editAction)
                 .padding(.horizontal, 8)
         }
         .barTitle("검토할 목표")

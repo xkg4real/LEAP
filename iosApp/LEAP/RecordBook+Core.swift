@@ -208,6 +208,12 @@ extension RecordRow {
             checked: record.checkedDay.map { DateTextKt.fullDate(day: $0.int64Value) },
             reminds: record.remind,
             inquiry: record.outcome == .charged ? record.inquiry { DateTextKt.fullDate(day: $0.int64Value) } : nil,
+            refund: record.refund.map {
+                Refund(
+                    expected: $0.currency.format(amount: $0.expected), confirmed: $0.currency.format(amount: $0.confirmed),
+                    remaining: $0.currency.format(amount: $0.remaining), due: DateTextKt.fullDate(day: $0.dueDay)
+                )
+            },
             expenses: expenses.filter { !$0.fixed && $0.service == record.serviceId }.map {
                 Expense(id: $0.id, title: $0.title, note: $0.included ? $0.cycle : "\($0.cycle) · \($0.price)", exclusion: $0.excludedFrom.map { "\($0.year)년 \($0.monthValue)월부터 합계와 알림에서 제외돼요." })
             }

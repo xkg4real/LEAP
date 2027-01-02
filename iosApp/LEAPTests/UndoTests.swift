@@ -239,4 +239,68 @@ struct UndoTests {
         await conversation.undo(id, model)
         #expect(model.ledger == before)
     }
+
+    @Test func anOpenPlanFormCannotApplyAnEarlierAmountAfterACorrection() async throws {
+        let model = await open(), conversation = Conversation(pause: .zero)
+        #expect(await model.save(PlanDraft(kind: "SAVINGS", label: "여행 적금", amount: "500000", day: "27")) == nil)
+        let plan = try #require(model.book.plans.first?.id)
+        let before = model.ledger
+        await conversation.ask("여행 적금 70만 원으로 바꿔줘", model)
+        let old = try #require(conversation.turns.last)
+        guard case .plan(let original) = old.record?.form else {
+            Issue.record("여행 적금 변경 화면이 필요해요.")
+            return
+        }
+        await conversation.ask("아니 62만 원", model)
+        let current = try #require(conversation.turns.last)
+        guard case .plan(let corrected) = current.record?.form else {
+            Issue.record("정정한 여행 적금 변경 화면이 필요해요.")
+            return
+        }
+        #expect(original.id == plan && original.amount == "700000")
+        #expect(corrected.id == plan && corrected.amount == "620000")
+        #expect(await conversation.keeping(old.id, model) { await model.save(original) } == ChatText.cardMoved)
+        #expect(model.ledger == before)
+        #expect(await conversation.keeping(current.id, model) { await model.save(corrected) } == nil)
+        #expect(await open().planDraft(plan)?.amount == "620000")
+        await conversation.undo(current.id, model)
+        #expect(model.ledger == before)
+    }
+
+    @Test func anOpenCardCannotRecreateADeletedRecord() async throws {
+        let model = await open(), conversation = Conversation(pause: .zero)
+        #expect(await model.save(netflix) == nil)
+        await conversation.ask("넷플릭스 18,900원으로 바꿔줘", model)
+        let turn = try #require(conversation.turns.last)
+        guard case .expense(let draft) = turn.record?.form else {
+            Issue.record("넷플릭스 지출 변경 화면이 필요해요.")
+            return
+        }
+        #expect(await model.deleteExpense("netflix") == nil)
+        #expect(await conversation.keeping(turn.id, model) { await model.save(draft) } == ChatText.cardMoved)
+        #expect(conversation.turns.last?.isStale == true)
+        #expect(await open().book.expenses.isEmpty)
+    }
+
+    @Test func editingATrialUsesTheSameFirstChargeDateAsRecordingItsCard() async throws {
+        let model = await open(), conversation = Conversation(pause: .zero)
+        model.startExample("FIRST") // 12월 20일
+        #expect(await model.save(ExpenseDraft(service: "netflix", amount: "17000", isTrial: true, next: model.today + 5)) == nil)
+        let before = model.ledger
+        await conversation.ask("넷플릭스 18,900원 28일로 바꿔줘", model)
+        let turn = try #require(conversation.turns.last)
+        guard case .expense(let draft) = turn.record?.form else {
+            Issue.record("체험 중인 구독을 고칠 수 있어야 해요.")
+            return
+        }
+        #expect(draft.amount == "18900" && model.check(draft).date == model.today + 8)
+        #expect(await conversation.keeping(turn.id, model) { await model.save(draft) } == nil)
+        let edited = model.ledger
+        await conversation.undo(turn.id, model)
+        #expect(model.ledger == before)
+        await conversation.askAgain(turn, model)
+        let retry = try #require(conversation.turns.last)
+        await conversation.record(retry.id, model)
+        #expect(model.ledger == edited && model.expenseDraft("netflix")?.next == model.today + 8)
+    }
 }

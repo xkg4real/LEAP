@@ -1,5 +1,7 @@
+import plistlib
 import re
 import unittest
+import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
@@ -21,7 +23,7 @@ LINES = re.compile(r"(\w*[)\]!?]*)\s*\.lines\b")
 OWNERS = {"conversation", "day"}
 # 파일을 읽는 이름이지만 인터넷 주소를 넘기면 통신한다. 배열에 더하는 append(contentsOf:)는 아니다.
 READS = re.compile(r"(?:\b[A-Z]\w*|\.init)\s*\(\s*contentsOf")
-FILES = {"LedgerFile.swift": 1, "LicenseViews.swift": 1, "MoreView.swift": 1}
+FILES = {"LaunchScene.swift": 1, "LedgerFile.swift": 1, "LicenseViews.swift": 1, "MoreView.swift": 1}
 # 공용 코드가 쓰는 라이브러리를 적는 여러 방법. `commonMainImplementation(…)`이나 `add("commonMainApi", …)`처럼도 적는다.
 LIBRARY = re.compile(r"(?:implementation|api|compileOnly|runtimeOnly)\b\"?\s*[(,)]+\s*([^\n]*[^\s)][^\n]*)", re.I)
 OURS = ("io.github.xkg4real.leap.", "kotlin.")
@@ -41,7 +43,20 @@ class OfflineTest(unittest.TestCase):
         self.assertEqual(OWNERS, {owner for source in SOURCES.values() for owner in LINES.findall(source)})
         self.assertEqual(FILES, Counter(name for name, source in SOURCES.items() for _ in READS.findall(source)))
         # Xcode는 이 폴더에 넣은 Objective-C나 C도 앱에 넣는다.
-        self.assertEqual({".swift", ".md"}, {path.suffix for path in APP if "Assets.xcassets" not in path.parts})
+        self.assertEqual({".swift", ".md", ".xcprivacy", ".storyboard"}, {path.suffix for path in APP if "Assets.xcassets" not in path.parts})
+        # Apple에 내는 선언도 같은 약속을 한다.
+        declared = plistlib.loads((ROOT / "iosApp/LEAP/PrivacyInfo.xcprivacy").read_bytes())
+        self.assertEqual((False, [], []), tuple(declared[f"NSPrivacy{name}"] for name in ("Tracking", "TrackingDomains", "CollectedDataTypes")))
+
+    def test_launch_screen_is_static(self):
+        screens = [path for path in APP if path.suffix == ".storyboard"]
+        self.assertEqual([ROOT / "iosApp/LEAP/LaunchScreen.storyboard"], screens)
+        screen = ET.parse(screens[0]).getroot()
+        self.assertEqual("YES", screen.get("launchScreen"))
+        for node in screen.iter():
+            self.assertNotIn(node.tag, {"connections", "webView", "wkWebView"})
+            self.assertNotIn("customClass", node.attrib)
+            self.assertFalse(any("://" in value for value in node.attrib.values()))
 
     def test_nothing_from_outside_comes_with_the_app(self):
         project = (ROOT / "iosApp/LEAP.xcodeproj/project.pbxproj").read_text(encoding="utf-8")

@@ -33,13 +33,14 @@ struct TodayView: View {
     private func plans(_ book: RecordBook) -> some View {
         if let goal = book.goals.goals.first {
             Button { router.open(.goals(goal.id)) } label: {
-                Panel(top: 8, bottom: 18) {
+                Panel(top: 8, bottom: 18, rises: false) {
                     LineItem(title: goal.title, note: "나의 목표 · \(goal.kind)", mark: goal.mark)
-                    GoalBar(goal: goal)
+                    GoalBar(goal: goal, location: .today)
                 }
                 .multilineTextAlignment(.leading)
             }
-            .buttonStyle(.press)
+            .buttonStyle(.press(.card))
+            .modifier(RisingCard())
         }
         if !book.plans.isEmpty {
             Panel(top: 8, bottom: 8) {
@@ -80,6 +81,7 @@ struct TodayView: View {
             }
             if !book.expenses.isEmpty || !book.records.isEmpty {
                 Button("해지 방법 찾기") { router.sheet = .cancel(nil) }.buttonStyle(.secondary).guided("해지 방법 찾기")
+                    .accessibilityIdentifier("today-find-cancel")
             }
         }
         .padding(.top, 4)
@@ -149,7 +151,7 @@ private struct NextTasks: View {
     var body: some View {
         Panel {
             SectionBar { SectionTitle("다음 점검") } action: {
-                Button("전체 \(tasks.count)건") { router.open(.tasks(nil)) }.buttonStyle(.textAction)
+                Button("전체 \(tasks.count)건") { router.open(.tasks(nil)) }.buttonStyle(.editAction)
             }
             .padding(.bottom, 6)
             ForEach(tasks.prefix(2)) { task in
@@ -177,60 +179,55 @@ private struct IdeaPanel: View {
             Panel(bottom: 10) {
                 SectionBar { SectionTitle("LEAP의 제안") } action: {
                     if !board.ideas.isEmpty {
-                        Button { isManaging.toggle() } label: {
-                            Text(isManaging ? "닫기" : "제안 관리").frame(minWidth: 44, alignment: .trailing)
-                        }
-                        .buttonStyle(.textAction)
+                        Button(isManaging ? "닫기" : "제안 관리") { isManaging.toggle() }
+                            .buttonStyle(.editAction)
                     }
                 }
                 Note("적어 둔 기록에서 챙길 일을 골랐어요.").padding(.top, 4).padding(.bottom, 6)
-                ForEach(isExpanded || isManaging ? board.ideas : board.picks) { idea in
-                    Button { router.open(idea.target) } label: {
-                        LineItem(
-                            title: idea.title, note: idea.reason, value: idea.action, mark: idea.mark,
-                            ending: .pill(idea.isBilling ? Palette.danger : Palette.blue)
-                        )
-                    }
-                    .buttonStyle(.press)
-                    if isManaging { choices(idea) }
+                let expanded = isExpanded || isManaging
+                let count = board.picks.count
+                ForEach(expanded ? Array(board.ideas.prefix(count)) : board.picks, content: suggestion)
+                Unfold(isOpen: expanded) {
+                    ForEach(board.ideas.dropFirst(count), content: suggestion)
                 }
                 if !isManaging, board.ideas.count > board.picks.count {
-                    Button { isExpanded.toggle() } label: {
-                        Text(isExpanded ? "접기" : "전체 \(board.ideas.count)건").frame(minWidth: 44, alignment: .leading)
-                    }
-                    .buttonStyle(.textAction)
+                    Button(isExpanded ? "접기" : "전체 \(board.ideas.count)건") { isExpanded.toggle() }
+                        .buttonStyle(.editAction)
                 }
                 if board.hasPausedIdeas {
-                    Button("오늘 숨긴 제안 다시 보기") { pause(nil) }.buttonStyle(.textAction)
+                    Button("오늘 숨긴 제안 다시 보기") { pause(nil) }.buttonStyle(.editAction)
                 }
             }
             .problemAlert($problem)
         }
     }
 
-    private func choices(_ idea: TodayBook.Idea) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                hide(idea)
-                Spacer(minLength: 0)
-                book(idea)
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                hide(idea)
-                book(idea)
-            }
+    @ViewBuilder
+    private func suggestion(_ idea: TodayBook.Idea) -> some View {
+        Button { router.open(idea.target) } label: {
+            LineItem(
+                title: idea.title, note: idea.reason, value: idea.action, mark: idea.mark,
+                ending: .pill(idea.isBilling ? Palette.danger : Palette.blue)
+            )
         }
-        .buttonStyle(.textAction)
+        .buttonStyle(.press)
+        Unfold(isOpen: isManaging) { choices(idea) }
     }
 
-    private func hide(_ idea: TodayBook.Idea) -> some View {
-        Button("오늘은 숨기기") { pause(idea.id) }.accessibilityLabel("\(idea.title) 오늘은 숨기기")
+    private func choices(_ idea: TodayBook.Idea) -> some View {
+        InlineActions {
+            Button("오늘은 숨기기") { pause(idea.id) }.accessibilityLabel("\(idea.title) 오늘은 숨기기")
+        } trailing: {
+            book(idea)
+        }
     }
 
     @ViewBuilder
     private func book(_ idea: TodayBook.Idea) -> some View {
         if let task = idea.taskID {
-            Button("예약 보기") { router.open(.tasks(task)) }.accessibilityLabel("\(idea.title) 예약 보기")
+            let other = model.book.goals.tasks.first { $0.id == task && $0.otherMonthPlanNote != nil }
+            let label = other.map { "\($0.day) 점검 보기" } ?? "예약 보기"
+            Button(label) { router.open(.tasks(task)) }.accessibilityLabel("\(idea.title) \(label)")
         } else {
             Button("점검 예약") { router.sheet = .task(idea.start) }.accessibilityLabel("\(idea.title) 점검 예약")
         }
@@ -245,6 +242,27 @@ private struct IdeaPanel: View {
             guard problem == nil else { return }
             if key == nil { router.say("숨긴 제안을 다시 표시해요.") } else { router.say("내일 다시 제안할게요.", undo: result.undo) }
         }
+    }
+}
+
+/// 제안과 목표의 작은 단추 둘. 둘 다 한 줄로 들어갈 때만 나란히 놓는다.
+struct InlineActions<Leading: View, Trailing: View>: View {
+    @ViewBuilder let leading: Leading
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                leading
+                Spacer(minLength: 0)
+                trailing
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                leading
+                trailing
+            }
+        }
+        .buttonStyle(.editAction)
     }
 }
 
@@ -341,17 +359,31 @@ private struct FirstDay<Bank: View>: View {
     @ViewBuilder let bank: Bank
 
     @Environment(Router.self) private var router
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.guideStep) private var guide
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    @ViewBuilder private var actions: some View {
+        Button("정기지출 추가") { router.sheet = .expense(nil) }.buttonStyle(.primary).guided("정기지출 추가")
+        Button("해지 방법 찾기") { router.sheet = .cancel(nil) }.buttonStyle(.secondary).guided("해지 방법 찾기")
+    }
 
     var body: some View {
+        let shortGuide = height == .compact && guide != nil
         Panel(bottom: 20) {
+            // 가로 화면의 안내 막대가 두 번째 단추를 덮지 않도록 두 단추부터 보여 준다.
+            if shortGuide {
+                if typeSize.isAccessibilitySize {
+                    VStack(spacing: 10) { actions }.padding(.bottom, 20)
+                } else {
+                    HStack(spacing: 12) { actions }.padding(.bottom, 20)
+                }
+            }
             Headline("구독과 고정비를\n한곳에서 관리해요", day: day)
             Note("넷플릭스나 통신비 하나만 적어 보세요. 다음 결제일을 달력에서 알려드려요.")
                 .padding(.top, 12)
-                .padding(.bottom, 20)
-            // 처음 안내가 말하는 두 단추다. 밀지 않아도 보이는 곳에 함께 둔다.
-            VStack(spacing: 10) {
-                Button("정기지출 추가") { router.sheet = .expense(nil) }.buttonStyle(.primary).guided("정기지출 추가")
-                Button("해지 방법 찾기") { router.sheet = .cancel(nil) }.buttonStyle(.secondary).guided("해지 방법 찾기")
+            if !shortGuide {
+                VStack(spacing: 10) { actions }.padding(.top, 20)
             }
         }
         bank

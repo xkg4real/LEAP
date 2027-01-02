@@ -104,6 +104,8 @@ internal data class Draft(
     /** 금액이나 날짜를 바꾸겠다고만 말했다. */
     val wants: Slot? = null,
     val channel: BillingChannel? = null,
+    /** 해지했다고 말한 날. 다음 결제일을 되물어도 신청일은 바뀌지 않는다. */
+    val requested: Long? = null,
     /** 매달 넣는 돈인지 모아 둔 돈인지 모른다. */
     val unclear: Boolean = false,
     /** 한 번 쓴 돈처럼 말했다. */

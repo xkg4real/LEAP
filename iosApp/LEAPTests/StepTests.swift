@@ -159,6 +159,33 @@ struct StepTests {
         #expect(draft == yearly)
     }
 
+    @Test func payingSeparatelyRequiresChoosingADay() async throws {
+        let model = await open()
+        let conversation = Conversation(pause: .zero)
+        conversation.refresh(model)
+        await conversation.ask("티빙 포함 등록해줘", model)
+        guard case .expense(let card) = conversation.turns.last?.record?.form else {
+            Issue.record("포함된 구독의 입력 화면을 열 수 있어야 한다")
+            return
+        }
+        // 대화 카드와 저장한 항목 모두 따로 내기로 바꾸면 결제일을 새로 묻는다.
+        func checkDay(_ included: ExpenseDraft) throws {
+            #expect(included.cycle == 0 && model.check(included).isReady)
+            var draft = included
+            draft.pay(every: 1)
+            draft.amount = "9500"
+            let day = try #require(model.questions(draft, reminders: true).first { $0.key == "day" })
+            #expect(day.isMissing && day.answer == nil && !model.check(draft).isReady)
+            draft.day = "1"
+            #expect(model.check(draft).isReady)
+        }
+        try checkDay(card)
+        #expect(await model.save(card) == nil)
+        let id = try #require(model.book.expenses.first?.id)
+        let saved = try #require(model.expenseDraft(id))
+        try checkDay(saved)
+    }
+
     @Test func asksWhichAccountOnlyForTheSecondOne() async throws {
         let model = await open()
         #expect(await model.save(ExpenseDraft(service: "netflix", amount: "17000", day: "31")) == nil)

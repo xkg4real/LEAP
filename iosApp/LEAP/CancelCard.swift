@@ -112,9 +112,10 @@ struct CancelCardView: View {
         if let channel = card.channel {
             VStack(alignment: .leading, spacing: 0) {
                 fact(CancelText.channel, channel.title)
-                link(CancelText.changeChannel) { $0.pick(nil) }
-                quiet(card.promise)
-                StepList(steps: card.steps, isOpen: false)
+                quiet(card.promise).padding(.top, 8)
+                StepList(steps: card.steps, isOpen: false) {
+                    link(CancelText.changeChannel) { $0.pick(nil) }
+                }
             }
             if card.asksSite { site }
         } else {
@@ -127,7 +128,7 @@ struct CancelCardView: View {
             .disabled(isBusy)
         }
         if model.isExample { quiet(CancelText.example) }
-        Twins {
+        CancelButtons {
             Button(action: start) { wide(CancelText.start) }
                 .buttonStyle(ChatButtonStyle(look: .filled))
                 .disabled(card.channel == nil)
@@ -164,14 +165,14 @@ struct CancelCardView: View {
         if let problem = card.problem { quiet(problem, Palette.danger) }
         VStack(alignment: .leading, spacing: 0) {
             if card.stage == .opened, !card.opensSteps { quiet(CancelText.comeBack) }
-            StepList(steps: card.steps, isOpen: card.opensSteps)
+            StepList(steps: card.steps, isOpen: card.opensSteps) { EmptyView() }
         }
         if let request = card.request {
             // 골라서 복사하면 10분 뒤에 지워지지 않으므로 아래의 단추로만 복사하게 한다.
             quiet(request, Palette.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
-                .background(Palette.wash, in: .rect(cornerRadius: 20))
+                .background(Palette.wash, in: .rect(cornerRadius: 24))
             Button(CancelText.copyRequest) {
                 copyBriefly(request)
                 router.say(CancelText.requestCopied, isDone: true)
@@ -179,7 +180,7 @@ struct CancelCardView: View {
             .buttonStyle(ChatButtonStyle(look: .tonal))
         }
         if card.asksDay { quiet(CancelText.asksDay) }
-        Twins {
+        CancelButtons {
             Button(action: finish) { wide(CancelText.finished) }.buttonStyle(ChatButtonStyle(look: .filled))
             Button { conversation.press(id) { $0.later() } } label: { wide(CancelText.notYet) }
                 .buttonStyle(ChatButtonStyle(look: .outlined))
@@ -222,15 +223,22 @@ extension View {
 }
 
 /// 직접 누를 순서. `isOpen`이면 펴 두고 접는 단추도 없다.
-private struct StepList: View {
+private struct StepList<Actions: View>: View {
     let steps: [String]
     let isOpen: Bool
+    @ViewBuilder let actions: Actions
 
     @State private var isShown = false
 
     var body: some View {
-        if !isOpen { Button(CancelText.steps(isShown: isShown)) { isShown.toggle() }.flushButton() }
-        if isOpen || isShown {
+        if !isOpen {
+            // 두 보조 단추를 나란히 놓아 아래 확인 단추까지 보인다. 큰 글자에서는 줄을 바꾼다.
+            FlowLayout(spacing: 0) {
+                actions
+                Button(CancelText.steps(isShown: isShown)) { isShown.toggle() }.flushButton()
+            }
+        }
+        Unfold(isOpen: isOpen || isShown) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -245,7 +253,7 @@ private struct StepList: View {
 }
 
 /// 크기가 같은 두 단추. 한 줄에 글자가 다 들어가지 않으면 위아래로 놓는다.
-private struct Twins: Layout {
+struct CancelButtons: Layout {
     private let gap: CGFloat = 8
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
@@ -307,7 +315,7 @@ private struct SiteField: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(accent ?? Palette.line, lineWidth: isWriting ? 2 : 1) }
+            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(accent ?? Palette.line, lineWidth: isWriting ? 2 : 1) }
             .contentShape(.rect)
             .onTapGesture { isWriting = true }
             .scrollsIntoView(isWriting)

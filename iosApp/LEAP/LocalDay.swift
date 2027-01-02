@@ -5,9 +5,15 @@ import Foundation
 enum LocalDay {
     static var today: Int64 { day(of: now) }
 
+    #if DEBUG
+    /// 같은 시각에 실행되는 다른 시험과 앱의 날짜 설정에 영향을 주지 않는다.
+    @TaskLocal static var testDay: Int64?
+    #endif
+
     /// 지금. 화면을 찍을 때 날짜를 고정하면 그날 정오다. 예: `-today 2026-12-20`
     static var now: Date {
         #if DEBUG
+        if let testDay { return date(of: testDay) }
         if let text = UserDefaults.standard.string(forKey: "today"), let day = try? Date(text, strategy: .iso8601.year().month().day()) {
             return date(of: Int64(day.timeIntervalSince1970 / 86_400))
         }

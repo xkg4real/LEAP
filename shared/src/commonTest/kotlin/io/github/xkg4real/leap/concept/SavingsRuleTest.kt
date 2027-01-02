@@ -8,11 +8,13 @@ import io.github.xkg4real.leap.automation.SHOP
 import io.github.xkg4real.leap.date.LocalDate
 import io.github.xkg4real.leap.date.YearMonth
 import io.github.xkg4real.leap.followup.Ledger
+import io.github.xkg4real.leap.followup.undoingGoals
 import io.github.xkg4real.leap.followup.withBankPlan
 import io.github.xkg4real.leap.followup.withAdditionalSaving
 import io.github.xkg4real.leap.followup.withGoal
 import io.github.xkg4real.leap.followup.withHolding
 import io.github.xkg4real.leap.followup.withoutGoalForMonth
+import io.github.xkg4real.leap.followup.withoutHolding
 import io.github.xkg4real.leap.followup.LedgerFormat
 import io.github.xkg4real.leap.followup.LedgerProblem
 import kotlin.test.Test
@@ -185,6 +187,32 @@ class SavingsRuleTest {
         assertEquals(560_000L, checked.goals.single().progress(month, checked.bankPlans, checked.expenses).value)
         assertEquals(40_000L, review(checked).estimate?.extra)
         assertEquals(0L, review(ledger.withAdditionalSaving(goal, month, 110_000L)).estimate?.extra)
+    }
+
+    @Test fun undoingDeletionRestoresThePreviousBalanceCheckWithoutRevertingOtherEdits() {
+        val paid = both.withAdditionalSaving(goal, month, 10_000L)
+        val removed = paid.withoutGoalForMonth(goal.id, month)
+        val restored = assertNotNull(removed.undoingGoals(paid, removed))
+        assertEquals(paid, restored)
+        assertEquals(review(paid).estimate, review(restored).estimate)
+        val edited = removed.copy(expenses = emptyList())
+        assertEquals(paid.copy(expenses = emptyList()), edited.undoingGoals(paid, removed))
+        assertNull(removed.withoutGoalForMonth(emergency.id, month).undoingGoals(paid, removed))
+        assertNull(removed.copy(savingsGuard = null).undoingGoals(paid, removed))
+    }
+
+    @Test fun undoingDeletionCannotReinstateAnObsoleteCashBalanceCheck() {
+        val cash = Holding("wallet", AssetKind.CASH, "생활비", mapOf(month to 600_000L), today - 1)
+        val paid = both.withHolding(cash).withAdditionalSaving(goal, month, 10_000L)
+        val removed = paid.withoutGoalForMonth(goal.id, month)
+        assertEquals(paid, removed.undoingGoals(paid, removed))
+        val fresh = cash.copy(checkedDay = today, history = mapOf(month to 590_000L))
+        assertNull(removed.withHolding(fresh).undoingGoals(paid, removed))
+        assertNull(removed.withoutHolding(cash.id).undoingGoals(paid, removed))
+
+        // 납입이 없는 목표의 삭제를 되돌릴 때는 이후에 확인한 잔액과 확인 상태를 그대로 둔다.
+        val other = paid.withoutGoalForMonth(emergency.id, month)
+        assertEquals(paid.withHolding(fresh), other.withHolding(fresh).undoingGoals(paid, other))
     }
 
     @Test fun aCompletedFirstGoalReleasesOnlyUnusedLimitAndSalaryForTheNext() {

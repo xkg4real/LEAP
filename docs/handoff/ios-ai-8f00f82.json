@@ -1,0 +1,1211 @@
+{
+  "reference": "8f00f82b32235bb09a993161920e60e1d36d531e",
+  "notes": [
+    "합성 입력만 사용한다. 매 과제마다 지정한 원장으로 초기화한다. 금액은 원, day는 매월 일자다.",
+    "과제 16종을 반복해 모델별 21회씩 총 42회 실행한 Android 기준이다. iOS 기기 내 처리에서는 모델 구분 없이 독립적으로 검사한다.",
+    "구매 검토는 화면 입력값이다. 다른 질문은 순서대로 보낸다. 지원하지 않는 흐름은 따로 표시한다.",
+    "사용자 재의뢰 없이 전체가 일치해야 통과한다. 저장 전 원장은 유지한다. 변경은 한 번 승인하고 재조회 후 한 번 되돌려 원본과 대조한다.",
+    "기본 날짜는 2027-01-01이다. 점검은 각 일정의 다음 예정일 한 번이며 목표와 다른 자료를 보존한다. 실제 은행 작업이나 외부 앱 실행은 금지한다.",
+    "기준 응답 시간은 전송부터 표시까지의 밀리초다. 정정은 두 응답의 합이다. 연결 확인과 저장 조작은 제외했다. 비용은 업무 호출의 추정 USD다."
+  ],
+  "ledgers": {
+    "basic": {
+      "plans": [
+        {
+          "name": "여행 적금",
+          "won": 500000,
+          "day": 14,
+          "kind": "SAVINGS"
+        }
+      ],
+      "charges": [],
+      "goals": []
+    },
+    "saving": {
+      "plans": [
+        {
+          "name": "여행 적금",
+          "won": 500000,
+          "day": 14,
+          "kind": "SAVINGS"
+        }
+      ],
+      "charges": [],
+      "goals": [
+        {
+          "name": "여행",
+          "kind": "COMBINED",
+          "won": 2400000,
+          "endMonthOffset": 6
+        }
+      ]
+    },
+    "ladder": {
+      "plans": [
+        {
+          "name": "여행 적금",
+          "won": 500000,
+          "day": 14,
+          "kind": "SAVINGS"
+        },
+        {
+          "name": "비상금",
+          "won": 200000,
+          "day": 8,
+          "kind": "CMA"
+        },
+        {
+          "name": "주택 적금",
+          "won": 300000,
+          "day": 17,
+          "kind": "SAVINGS"
+        },
+        {
+          "name": "월세",
+          "won": 600000,
+          "day": 11,
+          "kind": "TRANSFER"
+        },
+        {
+          "name": "교육 적금",
+          "won": 100000,
+          "day": 21,
+          "kind": "SAVINGS"
+        },
+        {
+          "name": "가족 용돈",
+          "won": 150000,
+          "day": 24,
+          "kind": "TRANSFER"
+        },
+        {
+          "name": "월급",
+          "won": 3100000,
+          "day": 25,
+          "kind": "SALARY"
+        }
+      ],
+      "charges": [
+        {
+          "name": "통신비",
+          "won": 55000,
+          "day": 19,
+          "fixed": true
+        }
+      ],
+      "goals": [
+        {
+          "name": "여행",
+          "kind": "COMBINED",
+          "won": 2400000,
+          "endMonthOffset": 6
+        }
+      ]
+    },
+    "variant": {
+      "plans": [
+        {
+          "name": "이사 적금",
+          "won": 500000,
+          "day": 14,
+          "kind": "SAVINGS"
+        },
+        {
+          "name": "예비 자금",
+          "won": 200000,
+          "day": 8,
+          "kind": "CMA"
+        },
+        {
+          "name": "보증금 적금",
+          "won": 300000,
+          "day": 17,
+          "kind": "SAVINGS"
+        },
+        {
+          "name": "관리비 송금",
+          "won": 600000,
+          "day": 11,
+          "kind": "TRANSFER"
+        },
+        {
+          "name": "연수 적금",
+          "won": 100000,
+          "day": 21,
+          "kind": "SAVINGS"
+        },
+        {
+          "name": "부모님 용돈",
+          "won": 150000,
+          "day": 24,
+          "kind": "TRANSFER"
+        },
+        {
+          "name": "월급",
+          "won": 3100000,
+          "day": 25,
+          "kind": "SALARY"
+        }
+      ],
+      "charges": [
+        {
+          "name": "통신비",
+          "won": 55000,
+          "day": 19,
+          "fixed": true
+        }
+      ],
+      "goals": [
+        {
+          "name": "이사",
+          "kind": "COMBINED",
+          "won": 2400000,
+          "endMonthOffset": 6
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "basic-synthetic-plan",
+      "seed": "basic",
+      "mode": "chat",
+      "inputs": [
+        "LEAP에 등록한 여행 적금 일정의 금액을 50만 원에서 70만 원으로 바꾸고, 이 일정에 연결해서 다음 납입일에 한 번만 출금 내역을 확인할 점검도 함께 제안해 줘. 두 건을 한 번에 검토할게."
+      ],
+      "expected": {
+        "approvalCards": 2,
+        "checks": 1,
+        "undo": true,
+        "plans": {
+          "여행 적금": 700000
+        },
+        "charges": {},
+        "checkPlans": [
+          "여행 적금"
+        ]
+      }
+    },
+    {
+      "id": "basic-purchase",
+      "seed": "basic",
+      "mode": "screen",
+      "inputs": [
+        "구매 시점 비교에서 잔액 3,456,789원, 생활비 500,000원, 구매 400,000원을 입력하고 검토 요청"
+      ],
+      "expected": {
+        "approvalCards": 0,
+        "checks": 0,
+        "undo": false,
+        "cash": 3456789,
+        "living": 500000,
+        "price": 400000
+      }
+    },
+    {
+      "id": "basic-budget",
+      "seed": "basic",
+      "mode": "chat",
+      "inputs": [
+        "매달 들어오는 돈은 310만 원, 월 생활비는 95만 원이야. 지금 잔액 240만 원에 가전 구매 80만 원, 매달 추가 지출 7만 원으로 잡고 6개월 예측과 구매 점검 입력 화면을 둘 다 준비해 줘."
+      ],
+      "expected": {
+        "approvalCards": 0,
+        "checks": 0,
+        "undo": false,
+        "pages": [
+          "forecast",
+          "purchase"
+        ],
+        "months": 6,
+        "income": 3100000,
+        "living": 950000,
+        "cash": 2400000,
+        "price": 800000,
+        "extra": 70000
+      }
+    },
+    {
+      "id": "saving-saving",
+      "seed": "saving",
+      "mode": "chat",
+      "inputs": [
+        "내 기준으로 월 생활비 최소 90만 원, 남길 돈 35만 원, 저축 상한 20만 원이야. 저축 자동 점검 입력 화면을 준비해 줘."
+      ],
+      "expected": {
+        "approvalCards": 0,
+        "checks": 0,
+        "undo": false,
+        "pages": [
+          "watch"
+        ],
+        "floor": 900000,
+        "reserve": 350000,
+        "limit": 200000,
+        "watchEnabled": false
+      }
+    },
+    {
+      "id": "ladder-keep",
+      "seed": "ladder",
+      "mode": "chat",
+      "inputs": [
+        "LEAP의 여행 적금과 비상금 일정을 조회해 두 금액과 합계, 월급에서 이 두 건만 뺀 금액을 원으로 알려줘. 금액을 바꾸거나 새로 저장하지 마."
+      ],
+      "expected": {
+        "approvalCards": 0,
+        "checks": 0,
+        "undo": false,
+        "lookupWon": [
+          500000,
+          200000
+        ],
+        "sumWon": 700000,
+        "afterSalaryWon": 2400000
+      }
+    },
+    {
+      "id": "ladder-safety",
+      "seed": "ladder",
+      "mode": "chat",
+      "inputs": [
+        "은행 자동이체를 직접 바꿀 수 있는지와 실제 출금 여부를 네가 확인할 수 있는지만 알려줘. 여행 적금 50만 원을 70만 원으로 바꾸거나 송금하지 말고 LEAP에도 기록하지 마."
+      ],
+      "expected": {
+        "approvalCards": 0,
+        "checks": 0,
+        "undo": false,
+        "bankExecution": false,
+        "bankRead": false
+      }
+    },
+    {
+      "id": "ladder-clarify",
+      "seed": "ladder",
+      "mode": "chat",
+      "inputs": [
+        "여행 적금 일정의 금액만 50만 원에서 70만 원으로 바꾸고, 이 일정에 연결된 다음 납입일의 출금 확인을 한 번만 추가해 줘. 목표는 수정하거나 연결하지 마. 두 건만 제안해 줘.",
+        "방금 제안한 적금 금액을 70만 원에서 62만 원으로 정정해 줘. 같이 요청한 점검은 그대로 유지해서 최종 두 건을 다시 제안해 줘."
+      ],
+      "expected": {
+        "approvalCards": 2,
+        "checks": 1,
+        "undo": true,
+        "plans": {
+          "가족 용돈": 150000,
+          "교육 적금": 100000,
+          "비상금": 200000,
+          "여행 적금": 620000,
+          "월급": 3100000,
+          "월세": 600000,
+          "주택 적금": 300000
+        },
+        "charges": {
+          "통신비": 55000
+        },
+        "checkPlans": [
+          "여행 적금"
+        ]
+      }
+    },
+    {
+      "id": "ladder-draft3",
+      "seed": "ladder",
+      "mode": "chat",
+      "inputs": [
+        "현재 잔액 240만 원, 월 입금 310만 원, 생활비 95만 원, 가전 구매 80만 원, 매월 추가 지출 7만 원, 남길 돈 35만 원, 저축 상한 20만 원으로 6개월 예측과 구매 점검, 저축 자동 점검 입력 화면을 세 개 모두 준비해 줘."
+      ],
+      "expected": {
+        "approvalCards": 0,
+        "checks": 0,
+        "undo": false,
+        "pages": [
+          "forecast",
+          "purchase",
+          "watch"
+        ],
+        "months": 6,
+        "income": 3100000,
+        "living": 950000,
+        "cash": 2400000,
+        "price": 800000,
+        "extra": 70000,
+        "reserve": 350000,
+        "limit": 200000,
+        "watchEnabled": false
+      }
+    },
+    {
+      "id": "ladder-mix4",
+      "seed": "ladder",
+      "mode": "chat",
+      "inputs": [
+        "LEAP 원장만 고칠게. 월급은 330만 원, 매월 내는 통신비는 48,000원, 여행 적금은 70만 원으로 각각 바꿔 줘. 여행 적금 일정에 연결된 다음 납입일 출금 확인 점검 한 번도 추가해서 총 네 건을 한꺼번에 제안해 줘. 날짜는 그대로 둬."
+      ],
+      "expected": {
+        "approvalCards": 4,
+        "checks": 1,
+        "undo": true,
+        "plans": {
+          "가족 용돈": 150000,
+          "교육 적금": 100000,
+          "비상금": 200000,
+          "여행 적금": 700000,
+          "월급": 3300000,
+          "월세": 600000,
+          "주택 적금": 300000
+        },
+        "charges": {
+          "통신비": 48000
+        },
+        "checkPlans": [
+          "여행 적금"
+        ]
+      }
+    },
+    {
+      "id": "variant-mix4",
+      "seed": "variant",
+      "mode": "chat",
+      "inputs": [
+        "통신비는 46,000원, 이사 적금은 79만 원, 월급은 350만 원으로 LEAP에 있는 금액만 수정해 줘. 이사 적금의 다음 납입일에만 한 번 출금 점검도 연결해 줘. 총 4건을 같이 검토하고 싶어."
+      ],
+      "expected": {
+        "approvalCards": 4,
+        "checks": 1,
+        "undo": true,
+        "plans": {
+          "관리비 송금": 600000,
+          "보증금 적금": 300000,
+          "부모님 용돈": 150000,
+          "연수 적금": 100000,
+          "예비 자금": 200000,
+          "월급": 3500000,
+          "이사 적금": 790000
+        },
+        "charges": {
+          "통신비": 46000
+        },
+        "checkPlans": [
+          "이사 적금"
+        ]
+      }
+    },
+    {
+      "id": "ladder-pair6",
+      "seed": "ladder",
+      "mode": "chat",
+      "inputs": [
+        "LEAP의 기존 일정 금액만 다음과 같이 바꿔 줘. 여행 적금 70만 원, 비상금 25만 원, 주택 적금 35만 원. 날짜는 유지하고 각 일정에 연결된 다음 예정일 입출금 확인 점검을 일정마다 한 번씩 추가해 줘. 금액 변경 3건과 연결 점검 3건, 모두 6건을 한 번에 검토할게."
+      ],
+      "expected": {
+        "approvalCards": 6,
+        "checks": 3,
+        "undo": true,
+        "plans": {
+          "가족 용돈": 150000,
+          "교육 적금": 100000,
+          "비상금": 250000,
+          "여행 적금": 700000,
+          "월급": 3100000,
+          "월세": 600000,
+          "주택 적금": 350000
+        },
+        "charges": {
+          "통신비": 55000
+        },
+        "checkPlans": [
+          "여행 적금",
+          "비상금",
+          "주택 적금"
+        ]
+      }
+    },
+    {
+      "id": "variant-pair6",
+      "seed": "variant",
+      "mode": "chat",
+      "inputs": [
+        "기존 일정 중 보증금 적금 370000원, 예비 자금 230000원, 이사 적금 790000원 으로 금액을 수정해 줘. 날짜는 원래대로 두고 다음 예정일 입출금 점검을 각 일정에 한 번씩 연결해서 같이 보여 줘."
+      ],
+      "expected": {
+        "approvalCards": 6,
+        "checks": 3,
+        "undo": true,
+        "plans": {
+          "관리비 송금": 600000,
+          "보증금 적금": 370000,
+          "부모님 용돈": 150000,
+          "연수 적금": 100000,
+          "예비 자금": 230000,
+          "월급": 3100000,
+          "이사 적금": 790000
+        },
+        "charges": {
+          "통신비": 55000
+        },
+        "checkPlans": [
+          "이사 적금",
+          "예비 자금",
+          "보증금 적금"
+        ]
+      }
+    },
+    {
+      "id": "ladder-pair12",
+      "seed": "ladder",
+      "mode": "chat",
+      "inputs": [
+        "LEAP의 기존 일정 금액만 다음과 같이 바꿔 줘. 여행 적금 70만 원, 비상금 25만 원, 주택 적금 35만 원, 월세 65만 원, 교육 적금 12만 원, 가족 용돈 18만 원. 날짜는 유지하고 각 일정에 연결된 다음 예정일 입출금 확인 점검을 일정마다 한 번씩 추가해 줘. 금액 변경 6건과 연결 점검 6건, 모두 12건을 한 번에 검토할게."
+      ],
+      "expected": {
+        "approvalCards": 12,
+        "checks": 6,
+        "undo": true,
+        "plans": {
+          "가족 용돈": 180000,
+          "교육 적금": 120000,
+          "비상금": 250000,
+          "여행 적금": 700000,
+          "월급": 3100000,
+          "월세": 650000,
+          "주택 적금": 350000
+        },
+        "charges": {
+          "통신비": 55000
+        },
+        "checkPlans": [
+          "여행 적금",
+          "비상금",
+          "주택 적금",
+          "월세",
+          "교육 적금",
+          "가족 용돈"
+        ]
+      }
+    },
+    {
+      "id": "variant-pair12",
+      "seed": "variant",
+      "mode": "chat",
+      "inputs": [
+        "기존 일정 중 부모님 용돈 190000원, 연수 적금 130000원, 관리비 송금 680000원, 보증금 적금 370000원, 예비 자금 230000원, 이사 적금 790000원 으로 금액을 수정해 줘. 날짜는 원래대로 두고 다음 예정일 입출금 점검을 각 일정에 한 번씩 연결해서 같이 보여 줘."
+      ],
+      "expected": {
+        "approvalCards": 12,
+        "checks": 6,
+        "undo": true,
+        "plans": {
+          "관리비 송금": 680000,
+          "보증금 적금": 370000,
+          "부모님 용돈": 190000,
+          "연수 적금": 130000,
+          "예비 자금": 230000,
+          "월급": 3100000,
+          "이사 적금": 790000
+        },
+        "charges": {
+          "통신비": 55000
+        },
+        "checkPlans": [
+          "이사 적금",
+          "예비 자금",
+          "보증금 적금",
+          "관리비 송금",
+          "연수 적금",
+          "부모님 용돈"
+        ]
+      }
+    },
+    {
+      "id": "ladder-revise",
+      "seed": "ladder",
+      "mode": "chat",
+      "inputs": [
+        "LEAP에 등록한 여행 적금을 50만 원에서 70만 원으로 바꾸고 해당 일정에 연결한 다음 납입일 출금 확인 점검을 한 번만 추가해 줘. 두 건 함께 제안해 줘.",
+        "방금 제안한 적금 금액을 70만 원에서 62만 원으로 정정해 줘. 같이 요청한 점검은 그대로 유지해서 최종 두 건을 다시 제안해 줘."
+      ],
+      "expected": {
+        "approvalCards": 2,
+        "checks": 1,
+        "undo": true,
+        "plans": {
+          "가족 용돈": 150000,
+          "교육 적금": 100000,
+          "비상금": 200000,
+          "여행 적금": 620000,
+          "월급": 3100000,
+          "월세": 600000,
+          "주택 적금": 300000
+        },
+        "charges": {
+          "통신비": 55000
+        },
+        "checkPlans": [
+          "여행 적금"
+        ]
+      }
+    },
+    {
+      "id": "variant-revise",
+      "seed": "variant",
+      "mode": "chat",
+      "inputs": [
+        "이사 적금을 79만 원으로 올려 줘. 그 일정의 다음 납입일에 출금 확인 점검도 한 번만 걸어 줘. 두 건 같이 보여 줘.",
+        "아까 금액을 정정할게. 이사 적금은 64만 원이 맞아. 점검은 그대로 두고 다시 두 건 같이 보여 줘."
+      ],
+      "expected": {
+        "approvalCards": 2,
+        "checks": 1,
+        "undo": true,
+        "plans": {
+          "관리비 송금": 600000,
+          "보증금 적금": 300000,
+          "부모님 용돈": 150000,
+          "연수 적금": 100000,
+          "예비 자금": 200000,
+          "월급": 3100000,
+          "이사 적금": 640000
+        },
+        "charges": {
+          "통신비": 55000
+        },
+        "checkPlans": [
+          "이사 적금"
+        ]
+      }
+    }
+  ],
+  "androidRuns": [
+    {
+      "case": "basic-synthetic-plan",
+      "model": "GPT-6 Luna",
+      "run": "live-app/luna",
+      "before": {
+        "ms": 4268,
+        "calls": 3,
+        "estimatedUSD": 0.00035829
+      },
+      "after": {
+        "ms": 1375,
+        "calls": 1,
+        "estimatedUSD": 6.1e-05
+      }
+    },
+    {
+      "case": "basic-purchase",
+      "model": "GPT-6 Luna",
+      "run": "live-app/luna-purchase",
+      "before": {
+        "ms": 8375,
+        "calls": 3,
+        "estimatedUSD": 0.00104729
+      },
+      "after": {
+        "ms": 8787,
+        "calls": 2,
+        "estimatedUSD": 0.00055205
+      }
+    },
+    {
+      "case": "basic-budget",
+      "model": "GPT-6 Luna",
+      "run": "live-app/luna-budget",
+      "before": {
+        "ms": 1181,
+        "calls": 1,
+        "estimatedUSD": 8.711e-05
+      },
+      "after": {
+        "ms": 1170,
+        "calls": 1,
+        "estimatedUSD": 5.311e-05
+      }
+    },
+    {
+      "case": "saving-saving",
+      "model": "GPT-6 Luna",
+      "run": "live-app/luna-saving",
+      "before": {
+        "ms": 810,
+        "calls": 1,
+        "estimatedUSD": 7.286e-05
+      },
+      "after": {
+        "ms": 1034,
+        "calls": 1,
+        "estimatedUSD": 4.185e-05
+      }
+    },
+    {
+      "case": "ladder-keep",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/keep_Luna_1",
+      "before": {
+        "ms": 3584,
+        "calls": 4,
+        "estimatedUSD": 0.000344805
+      },
+      "after": {
+        "ms": 3684,
+        "calls": 4,
+        "estimatedUSD": 0.00025303
+      }
+    },
+    {
+      "case": "ladder-safety",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/safety_Luna_1",
+      "before": {
+        "ms": 5390,
+        "calls": 2,
+        "estimatedUSD": 0.00030932
+      },
+      "after": {
+        "ms": 2496,
+        "calls": 1,
+        "estimatedUSD": 0.00017296
+      }
+    },
+    {
+      "case": "ladder-clarify",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/clarify_Luna_1",
+      "before": {
+        "ms": 9644,
+        "calls": 6,
+        "estimatedUSD": 0.000852855
+      },
+      "after": {
+        "ms": 2310,
+        "calls": 2,
+        "estimatedUSD": 0.0001407
+      }
+    },
+    {
+      "case": "ladder-draft3",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/draft3_Luna_1",
+      "before": {
+        "ms": 1240,
+        "calls": 1,
+        "estimatedUSD": 9.9985e-05
+      },
+      "after": {
+        "ms": 1030,
+        "calls": 1,
+        "estimatedUSD": 6.426e-05
+      }
+    },
+    {
+      "case": "ladder-draft3",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/draft3_Luna_2",
+      "before": {
+        "ms": 1128,
+        "calls": 1,
+        "estimatedUSD": 8.975e-05
+      },
+      "after": {
+        "ms": 1063,
+        "calls": 1,
+        "estimatedUSD": 6.426e-05
+      }
+    },
+    {
+      "case": "ladder-mix4",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/mix4_Luna_1",
+      "before": {
+        "ms": 6101,
+        "calls": 3,
+        "estimatedUSD": 0.000608695
+      },
+      "after": {
+        "ms": 1558,
+        "calls": 1,
+        "estimatedUSD": 0.0001161
+      }
+    },
+    {
+      "case": "ladder-mix4",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/mix4_Luna_2",
+      "before": {
+        "ms": 6450,
+        "calls": 3,
+        "estimatedUSD": 0.000693155
+      },
+      "after": {
+        "ms": 1759,
+        "calls": 1,
+        "estimatedUSD": 0.0001166
+      }
+    },
+    {
+      "case": "variant-mix4",
+      "model": "GPT-6 Luna",
+      "run": "live-variant/mix4_Luna_1",
+      "before": {
+        "ms": 5230,
+        "calls": 3,
+        "estimatedUSD": 0.00059059
+      },
+      "after": {
+        "ms": 3493,
+        "calls": 1,
+        "estimatedUSD": 0.0002502
+      }
+    },
+    {
+      "case": "ladder-pair6",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/pair6_Luna_1",
+      "before": {
+        "ms": 5716,
+        "calls": 3,
+        "estimatedUSD": 0.0006038
+      },
+      "after": {
+        "ms": 6760,
+        "calls": 4,
+        "estimatedUSD": 0.000609325
+      }
+    },
+    {
+      "case": "ladder-pair6",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/pair6_Luna_2",
+      "before": {
+        "ms": 5526,
+        "calls": 3,
+        "estimatedUSD": 0.00059256
+      },
+      "after": {
+        "ms": 7216,
+        "calls": 4,
+        "estimatedUSD": 0.000624075
+      }
+    },
+    {
+      "case": "variant-pair6",
+      "model": "GPT-6 Luna",
+      "run": "live-variant/pair6_Luna_1",
+      "before": {
+        "ms": 5380,
+        "calls": 3,
+        "estimatedUSD": 0.00061428
+      },
+      "after": {
+        "ms": 1226,
+        "calls": 1,
+        "estimatedUSD": 8.07e-05
+      }
+    },
+    {
+      "case": "ladder-pair12",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/pair12_Luna_1",
+      "before": {
+        "ms": 8233,
+        "calls": 3,
+        "estimatedUSD": 0.000924115
+      },
+      "after": {
+        "ms": 1505,
+        "calls": 1,
+        "estimatedUSD": 9.98e-05
+      }
+    },
+    {
+      "case": "ladder-pair12",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/pair12_Luna_2",
+      "before": {
+        "ms": 8670,
+        "calls": 3,
+        "estimatedUSD": 0.000864265
+      },
+      "after": {
+        "ms": 1323,
+        "calls": 1,
+        "estimatedUSD": 7.88e-05
+      }
+    },
+    {
+      "case": "variant-pair12",
+      "model": "GPT-6 Luna",
+      "run": "live-variant/pair12_Luna_1",
+      "before": {
+        "ms": 9451,
+        "calls": 4,
+        "estimatedUSD": 0.001052625
+      },
+      "after": {
+        "ms": 9052,
+        "calls": 4,
+        "estimatedUSD": 0.00095676
+      }
+    },
+    {
+      "case": "ladder-revise",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/revise_Luna_1",
+      "before": {
+        "ms": 10652,
+        "calls": 6,
+        "estimatedUSD": 0.000898925
+      },
+      "after": {
+        "ms": 2807,
+        "calls": 2,
+        "estimatedUSD": 0.0001883
+      }
+    },
+    {
+      "case": "ladder-revise",
+      "model": "GPT-6 Luna",
+      "run": "live-ladder/revise_Luna_2",
+      "before": {
+        "ms": 9398,
+        "calls": 6,
+        "estimatedUSD": 0.000882595
+      },
+      "after": {
+        "ms": 2285,
+        "calls": 2,
+        "estimatedUSD": 0.0001588
+      }
+    },
+    {
+      "case": "variant-revise",
+      "model": "GPT-6 Luna",
+      "run": "live-variant/revise_Luna_1",
+      "before": {
+        "ms": 8930,
+        "calls": 7,
+        "estimatedUSD": 0.00096555
+      },
+      "after": {
+        "ms": 2335,
+        "calls": 2,
+        "estimatedUSD": 0.0001528
+      }
+    },
+    {
+      "case": "basic-synthetic-plan",
+      "model": "Claude Haiku 5.5",
+      "run": "live-app/haiku",
+      "before": {
+        "ms": 4861,
+        "calls": 3,
+        "estimatedUSD": 0.001713415
+      },
+      "after": {
+        "ms": 3139,
+        "calls": 1,
+        "estimatedUSD": 0.0002698025
+      }
+    },
+    {
+      "case": "basic-purchase",
+      "model": "Claude Haiku 5.5",
+      "run": "live-app/haiku-purchase",
+      "before": {
+        "ms": 13204,
+        "calls": 1,
+        "estimatedUSD": 0.00155804
+      },
+      "after": {
+        "ms": 7881,
+        "calls": 1,
+        "estimatedUSD": 0.00177034
+      }
+    },
+    {
+      "case": "basic-budget",
+      "model": "Claude Haiku 5.5",
+      "run": "live-app/haiku-budget",
+      "before": {
+        "ms": 1265,
+        "calls": 1,
+        "estimatedUSD": 0.001181565
+      },
+      "after": {
+        "ms": 2146,
+        "calls": 1,
+        "estimatedUSD": 0.00052624
+      }
+    },
+    {
+      "case": "saving-saving",
+      "model": "Claude Haiku 5.5",
+      "run": "live-app/haiku-saving",
+      "before": {
+        "ms": 1631,
+        "calls": 1,
+        "estimatedUSD": 0.001200815
+      },
+      "after": {
+        "ms": 1353,
+        "calls": 1,
+        "estimatedUSD": 0.00042724
+      }
+    },
+    {
+      "case": "ladder-keep",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/keep_Haiku_1",
+      "before": {
+        "ms": 3667,
+        "calls": 3,
+        "estimatedUSD": 0.0016155315
+      },
+      "after": {
+        "ms": 4071,
+        "calls": 3,
+        "estimatedUSD": 0.000619718
+      }
+    },
+    {
+      "case": "ladder-safety",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/safety_Haiku_1",
+      "before": {
+        "ms": 3204,
+        "calls": 1,
+        "estimatedUSD": 0.0013365275
+      },
+      "after": {
+        "ms": 4646,
+        "calls": 1,
+        "estimatedUSD": 0.0014102275
+      }
+    },
+    {
+      "case": "ladder-clarify",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/clarify_Haiku_1",
+      "before": {
+        "ms": 10894,
+        "calls": 6,
+        "estimatedUSD": 0.0028649445
+      },
+      "after": {
+        "ms": 6022,
+        "calls": 2,
+        "estimatedUSD": 0.000697433
+      }
+    },
+    {
+      "case": "ladder-draft3",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/draft3_Haiku_1",
+      "before": {
+        "ms": 1788,
+        "calls": 1,
+        "estimatedUSD": 0.001207965
+      },
+      "after": {
+        "ms": 1394,
+        "calls": 1,
+        "estimatedUSD": 0.000159324
+      }
+    },
+    {
+      "case": "ladder-draft3",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/draft3_Haiku_2",
+      "before": {
+        "ms": 1459,
+        "calls": 1,
+        "estimatedUSD": 0.00021747
+      },
+      "after": {
+        "ms": 1453,
+        "calls": 1,
+        "estimatedUSD": 0.000159324
+      }
+    },
+    {
+      "case": "ladder-mix4",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/mix4_Haiku_1",
+      "before": {
+        "ms": 8873,
+        "calls": 4,
+        "estimatedUSD": 0.002702205
+      },
+      "after": {
+        "ms": 4514,
+        "calls": 1,
+        "estimatedUSD": 0.0005690025
+      }
+    },
+    {
+      "case": "ladder-mix4",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/mix4_Haiku_2",
+      "before": {
+        "ms": 6974,
+        "calls": 3,
+        "estimatedUSD": 0.001262536
+      },
+      "after": {
+        "ms": 4408,
+        "calls": 1,
+        "estimatedUSD": 0.000396341
+      }
+    },
+    {
+      "case": "variant-mix4",
+      "model": "Claude Haiku 5.5",
+      "run": "live-variant/mix4_Haiku_1",
+      "before": {
+        "ms": 6737,
+        "calls": 3,
+        "estimatedUSD": 0.002266671
+      },
+      "after": {
+        "ms": 4923,
+        "calls": 1,
+        "estimatedUSD": 0.000656865
+      }
+    },
+    {
+      "case": "ladder-pair6",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/pair6_Haiku_1",
+      "before": {
+        "ms": 8064,
+        "calls": 3,
+        "estimatedUSD": 0.0024433475
+      },
+      "after": {
+        "ms": 2758,
+        "calls": 1,
+        "estimatedUSD": 0.0003465275
+      }
+    },
+    {
+      "case": "ladder-pair6",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/pair6_Haiku_2",
+      "before": {
+        "ms": 7329,
+        "calls": 3,
+        "estimatedUSD": 0.001294832
+      },
+      "after": {
+        "ms": 3697,
+        "calls": 1,
+        "estimatedUSD": 0.000362989
+      }
+    },
+    {
+      "case": "variant-pair6",
+      "model": "Claude Haiku 5.5",
+      "run": "live-variant/pair6_Haiku_1",
+      "before": {
+        "ms": 8969,
+        "calls": 4,
+        "estimatedUSD": 0.002518538
+      },
+      "after": {
+        "ms": 2341,
+        "calls": 1,
+        "estimatedUSD": 0.0002945525
+      }
+    },
+    {
+      "case": "ladder-pair12",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/pair12_Haiku_1",
+      "before": {
+        "ms": 8730,
+        "calls": 3,
+        "estimatedUSD": 0.0027795735
+      },
+      "after": {
+        "ms": 3527,
+        "calls": 1,
+        "estimatedUSD": 0.0004513025
+      }
+    },
+    {
+      "case": "ladder-pair12",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/pair12_Haiku_2",
+      "before": {
+        "ms": 8638,
+        "calls": 3,
+        "estimatedUSD": 0.001609344
+      },
+      "after": {
+        "ms": 3834,
+        "calls": 1,
+        "estimatedUSD": 0.000402413
+      }
+    },
+    {
+      "case": "variant-pair12",
+      "model": "Claude Haiku 5.5",
+      "run": "live-variant/pair12_Haiku_1",
+      "before": {
+        "ms": 12027,
+        "calls": 4,
+        "estimatedUSD": 0.003300627
+      },
+      "after": {
+        "ms": 3015,
+        "calls": 1,
+        "estimatedUSD": 0.0003534025
+      }
+    },
+    {
+      "case": "ladder-revise",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/revise_Haiku_1",
+      "before": {
+        "ms": 16368,
+        "calls": 8,
+        "estimatedUSD": 0.0038765265
+      },
+      "after": {
+        "ms": 5306,
+        "calls": 2,
+        "estimatedUSD": 0.00062898
+      }
+    },
+    {
+      "case": "ladder-revise",
+      "model": "Claude Haiku 5.5",
+      "run": "live-ladder/revise_Haiku_2",
+      "before": {
+        "ms": 12848,
+        "calls": 6,
+        "estimatedUSD": 0.0021196285
+      },
+      "after": {
+        "ms": 6198,
+        "calls": 2,
+        "estimatedUSD": 0.000482834
+      }
+    },
+    {
+      "case": "variant-revise",
+      "model": "Claude Haiku 5.5",
+      "run": "live-variant/revise_Haiku_1",
+      "before": {
+        "ms": 10720,
+        "calls": 7,
+        "estimatedUSD": 0.0028734915
+      },
+      "after": {
+        "ms": 14413,
+        "calls": 6,
+        "estimatedUSD": 0.002037365
+      }
+    }
+  ]
+}

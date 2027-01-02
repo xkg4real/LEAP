@@ -31,6 +31,8 @@ extension LedgerModel {
 
     func save(_ draft: FollowUpDraft) async -> String? {
         let existing = ledger.records.first { $0.id == draft.id }
+        // 이전 입력 화면에서 저장하더라도 백업으로 들어온 환불 내역을 덮어쓰지 않는다.
+        guard existing?.refund == nil else { return FollowUpText.refundProtected }
         let record = input(draft).record(id: existing?.id ?? UUID().uuidString.lowercased(), remind: draft.reminds)
         guard let record else { return Self.incomplete }
         return await save(RecordTextKt.recordEvent(before: existing, after: record)) { try $0.withRecord(record: record) }
@@ -51,7 +53,9 @@ extension LedgerModel {
 
     /// 되돌리면 이전에 확인한 날과 시각도 함께 돌아온다. 그 뒤에 다른 기록을 고쳤어도 이 기록은 되돌린다.
     func recordResult(_ id: String, _ result: ReviewResult) async -> Undoable {
-        guard let old = ledger.records.first(where: { $0.id == id }), let changed = reviewed(old, result) else {
+        let record = ledger.records.first { $0.id == id }
+        guard record?.refund == nil else { return Undoable(problem: FollowUpText.refundProtected) }
+        guard let old = record, let changed = reviewed(old, result) else {
             return Undoable(problem: "휴대폰 날짜와 해지 신청일, 결제 예정일을 확인해 주세요.")
         }
         return await undoing(
@@ -70,5 +74,6 @@ extension LedgerModel {
 /// 해지 신청 기록을 저장하거나 지운 뒤의 말.
 enum FollowUpText {
     static let removed = FollowUpQuestions.shared.REMOVED
+    static let refundProtected = "환불 내역이 있는 기록은 아이폰에서 수정할 수 없어요. 환불을 기록한 기기에서 확인해 주세요."
     static func saved(isNew: Bool) -> String { FollowUpQuestions.shared.saved(fresh: isNew) }
 }

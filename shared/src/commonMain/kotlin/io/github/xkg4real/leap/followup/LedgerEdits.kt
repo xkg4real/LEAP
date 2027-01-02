@@ -121,9 +121,14 @@ fun Ledger.withoutGoalForMonth(id: String, month: YearMonth?) = copy(
 )
 
 /** 목표를 바꾸기 [before]로 되돌린다. [after] 뒤에 목표나 점검, 공간을 또 고쳤다면 그 내용을 덮지 않고 null을 돌려준다. */
-fun Ledger.undoingGoals(before: Ledger, after: Ledger): Ledger? =
-    if (goals != after.goals || tasks != after.tasks || spaces != after.spaces || bankPlans != after.bankPlans) null
-    else copy(goals = before.goals, tasks = before.tasks, spaces = before.spaces)
+fun Ledger.undoingGoals(before: Ledger, after: Ledger): Ledger? {
+    if (goals != after.goals || tasks != after.tasks || spaces != after.spaces || bankPlans != after.bankPlans) return null
+    // 추가 납입이 있는 목표를 지우면 잔액 확인 상태도 바뀐다. 그사이 자산을 고쳤다면 이전 상태를 다시 쓸 수 없다.
+    val guardChanged = before.savingsGuard != after.savingsGuard
+    if (guardChanged && (savingsGuard != after.savingsGuard || holdings != after.holdings || holdings != before.holdings)) return null
+    return copy(goals = before.goals, tasks = before.tasks, spaces = before.spaces,
+        savingsGuard = if (guardChanged) before.savingsGuard else savingsGuard)
+}
 
 @Throws(Exception::class)
 fun Ledger.withSpace(space: CustomSpace): Ledger {

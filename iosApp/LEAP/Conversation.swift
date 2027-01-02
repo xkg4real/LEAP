@@ -20,6 +20,8 @@ final class Conversation {
         var draft: Draft?
         /// 이번 달 자금 계획을 물었을 때의 계산.
         var plan: PlanValues?
+        /// 확인이나 저장 기능이 없는 계산용 초안.
+        var budget: ChatBudget?
         var action: Action?
         /// 화면을 여는 단추에 적는 말.
         var actionTitle = ""
@@ -129,6 +131,8 @@ final class Conversation {
     private struct Memo {
         /// 그때 이어 묻던 주제.
         let previous: Topic?
+        /// 이 답에서 확인을 요청한 기록. 다른 카드에 한 "응"을 받지 않는다.
+        let offered: Topic?
         let assistant: LedgerAssistant
         let reply: Shared.Reply
         /// 확인 카드에 적은 기록. 저장하고, 되돌린 뒤 무엇으로 돌아갔는지 말할 때 쓴다.
@@ -222,13 +226,14 @@ final class Conversation {
     /// `reminds`는 해지했다고 말한 기록에 확인 알림을 켤지다.
     func ask(_ text: String, _ model: LedgerModel, reminds: Bool = true) async {
         // 고친 질문은 처음 물었을 때의 주제를 잇는다.
-        await ask(text, after: editing.map { memos[$0]?.previous } ?? topic, model, reminds)
+        let edited = text == question ? editing : nil
+        await ask(text, after: edited.map { memos[$0]?.previous } ?? topic, model, reminds, replacing: edited)
     }
 
     /// 같은 말을 지금 기록으로 다시 묻는다.
     func askAgain(_ turn: Turn, _ model: LedgerModel, reminds: Bool = true) async {
         guard let question = turn.question else { return }
-        await ask(question, after: memos[turn.id]?.previous, model, reminds)
+        await ask(question, after: memos[turn.id]?.previous, model, reminds, replacing: turn.id)
     }
 
     /// 앞의 주제와 상관없이 자금 계획을 묻는다.
@@ -236,7 +241,7 @@ final class Conversation {
         await ask(Self.planQuestion, after: nil, model, true)
     }
 
-    private func ask(_ text: String, after previous: Topic?, _ model: LedgerModel, _ reminds: Bool) async {
+    private func ask(_ text: String, after previous: Topic?, _ model: LedgerModel, _ reminds: Bool, replacing edited: Turn.ID? = nil) async {
         let asked = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asked.isEmpty, text.utf16.count <= Self.maxLength, !isWaiting, !isSaving else { return }
         let before = generation
@@ -263,6 +268,11 @@ final class Conversation {
         refresh(model)
         // 대화를 지웠거나 기록을 통째로 바꿨으면 답을 버린다.
         guard run == generation else { return }
+        // ‘수정’으로 새 초안을 받았으면 이전 금액으로는 더 이상 저장할 수 없다.
+        if let edited, answer.act != .accept, answer.topic is Topic.Talk,
+           turns.first(where: { $0.id == edited })?.record?.state == .waiting {
+            change(edited) { $0.state = .replaced }
+        }
         await take(answer, to: asked, after: subject, by: assistant, model, reminds)
     }
 
@@ -270,7 +280,9 @@ final class Conversation {
     private func take(
         _ answer: LedgerAnswer, to asked: String, after subject: Topic?, by assistant: LedgerAssistant, _ model: LedgerModel, _ reminds: Bool
     ) async {
-        let waiting = turns.last { $0.record != nil }.flatMap { $0.record?.state == .waiting ? $0 : nil }
+        let waiting = turns.last { $0.record != nil }.flatMap {
+            $0.record?.state == .waiting && subject != nil && memos[$0.id]?.offered == subject ? $0 : nil
+        }
         if answer.act == .accept {
             if let waiting, !waiting.isStale {
                 await record(waiting.id, model, reminds: reminds, spoken: asked)
@@ -349,7 +361,12 @@ final class Conversation {
 
     /// 입력 화면의 저장이나 삭제를 대신 부른다. 대화의 카드에서 연 화면이면 말한 값이 아니라 저장한 값을 그 카드에 남긴다.
     func keeping(_ id: Turn.ID?, _ model: LedgerModel, _ save: @MainActor () async -> String?) async -> String? {
-        guard let id, let entry = unfinished(id) else { return await save() }
+        guard let id else { return await save() }
+        refresh(model)
+        // 이미 저장한 카드에는 뒤이은 별도 저장을 연결하지 않는다.
+        if turns.first(where: { $0.id == id })?.record?.state == .saved { return await save() }
+        // 편집 도중 원장이 바뀌거나 사용자가 말을 정정했으면 예전 입력값을 덮어쓰지 않는다.
+        guard let entry = unfinished(id) else { return ChatText.cardMoved }
         let before = model.ledger
         let run = generation
         let done = await model.undoing(SavedCardsKt.undoEvent(entry), save)
@@ -375,7 +392,10 @@ final class Conversation {
     /// 카드에서 연 입력 화면이 적을 기록. 이미 저장했거나 그만둔 카드면 없다.
     private func unfinished(_ id: Turn.ID) -> (any Entry)? {
         if let cancel = memos[id]?.cancel { return cancel.unfinished }
-        return turns.first { $0.id == id }?.record?.state == .waiting ? memos[id]?.cards.first?.entry : nil
+        guard let turn = turns.first(where: { $0.id == id }), !turn.isStale,
+              turn.record?.state == .waiting, turn.record?.form != nil,
+              let cards = memos[id]?.cards, cards.count == 1 else { return nil }
+        return cards.first?.entry
     }
 
     func decline(_ id: Turn.ID) {
@@ -482,6 +502,7 @@ final class Conversation {
         turn.readAs = reply.readAs
         turn.draft = reply.inquiry.map { Draft(original: $0.original, polished: $0.polished) }
         turn.plan = reply.plan.map { PlanValues($0) }
+        turn.budget = answer.budget.map { ChatBudget($0) }
         turn.action = Action(answer)
         turn.actionTitle = answer.linkLabel ?? ""
         turn.choices = reply.choices
@@ -496,7 +517,7 @@ final class Conversation {
         }
         let cancel = reply.cancel.map { CancelFlow($0, by: assistant ?? seen, today: model.today) }
         turn.cancel = cancel?.card
-        memos[turn.id] = Memo(previous: previous, assistant: seen, reply: reply, cards: reply.cards, cancel: cancel)
+        memos[turn.id] = Memo(previous: previous, offered: answer.topic, assistant: seen, reply: reply, cards: reply.cards, cancel: cancel)
         turns.append(turn)
         if turns.count > Self.maxTurns { memos[turns.removeFirst().id] = nil }
     }

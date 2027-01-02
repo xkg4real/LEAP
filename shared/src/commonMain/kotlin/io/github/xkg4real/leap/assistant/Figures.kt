@@ -149,8 +149,8 @@ private val monthDay = Regex("(?<![0-9])([0-9]{1,2})일(?!\\s*(전|동안|간|�
 /** 되돌아간 묶음의 값이 아이폰에는 남아 있어 묶음이 아니라 찾은 말 전체로 날을 읽는다. */
 private val koreanDay = Regex("(?<![가-힣])[이삼]?십[일이삼사오육칠팔구]?일(?![가-힣]*(전|동안|간|치))")
 
-/** 금액을 지운 문장에서 주기와 날짜를 찾는다. 연도를 말하지 않은 날짜는 오늘 이후로 읽는다. */
-internal fun timing(blanked: String, today: LocalDate): Timing {
+/** 연도를 말하지 않은 날짜는 오늘 이후로 읽는다. 이미 한 일은 결제 내역을 찾을 때처럼 이번 달까지로 읽는다. */
+internal fun timing(blanked: String, today: LocalDate, completed: Boolean = false): Timing {
     var text = blanked
     // "내후년이 결혼기념일이라 그해 5월까지"의 그해는 앞에서 말한 해다.
     val thatYear = sameYear.find(blanked)?.groupValues?.get(1)
@@ -174,6 +174,7 @@ internal fun timing(blanked: String, today: LocalDate): Timing {
         word == "내년" || word == "그해" && thatYear == "내년" -> today.year + 1
         word == "내후년" || word == "그해" && thatYear == "내후년" -> today.year + 2
         word == "올해" -> today.year
+        completed -> if (month > today.monthValue) today.year - 1 else today.year
         else -> if (month < today.monthValue || month == today.monthValue && day < today.dayOfMonth) today.year + 1 else today.year
     }
 
@@ -185,7 +186,8 @@ internal fun timing(blanked: String, today: LocalDate): Timing {
     }
     if (date == null) take(near)?.let { found ->
         val base = YearMonth.from(today).plusMonths(when (found.groupValues[1]) { "다음", "담" -> 1L; "지난", "저번" -> -1L; else -> 0L })
-        date = found.groupValues[2].toInt().takeIf { it in 1..31 }?.let { base.atDay(minOf(it, base.lengthOfMonth())) }
+        date = found.groupValues[2].toInt().takeIf { it in 1..31 && (!completed || it <= base.lengthOfMonth()) }
+            ?.let { base.atDay(minOf(it, base.lengthOfMonth())) }
     }
     if (date == null) take(offset)?.let { found ->
         val count = found.groupValues[1].toLong()

@@ -7,6 +7,88 @@ import UIKit
 /// 글꼴이나 그림이 빠져도 앱은 시스템 글꼴과 빈자리로 조용히 돌아가므로 여기서 확인한다.
 @MainActor
 struct DesignTests {
+    /// 안드로이드 LegibilityUiTest와 같은 기준. 유리 카드는 가장 짙은 곳, 파란 단추는 가장 밝은 곳도 잰다.
+    @Test func textAndChartsStandOutInEveryMode() {
+        for mode in [DisplayMode.glass, .light, .gray, .dark] {
+            let colors = Tones(mode)
+            let card = mode == .glass ? Color(argb: 0xFFF7_F9FC) : colors.paper
+            let soft = mode == .glass ? over(TintSurface.bottom, card) : colors.sky
+            let highlight = over(.white.opacity(PrimarySurface.highlight), colors.blue)
+            func check(_ foreground: Color, _ background: Color, minimum: Double = 4.5) {
+                let a = luminance(foreground), b = luminance(background)
+                let ratio = (max(a, b) + 0.05) / (min(a, b) + 0.05)
+                #expect(ratio >= minimum, "\(mode) \(foreground) / \(background) \(ratio)")
+            }
+
+            for surface in [card, colors.base, colors.wash] {
+                check(colors.ink, surface)
+                check(colors.muted, surface)
+            }
+            for accent in [colors.blue, colors.mint, colors.amber, colors.danger] {
+                check(accent, card)
+                check(accent, colors.base)
+            }
+            check(colors.onBlue, colors.blue)
+            check(colors.onBlue, highlight)
+            check(colors.paper, colors.blue)
+            check(colors.ink, colors.secondaryFill)
+            check(colors.muted, colors.disabledFill)
+            check(colors.blue, soft)
+            check(colors.blue, colors.sky)
+            check(colors.onSky, colors.sky)
+            check(colors.mint, colors.mintWash)
+            check(colors.danger, colors.wash)
+            check(colors.onDangerWash, colors.dangerWash)
+            check(over(colors.muted.opacity(RecordCardView.fadedOpacity), colors.paper), colors.paper)
+            #expect(colors.secondaryFill != colors.disabledFill)
+            #expect(colors.paper != colors.base && colors.paper != colors.wash)
+
+            for chart in colors.assets + [colors.chartBlue, colors.chartMint, colors.chartOrange, colors.lastMonth, colors.blue] {
+                check(chart, card, minimum: 3)
+            }
+            for progress in [colors.chartBlue, colors.chartMint, colors.danger] {
+                check(progress, colors.wash, minimum: 3)
+            }
+            for mark in [colors.blue, colors.mint, colors.amber] {
+                check(over(mark.opacity(CalendarPanel.pastMarkOpacity), card), card, minimum: 3)
+            }
+        }
+    }
+
+    private func over(_ foreground: Color, _ background: Color) -> Color {
+        let front = foreground.resolve(in: EnvironmentValues()), back = background.resolve(in: EnvironmentValues())
+        func blend(_ a: Float, _ b: Float) -> Double { Double(a * front.opacity + b * (1 - front.opacity)) }
+        return Color(.sRGB, red: blend(front.red, back.red), green: blend(front.green, back.green), blue: blend(front.blue, back.blue))
+    }
+
+    private func luminance(_ color: Color) -> Double {
+        let rgb = color.resolve(in: EnvironmentValues())
+        func linear(_ value: Float) -> Double {
+            let v = Double(value)
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(rgb.red) + 0.7152 * linear(rgb.green) + 0.0722 * linear(rgb.blue)
+    }
+
+    /// 좁은 칸에 긴 글을 넣고 글자를 키우면 단추가 세로로 늘어난다.
+    @Test func actionsKeepTheirTouchAreaAndGrowWithTheText() {
+        func measure<Style: ButtonStyle>(_ style: Style, _ text: String, _ size: DynamicTypeSize) -> CGSize {
+            let button = Button(text) {}.buttonStyle(style).dynamicTypeSize(size)
+            return UIHostingController(rootView: button).sizeThatFits(in: CGSize(width: 220, height: 1_000))
+        }
+        func check<Style: ButtonStyle>(_ style: Style, minimum: CGFloat) {
+            let small = measure(style, "추가", .large)
+            let large = measure(style, "이번 달 전체 자금 계획 검토", .accessibility3)
+            #expect(small.width >= 48 && small.height >= minimum)
+            #expect(large.width <= 221 && large.height > small.height)
+        }
+        check(BlockStyle.primary, minimum: 56)
+        check(BlockStyle.secondary, minimum: 56)
+        check(SoftActionStyle.editAction, minimum: 48)
+        check(SoftActionStyle.dangerAction, minimum: 48)
+        check(TextActionStyle.textAction, minimum: 48)
+    }
+
     @Test func everyWeightOfTheFontIsInTheApp() throws {
         let widths = try Pretendard.allCases.map { weight in
             let font = try #require(UIFont(name: weight.face, size: 40), "\(weight.face)")

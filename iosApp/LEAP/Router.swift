@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-enum AppTab: CaseIterable, Hashable, Sendable {
+enum AppTab: Int, CaseIterable, Hashable, Sendable {
     case today, spaces, assistant, goals, more
 }
 
@@ -92,8 +92,16 @@ struct Snack: Identifiable {
 @MainActor
 @Observable
 final class Router {
+    /// 탭마다 마지막으로 메뉴를 골랐을 때의 방향과 차례. 뒤로 가거나 시트를 닫을 때는 그대로다.
+    private(set) var visits: [AppTab: TabVisit] = [.today: TabVisit()]
     var tab = AppTab.today {
-        didSet { if tab != oldValue { snack = nil } }
+        didSet {
+            guard tab != oldValue else { return }
+            var visit = TabVisit(from: oldValue, to: tab, previous: visits[tab])
+            visit.coveredByDetail = !self[path: tab].isEmpty
+            visits[tab] = visit
+            snack = nil
+        }
     }
     var sheet: Sheet? {
         // 닫히는 동안 앞 화면으로 되돌아가 보이지 않게, 비우는 일은 다음에 열 때 한다.
@@ -116,6 +124,8 @@ final class Router {
         set {
             guard newValue != paths[tab] ?? [] else { return }
             paths[tab] = newValue
+            // 탭과 상세를 한 번에 열어도 뒤로 갈 때 첫 화면이 새로 떠오르지 않는다.
+            if !newValue.isEmpty { visits[tab]?.coveredByDetail = true }
             snack = nil
         }
     }

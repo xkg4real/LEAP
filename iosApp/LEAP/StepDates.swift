@@ -28,19 +28,14 @@ struct TurnButton: View {
                 .rotationEffect(.degrees(isBack ? 180 : 0))
                 .frame(width: 48, height: 48)
         }
-        .buttonStyle(.press)
+        .buttonStyle(.press(.icon))
         .accessibilityLabel(label)
     }
 }
 
 // MARK: 달력의 움직임
 
-// 값은 안드로이드의 `Swap.kt`, `Feel.kt`와 같다.
 extension Animation {
-    /// 내용의 높이. 아래의 카드들이 함께 움직이므로 튕기지 않는다.
-    static let sizing = Animation.spring(response: 0.31, dampingFraction: 1)
-    /// 빠르게 시작해 천천히 멈춘다.
-    static func settling(_ time: Double) -> Animation { .timingCurve(0.2, 0.7, 0.2, 1, duration: time) }
     fileprivate static func turning(_ time: Double) -> Animation { .timingCurve(0.4, 0, 0.2, 1, duration: time) }
     /// 고른 표시는 빠르게 짙어지고 먼저 고른 것은 조금 천천히 옅어진다.
     fileprivate static func picking(_ isPicked: Bool) -> Animation { .turning(isPicked ? 0.06 : 0.1) }
@@ -88,7 +83,7 @@ private struct Turning: Transition {
 
     func body(content: Content, phase: TransitionPhase) -> some View {
         content
-            .animation(.settling(0.28)) { $0.offset(x: -phase.value * course.side * width / 3) }
+            .animation(Feel.settle(0.28)) { $0.offset(x: -phase.value * course.side * width / 3) }
             .animation(.turning(phase.isIdentity ? 0.18 : 0.09)) { $0.opacity(phase.isIdentity ? 1 : 0) }
             .leaving(phase)
     }
@@ -102,7 +97,7 @@ struct PickMark: ViewModifier {
 
     func body(content: Content) -> some View {
         // 옅어지는 동안 줄어들지 않게 크기는 다 사라진 뒤에 되돌린다.
-        let size = isPicked ? Animation.spring(response: 0.38, dampingFraction: 0.76) : .linear(duration: 0.01).delay(0.1)
+        let size = isPicked ? Feel.medium : .linear(duration: 0.01).delay(0.1)
         content
             .scaleEffect(isPicked ? 1 : 0.8)
             .animation(reduceMotion ? nil : size, value: isPicked)
@@ -147,7 +142,7 @@ struct MonthGrid: View {
                     .padding(.trailing, 8)
                     .frame(minHeight: 48)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.press(.row))
                 .accessibilityHint(isPickingMonth ? "날짜를 골라요" : "해와 달을 골라요")
                 .frame(maxWidth: .infinity, alignment: .leading)
                 TurnButton(label: isPickingMonth ? "이전 해" : "이전 달", isBack: true) { turn(to: page.moved(by: -step)) }
@@ -168,7 +163,7 @@ struct MonthGrid: View {
     private func turn(to next: MonthPage) {
         guard next != page else { return }
         course.side = next.first > page.first ? 1 : -1
-        withAnimation(reduceMotion || isPickingMonth ? nil : .sizing) { page = next }
+        withAnimation(reduceMotion || isPickingMonth ? nil : Feel.height) { page = next }
     }
 
     private var days: some View {
@@ -208,7 +203,7 @@ struct MonthGrid: View {
                                 .background { StepSurface(radius: 16) }
                                 .overlay { if isSelected { RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.blue, lineWidth: 2) } }
                         }
-                        .buttonStyle(.press)
+                        .buttonStyle(.press(.row))
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
@@ -279,7 +274,7 @@ private struct DayCell: View {
                 .frame(maxWidth: .infinity, minHeight: max(48, circle))
                 .background { Circle().fill(Palette.blue).frame(maxWidth: circle, maxHeight: circle).modifier(PickMark(isPicked: isSelected)) }
         }
-        .buttonStyle(.press)
+        .buttonStyle(.press(.icon))
         .accessibilityLabel(isToday ? "\(spoken), 오늘" : spoken)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Text(spoken) }

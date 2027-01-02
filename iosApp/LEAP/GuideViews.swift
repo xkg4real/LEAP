@@ -9,7 +9,7 @@ extension EnvironmentValues {
 
 extension View {
     /// 처음 안내가 `name`을 말하는 동안 파란 테두리를 두른다. 단추 바깥에 그려 파란 단추에서도 보이고, 움직이지 않는다.
-    func guided(_ name: String, radius: CGFloat = 18, across: CGFloat = 4, along: CGFloat = 4) -> some View {
+    func guided(_ name: String, radius: CGFloat = 28, across: CGFloat = 4, along: CGFloat = 4) -> some View {
         modifier(GuideRing(name: name, radius: radius, across: across, along: along))
     }
 
@@ -17,7 +17,7 @@ extension View {
     func guidedRow(_ name: String) -> some View { guided(name, radius: 10, across: 8, along: -2) }
 
     /// 바탕이 없는 글자 단추.
-    func guidedText(_ name: String) -> some View { guided(name, radius: 14, across: 8, along: -4) }
+    func guidedText(_ name: String) -> some View { guided(name, radius: 20, across: 3, along: -3) }
 }
 
 private struct GuideRing: ViewModifier {
@@ -65,18 +65,27 @@ struct GuideCard: View {
 
     @Environment(FirstGuide.self) private var guide
     @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AccessibilityFocusState private var isTitleFocused: Bool
 
     /// 카드 위로 늘 보이게 둘 화면의 높이. 테두리를 두른 단추가 가려지면 안내가 뜻을 잃는다.
     private static let open: CGFloat = 200
 
+    private var limit: CGFloat {
+        if step.tab == .assistant, height != .compact, typeSize.isAccessibilitySize {
+            // 큰 글자에서는 안내와 대화가 서로의 높이를 바꾸지 않게 위아래로 나눈다.
+            // 처음 높이를 재기 전에도 단추 자리를 남기고, 긴 설명만 밀어 본다.
+            return max(room / 2 - 16, 160)
+        }
+        guard room > 0 else { return .infinity }
+        let kept = step.tab == .assistant ? max(Self.open, guide.chatHeight) : Self.open
+        return max(room - kept - 16, 160)
+    }
+
     var body: some View {
         // 가로 화면에서는 제목과 단추만 한 줄로 남긴다. 누를 곳은 테두리로 알 수 있다.
         let isShort = height == .compact
-        // LEAP AI에서는 카드가 가리키는 예시와 입력란이 카드 위에 붙어 있어, 큰 글자에서는 더 남긴다.
-        let kept = step.tab == .assistant ? max(Self.open, guide.chatHeight) : Self.open
-        // 카드의 바깥 여백까지 뺀다.
-        HeightCap(limit: room > 0 ? max(room - kept - 16, 160) : .infinity) {
+        HeightCap(limit: limit) {
             Group {
                 if isShort {
                     HStack(spacing: 8) {
@@ -160,12 +169,11 @@ struct GuideCard: View {
         Button(step.isLast ? "시작하기" : "다음", action: advance).buttonStyle(GuideButtonStyle()).fixedSize()
     }
 
-    /// 뒤에서 밀리는 글이 비치지 않게 카드의 바탕 아래를 한 번 더 칠한다. 어두운 화면에서도 뒤의 카드와 구분되게 테두리를 긋는다.
+    /// 뒤에서 밀리는 글이 비치지 않게 카드의 바탕 아래를 한 번 더 칠한다. 스크롤 중에도 안내 문구를 읽을 수 있다.
     private var surface: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 24).fill(Palette.paper).shadow(color: .black.opacity(0.14), radius: 8, y: 3)
+            RoundedRectangle(cornerRadius: 28).fill(Palette.paper).shadow(color: .black.opacity(0.14), radius: 8, y: 3)
             CardSurface()
-            RoundedRectangle(cornerRadius: 24).strokeBorder(Palette.line)
         }
     }
 }
@@ -176,9 +184,9 @@ private struct GuideButtonStyle: ButtonStyle {
         configuration.label
             .textStyle(.label, Palette.onBlue)
             .padding(.horizontal, 20)
-            .frame(minHeight: 44)
-            .background(Palette.blue, in: .rect(cornerRadius: 16))
-            .opacity(configuration.isPressed ? 0.85 : 1)
+            .frame(minHeight: 48)
+            .background { PrimarySurface(radius: 24, lift: false) }
+            .modifier(PressEffect(pressed: configuration.isPressed, kind: .button))
     }
 }
 

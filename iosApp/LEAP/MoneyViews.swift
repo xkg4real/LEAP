@@ -41,10 +41,12 @@ struct SubscriptionsView: View {
         Page {
             PageTitle("내 구독").titleLine()
             FilterBar(selection: filter) { picked = $0 }
-            switch filter {
-            case .using: using(book)
-            case .reviewing: records(book.reviewing, empty: "지금 확인할 해지 기록이 없어요.")
-            case .complete: records(book.reviewed, empty: "아직 확인을 마친 기록이 없어요.")
+            Swap(id: filter, spacing: 12) {
+                switch filter {
+                case .using: using(book)
+                case .reviewing: records(book.reviewing, empty: "지금 확인할 해지 기록이 없어요.")
+                case .complete: records(book.reviewed, empty: "아직 확인을 마친 기록이 없어요.")
+                }
             }
             if !model.isExample { find.buttonStyle(.secondary).padding(.top, 4) }
         }
@@ -58,7 +60,11 @@ struct SubscriptionsView: View {
         }
         .bottomAction {
             // 큰 파란 단추는 한 화면에 하나만 두고, 가장 자주 하는 등록에 준다. 예시에는 등록이 없다.
-            if model.isExample { find.buttonStyle(.primary) } else { AddExpense() }
+            if model.isExample {
+                find.buttonStyle(.primary)
+            } else {
+                AddExpense(emptyTotal: filter == .using && book.subscriptions.rows.isEmpty ? book.month.subscriptions.text : nil)
+            }
         }
         .spaceBar("구독", asks: true)
     }
@@ -73,8 +79,8 @@ struct SubscriptionsView: View {
                     : others.isEmpty ? "등록한 구독료가 없어요." : "이번 달에 결제되는 구독이 없어요.")
             } else {
                 Note("이번 달 구독료").padding(.bottom, 4)
-                HeroAmount(text: book.month.subscriptions.text)
-                ForeignTotal(text: active.foreign)
+                HeroAmount(text: book.month.subscriptions.text, place: .subscriptions)
+                ForeignTotal(text: active.foreign, place: .subscriptions)
                 AverageNote(average: active.average)
                 VStack(spacing: 0) { ForEach(active.rows) { ExpenseButton(row: $0) } }.padding(.top, 10)
             }
@@ -121,13 +127,16 @@ private struct FilterBar: View {
     let select: @MainActor (SubscriptionFilter) -> Void
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Namespace private var pill
 
     var body: some View {
         let isGlass = Theme.shared.look(scheme) == .glass
         // 글자가 커서 한 줄에 놓지 못하면 위아래로 놓는다.
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 4) { choices(isGlass) }
-            VStack(spacing: 4) { choices(isGlass) }
+            HStack(spacing: 4) { choices(isGlass, slides: !still) }
+                .animation(still ? nil : Feel.quick, value: selection)
+            VStack(spacing: 4) { choices(isGlass, slides: false) }
         }
         .padding(4)
         .background { if isGlass { CardSurface(radius: 26) } else { RoundedRectangle(cornerRadius: 26).fill(Palette.line) } }
@@ -135,21 +144,31 @@ private struct FilterBar: View {
         .accessibilityLabel("구독 갈래")
     }
 
-    private func choices(_ isGlass: Bool) -> some View {
+    private func choices(_ isGlass: Bool, slides: Bool) -> some View {
         ForEach(SubscriptionFilter.allCases, id: \.self) { filter in
             let isSelected = filter == selection
             Button { select(filter) } label: {
                 Text(filter.title)
                     .textStyle(.label, isSelected ? Palette.blue : Palette.muted)
+                    .animation(still ? nil : .linear(duration: 0.16), value: isSelected)
                     .lineLimit(1)
                     .fixedSize()
                     .padding(.horizontal, 6)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     .background {
-                        if isSelected { if isGlass { TintSurface(radius: 24) } else { RoundedRectangle(cornerRadius: 24).fill(Palette.paper) } }
+                        if isSelected {
+                            let marker = Group {
+                                if isGlass { TintSurface(radius: 24) } else { RoundedRectangle(cornerRadius: 24).fill(Palette.paper) }
+                            }
+                            if slides {
+                                marker.matchedGeometryEffect(id: "selection", in: pill).transition(.identity)
+                            } else {
+                                marker
+                            }
+                        }
                     }
             }
-            .buttonStyle(.press)
+            .buttonStyle(.press(.row))
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
     }
@@ -176,8 +195,8 @@ struct FixedView: View {
             if book.bills.rows.isEmpty {
                 Note(others.isEmpty ? "통신비, 전기요금, 보험료를 등록하면 매월 결제 일정을 볼 수 있어요." : "이번 달에 나가는 고정비가 없어요.")
             } else {
-                HeroAmount(text: book.month.fixed.text)
-                ForeignTotal(text: book.bills.foreign)
+                HeroAmount(text: book.month.fixed.text, place: .fixed)
+                ForeignTotal(text: book.bills.foreign, place: .fixed)
                 Note("직접 등록한 일정이에요. 실제 납부 여부는 명세서에서 확인하세요.").padding(.top, 12).padding(.bottom, 8)
                 ForEach(book.bills.rows) { ExpenseButton(row: $0) }
                 Rule()
@@ -199,7 +218,7 @@ struct FixedView: View {
         Panel(bottom: 20) {
             SectionTitle("\(book.month.number)월 고정비").padding(.bottom, 6)
             if let trend = book.billTrend {
-                HeroAmount(text: book.month.fixed.text)
+                HeroAmount(text: book.month.fixed.text, place: .fixed)
                 Note(trend.change, trend.growth > 0 ? Palette.danger : trend.growth < 0 ? Palette.mint : nil)
                     .padding(.top, 6)
                     .padding(.bottom, 18)
@@ -235,7 +254,7 @@ struct BankView: View {
                         router.reset()
                         Task { await model.resumeLive() }
                     }
-                    .buttonStyle(.textAction)
+                    .buttonStyle(.editAction)
                     // 한 줄에 다 적고, 아주 큰 글자에서만 줄을 바꾼다.
                     .layoutPriority(1)
                 }
@@ -280,10 +299,13 @@ struct BankView: View {
         let checked = count - book.planTotal.left
         return Panel(bottom: 20) {
             SectionBar { SectionTitle("\(book.month.number)월 확인  \(checked) / \(count)건") } action: {
-                Button("일정 추가") { router.sheet = .plan(nil) }.buttonStyle(.textAction)
+                Button("일정 추가") { router.sheet = .plan(nil) }.buttonStyle(.editAction)
             }
-            SplitBar(parts: [(Int64(checked), Palette.mint), (Int64(count - checked), Palette.wash)], height: 8, radius: 4, gap: 0)
-                .padding(.vertical, 12)
+            SplitBar(
+                first: (Int64(checked), Palette.mint), second: (Int64(count - checked), Palette.wash), place: .bank,
+                height: 8, radius: 4, gap: 0
+            )
+            .padding(.vertical, 12)
             ForEach(book.planTotal.sums) { sum in
                 SplitRow { Note("\(sum.title) 예정") } trailing: { Text(sum.price).textStyle(.item).layoutPriority(1) }
                     .padding(.vertical, 5)
@@ -347,7 +369,7 @@ struct AssetSpace: View {
     private func summary(_ total: AssetTotal) -> some View {
         Panel {
             Note(total.title).padding(.bottom, 4)
-            HeroAmount(text: total.amount)
+            HeroAmount(text: total.amount, place: .assets)
             if let change = total.change {
                 Note(change, Palette.ink).padding(.top, 4)
                 if total.added > 0 { Note("이번 달에 처음 적은 \(total.added)개는 비교에서 뺐어요.") }
@@ -376,7 +398,7 @@ struct AssetSpace: View {
         Panel(bottom: 8) {
             SectionBar { SectionTitle("적어 둔 자산") } action: {
                 Button { router.sheet = .asset(nil) } label: { Text("추가").frame(minWidth: 44, alignment: .trailing) }
-                    .buttonStyle(.textAction)
+                    .buttonStyle(.editAction)
                     .accessibilityLabel("자산 추가")
             }
             .padding(.bottom, 6)
@@ -397,10 +419,18 @@ struct AssetSpace: View {
 }
 
 private struct AddExpense: View {
+    /// 아직 합계가 없는 구독 화면에서 첫 구독을 적을 때만 추가하기 전의 금액을 기억한다.
+    var emptyTotal: String?
     @Environment(Router.self) private var router
+    @Environment(\.valueBook) private var book
+    @Environment(\.prices) private var prices
 
     var body: some View {
-        Button("정기지출 추가") { router.sheet = .expense(nil) }.buttonStyle(.primary)
+        Button("정기지출 추가") {
+            if let emptyTotal { prices?.keep(emptyTotal, at: .subscriptions, in: book) }
+            router.sheet = .expense(nil)
+        }
+        .buttonStyle(.primary)
     }
 }
 

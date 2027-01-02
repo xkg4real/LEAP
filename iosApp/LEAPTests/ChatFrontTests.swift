@@ -55,6 +55,24 @@ struct ChatFrontTests {
         #expect(welcome.opener == nil && welcome.guidedOpener == example)
     }
 
+    /// 지난달 말에 확인한 대출은 31일이 지나면 다시 보라는 제안이 앞선다. 자산 질문은 더 보기에 남아야 한다.
+    @Test(arguments: [30, 31])
+    func assetQuestionStaysInTheGuide(_ days: Int) async throws {
+        let model = LedgerModel(file: LedgerFile(folder: .temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)))
+        await model.reload()
+        let loan = AssetDraft(kind: "LOAN", name: "학자금 대출", amount: "1000000")
+        #expect(await model.save(loan, on: model.today - Int64(days)) == nil)
+        #expect(await model.save(AssetDraft(kind: "DEPOSIT", name: "비상금 통장", amount: "4000000")) == nil)
+        let conversation = Conversation(pause: .zero)
+        conversation.refresh(model)
+        let welcome = try #require(conversation.welcome)
+        let question = "내 자산 얼마야?"
+        #expect(welcome.openers.contains(question) == (days == 30))
+        #expect(welcome.asks.contains(question))
+        await conversation.ask(question, model)
+        #expect(conversation.turns.last?.title == "순자산 3,000,000원")
+    }
+
     /// 쓰던 글을 덮어쓰거나 고른 말이 사라질 때는 고를 수 없는 까닭을 적는다.
     @Test func saysWhyNothingCanBeChosen() {
         #expect(ChatText.hold(isWaiting: false, isWritten: false) == nil)

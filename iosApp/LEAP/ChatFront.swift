@@ -34,7 +34,7 @@ struct ChatFront: View {
                     // 글자의 자리는 그대로 두고 누를 자리만 아래로 넓힌다.
                     PlaceLine().multilineTextAlignment(.center).padding(.top, 4).padding(.bottom, FrontRoom.spare).padding(.horizontal, 12)
                 }
-                .buttonStyle(.press)
+                .buttonStyle(.press(.text))
                 .accessibilityHint(ChatText.openPrivacy)
                 .modifier(Rising(isUp: isUp, by: -92, isVisible: isVisible))
                 .accessibilityHidden(isUp)
@@ -251,7 +251,7 @@ struct ChatHeader: View {
                 }
                 .frame(minWidth: 44, minHeight: 44)
             }
-            .buttonStyle(.press)
+            .buttonStyle(.press(.text))
             .accessibilityHint(ChatText.openPrivacy)
             .accessibilityHidden(!isUp || !hasPlace)
             .opacity(isUp ? 1 : 0)
@@ -290,6 +290,7 @@ struct OpenerRow: View {
                             .guided(example, radius: 20, across: 0, along: 0)
                     }
                     ForEach(asks, id: \.self) { ask in ChatPill(text: ask, look: .plain) { send(ask, $0) }.disabled(isHeld) }
+                    PurchaseReviewPill().disabled(isHeld)
                 }
                 .padding(.leading, 14)
                 .padding(.trailing, 8)

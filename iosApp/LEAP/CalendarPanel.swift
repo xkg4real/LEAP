@@ -3,12 +3,16 @@ import UIKit
 
 /// 오늘 화면 맨 위의 카드. 합계, 달 이동, 달력, 고른 날의 일정 순서다.
 struct CalendarPanel: View {
+    /// 지난 일정도 흰 카드 위에서 주황색 네모가 3:1 이상으로 보이는 농도.
+    static let pastMarkOpacity = 0.78
+
     /// 이번 달.
     let first: CalendarMonth
 
     @Environment(LedgerModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var picked: PickedDay?
     @State private var course = Course()
     @AccessibilityFocusState private var isTitleFocused: Bool
@@ -32,7 +36,7 @@ struct CalendarPanel: View {
             .modifier(Flipping(canGoBack: month.id > 0, canGoOn: month.id < CalendarMonth.last, turn: turn))
             .accessibilityElement(children: .contain)
             // 카드의 옆 여백까지 넓혀야 한 칸이 44pt를 넘는다.
-            .padding(.horizontal, -20)
+            .padding(.horizontal, -typeSize.panelInset)
             .gridTypeSize()
             Swap(id: month.kinds.map(\.id)) {
                 if !month.kinds.isEmpty { KindNames(kinds: month.kinds).padding(.top, 8) }
@@ -58,7 +62,7 @@ struct CalendarPanel: View {
         let from = month.id
         let to = model.calendar(on: day)?.id ?? from
         if to != from { course.side = to > from ? 1 : -1 }
-        withAnimation(reduceMotion ? nil : .sizing) { picked = PickedDay(run: model.run, today: model.today, day: day) }
+        withAnimation(reduceMotion ? nil : Feel.height) { picked = PickedDay(run: model.run, today: model.today, day: day) }
     }
 
     private func turn(by step: Int) {
@@ -94,8 +98,8 @@ struct CalendarPanel: View {
                     if isCurrent { Symbol(.next, 17, Palette.muted) }
                 }
                 .swapsAtOnce()
-                HeroAmount(text: month.total).padding(.top, 2)
-                ForeignTotal(text: month.foreign)
+                HeroAmount(text: month.total, place: .calendar).padding(.top, 2)
+                ForeignTotal(text: month.foreign, place: .calendar)
                 ViewThatFits(in: .horizontal) {
                     Note(month.summary.joined(separator: " · "))
                     VStack(alignment: .leading, spacing: 0) { ForEach(month.summary, id: \.self) { Note($0) } }
@@ -126,7 +130,7 @@ struct CalendarPanel: View {
             .gridTypeSize()
         }
         // 오른쪽 화살표를 토요일 줄에 맞춘다.
-        .padding(.trailing, -20)
+        .padding(.trailing, -typeSize.panelInset)
         .swapsAtOnce()
     }
 
@@ -135,12 +139,10 @@ struct CalendarPanel: View {
         SectionBar { Swap(id: day.id) { SectionTitle(day.title).accessibilityFocused($isTitleFocused) } } action: {
             if !model.isExample {
                 // 오늘이면 결제일을 채우지 않고 묻는다.
-                Button { router.sheet = .expense(nil, on: day.isToday ? nil : day.id) } label: {
-                    Text("추가").frame(minWidth: 44, alignment: .trailing)
-                }
-                .buttonStyle(.textAction)
-                .accessibilityLabel("정기지출 추가")
-                .accessibilityIdentifier("calendar-add")
+                Button("추가") { router.sheet = .expense(nil, on: day.isToday ? nil : day.id) }
+                    .buttonStyle(.editAction)
+                    .accessibilityLabel("정기지출 추가")
+                    .accessibilityIdentifier("calendar-add")
             }
         }
         Swap(id: day.id) {
@@ -156,46 +158,6 @@ struct CalendarPanel: View {
 extension View {
     /// 더 커지면 두 자리 날짜가 옆 칸과 겹친다. 고른 날의 내용은 아래에 제한 없이 커지는 글로 다시 나온다.
     fileprivate func gridTypeSize() -> some View { dynamicTypeSize(...DynamicTypeSize.accessibility2) }
-}
-
-// MARK: 갈아 끼우기
-
-/// 고른 날이나 달에 따라 바뀌는 자리. 새 내용은 `from`만큼 떨어진 데서 들어오고 있던 내용은 제자리에서 먼저 옅어진다.
-private struct Swap<ID: Hashable, Content: View>: View {
-    let id: ID
-    var from = CGSize(width: 0, height: 8)
-    @ViewBuilder let content: Content
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: 0) { content }
-                .fixedSize(horizontal: false, vertical: true)
-                .id(id)
-                .transition(reduceMotion ? .identity : AnyTransition(Arriving(from: from)))
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        // 줄어든 높이 밖의 줄만 자르고, 옆에서 들어오는 말은 자르지 않는다.
-        .padding(.horizontal, 24)
-        .clipped()
-        .padding(.horizontal, -24)
-        // `swapsAtOnce` 안에 있어도 움직이게 한다.
-        .animation(reduceMotion ? nil : .sizing, value: id)
-        .geometryGroup()
-    }
-}
-
-private struct Arriving: Transition {
-    let from: CGSize
-
-    func body(content: Content, phase: TransitionPhase) -> some View {
-        content
-            .animation(.settling(0.24)) { $0.offset(phase == .willAppear ? from : .zero) }
-            // 두 말이 고르게 바뀌어야 잠깐 비어 보이지 않는다.
-            .animation(.linear(duration: phase.isIdentity ? 0.16 : 0.08)) { $0.opacity(phase.isIdentity ? 1 : 0) }
-            .leaving(phase)
-    }
 }
 
 // MARK: 날짜
@@ -224,7 +186,7 @@ private struct Weeks: View {
     }
 }
 
-/// 오늘은 짙은 원으로, 고른 날은 파란 테두리로 구별한다. 오늘을 골랐으면 둘 다 보인다.
+/// 오늘은 파란 원으로, 고른 날은 둥근 네모 테두리로 구별한다. 오늘을 골랐으면 둘 다 보인다.
 private struct DayCell: View {
     let day: CalendarMonth.Day
     let isPicked: Bool
@@ -244,7 +206,7 @@ private struct DayCell: View {
                     .minimumScaleFactor(0.5)
                     .frame(maxWidth: .infinity)
                     .frame(height: max(32, digit * 1.45))
-                    .background { if day.isToday { Circle().fill(Palette.ink) } }
+                    .background { if day.isToday { Circle().fill(Palette.blue) } }
                 marks.padding(.horizontal, 2).frame(minHeight: dots)
             }
             .padding(.vertical, 3)
@@ -253,7 +215,7 @@ private struct DayCell: View {
             .padding(.horizontal, typeSize.isAccessibilitySize ? 1 : 2)
             .padding(.vertical, 1)
         }
-        .buttonStyle(.press)
+        .buttonStyle(.press(.icon))
         .accessibilityLabel(day.spoken)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Text(day.spoken) }
@@ -296,7 +258,7 @@ private struct Dot: View {
             }
         }
         .frame(width: 5.5, height: 5.5)
-        .opacity(isPast && contrast != .increased ? 0.7 : 1)
+        .opacity(isPast && contrast != .increased ? CalendarPanel.pastMarkOpacity : 1)
     }
 }
 
@@ -374,7 +336,7 @@ private struct Flipping: ViewModifier {
             } ended: { moved, speed in
                 let step = CalendarMonth.turn(moved, speed: speed)
                 if step != 0 { turn(step) }
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.97)) { pull = 0 }
+                withAnimation(reduceMotion ? nil : Feel.quick) { pull = 0 }
             })
     }
 }

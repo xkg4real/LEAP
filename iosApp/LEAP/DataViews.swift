@@ -115,6 +115,7 @@ private struct EraseButton: View {
     private func erase() {
         work.run("지우지 못했어요. 다시 시도해도 지워지지 않으면 LEAP을 삭제했다가 다시 설치해 주세요.") {
             guard await model.eraseEverything() else { throw CocoaError(.fileWriteUnknown) }
+            LaunchDay.clear()
             Theme.shared.mode = .glass
             reminders.reset()
             // 지운 뒤에는 기록이 없으므로 처음 설치한 사람처럼 안내를 바로 다시 시작한다. 지난 대화가 남아 있으면 LEAP AI를 본 것으로 세므로 먼저 비운다.
@@ -148,7 +149,7 @@ struct BackupSheet: View {
             EmptyView()
         } top: {
         } more: {
-            if let again = draft.questions.first(where: \.isMissing) { retype(again) }
+            if let again = draft.missingConfirmation { retype(again) }
             Note("LEAP은 이 파일을 어디에도 보내지 않아요. iCloud Drive 같은 클라우드 위치를 고르면 잠긴 파일이 그 서비스에 올라가요.").padding(.top, 14)
             Problem(text: work.problem).padding(.top, 12)
         }

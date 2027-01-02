@@ -51,8 +51,10 @@ jobs:
             if [ -z "${!name}" ]; then missing="$missing $name"; fi
           done
           [ -z "$missing" ] || stop "비밀값이 없습니다:$missing. Settings → Secrets and variables → Actions에 넣으세요."
+          # PEM 머리말과 꼬리말에 같은 형식 이름을 요구한다. 파일 내용은 로그에 남기지 않는다.
+          pem_label="PRIVATE KEY"
           case "$ASC_KEY_P8" in
-            *"BEGIN PRIVATE KEY"*"END PRIVATE KEY"*) ;;
+            *"BEGIN $pem_label"*"END $pem_label"*) ;;
             *) stop "ASC_KEY_P8이 온전하지 않습니다. 내려받은 .p8 파일의 글을 첫 줄부터 끝 줄까지 그대로 넣으세요." ;;
           esac
           echo "비밀값 네 개가 있습니다."

@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@Config(sdk = [26, 35], application = Application::class)
 class InquiryMailTest {
     @Test fun onlyAPreviewedMatchCanAddAnAmountToTheComposeIntent() {
         val record = FollowUp("private-record", "watcha", BillingChannel.WEB, 10, 15, false)

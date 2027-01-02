@@ -3,6 +3,7 @@ package io.github.xkg4real.leap.secretary
 import android.content.Context
 import io.github.xkg4real.leap.concept.CHECK_SENT
 import io.github.xkg4real.leap.concept.HISTORY_SENT
+import io.github.xkg4real.leap.concept.RELAY_HISTORY
 import io.github.xkg4real.leap.concept.SAVED_IS_MINE
 import io.github.xkg4real.leap.outside.LockedFile
 import org.json.JSONObject
@@ -35,7 +36,7 @@ internal abstract class SecretaryTerms {
     /** 보내는 것의 끝에 붙는 말. 연결에 필요한 정보는 앱마다 다르다. */
     protected abstract val along: String
     val sends get() = listOf(
-        "보내는 것" to "질문과 앞의 대화(여섯 마디, 곧 주고받은 세 번까지)를 보내요. $HISTORY_SENT " +
+        "보내는 것" to "질문과 앞의 대화(여섯 마디, 곧 주고받은 세 번까지)를 보내요. ${if (notices) HISTORY_SENT else RELAY_HISTORY} " +
             "비서가 찾아본 기록의 이름, 금액, 날짜, 주기와 앱이 계산한 합계, 제안도 보내요. $CHECK_SENT $along",
         "그대로 나가는 이름" to "‘엄마 용돈’처럼 직접 적은 이름은 바꾸지 않고 보내요. 넷플릭스처럼 누구나 아는 구독의 이름과 줄여 적은 가게 이름도 그대로 나갈 수 있어요." +
             if (notices) " $SAVED_IS_MINE" else "",

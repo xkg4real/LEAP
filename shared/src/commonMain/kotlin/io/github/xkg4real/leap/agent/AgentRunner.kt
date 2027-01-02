@@ -123,7 +123,8 @@ class AgentRunner internal constructor(
 
         private suspend fun talk(first: String, before: List<Said>): AgentOutcome {
             lateinit var chat: AgentChat
-            val draft = book.draftOnly && !daily && brain is ScopedAgentBrain
+            // 고정 도구 목록을 쓰는 회사 서버도 초안 요청에서는 다른 도구를 실행하지 않는다.
+            val draft = book.draftOnly && !daily
             val specs = if (draft) box.specs.filter { it.name == "draft_budget" } else box.specs
             var step = send { millis -> brain.open(instructions(book, daily), specs, before, daily).also { chat = it }.say(first, millis) }
             // 다시 쓰다가 연결이 끊겨도 보여 줄 수 있는 답만 남긴다.

@@ -105,6 +105,15 @@ abstract class ServedTest(private val agreed: Boolean = false, private val daily
 
 /** 동의하기 전부터 거둔 뒤까지. */
 class SecretaryConsentTest : ServedTest() {
+    @Test fun analysisNeedsTheSecretaryNotJustAnExistingSingleSentenceAgreement() {
+        app.router!!.agree()
+        rule.tapTab("LEAP AI")
+        ask("이번 달 정기지출 얼마야? 분석해 줘")
+        rule.await("101,500원")
+        assertNull(app.secretary)
+        assertTrue(backend.sent.isEmpty())
+    }
+
     @Test fun nothingLeavesUntilTheTermsAreAgreedToAndTheChoicesAreOff() {
         rule.tapTab("LEAP AI")
         rule.press("내 비서 켜기")
@@ -304,6 +313,55 @@ class SecretaryConsentTest : ServedTest() {
 
 /** 동의한 사람의 대화. 질문부터 저장, 거두기까지 실제 코드로 잇는다. 서버의 답만 정해 두었다. */
 class SecretaryTalkTest : ServedTest(agreed = true) {
+    @Test fun refusalInTextOverridesAnActiveConsentAndIsExcludedFromTheNextRequest() {
+        backend.says("먼저 정기지출을 살펴보세요")
+        rule.tapTab("LEAP AI")
+        rule.await("내 기록 · 외부 전송 켜짐")
+        ask("이번 달 정기지출 얼마야? 분석해 줘. 외부로 보내지 마")
+        rule.await("101,500원")
+        assertTrue(backend.sent.isEmpty())
+        ask(QUESTION)
+        rule.await("먼저 정기지출을 살펴보세요")
+        assertFalse(backend.bodies.single().has("before"))
+    }
+
+    @Test fun simpleQuestionsStayOffTheWireEvenInLaterAnalysis() {
+        backend.says("먼저 정기지출을 살펴보세요")
+        rule.tapTab("LEAP AI")
+        rule.await("내 기록 · 외부 전송 켜짐")
+        ask("이번 달 얼마 나가는지 알려 줄래?")
+        rule.await("101,500원")
+        ask("구독 몇 개야?")
+        rule.await("2개")
+        assertTrue(backend.sent.isEmpty())
+        ask(QUESTION)
+        rule.await("먼저 정기지출을 살펴보세요")
+        val request = backend.bodies.single()
+        assertFalse(request.has("before"))
+        assertEquals(QUESTION, request.getString("say"))
+    }
+
+    @Test fun typedDraftUsesOnlyOneQuestionWithoutAnotherPromptOrSaving() {
+        val draft = """{"views":["forecast"],"months":"12","amounts":[{"field":"income","source":"320만 원"}]}"""
+        backend.says("먼저 정기지출을 살펴보세요").calls(Triple("d", "draft_budget", draft)).says("예산을 확인해 보세요")
+        rule.tapTab("LEAP AI")
+        rule.await("내 기록 · 외부 전송 켜짐")
+        ask(QUESTION)
+        rule.await("먼저 정기지출을 살펴보세요")
+        val question = "월 입금 320만 원으로 1년 예측 초안"
+        ask(question)
+        rule.await("월 입금 3,200,000원")
+        rule.onNodeWithText("조건 정리하기").assertDoesNotExist()
+        assertEquals(question, backend.bodies[1].getString("say"))
+        assertFalse(backend.bodies[1].has("before"))
+        assertEquals(listOf(netflix, gym), FollowUpStore.read(app).expenses)
+        ask("지출을 분석해 줘")
+        rule.await("예산을 확인해 보세요")
+        assertEquals(3, backend.asked.size)
+        assertFalse("320만" in backend.asked.last())
+        assertFalse("3,200,000" in backend.asked.last())
+    }
+
     private fun change(vararg values: Pair<String, Any>) = JSONObject().apply {
         for (name in listOf("action", "id", "key", "name", "label", "kind", "amount", "currency", "day", "every", "date", "month", "trial", "included", "channel", "plan_ids", "monthly"))
             put(name, values.toMap()[name] ?: JSONObject.NULL)
@@ -366,7 +424,7 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
         ask("그대로 둬도 괜찮을까?")
         rule.await("오늘은 비서에게 더 물을 수 없어요. 앱이 대신 답하고, 한국 시각으로 자정이 지나면 다시 물을 수 있어요.")
         assertEquals(3, backend.asked.size)
-        ask("이번 달 얼마 나가는지 알려 줄래?")
+        ask("이번 달 정기지출 얼마야? 분석해 줘")
         rule.await("비서가 답하지 못해 앱이 답했어요. 오늘은 비서에게 더 물을 수 없어요. 한국 시각으로 자정이 지나면 다시 물을 수 있어요.")
         assertTrue(says("101,500원"))
         assertFalse("다시 눌러도 소용없는 단추를 두지 않는다", says("다시 시도") || says("비서에게 맡기기"))
@@ -376,7 +434,7 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
     @Test fun aServerThatCannotAnswerLeavesTheAnswerOfThePhone() {
         backend.fails(503, "unavailable")
         rule.tapTab("LEAP AI")
-        ask("이번 달 얼마 나가는지 알려 줄래?")
+        ask("이번 달 정기지출 얼마야? 분석해 줘")
         rule.await("비서가 답하지 못해 앱이 답했어요. 지금은 비서가 답할 수 없어요.")
         assertTrue(says("101,500원"))
         backend.replies.clear()
@@ -437,7 +495,7 @@ class SecretaryTalkTest : ServedTest(agreed = true) {
     @Test fun aSpentMonthLeavesNoButtonThatDoesNothing() {
         backend.fails(503, "monthly_limit")
         rule.tapTab("LEAP AI")
-        ask("이번 달 얼마 나가는지 알려 줄래?")
+        ask("이번 달 정기지출 얼마야? 분석해 줘")
         rule.await("이번 달에 LEAP이 준비한 비서의 사용량을 모두 썼어요.")
         assertTrue(says("101,500원"))
         assertFalse(says("다시 시도") || says("비서에게 맡기기") || says("자정"))

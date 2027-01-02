@@ -58,7 +58,7 @@ class HiddenShopsTest : HiddenShops() {
         rule.runOnIdle { vm.record(listOf(Entry.Task(null, "$CLINIC 결제가 멈췄는지 확인", vm.state.today + 1, false))) { } }
         until { vm.state.tasks.any { CLINIC in it.title } }
         rule.tapTab("LEAP AI")
-        ask("뭐부터 하면 마음이 편할까?")
+        ask("지출을 분석해서 뭐부터 하면 마음이 편할까?")
         rule.await("$CLINIC 결제가 멈췄는지 먼저 확인해 보세요")
         rule.runOnIdle { vm.record(listOf(Entry.Remove(Shelf.TASK, vm.state.tasks.single { CLINIC in it.title }.id))) { } }
         until { vm.state.tasks.none { CLINIC in it.title } }
@@ -71,7 +71,7 @@ class HiddenShopsTest : HiddenShops() {
     @Test fun aLaterPaymentCannotChangeAnAlreadySentQuestion() {
         backend.says("명세서를 확인해 보세요").says("구독부터 살펴보세요")
         rule.tapTab("LEAP AI")
-        val question = "달빛책방에서 얼마나 쓴 거지?"
+        val question = "달빛책방에서 얼마나 쓴 건지 분석해 줘"
         ask(question)
         rule.await("명세서를 확인해 보세요")
         assertEquals(question, backend.bodies.single().getString("say"))
@@ -85,9 +85,9 @@ class HiddenShopsTest : HiddenShops() {
     @Test fun erasingTheDetectionsAlsoStopsTheWordsAboutThem() {
         backend.says("[가게1]에 가장 많이 갔어요").says("구독부터 살펴보세요")
         rule.tapTab("LEAP AI")
-        ask("$CLINIC 말고 또 어디를 많이 갔을까?")
+        ask("$CLINIC 말고 또 어디를 많이 갔을까? 지출을 분석해 줘")
         rule.await("${CLINIC}에 가장 많이 갔어요")
-        assertEquals("[가게1] 말고 또 어디를 많이 갔을까?", backend.bodies.single().getString("say"))
+        assertEquals("[가게1] 말고 또 어디를 많이 갔을까? 지출을 분석해 줘", backend.bodies.single().getString("say"))
         eraseDetections()
         ask("그럼 뭐부터 줄이면 좋을까?")
         rule.await("구독부터 살펴보세요")
@@ -100,7 +100,7 @@ class HiddenShopsTest : HiddenShops() {
         val spent = { place: String -> Triple("s", "spending", """{"month":null,"place":$place}""") }
         backend.calls(spent("\"[가게1]\""), spent("null")).says("아래에서 확인해 주세요").says("그대로예요")
         rule.tapTab("LEAP AI")
-        ask("${CLINIC}에서 쓴 돈이 궁금해")
+        ask("${CLINIC}에서 쓴 돈을 분석해 줘")
         rule.await("아래에서 확인해 주세요")
         rule.press("확인한 기록 1가지")
         // 거의 같은 때 온 두 알림은 한 결제다.
@@ -119,13 +119,13 @@ class HiddenShopsTest : HiddenShops() {
     @Test fun aNewPaymentDoesNotCutTheConversation() {
         backend.says("[가게1]에 가장 많이 갔어요").says("두 번이에요").says("구독부터 살펴보세요")
         rule.tapTab("LEAP AI")
-        ask("$CLINIC 말고 또 어디를 많이 갔을까?")
+        ask("$CLINIC 말고 또 어디를 많이 갔을까? 지출을 분석해 줘")
         rule.await("${CLINIC}에 가장 많이 갔어요")
         DetectionStore.update(app) { it.copy(payments = it.payments + Payment("p3", SHOP, 12_000, LocalDate.now().toEpochDay(), 3, shop = "달빛책방")) }
         until { vm.detection.data.payments.size == 3 }
         ask("그 곳은 몇 번 갔더라?")
         rule.await("두 번이에요")
-        assertEquals(listOf("[가게1] 말고 또 어디를 많이 갔을까?", "[가게1]에 가장 많이 갔어요"), backend.bodies.last().getJSONArray("before").objects().map { it.getString("text") })
+        assertEquals(listOf("[가게1] 말고 또 어디를 많이 갔을까? 지출을 분석해 줘", "[가게1]에 가장 많이 갔어요"), backend.bodies.last().getJSONArray("before").objects().map { it.getString("text") })
         // 직접 적은 기록을 바꿔도 이어진다.
         rule.runOnIdle { vm.record(listOf(Entry.Remove(Shelf.CHARGE, gym.id))) { } }
         until { vm.state.expenses.size == 1 }
@@ -144,7 +144,7 @@ class HiddenShopsTest : HiddenShops() {
         }
         rule.tapTab("LEAP AI")
         rule.await("예시 내역 · 외부 전송 켜짐")
-        ask("${CLINIC}에서 얼마나 쓴 거지?")
+        ask("${CLINIC}에서 얼마나 쓴 건지 분석해 줘")
         until { backend.asked.size == 1 }
         assertFalse(backend.asked.single(), "정신과" in backend.asked.single())
         assertTrue("[가게" in backend.bodies.single().getString("say"))
@@ -199,7 +199,7 @@ class UnreadableShopsTest : HiddenShops() {
     @Test fun nothingLeavesWhileTheNamesCannotBeHidden() {
         backend.says("답")
         rule.tapTab("LEAP AI")
-        ask("${CLINIC}에서 얼마나 쓴 거지?")
+        ask("${CLINIC}에서 얼마나 쓴 건지 분석해 줘")
         rule.await("비서가 답하지 못해 앱이 답했어요. 감지 내역을 읽지 못해 결제한 곳의 이름을 가릴 수 없어서 보내지 않았어요. 감지 설정에서 다시 읽어 주세요.")
         assertTrue(backend.asked.isEmpty())
     }
@@ -218,9 +218,9 @@ class UnconfirmedStopTest : HiddenShops() {
         backend.says("[가게1]은 답 아래에서 보세요")
         rule.tapTab("LEAP AI")
         until { vm.detection.failed }
-        ask("${CLINIC}에서 얼마나 쓴 거지?")
+        ask("${CLINIC}에서 얼마나 쓴 건지 분석해 줘")
         rule.await("${CLINIC}은 답 아래에서 보세요")
-        assertEquals("[가게1]에서 얼마나 쓴 거지?", backend.bodies.single().getString("say"))
+        assertEquals("[가게1]에서 얼마나 쓴 건지 분석해 줘", backend.bodies.single().getString("say"))
         assertFalse(backend.asked.single(), "정신과" in backend.asked.single())
     }
 }
@@ -238,7 +238,7 @@ class LinkedShopTest : HiddenShops() {
     @Test fun deletingTheLinkedRecordStopsTheWordsAboutTheShop() {
         backend.says("[가게1]은 한 달에 한 번이에요").says("구독부터 살펴보세요")
         rule.tapTab("LEAP AI")
-        ask("$CLINIC 말고 또 뭘 줄일 수 있을까?")
+        ask("$CLINIC 말고 또 뭘 줄일 수 있을까? 지출을 분석해 줘")
         rule.await("${CLINIC}은 한 달에 한 번이에요")
         rule.runOnIdle { vm.record(listOf(Entry.Remove(Shelf.CHARGE, counsel.id))) { } }
         until { vm.state.expenses.size == 1 }

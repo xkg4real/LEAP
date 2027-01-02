@@ -184,7 +184,9 @@ class AssistantSession(private val scope: CoroutineScope = MainScope()) {
     internal fun told(before: Turn?, now: Seen, share: Share, book: AgentBook? = null): List<Said> {
         val local by lazy { book?.localQuestions() }
         return history.takeWhile { it !== before }
-            .filter { secretary != null && it.term == term && !it.withheld }.flatMap { turn ->
+            // 회사 비서에게는 비서와 실제로 주고받은 내용만 이어 보낸다. 기기에서 끝낸 질문은 뒤에도 제외한다.
+            .filter { secretary != null && it.term == term && !it.withheld && (secretary?.relayed != true || it.written != null) }
+            .flatMap { turn ->
                 val reply = "${turn.reply.title}\n${turn.reply.detail}".trim()
                 val old = turn.seen.noticed
                 val original = turn.original

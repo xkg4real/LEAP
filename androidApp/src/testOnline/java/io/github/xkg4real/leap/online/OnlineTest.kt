@@ -111,6 +111,9 @@ class OnlineTest {
     @Test fun theSummaryAndBothDisclosuresIncludeTheActualRetentionAndChoices() {
         val terms = GateTerms("OpenAI")
         assertEquals(3, terms.opening.lines().size)
+        assertTrue("자동으로 보내요" in terms.opening)
+        assertTrue("앱이 답한 질문과 앱의 답 본문을 넣지 않아요" in terms.text)
+        assertTrue("예산 초안은 방금 입력한 문장만 보내요" in terms.text)
         for (part in listOf("앱이 답한 질문", "앱의 답 본문", "“응”", "이번 달에 직접 확인", "다음 날 앱을 열면")) assertTrue(part, part in terms.text)
         val sentence = GateRouter("OpenAI", scope, {}, { AiGate.Outcome.Limit }, agreement(ApplicationProvider.getApplicationContext())).terms
         for (text in listOf(terms.text, sentence.joinToString(" ") { it.second }))

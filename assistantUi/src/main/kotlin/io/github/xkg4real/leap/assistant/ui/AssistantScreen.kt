@@ -38,6 +38,7 @@ import io.github.xkg4real.leap.agent.original
 import io.github.xkg4real.leap.agent.Noticed
 import io.github.xkg4real.leap.agent.Secretary
 import io.github.xkg4real.leap.agent.Share
+import io.github.xkg4real.leap.agent.Spent
 import io.github.xkg4real.leap.agent.noticed
 import io.github.xkg4real.leap.agent.questionOnly
 import io.github.xkg4real.leap.assistant.*
@@ -302,6 +303,7 @@ fun AssistantScreen(
          */
         fun entrust(question: String, previous: Topic?, sure: Boolean, over: Turn? = null, purchaseOnly: Boolean = false, draftOnly: Boolean = false) {
             val helper = secretary?.takeUnless { busy } ?: return
+            if (helper.relayed && deviceOnlyRequest(question)) return
             if (purchaseOnly) {
                 if (demo || question.length > limit || !conversation.canReviewPurchase(question, helper)) return
                 conversation.dismissPurchaseReview()
@@ -460,11 +462,11 @@ fun AssistantScreen(
                     return
                 }
                 if (!demo && onBudget != null && secretary != null && secretary.spent == null &&
-                    listOf("초안", "입력화면", "조건정리", "조건채워", "조건을채워", "입력해", "화면준비").any { it in question.replace(" ", "") } &&
-                    listOf("예측", "시뮬레이션", "구매", "저축").any { it in question } &&
-                    "원" in question && question.any { it.isDigit() }) {
+                    relayTask(question) == RelayTask.BUDGET) {
                     conversation.topic = null
-                    preparing = question
+                    // 회사 비서는 최초 동의 범위에서 질문 한 건만 보낸다. 개인 키 체험판은 기존 확인 절차를 유지한다.
+                    if (secretary.relayed) entrust(question, null, sure = true, draftOnly = true)
+                    else preparing = question
                     return
                 }
                 draftProblem(question)?.let { problem ->
@@ -478,7 +480,14 @@ fun AssistantScreen(
                 }
             }
             // 눌러서 보낸 추천 질문은 기기가 답할 수 있는 말이다.
-            if (typed && secretary != null) return entrust(question, previous, sure = false)
+            if (typed && secretary != null) {
+                val follow = history.lastOrNull()?.let {
+                    it.written != null && !it.withheld && conversation.currentTerm(it)
+                } == true
+                // 기기에서 처리할 질문은 비서용 원장을 읽거나 네트워크 세션을 열지 않는다.
+                if (!secretary.relayed || relayTask(question, follow) == RelayTask.ANALYSIS)
+                    return entrust(question, previous, sure = false)
+            }
             pending = true
             asking = question
             conversation.waiting = true
@@ -486,7 +495,9 @@ fun AssistantScreen(
             scope.launch {
                 var answered = false
                 try {
-                    val answer = async(Dispatchers.Default) { engine.respond(question, previous) }
+                    val answer = async(Dispatchers.Default) {
+                        if (question.length > IntentModel.MAX_LENGTH) TOO_LONG else engine.respond(question, previous)
+                    }
                     if (!context.still) typingPause()
                     val result = answer.await()
                     answered = true
@@ -767,7 +778,14 @@ fun AssistantScreen(
                                             }
                                         }
                                         if (later) Caption(heard.orEmpty(), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                        else if (latest && tight) fewLeft(left, spent)?.let { Caption("$it.", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, strong = true) }
+                                        else if (latest && tight) fewLeft(left, spent)?.let {
+                                            val reset = when (spent) {
+                                                Spent.DAY -> " 한국 시각으로 자정이 지나면 다시 물을 수 있어요."
+                                                Spent.MONTH -> " 다음 달에 다시 물을 수 있어요."
+                                                null -> ""
+                                            }
+                                            Caption("$it.$reset", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, strong = true)
+                                        }
                                         if (written != null && written.assumed.isNotEmpty()) Caption("$ASSUMED · ${written.assumed.joinToString(", ")}")
                                         reply.plan?.let { PlanCard(it, reply.detail, goalActionLabel, onGoal, onSavePlan) }
                                         reply.inquiry?.let { Draft(it) }
@@ -800,7 +818,8 @@ fun AssistantScreen(
                                             } }
                                         }
                                         val question = turn.question
-                                        if (!turn.isolated && secretary != null && spent == null && latest && !busy && turn.state == CardState.WAITING && (turn.failed?.again ?: turn.mayEntrust))
+                                        if (!turn.isolated && secretary != null && spent == null && latest && !busy && turn.state == CardState.WAITING &&
+                                            (turn.failed?.again ?: turn.mayEntrust) && (!secretary.relayed || !deviceOnlyRequest(question.orEmpty())))
                                             Pill(if (turn.failed != null) "다시 시도" else "비서에게 맡기기", plain = true) { handOver(turn) }
                                         if (!turn.isolated && single != null && question != null && latest && !busy && turn.provider == null && written == null && turn.state == CardState.WAITING) {
                                             // 알아들은 말에는 링크만 두고, 누르면 보낼 문장을 편다. 편 것은 다시 접을 수 있다.

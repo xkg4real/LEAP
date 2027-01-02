@@ -11,7 +11,7 @@ internal const val CHECK_RETENTION = "정상 앱 확인용으로 바꾼 설치 �
 internal class GateTerms(companies: String) : SecretaryTerms() {
     // 연락처가 정해지면 LEAP의 이메일 주소를 여기에 바로 적는다 (docs/agent-server.md).
     private val receivers = listOf("아래 ‘개인정보 처리방침 보기’의 13번(LEAP)") + companies.split(", ").mapNotNull { name -> contacts[name]?.let { "$it($name)" } }
-    override val opening = "비서가 지출과 계획을 살펴봐요.\n질문과 앞의 대화, 필요한 기록을 LEAP 서버를 거쳐\n${companies}에 보내요. 비서를 끄면 전송이 멈춰요."
+    override val opening = "간단한 질문은 기기에서 답해요.\n복합 분석과 예산 초안은 LEAP 서버를 거쳐\n${companies}에 자동으로 보내요."
     /** 회사 서버를 지나가면 마이데이터 허가가 필요할 수 있어, 금융위의 답을 받을 때까지 보내지 않는다 (docs/company-key.md 6번). */
     override val notices get() = false
     override val change = "알림에서 읽은 것은 보내지 않아요" to "알림에서 읽은 결제와 입출금은 합계도 보내지 않아요. 가게별 합계는 앱이 계산해 보여 줘요. 다만 $SAVED_IS_MINE"
@@ -21,7 +21,7 @@ internal class GateTerms(companies: String) : SecretaryTerms() {
     override val receiver = listOf(
         "받는 곳" to "LEAP 서버(서울)가 받아 $companies(미국)에 넘겨요. 개인정보 문의처는 ${receivers.joinToString(", ")}이에요.",
         "함께 가는 이용자 번호" to "규정 위반을 가려내도록 설치 번호를 되돌릴 수 없게 바꾼 이용자 번호를 ${companies}에 보내요. 이름과 연락처는 없어요.",
-        "보내는 때와 방법" to "질문할 때마다 인터넷으로 암호화해 보내며 답 하나에 여러 번 보낼 수 있어요.",
+        "보내는 때와 방법" to "복합 업무나 이어서 묻는 말, 직접 맡긴 질문은 매번 다시 묻지 않고 암호화해 보내요. 한 번의 답에 여러 요청이 필요할 수 있어요. 기록 변경은 검토 후에만 적용해요.",
         "쓰는 목적" to "질문에 답하고 계획, 기록 정리와 구독 해지를 도와요. LEAP도 AI 회사도 학습에 쓰지 않아요.",
         "보관 기간" to "LEAP 서버는 질문과 기록, 답을 저장하지 않아요. ${companies}에는 질문과 기록, 답을 저장하지 않도록 승인받은 방식으로만 보내요. " +
             "되돌릴 수 없게 바꾼 설치 번호, 하루 횟수와 비용, 규정에 어긋나 거절된 횟수, 처음 온 지 7일이 안 됐는지는 다음 날 첫 요청 때 지워요. $CHECK_RETENTION " +

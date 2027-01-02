@@ -506,14 +506,18 @@ final class FlowTests: XCTestCase {
         tap("rule.approve")
         expect("점검 중인 조건")
         tap(row: "규칙 지우기")
-        expect("함께 지우기")
+        let cancel = app.alerts.buttons["취소"].firstMatch
+        let erase = app.alerts.buttons["함께 지우기"].firstMatch
+        XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertTrue(erase.wait(for: \.isHittable, toEqual: true, timeout: 8))
         shot("flow-rule-confirm")
-        tap("취소")
-        XCTAssertTrue(app.buttons["함께 지우기"].firstMatch.waitForNonExistence(timeout: 8))
+        cancel.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 8))
         expect("점검 중인 조건")
         shot("flow-rule-kept")
         tap(row: "규칙 지우기")
-        tap("함께 지우기")
+        XCTAssertTrue(erase.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        erase.tap()
         XCTAssertTrue(element("점검 중인 조건").waitForNonExistence(timeout: 8))
     }
 

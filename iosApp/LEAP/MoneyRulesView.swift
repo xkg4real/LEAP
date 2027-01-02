@@ -74,9 +74,10 @@ struct MoneyRulesView: View {
             message = ""
             usesModel = false
         }
-        .confirmationDialog("규칙과 실행 기록을 지울까요?", isPresented: Binding(
+        // 팝오버에서는 취소 버튼이 생략될 수 있어 두 선택을 모두 보여 주는 경고창을 쓴다.
+        .alert("규칙과 실행 기록을 지울까요?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }
-        ), titleVisibility: .visible, presenting: removing) { item in
+        ), presenting: removing) { item in
             Button("함께 지우기", role: .destructive) { change(.remove(item)) }
             Button("취소", role: .cancel) {}
         } message: { item in Text(item.title) }

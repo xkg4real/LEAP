@@ -209,6 +209,7 @@ private class JsonReader(private val text: String) {
         if (text[at] == '-') at++
         val digits = at
         while (at < text.length && text[at] in '0'..'9') at++
+        check(at > digits)
         val number = text.substring(start, at).toLongOrNull()
         check(at == digits + 1 || text[digits] != '0')
         check(at == text.length || text[at] !in ".eE")

@@ -491,6 +491,20 @@ final class FlowTests: XCTestCase {
         tap("닫기")
     }
 
+    /// 대화에서 조건을 보냈을 때는 아직 저장하지 않는다. 큰 글자에서도 확인과 삭제가 가능하다.
+    func testRuleApprovalAndRemoval() {
+        launch("-empty", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL", "-screen", "assistant")
+        type("구독 결제 3일 전에 알려줘", into: named("assistant-input"), "질문 입력란")
+        tap("보내기")
+        expect("어떤 때 알려드릴까요?")
+        XCTAssertFalse(element("점검 중인 조건").exists)
+        tap("rule.approve")
+        expect("점검 중인 조건")
+        tap(row: "규칙 지우기")
+        tap("함께 지우기")
+        XCTAssertTrue(element("점검 중인 조건").waitForNonExistence(timeout: 8))
+    }
+
     /// 한 질문의 예측·구매·저축 조건이 각각 올바른 칸으로 전달되고, 시트에서만 바뀐다.
     func testReviewingThreeBudgetDraftsWithoutSaving() {
         launch("-empty", "-today", "2026-12-20", "-screen", "assistant")

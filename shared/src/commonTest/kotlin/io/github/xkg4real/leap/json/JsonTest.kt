@@ -28,7 +28,7 @@ class JsonTest {
 
     @Test
     fun rejectsShapesTheAppNeverWrites() {
-        for (text in listOf("", " ", "{", "[1", "[1,]", "{\"a\":1,}", "{\"a\" 1}", "{a:1}", "{'a':1}", "[1.0]", "[1e3]", "[01]", "[-]", "[-01]",
+        for (text in listOf("", " ", "-", "{\"value\":-", "{", "[1", "[1,]", "{\"a\":1,}", "{\"a\" 1}", "{a:1}", "{'a':1}", "[1.0]", "[1e3]", "[01]", "[-]", "[-01]",
             "[9223372036854775808]", "\"abc", "[\"\\x\"]", "[\"\\u12\"]", "[\"\\u+123\"]", "[tru]", "[] []", "{\"a\":1,\"a\":2}", "[NaN]", "// x\n[]")) {
             assertFailsWith<IllegalArgumentException>(text) { parseJson(text) }
         }

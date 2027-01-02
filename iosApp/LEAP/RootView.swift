@@ -208,6 +208,7 @@ private struct ScreenContent: View {
         case .openPlan: AssistantView(asksPlan: true)
         case .manual: ManualView()
         case .reminders: ReminderSettings()
+        case .moneyRules(let input): MoneyRulesView(initial: input)
         case .log: ActivityLog()
         case .scenarios: ScenariosView()
         case .data: DataView()

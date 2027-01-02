@@ -27,7 +27,7 @@ private fun normalized(question: String) = question.lowercase().filterNot { it.i
 /** 기기에서 먼저 판별한다. 실제 전송 전에 비밀값, 동의, 한도와 도구 권한을 따로 검사한다. */
 fun relayTask(question: String, followsAssistant: Boolean = false): RelayTask {
     val key = normalized(question)
-    if (noRelay.containsMatchIn(key)) return RelayTask.DEVICE
+    if (noRelay.containsMatchIn(key) || ruleRequest(question)) return RelayTask.DEVICE
     if (budgetRequest.containsMatchIn(key) && budgetSubject.containsMatchIn(key) &&
         '원' in key && key.any { it.isDigit() }) return RelayTask.BUDGET
     val financial = moneyContext.containsMatchIn(key)

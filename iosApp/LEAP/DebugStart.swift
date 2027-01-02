@@ -176,6 +176,7 @@ enum DebugStart {
         case "calm-today": for id in model.book.records.map(\.id) { _ = await model.deleteRecord(id) }
         case "licenses": open(.licenses, in: .more, router)
         case "reminders": open(.reminders, in: .more, router)
+        case "moneyRules": open(.moneyRules(""), in: .more, router)
         case "log": open(.log, in: .more, router)
         case "scenarios": open(.scenarios, in: .more, router)
         case "data": open(.data, in: .more, router)

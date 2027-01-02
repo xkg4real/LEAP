@@ -28,6 +28,7 @@ struct DataView: View {
         }
         section("백업") {
             Note("비밀번호로 잠근 파일 하나에 기록을 담아요. 자동으로 백업하지 않고, 저장할 위치도 직접 골라요.")
+            Note("자동 점검 규칙과 실행 기록은 백업에 포함되지 않아요. 백업을 되살리면 기존 규칙과 실행 기록은 지워져요.")
             VStack(spacing: 0) {
                 Button { router.sheet = .backup } label: {
                     LineItem(title: "백업 파일 만들기", note: "휴대폰을 바꾸기 전에", mark: KindMark.lock.rawValue)
@@ -263,6 +264,7 @@ struct RestoreSheet: View {
         }
         .padding(.bottom, 4)
         Problem(text: warning)
+        Note("되살리면 이 기기의 자동 점검 규칙과 실행 기록도 지워져요.")
         if backup.hasDetected {
             Note("감지한 내역은 안드로이드에서만 볼 수 있어 되살리지 않아요. 백업 파일에는 그대로 있어요.")
         }

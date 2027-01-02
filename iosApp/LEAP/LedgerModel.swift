@@ -18,6 +18,14 @@ final class LedgerModel {
 
     private(set) var phase = Phase.loading
     private(set) var book = RecordBook()
+    private(set) var rules = RuleBoard()
+    private(set) var localWork: [DeviceWork] = []
+
+    func measure(_ task: String, since start: ContinuousClock.Instant, route: String = "기기 계산") {
+        guard !isExample else { return }
+        localWork.insert(DeviceWork(task: task, route: route, elapsed: ContinuousClock.now - start), at: 0)
+        localWork = Array(localWork.prefix(12))
+    }
     private(set) var today = LocalDay.today
     /// 넘겨 본 달의 달력. 기록이 바뀌면 버린다.
     @ObservationIgnored var months: [Int: CalendarMonth] = [:]
@@ -47,6 +55,7 @@ final class LedgerModel {
     }
 
     @ObservationIgnored private(set) var lastChange: Change?
+    @ObservationIgnored private var ruleLoad = 0
     @ObservationIgnored private(set) var ledger = LedgerModel.empty
     @ObservationIgnored private var saved: Data?
     @ObservationIgnored private let file: LedgerFile
@@ -79,6 +88,7 @@ final class LedgerModel {
             phase = .unreadable
         }
         refresh()
+        if phase == .ready, !isSaving, !isExample { await refreshRules() }
     }
 
     /// 기록을 고쳐 저장한다. 하지 못하면 화면에 보여 줄 까닭을 돌려준다. `event`는 저장한 뒤에 활동 기록에 적는 말이다.
@@ -111,6 +121,55 @@ final class LedgerModel {
         saved = data
         apply(next, event)
         refresh()
+        await refreshRules()
+        return nil
+    }
+
+    /// 앱을 열고 원장을 바꿀 때만 점검한다. 예시와 내 기록은 섞지 않는다.
+    private func refreshRules() async {
+        ruleLoad += 1
+        let request = ruleLoad
+        let generation = run
+        do {
+            let raw = try await file.readRules()
+            guard request == ruleLoad, generation == run, phase == .ready else { return }
+            let start = ContinuousClock.now
+            let result = RuleBoard(raw: raw, ledger: ledger, today: today)
+            if result.error.isEmpty { measure("규칙과 급여일 점검", since: start) }
+            if result.error.isEmpty, result.raw != raw {
+                try await file.writeRules(result.raw, replacing: raw, ledger: saved)
+            }
+            guard request == ruleLoad, generation == run, phase == .ready else { return }
+            rules = result
+        } catch {
+            guard request == ruleLoad, generation == run, phase == .ready else { return }
+            rules = RuleBoard()
+            rules.error = "규칙을 갱신하지 못했어요. 기기 잠금과 저장 공간을 확인한 뒤 다시 열어 주세요."
+        }
+    }
+
+    func changeRule(_ change: RuleBoard.Change) async -> String? {
+        guard phase == .ready, !isSaving, !isExample, let next = rules.applying(change) else {
+            return "지금은 적용할 수 없어요. 규칙을 다시 확인해 주세요."
+        }
+        let result = RuleBoard(raw: next, ledger: ledger, today: today)
+        guard result.error.isEmpty else { return result.error }
+        ruleLoad += 1
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            try await file.writeRules(result.raw, replacing: rules.raw, ledger: saved)
+        } catch LedgerFile.Problem.changed {
+            Task { await reload() }
+            return "다른 곳에서 기록이 바뀌었어요. 새로 불러온 규칙을 확인해 주세요."
+        } catch {
+            return "규칙을 저장하지 못했어요. 기기 잠금과 저장 공간을 확인해 주세요."
+        }
+        rules = result
+        switch change {
+        case .add: record("자동 점검 규칙 추가")
+        case .remove: record("자동 점검 규칙 삭제")
+        }
         return nil
     }
 
@@ -129,7 +188,7 @@ final class LedgerModel {
         defer { isSaving = false }
         let data = Data(LedgerFormat.shared.encode(ledger: next).utf8)
         do {
-            try await file.overwrite(data)
+            try await file.replaceAll(data)
         } catch {
             return false
         }
@@ -137,8 +196,10 @@ final class LedgerModel {
         saved = data
         run += 1
         events = []
+        localWork = []
         phase = .ready
         refresh()
+        await refreshRules()
         return true
     }
 
@@ -166,6 +227,8 @@ final class LedgerModel {
     private func clearExample() {
         run += 1
         events = []
+        rules = RuleBoard()
+        localWork = []
         exampleReminders = true
         exampleMorning = false
         documents = []

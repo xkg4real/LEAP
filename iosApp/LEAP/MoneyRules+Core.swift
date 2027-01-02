@@ -1,0 +1,79 @@
+import Foundation
+import Shared
+
+/// Kotlin 객체를 화면에 보관하지 않는다. 승인한 규칙과 이력은 원장과 분리한다.
+struct RuleBoard {
+    struct Item: Identifiable {
+        let id: String
+        let title: String
+        let detail: String
+    }
+
+    struct Suggestion {
+        let text: String
+        let reason: String
+    }
+
+    struct Draft {
+        let text: String
+        let message: String
+        let canAdd: Bool
+        fileprivate let source: String
+    }
+
+    enum Change {
+        case add(Draft)
+        case remove(Item)
+    }
+
+    private(set) var raw = ""
+    private(set) var items: [Item] = []
+    private(set) var history: [String] = []
+    private(set) var suggestions: [Suggestion] = []
+    private(set) var payday = ""
+    var error = ""
+
+    static var examples: [String] { MoneyRules.shared.examples }
+
+    static func recognizes(_ text: String) -> Bool {
+        MoneyRules.shared.preview(raw: "", text: text).canAdd
+    }
+
+    static func canSuggest(_ text: String) -> Bool {
+        !text.isEmpty && text.utf16.count <= 120 && !recognizes(text)
+            && !ConversationKt.holdsSecret(asked: text, topic: nil)
+    }
+
+    init() {}
+
+    init(raw: String, ledger: Ledger, today: Int64) {
+        let report = MoneyRules.shared.evaluate(raw: raw, ledger: ledger, today: today)
+        self.raw = report.raw
+        error = report.error
+        guard error.isEmpty else { return }
+        items = report.rules.map { Item(id: $0.id, title: $0.title, detail: $0.detail) }
+        history = report.history
+        suggestions = report.suggestions.map { Suggestion(text: $0.text, reason: $0.reason) }
+        payday = PaydayPlanner.shared.review(ledger: ledger, today: today, living: 0, delay: 0).summary
+    }
+
+    func preview(_ text: String) -> Draft {
+        let result = MoneyRules.shared.preview(raw: raw, text: text)
+        return Draft(text: text, message: result.message, canAdd: result.canAdd && error.isEmpty, source: raw)
+    }
+
+    /// 입력과 확인 이후에 상태가 달라지거나 같은 규칙이 생기면 다시 검토해야 한다.
+    func applying(_ change: Change) -> String? {
+        guard error.isEmpty else { return nil }
+        let next: String
+        switch change {
+        case .add(let draft):
+            guard draft.source == raw, draft.canAdd, preview(draft.text).canAdd else { return nil }
+            next = MoneyRules.shared.approve(raw: raw, text: draft.text)
+        case .remove(let item):
+            guard items.contains(where: { $0.id == item.id && $0.title == item.title }) else { return nil }
+            next = MoneyRules.shared.remove(raw: raw, id: item.id)
+        }
+        return next == raw ? nil : next
+    }
+}

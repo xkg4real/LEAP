@@ -263,6 +263,7 @@ final class Conversation {
         defer { if asking == waiting { asking = nil } }
         let start = ContinuousClock.now
         let answer = await Self.answer(asked, subject, by: assistant)
+        if run == generation { model.measure("대화 응답", since: start) }
         if !UIAccessibility.isReduceMotionEnabled { try? await Task.sleep(until: start + pause, clock: .continuous) }
         // 기다리는 사이에 바뀐 기록까지 보고 앞의 카드를 저장해도 되는지 정한다.
         refresh(model)

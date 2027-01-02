@@ -477,6 +477,12 @@ struct AssistantView: View {
         isAsking = false
         // 해지 카드의 사이트 칸에 적던 중이면 그 글자판도 내린다.
         if conversation.isNamingSite { endTyping() }
+        if !model.isExample, RuleBoard.recognizes(question) {
+            conversation.question = ""
+            picked = nil
+            router.open(.moneyRules(question))
+            return
+        }
         Task { await conversation.ask(question, model, reminds: reminders.isOn(model)) }
     }
 }

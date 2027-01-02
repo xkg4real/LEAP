@@ -65,7 +65,9 @@ class CostReportTest(unittest.TestCase):
         f = self.scenario(agent.AssistantTest)
         base = agent.reply("luna", says=agent.ANSWER)
         bad = [None, {}, {"input_tokens": True, "output_tokens": 1}, {"input_tokens": 0, "output_tokens": 0},
-               {"input_tokens": 10**30, "output_tokens": 5}, {"input_tokens": 3, "output_tokens": 1, "input_tokens_details": {"cached_tokens": 4}}]
+               {"input_tokens": 10**30, "output_tokens": 5}, {"input_tokens": 3, "output_tokens": 1, "input_tokens_details": {"cached_tokens": 4}},
+               {"input_tokens": 3, "output_tokens": 1, "total_tokens": 3},
+               {"input_tokens": 3, "output_tokens": 1, "input_tokens_details": {"cache_write_tokens": False}}]
         client = f.open(*({**base, "usage": usage} for usage in bad), engines=[agent.LUNA], usd=3, daily_usd=3)
         for _ in bad:
             self.assertEqual(200, f.ask(client).status_code)
@@ -74,6 +76,34 @@ class CostReportTest(unittest.TestCase):
         self.assertEqual(0, row["metered"])
         self.assertEqual(f.month(), row["unknown_ceiling_micros"])
         self.assertGreater(f.month(), 0)
+
+    def test_route_uses_same_cache_split_as_chat_and_preserves_unknown_reservation(self):
+        split = (3, 3706, 53, 105)
+        for model, data in (
+            (route.LUNA, {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": route.GOOD}]}],
+                          "usage": {"input_tokens": 3762, "input_tokens_details": {"cached_tokens": 3706, "cache_write_tokens": 53},
+                                    "output_tokens": 105, "total_tokens": 3867}}),
+            (route.HAIKU, {"stop_reason": "end_turn", "content": [{"type": "text", "text": route.GOOD}],
+                           "usage": {"input_tokens": 3, "cache_read_input_tokens": 3706, "cache_creation_input_tokens": 53, "output_tokens": 105}}),
+        ):
+            with self.subTest(model=model.key):
+                f = self.scenario(route.BackendTest)
+                def ask(model, *args, user):
+                    return model.read(data), .1
+                client = f.open(ask, engines=[(model, "k")])
+                token = f.token(client)
+                self.assertEqual(200, f.ask(client, token).status_code)
+                data["usage"]["total_tokens"] = 1
+                self.assertEqual(200, f.ask(client, token).status_code)
+                del data["usage"]
+                self.assertEqual(200, f.ask(client, token).status_code)
+                row, = cost_report(f.path, f.time)
+                self.assertEqual((3, 3, 1, 2), tuple(row[k] for k in ("calls", "answered", "metered", "unknown")))
+                self.assertEqual(split, tuple(row[k] for k in ("fresh", "cache_read", "cache_write", "output")))
+                cost = vendors.AGENTS[model.key][0].cost(*split)
+                self.assertEqual(round(cost * 1e9), row["known_nanos"])
+                self.assertEqual(2 * route.ceiling(model, route.QUESTION), row["unknown_ceiling_micros"])
+                self.assertEqual(route.micros(cost) + row["unknown_ceiling_micros"], f.ledger.spent("2026-12"))
 
     def test_route_unbilled_error_and_malformed_billed_reply_are_distinguished(self):
         f = self.scenario(route.BackendTest)

@@ -25,11 +25,6 @@ _COST_COLUMNS = ", ".join(_COST_VALUES)
 _COST_INCREMENT = ", ".join(f"{key} = {key} + excluded.{key}" for key in _COST_VALUES)
 
 
-def usable(tokens) -> bool:
-    """Reject booleans, negative values, all-zero placeholders and counts that cannot fit even the largest allowed body."""
-    return bool(tokens) and all(type(n) is int and 0 <= n <= 10_000_000 for n in tokens) and any(tokens)
-
-
 @dataclass
 class Usage:
     day: str

@@ -28,11 +28,64 @@ class VendorError(Exception):
         self.fatal, self.billed, self.busy, self.refused, self.declined = fatal, billed, busy, refused, declined
 
 
+Tokens = tuple[int, int, int, int]  # Fresh, cache read, cache write, output. The arguments of Agent.cost.
+
+
+def _counts(*values) -> bool:
+    # No bool, float, negative values or claims larger than the largest allowed request or response.
+    return all(type(value) is int and 0 <= value <= 10_000_000 for value in values)
+
+
+def usage_of(key: str, usage) -> Tokens | None:
+    """Both endpoints use the same billing fields. A malformed report is unknown, never free."""
+    if not isinstance(usage, dict):
+        return None
+    given, out = usage.get("input_tokens"), usage.get("output_tokens")
+    if key == "luna":
+        details = usage.get("input_tokens_details", {})
+        if not isinstance(details, dict):
+            return None
+        read, written = details.get("cached_tokens", 0), details.get("cache_write_tokens", 0)
+    elif key == "haiku":
+        read, written = usage.get("cache_read_input_tokens", 0), usage.get("cache_creation_input_tokens", 0)
+    else:
+        return None
+    if not _counts(given, out, read, written):
+        return None
+    # OpenAI includes cache counts in input_tokens. Anthropic reports them separately.
+    fresh = given - read - written if key == "luna" else given
+    total = fresh + read + written + out
+    if fresh < 0 or not total or not _counts(total):
+        return None
+    if "total_tokens" in usage and (not _counts(usage["total_tokens"]) or usage["total_tokens"] != total):
+        return None
+    return fresh, read, written, out
+
+
 @dataclass(frozen=True)
 class Answer:
     text: str
-    tokens_in: int
-    tokens_out: int  # Billed output, including any reasoning tokens.
+    tokens_in: int | None  # Total input, including both cache counters.
+    tokens_out: int | None  # Billed output, including any reasoning tokens.
+    cache_read: int = 0
+    cache_write: int = 0
+
+    @classmethod
+    def from_usage(cls, text, key, usage):
+        tokens = usage_of(key, usage)
+        if tokens is None:
+            return cls(text, None, None)
+        fresh, read, written, out = tokens
+        return cls(text, fresh + read + written, out, read, written)
+
+    @property
+    def tokens(self) -> Tokens | None:
+        if not _counts(self.tokens_in, self.tokens_out, self.cache_read, self.cache_write):
+            return None
+        fresh = self.tokens_in - self.cache_read - self.cache_write
+        if fresh < 0 or not (self.tokens_in or self.tokens_out):
+            return None
+        return fresh, self.cache_read, self.cache_write, self.tokens_out
 
 
 @dataclass(frozen=True)
@@ -50,8 +103,14 @@ class Model:
     company: str = ""  # The name that the phone consents to. Empty for a vendor that only ml/compare.py asks.
     user: Callable[[str], dict] = lambda one: {}  # Tells the vendor which of LEAP's users asks, by a number that means nothing elsewhere.
 
-    def cost(self, tokens_in: int, tokens_out: int) -> float:
+    def cost(self, tokens_in: int, tokens_out: int, cache_read: int = 0, cache_write: int = 0) -> float:
+        if self.key in AGENTS:
+            return AGENTS[self.key][0].cost(tokens_in - cache_read - cache_write, cache_read, cache_write, tokens_out)
         return (tokens_in * self.price_in + tokens_out * self.price_out) / 1e6
+
+    def ceiling(self, tokens_in: int) -> float:
+        # Reserve the full prompt at the write rate before we know the cache split.
+        return self.cost(tokens_in, MAX_OUTPUT, cache_write=tokens_in if self.key in AGENTS else 0)
 
 
 def _bearer(key):
@@ -101,7 +160,7 @@ def _openai_read(data):
     if any(p["type"] == "refusal" for p in parts):
         raise VendorError("거절", billed=True, declined=True)
     text = "".join(p["text"] for p in parts if p["type"] == "output_text")
-    return Answer(text, data["usage"]["input_tokens"], data["usage"]["output_tokens"])
+    return Answer.from_usage(text, "luna", data.get("usage"))
 
 
 def _claude_headers(key):
@@ -119,7 +178,7 @@ def _claude_body(system, question, schema):
 def _claude_read(data):
     _finished(data["stop_reason"], "end_turn")
     text = "".join(b["text"] for b in data["content"] if b["type"] == "text")
-    return Answer(text, data["usage"]["input_tokens"], data["usage"]["output_tokens"])
+    return Answer.from_usage(text, "haiku", data.get("usage"))
 
 
 def _gemini_body(system, question, schema):
@@ -177,7 +236,7 @@ MODELS = {m.key: m for m in (
 
 
 MAX_AGENT_OUTPUT = 16_000  # Reasoning tokens count too, and a cut answer cannot be used.
-CACHE_WRITE = 1.25  # Both vendors bill input written to the cache at this multiple of the input price.
+CACHE_WRITE = 1.25  # Configured write/input price ratio. Check the contract before reconciling an invoice.
 
 
 @dataclass(frozen=True)

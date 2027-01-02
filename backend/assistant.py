@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, FailFast, Field
 from ml import agent, vendors, wire
 
 from .leaks import leaks, unfold
-from .limits import Ledger, Tally, Usage, date_of, micros, resets_in, today, usable
+from .limits import Ledger, Tally, Usage, date_of, micros, resets_in, today
 from .seal import Seal
 from .sessions import Session
 
@@ -349,9 +349,7 @@ class Assistant:
         try:
             data = wire.ask(vendor, key, request, seconds=end - started, send=self._send)
             used = wire.used(vendor, data)
-            # OpenAI reports total input including both cache counts. Negative or inconsistent usage cannot be priced.
-            reported = (data.get("usage") or {}).get("input_tokens") if used else None
-            if usable(used) and type(reported) is int and (vendor.key != "luna" or sum(used[:3]) == reported):
+            if used is not None:
                 usage.tokens = used
                 usage.usd = model.cost(*used)
                 actual = micros(usage.usd)

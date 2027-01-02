@@ -327,6 +327,43 @@ class RunTest(unittest.TestCase):
     def answer(self, *a):
         return v.Answer(json.dumps(ROUTE), 1000, 20), .1
 
+    def test_cached_input_is_counted_once_in_the_budget_and_report(self):
+        case = c.load()[0]
+        for key, usage in (
+            ("luna", {"input_tokens": 1000, "output_tokens": 20, "input_tokens_details": {"cached_tokens": 800, "cache_write_tokens": 100}}),
+            ("haiku", {"input_tokens": 100, "output_tokens": 20, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 800}),
+        ):
+            with self.subTest(key=key):
+                model, budget = v.MODELS[key], c.Budget(1.)
+                data = reply(key, json.dumps(ROUTE))
+                data["usage"] = usage
+                answer = model.read(data)
+                self.assertEqual((100, 800, 100, 20), answer.tokens)
+                self.assertEqual(1000, answer.tokens_in)
+                rows = c.run(model, "k", [case], budget, lambda *args: (answer, .1))
+                cost = v.AGENTS[key][0].cost(*answer.tokens)
+                self.assertAlmostEqual(budget.used, cost)
+                self.assertAlmostEqual(c.Score.of(key, rows, model).each, cost)
+                self.assertAlmostEqual(model.ceiling(1000), v.AGENTS[key][0].cost(0, 0, 1000, v.MAX_OUTPUT))
+
+    def test_missing_or_malformed_usage_keeps_the_full_reservation(self):
+        case = c.load()[0]
+        for key, extra in (
+            ("haiku", {"cache_read_input_tokens": True}), ("haiku", {"cache_creation_input_tokens": -1}),
+            ("luna", {"input_tokens_details": {"cached_tokens": 999, "cache_write_tokens": 2}}),
+            ("luna", {"input_tokens_details": {"cached_tokens": None}}), ("luna", {"input_tokens_details": []}),
+            ("luna", {"total_tokens": 1020.0}), ("luna", {"total_tokens": 1021}),
+        ):
+            with self.subTest(key=key, extra=extra):
+                model, budget = v.MODELS[key], c.Budget(1.)
+                data = reply(key, json.dumps(ROUTE))
+                data["usage"].update(extra)
+                answer = model.read(data)
+                self.assertIsNone(answer.tokens)
+                rows = c.run(model, "k", [case], budget, lambda *args: (answer, .1))
+                self.assertAlmostEqual(budget.used, c.ceiling(model, case.question))
+                self.assertIsNone(c.Score.of(key, rows, model).each)
+
     def test_spending_cannot_pass_the_cap(self):
         cases = c.load()[:20]
         cap = c.ceiling(self.model, cases[0].question) * 2.5

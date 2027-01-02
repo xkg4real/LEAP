@@ -26,7 +26,7 @@ from ml import routing, vendors
 from . import assistant
 from .integrity import NotReachable
 from .leaks import plain
-from .limits import Ledger, Tally, Usage, date_of, micros, resets_in, usable
+from .limits import Ledger, Tally, Usage, date_of, micros, resets_in
 from .sessions import COMPANIES, TTL, Refused, Session, Sessions
 
 MAX_BODY = 24 * 1024  # A Play Integrity token is several kilobytes. A question is far smaller.
@@ -93,7 +93,7 @@ def fit(raw: bytes, shape):
 def ceiling(model: vendors.Model, question: str) -> int:
     # UTF-8 bytes are more than any tokenizer produces for this text. 1,000 covers schema overhead.
     size = len((routing.PROMPT + question + json.dumps(routing.SCHEMA)).encode())
-    return micros(model.cost(size + 1000, vendors.MAX_OUTPUT))
+    return micros(model.ceiling(size + 1000))
 
 
 def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendors.Model, str]], verify,
@@ -242,9 +242,9 @@ def create_app(*, sessions: Sessions, ledger: Ledger, engines: list[tuple[vendor
             usage = Usage(day, "route", model.key, started=n == 0)
             try:
                 answer, seconds = ask(model, key, routing.PROMPT, question, routing.SCHEMA, user=session.ids[model.company])
-                if usable((answer.tokens_in, answer.tokens_out)):
-                    usage.tokens = (answer.tokens_in, 0, 0, answer.tokens_out)
-                    usage.usd = model.cost(answer.tokens_in, answer.tokens_out)
+                usage.tokens = answer.tokens
+                if usage.tokens is not None:
+                    usage.usd = model.cost(answer.tokens_in, answer.tokens_out, answer.cache_read, answer.cache_write)
                     actual = micros(usage.usd)
                 try:
                     found = routing.parse(answer.text)

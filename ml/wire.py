@@ -34,7 +34,6 @@ class Wire:
     results: Callable[[list[dict], str | None], list[dict]]
     step: Callable[[dict], Step]
     received: Callable[[dict], list[dict]]
-    used: Callable[[dict], tuple[int, int, int, int]]  # The arguments of Agent.cost.
 
 
 def dumps(value) -> str:
@@ -98,10 +97,6 @@ def _claude_step(data):
     raise ValueError
 
 
-def _claude_used(usage):
-    return usage["input_tokens"], usage.get("cache_read_input_tokens") or 0, usage.get("cache_creation_input_tokens") or 0, usage["output_tokens"]
-
-
 def _openai_tools(specs):
     return [{"type": "function", "name": spec["name"], "description": spec["description"], "parameters": spec["schema"], "strict": True}
             for spec in specs]
@@ -132,16 +127,10 @@ def _openai_step(data):
     return _says("".join(part["text"] for part in parts if part["type"] == "output_text"))
 
 
-def _openai_used(usage):
-    details = usage.get("input_tokens_details") or {}
-    read, written = details.get("cached_tokens") or 0, details.get("cache_write_tokens") or 0
-    return max(usage["input_tokens"] - read - written, 0), read, written, usage["output_tokens"]
-
-
 WIRES = {
-    "luna": Wire(_openai_tools, _openai_message, _openai_results, _openai_step, lambda data: data["output"], _openai_used),
+    "luna": Wire(_openai_tools, _openai_message, _openai_results, _openai_step, lambda data: data["output"]),
     "haiku": Wire(_claude_tools, _claude_message, _claude_results, _claude_step,
-                  lambda data: [{"role": "assistant", "content": data["content"]}], _claude_used),
+                  lambda data: [{"role": "assistant", "content": data["content"]}]),
 }
 
 
@@ -204,11 +193,7 @@ def strange() -> vendors.VendorError:
 
 def used(model: vendors.Model, data: dict) -> tuple[int, int, int, int] | None:
     """Tokens in the order of Agent.cost, or None when the reply does not tell."""
-    try:
-        tokens = WIRES[model.key].used(data["usage"])
-        return tokens if all(isinstance(count, int) and count >= 0 for count in tokens) else None
-    except (KeyError, TypeError, AttributeError):
-        return None
+    return vendors.usage_of(model.key, data.get("usage"))
 
 
 def read(model: vendors.Model, data: dict) -> tuple[Step, list[dict]]:

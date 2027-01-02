@@ -43,7 +43,7 @@ internal class FormDraft {
     /** 대화의 저축 점검 초안. 저장 전까지 화면에만 보관한다. */
     var flexibleDraft: io.github.xkg4real.leap.assistant.ui.FlexibleWatchDraft? = null
     var compoundDraft: io.github.xkg4real.leap.assistant.ui.CompoundWatchDraft? = null
-    var ruleText = ""
+    val ruleText = mutableStateOf("")
     var watchDraft: Pair<Long, Long>? = null
     var stop: StopDraft? = null
     var backup: BackupDraft? = null

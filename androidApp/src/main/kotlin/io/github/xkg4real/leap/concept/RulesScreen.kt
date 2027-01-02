@@ -1,6 +1,8 @@
 package io.github.xkg4real.leap.concept
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -30,10 +32,12 @@ internal fun RulesScreen(c: Concept) {
     }
     val raw = report.raw
     val ready = !controller.busy && !c.vm.loading && !c.vm.saving && !c.vm.loadFailed && c.showing
-    var text by remember(c.route) { mutableStateOf(c.route.draft.ruleText) }
+    var text by c.route.draft.ruleText
+    val editor = remember { BringIntoViewRequester() }
+    val editorScope = rememberCoroutineScope()
     var examples by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    var deleting by remember { mutableStateOf<RuleRow?>(null) }
+    var deleting by remember(report) { mutableStateOf<RuleRow?>(null) }
     val preview = remember(text, raw) { MoneyRules.preview(raw, text.trim()) }
     Panel {
         Section("조건을 정해 주세요")
@@ -43,7 +47,7 @@ internal fun RulesScreen(c: Concept) {
         OutlinedTextField(text, {
             if (it.length <= 160) { text = it; status = "" }
             else status = "160자 이내로 적어 주세요."
-        }, Modifier.fillMaxWidth().testTag("rule-input"), enabled = ready,
+        }, Modifier.fillMaxWidth().bringIntoViewRequester(editor).testTag("rule-input"), enabled = ready,
             label = { Text("알림 조건") }, placeholder = { Text(MoneyRules.examples.first()) }, maxLines = 4)
         if (text.isNotBlank()) {
             Gap(8)
@@ -94,6 +98,7 @@ internal fun RulesScreen(c: Concept) {
             for (item in report.suggestions) {
                 LineItem(item.text, item.reason) {
                     text = item.text
+                    editorScope.launch { editor.bringIntoView() }
                     status = ""
                     examples = false
                 }

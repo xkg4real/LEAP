@@ -120,6 +120,10 @@ jobs:
           --tests 'io.github.xkg4real.leap.browser.*'
           --tests 'io.github.xkg4real.leap.concept.DocumentOcrTest'
 
+      # SDK가 없는 네 가지 기존 앱의 검사는 그대로 둔다. Nano는 실기기 추론과 별개로 검사한다.
+      - name: 기기 AI 시험판 빌드와 오프라인 대체 동작
+        run: ./gradlew :androidApp:assembleNano :androidApp:testNanoUnitTest --tests 'io.github.xkg4real.leap.device.*'
+
       # 1.0 준비용 앱은 만들고 검사만 한다. 출시 조건을 갖출 때까지 APK를 보관하거나 배포하지 않는다.
       - name: 1.0 준비용 앱 시험과 빌드
         run: ./gradlew :androidApp:testOnlineUnitTest --tests 'io.github.xkg4real.leap.online.*' :androidApp:assembleOnline :androidApp:lintOnline

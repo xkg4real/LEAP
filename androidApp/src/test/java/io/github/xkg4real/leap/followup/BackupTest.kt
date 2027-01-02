@@ -123,8 +123,17 @@ class BackupTest {
         val first = RuleVault.evaluate(context, state, "", version, add)
         assertEquals(1, first.history.size)
         assertThrows(IllegalStateException::class.java) { RuleVault.evaluate(context, state, "", version, add) }
+        val firstApproval = RuleVault.generation
+        val remove = { raw: String -> MoneyRules.remove(raw, first.rules.single().id) }
+        RuleVault.evaluate(context, state, first.raw, firstApproval, remove)
+        val second = RuleVault.evaluate(context, state, "", RuleVault.generation, add)
+        assertEquals(first.raw, second.raw)
+        assertThrows(IllegalStateException::class.java) {
+            RuleVault.evaluate(context, state, first.raw, firstApproval, remove)
+        }
+        val beforeRestore = RuleVault.generation
         RuleVault.restore(context, book)
-        assertThrows(IllegalStateException::class.java) { RuleVault.evaluate(context, state, "", version, add) }
+        assertThrows(IllegalStateException::class.java) { RuleVault.evaluate(context, state, "", beforeRestore, add) }
         val restored = RuleVault.evaluate(context, state, null, RuleVault.generation) { it }
         assertTrue(restored.rules.isEmpty() && restored.history.isEmpty())
         assertEquals(book, FollowUpStore.read(context))

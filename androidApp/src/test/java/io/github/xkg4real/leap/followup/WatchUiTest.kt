@@ -131,8 +131,9 @@ class WatchUiTest {
         await("같은 조건이 이미 있어요")
         rule.onNodeWithText("조건 확인하고 추가").assertIsNotEnabled()
         rule.activityRule.scenario.recreate()
-        rule.tapTab("목표")
-        rule.press("자동화 규칙")
+        // 회전하면 Navigation의 같은 경로에서 편집을 이어간다.
+        await("같은 조건이 이미 있어요")
+        rule.onNodeWithTag("rule-input").assertTextContains("정기지출이 500,001원 이상이면 알려줘")
         await("그달 등록한 원화 청구 예정액")
         assertArrayEquals(first, file.readBytes())
         rule.press(hasContentDescription("매월 원화 정기지출 500,000원 초과 규칙 삭제"))

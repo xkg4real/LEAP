@@ -32,6 +32,7 @@ internal const val WATCHA = """{"records": [{"act": "add", "kind": "subscription
 internal class Vendor(var status: Int = 200, var error: String = "", var fail: IOException? = null, var text: (String) -> String = { NETFLIX }) {
     val sent = mutableListOf<Request>()
     var raw: String? = null
+    var usage: JSONObject? = JSONObject().put("input_tokens", 1_200).put("output_tokens", 20)
 
     inner class Request(url: URL) : HttpsURLConnection(url) {
         val bytes = ByteArrayOutputStream()
@@ -49,7 +50,6 @@ internal class Vendor(var status: Int = 200, var error: String = "", var fail: I
         override fun getContentEncoding(): String? = null
         override fun getErrorStream() = ByteArrayInputStream(error.encodeToByteArray())
         override fun getInputStream(): ByteArrayInputStream {
-            val usage = JSONObject().put("input_tokens", 1_200).put("output_tokens", 20)
             val part = JSONObject().put("text", text(question))
             val reply = if (url.host == "api.openai.com") JSONObject().put("status", "completed").put("usage", usage)
                 .put("output", JSONArray().put(JSONObject().put("type", "message").put("content", JSONArray().put(part.put("type", "output_text")))))
@@ -81,7 +81,7 @@ class VendorClientTest {
             assertEquals(RouteResult.Found("SUBSCRIPTIONS", "netflix", "last_month"), answer.value)
             // 단가는 파일에 적힌 것이다. Anthropic은 미국에서만 처리하게 해서 1.1배다.
             val (input, output) = listOf("price_in", "price_out").map(templates.getJSONObject(index)::getDouble)
-            assertEquals((1_200 * input + 20 * output) / 1e6, answer.cost, 1e-9)
+            assertEquals((1_200 * input + 20 * output) / 1e6, requireNotNull(answer.cost), 1e-9)
             val request = vendor.sent.single()
             assertEquals(templates.getJSONObject(index).getString("url"), request.url.toString())
             assertEquals("넷플 \"저번\"에\n얼마", request.question)
@@ -149,6 +149,44 @@ class VendorClientTest {
         assertTrue("제때" in reason(Vendor(fail = SocketTimeoutException())))
         for (bad in listOf("", "{}", """{"status":"incomplete"}""", "x".repeat(70_000)))
             assertTrue("형식" in reason(Vendor().apply { raw = bad }))
+    }
+
+    @Test fun classificationAndRecordsUseTheCachePriceOfTheBasicModel() = runBlocking {
+        for (company in Company.entries) {
+            val vendor = Vendor()
+            val model = company.model
+            val usage = JSONObject().put("output_tokens", 100)
+            if (company == Company.OPENAI) {
+                usage.put("input_tokens", 1_000).put("input_tokens_details", JSONObject().put("cached_tokens", 900))
+            } else {
+                usage.put("input_tokens", 100).put("cache_read_input_tokens", 900)
+            }
+            vendor.usage = usage
+            val factor = if (company == Company.OPENAI) 1.0 else 1.1
+            val routed = client(vendor).ask(model, company.key, "구독료 얼마야")
+            assertEquals(0.000069 * factor, requireNotNull(routed.cost), 1e-12)
+            vendor.text = { WATCHA }
+            if (company == Company.OPENAI) {
+                usage.put("input_tokens", 1_200).getJSONObject("input_tokens_details").put("cache_write_tokens", 200)
+            } else {
+                usage.put("cache_creation_input_tokens", 200)
+            }
+            val recorded = client(vendor).record(model, company.key, "왓챠 금액1 날짜1")
+            assertEquals(0.000094 * factor, requireNotNull(recorded.cost), 1e-12)
+        }
+    }
+
+    @Test fun unknownUsageDoesNotDiscardAValidAnswerOrReportAFreeCall() = runBlocking {
+        for (company in Company.entries) {
+            val vendor = Vendor()
+            for (usage in listOf(null, JSONObject(), JSONObject().put("output_tokens", 1),
+                JSONObject().put("input_tokens", 0).put("output_tokens", 0))) {
+                vendor.usage = usage
+                val answer = client(vendor).ask(company.model, company.key, "내 구독료")
+                assertNotNull(answer.value)
+                assertNull(answer.cost)
+            }
+        }
     }
 
     @Test fun onlyThreeKnownCodesCountAsAnAnswer() {

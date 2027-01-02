@@ -414,6 +414,35 @@ class AgentClientTest {
         assertEquals(0, log().size)
     }
 
+    @Test fun invalidTokenCountsNeverBecomeAChargeOrAFreeCall() = each { company ->
+        fun usage() = JSONObject().put("input_tokens", 10).put("output_tokens", 2)
+        val invalid = mutableListOf(
+            usage().put("input_tokens", true),
+            usage().put("input_tokens", 9_000_000_000L),
+            usage().put("input_tokens", 0).put("output_tokens", 0),
+            usage().put("output_tokens", "5"),
+            usage().put("output_tokens", -1),
+            usage().put("output_tokens", 2.5),
+        )
+        if (company == Company.OPENAI) {
+            invalid.add(usage().put("total_tokens", 13))
+            invalid.add(usage().put("input_tokens_details", "invalid"))
+            invalid.add(usage().put("input_tokens_details", JSONObject().put("cached_tokens", 8).put("cache_write_tokens", 3)))
+            invalid.add(usage().put("input_tokens_details", JSONObject().put("cached_tokens", -1)))
+        } else {
+            invalid.add(usage().put("cache_read_input_tokens", -1))
+            invalid.add(usage().put("cache_creation_input_tokens", false))
+        }
+        val replies = invalid.map { JSONObject(company.says("답")).put("usage", it).toString() }
+        val connection = connected(company, Scripted(*replies.toTypedArray()))
+        val before = connection.cost
+        val chat = connection.chat()
+        repeat(replies.size) { assertEquals("답", (chat.say("질문", 60_000) as AgentStep.Says).text) }
+        assertEquals(before, connection.cost, 1e-12)
+        assertEquals(invalid.size, connection.unpriced)
+        assertEquals(invalid.size, connection.spending.getValue(WorkKind.ASSIST).unknown)
+    }
+
     /** 두 회사가 입력을 세는 방법은 달라도 새로 읽은 1,000, 캐시에 쓴 2,000, 캐시에서 읽은 4,000, 답 300은 같은 값이다. */
     @Test fun thePriceCountsTheCacheTheWayEachCompanyDoes() = each { company ->
         // Anthropic은 미국에서만 처리하게 해서 모든 단가가 1.1배다.

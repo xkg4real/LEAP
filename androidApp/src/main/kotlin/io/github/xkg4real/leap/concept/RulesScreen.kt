@@ -8,6 +8,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import io.github.xkg4real.leap.device.DeviceAi
@@ -50,9 +52,15 @@ internal fun RulesScreen(c: Concept) {
         Gap(8)
         Note("앱을 열거나 기록이 바뀔 때 기기에서 점검해요. 결과는 이 화면에만 남고 돈은 이동하지 않아요.")
         Gap(12)
+        // 예시를 고를 때 큰 글자에서도 제목이 입력 문장 위를 지나가지 않게 한다.
+        val label = "알림 조건"
+        Note(label, Modifier.clearAndSetSemantics {}, ink)
+        Gap(4)
         OutlinedTextField(reviewed.text, { if (it != input.text) updateInput(it) },
-            Modifier.fillMaxWidth().bringIntoViewRequester(editor).testTag("rule-input"), enabled = ready, isError = reviewed.tooLong,
-            label = { Text("알림 조건") }, placeholder = { Text(MoneyRules.examples.first()) }, maxLines = 4)
+            Modifier.fillMaxWidth().bringIntoViewRequester(editor).testTag("rule-input")
+                .semantics { contentDescription = label },
+            enabled = ready, isError = reviewed.tooLong,
+            placeholder = { Text(MoneyRules.examples.first()) }, maxLines = 4)
         if (reviewed.tooLong) {
             Gap(8)
             Note("긴 문장은 반영되지 않았어요. 160자 이내로 다시 적어 주세요.", live, MaterialTheme.colorScheme.error)

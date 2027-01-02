@@ -368,8 +368,12 @@ final class FlowTests: XCTestCase {
 
     func testAskingAQuestion() {
         launch("-sample", "-screen", "assistant")
-        let field = named("assistant-input"), greeting = named("greeting")
-        for name in ["greeting", "privacy-note", "openers"] { XCTAssertTrue(named(name).waitForExistence(timeout: 8), "\(name)이 없어요") }
+        // 첫 실행 때 원장과 접근성 트리가 준비되기 전에는 인사 검사부터 시작하지 않는다.
+        let field = app.textFields["assistant-input"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 25), "첫 질문 입력란이 준비되지 않았어요")
+        let greeting = app.staticTexts["greeting"].firstMatch
+        XCTAssertTrue(greeting.waitForExistence(timeout: 8), "greeting이 없어요")
+        for name in ["privacy-note", "openers"] { XCTAssertTrue(named(name).waitForExistence(timeout: 8), "\(name)이 없어요") }
         // 덜어 낸 것은 한 번만 누르면 나온다. 예를 고르면 입력란에 들어간다.
         tap("더 보기")
         expect("읽은 내용을 먼저 보여 드리고, 확인한 것만 기록해요.")
